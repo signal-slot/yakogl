@@ -35,7 +35,8 @@
 //! | [`prim`] | primitive, counts, instances, indices | [`prim71::Draw`] |
 //! | [`attrs`] | the vertex arrays, by GL location | [`attr71::Attr`]s |
 //! | [`ops`] | the whole draw: its fused clear first, then its geometry | [`fill71::Op`]s |
-//! | [`ops_textured`] | the same for a draw that samples textures, with the table's TMU tables ([`TexInputs`]) | [`TexOps`] for `fill71::fill_textured` |
+//! | [`ops_textured_inline`] | the same for a draw that samples textures, with the table's TMU tables ([`TexInputs`]) | the operations and the draw's `fill71::DrawTmu`, for `fill71::fill_each_textured` |
+//! | [`ops_textured`] | [`ops_textured_inline`] as `Vec`s (host tests) | [`TexOps`] for `fill71::fill_textured` |
 //!
 //! [`refusal`] checks what neither fill71 nor its modules can take before
 //! anything is mapped; every other value is decided where it already is
@@ -324,7 +325,7 @@ pub fn refusal(d: &GlesDraw) -> Option<Refusal> {
 }
 
 /// [`refusal`]; `textured`: the table gives the draw's TMU tables
-/// ([`ops_textured`]), so sampling a texture is no refusal.
+/// ([`ops_textured_inline`]), so sampling a texture is no refusal.
 fn refusal_of(d: &GlesDraw, textured: bool) -> Option<Refusal> {
     if d.samples > 1 {
         return Some(Refusal {
@@ -749,11 +750,10 @@ fn mapped<'a>(d: &GlesDraw, fr: &Frame71, input: Option<&DrawInputs<'a>>) -> Res
 
 /* ---- textured draws (P10) ------------------------------------------------------- */
 
-/// The refusals of [`ops_textured`] (module `glue71`).
-#[cfg(feature = "host-test")]
+/// The refusals of [`ops_textured_inline`] and [`ops_textured`] (module
+/// `glue71`).
 pub const GLUE71_TEX_REFUSALS: [&str; 1] = [REF_TEX_BINDINGS];
 
-#[cfg(feature = "host-test")]
 const REF_TEX_BINDINGS: &str =
     "V3D 7.1: the draw's TMU tables are not its sampler bindings (one entry per bound unit and stage)";
 
@@ -763,7 +763,6 @@ const REF_TEX_BINDINGS: &str =
 /// places them from texglue71 and texfill71), one entry per
 /// `GlesDraw::textures` (`fs`) and `vs_textures` (`vs`) binding, the same
 /// units. Empty: a draw that samples nothing.
-#[cfg(feature = "host-test")]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TexInputs<'a> {
     pub fs: &'a [ffi71::V3dJob71Tmu],
@@ -782,23 +781,24 @@ pub struct TexOps<'a, 't> {
 }
 
 /// The tables name exactly the units the GlesDraw binds.
-#[cfg(feature = "host-test")]
 fn same_units(binds: &[crate::backend::GlesTextureBind], table: &[ffi71::V3dJob71Tmu]) -> bool {
     binds.len() == table.len() && binds.iter().all(|b| table.iter().any(|t| t.unit == u32::from(b.unit)))
 }
 
-/// [`ops`] for a draw that may sample textures: the draw's TMU tables come
-/// with it (`tex`), so `REF_TEXTURES` is not refused; every other refusal
-/// and every operation are [`ops`]'s. The tables must name the units the
-/// GlesDraw binds, stage by stage ([`GLUE71_TEX_REFUSALS`]); fill71 checks
-/// the words the program reads against them (`fill71::tmu_word`).
-#[cfg(feature = "host-test")]
-pub fn ops_textured<'a, 't>(
+/// [`ops_inline`] for a draw that may sample textures: the draw's TMU
+/// tables come with it (`tex`), so `REF_TEXTURES` is not refused; every
+/// other refusal and every operation are [`ops_inline`]'s. The tables must
+/// name the units the GlesDraw binds, stage by stage
+/// ([`GLUE71_TEX_REFUSALS`]); fill71 checks the words the program reads
+/// against them (`fill71::tmu_word`). The [`fill71::DrawTmu`] is the
+/// draw's, for `fill71::fill_each_textured`: one per GlesDraw that draws
+/// (`index_count` > 0), none for a clear alone, whose pair is not read.
+pub fn ops_textured_inline<'a, 't>(
     d: &GlesDraw,
     fr: &Frame71,
     input: Option<&DrawInputs<'a>>,
     tex: &TexInputs<'t>,
-) -> Result<TexOps<'a, 't>, Refusal> {
+) -> Result<(Ops71<'a>, fill71::DrawTmu<'t>), Refusal> {
     if let Some(r) = refusal_of(d, true) {
         return Err(r);
     }
@@ -809,7 +809,20 @@ pub fn ops_textured<'a, 't>(
             return Err(refuse(REF_TEX_BINDINGS));
         }
     }
-    let ops: Vec<fill71::Op<'a>> = mapped(d, fr, input)?.into_iter().collect();
+    Ok((mapped(d, fr, input)?, fill71::DrawTmu { fs: tex.fs, vs: tex.vs }))
+}
+
+/// [`ops_textured_inline`] as `Vec`s (host tests): the operations and one
+/// TMU table pair per draw among them.
+#[cfg(feature = "host-test")]
+pub fn ops_textured<'a, 't>(
+    d: &GlesDraw,
+    fr: &Frame71,
+    input: Option<&DrawInputs<'a>>,
+    tex: &TexInputs<'t>,
+) -> Result<TexOps<'a, 't>, Refusal> {
+    let (mapped, tmu) = ops_textured_inline(d, fr, input, tex)?;
+    let ops: Vec<fill71::Op<'a>> = mapped.into_iter().collect();
     let draws = ops.iter().filter(|o| matches!(o, fill71::Op::Draw(_))).count();
-    Ok(TexOps { ops, tmu: vec![fill71::DrawTmu { fs: tex.fs, vs: tex.vs }; draws] })
+    Ok(TexOps { ops, tmu: vec![tmu; draws] })
 }
