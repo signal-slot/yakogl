@@ -49,13 +49,13 @@
 //! `texldd` included, with the gradients as written: they are the
 //! derivatives of the divided coordinate already).
 //!
-//! # Not selected: the gradient hand-on
+//! # The gradient hand-on
 //!
-//! `textureProjGrad` (no offset) is the divide and then a gradient look-up.
-//! It is refused by name ([`PROJ_HAND_ON_NOT_SELECTED`]) rather than handed
-//! on undivided. The gradient family's entry that takes the coordinate as a
-//! selected operand is [`Sel::tex_grad_at`] (2D and 2D array); handing the
-//! quotient to it is not wired yet.
+//! `textureProjGrad` (no offset) is the divide and then a gradient look-up:
+//! the quotient goes to [`Sel::tex_grad_at`] (`tex_grad.rs`), with the
+//! gradients as written (the derivatives of the divided coordinate, as in
+//! the offset form). That entry takes 2D and 2D array; a 3D sampler is
+//! refused by the gradient family's own shape text.
 
 use super::super::ir;
 use super::super::vivante::alloc::{OpType, SelDst, SelInstr, SelSrc, Tex, VReg};
@@ -66,11 +66,6 @@ use super::{Sel, SelectError};
 /// The refusal of a projective look-up on a shape the family does not take:
 /// a sampler other than 2D or 3D, or a fetch. GLSL ES 3.00 has neither.
 pub(super) const PROJ_NOT_SELECTED: &str = "a GC7000 projective look-up (textureProj) is not selected yet";
-
-/// The refusal of a projective look-up that would go on to the gradient
-/// family: the divided coordinate has no way into it yet (module comment).
-pub(super) const PROJ_HAND_ON_NOT_SELECTED: &str =
-    "a GC7000 projective look-up with a gradient (textureProjGrad) is not selected yet";
 
 /// The refusal of a level, bias or implicit form the plain path does not
 /// take, and this family's [`Sel::tex_lod`] does not either (a fetch, a
@@ -92,15 +87,17 @@ impl Sel<'_> {
         if matches!(lod, ir::TexLod::Fetch(_)) {
             return Err(SelectError::Unsupported(PROJ_NOT_SELECTED));
         }
-        if offset.is_none() && matches!(lod, ir::TexLod::Grad { .. }) {
-            return Err(SelectError::Unsupported(PROJ_HAND_ON_NOT_SELECTED));
-        }
         /* A texture instruction applies no source modifier, and neither
          * does the divide here change what `Sel::tex` hands the ES 1.00
          * divide: the plain coordinate. */
         let c = self.src(coord)?;
         let c = self.plain(c)?;
         let q = self.proj_divide(c)?;
+        if offset.is_none() && matches!(lod, ir::TexLod::Grad { .. }) {
+            /* The gradients are those of the divided coordinate, as in the
+             * offset form below; the gradient family samples `q`. */
+            return self.tex_grad_at(id, op, q);
+        }
         if offset.is_some() {
             /* Mesa's order: `lower_txp` divides, then the offset is moved
              * into the quotient (`tex_offset.rs`, module comment). */

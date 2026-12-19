@@ -24,8 +24,8 @@
 //! - at an implicit level, the derivatives (`dsx`, `dsy`) are taken of the
 //!   quotient, not of the undivided coordinate.
 //!
-//! Still refused by name: `textureProjGrad` without an offset, which waits
-//! for the gradient family (`select/tex_grad.rs`).
+//! `textureProjGrad` without an offset divides and hands on to the gradient
+//! family (`select/tex_grad.rs`); a 2D sampler compiles and links.
 //!
 //! HOST-ONLY: what the compiler emits, decoded; never the GPU.
 //!
@@ -332,20 +332,14 @@ fn the_vec3_form_divides_by_its_third_lane() {
     }
 }
 
-/// The projective family's refusal of the one form it cannot hand on yet,
-/// as `select/tex_proj.rs` words it.
-const PROJ_HAND_ON_NOT_SELECTED: &str =
-    "a GC7000 projective look-up with a gradient (textureProjGrad) is not selected yet";
-
-/// `textureProjGrad` without an offset is still refused by name: the
-/// gradient family does not take a divided coordinate yet.
+/// `textureProjGrad` without an offset divides, then the gradient family
+/// selects the look-up: it compiles on a 2D sampler.
 #[test]
-fn texture_proj_grad_without_an_offset_is_still_refused_by_name() {
+fn texture_proj_grad_without_an_offset_compiles() {
     let src = "#version 300 es\nlayout(location = 0) out mediump vec4 o_color;\nuniform highp sampler2D u_sampler;\n\
                in highp vec4 v_texCoord;\nin highp vec2 v_gradX;\nin highp vec2 v_gradY;\nvoid main()\n{\n\t\
                o_color = textureProjGrad(u_sampler, v_texCoord, v_gradX, v_gradY);\n}\n";
-    match compile(SHC_STAGE_FRAGMENT, src) {
-        Ok(code) => panic!("compiled ({code:#?}); expected the refusal {PROJ_HAND_ON_NOT_SELECTED:?}"),
-        Err(log) => assert!(log.contains(PROJ_HAND_ON_NOT_SELECTED), "refused, but not by this family: {log}"),
-    }
+    let code = compile(SHC_STAGE_FRAGMENT, src).unwrap_or_else(|log| panic!("refused: {log}"));
+    assert!(code.iter().any(|l| l.op == "rcp"), "the divide: {code:#?}");
+    assert!(code.iter().any(|l| l.op == "texldl"), "the gradient look-up: {code:#?}");
 }
