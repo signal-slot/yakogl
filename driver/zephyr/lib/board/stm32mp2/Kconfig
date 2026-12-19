@@ -84,6 +84,19 @@ config YAKOGL_STM32MP2_GC_FLOP_RESET
 	  (docs/notes/stm32mp257f-dk-lane-z.md). The line
 	  "gc_power: flop-reset on|off" says which way the image is built.
 
+config YAKOGL_STM32MP2_GC_SH_EU_CG_OFF
+	bool "STM32MP257F-DK A35: turn the GPU's SH_EU module clock gating off in the init"
+	default n
+	depends on YAKOGL_STM32MP2_GPU
+	help
+	  gc_board_power_on calls yd_gc_sh_eu_cg_off(true): every later
+	  yd_gc_hw_init on the GCNANOULTRA31 (model 0x8000 revision 0x6205)
+	  sets PM_MODULE_CONTROLS (0x104) bit 10, as ST's galcore 6.4.21 does
+	  on a chip without SH_CONFORMANCE_BRUTEFORCE_FIX (plan #548, issue
+	  #29705). Off by default until a board session confirms it against
+	  the lane-z failures (docs/notes/stm32mp257f-dk-lane-z.md). The line
+	  "gc_power: sh-eu-cg-off on|off" says which way the image is built.
+
 config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
 	int "STM32MP257F-DK A35: the GPU's SCMI performance level set at power-on, kHz (0: the level found)"
 	default 0

@@ -307,8 +307,8 @@ fn a_submit_outside_the_carveout_is_refused_on_the_st_identity() {
 
 /* ---- the PPU flop reset at every ring init (hw::HwOptions::flop_reset) ---- */
 
-const OFF: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: false };
-const ON: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: true };
+const OFF: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false };
+const ON: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: true, sh_eu_cg_off: false };
 
 /// The words of the ring where the job's segment starts (right after the
 /// first idle loop) and where its new idle loop is.
@@ -543,4 +543,78 @@ fn flop_reset_that_does_not_finish_times_out() {
     let lines = run.b.e.lines.borrow();
     assert!(lines.iter().any(|l| l.1.starts_with("flop reset: the front end did not reach the idle loop")));
     assert!(lines.iter().any(|l| l.1.starts_with("ring: ")), "the stall dump");
+}
+
+/* ---- SH_EU module clock gating off (hw::HwOptions::sh_eu_cg_off) ---- */
+
+/// The GC accesses of `init_with` alone on the ST identity or the GC7000UL's.
+fn init_log(st: bool, opts: hw::HwOptions) -> Vec<Access> {
+    let m = Model::new();
+    let e = TestEnv::default();
+    if st {
+        poke_st_identity(&m);
+    } else {
+        super::tests::poke_identity(&m);
+    }
+    m.clear_log();
+    hw::init_with(&m, m.base(GC), &e, opts);
+    gc_only(m.accesses())
+}
+
+fn pmc_writes(log: &[Access]) -> Vec<u32> {
+    log.iter()
+        .filter_map(|a| match a {
+            Access::W(GC, VIVS_PM_MODULE_CONTROLS, v) => Some(*v),
+            _ => None,
+        })
+        .collect()
+}
+
+const SH_EU_CG_OFF: hw::HwOptions = hw::HwOptions { sh_eu_cg_off: true, ..OFF };
+
+#[test]
+fn sh_eu_cg_off_option_off_writes_the_same_on_both_identities() {
+    for st in [true, false] {
+        let default = init_log(st, hw::HwOptions::default());
+        assert_eq!(default, init_log(st, OFF), "st {st}");
+        let w = pmc_writes(&default);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0] & 0x400, 0, "st {st}");
+    }
+    // and the sequence is the same on both identities
+    assert_eq!(init_log(true, OFF), init_log(false, OFF));
+}
+
+#[test]
+fn sh_eu_cg_off_option_on_adds_bit_10_on_the_st_identity_only() {
+    let base = init_log(true, OFF);
+    let on = init_log(true, SH_EU_CG_OFF);
+    assert_eq!(on.len(), base.len() + 2, "the identity's two reads, nothing else");
+    // Remove the two identity reads; the rest differs in bit 10 of 0x104 alone.
+    let rest: Vec<Access> =
+        on.iter().filter(|a| !matches!(a, Access::R(GC, VIVS_HI_CHIP_MODEL | VIVS_HI_CHIP_REV, _))).cloned().collect();
+    assert_eq!(rest.len(), base.len());
+    for (a, b) in rest.iter().zip(&base) {
+        match (a, b) {
+            (Access::W(GC, VIVS_PM_MODULE_CONTROLS, x), Access::W(GC, VIVS_PM_MODULE_CONTROLS, y)) => {
+                assert_eq!(*x, *y | 0x400);
+            }
+            // the read before the write and wr_sync's read-back (which sees the written value)
+            (Access::R(GC, VIVS_PM_MODULE_CONTROLS, x), Access::R(GC, VIVS_PM_MODULE_CONTROLS, y)) => {
+                assert_eq!(*x & !0x400, *y & !0x400);
+            }
+            _ => assert_eq!(a, b),
+        }
+    }
+    assert_eq!(pmc_writes(&on), [pmc_writes(&base)[0] | 0x400]);
+
+    let ul_base = init_log(false, OFF);
+    let ul_on = init_log(false, SH_EU_CG_OFF);
+    assert_eq!(pmc_writes(&ul_on), pmc_writes(&ul_base));
+    let ul_rest: Vec<Access> = ul_on
+        .iter()
+        .filter(|a| !matches!(a, Access::R(GC, VIVS_HI_CHIP_MODEL | VIVS_HI_CHIP_REV, _)))
+        .cloned()
+        .collect();
+    assert_eq!(ul_rest, ul_base);
 }

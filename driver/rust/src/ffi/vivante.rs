@@ -87,10 +87,15 @@ static AHB_RESET_RELEASE: AtomicBool = AtomicBool::new(false);
 /// until [`yd_gc_flop_reset`] sets it.
 static FLOP_RESET: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::sh_eu_cg_off`] for every later [`yd_gc_hw_init`]; off
+/// until [`yd_gc_sh_eu_cg_off`] sets it.
+static SH_EU_CG_OFF: AtomicBool = AtomicBool::new(false);
+
 fn hw_options() -> hw::HwOptions {
     hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
+        sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
     }
 }
 
@@ -112,6 +117,15 @@ pub extern "C" fn yd_gc_ahb_reset_release(on: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_flop_reset(on: bool) {
     FLOP_RESET.store(on, Ordering::Relaxed);
+}
+
+/// Switch the SH_EU module clock gating off on the STM32MP257F's part
+/// ([`hw::HwOptions::sh_eu_cg_off`]: the init ORs PM_MODULE_CONTROLS bit 10
+/// in). Off by default. A board that wants it calls this before the
+/// device's init, in its `gc_board_power_on` (`gc_power_mp2.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_sh_eu_cg_off(on: bool) {
+    SH_EU_CG_OFF.store(on, Ordering::Relaxed);
 }
 
 /// Reset the GPU at `regs` to idle (`gc_bringup_reset`), with the opt-ins

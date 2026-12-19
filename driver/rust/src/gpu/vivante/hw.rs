@@ -377,6 +377,31 @@ pub struct HwOptions {
     /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
     /// `YAKOGL_STM32MP2_GC_FLOP_RESET`, default n).
     pub flop_reset: bool,
+    /// galcore 6.4.21 turns SH_EU module clock gating off (PM_MODULE_CONTROLS
+    /// bit 10, 0x400) on a chip without SH_CONFORMANCE_BRUTEFORCE_FIX
+    /// (gc_hal_kernel_hardware.c :2803-2818); the ST row has none (hwdb
+    /// :5555 = 0). The second candidate of the init-diff study (issue
+    /// #29705; docs/notes/stm32mp257f-dk-lane-z.md section 6.1).
+    ///
+    /// On, and only on the ST identity ([`st_part`], read from the chip
+    /// model and revision registers): [`init_with`] ORs 0x400 into the
+    /// PM_MODULE_CONTROLS value it writes. Nothing else changes. Off: no
+    /// extra register read, the write sequence is what it always was.
+    ///
+    /// From C: `yd_gc_sh_eu_cg_off(true)` (ffi/vivante.rs) in the board
+    /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
+    /// `YAKOGL_STM32MP2_GC_SH_EU_CG_OFF`, default n).
+    pub sh_eu_cg_off: bool,
+}
+
+/// PM_MODULE_CONTROLS bit 10: SH_EU module clock gating disabled.
+pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU: u32 = 0x0000_0400;
+
+/// Whether the model and revision registers read as the ST part's
+/// ([`DB_STM32MP257F`]'s model and revision).
+fn st_part(m: &impl Mmio, regs: usize) -> bool {
+    rd(m, regs, VIVS_HI_CHIP_MODEL) == DB_STM32MP257F.chip_id
+        && rd(m, regs, VIVS_HI_CHIP_REV) == DB_STM32MP257F.board_revision
 }
 
 /// Whether [`HwOptions::flop_reset`] runs the job on the part `id`: the
@@ -531,9 +556,12 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     // Module-level clock gating on, the rasteriser's HZ and EZ gating
     // disabled.
     let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
-    let pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS)
+    let mut pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS)
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ;
+    if opts.sh_eu_cg_off && st_part(m, regs) {
+        pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU;
+    }
     wr_sync(m, regs, VIVS_PM_POWER_CONTROLS, ppc);
     wr_sync(m, regs, VIVS_PM_MODULE_CONTROLS, pmc);
 
