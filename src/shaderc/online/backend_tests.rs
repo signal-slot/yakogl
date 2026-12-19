@@ -563,6 +563,27 @@ fn a_shaders_block_table_is_kept_with_it_and_freed_with_it() {
     assert_eq!(store::keep_in_use(), before, "the table went with the record");
 }
 
+/// `blocks_of` reads the record's own table (the draw path asks once per
+/// uniform row and varying, so it builds no [`Base`]: issue #29257), and
+/// none once the record is freed.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn blocks_of_is_the_records_table_without_its_base() {
+    let _serial = test_lock();
+    cache_clear();
+    let src = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\n\
+               layout(std140) uniform Light { vec4 colour; } light;\n\
+               void main() { o = light.colour; }";
+    let sh = compile_out(SHC_STAGE_FRAGMENT, src);
+    let got = blocks_of(&sh);
+    assert_eq!((got.blocks.len(), got.blocks[0].name, got.members.len()), (1, "Light", 1));
+    assert!(store::in_keep(got.blocks.as_ptr() as *const u8), "the record's table in the keep region");
+    assert!(store::in_keep(got.members.as_ptr() as *const u8));
+    release(&sh);
+    assert!(blocks_of(&sh).blocks.is_empty(), "a freed record has no blocks");
+    cache_clear();
+}
+
 /// The whole name the record keeps beside uniform table row `k`, when the
 /// row's field cannot hold it (`ShcNames::uniforms`).
 #[cfg(not(feature = "report-es2"))] // its tests compile GLSL ES 3.00

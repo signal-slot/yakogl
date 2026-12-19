@@ -1030,8 +1030,18 @@ fn keep_rows(
 
 /// The uniform blocks behind a shader: the online back end's record's, or
 /// none (a table shader, or no record).
+///
+/// The draw path asks for this once per uniform row and varying it names
+/// (`shaderc::uniform_row_name`, `varying_name`), so it reads the one field
+/// and never builds a whole [`Base`] (two copies of about 400 bytes each,
+/// 37 times a draw of a Mapbox layer: issue #29257).
 pub fn blocks_of(sh: &ShcShader) -> crate::shaderc::ShcBlocks {
-    base_of(sh).map_or(crate::shaderc::ShcBlocks::EMPTY, |c| c.blocks)
+    match record_of(sh) {
+        // SAFETY: a live record is valid until its last holder releases it,
+        // and the caller holds `sh`.
+        Some(p) => unsafe { (*p).blocks },
+        None => crate::shaderc::precompiled::view(sh).map_or(crate::shaderc::ShcBlocks::EMPTY, |r| r.blocks),
+    }
 }
 
 /// Whether this back end made `sh`: a live record of ours behind it, or a
@@ -1083,7 +1093,6 @@ pub struct Base {
     uni_key: UniKey,
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
-    blocks: crate::shaderc::ShcBlocks,
     fs_reads: FsReads<'static>,
     pub consts: LinkConsts,
     snir: SnirPartner,
@@ -1106,7 +1115,6 @@ impl Base {
             uni_key: UniKey::NONE,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
-            blocks: r.blocks,
             /* the table has no program's vertex shader */
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -1130,7 +1138,6 @@ impl Base {
             uni_key: r.uni_key,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
-            blocks: r.blocks,
             fs_reads: r.fs_reads,
             consts: r.consts,
             snir: r.snir,
