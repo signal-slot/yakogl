@@ -4,6 +4,7 @@
 # Cause: tanh lowering divides by 2cosh: rcp of a sum >= 2^126 flushes to 0, tanh reads 0 for 87.34<|x|<88.03 (src/shaderc/online/builtin_call.rs:262-264; fix: clamp x to [-10,10]; e27 4 Fail at 9bc82915: highp_{fragment,vertex}.{scalar,vec2}; n-tanh) (cause id gc-tanh-rcp-denormal of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
 # Status: fixed on the host by b804b77d2 (builtin_call.rs keeps the sinh/cosh halves; tests/shaderc_tanh_ftz.rs); awaits an X2 rerun of the precision.tanh images.
+# Fixed: fixed by b804b77d2 on origin/main ("shaderc: tanh keeps the sinh/cosh halves, so rcp never sees a subnormal for |x| < 88.03"; host test tests/shaderc_tanh_ftz.rs, which runs the lowering on a flush-to-zero evaluator up to x=88); the 9bc82915 X2 campaign predates it; awaits an X2 rerun
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.scalar
 dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.vec2
