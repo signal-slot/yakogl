@@ -892,6 +892,28 @@ impl UniKey {
     }
 }
 
+/// [`set_compile_const_regs`] with no budget of its own: the stage may take
+/// the GC7000's whole constant file, as every compile but a link's does.
+pub const CONST_REGS_FILE: u16 = u16::MAX;
+
+/// The constant registers the GC7000 compile in progress may take
+/// (select.rs `select_from`): [`CONST_REGS_FILE`], or what the link leaves
+/// a stage of the file the two stages share (online/backend.rs
+/// `link_checked`, `vs_for_constant_file`; docs/notes/gc-uniform-budget.md).
+/// Set by the online back end around a compile. Not a user switch.
+static COMPILE_CONST_REGS: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(CONST_REGS_FILE);
+
+/// Set the compile's constant register budget; returns the old one for the
+/// caller to put back.
+pub fn set_compile_const_regs(n: u16) -> u16 {
+    COMPILE_CONST_REGS.swap(n, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The compile's constant register budget ([`CONST_REGS_FILE`]: none).
+pub fn compile_const_regs() -> u16 {
+    COMPILE_CONST_REGS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 /// The [`UniKey`] of the online compile in progress; set by the online back
 /// end around a compile, as the [`VtxKey`] is. Not a user switch.
 static COMPILE_UNI_KEY: crate::util::Global<UniKey> = crate::util::Global::new(UniKey::NONE);
