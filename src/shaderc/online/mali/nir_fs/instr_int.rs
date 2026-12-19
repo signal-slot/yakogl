@@ -16,6 +16,15 @@ fn lane16(f: &Fs<'_>, v: Val) -> bool {
     f.alu_of(v).is_none() && !f.hp_lane(v) && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
 }
 
+/// `v` is a 32-bit integer of a mediump shader: an int uniform's word or
+/// an integer [`Fs::int_lane`] computed (`int(3.0 * b)`, `one * ui_three`),
+/// no mask.
+fn int32_lane(f: &Fs<'_>, v: Val) -> bool {
+    f.int_word(v)
+        || matches!(f.alu_of(v), Some((Alu::F2i | Alu::F2i32 | Alu::Imul | Alu::Iadd | Alu::Ineg, _)))
+            && matches!(v, Val::Lane(n, 0) if f.nir.nodes[n as usize].bits == 32)
+}
+
 /// The arms of [`walk_instr`] for boolean reductions, integer operations
 /// and selects of masks, in their order: `None` when none takes the
 /// instruction.
@@ -118,7 +127,7 @@ pub(super) fn instr_int(
                     (_, Val::Undef, _) | (_, _, Val::Undef)
                         if i > 0
                             && s[1..].iter().any(|o| usize::from(m.comps_of(o.val)) <= i)
-                            && s[1..].iter().any(|o| f.int_word(lane(vals, *o, 0))) =>
+                            && s[1..].iter().any(|o| int32_lane(f, lane(vals, *o, 0))) =>
                     {
                         Val::Undef
                     }
@@ -176,7 +185,23 @@ pub(super) fn instr_int(
                     }
                     _ => match super::ffwd_pow::ffwd_select(f, c, y, z, at)? {
                         Some(v) => v,
-                        None => super::fselect::select(f, c, y, z, at)?.ok_or(MaliError::Arithmetic)?,
+                        None => match super::fselect::select(f, c, y, z, at)? {
+                            Some(v) => v,
+                            /* an int's select of computed 32-bit integers
+                             * no arm above takes (dEQP's dynamic-loop probe
+                             * `a < b ? int(3.0*b) : int(v_color.x)`,
+                             * select_iteration_count's `ub_true ?
+                             * one*ui_three : 0`): each arm at 32 bits, one
+                             * 32-bit select (`CSEL.u32`, an fp16 compare's
+                             * mask widened by `S16_TO_S32`), as Mesa 26.2.1 */
+                            None if (f.bool32(c) || f.mask16(c))
+                                && [y, z].iter().all(|&v| int32_lane(f, v) || matches!(v, Val::Const(_)))
+                                && [y, z].iter().any(|&v| int32_lane(f, v)) =>
+                            {
+                                f.int32(Alu::Bcsel, [c, y, z], at)?
+                            }
+                            None => return Err(MaliError::Arithmetic),
+                        },
                     },
                 };
             }

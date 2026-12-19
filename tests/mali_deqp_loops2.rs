@@ -184,6 +184,13 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_do_dyn_sequence", true),
     ("fs_do_uni_nested_sequence", true),
     ("fs_do_uni_sequence", true),
+    /* plan #494 fix-fs-probe-bcsel (loop cause E): the bound `ub_true ?
+     * one*ui_three : 0` is a 32-bit select of the computed `IMUL.i32`
+     * (`CSEL.u32.eq` on the bool's word), compared with `CapEdit` in
+     * [`dyn_select_iteration_count_is_mesa_with_the_loop_cap`] */
+    ("fs_do_dyn_select_iteration_count", true),
+    ("fs_for_dyn_select_iteration_count", true),
+    ("fs_wh_dyn_select_iteration_count", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_dyn_sequence", true),
@@ -512,4 +519,115 @@ fn kept_jumps_pinned() {
         }
     }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+/// One change the kept-loop cap makes to a Mesa fragment program, at a
+/// position of the result, the edits applied in order (the rule of
+/// `tests/mali_loop_fp16.rs`).
+#[derive(Clone, Copy, Debug)]
+enum CapEdit {
+    /// A word of the cap, inserted.
+    Add(usize, u64),
+    /// The reference's word, rewritten.
+    Fix(usize, u64),
+}
+
+/// The pass counter's three words, as nir_fs.rs `walk_kept_loop` makes
+/// them: the pre-header's start, the header's count down and its compare
+/// with 0.
+fn is_cap_word(w: u64) -> bool {
+    let mut s = String::new();
+    yakogl::shaderc::online::mali::isa::describe_word(w, &mut s).expect("a word");
+    (s.starts_with("IADD_IMM.i32.reconverge ") && s.ends_with(", 0x0, #0x1000"))
+        || (s.starts_with("IADD_IMM.i32 ") && s.ends_with("^, #0xFFFFFFFF"))
+        || (s.starts_with("ICMP_OR.s32.lt.m1 ") && s.ends_with(", 0x0, 0x0"))
+}
+
+/// Reference `name` with the cap's `edits` applied to its fragment program,
+/// compared with ours: no difference left.
+fn assert_capped(name: &str, edits: &[CapEdit]) {
+    let mut r = mali_ref::Reference::load(name);
+    let at = r.json.find("\"fs.fragment\"").expect("fs.fragment");
+    let start = at + r.json[at..].find("\"words\": [").expect("words") + "\"words\": [".len();
+    let end = start + r.json[start..].find(']').expect("the words' end");
+    let mut words: Vec<u64> = r.json[start..end]
+        .split(',')
+        .filter_map(|x| u64::from_str_radix(x.trim().trim_matches('"'), 16).ok())
+        .collect();
+    for &e in edits {
+        match e {
+            CapEdit::Add(at, w) => {
+                assert!(is_cap_word(w), "{e:?}: not a word of the loop cap");
+                words.insert(at, w);
+            }
+            CapEdit::Fix(at, w) => {
+                assert_ne!(words[at], w, "{e:?}: the reference already has the word");
+                words[at] = w;
+            }
+        }
+    }
+    let list: Vec<String> = words.iter().map(|w| format!("\n    \"{w:016x}\"")).collect();
+    r.json = format!("{}{}\n   {}", &r.json[..start], list.join(","), &r.json[end..]);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+    let d = mali_ref::differences(&r, &pair);
+    assert!(d.is_empty(), "{name} (with the loop cap):\n{}", d.join("\n"));
+}
+
+/// `loops.{do_while,for,while}_dynamic_iterations.select_iteration_count_fragment`
+/// (plan #494 fix-fs-probe-bcsel, loop cause E): the bound `ub_true ?
+/// one*ui_three : 0` of the kept loop is Mesa's `IMUL.i32 r2, r0, u2.w1` and
+/// `CSEL.u32.eq r2, u2.w0, 0x0, 0x0, r2^` (the computed arm at 32 bits, a
+/// 32-bit select on the bool's word). The rest is Mesa's words with the
+/// cap's: its three words, the counter start without `.reconverge`, the
+/// exit test reading the cap's compare, the carried `res` half in `r5` (the
+/// cap holds `r4`) and the back edge two words longer. The `while` one's
+/// words are the `for` one's, in Mesa's reference and in ours.
+#[test]
+fn dyn_select_iteration_count_is_mesa_with_the_loop_cap() {
+    assert_capped(
+        "deqp_loops2_fs_do_dyn_select_iteration_count",
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: .reconverge)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: r4)
+            CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(14, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(15, 0x00f8c20280464203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r6^ (Mesa: 0x0)
+            CapEdit::Fix(17, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: r4)
+            CapEdit::Fix(18, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: r4^)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: -9)
+            CapEdit::Fix(22, 0x00a1c00010050541), // MKVEC.v2i16 r0, r1^.h1, r5.h0 (Mesa: r4)
+            CapEdit::Fix(23, 0x48a1c10010058645), // MKVEC.v2i16.wait r1, r5^.h1, u3.w0.h0 (Mesa: r4^)
+        ],
+    );
+    assert_capped(
+        "deqp_loops2_fs_for_dyn_select_iteration_count",
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: .reconverge)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: r4)
+            CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c20280464203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r6^ (Mesa: 0x0)
+            CapEdit::Fix(16, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: r4)
+            CapEdit::Fix(17, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: r4^)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: -9)
+            CapEdit::Fix(23, 0x48a1c10000058645), // MKVEC.v2i16.wait r1, r5^.h0, u3.w0.h0 (Mesa: r4^)
+        ],
+    );
+    assert_capped(
+        "deqp_loops2_fs_wh_dyn_select_iteration_count",
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: .reconverge)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: r4)
+            CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c20280464203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r6^ (Mesa: 0x0)
+            CapEdit::Fix(16, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: r4)
+            CapEdit::Fix(17, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: r4^)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: -9)
+            CapEdit::Fix(23, 0x48a1c10000058645), // MKVEC.v2i16.wait r1, r5^.h0, u3.w0.h0 (Mesa: r4^)
+        ],
+    );
 }
