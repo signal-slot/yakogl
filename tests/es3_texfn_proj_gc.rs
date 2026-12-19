@@ -16,9 +16,8 @@
 //! not-pass table (docs/es3/host-gles3-notpass.tsv) listed and check the
 //! decoded instructions.
 //!
-//! Still refused, by the family's own text: `textureProjGrad`, whose divided
-//! coordinate has no way into the gradient family yet (the module comment of
-//! `select/tex_proj.rs`). The `textureProj*Offset` forms are handed on to the
+//! `textureProjGrad` on a 2D sampler divides and is then selected by the
+//! gradient family (`select/tex_grad.rs`). The `textureProj*Offset` forms are handed on to the
 //! offset family; tests/es3_proj_offset_gc.rs pins them.
 //!
 //! Also pinned: the shape the plain path already selected
@@ -264,30 +263,14 @@ fn integer_samplers_project_the_same_way() {
     }
 }
 
-/// The projective family's refusal of the forms it cannot hand on yet, as
-/// `select/tex_proj.rs` words it.
-const PROJ_HAND_ON_NOT_SELECTED: &str =
-    "a GC7000 projective look-up with a gradient (textureProjGrad) is not selected yet";
-
-/// `textureProjGrad`: refused by the projective family by name, never handed
-/// on undivided.
+/// `textureProjGrad` on a 2D sampler: the divide, then the gradient family's
+/// `texldl`.
 #[test]
-fn projective_gradient_form_is_refused_by_name() {
-    let cases = [
-        ("textureprojgrad sampler2d_vec3_float_fragment", SHC_STAGE_FRAGMENT, frag("uniform highp sampler2D u_sampler;\nin highp vec4 v_texCoord;\nin mediump vec3 v_gradX;\nin mediump vec3 v_gradY;", "textureProjGrad(u_sampler, v_texCoord.xyz, v_gradX.xy, v_gradY.xy)")),
-        ("textureprojgrad sampler3d_float_vertex", SHC_STAGE_VERTEX, vert("uniform highp sampler3D u_sampler;\nin highp vec4 a_in0;\nin mediump vec3 a_in1;\nin mediump vec3 a_in2;", "textureProjGrad(u_sampler, a_in0, a_in1, a_in2)")),
-    ];
-    for (name, stage, src) in &cases {
-        match compile(*stage, src) {
-            Ok(code) => panic!("{name}: compiled ({code:#?}); expected the refusal {PROJ_HAND_ON_NOT_SELECTED:?}"),
-            Err(log) => {
-                assert!(
-                    log.contains(PROJ_HAND_ON_NOT_SELECTED),
-                    "{name}: refused, but not by this family: {log}\n{src}"
-                )
-            }
-        }
-    }
+fn projective_gradient_form_compiles_on_2d() {
+    let src = frag("uniform highp sampler2D u_sampler;\nin highp vec4 v_texCoord;\nin mediump vec3 v_gradX;\nin mediump vec3 v_gradY;", "textureProjGrad(u_sampler, v_texCoord.xyz, v_gradX.xy, v_gradY.xy)");
+    let code = compile(SHC_STAGE_FRAGMENT, &src).unwrap_or_else(|log| panic!("refused: {log}\n{src}"));
+    assert!(code.iter().any(|l| l.op == "rcp"), "the divide: {code:#?}");
+    assert!(code.iter().any(|l| l.op == "texldl"), "the gradient look-up: {code:#?}");
 }
 
 /// The shape the plain path already selected is not the family's: it still
