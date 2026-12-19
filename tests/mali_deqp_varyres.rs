@@ -64,6 +64,9 @@ const LOWERED: &[&str] = &[
     "rnd_cmp6",
     "rnd_sconv6",
     "rnd_sconv65",
+    /* plan #336 diff-row5: the slot of `a` and `b` converted right after
+     * its load, before `d`'s (selection.rs's LOAD flush) */
+    "rnd_basic30",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -78,7 +81,7 @@ const LOWERED: &[&str] = &[
 /// its fragment program holds the colour's two FAU constant pairs in the
 /// other order than Mesa's (words 1-4, `V2F32_TO_V2F16` and two
 /// `MKVEC.v2i16`).
-const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
+const DIFFERS: &[&str] = &["rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -130,9 +133,8 @@ fn ret_never() {
     mali_ref::assert_matches("deqp_varyres_ret_never");
 }
 
-/// `shaders.random.basic_expression.fragment.30` (VR3, compiles with lower-mixprec3 but differs).
+/// `shaders.random.basic_expression.fragment.30` (VR3, byte-equal with plan #336 diff-row5).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn rnd_basic30() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic30");
 }
