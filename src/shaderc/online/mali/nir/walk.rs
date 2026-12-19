@@ -189,10 +189,15 @@ pub(super) fn walk<'s>(
                 vs.exact_medium = vs.exact_build && m.prec_of(ValueId(id.0)) == Prec::Medium;
                 /* a store after an exit test of a kept loop with jumps:
                  * the test is built first ([`vs_kj_flush`]) */
-                if let (Some(j), Some(s), Some(IrOp::StoreLocal { .. })) =
+                /* (one of a local read nowhere after the loop, before
+                 * the next exit test: Mesa merges the two tests,
+                 * [`vs_dwexits_defer`]) */
+                if let (Some(j), Some(s), Some(&IrOp::StoreLocal { local, .. })) =
                     (kj.as_mut(), kept_loop.as_mut(), m.instr(id))
                 {
-                    vs_kj_flush(&mut vs, s, j)?;
+                    if j.nframes > 0 || !super::kept_dwexits::vs_dwexits_defer(m, steps, k, j.end, local.0 as usize) {
+                        vs_kj_flush(&mut vs, s, j)?;
+                    }
                 }
                 id
             }
@@ -505,7 +510,19 @@ pub(super) fn walk<'s>(
                     let Some(fi) = j.nframes.checked_sub(1) else {
                         /* outside a `continue`'s `if`: one more test of the
                          * exit, as long as nothing was stored since the last */
-                        if !same {
+                        /* or one Mesa merges with it, the locals that
+                         * changed read nowhere after the loop
+                         * ([`vs_dwexits_merge`]) */
+                        let merged = !same
+                            && super::kept_dwexits::vs_dwexits_merge(
+                                m,
+                                steps,
+                                k,
+                                end_of_loop,
+                                j.row(Kj::PEND),
+                                &w.locals[..nl],
+                            );
+                        if !same && !merged {
                             vs_kj_flush(&mut vs, s, j)?;
                         }
                         if j.npend == j.pend.len() || s.next != Val::Undef {
