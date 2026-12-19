@@ -127,6 +127,9 @@ mod ret_chain;
 mod select_highp;
 mod selection;
 mod sign32;
+/* a lane of a vector `tan`'s `frcp` or a cross's `fneg` on lanes
+ * `vector_mates` took apart (c1 F-TAN, F-CF11) */
+mod split_lanes;
 mod state;
 /* the struct-member uniform words of contract F-FU1 */
 mod struct_uniform;

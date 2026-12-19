@@ -782,22 +782,9 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
     }
     /* a lane of another vector operation (a negation; a `min` or `max`
      * has [`mates`]; a `floor` of quotients is [`builtin_pair::floor_lane`]'s)
-     * on lanes [`vector_mates`] took apart: Mesa pairs that operation's own
-     * lanes over the `vec2` of its sources (deqp_fclres_mod_vec3_mp's
-     * `MKVEC.v2i16 r4, r4^.h0, r5^.h0` of two quotients under one
-     * `FROUND.v2f16.rtn r4, r4^`), which no arm here builds: refused */
-    if let (Val::Lane(n, _), Some((op, s))) = (v, f.alu_of(v)) {
-        let apart = |x: Val| matches!(x, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
-        if !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fmin | Alu::Fmax)
-            && f.is_vector_node(n)
-            && s[..op.arity()].iter().any(|&x| apart(x))
-        {
-            /* `tan`'s `1.0 / cos(x)` of a vector kernel's lanes keeps the
-             * kernels' text (deqp_arithres_fsvec_tan_vec4) */
-            let kernel = s[..op.arity()].iter().any(|&x| raw_transc(f, x));
-            return Err(if kernel { MaliError::Arithmetic } else { MaliError::ColourForm });
-        }
-    }
+     * on lanes [`vector_mates`] took apart: built alone below, or refused
+     * ([`split_lanes::split_op`]) */
+    split_lanes::split_op(f, pr, v)?;
     /* the lanes of an instruction [`vector_mates`] took apart stand in the
      * order of their components, a pair where its first lane does
      * (deqp_irdef_mat4_mat4's `v_mat4[2] + u_in1[2]` read at `z, w, x`: x's
