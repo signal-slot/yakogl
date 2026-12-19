@@ -113,6 +113,10 @@ pub struct Compiled {
     /// The uniform values this record was compiled for
     /// ([`uniform_variant`]); [`UniKey::NONE`] for every other compile.
     uni_key: UniKey,
+    /// The constant registers the GC7000 stage was compiled to take
+    /// ([`Facts::const_regs`]); every record compiled again from this one
+    /// keeps it.
+    const_regs: u16,
     /// How the compile lowered an `if` with arithmetic arms (the user's
     /// switch when the source was compiled, `shaderc::if_lowering`); every
     /// record compiled again from this one keeps it.
@@ -479,6 +483,11 @@ struct Facts<'a> {
     vtx_key: VtxKey,
     /// A uniform-value variant (`Compiled::uni_key`).
     uni_key: UniKey,
+    /// The GC7000 stage's share of the constant file the two stages hold
+    /// together, as the link leaves it (`shaderc::compile_const_regs`,
+    /// [`link_checked`], [`vs_for_constant_file`]);
+    /// [`crate::shaderc::CONST_REGS_FILE`] for every other compile.
+    const_regs: u16,
     /// The `if` lowering (`Compiled::if_lowering`).
     if_lowering: IfLowering,
     /// The fragment shader's reads a vertex shader is built for
@@ -501,6 +510,7 @@ impl Facts<'_> {
             lod_key: LodKey::NONE,
             vtx_key: VtxKey::NONE,
             uni_key: UniKey::NONE,
+            const_regs: crate::shaderc::CONST_REGS_FILE,
             if_lowering: crate::shaderc::if_lowering(),
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -515,6 +525,7 @@ impl Facts<'_> {
             lod_key: rec.lod_key,
             vtx_key: rec.vtx_key,
             uni_key: rec.uni_key,
+            const_regs: rec.const_regs,
             if_lowering: rec.if_lowering,
             fs_reads: rec.fs_reads,
             consts: rec.consts,
@@ -712,6 +723,7 @@ fn publish_as(
                 lod_key: facts.lod_key,
                 vtx_key: facts.vtx_key,
                 uni_key: facts.uni_key,
+                const_regs: facts.const_regs,
                 if_lowering: facts.if_lowering,
                 shader: ShcShader::ZERO,
                 blocks: kept.blocks,
@@ -1081,6 +1093,7 @@ pub struct Base {
     lod_key: LodKey,
     vtx_key: VtxKey,
     uni_key: UniKey,
+    const_regs: u16,
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     blocks: crate::shaderc::ShcBlocks,
@@ -1104,6 +1117,8 @@ impl Base {
             /* the table has no vertex-input or uniform-value variant */
             vtx_key: VtxKey::NONE,
             uni_key: UniKey::NONE,
+            /* the table's rows are compiled with the whole file */
+            const_regs: crate::shaderc::CONST_REGS_FILE,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -1128,6 +1143,7 @@ impl Base {
             lod_key: r.lod_key,
             vtx_key: r.vtx_key,
             uni_key: r.uni_key,
+            const_regs: r.const_regs,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -1528,6 +1544,20 @@ fn record_key(
         }
         sha
     };
+    /* a constant register budget the link gave a GC7000 stage: chained the
+     * same way, only when given, so every other record keeps its key */
+    let sha = if facts.const_regs == crate::shaderc::CONST_REGS_FILE {
+        sha
+    } else {
+        let mut sha = sha;
+        for extra in [&b"const-regs"[..], &facts.const_regs.to_le_bytes()[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        sha
+    };
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
@@ -1595,6 +1625,14 @@ fn compile_and_publish_keyed(
         crate::shaderc::set_compile_vtx_key(facts.vtx_key),
         crate::shaderc::set_compile_uni_key(facts.uni_key),
     );
+    /* the constant register budget the selection reads, put back too */
+    struct RestoreRegs(u16);
+    impl Drop for RestoreRegs {
+        fn drop(&mut self) {
+            crate::shaderc::set_compile_const_regs(self.0);
+        }
+    }
+    let _restore_regs = RestoreRegs(crate::shaderc::set_compile_const_regs(facts.const_regs));
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
         text_kept = compact_into_keep(scratch, source);
@@ -2087,7 +2125,14 @@ fn link_online(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 
                 None => return link_by_sources(vs, &vr, &fr, fs, log),
             }
         }
-        return link_checked(vs, fs, log);
+        /* a pair whose two constant files do not fit: decided again from
+         * the sources, whose zero list the fragment shader's budgeted
+         * compile needs ([`link_checked`]) */
+        #[cfg(feature = "gpu-vivante")]
+        if crate::vivante::shader::constant_files_fit(vs, fs).is_err() {
+            return link_by_sources(vs, &vr, &fr, fs, log);
+        }
+        return link_checked(vs, fs, &ZeroList::EMPTY, log);
     }
     link_by_sources(vs, &vr, &fr, fs, log)
 }
@@ -2355,7 +2400,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
                     let old = *fs;
                     *fs = sh;
                     release(&old);
-                    link_checked(vs, fs, log)
+                    link_checked(vs, fs, &ZeroList::EMPTY, log)
                 }
                 Some(Err(rc)) => rc,
                 None => report(
@@ -2373,7 +2418,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         if rc != 0 {
             return rc;
         }
-        link_checked(vs, fs, log)
+        link_checked(vs, fs, &zero, log)
     }
 }
 
@@ -2381,8 +2426,40 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
 /// two stages share one constant file, and the literals a stage folds into
 /// it count as well as its uniforms, so a program whose two files do not fit
 /// would draw with registers missing.
+///
+/// Before it refuses, the fragment shader is compiled again (with the link's
+/// zero list `zero`) to take only the registers the vertex stage leaves it:
+/// the end of its default block is then read from memory, as a stage over
+/// the whole file is (select.rs `select_from`). A pair that fits is left as
+/// it is. Refused only when the fragment stage's literals and driver slots
+/// alone pass what is left; [`vs_for_constant_file`] has made the vertex
+/// stage leave room for them when it could (docs/notes/gc-uniform-budget.md).
 #[cfg(not(feature = "gpu-v3d"))]
-fn link_checked(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter) -> i32 {
+fn link_checked(vs: &ShcShader, fs: &mut ShcShader, zero: &ZeroList, log: &mut CStrWriter) -> i32 {
+    #[cfg(feature = "gpu-vivante")]
+    if let Err((v, _)) = crate::vivante::shader::constant_files_fit(vs, fs) {
+        let room = crate::vivante::regs::GC_NUM_CONSTANTS.saturating_sub(v) as u16;
+        if let Some(fr) = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT && fr.const_regs != room) {
+            let facts = Facts { const_regs: room, ..Facts::of(&fr) };
+            match compile_and_publish_linked(
+                SHC_STAGE_FRAGMENT,
+                fr.glsl(),
+                fr.blend_key,
+                zero,
+                None,
+                facts,
+                store::KeepEnd::Low,
+                log,
+            ) {
+                Ok(sh) => {
+                    let old = *fs;
+                    *fs = sh;
+                    release(&old);
+                }
+                Err(rc) => return rc,
+            }
+        }
+    }
     #[cfg(feature = "gpu-vivante")]
     if let Err((v, f)) = crate::vivante::shader::constant_files_fit(vs, fs) {
         let _ = write!(
@@ -2393,8 +2470,72 @@ fn link_checked(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter) -> i32 {
         );
         return -EINVAL;
     }
-    let _ = (vs, fs, &log);
+    let _ = (vs, &fs, zero, &log);
     0
+}
+
+/// The program's vertex shader `vs` (a copy the caller holds, handed over),
+/// compiled again when its constant file leaves the fragment shader `fs`
+/// fewer registers than the fragment stage's literals and driver slots need
+/// even with its whole default block read from memory: the vertex stage then
+/// takes only what is left after them, and reads the end of its own default
+/// block from memory (docs/notes/gc-uniform-budget.md). The GL core asks for
+/// the program's vertex shader before it calls the link
+/// ([`online_compile_vs_linked`]), which then fits the fragment shader into
+/// the rest ([`link_checked`]). `vs` itself when the pair fits, when the
+/// fragment shader alone fits beside it, when a stage is not this back end's
+/// record, or when nothing would fit; the link then decides.
+#[cfg(feature = "gpu-vivante")]
+fn vs_for_constant_file(vs: ShcShader, fs: &ShcShader, log: &mut CStrWriter) -> Result<ShcShader, i32> {
+    use crate::vivante::regs::GC_NUM_CONSTANTS as FILE;
+    use crate::vivante::shader::{constant_files_fit, constant_registers};
+    if constant_files_fit(&vs, fs).is_ok() {
+        return Ok(vs);
+    }
+    let (Some(vr), Some(fr)) = (base_of(&vs), base_of(fs)) else {
+        return Ok(vs);
+    };
+    if vr.stage != SHC_STAGE_VERTEX || fr.stage != SHC_STAGE_FRAGMENT {
+        return Ok(vs);
+    }
+    let v = constant_registers(&vs);
+    /* the fragment stage in what the vertex stage leaves: its floor when
+     * that is too little (select_from spills until nothing is left) */
+    let room = FILE.saturating_sub(v) as u16;
+    let floor = match compile_and_publish_linked(
+        SHC_STAGE_FRAGMENT,
+        fr.glsl(),
+        fr.blend_key,
+        &ZeroList::EMPTY,
+        None,
+        Facts { const_regs: room, ..Facts::of(&fr) },
+        store::KeepEnd::Low,
+        log,
+    ) {
+        Ok(sh) => {
+            let f = constant_registers(&sh);
+            release(&sh);
+            f
+        }
+        /* the link compiles it again and reports what refused it */
+        Err(_) => return Ok(vs),
+    };
+    if v + floor <= FILE || floor >= FILE {
+        return Ok(vs);
+    }
+    let facts = Facts { const_regs: (FILE - floor) as u16, ..Facts::of(&vr) };
+    let rebuilt = compile_and_publish_linked(
+        SHC_STAGE_VERTEX,
+        vr.glsl(),
+        0,
+        &ZeroList::EMPTY,
+        vr.attrib_map,
+        facts,
+        store::KeepEnd::Low,
+        log,
+    );
+    release(&vs);
+    rebuilt
 }
 
 /// The fragment shader recompiled with the varyings in `zero` read as 0,
@@ -2613,6 +2754,7 @@ pub fn v3d_rt_variant(
         lod_key: pr.lod_key,
         vtx_key: VtxKey::NONE,
         uni_key: UniKey::NONE,
+        const_regs: crate::shaderc::CONST_REGS_FILE,
         if_lowering: pr.if_lowering,
         fs_reads: FsReads::NONE,
         consts: LinkConsts::NONE,
@@ -2679,7 +2821,30 @@ pub unsafe extern "C" fn online_compile_vs_linked(
         // SAFETY: a NUL-terminated source; `fs` is the program's fragment
         // shader, valid across the call.
         let (text, fs) = unsafe { (cstr_bytes(glsl), &*fs) };
-        return vs_for_fragment(text, None, fs, out, &mut log);
+        let rc = vs_for_fragment(text, None, fs, out, &mut log);
+        /* the GC7000: the shader's own vertex code, unless its constant file
+         * leaves the fragment stage too little ([`vs_for_constant_file`]) */
+        #[cfg(feature = "gpu-vivante")]
+        if rc == 1 {
+            let Ok(own) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(text), 0, store::KeepEnd::Low, &mut log)
+            else {
+                /* the object's compile reported it; its own code stays */
+                return 1;
+            };
+            return match vs_for_constant_file(own, fs, &mut log) {
+                Ok(sh) if sh.usc == own.usc && sh.priv_ == own.priv_ => {
+                    release(&sh);
+                    1
+                }
+                Ok(sh) => {
+                    // SAFETY: out is non-null and points at the caller's shc_shader.
+                    unsafe { out.write(sh) };
+                    0
+                }
+                Err(rc) => rc,
+            };
+        }
+        return rc;
     }
     // SAFETY: a NUL-terminated source (the shader object's copy) and a map
     // the caller holds across the call.
@@ -2705,6 +2870,19 @@ pub unsafe extern "C" fn online_compile_vs_linked(
         store::KeepEnd::Low,
         &mut log,
     ) {
+        /* the GC7000: refitted to the program's fragment shader when it
+         * carried one ([`vs_for_constant_file`]) */
+        #[cfg(feature = "gpu-vivante")]
+        // SAFETY: a non-null `fs` is the program's fragment shader, valid
+        // across the call.
+        Ok(sh) if !fs.is_null() => match vs_for_constant_file(sh, unsafe { &*fs }, &mut log) {
+            Ok(sh) => {
+                // SAFETY: out is non-null and points at the caller's shc_shader.
+                unsafe { out.write(sh) };
+                0
+            }
+            Err(rc) => rc,
+        },
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -3470,6 +3648,7 @@ pub unsafe extern "C" fn online_sampler_variant(
             lod_key: k,
             vtx_key: VtxKey::NONE,
             uni_key: UniKey::NONE,
+            const_regs: crate::shaderc::CONST_REGS_FILE,
             if_lowering: base.if_lowering,
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -3793,6 +3972,7 @@ mod cache_tests {
                     lod_key: LodKey::NONE,
                     vtx_key: VtxKey::NONE,
                     uni_key: UniKey::NONE,
+                    const_regs: crate::shaderc::CONST_REGS_FILE,
                     if_lowering: IfLowering::Default,
                     shader: ShcShader::ZERO,
                     blocks: crate::shaderc::ShcBlocks::EMPTY,
