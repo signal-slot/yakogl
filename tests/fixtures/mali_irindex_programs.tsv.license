@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The shader sources are dEQP-GLES2's (VK-GL-CTS 93bca01), verbatim from the DEQP_ES2_PROGRAMS harvest of tools/cts/deps.toml (tools/cts/deqp-es2-programs.sh); the case list is from the T6 slices' refusals.tsv. Read by tests/mali_irindex.rs.
