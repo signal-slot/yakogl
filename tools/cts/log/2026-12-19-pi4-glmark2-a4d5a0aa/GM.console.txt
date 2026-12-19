@@ -1,0 +1,752 @@
+19:03:43 [!p]104[?7h[6n[32766;32766H[6n         Stopping [0;1;39muser@1000.service[0m - User Manager for UID 1000...
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mvar-lib-docker-rootfs-overlayfs-7605928ac9534fc4a50c…[0m5928ac9534fc4a50c81b7fb28a59f9c8fba8a23688e23f420860f40e0b863.
+19:03:43 [[0;32m  OK  [0m] Started [0;1;39mplymouth-reboot.service[0m - Show Plymouth Reboot Screen.
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39muser@1000.service[0m - User Manager for UID 1000.
+19:03:43          Stopping [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions...
+19:03:43          Stopping [0;1;39muser-runtime-dir@1000.service[0m - User Runtime Directory /run/user/1000...
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mrun-user-1000.mount[0m - /run/user/1000.
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions.
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39muser-runtime-dir@1000.service[0m - User Runtime Directory /run/user/1000.
+19:03:43 [[0;32m  OK  [0m] Removed slice [0;1;39muser-1000.slice[0m - User Slice of UID 1000.
+19:03:43 [[0;32m  OK  [0m] Stopped target [0;1;39mremote-fs.target[0m - Remote File Systems.
+19:03:43 [[0;32m  OK  [0m] Stopped target [0;1;39mremote-fs-pre.target[0m - Preparation for Remote File Systems.
+19:03:43 [[0;32m  OK  [0m] Stopped target [0;1;39mnfs-client.target[0m - NFS client services.
+19:03:43          Stopping [0;1;39msystemd-logind.service[0m - User Login Management...
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-logind.service[0m - User Login Management.
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mrun-docker-netns-f06c2dd51a71.mount[0m - /run/docker/netns/f06c2dd51a71.
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mvar-lib-docker-rootfs-overlayfs-71b6e7bc5fcdc04f2d1a…[0m6e7bc5fcdc04f2d1aad65edfeab174477e08e06dc2ceb9370a5a06329e0cf.
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mrun-docker-netns-72ea821dcf92.mount[0m - /run/docker/netns/72ea821dcf92.
+19:03:43 [[0;32m  OK  [0m] Unmounted [0;1;39mvar-lib-docker-rootfs-overlayfs-0a027208a7a33e2dcd64…[0m27208a7a33e2dcd64b64cbbd347bdd82656d9677dcd6a5f5e4a0a082caf32.
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39mdocker.service[0m - Docker Application Container Engine.
+19:03:43 [[0;32m  OK  [0m] Stopped target [0;1;39mnetwork-online.target[0m - Network is Online.
+19:03:43 [[0;32m  OK  [0m] Stopped target [0;1;39mtime-set.target[0m - System Time Set.
+19:03:43 [[0;32m  OK  [0m] Stopped [0;1;39mNetworkManager-wait-online.service[0m - Network Manager Wait Online.
+19:03:44          Stopping [0;1;39mcontainerd.service[0m - containerd container runtime...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mcontainerd.service[0m - containerd container runtime.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mnetwork.target[0m - Network.
+19:03:44          Stopping [0;1;39mnetworking.service[0m - Raise network interfaces...
+19:03:44          Stopping [0;1;39mwpa_supplicant.service[0m - WPA supplicant...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mwpa_supplicant.service[0m - WPA supplicant.
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mnetworking.service[0m - Raise network interfaces.
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mtailscaled.service[0m - Tailscale node agent.
+19:03:44          Stopping [0;1;39mNetworkManager.service[0m - Network Manager...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mNetworkManager.service[0m - Network Manager.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mnetwork-pre.target[0m - Preparation for Network.
+19:03:44          Stopping [0;1;39mdbus.service[0m - D-Bus System Message Bus...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39mdbus.service[0m - D-Bus System Message Bus.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mbasic.target[0m - Basic System.
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-ask-password-plymouth.path[0m - Forward Password Requests to Plymouth Directory Watch.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mpaths.target[0m - Path Units.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mslices.target[0m - Slice Units.
+19:03:44 [[0;32m  OK  [0m] Removed slice [0;1;39muser.slice[0m - User and Session Slice.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39msockets.target[0m - Socket Units.
+19:03:44 [[0;32m  OK  [0m] Closed [0;1;39mavahi-daemon.socket[0m - Avahi mDNS/DNS-SD Stack Activation Socket.
+19:03:44 [[0;32m  OK  [0m] Closed [0;1;39mdbus.socket[0m - D-Bus System Message Bus Socket.
+19:03:44 [[0;32m  OK  [0m] Closed [0;1;39mdocker.socket[0m - Docker Socket for the API.
+19:03:44 [[0;32m  OK  [0m] Closed [0;1;39msshd-unix-local.socket[0m - OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+19:03:44 [[0;32m  OK  [0m] Closed [0;1;39msystemd-hostnamed.socket[0m - Hostname Service Socket.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39msysinit.target[0m - System Initialization.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mcryptsetup.target[0m - Local Encrypted Volumes.
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-ask-password-wall.path[0m - Forward Password Requests to Wall Directory Watch.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mintegritysetup.target[0m - Local Integrity Protected Volumes.
+19:03:44 [[0;32m  OK  [0m] Stopped target [0;1;39mveritysetup.target[0m - Local Verity Protected Volumes.
+19:03:44          Stopping [0;1;39msystemd-binfmt.service[0m - Set Up Additional Binary Formats...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-sysctl.service[0m - Apply Kernel Variables.
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-modules-load.service[0m - Load Kernel Modules.
+19:03:44          Stopping [0;1;39msystemd-timesyncd.service[0m - Network Time Synchronization...
+19:03:44 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-tmpfiles-setup.service[0m - Create System Files and Directories.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-timesyncd.service[0m - Network Time Synchronization.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-binfmt.service[0m - Set Up Additional Binary Formats.
+19:03:45 [[0;32m  OK  [0m] Unset automount [0;1;39mproc-sys-fs-binfmt_misc.automount[0m - Arbitrary Executable File Formats File System Automount Point.
+19:03:45 [[0;32m  OK  [0m] Stopped target [0;1;39mlocal-fs.target[0m - Local File Systems.
+19:03:45          Unmounting [0;1;39mboot-firmware.mount[0m - /boot/firmware...
+19:03:45          Unmounting [0;1;39mrun-docker-netns-default.mount[0m - /run/docker/netns/default...
+19:03:45          Unmounting [0;1;39mrun-lock.mount[0m - Legacy Locks Directory /run/lock...
+19:03:45          Unmounting [0;1;39mtmp.mount[0m - Temporary Directory /tmp...
+19:03:45 [[0;32m  OK  [0m] Unmounted [0;1;39mrun-docker-netns-default.mount[0m - /run/docker/netns/default.
+19:03:45 [[0;32m  OK  [0m] Unmounted [0;1;39mrun-lock.mount[0m - Legacy Locks Directory /run/lock.
+19:03:45 [[0;32m  OK  [0m] Unmounted [0;1;39mtmp.mount[0m - Temporary Directory /tmp.
+19:03:45 [[0;32m  OK  [0m] Stopped target [0;1;39mswap.target[0m - Swaps.
+19:03:45 [[0;32m  OK  [0m] Unmounted [0;1;39mboot-firmware.mount[0m - /boot/firmware.
+19:03:45 [[0;32m  OK  [0m] Reached target [0;1;39mumount.target[0m - Unmount All Filesystems.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-fsck@dev-disk-by\x2dpartuuid-269eab4a\x2d01.service[0m - File System Check on /dev/disk/by-partuuid/269eab4a-01.
+19:03:45 [[0;32m  OK  [0m] Removed slice [0;1;39msystem-systemd\x2dfsck.slice[0m - Slice /system/systemd-fsck.
+19:03:45 [[0;32m  OK  [0m] Stopped target [0;1;39mlocal-fs-pre.target[0m - Preparation for Local File Systems.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-remount-fs.service[0m - Remount Root and Kernel File Systems.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-tmpfiles-setup-dev.service[0m - Create Static Device Nodes in /dev.
+19:03:45 [[0;32m  OK  [0m] Stopped [0;1;39msystemd-tmpfiles-setup-dev-early.service[0m - Create Static Device Nodes in /dev gracefully.
+19:03:45 [[0;32m  OK  [0m] Reached target [0;1;39mshutdown.target[0m - System Shutdown.
+19:03:45 [[0;32m  OK  [0m] Reached target [0;1;39mfinal.target[0m - Late Shutdown Services.
+19:03:45 [[0;32m  OK  [0m] Finished [0;1;39msystemd-reboot.service[0m - System Reboot.
+19:03:45 [[0;32m  OK  [0m] Reached target [0;1;39mreboot.target[0m - System Reboot.
+19:03:45 [ 1840.849072] reboot: Restarting system with command '0 tryboot'
+19:03:49   4.17 [sdcard] pieeprom.upd not found
+19:03:49   4.17 [sdcard] recover4.elf not found
+19:03:49   4.17 [sdcard] recovery.elf not found
+19:03:49   4.04 Read start4.elf bytes  2299008 hnd 0x211ac
+19:03:49   4.10 Read fixup4.dat bytes     5496 hnd 0x20bca
+19:03:49   4.12 0x00d03114 0x00000000 0x00001fff
+19:03:49   4.15 MEM GPU: 76 ARM: 948 TOTAL: 1024
+19:03:49   4.52 Starting start4.elf @ 0xfec00200 partition 1
+19:03:49   4.35 XHCI-STOP
+19:03:49   4.35 xHC0 ver: 256 HCS: 05000420 fc000031 00e70004 HCC: 002841eb
+19:03:49   4.36 USBSTS 18
+19:03:49   4.36 PCI0 reset
+19:03:49   4.37 +
+19:03:49 
+19:03:49 MESS:00:00:04.386510:0: arasan: arasan_emmc_open
+19:03:49 MESS:00:00:04.388168:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+19:03:49 MESS:00:00:04.508395:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+19:03:49 MESS:00:00:04.521265:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+19:03:49 MESS:00:00:04.555554:0: boot-part: 1 fs-type: 0
+19:03:49 MESS:00:00:04.556967:0: boot-part: 1 fs-type: 3
+19:03:49 MESS:00:00:04.561350:0: arasan: arasan_emmc_set_clock C0: 0x00800f06 C1: 0x000e0207 emmc: 200000000 actual: 50000000 div: 0x00000002 target: 50000000 min: 0 max: 50000000 delay: 1
+19:03:49 MESS:00:00:04.724122:0: brfs: File read: /mfs/sd/tryboot.txt
+19:03:49 MESS:00:00:04.727015:0: brfs: File read: 266 bytes
+19:03:49 MESS:00:00:04.820189:0: HDMI1:EDID error reading EDID block 0 attempt 0
+19:03:49 MESS:00:00:04.824698:0: HDMI1:EDID giving up on reading EDID block 0
+19:03:49 MESS:00:00:04.839038:0: brfs: File read: /mfs/sd/tryboot.txt
+19:03:50 MESS:00:00:05.305135:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+19:03:50 MESS:00:00:05.310681:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+19:03:50 MESS:00:00:05.319718:0: *** Restart logging
+19:03:50 MESS:00:00:05.321490:0: brfs: File read: 266 bytes
+19:03:50 MESS:00:00:05.400398:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+19:03:50 MESS:00:00:05.405430:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+19:03:50 MESS:00:00:05.421257:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+19:03:50 MESS:00:00:05.427747:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+19:03:50 MESS:00:00:05.431927:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+19:03:50 MESS:00:00:05.440684:0: HDMI0: hdmi_pixel_encoding: 300000000
+19:03:50 MESS:00:00:05.446188:0: HDMI1: hdmi_pixel_encoding: 300000000
+19:03:50 MESS:00:00:05.466898:0: dtb_file 'bcm2711-rpi-4-b.dtb'
+19:03:50 MESS:00:00:05.482285:0: brfs: File read: /mfs/sd/bcm2711-rpi-4-b.dtb
+19:03:50 MESS:00:00:05.485575:0: Loaded 'bcm2711-rpi-4-b.dtb' to 0x100 size 0xdbb9
+19:03:50 MESS:00:00:05.526282:0: brfs: File read: 56249 bytes
+19:03:50 MESS:00:00:05.547403:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+19:03:50 MESS:00:00:05.612334:0: brfs: File read: 5971 bytes
+19:03:50 MESS:00:00:05.615047:0: brfs: File read: /mfs/sd/tryboot.txt
+19:03:50 MESS:00:00:05.658128:0: brfs: File read: 266 bytes
+19:03:50 MESS:00:00:05.661907:0: brfs: File read: /mfs/sd/cmdline.txt
+19:03:50 MESS:00:00:05.665288:0: Read command line from file 'cmdline.txt':
+19:03:50 MESS:00:00:05.671138:0: 'console=serial0,115200 console=tty1 root=PARTUUID=269eab4a-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP splash quiet'
+19:03:50 MESS:00:00:05.828270:0: brfs: File read: 145 bytes
+19:03:52 MESS:00:00:06.957605:0: brfs: File read: /mfs/sd/yakogl-GM.bin
+19:03:52 MESS:00:00:06.960338:0: Loaded 'yakogl-GM.bin' to 0x200000 size 0xcaddb0
+19:03:52 MESS:00:00:06.966777:0: Device tree loaded to 0x2eff1f00 (size 0xe0a1)
+19:03:52 MESS:00:00:06.976303:0: uart: Set PL011 baud rate to 103448.300000 Hz
+19:03:52 MESS:00:00:06.982543:0: uart: Baud rate change done...
+19:03:52 MESS:00:00:06.984565:0:sample: build tree=a4d5a0aa7 table=6c5b8a70
+19:03:52 board: watchdog armed
+19:03:52 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:03:52 board: rpi4 framebuffer 1280x720 (720 rows in memory) pitch 5120 phys 0x3e876000
+19:03:52 board: rpi4 framebuffer pixel order RGB depth 32: windows are RGBA8888
+19:03:52 board: V3D clock 250000000 -> 500000000 Hz (0)
+19:03:52 board: ARM clock measured 1800457088 Hz
+19:03:52 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+19:03:52 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args ""
+19:03:52 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+19:03:52 E: invalid file name!!
+19:03:52 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+19:03:52 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+19:03:52 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+19:03:52 osal(v3d): UIFCFG 0x00000045
+19:03:52 osal(v3d): ready: carve-out 96 MiB at phys 0x315a000, GPU VA 0x181000..0x6100000
+19:03:52 yakogl/v3d: tiled copies of 65536 bytes or more by the TFU
+19:03:52 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+19:03:52 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 25165824 bytes
+19:03:52 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+19:03:52 yakogl/v3d: clear program built: 400 bytes of code
+19:03:52 =======================================================
+19:03:52     glmark2 2023.01
+19:03:52 =======================================================
+19:03:52     OpenGL Information
+19:03:52     GL_VENDOR:      Signal Slot
+19:03:52     GL_RENDERER:    Broadcom V3D 4.2 (YakoGL)
+19:03:52     GL_VERSION:     OpenGL ES 2.0 YakoGL
+19:03:52     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+19:03:52     Surface Size:   800x600 windowed
+19:03:52 =======================================================
+19:03:52 glmark2-mem: entry 0 before setup: osal(v3d) mem: carve-out used 20095488, high-water 20095488, of 100134912 bytes; frees held 0 (0 bytes); longest free run 80039424 bytes (1 runs)
+19:03:52 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x2231ed ra 0x2231ec qba 0x223000 qea 0x2231ed
+19:03:52 [build] use-vbo=false:yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b9d000 BPCS 2600960 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+19:03:52 yakogl/v3d: job arenas high-water at frame 1: BCL 124 of 139264, RCL 493 of 4096, indirect 672 of 458752, data 516384 of 1048576, textures 0 of 8388608 bytes, 1 draws
+19:03:52 yakogl/v3d: binner tile pool high-water at frame 1: 28672 of 2629632 bytes (a job's pool not read)
+19:03:52 yakogl/v3d: TFU mipmap at frame 1: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 0, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:03:52 yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:03:52 yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:03:52 glmark2: the window is double-buffered by EGL (shown by the swap)
+19:03:52 yakogl/v3d: job arenas high-water at frame 2: BCL 124 of 139264, RCL 493 of 4096, indirect 672 of 458752, data 516384 of 1048576, textures 0 of 8388608 bytes, 1 draws
+19:03:52 yakogl/v3d: binner tile pool high-water at frame 2: 36864 of 2629632 bytes (a job's pool not read)
+19:03:52 yakogl/v3d: TFU mipmap at frame 2: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 0, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:03:52 yakogl/v3d: tiled copies for draws at frame 2, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:03:52 yakogl/v3d: other copies at frame 2: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:03:52 board: board_show copies the 800x600 window to the screen (not a view); every copy is counted
+19:04:02 yakogl/v3d: job arenas high-water at frame 2120: BCL 124 of 139264, RCL 493 of 4096, indirect 685 of 458752, data 516384 of 1048576, textures 0 of 8388608 bytes, 1 draws
+19:04:02 yakogl/v3d: binner tile pool high-water at frame 2120: 36864 of 2629632 bytes (a job's pool not read)
+19:04:02 yakogl/v3d: TFU mipmap at frame 2120: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 0, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:04:02 yakogl/v3d: tiled copies for draws at frame 2120, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:04:02 yakogl/v3d: other copies at frame 2120: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:04:02  FPS: 211 FrameTime: 4.754 ms
+19:04:02 glmark2-frame: [build] use-vbo=false: 2120 frames; us per frame: gl 1045, swap 3704, show 2, other 1, frame 4752; v3d last completed job per frame: prep 10, bin 136, render 767, total 9438 (end waited for in 2 of 2120) (jobs 2121 over 2120 frames, frames with more than one 1); g 4.650 ms
+19:04:02 glmark2-jobs: [build] use-vbo=false: frame 10: 1 job(s): total 3785 render 3633~ idle 881 bin 137 prep 10
+19:04:02 glmark2-steps: [build] use-vbo=false: us per frame: program 1, uniforms 0, attribs 169, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 172; untimed laps 0
+19:04:02 glmark2-counters: [build] use-vbo=false: frames 2120 jobs 2120 waits 2120 wait.ns 1175517 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:04:02 glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 b8a0, crc16q e3cd; mean 12 12 12; black no
+19:04:02 glmark2-mem: entry 0 end: osal(v3d) mem: carve-out used 26376448, high-water 26390016, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:02 glmark2-mem: entry 1 before setup: osal(v3d) mem: carve-out used 26376448, high-water 26390016, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:12 [build] use-vbo=true: FPS: 276 FrameTime: 3.626 ms
+19:04:12 glmark2-frame: [build] use-vbo=true: 2760 frames; us per frame: gl 24, swap 3599, show 0, other 1, frame 3624; v3d last completed job per frame: prep 10, bin 136, render 823, total 970 (end waited for in 1 of 2759) (jobs 2760 over 2759 frames, frames with more than one 1); g 3.631 ms
+19:04:12 glmark2-jobs: [build] use-vbo=true: frame 10: 1 job(s): total 3580 render 3429~ idle 25 bin 136 prep 10
+19:04:12 glmark2-steps: [build] use-vbo=true: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 3; untimed laps 0
+19:04:12 glmark2-counters: [build] use-vbo=true: frames 2760 jobs 2760 waits 2760 wait.ns 1267247 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:04:12 glmark2-picture: [build] use-vbo=true: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 fc2a, crc16q 217f; mean 12 12 12; black no
+19:04:12 glmark2-mem: entry 1 end: osal(v3d) mem: carve-out used 26376448, high-water 26906624, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:12 glmark2-mem: entry 2 before setup: osal(v3d) mem: carve-out used 26376448, high-water 26906624, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:12 [texture] texture-filter=nearest:yakogl/v3d: tiled copies high-water 1052672 of 25165824 bytes
+19:04:12 yakogl/v3d: job arenas high-water at frame 4881: BCL 124 of 139264, RCL 493 of 4096, indirect 720 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:04:12 yakogl/v3d: binner tile pool high-water at frame 4881: 36864 of 2629632 bytes (a job's pool not read)
+19:04:12 yakogl/v3d: TFU mipmap at frame 4881: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 0, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:04:12 yakogl/v3d: tiled copies for draws at frame 4881, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:04:12 yakogl/v3d: other copies at frame 4881: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:04:22 yakogl/v3d: job arenas high-water at frame 7551: BCL 124 of 139264, RCL 493 of 4096, indirect 733 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:04:22 yakogl/v3d: binner tile pool high-water at frame 7551: 36864 of 2629632 bytes (a job's pool not read)
+19:04:22 yakogl/v3d: TFU mipmap at frame 7551: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 0, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:04:22 yakogl/v3d: tiled copies for draws at frame 7551, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:04:22 yakogl/v3d: other copies at frame 7551: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:04:22  FPS: 266 FrameTime: 3.773 ms
+19:04:23 glmark2-frame: [texture] texture-filter=nearest: 2671 frames; us per frame: gl 32, swap 3738, show 0, other 1, frame 3771; v3d last completed job per frame: prep 10, bin 30, render 917, total 954 (end waited for in 1 of 2670) (jobs 2671 over 2670 frames, frames with more than one 1); g 3.673 ms
+19:04:23 glmark2-jobs: [texture] texture-filter=nearest: frame 10: 1 job(s): total 3620 render 3573~ idle 27 bin 31 prep 10
+19:04:23 glmark2-steps: [texture] texture-filter=nearest: us per frame: program 1, uniforms 0, attribs 0, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 4; untimed laps 0
+19:04:23 glmark2-counters: [texture] texture-filter=nearest: frames 2671 jobs 2671 waits 2671 wait.ns 1214169 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/420704/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 1048576 smp.packed 2671 smp.reused 0
+19:04:23 glmark2-picture: [texture] texture-filter=nearest: 800x600; probes c 313131ff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 739c, crc16q b8e1; mean 14 14 14; black no
+19:04:23 glmark2-mem: entry 2 end: osal(v3d) mem: carve-out used 26376448, high-water 28842496, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:23 glmark2-mem: entry 3 before setup: osal(v3d) mem: carve-out used 26376448, high-water 28842496, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:33 [texture] texture-filter=linear: FPS: 270 FrameTime: 3.714 ms
+19:04:33 glmark2-frame: [texture] texture-filter=linear: 2695 frames; us per frame: gl 30, swap 3680, show 0, other 1, frame 3711; v3d last completed job per frame: prep 10, bin 30, render 919, total 957 (end waited for in 1 of 2694) (jobs 2695 over 2694 frames, frames with more than one 1); g 3.670 ms
+19:04:33 glmark2-jobs: [texture] texture-filter=linear: frame 10: 1 job(s): total 3648 render 3602~ idle 27 bin 31 prep 10
+19:04:33 glmark2-steps: [texture] texture-filter=linear: us per frame: program 1, uniforms 0, attribs 0, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 4; untimed laps 0
+19:04:33 glmark2-counters: [texture] texture-filter=linear: frames 2695 jobs 2695 waits 2695 wait.ns 1218938 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/415963/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 1048576 smp.packed 2695 smp.reused 0
+19:04:33 glmark2-picture: [texture] texture-filter=linear: 800x600; probes c 2e2f2fff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 ce8b, crc16q dad4; mean 14 14 14; black no
+19:04:33 glmark2-mem: entry 3 end: osal(v3d) mem: carve-out used 26376448, high-water 28842496, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:33 glmark2-mem: entry 4 before setup: osal(v3d) mem: carve-out used 26376448, high-water 28842496, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:43 [texture] texture-filter=mipmap: FPS: 272 FrameTime: 3.683 ms
+19:04:43 glmark2-frame: [texture] texture-filter=mipmap: 2717 frames; us per frame: gl 32, swap 3649, show 0, other 0, frame 3681; v3d last completed job per frame: prep 10, bin 30, render 988, total 1026 (end waited for in 1 of 2716) (jobs 2717 over 2716 frames, frames with more than one 1); g 3.692 ms
+19:04:43 glmark2-jobs: [texture] texture-filter=mipmap: frame 10: 1 job(s): total 3674 render 3630~ idle 27 bin 29 prep 10
+19:04:43 glmark2-steps: [texture] texture-filter=mipmap: us per frame: program 1, uniforms 0, attribs 0, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 4; untimed laps 0
+19:04:43 glmark2-counters: [texture] texture-filter=mipmap: frames 2717 jobs 2717 waits 2717 wait.ns 1291285 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/4503389/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 1 tex.bytes 1400832 smp.packed 2717 smp.reused 0
+19:04:43 glmark2-picture: [texture] texture-filter=mipmap: 800x600; probes c 2d2e2eff, tl 1b1d1dff, tr 000000ff, bl 050404ff, br 000000ff; crc16 8e1d, crc16q cfbb; mean 14 14 14; black no
+19:04:43 glmark2-mem: entry 4 end: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:43 glmark2-mem: entry 5 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:43 [shading] shading=gouraud:yakogl: program 2 has no uniform 'ModelViewMatrix'
+19:04:43 yakogl/v3d: job arenas high-water at frame 12965: BCL 124 of 139264, RCL 493 of 4096, indirect 733 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:04:43 yakogl/v3d: binner tile pool high-water at frame 12965: 49152 of 2629632 bytes (a job's pool not read)
+19:04:43 yakogl/v3d: TFU mipmap at frame 12965: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:04:43 yakogl/v3d: tiled copies for draws at frame 12965, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:04:43 yakogl/v3d: other copies at frame 12965: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:04:53  FPS: 271 FrameTime: 3.696 ms
+19:04:53 glmark2-frame: [shading] shading=gouraud: 2708 frames; us per frame: gl 26, swap 3666, show 0, other 2, frame 3694; v3d last completed job per frame: prep 10, bin 246, render 943, total 1201 (end waited for in 1 of 2707) (jobs 2708 over 2707 frames, frames with more than one 1); g 4.970 ms
+19:04:53 glmark2-jobs: [shading] shading=gouraud: frame 10: 1 job(s): total 3621 render 3359~ idle 24 bin 247 prep 10
+19:04:53 glmark2-steps: [shading] shading=gouraud: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 3; untimed laps 0
+19:04:53 glmark2-counters: [shading] shading=gouraud: frames 2708 jobs 2708 waits 2708 wait.ns 1487494 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:04:53 glmark2-picture: [shading] shading=gouraud: 800x600; probes c 0000c9ff, tl 000000ff, tr 000000ff, bl 000011ff, br 00008fff; crc16 2dcd, crc16q 9691; mean 0 0 17; black no
+19:04:53 glmark2-mem: entry 5 end: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:53 glmark2-mem: entry 6 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:04:54 [shading] shading=blinn-phong-inf:yakogl: program 2 has no uniform 'ModelViewMatrix'
+19:05:03  FPS: 202 FrameTime: 4.951 ms
+19:05:03 glmark2-frame: [shading] shading=blinn-phong-inf: 2022 frames; us per frame: gl 67, swap 4879, show 0, other 2, frame 4948; v3d last completed job per frame: prep 17, bin 246, render 1136, total 1405 (end waited for in 1 of 2021) (jobs 2022 over 2021 frames, frames with more than one 1); g 4.921 ms
+19:05:03 glmark2-jobs: [shading] shading=blinn-phong-inf: frame 10: 1 job(s): total 4889 render 4616~ idle 59 bin 249 prep 17
+19:05:03 glmark2-steps: [shading] shading=blinn-phong-inf: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:05:03 glmark2-counters: [shading] shading=blinn-phong-inf: frames 2022 jobs 2022 waits 2022 wait.ns 2061841 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:05:03 glmark2-picture: [shading] shading=blinn-phong-inf: 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191925ff, br 19198cff; crc16 f107, crc16q e247; mean 5 5 18; black no
+19:05:03 glmark2-mem: entry 6 end: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:04 glmark2-mem: entry 7 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:04 [shading] shading=phong:yakogl/v3d: job arenas high-water at frame 17694: BCL 124 of 139264, RCL 493 of 4096, indirect 768 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:04 yakogl/v3d: binner tile pool high-water at frame 17694: 49152 of 2629632 bytes (a job's pool not read)
+19:05:04 yakogl/v3d: TFU mipmap at frame 17694: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:04 yakogl/v3d: tiled copies for draws at frame 17694, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:04 yakogl/v3d: other copies at frame 17694: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:14 yakogl/v3d: job arenas high-water at frame 19701: BCL 124 of 139264, RCL 493 of 4096, indirect 781 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:14 yakogl/v3d: binner tile pool high-water at frame 19701: 49152 of 2629632 bytes (a job's pool not read)
+19:05:14 yakogl/v3d: TFU mipmap at frame 19701: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:14 yakogl/v3d: tiled copies for draws at frame 19701, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:14 yakogl/v3d: other copies at frame 19701: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:14  FPS: 200 FrameTime: 5.021 ms
+19:05:14 glmark2-frame: [shading] shading=phong: 2008 frames; us per frame: gl 67, swap 4949, show 0, other 2, frame 5018; v3d last completed job per frame: prep 17, bin 247, render 1447, total 1716 (end waited for in 1 of 2007) (jobs 2008 over 2007 frames, frames with more than one 1); g 4.971 ms
+19:05:14 glmark2-jobs: [shading] shading=phong: frame 10: 1 job(s): total 4881 render 4642~ idle 61 bin 215 prep 17
+19:05:14 glmark2-steps: [shading] shading=phong: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:05:14 glmark2-counters: [shading] shading=phong: frames 2008 jobs 2008 waits 2008 wait.ns 2365319 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:05:14 glmark2-picture: [shading] shading=phong: 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050586ff, br 0505bfff; crc16 7a36, crc16q c6ee; mean 1 1 28; black no
+19:05:14 glmark2-mem: entry 7 end: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:14 glmark2-mem: entry 8 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:24 [shading] shading=cel: FPS: 203 FrameTime: 4.950 ms
+19:05:24 glmark2-frame: [shading] shading=cel: 2022 frames; us per frame: gl 67, swap 4878, show 0, other 2, frame 4947; v3d last completed job per frame: prep 17, bin 234, render 1569, total 1837 (end waited for in 1 of 2021) (jobs 2022 over 2021 frames, frames with more than one 1); g 4.935 ms
+19:05:24 glmark2-jobs: [shading] shading=cel: frame 10: 1 job(s): total 4928 render 4656~ idle 61 bin 248 prep 17
+19:05:24 glmark2-steps: [shading] shading=cel: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:05:24 glmark2-counters: [shading] shading=cel: frames 2022 jobs 2022 waits 2022 wait.ns 2494476 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:05:24 glmark2-picture: [shading] shading=cel: 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 f6b2, crc16q 7354; mean 0 25 0; black no
+19:05:24 glmark2-mem: entry 8 end: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:24 glmark2-mem: entry 9 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29194752, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:25 yakogl: program 2 has no uniform 'NormalMap'
+19:05:25 yakogl: program 2 has no uniform 'HeightMap'
+19:05:25 [bump] bump-render=high-poly:yakogl/v3d: job arenas high-water at frame 21725: BCL 124 of 139264, RCL 493 of 4096, indirect 781 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:25 yakogl/v3d: binner tile pool high-water at frame 21725: 73728 of 2629632 bytes (a job's pool not read)
+19:05:25 yakogl/v3d: TFU mipmap at frame 21725: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:25 yakogl/v3d: tiled copies for draws at frame 21725, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:25 yakogl/v3d: other copies at frame 21725: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:29 yakogl/v3d: job arenas high-water at frame 22495: BCL 124 of 139264, RCL 493 of 4096, indirect 781 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:29 yakogl/v3d: binner tile pool high-water at frame 22495: 77824 of 2629632 bytes (a job's pool not read)
+19:05:29 yakogl/v3d: TFU mipmap at frame 22495: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:29 yakogl/v3d: tiled copies for draws at frame 22495, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:29 yakogl/v3d: other copies at frame 22495: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:29 yakogl/v3d: job arenas high-water at frame 22630: BCL 124 of 139264, RCL 493 of 4096, indirect 781 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:29 yakogl/v3d: binner tile pool high-water at frame 22630: 81920 of 2629632 bytes (a job's pool not read)
+19:05:29 yakogl/v3d: TFU mipmap at frame 22630: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:29 yakogl/v3d: tiled copies for draws at frame 22630, by reason: plain 3, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:29 yakogl/v3d: other copies at frame 22630: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:35  FPS: 193 FrameTime: 5.190 ms
+19:05:35 glmark2-frame: [bump] bump-render=high-poly: 1930 frames; us per frame: gl 66, swap 5115, show 0, other 2, frame 5183; v3d last completed job per frame: prep 17, bin 765, render 1344, total 2137 (end waited for in 1 of 1929) (jobs 1930 over 1929 frames, frames with more than one 1); g 5.059 ms
+19:05:35 glmark2-jobs: [bump] bump-render=high-poly: frame 10: 1 job(s): total 5037 render 4242~ idle 60 bin 772 prep 17
+19:05:35 glmark2-steps: [bump] bump-render=high-poly: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:05:35 glmark2-counters: [bump] bump-render=high-poly: frames 1930 jobs 1930 waits 1930 wait.ns 2760642 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:05:35 glmark2-picture: [bump] bump-render=high-poly: 800x600; probes c a2a2a2ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 a704, crc16q b996; mean 15 15 15; black no
+19:05:35 glmark2-mem: entry 9 end: osal(v3d) mem: carve-out used 26376448, high-water 29846016, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:35 glmark2-mem: entry 10 before setup: osal(v3d) mem: carve-out used 26376448, high-water 29846016, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:35 yakogl: program 2 has no uniform 'HeightMap'
+19:05:35 [bump] bump-render=normals:yakogl/v3d: tiled copies high-water 4198400 of 25165824 bytes
+19:05:45  FPS: 202 FrameTime: 4.951 ms
+19:05:45 glmark2-frame: [bump] bump-render=normals: 2021 frames; us per frame: gl 83, swap 4863, show 0, other 2, frame 4948; v3d last completed job per frame: prep 17, bin 32, render 1033, total 1088 (end waited for in 1 of 2020) (jobs 2021 over 2020 frames, frames with more than one 1); g 4.966 ms
+19:05:45 glmark2-jobs: [bump] bump-render=normals: frame 10: 1 job(s): total 4908 render 4852~ idle 65 bin 33 prep 17
+19:05:45 glmark2-steps: [bump] bump-render=normals: us per frame: program 4, uniforms 1, attribs 2, textures 3, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 12; untimed laps 0
+19:05:45 glmark2-counters: [bump] bump-render=normals: frames 2021 jobs 2021 waits 2021 wait.ns 1675388 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/1740685/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 4194304 smp.packed 2021 smp.reused 0
+19:05:45 glmark2-picture: [bump] bump-render=normals: 800x600; probes c a8a8a8ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 6675, crc16q 8d3f; mean 15 15 15; black no
+19:05:45 glmark2-mem: entry 10 end: osal(v3d) mem: carve-out used 26376448, high-water 36209920, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:45 glmark2-mem: entry 11 before setup: osal(v3d) mem: carve-out used 26376448, high-water 36209920, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:46 yakogl: program 2 has no uniform 'NormalMap'
+19:05:46 [bump] bump-render=height:yakogl/v3d: job arenas high-water at frame 25675: BCL 124 of 139264, RCL 493 of 4096, indirect 800 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:46 yakogl/v3d: binner tile pool high-water at frame 25675: 81920 of 2629632 bytes (a job's pool not read)
+19:05:46 yakogl/v3d: TFU mipmap at frame 25675: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:46 yakogl/v3d: tiled copies for draws at frame 25675, by reason: plain 4, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:46 yakogl/v3d: other copies at frame 25675: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:56 yakogl/v3d: job arenas high-water at frame 27681: BCL 124 of 139264, RCL 493 of 4096, indirect 813 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 1 draws
+19:05:56 yakogl/v3d: binner tile pool high-water at frame 27681: 81920 of 2629632 bytes (a job's pool not read)
+19:05:56 yakogl/v3d: TFU mipmap at frame 27681: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:05:56 yakogl/v3d: tiled copies for draws at frame 27681, by reason: plain 4, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:05:56 yakogl/v3d: other copies at frame 27681: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:05:56  FPS: 200 FrameTime: 5.022 ms
+19:05:56 glmark2-frame: [bump] bump-render=height: 2007 frames; us per frame: gl 86, swap 4931, show 0, other 2, frame 5019; v3d last completed job per frame: prep 17, bin 32, render 1097, total 1151 (end waited for in 1 of 2006) (jobs 2007 over 2006 frames, frames with more than one 1); g 4.960 ms
+19:05:56 glmark2-jobs: [bump] bump-render=height: frame 10: 1 job(s): total 4874 render 4817~ idle 69 bin 34 prep 17
+19:05:56 glmark2-steps: [bump] bump-render=height: us per frame: program 4, uniforms 1, attribs 3, textures 3, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 14; untimed laps 0
+19:05:56 glmark2-counters: [bump] bump-render=height: frames 2007 jobs 2007 waits 2007 wait.ns 1741444 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 2007 smp.reused 0
+19:05:56 glmark2-picture: [bump] bump-render=height: 800x600; probes c 989898ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 5088, crc16q b0ec; mean 15 15 15; black no
+19:05:56 glmark2-mem: entry 11 end: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:05:56 glmark2-mem: entry 12 before setup: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:06 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: FPS: 201 FrameTime: 4.990 ms
+19:06:06 glmark2-frame: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 2006 frames; us per frame: gl 68, swap 4916, show 0, other 2, frame 4986; v3d last completed job per frame: prep 17, bin 42, render 2200, total 2262 (end waited for in 1 of 2005) (jobs 2006 over 2005 frames, frames with more than one 1); g 4.994 ms
+19:06:06 glmark2-jobs: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: frame 10: 1 job(s): total 4921 render 4857~ idle 63 bin 41 prep 17
+19:06:06 glmark2-steps: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: us per frame: program 4, uniforms 0, attribs 1, textures 3, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 12; untimed laps 0
+19:06:06 glmark2-counters: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: frames 2006 jobs 2006 waits 2006 wait.ns 2841615 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/792630/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 1920000 smp.packed 2006 smp.reused 0
+19:06:06 glmark2-picture: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1c4e, crc16q 2919; mean 0 0 1; black no
+19:06:06 glmark2-mem: entry 12 end: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:06 glmark2-mem: entry 13 before setup: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:16 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: FPS: 201 FrameTime: 4.994 ms
+19:06:16 glmark2-frame: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 2006 frames; us per frame: gl 71, swap 4912, show 0, other 2, frame 4985; v3d last completed job per frame: prep 17, bin 42, render 4515, total 4576 (end waited for in 1 of 2005) (jobs 2006 over 2005 frames, frames with more than one 1); g 4.968 ms
+19:06:16 glmark2-jobs: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: frame 10: 1 job(s): total 4924 render 4858~ idle 65 bin 42 prep 17
+19:06:16 glmark2-steps: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: us per frame: program 4, uniforms 0, attribs 1, textures 3, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 12; untimed laps 0
+19:06:16 glmark2-counters: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: frames 2006 jobs 2006 waits 2006 wait.ns 5158144 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/792333/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 1920000 smp.packed 2006 smp.reused 0
+19:06:16 glmark2-picture: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 4857, crc16q c3f1; mean 231 233 221; black no
+19:06:16 glmark2-mem: entry 13 end: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:16 glmark2-mem: entry 14 before setup: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:16 [pulsar] light=false:quads=5:texture=false:yakogl/v3d: job arenas high-water at frame 31694: BCL 217 of 139264, RCL 493 of 4096, indirect 1888 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 5 draws
+19:06:16 yakogl/v3d: binner tile pool high-water at frame 31694: 81920 of 2629632 bytes (a job's pool not read)
+19:06:16 yakogl/v3d: TFU mipmap at frame 31694: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:06:16 yakogl/v3d: tiled copies for draws at frame 31694, by reason: plain 6, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:06:16 yakogl/v3d: other copies at frame 31694: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:06:26 yakogl/v3d: job arenas high-water at frame 33667: BCL 217 of 139264, RCL 493 of 4096, indirect 1901 of 458752, data 516384 of 1048576, textures 56 of 8388608 bytes, 5 draws
+19:06:26 yakogl/v3d: binner tile pool high-water at frame 33667: 81920 of 2629632 bytes (a job's pool not read)
+19:06:26 yakogl/v3d: TFU mipmap at frame 33667: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:06:26 yakogl/v3d: tiled copies for draws at frame 33667, by reason: plain 6, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:06:26 yakogl/v3d: other copies at frame 33667: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0
+19:06:26  FPS: 196 FrameTime: 5.109 ms
+19:06:26 glmark2-frame: [pulsar] light=false:quads=5:texture=false: 1974 frames; us per frame: gl 207, swap 4893, show 0, other 2, frame 5102; v3d last completed job per frame: prep 17, bin 38, render 1074, total 1129 (end waited for in 1 of 1973) (jobs 1974 over 1973 frames, frames with more than one 1); g 5.044 ms
+19:06:26 glmark2-jobs: [pulsar] light=false:quads=5:texture=false: frame 10: 1 job(s): total 4813 render 4763~ idle 197 bin 27 prep 17
+19:06:26 glmark2-steps: [pulsar] light=false:quads=5:texture=false: us per frame: program 15, uniforms 4, attribs 13, textures 5, state 3, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 42; untimed laps 0
+19:06:26 glmark2-counters: [pulsar] light=false:quads=5:texture=false: frames 1974 jobs 1974 waits 1974 wait.ns 1735209 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:06:26 glmark2-picture: [pulsar] light=false:quads=5:texture=false: 800x600; probes c 70026fff, tl 5b0413ff, tr 000000ff, bl 000000ff, br 801b4cff; crc16 07f2, crc16q f605; mean 47 32 45; black no
+19:06:26 glmark2-mem: entry 14 end: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:26 glmark2-mem: entry 15 before setup: osal(v3d) mem: carve-out used 26376448, high-water 36245504, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:27 yakogl/v3d: a 800x600 render target is sampled from its render image (1920000 bytes, 1 levels): no tiled copy
+19:06:27 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4:yakogl/v3d: job arenas high-water at frame 33668: BCL 217 of 139264, RCL 493 of 4096, indirect 1901 of 458752, data 516384 of 1048576, textures 88 of 8388608 bytes, 5 draws
+19:06:27 yakogl/v3d: binner tile pool high-water at frame 33668: 81920 of 2629632 bytes (a job's pool not read)
+19:06:27 yakogl/v3d: TFU mipmap at frame 33668: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:06:27 yakogl/v3d: tiled copies for draws at frame 33668, by reason: plain 7, r32f 0, first-sample 6, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:06:27 yakogl/v3d: other copies at frame 33668: upload 2, arena 0, stamp-replaced 0, stale-given-back 0, image-store 13, level0-back 0, chain-back 0
+19:06:36  FPS: 86 FrameTime: 11.757 ms
+19:06:36 glmark2-frame: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 852 frames; us per frame: gl 6672, swap 5065, show 0, other 1, frame 11738; v3d last completed job per frame: prep 869, bin 7, render 318, total 1201 (end waited for in 852 of 852) (jobs 9384 over 852 frames, frames with more than one 852); g 11.680 ms
+19:06:37 glmark2-jobs: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: frame 10: 8 job(s): total 1141 render 770 idle 17 bin 38 prep 327; total 1070 render 319 idle 2 bin 7 prep 739; total 1173 render 918 idle 17 bin 24 prep 225; total 1206 render 320 idle 1 bin 7 prep 873; total 1180 render 924 idle 18 bin 23 prep 227; total 1208 render 317 idle 1 bin 7 prep 878; total 1167 render 913 idle 17 bin 24 prep 225; total 1197 render 316 idle 1 bin 7 prep 868
+19:06:37 glmark2-steps: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: us per frame: program 79, uniforms 13, attribs 35, textures 51, state 20, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 200; untimed laps 0
+19:06:37 glmark2-counters: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: frames 852 jobs 9373 waits 9373 wait.ns 4807481404 wait.untimed 0 copy.image-store 7669 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 7668 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 8520 smp.reused 3408
+19:06:37 glmark2-picture: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 04e8, crc16q dc1b; mean 205 211 190; black no
+19:06:37 glmark2-mem: entry 15 end: osal(v3d) mem: carve-out used 26376448, high-water 38921216, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:37 glmark2-mem: entry 16 before setup: osal(v3d) mem: carve-out used 26376448, high-water 38921216, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:37 [desktop] effect=shadow:windows=4:yakogl/v3d: job arenas high-water at frame 34520: BCL 664 of 139264, RCL 493 of 4096, indirect 5088 of 458752, data 516384 of 1048576, textures 184 of 8388608 bytes, 25 draws
+19:06:37 yakogl/v3d: binner tile pool high-water at frame 34520: 81920 of 2629632 bytes (a job's pool not read)
+19:06:37 yakogl/v3d: TFU mipmap at frame 34520: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:06:37 yakogl/v3d: tiled copies for draws at frame 34520, by reason: plain 8, r32f 0, first-sample 11, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:06:37 yakogl/v3d: other copies at frame 34520: upload 6, arena 0, stamp-replaced 0, stale-given-back 0, image-store 7672, level0-back 0, chain-back 0
+19:06:47  FPS: 139 FrameTime: 7.244 ms
+19:06:47 glmark2-frame: [desktop] effect=shadow:windows=4: 1382 frames; us per frame: gl 2246, swap 4991, show 0, other 2, frame 7239; v3d last completed job per frame: prep 1071, bin 22, render 1028, total 1564 (end waited for in 2 of 1382) (jobs 4160 over 1382 frames, frames with more than one 1382); g 7.182 ms
+19:06:47 glmark2-jobs: [desktop] effect=shadow:windows=4: frame 10: 3 job(s): total 5010 render 4947~ idle 624 bin 39 prep 17; total 6076 render 1079 idle 18 bin 37 prep 4954; total 1484 render 381~ idle 17 bin 23 prep 1074
+19:06:47 glmark2-steps: [desktop] effect=shadow:windows=4: us per frame: program 128, uniforms 23, attribs 59, textures 83, state 32, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 327; untimed laps 0
+19:06:47 glmark2-counters: [desktop] effect=shadow:windows=4: frames 1382 jobs 4147 waits 4148 wait.ns 1483292733 wait.untimed 0 copy.first-sample 1 copy.image-store 1381 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 1381 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/787685/0 tile.untimed 0 tfu.jobs 1 tfu.failed 0 tex.n 1 tex.bytes 1920000 smp.packed 2764 smp.reused 33168
+19:06:47 glmark2-picture: [desktop] effect=shadow:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 76f7, crc16q 9469; mean 197 202 182; black no
+19:06:47 glmark2-mem: entry 16 end: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:47 glmark2-mem: entry 17 before setup: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:57 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 90 FrameTime: 11.123 ms
+19:06:57 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 901 frames; us per frame: gl 6062, swap 5035, show 0, other 4, frame 11101; v3d last completed job per frame: prep 17, bin 143, render 1356, total 1511 (end waited for in 1 of 900) (jobs 901 over 900 frames, frames with more than one 1); g 10.918 ms
+19:06:57 glmark2-jobs: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frame 10: 1 job(s): total 5079 render 4904~ idle 6130 bin 150 prep 18
+19:06:57 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 11, uniforms 3, attribs 7, textures 4, state 2, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 29; untimed laps 0
+19:06:57 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 901 jobs 901 waits 901 wait.ns 2302557 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:06:57 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c bedef2f2, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 fa3d, crc16q 4a45; mean 41 56 66; black no
+19:06:57 glmark2-mem: entry 17 end: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:06:57 glmark2-mem: entry 18 before setup: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:07 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: FPS: 101 FrameTime: 9.979 ms
+19:07:08 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 1004 frames; us per frame: gl 4926, swap 5036, show 0, other 4, frame 9966; v3d last completed job per frame: prep 17, bin 145, render 1357, total 1531 (end waited for in 1 of 1003) (jobs 1004 over 1003 frames, frames with more than one 1); g 9.920 ms
+19:07:08 glmark2-jobs: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: frame 10: 1 job(s): total 5109 render 4945~ idle 4557 bin 139 prep 18
+19:07:08 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: us per frame: program 11, uniforms 3, attribs 7, textures 4, state 2, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 29; untimed laps 0
+19:07:08 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: frames 1004 jobs 1004 waits 1004 wait.ns 2442202 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:07:08 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 6390, crc16q 3b29; mean 42 57 65; black no
+19:07:08 glmark2-mem: entry 18 end: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:08 glmark2-mem: entry 19 before setup: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:18 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 102 FrameTime: 9.828 ms
+19:07:18 glmark2-frame: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 1019 frames; us per frame: gl 4795, swap 5016, show 0, other 4, frame 9815; v3d last completed job per frame: prep 17, bin 238, render 1358, total 1567 (end waited for in 1 of 1018) (jobs 1019 over 1018 frames, frames with more than one 1); g 9.817 ms
+19:07:18 glmark2-jobs: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: frame 10: 1 job(s): total 5095 render 4830~ idle 4720 bin 240 prep 18
+19:07:18 glmark2-steps: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 11, uniforms 3, attribs 7, textures 4, state 2, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 29; untimed laps 0
+19:07:18 glmark2-counters: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 1019 jobs 1019 waits 1019 wait.ns 2822415 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:07:18 glmark2-picture: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 b8eb, crc16q 7156; mean 42 57 66; black no
+19:07:18 glmark2-mem: entry 19 end: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:18 glmark2-mem: entry 20 before setup: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:20 [ideas] speed=duration:yakogl/v3d: job arenas high-water at frame 38826: BCL 5528 of 139264, RCL 493 of 4096, indirect 76720 of 458752, data 516384 of 1048576, textures 184 of 8388608 bytes, 180 draws
+19:07:20 yakogl/v3d: binner tile pool high-water at frame 38826: 81920 of 2629632 bytes (a job's pool not read)
+19:07:20 yakogl/v3d: TFU mipmap at frame 38826: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:20 yakogl/v3d: tiled copies for draws at frame 38826, by reason: plain 8, r32f 0, first-sample 11, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:20 yakogl/v3d: other copies at frame 38826: upload 6, arena 0, stamp-replaced 0, stale-given-back 0, image-store 9053, level0-back 0, chain-back 0
+19:07:20 yakogl/v3d: job arenas high-water at frame 38838: BCL 7044 of 139264, RCL 493 of 4096, indirect 96752 of 458752, data 516384 of 1048576, textures 184 of 8388608 bytes, 227 draws
+19:07:20 yakogl/v3d: binner tile pool high-water at frame 38838: 81920 of 2629632 bytes (a job's pool not read)
+19:07:20 yakogl/v3d: TFU mipmap at frame 38838: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:20 yakogl/v3d: tiled copies for draws at frame 38838, by reason: plain 8, r32f 0, first-sample 11, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:20 yakogl/v3d: other copies at frame 38838: upload 6, arena 0, stamp-replaced 0, stale-given-back 0, image-store 9053, level0-back 0, chain-back 0
+19:07:24 yakogl/v3d: job arenas high-water at frame 39125: BCL 10796 of 139264, RCL 493 of 4096, indirect 173344 of 458752, data 516384 of 1048576, textures 184 of 8388608 bytes, 353 draws
+19:07:24 yakogl/v3d: binner tile pool high-water at frame 39125: 81920 of 2629632 bytes (a job's pool not read)
+19:07:24 yakogl/v3d: TFU mipmap at frame 39125: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:24 yakogl/v3d: tiled copies for draws at frame 39125, by reason: plain 8, r32f 0, first-sample 11, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:24 yakogl/v3d: other copies at frame 39125: upload 6, arena 0, stamp-replaced 0, stale-given-back 0, image-store 9053, level0-back 0, chain-back 0
+19:07:31 yakogl/v3d: job arenas high-water at frame 39536: BCL 10796 of 139264, RCL 493 of 4096, indirect 173357 of 458752, data 516384 of 1048576, textures 184 of 8388608 bytes, 353 draws
+19:07:31 yakogl/v3d: binner tile pool high-water at frame 39536: 81920 of 2629632 bytes (a job's pool not read)
+19:07:31 yakogl/v3d: TFU mipmap at frame 39536: 0 chains (0 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 1, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:31 yakogl/v3d: tiled copies for draws at frame 39536, by reason: plain 9, r32f 0, first-sample 11, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:31 yakogl/v3d: other copies at frame 39536: upload 6, arena 0, stamp-replaced 0, stale-given-back 0, image-store 9053, level0-back 0, chain-back 0
+19:07:31  FPS: 71 FrameTime: 14.185 ms
+19:07:31 glmark2-frame: [ideas] speed=duration: 711 frames; us per frame: gl 8926, swap 5249, show 0, other 2, frame 14177; v3d last completed job per frame: prep 17, bin 182, render 1902, total 2126 (end waited for in 1 of 710) (jobs 711 over 710 frames, frames with more than one 1); g 15.870 ms
+19:07:31 glmark2-jobs: [ideas] speed=duration: frame 10: 1 job(s): total 4861 render 4722~ idle 4860 bin 116 prep 17
+19:07:31 glmark2-steps: [ideas] speed=duration: us per frame: program 795, uniforms 242, attribs 484, textures 471, state 154, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 2147; untimed laps 0
+19:07:31 glmark2-counters: [ideas] speed=duration: frames 711 jobs 711 waits 711 wait.ns 2317544 wait.untimed 0 copy.plain 1 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/19092/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 1 tex.bytes 1024 smp.packed 386 smp.reused 62146
+19:07:31 glmark2-picture: [ideas] speed=duration: 800x600; probes c 2b223cff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 4164, crc16q e1db; mean 5 4 7; black no
+19:07:31 glmark2-mem: entry 20 end: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:31 glmark2-mem: entry 21 before setup: osal(v3d) mem: carve-out used 26376448, high-water 39781632, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:32 [jellyfish] <default>:yakogl/v3d: tiled copies high-water 8519680 of 25165824 bytes
+19:07:41  FPS: 199 FrameTime: 5.038 ms
+19:07:41 glmark2-frame: [jellyfish] <default>: 1988 frames; us per frame: gl 144, swap 4885, show 0, other 2, frame 5031; v3d last completed job per frame: prep 17, bin 117, render 2446, total 2571 (end waited for in 1 of 1987) (jobs 1988 over 1987 frames, frames with more than one 1); g 5.038 ms
+19:07:41 glmark2-jobs: [jellyfish] <default>: frame 10: 1 job(s): total 4920 render 4779~ idle 55 tfu 1/103us bin 117 prep 17
+19:07:41 glmark2-steps: [jellyfish] <default>: us per frame: program 8, uniforms 2, attribs 5, textures 6, state 1, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 23; untimed laps 0
+19:07:41 glmark2-counters: [jellyfish] <default>: frames 1988 jobs 1988 waits 1988 wait.ns 3150903 wait.untimed 0 copy.plain 32 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/3485237/0 tile.untimed 0 tfu.jobs 32 tfu.failed 0 tex.n 32 tex.bytes 8388608 smp.packed 3976 smp.reused 0
+19:07:41 glmark2-picture: [jellyfish] <default>: 800x600; probes c 7e7639b2, tl 578ef9ff, tr 578ef9ff, bl 3358c8ff, br 3358c8ff; crc16 b025, crc16q 8f6c; mean 69 101 189; black no
+19:07:41 glmark2-mem: entry 21 end: osal(v3d) mem: carve-out used 26376448, high-water 46892032, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:41 glmark2-mem: entry 22 before setup: osal(v3d) mem: carve-out used 26376448, high-water 46892032, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:07:44 yakogl: program 8 has no uniform 'fogDensity'
+19:07:44 yakogl: program 8 has no uniform 'fogNear'
+19:07:44 yakogl: program 8 has no uniform 'fogFar'
+19:07:44 yakogl: program 8 has no uniform 'fogColor'
+19:07:45 [terrain] <default>:yakogl/v3d: the TFU made the 10-level chain of a 800x600 render image: glGenerateMipmap filters nothing
+19:07:45 yakogl/v3d: job arenas high-water at frame 41525: BCL 10796 of 139264, RCL 493 of 4096, indirect 173357 of 458752, data 516384 of 1048576, textures 248 of 8388608 bytes, 353 draws
+19:07:45 yakogl/v3d: binner tile pool high-water at frame 41525: 94208 of 2629632 bytes (a job's pool not read)
+19:07:45 yakogl/v3d: TFU mipmap at frame 41525: 1 chains (1 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 14, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:45 yakogl/v3d: tiled copies for draws at frame 41525, by reason: plain 44, r32f 0, first-sample 18, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:45 yakogl/v3d: other copies at frame 41525: upload 7, arena 0, stamp-replaced 0, stale-given-back 0, image-store 9054, level0-back 0, chain-back 0
+19:07:55  FPS: 31 FrameTime: 32.840 ms
+19:07:57 glmark2-frame: [terrain] <default>: 305 frames; us per frame: gl 27716, swap 5088, show 0, other 1, frame 32805; v3d last completed job per frame: prep 385, bin 37, render 1774, total 3003 (end waited for in 305 of 305) (jobs 2443 over 305 frames, frames with more than one 305); g 31.427 ms
+19:07:57 glmark2-jobs: [terrain] <default>: frame 10: 8 job(s): total 8334 render 4914~ idle 0 tfu 1/805us bin 37 prep 2571; total 9848 render 4085 idle 18 bin 38 prep 5719; total 9260 render 5207 idle 1 bin 7 prep 4039; total 5332 render 192 idle 1 bin 7 prep 5127; total 13058 render 8569 idle 0 tfu 1/806us bin 3545 prep 130; total 13468 render 460 idle 0 tfu 1/114us bin 7 prep 12879; total 952 render 287 idle 0 tfu 1/114us bin 8 prep 536; total 2990 render 1763 idle 0 tfu 1/806us bin 38 prep 376
+19:07:57 glmark2-steps: [terrain] <default>: us per frame: program 60, uniforms 9, attribs 17, textures 34, state 9, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 130; untimed laps 0
+19:07:57 glmark2-counters: [terrain] <default>: frames 305 jobs 2441 waits 2441 wait.ns 7670213200 wait.untimed 0 copy.plain 2 copy.first-sample 7 copy.image-store 2129 mip.refused.unknown 4 mip.queued 1521 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 2433 rt.cpuwrites 0 rt.nomem 0 rt.chains 1521 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/51912463/0 tile.untimed 0 tfu.jobs 2 tfu.failed 0 tex.n 9 tex.bytes 10991616 smp.packed 2440 smp.reused 1525
+19:07:57 glmark2-picture: [terrain] <default>: 800x600; probes c 575e0fff, tl 5a5c11ff, tr 799124ff, bl 596616ff, br 708e22ff; crc16 fa6a, crc16q d3a7; mean 119 128 44; black no
+19:07:57 glmark2-mem: entry 22 end: osal(v3d) mem: carve-out used 26392064, high-water 73063424, of 100134912 bytes; frees held 0 (0 bytes); longest free run 49794816 bytes (9 runs)
+19:07:57 glmark2-mem: entry 23 before setup: osal(v3d) mem: carve-out used 26392064, high-water 73063424, of 100134912 bytes; frees held 0 (0 bytes); longest free run 49794816 bytes (9 runs)
+19:07:57 [shadow] <default>:yakogl/v3d: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+19:07:57 yakogl/v3d: job arenas high-water at frame 41830: BCL 10796 of 139264, RCL 853 of 4096, indirect 173357 of 458752, data 516384 of 1048576, textures 248 of 8388608 bytes, 353 draws
+19:07:57 yakogl/v3d: binner tile pool high-water at frame 41830: 94208 of 2629632 bytes (a job's pool not read)
+19:07:57 yakogl/v3d: TFU mipmap at frame 41830: 1521 chains (1521 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 14, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:07:57 yakogl/v3d: tiled copies for draws at frame 41830, by reason: plain 44, r32f 0, first-sample 18, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:07:57 yakogl/v3d: other copies at frame 41830: upload 7, arena 0, stamp-replaced 0, stale-given-back 0, image-store 11182, level0-back 0, chain-back 0
+19:07:57 yakogl/v3d: sampler variants high-water at frame 41830: 1 built, 0 refused (a program and key re-link once)
+19:08:06  FPS: 134 FrameTime: 7.507 ms
+19:08:06 glmark2-frame: [shadow] <default>: 1334 frames; us per frame: gl 2315, swap 5185, show 0, other 2, frame 7502; v3d last completed job per frame: prep 1326, bin 22, render 714, total 2033 (end waited for in 1333 of 1334) (jobs 4002 over 1334 frames, frames with more than one 1334); g 7.389 ms
+19:08:06 glmark2-jobs: [shadow] <default>: frame 10: 3 job(s): total 5945 render 5028~ idle 68 bin 159 prep 752; total 6471 render 1246 idle 18 bin 94 prep 5125; total 2049 render 715 idle 18 bin 23 prep 1306
+19:08:06 glmark2-steps: [shadow] <default>: us per frame: program 51, uniforms 2, attribs 7, textures 21, state 2, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 86; untimed laps 0
+19:08:06 glmark2-counters: [shadow] <default>: frames 1334 jobs 4002 waits 4002 wait.ns 2695133641 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 1334 smp.reused 0
+19:08:06 glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 4e0a, crc16q bba0; mean 34 34 34; black no
+19:08:06 glmark2-mem: entry 23 end: osal(v3d) mem: carve-out used 26376448, high-water 73063424, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:06 glmark2-mem: entry 24 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73063424, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:09 [refract] <default>:yakogl/v3d: job arenas high-water at frame 43164: BCL 10796 of 139264, RCL 853 of 4096, indirect 173357 of 458752, data 516384 of 1048576, textures 248 of 8388608 bytes, 353 draws
+19:08:09 yakogl/v3d: binner tile pool high-water at frame 43164: 241664 of 2629632 bytes (a job's pool not read)
+19:08:09 yakogl/v3d: TFU mipmap at frame 43164: 1521 chains (1521 queued behind a job, 0 waited), refused: uninit 0, levels 0, not-rt 0, unknown 15, stamp 0, relayout 0, no-tfu 0, flush 0, unstored 0, wait 0, layout 0, pack 0, no-query 0, tfu 0
+19:08:09 yakogl/v3d: tiled copies for draws at frame 43164, by reason: plain 44, r32f 0, first-sample 19, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0
+19:08:09 yakogl/v3d: other copies at frame 43164: upload 8, arena 0, stamp-replaced 0, stale-given-back 0, image-store 11182, level0-back 0, chain-back 0
+19:08:09 yakogl/v3d: sampler variants high-water at frame 43164: 2 built, 0 refused (a program and key re-link once)
+19:08:19  FPS: 58 FrameTime: 17.372 ms
+19:08:19 glmark2-frame: [refract] <default>: 578 frames; us per frame: gl 10406, swap 6922, show 0, other 1, frame 17329; v3d last completed job per frame: prep 5164, bin 27, render 727, total 5925 (end waited for in 578 of 578) (jobs 1734 over 578 frames, frames with more than one 578); g 17.106 ms
+19:08:19 glmark2-jobs: [refract] <default>: frame 10: 3 job(s): total 10951 render 5697~ idle 0 tfu 1/3222us bin 1269 prep 756; total 15700 render 4436 idle 18 bin 1106 prep 10152; total 6241 render 715 idle 18 bin 23 prep 5497
+19:08:19 glmark2-steps: [refract] <default>: us per frame: program 239, uniforms 2, attribs 5, textures 8, state 2, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 257; untimed laps 0
+19:08:19 glmark2-counters: [refract] <default>: frames 578 jobs 1734 waits 1734 wait.ns 3408199594 wait.untimed 0 copy.first-sample 1 copy.image-store 577 mip.refused.unknown 1 mip.queued 577 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 577 rt.cpuwrites 0 rt.nomem 0 rt.chains 577 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/50113111/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 1 tex.bytes 11001856 smp.packed 1734 smp.reused 0
+19:08:19 glmark2-picture: [refract] <default>: 800x600; probes c 5c50b9ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 411f, crc16q a5ab; mean 24 20 32; black no
+19:08:19 glmark2-mem: entry 24 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:19 glmark2-mem: entry 25 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:29 [conditionals] fragment-steps=0:vertex-steps=0: FPS: 205 FrameTime: 4.894 ms
+19:08:29 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=0: 2046 frames; us per frame: gl 61, swap 4824, show 0, other 2, frame 4887; v3d last completed job per frame: prep 17, bin 56, render 898, total 968 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.859 ms
+19:08:29 glmark2-jobs: [conditionals] fragment-steps=0:vertex-steps=0: frame 10: 1 job(s): total 4817 render 4738~ idle 57 bin 56 prep 17
+19:08:29 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=0: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:08:29 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=0: frames 2046 jobs 2046 waits 2046 wait.ns 1619785 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:08:29 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 f455, crc16q 1103; mean 56 56 56; black no
+19:08:29 glmark2-mem: entry 25 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:29 glmark2-mem: entry 26 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:40 [conditionals] fragment-steps=5:vertex-steps=0: FPS: 205 FrameTime: 4.895 ms
+19:08:40 glmark2-frame: [conditionals] fragment-steps=5:vertex-steps=0: 2046 frames; us per frame: gl 61, swap 4824, show 0, other 3, frame 4888; v3d last completed job per frame: prep 17, bin 55, render 1409, total 1477 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.901 ms
+19:08:40 glmark2-jobs: [conditionals] fragment-steps=5:vertex-steps=0: frame 10: 1 job(s): total 4855 render 4782~ idle 59 bin 49 prep 17
+19:08:40 glmark2-steps: [conditionals] fragment-steps=5:vertex-steps=0: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:08:40 glmark2-counters: [conditionals] fragment-steps=5:vertex-steps=0: frames 2046 jobs 2046 waits 2046 wait.ns 2128655 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:08:40 glmark2-picture: [conditionals] fragment-steps=5:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr c2c2c2ff, bl eaeaeaff, br 474747ff; crc16 37d2, crc16q 533c; mean 49 49 49; black no
+19:08:40 glmark2-mem: entry 26 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:40 glmark2-mem: entry 27 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:50 [conditionals] fragment-steps=0:vertex-steps=5: FPS: 205 FrameTime: 4.896 ms
+19:08:50 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=5: 2046 frames; us per frame: gl 62, swap 4824, show 0, other 2, frame 4888; v3d last completed job per frame: prep 17, bin 64, render 915, total 1001 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.903 ms
+19:08:50 glmark2-jobs: [conditionals] fragment-steps=0:vertex-steps=5: frame 10: 1 job(s): total 4858 render 4771~ idle 60 bin 64 prep 17
+19:08:50 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:08:50 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=5: frames 2046 jobs 2046 waits 2046 wait.ns 1653653 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:08:50 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=5: 800x600; probes c 000000ff, tl 030303ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 07ad, crc16q ff73; mean 55 55 55; black no
+19:08:50 glmark2-mem: entry 27 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:08:50 glmark2-mem: entry 28 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:00 [function] fragment-complexity=low:fragment-steps=5: FPS: 205 FrameTime: 4.895 ms
+19:09:00 glmark2-frame: [function] fragment-complexity=low:fragment-steps=5: 2046 frames; us per frame: gl 61, swap 4825, show 0, other 2, frame 4888; v3d last completed job per frame: prep 17, bin 55, render 1153, total 1221 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.902 ms
+19:09:00 glmark2-jobs: [function] fragment-complexity=low:fragment-steps=5: frame 10: 1 job(s): total 4857 render 4784~ idle 59 bin 50 prep 17
+19:09:00 glmark2-steps: [function] fragment-complexity=low:fragment-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:09:00 glmark2-counters: [function] fragment-complexity=low:fragment-steps=5: frames 2046 jobs 2046 waits 2046 wait.ns 1873847 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:09:00 glmark2-picture: [function] fragment-complexity=low:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 9caf, crc16q 026c; mean 54 54 54; black no
+19:09:00 glmark2-mem: entry 28 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:00 glmark2-mem: entry 29 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:10 [function] fragment-complexity=medium:fragment-steps=5: FPS: 205 FrameTime: 4.896 ms
+19:09:10 glmark2-frame: [function] fragment-complexity=medium:fragment-steps=5: 2046 frames; us per frame: gl 62, swap 4824, show 0, other 2, frame 4888; v3d last completed job per frame: prep 17, bin 56, render 1786, total 1862 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.901 ms
+19:09:10 glmark2-jobs: [function] fragment-complexity=medium:fragment-steps=5: frame 10: 1 job(s): total 4852 render 4773~ idle 59 bin 55 prep 17
+19:09:10 glmark2-steps: [function] fragment-complexity=medium:fragment-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:09:10 glmark2-counters: [function] fragment-complexity=medium:fragment-steps=5: frames 2046 jobs 2046 waits 2046 wait.ns 2515594 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:09:10 glmark2-picture: [function] fragment-complexity=medium:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 ec86, crc16q 4511; mean 54 54 54; black no
+19:09:10 glmark2-mem: entry 29 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:10 glmark2-mem: entry 30 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:10 yakogl: program 2 has no uniform 'FragmentLoops'
+19:09:20 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 205 FrameTime: 4.894 ms
+19:09:20 glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 2045 frames; us per frame: gl 63, swap 4825, show 0, other 2, frame 4890; v3d last completed job per frame: prep 17, bin 90, render 1219, total 1329 (end waited for in 1 of 2044) (jobs 2045 over 2044 frames, frames with more than one 1); g 4.903 ms
+19:09:20 glmark2-jobs: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frame 10: 1 job(s): total 4820 render 4707~ idle 60 bin 89 prep 17
+19:09:20 glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 1, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:09:20 glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 2045 jobs 2045 waits 2045 wait.ns 1981184 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:09:20 glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 b58e, crc16q 3a4a; mean 54 54 54; black no
+19:09:20 glmark2-mem: entry 30 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:20 glmark2-mem: entry 31 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:20 yakogl: program 2 has no uniform 'FragmentLoops'
+19:09:31 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: FPS: 205 FrameTime: 4.894 ms
+19:09:31 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 2045 frames; us per frame: gl 63, swap 4824, show 0, other 2, frame 4889; v3d last completed job per frame: prep 17, bin 90, render 1219, total 1329 (end waited for in 1 of 2044) (jobs 2045 over 2044 frames, frames with more than one 1); g 4.895 ms
+19:09:31 glmark2-jobs: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: frame 10: 1 job(s): total 4863 render 4749~ idle 60 bin 91 prep 17
+19:09:31 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: us per frame: program 3, uniforms 1, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:09:31 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: frames 2045 jobs 2045 waits 2045 wait.ns 1978778 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:09:31 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 377f, crc16q 9ea1; mean 54 54 54; black no
+19:09:31 glmark2-mem: entry 31 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:31 glmark2-mem: entry 32 before setup: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:41 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: FPS: 205 FrameTime: 4.894 ms
+19:09:41 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 2046 frames; us per frame: gl 63, swap 4823, show 0, other 2, frame 4888; v3d last completed job per frame: prep 17, bin 89, render 2246, total 2356 (end waited for in 1 of 2045) (jobs 2046 over 2045 frames, frames with more than one 1); g 4.897 ms
+19:09:41 glmark2-jobs: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: frame 10: 1 job(s): total 4859 render 4745~ idle 60 bin 90 prep 17
+19:09:41 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: us per frame: program 3, uniforms 1, attribs 1, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 8; untimed laps 0
+19:09:41 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: frames 2046 jobs 2046 waits 2046 wait.ns 3008620 wait.untimed 0 mip.queued 0 mip.full 0 rt.live 0 rt.bytes 0 rt.direct 0 rt.cpuwrites 0 rt.nomem 0 rt.chains 0 rt.back 0 tiled.n 0 tiled.bytes 0 tiled.hot 0 tile.ns 0/0/0 tile.untimed 0 tfu.jobs 0 tfu.failed 0 tex.n 0 tex.bytes 0 smp.packed 0 smp.reused 0
+19:09:41 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 6c4c, crc16q bb0b; mean 54 54 54; black no
+19:09:41 glmark2-mem: entry 32 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 bytes (7 runs)
+19:09:41 =======================================================
+19:09:41                                   glmark2 Score: 181 
+19:09:41 =======================================================
+19:09:41 glmark2: score 181: 33 scenes ran, 0 failed, 0 unsupported (33 list entries)
+19:09:41 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+19:09:41 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+19:09:41 glmark2-list:  0 build:use-vbo=false         ran 211 fps  1 build:use-vbo=true          ran 276 fps
+19:09:41 glmark2-list:  2 texture:texture-filter=ne.. ran 266 fps  3 texture:texture-filter=li.. ran 270 fps
+19:09:41 glmark2-list:  4 texture:texture-filter=mi.. ran 272 fps  5 shading:shading=gouraud     ran 271 fps
+19:09:41 glmark2-list:  6 shading:shading=blinn-pho.. ran 202 fps  7 shading:shading=phong       ran 200 fps
+19:09:41 glmark2-list:  8 shading:shading=cel         ran 203 fps  9 bump:bump-render=high-poly  ran 193 fps
+19:09:41 glmark2-list: 10 bump:bump-render=normals    ran 202 fps 11 bump:bump-render=height     ran 200 fps
+19:09:41 glmark2-list: 12 effect2d:kernel=0,1,0;1,-.. ran 201 fps 13 effect2d:kernel=1,1,1,1,1.. ran 201 fps
+19:09:41 glmark2-list: 14 pulsar                      ran 196 fps 15 desktop:effect=blur         ran 86 fps
+19:09:41 glmark2-list: 16 desktop:effect=shadow       ran 139 fps 17 buffer:interleave=false:u.. ran 90 fps
+19:09:41 glmark2-list: 18 buffer:interleave=false:u.. ran 101 fps 19 buffer:interleave=true      ran 102 fps
+19:09:41 glmark2-list: 20 ideas                       ran 71 fps  21 jellyfish                   ran 199 fps
+19:09:41 glmark2-list: 22 terrain                     ran 31 fps  23 shadow                      ran 134 fps
+19:09:41 glmark2-list: 24 refract                     ran 58 fps  25 conditionals:fragment-ste.. ran 205 fps
+19:09:41 glmark2-list: 26 conditionals:fragment-ste.. ran 205 fps 27 conditionals:fragment-ste.. ran 205 fps
+19:09:41 glmark2-list: 28 function:fragment-complex.. ran 205 fps 29 function:fragment-complex.. ran 205 fps
+19:09:41 glmark2-list: 30 loop:fragment-loop=false    ran 205 fps 31 loop:fragment-uniform=false ran 205 fps
+19:09:41 glmark2-list: 32 loop:fragment-uniform=true  ran 205 fps
+19:09:41 yk-record: 594b1201 fc3f00b5 6184003f 00258320
+19:09:41 shaderc: keep high-water 90176 of 1048576 bytes (2752 held now)
+19:09:41 yakogl: draws refused 0
+19:09:41 glmark2: PASS
+19:09:41 board: holding 20 s, then the reset
+19:10:01 board: record, 369 s after boot
+19:10:01 glmark2-jobs: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: frame 10: 1 job(s): total 4859 render 4745~ idle 60 bin 90 prep 17
+19:10:01 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: us per frame: program 3, uniforms 1, attribs 1, textures 1, state 0, back rest 0,
+19:10:01 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: frames 2046 jobs 2046 waits 2046 wait.ns 3008620 wait.untimed 0 mip.queued 0 m
+19:10:01 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff;
+19:10:01 glmark2-mem: entry 32 end: osal(v3d) mem: carve-out used 26376448, high-water 73809408, of 100134912 bytes; frees held 0 (0 bytes); longest free run 73729024 
+19:10:01 glmark2: score 181: 33 scenes ran, 0 failed, 0 unsupported (33 list entries)
+19:10:01 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+19:10:01 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+19:10:01 glmark2-list:  0 build:use-vbo=false         ran 211 fps  1 build:use-vbo=true          ran 276 fps
+19:10:01 glmark2-list:  2 texture:texture-filter=ne.. ran 266 fps  3 texture:texture-filter=li.. ran 270 fps
+19:10:01 glmark2-list:  4 texture:texture-filter=mi.. ran 272 fps  5 shading:shading=gouraud     ran 271 fps
+19:10:01 glmark2-list:  6 shading:shading=blinn-pho.. ran 202 fps  7 shading:shading=phong       ran 200 fps
+19:10:01 glmark2-list:  8 shading:shading=cel         ran 203 fps  9 bump:bump-render=high-poly  ran 193 fps
+19:10:01 glmark2-list: 10 bump:bump-render=normals    ran 202 fps 11 bump:bump-render=height     ran 200 fps
+19:10:01 glmark2-list: 12 effect2d:kernel=0,1,0;1,-.. ran 201 fps 13 effect2d:kernel=1,1,1,1,1.. ran 201 fps
+19:10:01 glmark2-list: 14 pulsar                      ran 196 fps 15 desktop:effect=blur         ran 86 fps
+19:10:02 glmark2-list: 16 desktop:effect=shadow       ran 139 fps 17 buffer:interleave=false:u.. ran 90 fps
+19:10:02 glmark2-list: 18 buffer:interleave=false:u.. ran 101 fps 19 buffer:interleave=true      ran 102 fps
+19:10:02 glmark2-list: 20 ideas                       ran 71 fps  21 jellyfish                   ran 199 fps
+19:10:02 glmark2-list: 22 terrain                     ran 31 fps  23 shadow                      ran 134 fps
+19:10:02 glmark2-list: 24 refract                     ran 58 fps  25 conditionals:fragment-ste.. ran 205 fps
+19:10:02 glmark2-list: 26 conditionals:fragment-ste.. ran 205 fps 27 conditionals:fragment-ste.. ran 205 fps
+19:10:02 glmark2-list: 28 function:fragment-complex.. ran 205 fps 29 function:fragment-complex.. ran 205 fps
+19:10:02 glmark2-list: 30 loop:fragment-loop=false    ran 205 fps 31 loop:fragment-uniform=false ran 205 fps
+19:10:02 glmark2-list: 32 loop:fragment-uniform=true  ran 205 fps
+19:10:02 yk-record: 594b1201 fc3f00b5 6184003f 00258320
+19:10:02 shaderc: keep high-water 90176 of 1048576 bytes (2752 held now)
+19:10:02 yakogl: draws refused 0
+19:10:02 glmark2: PASS
+19:10:02 board: holding 20 s, then the reset
+19:10:02 yk-record: 594b1201 fc3f00b5 6184003f 00258320
+19:10:02 board: feeding stopped; the PM watchdog resets the SoC
+19:10:30 [0;21;33mpci_bus 0000:01: supply vpcie3v3 not found, using dummy regulator[0m
+19:10:30 [0;21;33mpci_bus 0000:01: supply vpcie3v3aux not found, using dummy regulator[0m
+19:10:30 [0;21;33mpci_bus 0000:01: supply vpcie12v not found, using dummy regulator[0m
+19:10:30 e2fsck 1.47.2 (1-Jan-2025)
+19:10:30 rootfs: clean, 607070/3765888 files, 7608980/15302144 blocks
+19:10:32 [!p]104[?7h[0;21;33msnd_bcm2835: module is from the staging directory, the quality is unknown, you have been warned.[0m
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39msystemd-rfkill.socket[0m - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39mplymouth-read-write.service[0m - Tell Plymouth To Write Out Runtime Data.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39mconsole-setup.service[0m - Set console font and keymap.
+19:10:33          Starting [0;1;39mfake-hwclock-load.service[0m - Restore the current clock...
+19:10:33          Starting [0;1;39mmodprobe@efi_pstore.service[0m - Load Kernel Module efi_pstore...
+19:10:33          Mounting [0;1;39mproc-sys-fs-binfmt_misc.mount[0m - Arbitrary Executable File Formats File System...
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39mmodprobe@efi_pstore.service[0m - Load Kernel Module efi_pstore.
+19:10:33 [[0;32m  OK  [0m] Mounted [0;1;39mproc-sys-fs-binfmt_misc.mount[0m - Arbitrary Executable File Formats File System.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39mfake-hwclock-load.service[0m - Restore the current clock.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39msystemd-binfmt.service[0m - Set Up Additional Binary Formats.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39msystemd-tmpfiles-setup.service[0m - Create System Files and Directories.
+19:10:33          Mounting [0;1;39mrun-rpc_pipefs.mount[0m - RPC Pipe File System...
+19:10:33 [[0;32m  OK  [0m] Reached target [0;1;39msysinit.target[0m - System Initialization.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mapt-daily.timer[0m - Daily apt download activities.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mapt-daily-upgrade.timer[0m - Daily apt upgrade and clean activities.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mdpkg-db-backup.timer[0m - Daily dpkg database backup timer.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39me2scrub_all.timer[0m - Periodic ext4 Online Metadata Check for All Filesystems.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mexim4-base.timer[0m - Daily exim4-base housekeeping.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mfake-hwclock-save.timer[0m - Periodically save current clock.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mfstrim.timer[0m - Discard unused filesystem blocks once a week.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mlogrotate.timer[0m - Daily rotation of log files.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39mman-db.timer[0m - Daily man-db regeneration.
+19:10:33 [[0;32m  OK  [0m] Started [0;1;39msystemd-tmpfiles-clean.timer[0m - Daily Cleanup of Temporary Directories.
+19:10:33 [[0;32m  OK  [0m] Reached target [0;1;39mtimers.target[0m - Timer Units.
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39mavahi-daemon.socket[0m - Avahi mDNS/DNS-SD Stack Activation Socket.
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39mdbus.socket[0m - D-Bus System Message Bus Socket.
+19:10:33          Starting [0;1;39mdocker.socket[0m - Docker Socket for the API...
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39msshd-unix-local.socket[0m - OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39msystemd-hostnamed.socket[0m - Hostname Service Socket.
+19:10:33 [[0;32m  OK  [0m] Listening on [0;1;39mdocker.socket[0m - Docker Socket for the API.
+19:10:33 [[0;32m  OK  [0m] Reached target [0;1;39msockets.target[0m - Socket Units.
+19:10:33 [[0;32m  OK  [0m] Reached target [0;1;39mbasic.target[0m - Basic System.
+19:10:33          Starting [0;1;39malsa-restore.service[0m - Save/Restore Sound Card State...
+19:10:33          Starting [0;1;39mavahi-daemon.service[0m - Avahi mDNS/DNS-SD Stack...
+19:10:33          Starting [0;1;39mdbus.service[0m - D-Bus System Message Bus...
+19:10:33          Starting [0;1;39mdphys-swapfile.service[0m - dphys-swapfile - set up, mount/unmount, and delete a swap file...
+19:10:33          Starting [0;1;39me2scrub_reap.service[0m - Remove Stale Online ext4 Metadata Check Snapshots...
+19:10:33          Starting [0;1;39mglamor-test.service[0m - Check for glamor...
+19:10:33          Starting [0;1;39mpolkit.service[0m - Authorization Manager...
+19:10:33          Starting [0;1;39mrp1-test.service[0m - Check for RP1 displays for Xorg...
+19:10:33          Starting [0;1;39mrpi-eeprom-update.service[0m - Check for Raspberry Pi EEPROM updates...
+19:10:33          Starting [0;1;39msshswitch.service[0m - Turn on SSH if /boot/ssh or /boot/firmware/ssh is present...
+19:10:33          Starting [0;1;39msystemd-logind.service[0m - User Login Management...
+19:10:33 [[0;32m  OK  [0m] Mounted [0;1;39mrun-rpc_pipefs.mount[0m - RPC Pipe File System.
+19:10:33 [[0;32m  OK  [0m] Finished [0;1;39malsa-restore.service[0m - Save/Restore Sound Card State.
+19:10:34 [[0;32m  OK  [0m] Reached target [0;1;39mrpc_pipefs.target[0m.
+19:10:34 [[0;32m  OK  [0m] Reached target [0;1;39msound.target[0m - Sound Card.
+19:10:34          Starting [0;1;39mnfs-blkmap.service[0m - pNFS block layout mapping daemon...
+19:10:34 [[0;32m  OK  [0m] Reached target [0;1;39mnfs-client.target[0m - NFS client services.
+19:10:34 [[0;32m  OK  [0m] Reached target [0;1;39mremote-fs-pre.target[0m - Preparation for Remote File Systems.
+19:10:34 [[0;32m  OK  [0m] Reached target [0;1;39mremote-fs.target[0m - Remote File Systems.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mcron.service[0m - Regular background program processing daemon.
+19:10:34          Starting [0;1;39msystemd-rfkill.service[0m - Load/Save RF Kill Switch Status...
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mnfs-blkmap.service[0m - pNFS block layout mapping daemon.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39msystemd-rfkill.service[0m - Load/Save RF Kill Switch Status.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39msshswitch.service[0m - Turn on SSH if /boot/ssh or /boot/firmware/ssh is present.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39mnetworking.service[0m - Raise network interfaces.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39mdphys-swapfile.service[0m - dphys-swapfile - set up, mount/unmount, and delete a swap file.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mdbus.service[0m - D-Bus System Message Bus.
+19:10:34          Starting [0;1;39mNetworkManager.service[0m - Network Manager...
+19:10:34          Starting [0;1;39mwpa_supplicant.service[0m - WPA supplicant...
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mavahi-daemon.service[0m - Avahi mDNS/DNS-SD Stack.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39me2scrub_reap.service[0m - Remove Stale Online ext4 Metadata Check Snapshots.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39mglamor-test.service[0m - Check for glamor.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39msystemd-logind.service[0m - User Login Management.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39mrp1-test.service[0m - Check for RP1 displays for Xorg.
+19:10:34 [[0;32m  OK  [0m] Created slice [0;1;39muser-1000.slice[0m - User Slice of UID 1000.
+19:10:34          Starting [0;1;39muser-runtime-dir@1000.service[0m - User Runtime Directory /run/user/1000...
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@1000.service[0m - User Runtime Directory /run/user/1000.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mpolkit.service[0m - Authorization Manager.
+19:10:34          Starting [0;1;39mModemManager.service[0m - Modem Manager...
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mwpa_supplicant.service[0m - WPA supplicant.
+19:10:34 [[0;32m  OK  [0m] Finished [0;1;39mrpi-eeprom-update.service[0m - Check for Raspberry Pi EEPROM updates.
+19:10:34          Starting [0;1;39msystemd-hostnamed.service[0m - Hostname Service...
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39mModemManager.service[0m - Modem Manager.
+19:10:34 [[0;32m  OK  [0m] Started [0;1;39msystemd-hostnamed.service[0m - Hostname Service.
+19:10:35          Starting [0;1;39mNetworkManager-dispatcher.service[0m - Network Manager Script Dispatcher Service...
+19:10:35 [[0;32m  OK  [0m] Started [0;1;39mNetworkManager-dispatcher.service[0m - Network Manager Script Dispatcher Service.
+19:10:36 [[0;32m  OK  [0m] Started [0;1;39mNetworkManager.service[0m - Network Manager.
+19:10:36 [[0;32m  OK  [0m] Reached target [0;1;39mnetwork.target[0m - Network.
+19:10:36          Starting [0;1;39mNetworkManager-wait-online.service[0m - Network Manager Wait Online...
+19:10:36          Starting [0;1;39mcontainerd.service[0m - containerd container runtime...
+19:10:36          Starting [0;1;39mssh.service[0m - OpenBSD Secure Shell server...
+19:10:36          Starting [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions...
+19:10:36          Starting [0;1;39mtailscaled.service[0m - Tailscale node agent...
+19:10:36 [[0;32m  OK  [0m] Finished [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions.
+19:10:36          Starting [0;1;39muser@1000.service[0m - User Manager for UID 1000...
+19:10:37 [[0;32m  OK  [0m] Started [0;1;39mssh.service[0m - OpenBSD Secure Shell server.
+19:10:38 [[0;32m  OK  [0m] Started [0;1;39muser@1000.service[0m - User Manager for UID 1000.
+19:10:38          Starting [0;1;39mrtkit-daemon.service[0m - RealtimeKit Scheduling Policy Service...
+19:10:38 [[0;32m  OK  [0m] Started [0;1;39mrtkit-daemon.service[0m - RealtimeKit Scheduling Policy Service.
+19:10:39 [[0;32m  OK  [0m] Started [0;1;39mtailscaled.service[0m - Tailscale node agent.
+19:10:39 [[0;32m  OK  [0m] Started [0;1;39mcontainerd.service[0m - containerd container runtime.
+19:10:43 [[0;32m  OK  [0m] Finished [0;1;39mNetworkManager-wait-online.service[0m - Network Manager Wait Online.
+19:10:43 [[0;32m  OK  [0m] Reached target [0;1;39mnetwork-online.target[0m - Network is Online.
+19:10:43          Starting [0;1;39mdocker.service[0m - Docker Application Container Engine...
+19:10:43          Starting [0;1;39mexim4.service[0m - exim Mail Transport Agent...
+19:10:43          Starting [0;1;39mrc-local.service[0m - /etc/rc.local Compatibility...
+19:10:43          Starting [0;1;39mrpc-statd-notify.service[0m - Notify NFS peers of a restart...
+19:10:43 [   15.499060] rc.local[989]: My IP address is 192.0.2.1 192.0.2.2 2400:4050:8541:e100:70b7:e247:a442:1f21
+19:10:43 [[0;32m  OK  [0m] Started [0;1;39mrc-local.service[0m - /etc/rc.local Compatibility.
+19:10:43          Starting [0;1;39mplymouth-quit-wait.service[0m - Hold until boot process finishes up...
+19:10:43          Starting [0;1;39mplymouth-quit.service[0m - Terminate Plymouth Boot Screen...
+19:10:43 [[0;32m  OK  [0m] Started [0;1;39mrpc-statd-notify.service[0m - Notify NFS peers of a restart.
+19:10:50 [!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+19:10:50 Debian GNU/Linux 13 <board-host> ttyAMA0
+19:10:50 
+19:10:50 My IP address is 192.0.2.1 2400:4050:8541:e100:70b7:e247:a442:1f21
+19:10:50 
+19:13:06 <board-host> login: 
