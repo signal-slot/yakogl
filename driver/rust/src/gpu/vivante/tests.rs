@@ -979,7 +979,10 @@ impl crate::mmio::Mmio for LiveAhb<'_> {
 /// on the STM32MP257F's.
 #[test]
 fn with_the_ahb_release_off_reset_and_init_write_what_they_always_did() {
-    assert_eq!(hw::HwOptions::default(), hw::HwOptions { ahb_reset_release: false, flop_reset: false });
+    assert_eq!(
+        hw::HwOptions::default(),
+        hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false }
+    );
     for st in [false, true] {
         let m = Model::new();
         let e = TestEnv::default();
