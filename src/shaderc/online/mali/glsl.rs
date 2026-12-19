@@ -2357,6 +2357,15 @@ impl Tree<'_, '_, '_> {
                     continue;
                 }
             }
+            /* a negated literal times a constant expression that is not a
+             * product of literals (`asin(-0.875)`, whose small-argument arm
+             * the front end gives as `-0.875 * fma(0.765625, 1/6, 1.0)`,
+             * the fneg read by the other arm too): the GLSL front end folds
+             * the whole built-in call before NIR, and so does the walk; no
+             * rule of NIR sees the product (deqp_cfrand_r2_*) */
+            if !clamped && self.const_tree(other) {
+                continue;
+            }
             if clamped {
                 return Err(MaliError::ArithConstant);
             }
@@ -2544,6 +2553,41 @@ impl Tree<'_, '_, '_> {
             _ => return None,
         };
         Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
+    }
+
+    /// No input, uniform, texel or local is under `s`: every leaf of its
+    /// tree is a literal (at most [`MAX_TREE`] instructions looked at, a
+    /// larger tree is not one).
+    fn const_tree(&self, s: Src) -> bool {
+        let mut stack = [ValueId(0); MAX_TREE];
+        let (mut top, mut seen) = (1, 0);
+        stack[0] = s.val;
+        while top > 0 {
+            top -= 1;
+            seen += 1;
+            if seen > MAX_TREE {
+                return false;
+            }
+            match self.instrs.get(stack[top].0 as usize) {
+                Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => {}
+                Some(IrOp::Alu(_, srcs)) => {
+                    /* each operand once (a unary or binary operation
+                     * repeats its last one) */
+                    for (k, x) in srcs.iter().enumerate() {
+                        if srcs[..k].iter().any(|y| y.val == x.val) {
+                            continue;
+                        }
+                        if top == MAX_TREE {
+                            return false;
+                        }
+                        stack[top] = x.val;
+                        top += 1;
+                    }
+                }
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when
