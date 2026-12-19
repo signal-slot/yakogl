@@ -32,9 +32,20 @@ pub(super) fn instr_builtin(
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = lane(vals, s[0], i);
+                /* of a constant lane: NIR's fold, no instruction
+                 * (deqp_fstransc_sin_const) */
+                if let Val::Const(c) = f.fp16_operand(x) {
+                    let l = match op {
+                        Alu::Fsin => mesa_fold::Libm::Sin,
+                        Alu::Fcos => mesa_fold::Libm::Cos,
+                        _ => mesa_fold::Libm::Log2,
+                    };
+                    *o = Val::Const(fold_libm16(m, l, s[0], i, c)?);
+                    continue;
+                }
                 /* `log2` of a computed fp16 lane too (`pow`'s, gm2_fsarith_1:
                  * `F16_TO_F32 r0, r0^.h0`, then `FREXPE.f32.log`) */
-                let computed = op == Alu::Flog2 && f.is_f16(x);
+                let computed = f.is_f16(x);
                 /* of a mediump varying's lane: the kernel on the
                  * load's fp32 word itself, its `f2fmp` gone at the
                  * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
