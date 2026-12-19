@@ -2035,7 +2035,12 @@ pub(super) fn walk<'s>(
                                 }
                             }
                         }
-                        AluOp::Bcsel => vs.alu(Alu::Bcsel, x(0), x(1), x(2))?,
+                        AluOp::Bcsel => match vs_index_tree(&mut vs, m, w, &s, lanes, l, x(0), &xs[1], &xs[2])? {
+                            /* an element of a store at a run-time index
+                             * into a four-element array: Mesa's `ilt` tree */
+                            Some(v) => v,
+                            None => vs.alu(Alu::Bcsel, x(0), x(1), x(2))?,
+                        },
                         /* the clamps of vsarith_182_fsat and _fsatfolded
                          * (docs/notes/mali-vs-compare-clamp.md section 3) */
                         /* of two computed highp operands, a plain fp32
