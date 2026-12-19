@@ -84,7 +84,7 @@ classifier (`snir/scope.rs`, step S10a) reads `ir::Module`
 | no `LoadUniformIdx`, no `LoadLocal`/`StoreLocal` with an index (`ir.rs:476-505`) | indirect access is M2/M4 |
 | `m.has_prec()` and every float value and local is `Prec::High` (`ir.rs:839-856`, `:965-1016`); no uniform declared `mediump` or `lowp`; no value `Prec::Unknown` | precision is M3; `Unknown` is always a refusal (section 4.6) |
 | no `Tex`, `TexSize`, `Discard` | look-ups are step S14 (after step 1); discard is M4 |
-| no `gl_FragCoord`, `gl_FrontFacing`, `gl_PointCoord`, no invariant output | sysval lowering and `exact` (section 4.3) come later |
+| no `gl_FragCoord`, `gl_FrontFacing`, `gl_PointCoord` | sysval lowering comes later; an invariant output is taken (`exact`, section 4.3) |
 
 The link is no condition: `nir_opt_varyings` is ported (`snir/opt_varyings.rs`)
 and the pipeline links the two translated stages itself
@@ -453,7 +453,7 @@ translation puts back what Mesa has at that point, or step 1 refuses.
 | `-` and `/` as operators | see 4.2 | origin table |
 | the GLSL expression tree, as `lower_precision` reads it | M3 | not lost for precision: #11254 found that the front end applies the class rule on the syntax tree and records it per instruction and per slot (`docs/notes/mali-precision-frontend.md` section 0); the conversions are not in the IR and the translation makes them (4.6) |
 | precision tables after `mali/glsl.rs` | `glsl::passes` empties `Module::prec`/`local_prec` when it rewrites, and rebalances trees Mesa leaves alone (Mesa rebalances after `lower_precision`) | dependency: #11266 (being fixed) keeps the tables through the passes; the translation reads the module after `glsl::passes` and assumes it landed |
-| invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | guard: no invariant output in step 1 |
+| invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | rebuilt on the translation's output (`from_ir/invariant.rs`): the propagation over the assignments' variables, `do_mat_op_to_vec`'s temporaries left fast math, then `exact` on each assignment to an invariant variable; refused beside a user-defined function call |
 | which GLSL variable a local was (a user variable or a constructor's temporary) | none in one block: both become SSA | none |
 | when a constant appeared (folded early vs folded by NIR) | instruction positions during the loop | Q1 |
 | that a loop is a GLSL `do`/`while` | `nir_opt_loop` peels a do/while loop's initial break, which Mesa does not | not lost: `ir::Node::Loop::do_while` (4.7) |
