@@ -4685,7 +4685,7 @@ fn the_tables_high_water_marks_are_measured() {
         [
             ("IR values", 118, 4608),
             ("locals", 2, 512),
-            ("NIR instructions", 156, 1536),
+            ("NIR instructions", 156, 2048),
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
             ("FAU words", 64, 128),
@@ -7468,7 +7468,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
         got,
         [
             ("IR values", 1658, 4608),
-            ("NIR instructions", 611, 1536),
+            ("NIR instructions", 611, 2048),
             ("BIR instructions", 329, 1536),
             ("BIR values", 330, 1536)
         ],

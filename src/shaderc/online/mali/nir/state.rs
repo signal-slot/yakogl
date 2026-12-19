@@ -159,17 +159,22 @@ pub struct Nir<'s> {
     /// The walk read a struct's mediump matrix member ([`member16`]).
     pub(super) members16: bool,
     /// Bit n: node n is the load of a struct's mediump `float` / `vecN`
-    /// member, by its declaration ([`vs_is_member32`]).
-    pub(super) member_f16: [u64; MAX_NODES / 64],
+    /// member, by its declaration ([`vs_is_member32`]). This bitset and the
+    /// two below are in the scratch arena with the node table, not in the
+    /// struct: a `Nir` (and the fragment walk's `Fs` holding one) moves by
+    /// value through the frames of a compile, and three inline bitsets of
+    /// [`MAX_NODES`] bits were a copy each in those frames
+    /// (docs/notes/mali-fs-arith.md 5.8).
+    pub(super) member_f16: &'s mut [u64],
     /// Bit n: node n is the load of a column of a struct's mediump matrix
     /// member (also in `member_f16`), whose rebuilt 16-bit pairs stand
     /// together ([`rebuild_together`]).
-    pub(super) member_mat: [u64; MAX_NODES / 64],
+    pub(super) member_mat: &'s mut [u64],
     /* Bit n: node n is a 32-bit product the vertex walk built for an
      * operation the front end classed mediump (one Mesa computes at 16
      * bits, in a form this walk has no fp16 arm for): not a highp value a
      * mediump local narrows ([`vs_stored_sum`]). */
-    pub(super) medium32: [u64; MAX_NODES / 64],
+    pub(super) medium32: &'s mut [u64],
     /// The nodes [`vs_model_mixed`] made for each statement chain's last
     /// value: [`MAX_BOOL_NODES`] a chain, by its place in the walk's
     /// chains.
@@ -246,9 +251,9 @@ impl<'s> Nir<'s> {
             exprs: scratch.alloc_filled(MAX_EXPRS, ExprProd::NONE).map_err(oom)?,
             nexpr: 0,
             members16: false,
-            member_f16: [0; MAX_NODES / 64],
-            member_mat: [0; MAX_NODES / 64],
-            medium32: [0; MAX_NODES / 64],
+            member_f16: scratch.alloc_filled(MAX_NODES / 64, 0u64).map_err(oom)?,
+            member_mat: scratch.alloc_filled(MAX_NODES / 64, 0u64).map_err(oom)?,
+            medium32: scratch.alloc_filled(MAX_NODES / 64, 0u64).map_err(oom)?,
             chain_emit: scratch.alloc_filled(MAX_MASK_CHAINS * MAX_BOOL_NODES, 0u16).map_err(oom)?,
             model: super::super::andtree::Model::new(scratch)?,
         })
