@@ -430,6 +430,15 @@
  *               each post to fence, median of 50; one line "tq-probe:
  *               render_us=.. tq_us=.. n=50 verdict=PASS|FAIL". SKIP without
  *               CONFIG_GL_TEST_PVR_TQ. Not in the set; by number
+ * 253 pboom     the parameter buffer out of memory with frames in flight
+ *               (PowerVR, #29907): long thin triangles into 1024x1024,
+ *               three frames a step, the count swept up past the first
+ *               out-of-memory notice; PASS needs a notice, no stop, no
+ *               GPU recovery. Not in the set; by number
+ * 254 pbrecover case 253 with one GPU recovery on purpose after the lists
+ *               grew (a geometry fault knob, CONFIG_GL_TEST_PVR_HWR); PASS needs
+ *               exactly one recovery and every later kick complete. SKIP
+ *               without the knob. Not in the set; by number
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -8723,7 +8732,7 @@ static const char *const case_names[] = {
 	 * A reader grepping for it would have found nothing and concluded the
 	 * case had not run. 63 was still missing when 65/66/67 were added. */
 	[63] = "matattr", [65] = "polyunit", [66] = "clearvp", [67] = "fbods", [68] = "armselect", [69] = "ioswap", [70] = "loopcarry", [71] = "deadloop", [72] = "intlit", [73] = "branchlane", [74] = "ifoutput", [75] = "immneg", [76] = "boolany", [77] = "transc", [78] = "matvary", [79] = "idiv", [80] = "matdyn", [81] = "branchquad", [82] = "fragcentre", [83] = "pointcoord", [84] = "fragcoord", [85] = "cubetail", [86] = "anyall", [87] = "databreak", [88] = "rsflip", [89] = "flatlast", [90] = "churn", [91] = "hdrblend", [97] = "varyings15", [98] = "uniloop", [100] = "idxtex", [101] = "cubebias", [102] = "maskclear", [103] = "maskdepth", [104] = "divloop", [105] = "pointcoordvary", [106] = "mrt3", [107] = "clearload", [108] = "uniidx", [109] = "texlinear", [110] = "psizvpm", [111] = "points", [112] = "affectand", [113] = "cubemap", [114] = "cubelod", [115] = "texcube", [116] = "uniidxe", [117] = "uniidxf", [118] = "texmip", [119] = "pbufup", [120] = "uniidxg", [121] = "uniidxh", [122] = "uniidxi", [123] = "zsapart", [124] = "binovf", [125] = "texsubfbo", [126] = "etcmip", [127] = "lines", [128] = "uniidxj", [129] = "vstexlod", [130] = "allfeat3", [131] = "allfeat1", [132] = "narrowla", [133] = "texcubemip", [134] = "texcubethin", [135] = "texnarrow", [136] = "psizmax", [137] = "psizmin", [138] = "deriv", [140] = "tfuprobe", [141] = "es3instdiv", [142] = "unibranch", [145] = "samplecov", [148] = "texbranch", [149] = "vsunits", [150] = "shprobe", [162] = "dskeep", [163] = "drawbuf0", [164] = "bufdel", [165] = "ctxclear", [166] = "fshprobe", [167] = "stcycle", [168] = "stlayers", [169] = "dstex", [171] = "viewwin", [172] = "swapzs", [173] = "splitzs", [174] = "fwccbloss", [175] = "refusehang", [176] = "mapbuf", [177] = "zonly", [178] = "heldfree", [179] = "retile", [180] = "teardown", [181] = "fusemad", [182] = "fsat", [183] = "unipad", [184] = "depchain", [185] = "kindcost", [186] = "fcsplit", [187] = "predarm", [188] = "predif", [189] = "mulone", [190] = "blendonce", [191] = "varyfma", [192] = "predlive", [193] = "offarm", [194] = "offarmn", [195] = "ifbranch", [196] = "occl", [197] = "vtxgrid", [198] = "a2cconst", [199] = "es3trunc", [200] = "intrt", [201] = "usamp", [202] = "blitconv", [203] = "tfcap", [204] = "srgb", [205] = "mappbo", [206] = "es3levels", [207] = "msaazs", [208] = "msaapre", [209] = "varyorder", [210] = "occlacc", [211] = "msaablend", [212] = "ifsel", [213] = "discloop", [214] = "splitkick", [215] = "shadowmap", [216] = "mipchains", [217] = "forcedpr", [218] = "shadowcmp", [219] = "kickpair", [220] = "lodtime", [221] = "instmix", [222] = "dtpu", [223] = "msaarbo", [224] = "negapi_texsubimage2d", [225] = "negapi_texsubimage3d", [226] = "negapi_uniformui", [227] = "negapi_uniformuiv", [228] = "negapi_readpix_fmt", [229] = "tf_deleted_output", [230] = "flat_lines", [231] = "flat_lines_wide", [232] = "flat_line_strip", [233] = "flat_line_strip_wide", [234] = "flat_line_loop", [235] = "flat_line_loop_wide", [236] = "flat_tri_strip", [237] = "flat_tri_fan", [238] = "drawrandom_packed", [239] = "drawrandom_intfloat", [240] = "drawrandom_intw", [241] = "es3_precision_int", [242] = "es3_precision_uint", [243] = "divmix", [244] = "w128tex", [245] = "mrt4", [246] = "tsprobe", [247] = "dlayout", [248] = "tearbars", [249] = "linewidth", [250] = "miplevels", [251] = "spillprobe",
-	[252] = "tqprobe",
+	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -24447,6 +24456,215 @@ static int case_refusehang(void)
 	return c[7] == 0 && c[8] != c0[8] ? 0 : -1;
 }
 
+/* ---- case 253: the parameter buffer out of memory, frames in flight (pboom)
+ *
+ * The small case of issue #29907. An outside application on the AM62P ran
+ * the parameter buffer out of memory in a frame of long thin triangles, with
+ * kicks in flight to two render targets of different sizes (its window and
+ * its page); one run ended in PM faults and recoveries that did not bring
+ * the contexts back, the other in a kick that never completed.
+ *
+ * In the default image (no probe knob, the lists' own grow reserve): frames
+ * of long thin triangles into a 1024x1024 target. Each triangle crosses the
+ * whole target on a slant, so it touches a line of tiles and covers almost
+ * no pixel: the tiler's parameter data grows fast and the fragment work
+ * stays small. Between two heavy frames a light one (PBO_LIGHT quads) goes
+ * to a second, 704x504 target, so kicks of two render targets are in flight
+ * together. A step draws PBO_INFLIGHT heavy frames and as many light ones,
+ * each ended by a glFlush, then one glFinish. The heavy count rises by a
+ * quarter a step from 512, up to the first out-of-memory notice and
+ * PBO_EXTRA steps past it, then holds for PBO_HOLD steps, so the served
+ * grows, a refused grow and the out-of-memory path after them all run. The
+ * sweep ends early at a stop, a GPU recovery or a fence timeout.
+ *
+ * PASS: out-of-memory notices > 0 (the path ran), no stop, no GPU recovery
+ * and no fence timeout. It reads back one pixel only: the case is about the
+ * kicks completing, not the picture.
+ *
+ * Run 253 and 254 each in its own boot. The lists keep the pages they grew,
+ * so a second sweep in the same boot sees no notice until it is past what
+ * the list holds with its reserve spent. Its grow is then refused, and
+ * with partial renders off (issue #216) that kick never completes: the
+ * render service stops it ("a kick that did not complete in the stop's
+ * time").
+ * ------------------------------------------------------------------------- */
+#define PBO_INFLIGHT 3u
+#define PBO_EXTRA    4u
+#define PBO_HOLD     16u
+#define PBO_LIGHT    64u
+#define PBO_W2       704
+#define PBO_H2       504
+
+static void pboom_fill(void)
+{
+	for (uint32_t q = 0; q < FWL_MAXQ; q++) {
+		struct cuv_vertex *v = &fwl_vtx[q * 6u];
+		/* a slant from the left edge to the right one; s walks [-1, 1) */
+		float s = -1.0f + 2.0f * (float)((q * 37u) % 1024u) / 1024.0f, w = 3.0f / (float)FWL_SIZE;
+		float r = (float)(q % 7u) / 7.0f, g = (float)(q % 11u) / 11.0f, b = (float)(q % 13u) / 13.0f;
+
+		cuv_set(&v[0], -1, s, 0, r, g, b);
+		cuv_set(&v[1], 1, -s, 0, r, g, b);
+		cuv_set(&v[2], 1, -s + w, 0, r, g, b);
+		cuv_set(&v[3], -1, -s, 0, r, g, b);
+		cuv_set(&v[4], 1, s, 0, r, g, b);
+		cuv_set(&v[5], -1, -s + w, 0, r, g, b);
+	}
+}
+
+#if defined(GL_TEST_PVR) && defined(GL_TEST_KNOBS) && defined(CONFIG_GL_TEST_PVR_HWR)
+/* driver/rust/src/gpu/pvr/render.rs (feature test-knobs): the next geometry faults */
+extern void pvr_debug_fault_next_geom(void);
+#define PBO_CAN_FAULT 1
+#else
+#define PBO_CAN_FAULT 0
+static inline void pvr_debug_fault_next_geom(void) {}
+#endif
+
+/* Fence waits a case failed on purpose (case 254: the kicks its fault took
+ * down, which the render service ends with -EIO); run_case does not count
+ * them as timeouts. Reset by run_case before every case. */
+static uint32_t s_case_waits_on_purpose;
+
+/* recover: case 254, one GPU recovery on purpose once the lists have grown */
+static int case_pboom_run(bool recover)
+{
+	GLuint prog = link_program(gl_test_vs_src, gl_test_fs_src), tex[2], fbo[2], vbo;
+	uint32_t c0[9], c[9], n = 512, steps = 0, extra = 0, hold = 0, hwr0, tmo0 = pvr_backend_wait_timeouts();
+	uint8_t px[4] = { 0 };
+	bool timed_out = false, armed = false, faulted = false;
+	const char *name = recover ? "pbrecover" : "pboom";
+	const uint32_t hwr_want = recover ? 1u : 0u;
+
+	if (!prog)
+		return -1;
+	pboom_fill();
+	glGenTextures(2, tex);
+	glGenFramebuffers(2, fbo);
+	for (int i = 0; i < 2; i++) {
+		glBindTexture(GL_TEXTURE_2D, tex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, i ? PBO_W2 : (GLsizei)FWL_SIZE, i ? PBO_H2 : (GLsizei)FWL_SIZE,
+			     0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[i], 0);
+	}
+	vbo = upload_vbo(fwl_vtx, sizeof(fwl_vtx));
+	glUseProgram(prog);
+	cuv_attribs();
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+	glClearColor(0, 0, 0, 1);
+	if (!check_gl_error("pboom setup"))
+		return -1;
+	pvr_render_fl_counters(c0);
+	memcpy(c, c0, sizeof(c));
+	hwr0 = pvr_render_hwr_recoveries();
+	for (;;) {
+		for (uint32_t f = 0; f < PBO_INFLIGHT; f++) {
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+			glViewport(0, 0, FWL_SIZE, FWL_SIZE);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(n * 6u));
+			glFlush();
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+			glViewport(0, 0, PBO_W2, PBO_H2);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(PBO_LIGHT * 6u));
+			glFlush();
+		}
+		glFinish();
+		steps++;
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		/* the application of #29907 drained the HWPerf stream once a second */
+		(void)pvr_fw_hwperf_drain();
+#endif
+		pvr_render_fl_counters(c);
+		if (armed && !faulted) {
+			/* the step the fault took: its failed waits are the fault's */
+			faulted = true;
+			s_case_waits_on_purpose = pvr_backend_wait_timeouts() - tmo0;
+			tmo0 = pvr_backend_wait_timeouts();
+		}
+		timed_out = pvr_backend_wait_timeouts() != tmo0;
+		pr_info("gl_test: %s: step %u, %u quads x %u frames: requests %u (served %u, refused %u), "
+			"notices %u, stop %u, GPU recoveries %u\n",
+			name, steps, n, PBO_INFLIGHT, c[0] - c0[0], c[1] - c0[1], c[2] - c0[2], c[3] - c0[3], c[7],
+			pvr_render_hwr_recoveries() - hwr0);
+		if (c[7] != 0 || timed_out || pvr_render_hwr_recoveries() - hwr0 > (armed ? hwr_want : 0u))
+			break;
+		if (recover && !armed && extra == PBO_EXTRA) {
+			/* the lists have grown: the next step's first geometry phase faults */
+			pvr_debug_fault_next_geom();
+			armed = true;
+		}
+		if (c[3] != c0[3] && extra < PBO_EXTRA)
+			extra++;
+		else if ((extra == PBO_EXTRA || hold != 0) && ++hold > PBO_HOLD)
+			break;
+		if (hold == 0 && n < FWL_MAXQ) {
+			n += n / 4u;
+			if (n > FWL_MAXQ)
+				n = FWL_MAXQ;
+		} else if (hold == 0) {
+			hold = 1; /* the top: hold there */
+		}
+	}
+	if (c[7] == 0 && !timed_out) {
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+		glReadPixels(FWL_SIZE / 2, FWL_SIZE / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+	}
+	{
+		const uint32_t hwr = pvr_render_hwr_recoveries() - hwr0, oom = c[3] - c0[3];
+		const bool clean = c[7] == 0 && hwr == hwr_want && !timed_out && armed == recover;
+		const bool pass = clean && oom != 0;
+
+		pr_info("gl_test: %s: %s: %u steps, the last of %u quads: requests %u (served %u, refused %u), "
+			"notices %u, stop %u, partial renders %u, GPU recoveries %u, fence timeout %u, waits the fault "
+			"failed %u, centre %02x%02x%02x%02x\n",
+			name, pass ? "PASS" : clean ? "NOT EXERCISED" : "FAIL", steps, n, c[0] - c0[0], c[1] - c0[1],
+			c[2] - c0[2], oom, c[7], c[8] - c0[8], hwr, timed_out ? 1u : 0u, s_case_waits_on_purpose,
+			px[0], px[1], px[2], px[3]);
+		glDisableVertexAttribArray(0);
+		glDisableVertexAttribArray(1);
+		glDisableVertexAttribArray(2);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glDeleteBuffers(1, &vbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glDeleteFramebuffers(2, fbo);
+		glDeleteTextures(2, tex);
+		glViewport(0, 0, TW, TH);
+		return pass ? 0 : -1;
+	}
+}
+
+static int case_pboom(void)
+{
+	return case_pboom_run(false);
+}
+
+/* ---- case 254: one GPU recovery after the lists grew (pbrecover) ----------
+ *
+ * Case 253 with one GPU recovery on purpose (issue #29907: the
+ * application's recoveries did not bring its contexts back). Once the
+ * global list has grown and PBO_EXTRA steps ran past the first
+ * out-of-memory notice, the test knob pvr_debug_fault_next_geom makes the next
+ * geometry phase read its control stream from an unmapped address, while the
+ * kicks before it hold parameter pages: the firmware resets, asks for the
+ * freelists' reconstruction, and the case then holds PBO_HOLD more steps at
+ * the same load. The faulted kick ends with -EIO; its failed waits are the
+ * fault's and are not counted as fence timeouts (s_case_waits_on_purpose). PASS: exactly one GPU recovery, notices > 0, no stop, no fence
+ * timeout. Needs CONFIG_GL_TEST_PVR_HWR (driver/samples/zephyr/gl_test/
+ * Kconfig); without it the case prints SKIP. Not in the set; by number.
+ * ------------------------------------------------------------------------- */
+static int case_pbrecover(void)
+{
+	if (!PBO_CAN_FAULT) {
+		pr_info("gl_test: case 254 pbrecover: SKIP (no fault knob: CONFIG_GL_TEST_PVR_HWR on a PowerVR image)\n");
+		return -3;
+	}
+	return case_pboom_run(true);
+}
+
 /* ---- case 217: a forced partial render, read back whole (PowerVR) -----------
  *
  * The minimal repro of docs/notes/pvr-render-pool.md, "Design: the firmware's
@@ -24875,6 +25093,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	 * is its own outcome, TIMEOUT, never a pixel verdict (case 13's check 9
 	 * read the previous kick's picture after two 20 s timeouts). */
 	const uint32_t timeouts0 = pvr_backend_wait_timeouts();
+	s_case_waits_on_purpose = 0;
 #endif
 	/* So a caller watching from another thread can say which case the
 	 * suite was in when it stopped; on a board with no console that is
@@ -24926,6 +25145,12 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 175: rc = case_refusehang(); break;
 	case 217: rc = case_forcedpr(); break;
 	case 219: rc = case_kickpair(); break;
+	case 253: rc = case_pboom(); break;
+	case 254:
+		rc = case_pbrecover();
+		if (rc == -3)
+			return -3; /* skipped by name: not the PowerVR with CONFIG_GL_TEST_PVR_HWR */
+		break;
 #endif
 	case 218:
 		rc = case_shadowcmp();
@@ -25297,8 +25522,13 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	kick_diff_end(c, rc);
 #ifdef GL_TEST_PVR
 	{
-		const uint32_t timeouts = pvr_backend_wait_timeouts() - timeouts0;
-		const uint32_t run_timeouts = pvr_backend_wait_timeouts() - s_run_timeouts0;
+		/* the waits a case failed on purpose are not timeouts, in this
+		 * case or in the run */
+		const uint32_t timeouts = pvr_backend_wait_timeouts() - timeouts0 - s_case_waits_on_purpose;
+		uint32_t run_timeouts;
+
+		s_run_timeouts0 += s_case_waits_on_purpose;
+		run_timeouts = pvr_backend_wait_timeouts() - s_run_timeouts0;
 
 		if (timeouts) {
 			rc = -4;
