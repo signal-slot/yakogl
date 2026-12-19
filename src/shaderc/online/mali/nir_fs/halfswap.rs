@@ -38,10 +38,10 @@ fn own_lanes(f: &Fs<'_>, v: u8) -> bool {
 /// [`Leaf::Lanes`] of the load's own lanes in two pairs): its lone colour
 /// lanes pair as Mesa pairs them, odd lane low when that lane is stored
 /// first ([`conversion_order`]).
-pub(super) fn lanes_only(pr: &Pairs, roots: [u8; 2], k: usize) -> bool {
+pub(super) fn lanes_only(pr: &Pairs, roots: [NodeIx; 2], k: usize) -> bool {
     pr.nodes[..pr.n].iter().enumerate().all(|(n, x)| match *x {
         P::Leaf(Leaf::Lanes { k: j, c, e, d }) if j as usize == k || e as usize == k => {
-            roots.contains(&(n as u8)) && j == e && c / 2 != d / 2
+            roots.contains(&(n as NodeIx)) && j == e && c / 2 != d / 2
         }
         _ => leaf_lanes(x).into_iter().flatten().all(|(j, _)| j as usize != k),
     })

@@ -106,9 +106,9 @@ fn divides(f: &Fs<'_>, v: Val, depth: u8) -> bool {
 }
 
 /// A node of one 32-bit lane ([`Pairs::fp32`]), one for one value.
-fn wide_node(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+fn wide_node(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<NodeIx, MaliError> {
     if let Some(i) = (0..pr.n).find(|&i| pr.fp32[i] && pr.nodes[i] == p) {
-        return Ok(i as u8);
+        return Ok(i as NodeIx);
     }
     let x = pr.push(p, place)?;
     pr.scalar[x as usize] = true;
@@ -131,7 +131,7 @@ fn wide_node(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
 ///    16-bit select on the `iand`.
 ///
 /// None for a lane of no chain.
-pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
+pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<Option<NodeIx>, MaliError> {
     if let Some(k) = (0..pr.nchain).find(|&k| pr.chain[k].0 == v) {
         return Ok(Some(pr.chain[k].1));
     }
@@ -140,9 +140,9 @@ pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout
         return Err(MaliError::ColourForm);
     }
     let n = ch.n;
-    let widen = |pr: &mut Pairs, x: u8, at: (u32, u8)| wide_node(pr, P::Op(Alu::F2f32, [x, 0, 0]), at);
-    let lanes = |pr: &mut Pairs, vals: &[Val; LANES]| -> Result<([u8; LANES], u32), MaliError> {
-        let (mut x, mut key) = ([0u8; LANES], 0);
+    let widen = |pr: &mut Pairs, x: NodeIx, at: (u32, u8)| wide_node(pr, P::Op(Alu::F2f32, [x, 0, 0]), at);
+    let lanes = |pr: &mut Pairs, vals: &[Val; LANES]| -> Result<([NodeIx; LANES], u32), MaliError> {
+        let (mut x, mut key) = ([0; LANES], 0);
         /* x and y of a vector negation are one `fneg` of the pair, each
          * lane its half (gm2_ideasop_4's `16x2 %13 = fneg %7`, `32 %17 =
          * f2f32 %13.x`); z is its own */
@@ -164,7 +164,7 @@ pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout
         }
         Ok((x, if key == u32::MAX { 0 } else { key }))
     };
-    let mut w2 = [0u8; LANES];
+    let mut w2 = [0; LANES];
     let (t2, _) = lanes(pr, &ch.t2)?;
     for l in 0..n {
         w2[l] = widen(pr, t2[l], (0, l as u8))?;
@@ -172,12 +172,12 @@ pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout
     let mask = cmp_node(f, pr, ch.mask, ubo, None)?;
     let (t0, k0) = lanes(pr, &ch.t0)?;
     let (t1, k1) = lanes(pr, &ch.t1)?;
-    let mut w1 = [0u8; LANES];
+    let mut w1 = [0; LANES];
     for l in 0..n {
         w1[l] = widen(pr, t1[l], (k0.max(k1), 2 + l as u8))?;
     }
     let (e2, k2) = lanes(pr, &ch.e2)?;
-    let mut we = [0u8; LANES];
+    let mut we = [0; LANES];
     for l in 0..n {
         we[l] = widen(pr, e2[l], (k2, 2 + l as u8))?;
     }

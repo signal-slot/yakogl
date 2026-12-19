@@ -14,7 +14,7 @@ pub(super) fn vectorise(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<u8, MaliError> {
+) -> Result<NodeIx, MaliError> {
     /* a mediump tree's constant is rounded to fp16 ([`f16_rtne`]) */
     let f16 = |bits: u32| f16_rtne(bits).ok_or(MaliError::Fp16Inexact);
     /* a pair [`vector_mates`] made stands where its first lane's component
@@ -333,7 +333,7 @@ pub(super) fn vectorise(
          * r0^.neg.h11, r1^.neg.h11`, then `MKVEC.v2i16 r1, r2^.h0, r3^.h0`) */
         _ if column_lanes(f, a, b) => {
             pr.hint = None;
-            let lane = |pr: &mut Pairs, v: Val| -> Result<u8, MaliError> {
+            let lane = |pr: &mut Pairs, v: Val| -> Result<NodeIx, MaliError> {
                 let (Val::Lane(n, _), Some((Alu::Fneg, _))) = (v, f.alu_of(v)) else {
                     return lane_tree(f, pr, v, pair, ubo);
                 };
@@ -739,7 +739,7 @@ pub(super) fn vectorise(
             /* the late fusion: an fadd of a product is an ffma, the fadd's
              * first source matched first; then an fadd of a negated product
              * is the ffma of the negated first factor */
-            let neg_mul = |n: u8| match pr.nodes[n as usize] {
+            let neg_mul = |n: NodeIx| match pr.nodes[n as usize] {
                 P::Op(Alu::Fneg, [m, ..]) => match pr.nodes[m as usize] {
                     P::Op(Alu::Fmul, [m0, m1, _]) => Some((m0, m1)),
                     _ => None,
@@ -750,7 +750,7 @@ pub(super) fn vectorise(
              * `ffma` NIR fuses (`fadd(c, fmul(a, b).xx)`): its constant a
              * pair of the constant (gm2_fsarith_1's `vec3(0.1) + vec3(0.8
              * * d)`, `FMA.v2f16 r1, u8.w0, r1^.h00, 0x2E660000.h11`) */
-            let wide = |pr: &mut Pairs, m: u8, n: u8| -> Result<u8, MaliError> {
+            let wide = |pr: &mut Pairs, m: NodeIx, n: NodeIx| -> Result<NodeIx, MaliError> {
                 match pr.nodes[m as usize] {
                     P::Leaf(Leaf::Const(c)) if pr.scalar[m as usize] && pr.scalar[n as usize] => {
                         pr.push(P::Leaf(Leaf::Const(c & 0xffff | c << 16)), place)
@@ -818,14 +818,14 @@ pub(super) fn vectorise(
         (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) => {
             /* one sum of a loop's pass in both lanes beside a factor that
              * differs by lane: a sum of two lanes ([`Fs::loop_vector_sum`]) */
-            let side = |pr: &mut Pairs, k: usize| -> Result<u8, MaliError> {
+            let side = |pr: &mut Pairs, k: usize| -> Result<NodeIx, MaliError> {
                 let sum = if sa[k] == sb[k] && sa[1 - k] != sb[1 - k] { f.loop_vector_sum(sa[k]) } else { None };
                 let Some([p, q]) = sum else { return vectorise(f, pr, sa[k], sb[k], pair, ubo) };
                 let x = vectorise(f, pr, p, p, pair, ubo)?;
                 let y = vectorise(f, pr, q, q, pair, ubo)?;
                 let node = P::Op(Alu::Fadd, [x, y, 0]);
                 match (0..pr.n).find(|&i| !pr.scalar[i] && pr.nodes[i] == node) {
-                    Some(i) => Ok(i as u8),
+                    Some(i) => Ok(i as NodeIx),
                     None => pr.push(node, (f.key(sa[k]), pair)),
                 }
             };
@@ -1367,7 +1367,7 @@ fn exp2_of_lane(f: &Fs<'_>, v: Val) -> bool {
 
 /// [`exp2_of_lane`]'s lane alone: `bi_fexp_32` of the load's fp32 word
 /// ([`Leaf::RawLane`]), the narrowing its reader's.
-fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<u8, MaliError> {
+fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<NodeIx, MaliError> {
     let Some((Alu::Fexp2, [x, ..])) = f.alu_of(v) else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let (loc, i) = f.input_lane(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
     let (k, c) = index(f, loc, i)?;

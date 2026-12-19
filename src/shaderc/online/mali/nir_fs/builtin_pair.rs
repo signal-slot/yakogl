@@ -143,7 +143,7 @@ pub(super) fn word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<NodeIx>, MaliError> {
     mate_lanes(f, pr, a);
     mate_lanes(f, pr, b);
     if let Some(x) = sign_word(f, pr, a, b, pair, ubo)? {

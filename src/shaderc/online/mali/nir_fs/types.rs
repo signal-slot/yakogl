@@ -5,10 +5,19 @@
 
 use super::*;
 
-/// The vectorised operations and operands of the colour: a pair node is
-/// named by a `u8` ([`P::Op`]), so up to 255 (case 166's sixteen look-ups
-/// and their sums take 126, unitype_166c).
-pub const MAX_PAIR_NODES: usize = 255;
+/// A pair node's index ([`P::Op`], the node fields of [`Leaf`], the
+/// graph's caches and the selection's events): wide enough for any
+/// [`MAX_PAIR_NODES`].
+pub(super) type NodeIx = u16;
+
+/// The vectorised operations and operands of the colour (case 166's
+/// sixteen look-ups and their sums take 126, unitype_166c; glmark2 ideas fs
+/// 1aca more than 255). Not what [`NodeIx`] names: the graph's per-node
+/// tables ([`Pairs`], [`select`]'s) are on the compile's stack, about 60
+/// bytes a node. At 1024 no reference pair's deepest stack moves
+/// (tests/mali_locals.rs's survey); at 1536 most do, gm2_ideas_3 by 20 KiB.
+pub const MAX_PAIR_NODES: usize = 1024;
+const _: () = assert!(MAX_PAIR_NODES <= NodeIx::MAX as usize + 1);
 
 /// The selects of inlined calls' return slots one shader keeps the record
 /// of ([`Fs::retsel`]): three levels of three lanes, c565's, and room for

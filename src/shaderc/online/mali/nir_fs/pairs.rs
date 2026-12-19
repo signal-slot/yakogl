@@ -72,12 +72,12 @@ pub(super) enum Leaf {
     /// One 16-bit lane and 0.0 as a word: `MKVEC.v2i16 x, #0`, which
     /// bi_lower_mkvec_swz makes `U16_TO_U32 x` (case108_uniidx's red and
     /// green): node `x` a lane alone ([`Pairs::scalar`]).
-    Zext(u8),
+    Zext(NodeIx),
     /// Node `x`, a lane alone ([`lane_tree`]), and a constant half other
     /// than 0.0 as a word: `MKVEC.v2i16 x.h0, <half>.h0` (texmore_2's
     /// `MKVEC.v2i16 r1, r1^.h0, u3.w0.h0`, the 1.0 of the alpha).
     Lane {
-        x: u8,
+        x: NodeIx,
         half: u16,
         /// The constant is the low half: `MKVEC.v2i16 <half>.h0, x`
         /// (deqp_colourpair_rnd_fs_uniform_tz_ck's `MKVEC.v2i16 r1,
@@ -99,8 +99,8 @@ pub(super) enum Leaf {
     /// x.h0, y.h0` (cflow_74_ifoutput's `MKVEC.v2i16 r0, r1^.h0, r0^.h0`
     /// of the red and green selects of constants).
     Pack {
-        x: u8,
-        y: u8,
+        x: NodeIx,
+        y: NodeIx,
     },
     /// Lanes `2h` and `2h + 1` of load `k` as the load's fp32 words, not
     /// converted: the operand of a two-lane `exp2` ([`exp2_rows`], whose
@@ -141,7 +141,7 @@ pub(super) enum Leaf {
     /// of one ([`lane_tree`]; gm2_fsarith_1's `r2.h11` of the matrix
     /// product's x and y pair in the dot product).
     Part {
-        x: u8,
+        x: NodeIx,
         h: u8,
     },
     /// Words `comp` and `comp + 1` of the fp32 uniform load at word `base`
@@ -251,7 +251,7 @@ pub(super) enum Leaf {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum P {
     Leaf(Leaf),
-    Op(Alu, [u8; 3]),
+    Op(Alu, [NodeIx; 3]),
 }
 
 /// The pair graph of the colour, beside the walk's nodes.
@@ -265,7 +265,7 @@ pub(super) struct Pairs {
     pub(super) n: usize,
     /// The pairs of vector operations' lanes [`lane_tree`] made (`nir_opt_cse`
     /// of the pair): (low lane, high lane, node).
-    pub(super) cache: [(Val, Val, u8); 16],
+    pub(super) cache: [(Val, Val, NodeIx); 16],
     pub(super) ncache: usize,
     /// The pairs whose [`vectorise`] is under way ([`pair_node`]), outermost
     /// first: one asked for again is a cycle.
@@ -312,7 +312,7 @@ pub(super) struct Pairs {
     pub(super) wide32: [bool; MAX_PAIRS],
     /// The lanes of the early-return chains built
     /// ([`early_return::chain_node`]): (the outer select, its node).
-    pub(super) ret: [(Val, u8); 3 * early_return::MAX_RET_CHAINS],
+    pub(super) ret: [(Val, NodeIx); 3 * early_return::MAX_RET_CHAINS],
     pub(super) nret: usize,
     /// Per pair node, a 32-bit value of one lane ([`ret_chain`]): the
     /// widening of an fp16 lane (`F16_TO_F32`), of a 16-bit mask
@@ -322,7 +322,7 @@ pub(super) struct Pairs {
     pub(super) fp32: [bool; MAX_PAIRS],
     /// The lanes of the return chains made ([`ret_chain`]): (the chain's
     /// outer select, its node).
-    pub(super) chain: [(Val, u8); 8],
+    pub(super) chain: [(Val, NodeIx); 8],
     pub(super) nchain: usize,
 }
 
@@ -330,7 +330,7 @@ pub(super) struct Pairs {
 pub const MAX_PAIRS: usize = MAX_PAIR_NODES;
 
 impl Pairs {
-    pub(super) fn push(&mut self, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+    pub(super) fn push(&mut self, p: P, place: (u32, u8)) -> Result<NodeIx, MaliError> {
         if self.n >= MAX_PAIRS {
             return Err(MaliError::FragmentTooLarge);
         }
@@ -339,10 +339,10 @@ impl Pairs {
         self.scalar[self.n] = false;
         self.fp32[self.n] = false;
         self.n += 1;
-        Ok((self.n - 1) as u8)
+        Ok((self.n - 1) as NodeIx)
     }
 
-    pub(super) fn form(&self, x: u8) -> Form {
+    pub(super) fn form(&self, x: NodeIx) -> Form {
         match self.nodes[x as usize] {
             P::Leaf(Leaf::Half { swz: Swz::H10, .. }) => Form::HalfSwapped,
             P::Leaf(Leaf::Half { .. }) => Form::Half,
@@ -379,7 +379,7 @@ impl Pairs {
     }
 
     /// The productions of the tree under `x` (`at`: where it stands).
-    pub(super) fn note(&self, x: u8, at: Place, prods: &mut u128) {
+    pub(super) fn note(&self, x: NodeIx, at: Place, prods: &mut u128) {
         /* a constant then a load's lane as a product's second factor: the
          * constant-first `MKVEC` alone (deqp_colourpair_rnd_fs_ck_product:
          * `MKVEC.v2i16 r3, u2.w0.h0, r0.h0`, then `FMA.v2f16 r1, r1^, r3^,
