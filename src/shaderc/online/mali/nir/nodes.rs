@@ -101,8 +101,8 @@ impl<'s> Nir<'s> {
             bits[id / 64] &= !(1 << (id % 64));
         }
         /* an expression product whose root stood here is the left tree's */
-        for e in self.exprs.iter_mut().filter(|e| usize::from(e.root) == id) {
-            *e = ExprProd::NONE;
+        if let Some(e) = self.exprs.get_mut(id) {
+            *e = ExprRec::NONE;
         }
         Ok(id as u16)
     }
