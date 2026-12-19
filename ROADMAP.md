@@ -211,10 +211,15 @@ through `tools/board.sh pi5` (the slices `tools/cts/log/*-pi5-*`;
 - `tools/cts/board-stage.sh pi5 common|deqp`: the `gl_test` image and the
   dEQP-GLES2 image tree (`tools/cts/pi5-full-tree.txt`, built by
   `tools/cts/pi5-deqp-images.sh`), with the expected refusals and cause
-  families in `tools/cts/pi5-family-refusals.txt`. The whole tree has run
-  on the board; its slices are the `*-pi5-gles2-*` directories (the whole
-  tree: `*-pi5-gles2-02d37ba7-rows01-16` and `-rows17-31`). The state and
-  each image's cause are in `docs/notes/rpi5-deqp-glmark2.md` section 7.
+  families in `tools/cts/pi5-family-refusals.txt` and
+  `tools/cts/pi5-gles2-families/`. The tree has run from one post-texture
+  `origin/main` commit: rows 1-16 are
+  `tools/cts/log/2026-12-15-pi5-gles2-04aaf6ba-rows01-16`, and glmark2
+  (GM) and `gl_test` (GT) through `board-stage.sh pi5 common` are
+  `tools/cts/log/2026-12-15-pi5-glmark2-04aaf6ba` and
+  `tools/cts/log/2026-12-15-pi5-gltest-04aaf6ba`. The state and each
+  image's and scene's cause are in `docs/notes/rpi5-deqp-glmark2.md`
+  section 7, which this paragraph points at rather than repeats.
 - The rendered-frame scanout: the probe `tools/probes/rpi_5/rpi5_gl_scanout/`
   (one V3D 7.1 frame in our own HVS plane), recorded in the
   `*-pi5-ref-*` slice; design in `docs/notes/rpi5-gl-scanout.md`.
@@ -222,17 +227,18 @@ through `tools/board.sh pi5` (the slices `tools/cts/log/*-pi5-*`;
   `tools/rpi5`, `tools/v3d` and `tools/probes/rpi_5`
   (`docs/notes/rpi5-gate-rows.md`).
 - The standalone boot partition is built from the repository
-  (`tools/rpi5`, the Pi 5 section of `docs/standalone-boot.md`). The one
-  attempt from the board's own storage has not booted (slice
-  `*-pi5-uboot-*`); a retry waits on the owner's choice of recovery
-  path, not on code.
+  (`tools/rpi5`, the Pi 5 section of `docs/standalone-boot.md`). A boot
+  from the board's own storage has not run to a booted image (slice
+  `2026-12-15-pi5-uboot-97306b3b`); the card's state and the next step
+  are in `docs/standalone-boot.md`.
 
-Named waits: plan #384's P10 texture wiring and its `gl_FragCoord` y fix.
-Until both are on main the texture-sampling dEQP images (T1 to T5, TV, TF,
-RT and the like) and glmark2 (the glmark2 image is built, the GM and GT
-board rows are not run) keep their refusals, named in section 7 of
-`docs/notes/rpi5-deqp-glmark2.md`. Stage 5 needs 0 Fail on the whole tree
-and the three benchmarks; neither is met yet.
+Named waits: the dEQP-GLES2 tree's rows 17-31 at the post-texture commit;
+they run once main's gate is green and the board's console connection
+works. The GM and GT non-passes are named by cause in section 7 of
+`docs/notes/rpi5-deqp-glmark2.md`; their fixes belong to plan #384. P10's
+texture wiring and the `gl_FragCoord` y fix are on main and are no longer
+waits. Stage 5 needs 0 Fail on the whole tree and the three benchmarks;
+neither is met yet.
 
 STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2;
 issues #7 and #1281): the bring-up under Zephyr, our image started by the
