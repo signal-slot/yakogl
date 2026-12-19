@@ -72,8 +72,22 @@ pub type R<T> = Result<T, Error>;
 pub fn repo_root() -> String {
     match py::env_set("YAKOGL_TOOLS_ROOT") {
         Some(r) => py::abspath(&r),
-        None => py::normpath(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+        None => py::normpath(&py::join(&manifest_dir(), "../..")),
     }
+}
+
+/// This package's directory. A test binary takes it from its environment,
+/// where cargo test, nextest and tools/check.sh set it to the checkout that
+/// runs it: cargo judges a workspace member's build fresh by the sources'
+/// times, not their place, so a binary in a target directory that several
+/// checkouts share may have been built in another one, and the path built
+/// into it (`env!`) would read that checkout's files.
+fn manifest_dir() -> String {
+    #[cfg(test)]
+    if let Some(d) = py::env_set("CARGO_MANIFEST_DIR") {
+        return py::abspath(&d);
+    }
+    env!("CARGO_MANIFEST_DIR").to_string()
 }
 
 const USAGE: &str = "usage: yakogl-tools <command> [args...]
