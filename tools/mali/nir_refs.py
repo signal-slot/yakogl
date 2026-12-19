@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Mesa's NIR for each committed reference pair, at two points, as SHA-256.
 
-    tools/mali/nir_refs.sh [--build-dir DIR] [--texts DIR] [--jobs N] [--scratch DIR] [NAME...]
+    tools/mali/nir_refs.sh [--build-dir DIR] [--texts DIR] [--jobs N] [--scratch DIR] [--sha-dir DIR] [NAME...]
     tools/mali/nir_refs.sh normalise < dump.txt
 
 NAME is a reference name (fbload_fbload) or a glob of names (deqp_arith_*);
@@ -81,7 +81,8 @@ With --texts DIR (or NIR_REFS_TEXTS), DIR/<name>/<variant>.<point>.nir holds
 each normalised text and .raw the dump as Mesa printed it; nothing of it is
 committed. The shim is --build-dir, else MESA_SHIM_WORK, else
 $CONNECTED_DEPS_DIR/mesa-shim (tools/mali/deqp_ref.sh's rule); it is not
-built here (drm_shim_ref.sh build). --jobs: pairs in parallel (default 8).
+built here (drm_shim_ref.sh build). With --sha-dir DIR the .nir.sha files are
+written to (and compared with) DIR, not tools/mali/testdata. --jobs: pairs in parallel (default 8).
 One line per pair (WROTE, SAME, NO-DRAW, ERROR), then
 "N written, M unchanged, K no draw, E errors"; exit 1 on NO-DRAW or ERROR.
 `normalise` reads one dump (from its `shader:` line) on stdin and prints its
@@ -383,7 +384,7 @@ def draw(work, base, out, opts, key):
     return so, se, json.loads(x.stdout)
 
 
-def one(work, name, texts, scratch):
+def one(work, name, texts, scratch, sha_dir=None):
     """(status, detail) for one pair; writes <name>.nir.sha."""
     base = os.path.join(DATA, name)
     with open(base + ".expect.json") as f:
@@ -409,7 +410,7 @@ def one(work, name, texts, scratch):
             with open(os.path.join(d, "%s.%s.nir" % (v, p)), "w") as f:
                 f.write(text)
     new = sha_text(points)
-    path = base + ".nir.sha"
+    path = os.path.join(sha_dir or DATA, name + ".nir.sha")
     old = open(path).read() if os.path.isfile(path) else None
     if old == new:
         return "SAME", " ".join(opts)
@@ -447,7 +448,7 @@ def shim_work(build_dir):
 def parse_args(argv):
     """({option: value}, names) or None for a usage error."""
     vals = {"--build-dir": None, "--texts": os.environ.get("NIR_REFS_TEXTS"),
-            "--jobs": "8", "--scratch": None}
+            "--jobs": "8", "--scratch": None, "--sha-dir": None}
     args = []
     i = 0
     while i < len(argv):
@@ -492,10 +493,13 @@ def main(argv):
         return 2
     work = shim_work(vals["--build-dir"])
     texts = os.path.abspath(vals["--texts"]) if vals["--texts"] else None
+    sha_dir = os.path.abspath(vals["--sha-dir"]) if vals["--sha-dir"] else None
+    if sha_dir:
+        os.makedirs(sha_dir, exist_ok=True)
 
     def job(name):
         try:
-            return one(work, name, texts, vals["--scratch"])
+            return one(work, name, texts, vals["--scratch"], sha_dir)
         except (OSError, ValueError, DumpError, subprocess.SubprocessError) as e:
             return "ERROR", str(e)
     counts = {"WROTE": 0, "SAME": 0, "NO-DRAW": 0, "ERROR": 0}

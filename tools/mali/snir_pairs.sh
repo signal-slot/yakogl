@@ -38,25 +38,32 @@ while [ $# -gt 0 ]; do
   esac
 done
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/snir_pairs.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp" "$tmp.log"' EXIT
 cd "$top"
 echo "snir_pairs: sha $(git rev-parse --short=8 HEAD)" >&2
-# nir_refs.sh also writes tools/mali/testdata/<name>.nir.sha; this tool
-# measures and leaves the tree as it was: the .nir.sha set is put back.
-data=tools/mali/testdata
-mkdir -p "$tmp.sha"
-(cd "$data" && for f in *.nir.sha; do [ -e "$f" ] && cp -p "$f" "$tmp.sha/$f"; done) || true
-restore() {
-  (cd "$data" && for f in *.nir.sha; do [ -e "$f" ] && { [ -e "$tmp.sha/$f" ] || rm -f "$f"; }; done
-   for f in "$tmp.sha"/*.nir.sha; do [ -e "$f" ] && cp -p "$f" "${f##*/}"; done) || true
-  rm -rf "$tmp" "$tmp.sha" "$tmp.log"
-}
-trap restore EXIT
-# nir_refs.sh exits 1 for a pair with no draw; the test skips a pair
-# without texts, so that is not fatal here.
-tools/mali/nir_refs.sh ${build[@]+"${build[@]}"} --texts "$tmp" --jobs "$jobs" >"$tmp.log" 2>&1 || true
+# The drm-shim must exist: a run that measures no pair is not a pass.
+work=${build[1]:-${MESA_SHIM_WORK:-${CONNECTED_DEPS_DIR:+$CONNECTED_DEPS_DIR/mesa-shim}}}
+shim=
+for f in "${work:-/nonexistent}"/inst/lib64/libpanfrost_noop_drm_shim.so "${work:-/nonexistent}"/inst/lib/*/libpanfrost_noop_drm_shim.so; do
+  [ -e "$f" ] && shim=$f
+done
+if [ -z "$shim" ]; then
+  echo "snir_pairs: FAIL: no drm-shim build (libpanfrost_noop_drm_shim.so) under '${work:-<unset: set MESA_SHIM_WORK, CONNECTED_DEPS_DIR or --build-dir>}'; prepare it with: tools/mali/drm_shim_ref.sh build <mesa tarball> <dir>" >&2
+  exit 3
+fi
+# nir_refs.sh also writes <name>.nir.sha; --sha-dir keeps them out of
+# tools/mali/testdata. It exits 1 for a pair with no draw; the test skips a
+# pair without texts, so that is not fatal here.
+nir_refs=${SNIR_PAIRS_NIR_REFS:-tools/mali/nir_refs.sh}
+"$nir_refs" ${build[@]+"${build[@]}"} --texts "$tmp" --sha-dir "$tmp/sha" --jobs "$jobs" >"$tmp.log" 2>&1 || true
 tail -1 "$tmp.log" >&2
 rm -f "$tmp.log"
+n=0
+for d in "$tmp"/*/; do [ -d "$d" ] && [ "${d%/}" != "$tmp/sha" ] && n=$((n + 1)); done
+if [ "$n" -eq 0 ]; then
+  echo "snir_pairs: FAIL: pairs: 0 - nir_refs.sh measured no pair (shim '$shim'); check the shim with: tools/mali/drm_shim_ref.sh build <mesa tarball> <dir>" >&2
+  exit 3
+fi
 export SNIR_XLATE_TEXTS=$tmp
 [ -n "$pairs" ] && export SNIR_PIPELINE_PAIRS=$pairs
 [ "$verbose" = 1 ] && export SNIR_XLATE_VERBOSE=1
