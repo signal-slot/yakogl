@@ -26,6 +26,9 @@
 # - a file that never gets an end line, and one that gets the first end line
 #   but never the last: the wait ends at the bound, says "timeout" (the note
 #   and meta.txt's console_file_end), and keeps what was appended;
+# - the verdict (board.sh pi5 tally on the run's files): a console the bound
+#   cut off after its first end line is boot_verdict=cut_off, never a pass;
+#   one without an end line stays no_end_line;
 # - BOARD_END_RE set: its first match is the end.
 # The console lines are made up here; they name no board, address or path.
 set -u
@@ -165,8 +168,8 @@ run noend any 8 \
     'board: PM watchdog armed|v3d_gl_test: case 5 PASS|' \
     'v3d_gl_test: case 58 PASS|'
 check "no end line: ended=0, the wait ran to its bound and not far past it (${T} s, bound 8)" eval '[ "$ENDED" = 0 ] && [ "$T" -ge 8 ] && [ "$T" -le 14 ]'
-check "no end line: a timeout naming the bound in the note and in meta.txt" \
-    eval 'has "timeout: no end line in the console file 8 s after the reboot (RUN_BOUND)" "$RD/err" &&
+check "no end line: a timeout naming the bound in the note (cut off) and in meta.txt" \
+    eval 'has "timeout: no end line in the console file 8 s after the reboot (RUN_BOUND)" "$RD/err" && has "cut off" "$RD/err" &&
           grep -q "^console_file_end=timeout: no end line in the console file 8 s after the reboot (RUN_BOUND)" "$RD/meta.txt"'
 check "no end line: what was appended is kept" eval 'got_all && last_is "v3d_gl_test: case 58 PASS"'
 
@@ -179,6 +182,37 @@ check "cut: a timeout naming the missing last line and the bound, in the note an
           has "glmark2: (PASS|FAIL)" "$RD/err" && grep -q "^console_file_end=timeout: the image.s last line " "$RD/meta.txt" &&
           has "glmark2: (PASS|FAIL))) not in the console file 8 s after the reboot (RUN_BOUND)" "$RD/meta.txt"'
 check "cut: what was appended is kept" got_all
+
+echo "== a dEQP image cut off after 'deqp: summary:': the bound ends the wait, and the verdict says cut off"
+run cutdeqp any 8 \
+    'v3d_deqp: build 0123abcd|Test case '"'"'dEQP-GLES2.info.vendor'"'"'..|  Pass (Pass)|' \
+    'deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings, complete=1|deqp: summary: 1 cases begun, 1 with a result, 0 without|'
+check "cutdeqp: ended=1 (the first end line is there), the wait ran to its bound (${T} s, bound 8)" eval '[ "$ENDED" = 1 ] && [ "$T" -ge 8 ] && [ "$T" -le 14 ]'
+check "cutdeqp: a timeout naming the missing last line in meta.txt" \
+    eval 'grep -q "^console_file_end=timeout: the image.s last line (.*v3d_deqp: build" "$RD/meta.txt"'
+
+# ---- the verdict of a run: board.sh pi5 tally on the run's own files -----------------
+# tally RUN: board.sh pi5 tally of run RUN's directory, its meta.txt completed
+# with what run_tryboot writes around the wait (a tryboot that came back)
+tally() {
+    local rd=$D/$1
+    printf '%s\n' board=pi5 boot=tryboot "name=$1" probe=0 console_capture=file \
+        t_reboot=1000 "end_seen=$2" back=1 t_back=1100 >> "$rd/meta.txt"
+    env -u BOARD_END_RE -u BOARD_CONSOLE_LOG -u BOARD_UART -u PI5_UART "$B" pi5 tally "$rd" 2>&1
+}
+echo "== the verdicts: a whole console is complete, a cut-off one is cut off and never a pass"
+V=$(tally deqp 1)
+# (only the console's verdict: the made-up record screen is not a whole one)
+check "deqp (whole): boot_verdict=complete, not cut off ($V)" eval 'grep -q " boot_verdict=complete " <<<"$V" && ! grep -q cut_off <<<"$V"'
+V=$(tally cutdeqp 1)
+check "cutdeqp: boot_verdict=cut_off, rc not 0, verdict not done ($V)" \
+    eval 'grep -q " boot_verdict=cut_off " <<<"$V" && ! grep -q " rc=0 " <<<"$V" && ! grep -q " verdict=done" <<<"$V"'
+V=$(tally cut 1)
+check "cut (glmark2): boot_verdict=cut_off, rc not 0 ($V)" \
+    eval 'grep -q " boot_verdict=cut_off " <<<"$V" && ! grep -q " rc=0 " <<<"$V"'
+V=$(tally noend 0)
+check "no end line: boot_verdict=no_end_line, rc not 0 ($V)" \
+    eval 'grep -q " boot_verdict=no_end_line " <<<"$V" && ! grep -q " rc=0 " <<<"$V"'
 
 echo "== BOARD_END_RE set: its first match is the end"
 run re 're:^deqp: summary: ' 60 \
