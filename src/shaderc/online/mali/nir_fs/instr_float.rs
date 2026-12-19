@@ -90,6 +90,8 @@ pub(super) fn instr_float(
                  * varying's lane) has no reference */
                 if f.int_float(x) || f.int_float(y) {
                     let local = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::LoadLocal { index: None, .. }));
+                    let varying =
+                        |k: usize| matches!(m.def(s[k].val), Some(ir::Op::LoadInput { slot: IoSlot::Varying(_), .. }));
                     let mut xy = [x, y];
                     for (k, v) in xy.iter_mut().enumerate() {
                         *v = match *v {
@@ -112,6 +114,17 @@ pub(super) fn instr_float(
                              * `FCMP_OR.f32.ge.m1`). A varying's lane
                              * narrowed alone (`f2f16`) stays refused */
                             v if f.is_f16(v) && !matches!(f.alu_of(v), Some((Alu::F2f16, _))) => f.widen_local(v)?,
+                            /* a varying's lane read as it is loaded, and a
+                             * varying's lane the link made a constant: the
+                             * compare of the fp32 load (lower_precision
+                             * lowers no compare one of whose operands is
+                             * an integer's float, so no `f2fmp` stands
+                             * between): deqp_c1_fcmpdead_rawcmp's `c ==
+                             * float(a)`, `FCMP_OR.f32.eq`; the link's
+                             * constant is the fp32 word in the FAU
+                             * (deqp_c1_fcmpdead_linkcmp) */
+                            v if f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS) => v,
+                            v @ Val::Const(_) if varying(k) => v,
                             _ => return Err(MaliError::IntValue),
                         };
                     }
