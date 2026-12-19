@@ -121,5 +121,13 @@ out=$(python3 "$MERGE" --table "$FX/table.txt" --mustpass "$FX/mustpass.txt" --t
 if grep -Eq '^e0 +4 +6 +3 +1 +0 +0 +0$' <<<"$out"; then expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 0
 else expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 1; echo "$out"; fi
 
+# (f) a slice that keeps only a slice-format cases.tsv (no console file in the tree, as the 5b091df8 X2 slices):
+# read_statuses() takes the per-case statuses from it, so --notpass names the NotSupported and the Fail case.
+CO="$FX/cases-only-slice"
+out=$(python3 "$MERGE" --table "$FX/table.txt" --mustpass "$FX/mustpass.txt" --notpass "$CO" 2>&1)
+case $out in *'e0:NotSupported dEQP-GLES3.a.1'*) expect "(f) a cases-only slice: --notpass names its NotSupported case" 0 ;; *) expect "(f) a cases-only slice: --notpass names its NotSupported case" 1; echo "$out" ;; esac
+case $out in *'e0:Fail dEQP-GLES3.a.3'*) expect "(f) a cases-only slice: --notpass names its Fail case" 0 ;; *) expect "(f) a cases-only slice: --notpass names its Fail case" 1 ;; esac
+case $out in *'e0:Pass '*) expect "(f) a cases-only slice: no Pass case is listed" 1 ;; *) expect "(f) a cases-only slice: no Pass case is listed" 0 ;; esac
+
 echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
