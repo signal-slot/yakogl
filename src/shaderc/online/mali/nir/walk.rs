@@ -1957,7 +1957,6 @@ pub(super) fn walk<'s>(
     }
     shrink(&mut vs, m)?;
     move_members16(&mut vs);
-    opt_move(&mut vs, scratch)?;
     /* a fragment expression the link moved in (`nir_opt_varyings`) is
      * cloned before the link's own `nir_opt_move` run (bifrost_nir.c:889),
      * so the loads it reads move twice: two attribute loads that share it
@@ -1967,12 +1966,6 @@ pub(super) fn walk<'s>(
     if !moved.is_empty() {
         opt_move(&mut vs, scratch)?;
     }
-    /* each compare stands before its first user (`nir_move_comparisons`,
-     * bifrost_nir.c:375-381, run on every stage): a flattened `if`'s
-     * before its first select (vsarith_188_predif's `FCMP_OR.f32.lt.m1`
-     * after both sides' arithmetic), `vec4(lessThan(a, b))`'s each before
-     * its lane's `CSEL.u32.eq` (deqp_intval_opvs_less_ivec4) */
-    let _ = joined;
     /* `pan_nir_lower_bool_to_bitsize` makes the `i2i32` of a 16-bit
      * compare that a 32-bit `iand` reads right before that `iand`, where
      * the first run of `nir_move_comparisons` put the compare
@@ -1986,19 +1979,23 @@ pub(super) fn walk<'s>(
                 .uses(id)
                 .all(|(u, _)| matches!(vs.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, .. }))
     })?;
-    /* `move_all` has `nir_move_copies` too: a `vec2` of fp16 halves right
-     * before the operation that reads it (deqp_intval_opvs_mul_ivec3_mediump:
-     * each `MKVEC.v2i16` before its `FMA.v2f16`) */
-    move_compares(&mut vs, scratch, true)?;
-    /* that run moves the loads too (`nir_move_load_input`), walked
-     * backwards: a load read by one compare alone is reached after the
-     * compare has moved, and follows it (deqp_ctrlres_vs_nested_bool's
-     * `e`: `LD_ATTR_IMM` right before its `FCMP_OR.f32.ne`, after the
-     * collapsed condition's `S16_TO_S32`; deqp_vs16ref_lt_mediump_float's
-     * two attributes right before their `FCMP_OR.f32.lt.f1`) */
-    move_before_users_by(&mut vs, scratch, &|vs, id| {
-        let cmp = |u: u16| matches!(vs.nodes[u as usize].kind, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_)));
-        vs.nodes[id as usize].kind.movable() && vs.uses(id).count() == 1 && vs.uses(id).all(|(u, _)| cmp(u))
+    let _ = joined;
+    /* one `nir_opt_move` run with `move_all` (bifrost_nir.c:375-381): the
+     * loads (`nir_move_load_input`, `nir_move_load_ubo`), the compares
+     * (`nir_move_comparisons`), the copies (`nir_move_copies`: a `vec2` of
+     * fp16 halves, a `b2i32`) and the `load_const`s move in one backward
+     * walk ([`move_all`]). A compare already right before its select keeps
+     * its index, so a load that select reads lands after the compare
+     * (deqp_fmavs_atan2_highp_float: `FCMP_OR.f32.ge.m1` of `a_in1.x`, then
+     * `a_in0`'s `LD_ATTR_IMM`); `b2f`'s 1.0 stands between a compare and
+     * its select, so two loads that compare keep their order
+     * (deqp_vs16ref_cmp_eq_mediump_vec3: `a_in0`, then `a_in1`); a load
+     * read by one compare alone follows it (deqp_ctrlres_vs_nested_bool's
+     * `e`), and each compare stands before its first user
+     * (vsarith_188_predif, deqp_intval_opvs_less_ivec4) */
+    move_all(&mut vs, scratch, &|vs, id| {
+        let k = vs.nodes[id as usize].kind;
+        k.movable() || matches!(k, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i | Alu::Vec2))
     })?;
     /* an `inot` is a comparison to the pass too (`nir_alu_instr_is_comparison`,
      * nir.c:3313), and the pass runs twice on a vertex shader, before and

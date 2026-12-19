@@ -69,7 +69,6 @@ fn fmaloc_fma_atan() {
 
 /// `atan(y, x)` of two attribute lanes.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_atan2() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan2");
 }
@@ -202,4 +201,7 @@ const LOWERED: &[&str] = &[
     /* fix-tex-2d-computed: a 2D coordinate of a constant and a raw varying
      * lane (lanes.rs `coord_2d_raw`) */
     "tc_2d_scalar",
+    /* plan #336 diff-row3: `atan(y, x)` of two attribute lanes
+     * (nir/opt_move.rs `move_all`, nir_atan2's order) */
+    "fma_atan2",
 ];

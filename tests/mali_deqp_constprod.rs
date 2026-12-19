@@ -79,6 +79,9 @@ const LOWERED: &[&str] = &[
      * arithconst, tests/mali_arithconst2.rs) */
     "litfirst_mat_fs",
     "litfirst_mat_vs",
+    /* plan #336 diff-row3: `atan(y, x)` of attribute lanes
+     * (nir/opt_move.rs `move_all`, nir_atan2's order) */
+    "fma_trig_atan2_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
@@ -202,7 +205,6 @@ fn fma_trig_acos_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fma_trig_atan2_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_trig_atan2_vs");
 }
