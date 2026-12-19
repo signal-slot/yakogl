@@ -21,6 +21,11 @@
 //! `tools/cts/deqp-es2-programs.sh` extracted at da11eb6, drawn the same
 //! way.
 //!
+//! Plan #494 (item fix-fsopform-twins) adds the `tw_rnd_*` references: the
+//! `combined` cases that share their fragment source with a `fragment` twin
+//! the gate refuses ([`TWINS`]), and those twins (the same set, drawn the
+//! same way).
+//!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_fsopform_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
@@ -94,6 +99,20 @@ const LOWERED: &[&str] = &[
      * a constant plus a constant pair whose high half is -0.0, the lane's
      * sum alone beside the constant (nir_fs/fo_basic.rs `lane_sum`). */
     "ma_inter_95",
+    /* Plan #494 fix-fsopform-twins: the `combined` twins of [`TWINS`] but
+     * `ob_cond40_combined` (above). The gate refuses their fragment
+     * source alone; the refusal waits for the link (mod.rs
+     * `compile_fs_for_vs`), where the vertex shader's constant lanes fold
+     * the forms away and the words are Mesa's. */
+    "tw_rnd_cond42_combined",
+    "tw_rnd_expr11_combined",
+    "tw_rnd_expr15_combined",
+    "tw_rnd_expr40_combined",
+    "tw_rnd_expr51_combined",
+    "tw_rnd_expr98_combined",
+    "tw_rnd_sconv1_combined",
+    "tw_rnd_sconv10_combined",
+    "tw_rnd_sconv85_combined",
 ];
 
 /// The references measured to differ from Mesa with the gate open, which
@@ -109,6 +128,17 @@ const STAYS_REFUSED: &[&str] = &[
     "mbf_rnd_expr51",
     "nf_rnd_expr40",
     "ob_rnd_expr0",
+    /* Plan #494 fix-fsopform-twins: the `fragment` twins of [`TWINS`]
+     * (with `maob_rnd_cond40`, `mbf_rnd_expr51` and `nf_rnd_expr40`
+     * above): no link constant folds their forms, so their program is the
+     * shader's own graph, which the gate refuses. */
+    "tw_rnd_cond42",
+    "tw_rnd_expr11",
+    "tw_rnd_expr15",
+    "tw_rnd_expr98",
+    "tw_rnd_sconv1",
+    "tw_rnd_sconv10",
+    "tw_rnd_sconv85",
 ];
 
 /// The references the old walks refuse ([`STAYS_REFUSED`] among them) or
@@ -127,6 +157,30 @@ const SNIR_LOWERED: &[&str] = &[
     "nf_cross_highp",
     "nf_rnd_expr40",
     "ob_rnd_expr0",
+    /* Plan #494 fix-fsopform-twins: `fragment` twins of [`TWINS`] */
+    "tw_rnd_cond42",
+    "tw_rnd_expr11",
+    "tw_rnd_expr15",
+    "tw_rnd_expr98",
+    "tw_rnd_sconv85",
+];
+
+/// The `fragment` and `combined` twins of `shaders.random` whose shared
+/// fragment source the gate refuses alone (plan #494 fix-fsopform-twins):
+/// glCompileShader takes it in both, the `fragment` program is refused at
+/// the link with the gate's text, and the `combined` program links with
+/// Mesa's words ([`twins_wait_for_the_link`]).
+const TWINS: &[(&str, &str)] = &[
+    ("tw_rnd_expr11", "tw_rnd_expr11_combined"),
+    ("tw_rnd_expr15", "tw_rnd_expr15_combined"),
+    ("nf_rnd_expr40", "tw_rnd_expr40_combined"),
+    ("mbf_rnd_expr51", "tw_rnd_expr51_combined"),
+    ("tw_rnd_expr98", "tw_rnd_expr98_combined"),
+    ("maob_rnd_cond40", "ob_cond40_combined"),
+    ("tw_rnd_cond42", "tw_rnd_cond42_combined"),
+    ("tw_rnd_sconv1", "tw_rnd_sconv1_combined"),
+    ("tw_rnd_sconv10", "tw_rnd_sconv10_combined"),
+    ("tw_rnd_sconv85", "tw_rnd_sconv85_combined"),
 ];
 
 /// The references of this build's path that stay byte-equal: [`LOWERED`],
@@ -191,6 +245,22 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("ob_rnd_expr0", 9),
     ("sa_add_float_vec4", 15),
     ("two_rnd_tex112", 20),
+    ("tw_rnd_cond42", 13),
+    ("tw_rnd_cond42_combined", 7),
+    ("tw_rnd_expr11", 18),
+    ("tw_rnd_expr11_combined", 16),
+    ("tw_rnd_expr15", 18),
+    ("tw_rnd_expr15_combined", 15),
+    ("tw_rnd_expr40_combined", 7),
+    ("tw_rnd_expr51_combined", 9),
+    ("tw_rnd_expr98", 13),
+    ("tw_rnd_expr98_combined", 13),
+    ("tw_rnd_sconv1", 11),
+    ("tw_rnd_sconv1_combined", 7),
+    ("tw_rnd_sconv10", 10),
+    ("tw_rnd_sconv10_combined", 7),
+    ("tw_rnd_sconv85", 19),
+    ("tw_rnd_sconv85_combined", 7),
     ("x2_exp2_vec4", 24),
 ];
 
@@ -688,5 +758,52 @@ fn a_negative_zero_folded_at_the_link_is_refused() {
         let e = r.program.err().expect("combined.4 is refused");
         assert_eq!(e.step, mali_ref::Step::VsLinked, "{}", e.log);
         assert!(e.log.contains(OPERAND_FORM), "{}", e.log);
+    }
+}
+
+/// Every pair of [`TWINS`]: one fragment source, which glCompileShader
+/// takes in both programs. The `combined` program links byte-equal to
+/// Mesa's. The `fragment` program is refused at the link with the gate's
+/// text, or, where the shader NIR path is in the product and draws it
+/// ([`SNIR_LOWERED`]), links byte-equal.
+#[test]
+fn twins_wait_for_the_link() {
+    let mut bad = Vec::new();
+    for (alone, linked) in TWINS {
+        let (a, l) = (
+            mali_ref::Reference::load(&format!("deqp_fsopform_{alone}")),
+            mali_ref::Reference::load(&format!("deqp_fsopform_{linked}")),
+        );
+        if a.fs != l.fs {
+            bad.push(format!("{alone}, {linked}: not one fragment source"));
+            continue;
+        }
+        let r = route_of(alone);
+        if let Err(e) = &r.fs {
+            bad.push(format!("{alone}: glCompileShader of the fragment shader: {e:?}"));
+        }
+        if !lowered().contains(alone) {
+            match r.program {
+                Ok(_) => bad.push(format!("{alone}: links")),
+                Err(e) if e.step != mali_ref::Step::VsLinked || !e.log.contains(OPERAND_FORM) => {
+                    bad.push(format!("{alone}: refused otherwise ({:?}): {}", e.step, e.log))
+                }
+                Err(_) => {}
+            }
+        }
+        let r = route_of(linked);
+        if let Err(e) = &r.fs {
+            bad.push(format!("{linked}: glCompileShader of the fragment shader: {e:?}"));
+        }
+        if r.program.is_err() {
+            bad.push(format!("{linked}: the link is refused"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    for (alone, linked) in TWINS {
+        assert_matches(linked);
+        if lowered().contains(alone) {
+            assert_matches(alone);
+        }
     }
 }
