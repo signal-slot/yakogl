@@ -149,6 +149,10 @@ target_sources(app PRIVATE src/main.cpp src/deqp_archive.cpp src/deqp_log.c src/
   ${DEQP_SRC}/modules/${DEQP_MODULE}/tes${_deqp_ver}TestPackageEntry.cpp)
 # The SNVS tally, on a board with yakogl_gc_board (the Verdin iMX8M Plus).
 target_sources_ifdef(CONFIG_GC_COMMON_RESULT_SNVS app PRIVATE src/deqp_snvs.c)
+# The STM32MP257F-DK's boot lane-z level line and knob mode (Kconfig
+# DEQP_MP2_LANE_Z_LEVEL): src/mp2_lane_z.c includes mp2_bootstate's
+# lanez_level.c (tools/probes/stm32mp257f_dk/mp2_bootstate/src).
+target_sources_ifdef(CONFIG_DEQP_MP2_LANE_Z_LEVEL app PRIVATE src/mp2_lane_z.c)
 target_include_directories(app PRIVATE src
   ${DEQP_SRC}/framework/common ${DEQP_SRC}/framework/qphelper
   ${DEQP_SRC}/framework/delibs/debase ${DEQP_SRC}/framework/delibs/decpp

@@ -154,6 +154,30 @@ back. The image prints `deqp: case filter '...'` first, so the console says
 which list ran. `tools/cts/mp2_deqp_slot_selftest.sh [zephyr.bin]` checks
 the tool.
 
+Each boot of the DK lands in one lane-z gain, low (x1.3125) or high
+(x1.875), and each shard is its own boot
+(`docs/notes/stm32mp257f-dk-lane-z.md`, sections 5 and 6). So the DK image
+reads its boot's level before the first case
+(`CONFIG_DEQP_MP2_LANE_Z_LEVEL=y` in its board conf; `src/mp2_lane_z.c`,
+which compiles mp2_bootstate's draw and classifier,
+`tools/probes/stm32mp257f_dk/mp2_bootstate/src/lanez_level.c`). Right after
+the case filter line it prints
+
+    deqp: lane-z level=<exact|low|high|other|n/a> texel=0x<centre> even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o>
+    deqp: lane-z mode=<n>[ was=<p> level=... texel=... even=... odd=...]
+
+The first line is the scaled texel frame of mp2_bootstate (64x64,
+`texture2D * u_colorScale + u_colorBias`), counted by 2-pixel column-pair
+parity. The second line names the knob mode the cases run under. A session
+picks a mode with `-DCONFIG_DEQP_MP2_LANE_Z_MODE=<1..6>` in the stage 2
+build (the modes of `src/core/gpu/vivante/knobs_lane_z.rs`; 0, the
+default, calls nothing). The image then sets
+`gc_debug_set_lane_z_literals(<n>)` after the level line, before the first
+case, and the mode line carries the previous mode and the same frame drawn
+again under the mode. The shard consoles keep both lines, and the readers
+(`deqp-uart-tally.py`, `slices.py cases`, `mp2-deqp-results.py`,
+`mp2-deqp-sweep.sh`, `tools/board-stm32mp2.sh`) take them as no case.
+
 ## NanoPC-T6 (Mali-G610)
 
 The image runs through YakoGL's GL core, its in-process compiler and its Mali
