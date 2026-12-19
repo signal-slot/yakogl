@@ -21,6 +21,7 @@ gc-hang-srgb-blend${T}dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*${T}srg
 gc-hang-depth${T}dEQP-GLES3.functional.fragment_ops.depth.*${T}depth hang
 gc-wdog1-filtering-3d${T}dEQP-GLES3.functional.texture.filtering.3d.*${T}3d filtering reset
 gc-hang-filtering-3d${T}dEQP-GLES3.functional.texture.filtering.3d.*${T}3d filtering hang
+gc-depth-fence-timeout${T}dEQP-GLES3.functional.fragment_ops.depth.*${T}depth fence timeout with recovery
 C
 # Made-up table: e00 srgb blend + depth, e01 shaders, e02 filtering.3d, e03 2d filtering.
 cat > "$tmp/t.txt" <<'T'
@@ -64,6 +65,32 @@ echo "$out" | sed -n 2p | grep -q "^WDOG1${T}e00${T}gc-hang-srgb-blend,gc-hang-d
 # Only non-event ids overlap: unclassified. Other lines are ignored.
 printf 'text\n- Hang: e01: the entry hung (x)\n- e01 passed\n' > "$tmp/u.md"
 [ "$(run "$tmp/u.md")" = "Hang${T}e01${T}unclassified${T}Hang: e01: the entry hung (x)" ] || fail "unclassified"
+# A slice without a marker line (the 5b091df8 X2 slices) is read from its records: README verdict lines, the console
+# scan's `recoveries N`, an eNN.console.txt and the Crash/Timeout/InternalError/ResourceError cases of cases.tsv.
+ns="$here/testdata/imx8mp-gles3-causes/nomarker"
+out=$(run "$ns") || fail "slice without marker"
+n=$(echo "$out" | wc -l)
+[ "$n" -ge 1 ] || fail "no events: $out"
+ev() { echo "$out" | grep -E "^$1${T}$2${T}" || true; }
+[ "$(ev WDOG1 e01 | cut -f3)" = "unclassified" ] || fail "no-marker WDOG1 e01 (the duplicate line counts once): $out"
+[ "$(ev WDOG1 e01 | wc -l)" = 1 ] || fail "duplicate verdict line counted twice"
+[ "$(ev Hang e02 | grep -c 'verdict=no_record')" = 1 ] || fail "no-marker no_record Hang e02: $out"
+# e00's prose recoveries take the recovery id; e01's console file wins and has no recovery id for it
+[ "$(ev Recovery e00 | cut -f3)" = "gc-depth-fence-timeout" ] || fail "no-marker Recovery e00: $out"
+[ "$(ev Recovery e01 | cut -f3)" = "unclassified" ] || fail "no-marker Recovery e01 from its console: $out"
+grep -q 'e01.console.txt' <<<"$(ev Recovery e01)" || fail "console file not read"
+grep -q "^Hang${T}e01${T}[^${T}]*${T}Hang e01: a case ended InternalError (e01.console.txt)" <<<"$out" || fail "console InternalError: $out"
+# cases.tsv: a Timeout case goes to the table entry its glob matches and names its id by the case; a case no entry holds is skipped
+grep -q "^Hang${T}e02${T}gc-hang-filtering-3d${T}Hang e02: a case ended Timeout (cases.tsv)" <<<"$out" || fail "cases.tsv Timeout: $out"
+! grep -q 'other.q' <<<"$out" || fail "case outside the table read"
+# not_back and refused are no event; done is none
+for k in e00 e03 e04; do [ -z "$(ev WDOG1 $k)" ] || fail "WDOG1 $k"; [ -z "$(ev Hang $k)" ] || fail "Hang $k"; done
+[ -z "$(ev Recovery e03)" ] || fail "recoveries 0 read as an event"
+# A README path of the slice reads the same records; a marker line in the README keeps the marker reading alone.
+[ "$(run "$ns/README.md")" = "$out" ] || fail "README path and slice directory differ"
+cp -r "$ns" "$tmp/mixed"
+printf '\n- Hang: e00: the entry hung (x)\n' >> "$tmp/mixed/README.md"
+[ "$(run "$tmp/mixed" | wc -l)" = 1 ] || fail "markers and records both read"
 # Refusals: an entry outside the table, a missing README, a malformed map line, no argument.
 printf -- '- Hang: e04: x\n' > "$tmp/o.md"
 if run "$tmp/o.md" >/dev/null 2>&1; then fail "entry outside the table accepted"; fi
