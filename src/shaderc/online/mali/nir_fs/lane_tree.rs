@@ -847,6 +847,14 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
             P::Leaf(Leaf::Wide32 { base, comp: (w - base) as u8, op, k })
         }
+        /* `exp2` of an int uniform's float or its product with a
+         * constant, at fp32 ([`Leaf::Exp32`]) */
+        (Some((Alu::Fexp2, s)), ..) if super::instr_builtin::exp2_wide32(f, s[0]).is_some() => {
+            let (d, k) = super::instr_builtin::exp2_wide32(f, s[0]).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+            let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+            P::Leaf(Leaf::Exp32 { base, comp: (w - base) as u8, k })
+        }
         /* an fp32 uniform's word narrowed alone ([`Leaf::WideLane`]) */
         _ if f.wide_uniform(v).is_some() => {
             let d = f.wide_uniform(v).ok_or(MaliError::Defect(Defect::IrIndex))?;

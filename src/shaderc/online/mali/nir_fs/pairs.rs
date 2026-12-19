@@ -245,6 +245,19 @@ pub(super) enum Leaf {
         op: Alu,
         k: [u32; 2],
     },
+    /// Word `comp` of an int uniform's load at word `base`, converted
+    /// (`i2f32`), times the constant `k` (the constant first when its bool
+    /// is true) or alone, then `exp2` at fp32, narrowed alone
+    /// ([`exp2_wide32`]): the fp32 operations where the expression stands,
+    /// before the store's narrowings, as [`Leaf::Wide32`]'s
+    /// (deqp_fexp2w32_exp_int_lane: `S32_TO_F32 r0, u2.w0`, `FMA.f32 r0,
+    /// r0^, u2.w1, 0x0.neg`, the `FEXP.f32` expansion, then the varying's
+    /// `FADD.f32 r1.h0` and this one's `FADD.f32 r0.h0`).
+    Exp32 {
+        base: u16,
+        comp: u8,
+        k: Option<(u32, bool)>,
+    },
 }
 
 /// The pair nodes: an operation of two lanes, or a leaf.
@@ -370,7 +383,7 @@ impl Pairs {
             P::Leaf(Leaf::Part { .. }) => Form::Half,
             /* a conversion's value, as a varying pair's */
             P::Leaf(Leaf::Wide { .. } | Leaf::IntWide { .. } | Leaf::WidePair { .. }) => Form::Half,
-            P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. }) => Form::Splat,
+            P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. } | Leaf::Exp32 { .. }) => Form::Splat,
             P::Leaf(Leaf::Const(_)) => Form::Const,
             P::Op(Alu::Fneg, _) => Form::Neg,
             P::Op(Alu::Fabs, _) => Form::Abs,
