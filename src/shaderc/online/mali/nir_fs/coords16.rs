@@ -209,7 +209,11 @@ pub(super) fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Some(c) = nd.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
         let Val::Const(kc) = nd.src[c] else { continue };
         let x = nd.src[1 - c];
-        if kc == F32_ONE {
+        let half = |k: u32| f16_rtne(k).map(|h| f32::from_bits(super::super::select::f16_bits(h)));
+        /* `fmul(a, 1.0)` on the half lower_precision made: 1.0001 is
+         * 0x3c00, so it is `a` (fold-fs-tiltone,
+         * tools/mali/testdata/foldfs_one_mp); the node is fp16 here */
+        if half(kc) == Some(1.0) {
             redirect(f, id, x);
             continue;
         }
@@ -225,7 +229,6 @@ pub(super) fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
          * `float` rounded once (`nir_opt_constant_folding`; b = 0.1, c =
          * 3.0 is 0x34cc, the fp32 0.3 rounded once 0x34cd; fold-audit-fs
          * item 6, tools/mali/testdata/foldfs_rsq_tilt) */
-        let half = |k: u32| f16_rtne(k).map(|h| f32::from_bits(super::super::select::f16_bits(h)));
         let (Some(hb), Some(hc)) = (half(kb), half(kc)) else { continue };
         let Ok(folded) = round16((hb * hc).to_bits()) else { continue };
         let mut src = inner.src;
