@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# tools/release/make-snapshot.py, the snapshot tool of the public repository
+# (#1606 step 7), against a throwaway fixture repository: the snapshot is one
+# root commit with no parent, the exclusions are out of its tree and of its
+# working tree, the kept paths equal the revision's byte for byte (paths,
+# modes and blob ids) but NOTICE, which holds the per-file provenance
+# tools/notice.py writes from the headers (it reads tools/notice.py), author,
+# date and hash come from the arguments or the environment with no host
+# identity in the commit, and the refusals: a dirty source, a missing
+# revision, a non-empty outdir, a malformed or stale list, a kept gitlink, a
+# malformed Upstream: header (about 1 s). It writes nothing outside its temporary
+# directory, so it runs beside the other rows.
+# gate-row: row: tools   make-snapshot.py: one root commit, exclusions, refusals
+# gate-row: run: python3 -I tools/release/make-snapshot.py --self-test
 """One-commit snapshot of a revision's tree (#1606 step 7, checklist line 8).
 
 The public repository is a new one whose history is one fresh commit of the

@@ -13,6 +13,10 @@
 #   truncated  no end line (exit 1)  crlf  CR ends and a prefix (exit 0)
 #   usage      no argument, unreadable file (exit 2)
 # Never exits 77. Prints "verdicts_selftest: N checks, M failed".
+#
+# rpi5_clear: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_clear verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)

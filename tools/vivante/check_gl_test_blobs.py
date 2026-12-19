@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Every shader gl_test hands to glShaderSource, and every source
+# glsl2usc.sh compiles, has a row in its table: a source added without
+# regenerating the table is a miss at draw time on the board (gl_test
+# case 63, matattr), not a build error. The checker reads
+# tests/reference/{vivante_blobs,blobs}.rs: a diff that only edits a table
+# reaches this row.
+# gate-row: row: tools   gl_test shader sources have table rows
+# gate-row: run: python3 -I tools/vivante/check_gl_test_blobs.py
 """check_gl_test_blobs.py - every shader gl_test compiles has a row in the table.
 
 The offline backend looks a shader up by the SHA-256 of the text the

@@ -76,6 +76,10 @@
 #              window) -> 'placement refused', q4 unanswered; placed although
 #              no END -> FAIL
 # `sh verdicts_selftest.sh` works too: it re-runs itself under bash.
+#
+# rpi5_scanout32: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout32 verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
 unset LC_ALL LANGUAGE

@@ -357,7 +357,7 @@ check_dtc() {
 }
 
 # mtools and dosfstools: tools/rpi5/boot-partition-selftest.sh (the row "tools
-# rpi5 boot-partition.sh ..." of tools/rpi5/check.rows) builds a FAT32 image
+# rpi5 boot-partition.sh ..." of its header) builds a FAT32 image
 # with mkfs.vfat (dosfstools) and mcopy and mdir (mtools); without them it
 # exits 77 "GAP: mtools missing". --install installs both packages.
 check_fat_tools() {

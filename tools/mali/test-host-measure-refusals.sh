@@ -7,6 +7,12 @@
 # fake deqp-gles2 (DEQP_RUNNER), no CTS build. Checks that FILE has one
 # "<case>\t<text or PASS/OK>\t<site>" line per case, sorted by case name, and
 # that measure.tsv is still written. No count of cases is pinned.
+#
+# tools/mali/test-host-measure-refusals.sh: deqp-host-measure.sh --refusals
+# writes one sorted "<case>\t<text or PASS/OK>\t<site>" line per case (fake
+# deqp-gles2 over a fixture, no CTS build). Host only.
+# gate-row: row: tools   deqp-host-measure.sh --refusals self-test (TSV format on a fixture)
+# gate-row: run: tools/mali/test-host-measure-refusals.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/host-measure-refusals

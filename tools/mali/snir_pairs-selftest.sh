@@ -5,6 +5,11 @@
 # tools/mali/snir_pairs.sh with a stubbed shim, nir_refs.sh and cargo: it
 # fails and names the shim when there is none, fails on 0 pairs, and a run
 # that measures pairs leaves no .nir.sha in tools/mali/testdata.
+#
+# tools/mali/snir_pairs.sh: fails with a message on a missing shim or 0
+# pairs, and leaves no .nir.sha in tools/mali/testdata (stubs, no cargo).
+# gate-row: row: tools   mali snir_pairs.sh loud-failure self-test
+# gate-row: run: tools/mali/snir_pairs-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

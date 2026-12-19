@@ -13,6 +13,11 @@
 #   python3 -I compare.py --before before-r1 before-r2 before-r3 --after after-r1 after-r2 after-r3 --entry-points 1 v3d > expected-repeats.md
 # (before-r2 of terrain is a disturbed repeat: wall time 40% above cpu time.)
 # Host only: python3 and diff.
+#
+# tools/hostharness/glmark2/compare.py on its fixture run directories: the
+# before/after ms-per-frame table of two GM2_PROFILE runs. Host only.
+# gate-row: row: tools   glmark2 compare-selftest.sh (before/after profile table)
+# gate-row: run: bash tools/hostharness/glmark2/compare-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

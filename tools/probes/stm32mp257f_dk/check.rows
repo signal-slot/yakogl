@@ -3,12 +3,6 @@
 #
 # Rows of the STM32MP257F-DK probes.
 
-# mp2_bootstate's console reader (verdicts.py) on canned logs: pass at each
-# level, a verdict that disagrees with its counts, FAIL, cut short, usage.
-# Host only, offline.
-row: tools   mp2_bootstate verdicts.py on canned consoles (offline)
-run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts_selftest.sh
-
 # mp2_bootstate's image: the probe with the board layer's boot-state
 # readings (CONFIG_YAKOGL_STM32MP2_BOOTSTATE) and YakoGL's DK profile.
 # Without a west workspace it is in the gap of the zephyr images.
@@ -30,14 +24,6 @@ run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp25
 row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu
   stm32mp257f_dk-mp2_gpu
-
-# mp2_bootstate_sweep's console reader (verdicts.py) on canned logs: a whole
-# sweep, a level in one column parity, a step that disagrees with its
-# counts, counts that do not add up, steps out of order, a failed re-init,
-# cut short, usage. Host only, offline. It sources the check helper
-# tools/selftest_checks.sh, so a change of the helper reaches it.
-row: tools   mp2_bootstate_sweep verdicts.py on canned consoles (offline)
-run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts_selftest.sh
 
 # mp2_bootstate_sweep's image: mp2_bootstate's sources and configuration with
 # the driver's re-init entry (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP), which
