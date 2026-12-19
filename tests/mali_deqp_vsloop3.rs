@@ -50,7 +50,14 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop3
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) every one of [`MATCHED`] is compiled by that path to
+//! Mesa's words exactly: it gives a kept loop no pass counter (plan #185
+//! loop-cap, the DELIBERATE deviation above) yet, so `matched` pins them
+//! byte-equal there (issue #11251).
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -82,9 +89,16 @@ fn matched() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(p) => {
                 let d = mali_ref::differences(&r, &p);
-                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
-                if d.len() != 1 || !d[0].starts_with(&want) {
-                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                if cfg!(feature = "mali-shader-nir") {
+                    /* the shader NIR path's kept loop: Mesa's words, no cap */
+                    if !d.is_empty() {
+                        moved.push(format!("{full}: expected Mesa's words, got:\n{}", d.join("\n")));
+                    }
+                } else {
+                    let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                    if d.len() != 1 || !d[0].starts_with(&want) {
+                        moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                    }
                 }
             }
             Err(e) => moved.push(format!("{full}: refused with: {e}")),

@@ -86,7 +86,13 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsunif
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the three references of [`SNIR_EQUAL`] compile
+//! byte-equal to Mesa's words: [`design_pinned`] pins them `Ok(true)` and
+//! their tests run. The old walks alone keep their pinned states.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -124,6 +130,12 @@ const DESIGN: &[(&str, Result<bool, &str>)] = &[
     ("vec2_subscript", Ok(false)),
 ];
 
+/// The [`DESIGN`] references the shader NIR path (`mali-shader-nir`)
+/// compiles byte-equal: Mesa's fp16 `MUX.v2i16` trees and `lt` masks that
+/// the old walks give at 32 bits (steps V2, V3 of
+/// `docs/notes/mali-vsunif-lowering.md`).
+const SNIR_EQUAL: &[&str] = &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite"];
+
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsunif_{name}"))
 }
@@ -144,6 +156,7 @@ fn assert_matches(name: &str) {
 fn design_pinned() {
     let mut changed = Vec::new();
     for (name, want) in DESIGN {
+        let want = if cfg!(feature = "mali-shader-nir") && SNIR_EQUAL.contains(name) { &Ok(true) } else { want };
         let now = match differences(name) {
             Ok(d) => Ok(d.is_empty()),
             Err(e) => Err(e),
@@ -308,7 +321,10 @@ fn local_parameter() {
 /// `shaders.indexing.matrix_subscript.mat2_dynamic_write_static_read_vertex`:
 /// `tmp[ui_zero] = ..` of a local mediump mat2 (step V2).
 #[test]
-#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 28 words ours, 29 Mesa's (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 28 words ours, 29 Mesa's (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"
+)]
 fn mat2_dynwrite() {
     assert_matches("mat2_dynwrite");
 }
@@ -318,7 +334,10 @@ fn mat2_dynwrite() {
 /// `FMA.f32`, Mesa's `V2F32_TO_V2F16` and a `MUX.v2i16` tree on
 /// `ICMP_OR.s32.lt.m1` (step V3); 27 words ours, 30 Mesa's.
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and a MUX.v2i16 tree; step V3)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and a MUX.v2i16 tree; step V3)"
+)]
 fn mat2_subscript() {
     assert_matches("mat2_subscript");
 }
@@ -326,7 +345,10 @@ fn mat2_subscript() {
 /// `shaders.indexing.tmp_array.vec4_dynamic_write_static_read_vertex`:
 /// `arr[ui_k] = ..` of a local `mediump vec4 arr[4]` (step V2).
 #[test]
-#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.position FAU words (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs since plan #377 lower-dynwrite: vs.position FAU words (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"
+)]
 fn tmp_dynwrite() {
     assert_matches("tmp_dynwrite");
 }
