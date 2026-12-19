@@ -41,9 +41,14 @@
 //! texts above have no reference left here. `struct_local_loop` and
 //! `struct_unif_loop` are byte-equal, and `rnd_scalar15` since PV6
 //! (mali-train-5f: a lone vertex shader whose only refusal is a kept-flat
-//! constant lane beside an interpolated one waits for the link); the 40 [`DIFFERS`] compile at fp32
-//! where Mesa narrows to fp16 (vsunif V3) and with an equality select per
-//! element where Mesa bisects the index with `lt`
+//! constant lane beside an interpolated one waits for the link). A store
+//! at a run-time index into a four-element varying array takes Mesa's `ilt`
+//! tree (nir/index_tree.rs, item posvaryres-diff), so `var_float_static`,
+//! `var_float_sloop` and `var_vec2_static` are byte-equal, and
+//! `var_vec2_sloop`, `var_vec3_static` and `var_vec4_sloop` differ in their
+//! fragment shader only. The other [`DIFFERS`] compile at fp32 where Mesa
+//! narrows to fp16 (vsunif V3) and with an equality select per element
+//! where Mesa bisects the index with `lt`
 //! (`docs/notes/mali-deqp-varylink.md`, lower-dynwrite).
 //!
 //! ```text
@@ -56,7 +61,8 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_posvaryres_` prefix.
-const LOWERED: &[&str] = &["rnd_scalar15", "rnd_scalar37", "struct_local_loop"];
+const LOWERED: &[&str] =
+    &["rnd_scalar15", "rnd_scalar37", "struct_local_loop", "var_float_sloop", "var_float_static", "var_vec2_static"];
 
 /// The references byte-equal when the compare sets the struct members'
 /// values as the draw did (`mali_ref::differences_members(.., true)`;
@@ -85,10 +91,7 @@ const DIFFERS: &[&str] = &[
     "tmp_vec3_static",
     "tmp_vec4_dyn",
     "tmp_vec4_sloop",
-    "var_float_sloop",
-    "var_float_static",
     "var_vec2_sloop",
-    "var_vec2_static",
     "var_vec3_static",
     "var_vec4_sloop",
     "vec2_direct",
@@ -359,14 +362,12 @@ fn var_float_dyn() {
 
 /// `indexing.varying_array.float_dynamic_write_static_loop_read`: a `float` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_float_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_sloop");
 }
 
 /// `indexing.varying_array.float_dynamic_write_static_read`: a `float` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_float_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_static");
 }
@@ -387,14 +388,13 @@ fn var_vec2_dyn() {
 
 /// `indexing.varying_array.vec2_dynamic_write_static_loop_read`: a `vec2` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
+#[ignore = "compiles, not Mesa's: `vs.varying` is Mesa's; the fragment loop's sum reads `var[1]` before `var[0]`"]
 fn var_vec2_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_sloop");
 }
 
 /// `indexing.varying_array.vec2_dynamic_write_static_read`: a `vec2` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_vec2_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_static");
 }
@@ -422,7 +422,7 @@ fn var_vec3_sloop() {
 
 /// `indexing.varying_array.vec3_dynamic_write_static_read`: a `vec3` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
+#[ignore = "compiles, not Mesa's: `vs.varying` is Mesa's; the fragment shader loads the packed `vec3` elements in another order and pairs other halves"]
 fn var_vec3_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_static");
 }
@@ -443,7 +443,7 @@ fn var_vec4_dyn() {
 
 /// `indexing.varying_array.vec4_dynamic_write_static_loop_read`: a `vec4` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
+#[ignore = "compiles, not Mesa's: `vs.varying` is Mesa's; the fragment loop's sum reads `var[1]` before `var[0]`"]
 fn var_vec4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec4_sloop");
 }
