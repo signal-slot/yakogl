@@ -114,10 +114,13 @@ fn cfold2_random_mixed_inot() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_inot");
 }
 
-/// Its unrolled write loop's counter folds (step A): a constant product is
-/// next.
+/// Its unrolled write loop's counter folds (step A), the vertex chain is
+/// Mesa's (nir/chain16.rs), and the fragment shader's `res += var[i]` of
+/// whole-slot vec4 elements converts each element at its load, both
+/// `V2F32_TO_V2F16` before the sum's two `FADD.v2f16` (plan #494
+/// fix-fs-cfold-chain16, nir_fs/conversions.rs `element_alone`):
+/// byte-equal.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfold2_const_other_inot() {
     mali_ref::assert_matches("deqp_cfold2_const_other_inot");
 }
@@ -221,6 +224,9 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_const_call_transcendental_atan",
     /* plan #387 mali-train-4, cf-dead (cfdead.rs) */
     "deqp_cfold2_random_mixed_icmp",
+    /* plan #494 fix-fs-cfold-chain16: a vec4 array element alone in its
+     * slot is converted at its load (nir_fs/conversions.rs) */
+    "deqp_cfold2_const_other_inot",
 ];
 
 /// The references that compile with other words than Mesa's:

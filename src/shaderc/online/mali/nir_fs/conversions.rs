@@ -239,7 +239,8 @@ pub(super) fn conversion_order(
                 base -= 1;
             }
             bases |= 1u32.checked_shl(u32::from(base)).unwrap_or(0);
-            out.lazy[k] |= f.arr_el >> l & 1 != 0 || f.arr_el.checked_shr(l as u32 + 1).is_some_and(|x| x & 1 != 0);
+            out.lazy[k] |= (f.arr_el >> l & 1 != 0 || f.arr_el.checked_shr(l as u32 + 1).is_some_and(|x| x & 1 != 0))
+                && !element_alone(f, l, slot);
             /* a mediump float vec3 or vec4 of its own, not a matrix
              * column */
             vectors &= f.var_comps[l] >= 3
@@ -526,6 +527,41 @@ pub(super) fn leaf_lanes(x: &P) -> [Option<(u8, u8)>; 2] {
         P::Leaf(Leaf::Lanes { k, c, e, d }) => [Some((k, c)), Some((e, d))],
         _ => [None, None],
     }
+}
+
+/// Location `l` is a varying array's element of two or more lanes that is
+/// the only variable of its slot `slot`: its one vector `f2fmp` stands at
+/// the element's read, which is where its load stands, so its conversions
+/// are at the load as a plain vector varying's are, not lazy
+/// (deqp_cfold2_const_other_inot and deqp_cfold4_idx_varying_vec4_dyn
+/// _staticloop's `res += var[i]`: each element's load, both its
+/// `V2F32_TO_V2F16`, then the sum's two `FADD.v2f16`).
+fn element_alone(f: &Fs<'_>, l: usize, slot: u8) -> bool {
+    f.var_comps[l] >= 2
+        && (0..MAX_VARYINGS).filter(|&m| f.lane_of[m].iter().flatten().any(|&(s, _)| s == slot)).count() == 1
+}
+
+/// Load `k` is a varying array's element alone in its slot
+/// ([`element_alone`]) that an unrolled loop reads: its node stands at the
+/// loop's last instruction ([`walk_loop`]), after the instruction that
+/// loaded it. The front end loads every element where the loop's body
+/// indexes the array, while Mesa's unrolled body loads `var[i]` in pass
+/// `i`, right before the pass's operations: such a load stands at its
+/// first reader (deqp_cfold4_idx_varying_vec4_dyn_staticloop's `res +=
+/// var[i]` for `i < 4`: each element's load and both its `V2F32_TO_V2F16`,
+/// then that pass's two `FADD.v2f16`).
+pub(super) fn unrolled_element(f: &Fs<'_>, k: usize) -> bool {
+    let Some(v) = f.varyings.get(k) else { return false };
+    let slot = v.location;
+    let Some(l) = (0..MAX_VARYINGS).find(|&l| f.lane_of[l].iter().flatten().any(|&(s, _)| s == slot)) else {
+        return false;
+    };
+    let element = f.arr_el >> l & 1 != 0 || f.arr_el.checked_shr(l as u32 + 1).is_some_and(|x| x & 1 != 0);
+    let input =
+        f.nir.nodes[..f.nir.n].iter().position(|x| matches!(x.kind, Kind::Input { loc, .. } if loc as usize == l));
+    element
+        && element_alone(f, l, slot)
+        && input.is_some_and(|n| f.key(Val::Lane(n as u16, 0)) > v.key() && f.pass[n] != 0)
 }
 
 /// Where the fp16 conversions of the loads stand ([`conversion_order`]):
