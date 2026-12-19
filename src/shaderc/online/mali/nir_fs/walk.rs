@@ -396,6 +396,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nmoved: 0,
         var_key: [u32::MAX; MAX_VARYINGS],
         var_live_key: [u32::MAX; MAX_VARYINGS],
+        lanes_read_twice: 0,
         var_comps: [0; MAX_VARYINGS],
         folded: [0; MAX_VARYINGS],
         zero_kept: [0; MAX_VARYINGS],
@@ -476,6 +477,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
             t
         },
     };
+    f.lanes_read_twice = fs_bool::lanes_read_twice(m, f.ir_live);
     let vals = scratch.alloc_filled(MAX_VALUES, [Val::Undef; 4]).map_err(oom)?;
     /* every local's lanes, in the scratch arena: at [`MAX_LOCALS`] the
      * table would add to the stack of the walk's deepest nesting */
