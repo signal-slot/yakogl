@@ -68,7 +68,13 @@ pub(super) fn vs_alu16(
             if vs_stored_sum(vs, m, s[k], x[k][i])? {
                 /* `sign`'s `b2f(0 < x) - b2f(x < 0)` is a built-in's too */
                 let sign = matches!(vs_alu_of(vs, x[k][i]), Some((Alu::Fadd, [p, ..])) if vs.is_alu(p, Alu::B2f));
-                let sum = vs.is_alu(x[k][i], Alu::Fadd) && !sign;
+                /* a sum its own assignment stores (`color.z = a + b`):
+                 * the `f2f16` right after it (fmafuse_vs_q); one lane of
+                 * a vector's assignment (`color.yz = res`): the vector's
+                 * `f2f16` after every lane's sum, as a built-in's result
+                 * (vsdiff_rest_scaled: both `FMA.f32`, then both `FADD.f32
+                 * r.h0`) */
+                let sum = vs.is_alu(x[k][i], Alu::Fadd) && !sign && !vs_lane_store_is_vector(m, s[k], i, at);
                 x[k][i] = if sum { vs_narrow_stored(vs, x[k][i])? } else { vs_narrow_assigned(vs, x[k][i])? };
             }
         }
@@ -270,6 +276,29 @@ pub(super) fn vs_crossed_pair(m: &Module<'_>, s: &[ir::Src; 3], x: &[[Val; 4]; 2
         let place = |l: usize| konst[..l].iter().try_fold(0usize, |n, c| c.map(|t| n + usize::from(t)));
         matches!((place(a), place(b)), (Some(pa), Some(pb)) if pa / 2 != pb / 2)
     })
+}
+
+/// Lane `lane` of `src`, a named local's load read by instruction `at`, was
+/// written by an assignment of two or more lanes (`color.yz = res`): GLSL's
+/// lower_precision makes one `f2fmp` of the whole stored vector, which
+/// `nir_lower_alu_width` cuts after the operations of all its lanes (Mesa
+/// 26.2.1's vertex NIR of vsdiff_rest_scaled: `ffma %2.w`, `ffma %2.y`,
+/// then `f2f16 %6`, `f2f16 %7`). False for a one-lane assignment
+/// (`color.z = a + b`, fmafuse_vs_q) and where the IR does not tell.
+pub(super) fn vs_lane_store_is_vector(m: &Module<'_>, src: ir::Src, lane: usize, at: usize) -> bool {
+    let Some(&IrOp::LoadLocal { local, index: None, .. }) = m.def(src.val) else { return false };
+    if !m.locals.get(local.0 as usize).is_some_and(|d| !d.name.is_empty()) {
+        return false;
+    }
+    let comp = src.swizzle[lane] as usize & 3;
+    for o in m.instrs[..at.min(src.val.0 as usize)].iter().rev() {
+        if let IrOp::StoreLocal { local: l, index: None, write_mask, .. } = *o {
+            if l == local && write_mask >> comp & 1 != 0 {
+                return write_mask.count_ones() > 1;
+            }
+        }
+    }
+    false
 }
 
 /// Lane `lane` of IR value `v`, read before instruction `at`, is a constant
