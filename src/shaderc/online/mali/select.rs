@@ -1314,10 +1314,16 @@ pub fn vs_variant(
                             } = vs.nodes[m as usize]
                             {
                                 let pn = vs.nodes[a as usize];
+                                /* (a one-lane node's value in both lanes:
+                                 * its half under `.h00`, the select of
+                                 * nir/kept.rs `vs_ladder16`'s product,
+                                 * deqp_vlx_vec_vec2_dynsubw_dlr's `MUX.v2i16
+                                 * r0, r0^.h00, r2^.h00, r1^`) */
+                                let one = pn.width == 1 && (i, j) == (0, 0);
                                 if a == b
                                     && !vec2
                                     && nd.width == 2
-                                    && pn.width == 2
+                                    && (pn.width == 2 || one)
                                     && pn.bits == 16
                                     && pn.kind != nir::Kind::Alu(nir::Alu::Vec2)
                                 {
