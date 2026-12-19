@@ -36,6 +36,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.instr(ValueId(k as u32))?;
             }
         }
+        /* the copy of a folded index, made before its step (folded_index.rs) */
+        self.folded_index_copy(v)?;
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)

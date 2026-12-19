@@ -2633,7 +2633,9 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::LoopStep
                         | Origin::Index
                         | Origin::IndexStore
-                        | Origin::Whole { .. } => continue,
+                        | Origin::Whole { .. }
+                        | Origin::BuiltinConstant { .. }
+                        | Origin::FoldedIndex { .. } => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,
