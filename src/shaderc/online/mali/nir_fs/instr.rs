@@ -51,6 +51,10 @@ pub(super) fn walk_instr(
     if let Some(out) = asincos::asincos(f, m, id, vals, prec)? {
         return Ok(out);
     }
+    /* a highp float loop counter's test and step ([`counter32::counter32`]) */
+    if let Some(out) = counter32::counter32(f, m, id, op, vals, prec)? {
+        return Ok(out);
+    }
     /* the families of arms in order: the first that takes the instruction */
     if let Some(out) = instr_io(f, m, id, op, vals, locals, prec, top, lp)? {
         return Ok(Some(out));
