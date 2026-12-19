@@ -52,7 +52,7 @@ build)
   WORK="$(mkdir -p "$3" && cd "$3" && pwd)"
   NAME=$(basename "$TARBALL" .tar.xz)
   SRC="$WORK/$NAME"
-  rm -rf "$SRC" "$WORK/inst"
+  rm -rf "$SRC" "$WORK/inst" "$WORK"/inst.new.*
   tar -C "$WORK" -xf "$TARBALL"
   if ! grep -q __once_flag_defined "$SRC/src/c11/threads.h"; then
     patch -d "$SRC" -p1 < "$HERE/mesa-glibc-once_flag.patch"
@@ -61,7 +61,13 @@ build)
     -Dvulkan-drivers= -Dtools=drm-shim -Dplatforms= -Dglx=disabled -Degl=enabled \
     -Dgbm=disabled -Dgles1=disabled -Dgles2=enabled -Dopengl=false -Dglvnd=disabled \
     -Dprefix="$WORK/inst"
-  ninja -C "$SRC/build" install
+  # install under DESTDIR, then rename into place: $WORK/inst appears whole
+  # or not at all (the prefix is the final one, so nothing that records a
+  # path moves)
+  STAGE="$WORK/inst.new.$$"
+  DESTDIR="$STAGE" ninja -C "$SRC/build" install
+  mv "$STAGE$WORK/inst" "$WORK/inst"
+  rm -rf "$STAGE"
   echo "drm_shim_ref: $NAME installed in $WORK/inst"
   ;;
 run)
