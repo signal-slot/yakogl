@@ -97,6 +97,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * booleans ([`bool_colour`], [`convert_inputs16`]: deqp_intval_reslib_
      * float_fs's `isOk` of a vec4, each operation one `.v2f16` of two lanes) */
     let masks = masks16(f) || inputs16(f);
+    let bools = super::fselect::fselect_bools(f);
     let pairs16 = ladder || masks;
     /* the link's move of the compares, made before the pairing when it
      * places kept `inot`s ([`sink_kept_inots`]) */
@@ -171,7 +172,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     /* and on a colour of integers' floats ([`int_colour16`]), whose `vec2`s
      * are copies the pass moves; twice, the link's run then the compile's
      * (nir.rs [`nir::move_compares`]) */
-    let ints = int_colour16(f) || super::fselect::fselect_ints(f);
+    let ints = int_colour16(f) || super::fselect::fselect_ints(f) || bools;
     if (ladder && f.nir.live_ifs().next().is_none()) || masks || ints {
         if !linked {
             nir::move_compares(&mut f.nir, scratch, ints)?;

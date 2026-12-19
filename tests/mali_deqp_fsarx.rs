@@ -245,7 +245,6 @@ fn sa_arrarg_local_in() {
 /// `shaders.operator.selection.bvec3_fragment`: `in0 ? in1 : in2` of `bvec3`:
 /// `MUX.v2i16` of compare masks. Cluster SB, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sb_sel_bvec3() {
     assert_matches("sb_sel_bvec3");
 }
@@ -262,7 +261,6 @@ fn si_sel_ivec3() {
 /// mediump `vec3` varyings: `FCMP_OR.v2f16.lt.m1` + `MUX.v2i16` per pair.
 /// Cluster SV, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sv_sel_vec3() {
     assert_matches("sv_sel_vec3");
 }
