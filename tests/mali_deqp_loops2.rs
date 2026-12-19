@@ -90,6 +90,13 @@ mod mali_ref;
 /// cap per loop. The `while (i++ < n)` nests (`vs_split_alu_of_phi`), the
 /// `do_while` ones and the `tricky_dataflow` ones stay refused.
 const COMPILED: &[(&str, bool)] = &[
+    /* a discard in the mediump kept loop, one `demote_if` in its block
+     * (nir_fs/walk_if.rs `kept_nested_discard`; tests/mali_deqp_discard_dynloop.rs
+     * pins the instructions against Mesa's: `dyn`'s `0 < x + y` is an
+     * `FADD` and a compare, Mesa's `-x < y`) */
+    ("fs_disc_always", true),
+    ("fs_disc_dyn", true),
+    ("fs_disc_dynamic", false),
     ("fs_disc_texture", false),
     ("fs_do_con_101_iterations", true),
     ("fs_do_con_select_iteration_count", true),
