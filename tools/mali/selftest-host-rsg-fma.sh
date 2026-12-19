@@ -27,6 +27,16 @@
 # them, or on an x86-64 CPU without FMA, the self-test fails with the
 # reason: never a pass. The build goes to a fresh directory under build/ of
 # the checkout, removed afterwards (--keep DIR keeps it there instead).
+#
+# tools/mali/selftest-host-rsg-fma.sh: the host's dEQP random shader
+# generator, built alone with tools/cts/host-fma-flags.sh's flags (the
+# boards' multiply-add contraction), makes the boards' vertex text of
+# shaders.random.conditionals.vertex.41 (issue #28603). Reads DEQP_RSG_SRC
+# (tools/cts/deps.toml, built by the gate job); without it the row fails
+# with the reason.
+# gate-row: row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
+# gate-row: run: tools/mali/selftest-host-rsg-fma.sh
+# gate-row: weight: 2
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)

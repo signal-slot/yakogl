@@ -37,6 +37,14 @@
 # 3-row chain: the staging, read back and removal on /userdata/yakogl, one
 # reboot, each row's typed lines ending in go and reset, nothing written.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
+#
+# The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
+# --run (one `tools/board.sh ok3572-c run` per row, here a fake board.sh),
+# the row reader ok3572_tree_row.py (t6-console-row.py with the OK3572-C's
+# lines) and the slice writer ok3572-tree-slice.py (t6-tree-slice.py's
+# functions) on consoles the self-test makes.
+# gate-row: row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
+# gate-row: run: selftest_row tools/cts/ok3572-tree-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

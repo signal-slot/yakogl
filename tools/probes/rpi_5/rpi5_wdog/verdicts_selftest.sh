@@ -8,6 +8,10 @@
 # good (exit 0), crlf with a timestamp prefix, boot loader noise after the
 # stopped line (0), FAIL no reset (3), truncated before the stopped line (1),
 # missing checks (3), usage (2). Prints "verdicts_selftest: N checks, M failed".
+#
+# rpi5_wdog: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_wdog verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)

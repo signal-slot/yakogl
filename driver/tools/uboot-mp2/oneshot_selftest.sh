@@ -42,6 +42,8 @@
 #    right after who and without MP2_SUDO.
 # Prints "oneshot_selftest: N checks, F failed"; exit 0 only when
 # F is 0 and every check line ran (tools/selftest_checks.sh).
+# gate-row: row: tools   uboot-mp2 oneshot.sh dry-run matrix and replays
+# gate-row: run: driver/tools/uboot-mp2/oneshot_selftest.sh
 set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)

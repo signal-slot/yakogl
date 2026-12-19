@@ -16,6 +16,13 @@
 # 77 when there is no host C compiler (tools/check.sh counts that as a gap).
 # The binary goes to $TMPDIR, removed at the end; nothing is written into
 # the repository.
+#
+# rpi5_gl_scanout's frame layout: test/layout_test.c built with the host cc
+# against driver/src/v3d/v3d_frame.c at V3D_CL_VER 71, v3d_frame71_tri.c and
+# tools/v3d/tri-shaders71, so a change of those reaches it too. Exit 77 (no
+# host cc) is a gap.
+# gate-row: row: tools   rpi5_gl_scanout frame layout at 1920x1080 (host cc, V3D 7.1)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../.." && pwd)

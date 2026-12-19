@@ -8,6 +8,10 @@
 # good (0), short count (3), fast and slow count (3), truncated (1), CR line
 # ends with a timestamp prefix (0), usage (2). Prints
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed, never 77.
+#
+# rpi5_hello: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_hello verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)

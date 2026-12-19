@@ -7,6 +7,11 @@
 # synthetic): win, loss (slower, pictures differ, a GPU reset), and the refusals
 # (sha8 differs, one arm, an unreadable directory). Host only; no board.
 # Exit 0 when every check passes.
+#
+# The AM62P glmark2 wait-arm A/B verdict (frame ms, re-posts a frame, picture
+# split, resets) on slice excerpts; arms of different sha8 are refused.
+# gate-row: row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, refusals)
+# gate-row: run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/am62p-wait-ab-verdict.py

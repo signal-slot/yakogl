@@ -26,6 +26,14 @@
 # must run (tools/selftest_checks.sh): no count of checks is kept here. The
 # last line is "verdicts_selftest: N checks, M failed"; exit 0 when none
 # failed.
+#
+# mp2_bootstate_sweep's console reader (verdicts.py) on canned logs: a whole
+# sweep, a level in one column parity, a step that disagrees with its
+# counts, counts that do not add up, steps out of order, a failed re-init,
+# cut short, usage. Host only, offline. It sources the check helper
+# tools/selftest_checks.sh, so a change of the helper reaches it.
+# gate-row: row: tools   mp2_bootstate_sweep verdicts.py on canned consoles (offline)
+# gate-row: run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

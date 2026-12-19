@@ -25,6 +25,14 @@
 # placeholder). triangle-adopt-pass is predicted from the
 # code (examples/triangle, the board layer, the drivers crate), with the
 # register values of a board record of the adopt after kexec --crash.
+#
+# The judge of a NanoPC-T6 record (t6-verdict.sh, what nanopc-t6.sh's record
+# is read with), without a board: the predicted records in testdata/ pass,
+# and each altered record (a line missing, a value off, a stop line) gets its
+# exit code, verdict line and per-line counts. About 11 s. No input key: it
+# runs every time.
+# gate-row: row: tools   t6-verdict.sh: the predicted records pass, each altered record is named
+# gate-row: run: driver/tools/kexec-zephyr/t6-verdict-test.sh
 set -euo pipefail
 export LC_ALL=C
 

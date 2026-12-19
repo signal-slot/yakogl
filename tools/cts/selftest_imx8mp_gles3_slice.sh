@@ -10,6 +10,13 @@
 # --out name stays board=imx8mp when IMX8MP_BOARD is not x2, and IMX8MP_BOARD=x2 with another --out name is refused.
 # No case count is pinned. Scratch under $TMPDIR, never /tmp.
 # usage: bash tools/cts/selftest_imx8mp_gles3_slice.sh
+#
+# imx8mp-gles3-slice.py --campaign in its Armadillo-X2 name form
+# (<date>-x2-gles3-<sha8>-rows<a>-<b>): a synthetic run written with
+# IMX8MP_BOARD=x2 carries board=x2, set=gles3, listed=all and 'Armadillo-X2',
+# passes slices.py check and is read by slices.py families. No case count.
+# gate-row: row: tools   selftest_imx8mp_gles3_slice.sh (an X2 GLES3 slice from a synthetic run: board=x2, set=gles3, listed=all)
+# gate-row: run: selftest_row tools/cts/selftest_imx8mp_gles3_slice.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/imx8mp-gles3-slice.py

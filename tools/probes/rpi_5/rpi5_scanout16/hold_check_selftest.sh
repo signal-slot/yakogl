@@ -8,6 +8,10 @@
 # under build/ was shared by every run in the checkout and by the west
 # build of the image: issue #25431) and runs it. Last line:
 # "hold_check_selftest: N checks, 0 failed"; exit 0. No cc: a gap, exit 77.
+#
+# rpi5_scanout16: hold_check_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout16 hold_check self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh
 cd "$(dirname "$0")/../../../.." || exit 1
 cc=${CC:-cc}
 if ! command -v "$cc" >/dev/null 2>&1; then

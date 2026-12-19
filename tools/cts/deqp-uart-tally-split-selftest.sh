@@ -11,6 +11,11 @@
 # no loss reported, and a split that is not that line must stay unjoined.
 #
 #   tools/cts/deqp-uart-tally-split-selftest.sh
+#
+# deqp-uart-tally.py rejoins a result line that the OK3572-C watchdog's
+# first-feed line split (images before 96414d004): a synthetic console.
+# gate-row: row: tools   deqp-uart-tally-split-selftest.sh (a result line split by the watchdog's first-feed line is one result)
+# gate-row: run: selftest_row tools/cts/deqp-uart-tally-split-selftest.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 exec python3 -I - <<'PY'

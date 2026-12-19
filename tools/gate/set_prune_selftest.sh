@@ -14,6 +14,12 @@
 # disk's free space removes every build that may go, least recently used
 # first, and keeps the ones held by a process, named by --keep, not a cargo
 # target, or a link.
+#
+# the build-directory pruning of a full run on a small disk
+# (YAKOGL_CHECK_PRUNE=1): set_prune.sh, cargo.sh's hold on a build
+# directory, and check.sh's prune_sets and lane_writer_sets
+# gate-row: row: tools   gate build-directory pruning: idle builds go least recently used first (set_prune_selftest.sh)
+# gate-row: run: tools/gate/set_prune_selftest.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 top=$PWD
