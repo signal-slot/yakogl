@@ -100,7 +100,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     if pairs16 {
         let before: [Val; 4] = core::array::from_fn(|k| f.nir.nodes[store0 + k].src[0]);
         linked = sink_kept_inots(f, scratch)?;
-        if !linked && beside16(f) {
+        if !linked && (beside16(f) || lanes_mask_colour(f)) {
             let ints = int_colour16(f);
             nir::move_compares(&mut f.nir, scratch, ints)?;
             linked = true;
@@ -1071,7 +1071,7 @@ pub fn select32(f: &Fs<'_>) -> bool {
     let sel32 = |v: Val| {
         matches!(v, Val::Lane(n, _) if matches!(
             f.nir.nodes[n as usize],
-            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if f.mask16(m) || f.mask32(m)
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if f.mask16(m) || f.mask32(m) || lanes_mask32(f, m)
         ))
     };
     c.iter().any(|&v| sel32(v))
