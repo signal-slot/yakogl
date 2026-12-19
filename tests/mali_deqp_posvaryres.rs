@@ -61,8 +61,17 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_posvaryres_` prefix.
-const LOWERED: &[&str] =
-    &["rnd_scalar15", "rnd_scalar37", "struct_local_loop", "var_float_sloop", "var_float_static", "var_vec2_static"];
+const LOWERED: &[&str] = &[
+    "rnd_scalar15",
+    "rnd_scalar37",
+    "struct_local_loop",
+    "var_float_sloop",
+    "var_float_static",
+    "var_vec2_static",
+    /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
+     * measure; its test no longer ignored (cdf62204b) */
+    "rnd_basic70",
+];
 
 /// The references byte-equal when the compare sets the struct members'
 /// values as the draw did (`mali_ref::differences_members(.., true)`;
