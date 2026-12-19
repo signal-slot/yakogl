@@ -272,10 +272,10 @@ pub(super) fn vectorise(
          * expansions, then one `V2F32_TO_V2F16` (fsarith_77_vtransc's `sin(
          * u_v.xyz)`: `F16_TO_F32 r0, u2.w0.h0`, `F16_TO_F32 r1, u2.w0.h1`,
          * .., `V2F32_TO_V2F16 r0, r0^, r1^`; [`Pairs::transc_pair`]) */
-        (Some((op @ (Alu::Fsin | Alu::Fcos | Alu::Flog2), [x, ..])), Some((o2, [y, ..])))
+        (Some((op @ (Alu::Fsin | Alu::Fcos | Alu::Flog2 | Alu::Fexp2), [x, ..])), Some((o2, [y, ..])))
             if o2 == op
-                && f.uniform_dword(x).is_some()
-                && f.uniform_dword(y).is_some()
+                && (op != Alu::Fexp2 && f.uniform_dword(x).is_some() && f.uniform_dword(y).is_some()
+                    || transc_operands16(f, x, y))
                 && matches!((a, b), (Val::Lane(m, 0), Val::Lane(n, 0))
                     if m != n && f.origin[m as usize] == f.origin[n as usize]) =>
         {
@@ -1386,6 +1386,28 @@ pub(super) fn vectorise(
     let v = pr.push(p, place)?;
     pr.org[v as usize] = column_origin(f, a);
     Ok(v)
+}
+
+/// `x` and `y` are the two lanes of one pair of a computed fp16 sum or
+/// product, the operands of a vector `sin` or `cos`: widened, expanded and
+/// narrowed as two uniform halves are ([`Pairs::transc_pair`];
+/// deqp_fstransc_sin_computed's `sin(a * b)`: `FMA.v2f16 r0, r0^, u2.w0,
+/// 0x0.neg`, `F16_TO_F32 r2, r0.h0`, `F16_TO_F32 r0, r0^.h1`, both
+/// expansions, then `V2F32_TO_V2F16 r0, r2^, r0^`; `exp2(b + a)`'s
+/// `FMA_RSCALE.f32` a lane, deqp_fstransc_exp2_computed). The sum's or
+/// product's operands are leaves (a varying's or a uniform's lanes): a
+/// lane of another operation (a phi, a transcendental's result) or of a
+/// deeper tree (`exp(c - vec4(-4.0, b, a, -4.0))`'s difference, whose
+/// constant pair Mesa draws in another form) has no reference.
+fn transc_operands16(f: &Fs<'_>, x: Val, y: Val) -> bool {
+    let sum = |v: Val| {
+        f.is_f16(v)
+            && matches!(f.alu_of(v), Some((Alu::Fadd | Alu::Fmul, [p, q, _]))
+                if f.alu_of(p).is_none() && f.alu_of(q).is_none())
+    };
+    matches!((x, y), (Val::Lane(m, 0), Val::Lane(n, 0)) if m != n && f.origin[m as usize] == f.origin[n as usize])
+        && sum(x)
+        && sum(y)
 }
 
 /// Lane `v` is `exp` of a varying's lane, `exp2(x * log2(e))`
