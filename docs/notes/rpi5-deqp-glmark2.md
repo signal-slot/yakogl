@@ -470,7 +470,7 @@ texture path in a product build (the `host-test` gate above). The
 | 2 | **`stage71`**: `board-stage.sh pi5 common`, then `deqp` (items 3-4 plug in) | S | `gltest71` (merged, `85afd0cf`) | `tools/cts/board-stage.sh`, `cts-common.sh`, `common-images.sh` (`pi5`), `deps-env.sh`, `deps.toml` | **Done**: `board-stage.sh pi5 common|deqp` and its dry-run selftest in `7f0258a7b`; GT on the `board71` build line and GM a named gap in `38f29e958`. No board run yet |
 | 3 | **Stage 1 for `rpi_5`**: the stage-1 case in `deps.toml`, one full build of VK-GL-CTS for the A76 (about 1.9 GB, a farm build, not a board; never the sparse `VK-GL-CTS-gles3` checkout) | S (a long build) | 1, 2 | `tools/cts/deps.toml`, `deps-env.sh` | **Done (2026-11-27)**: `95eb8c3b` names the `rpi_5` case (it did not need 2), and `deps-env.sh --build --board rpi_5 DEQP_WORK` produced one full stage-1 tree for the A76 on the farm (its own `deqp-stage1-rpi_5` tree in the runner's dependency cache, the sparse `VK-GL-CTS-gles3` untouched, the A76 flags read back from the build); `check-deqp-images.py` accepts the rpi_5 config. No board |
 | 4 | **`pi5-full-tree.txt` and `pi5-deqp-images.sh`**; the `deqp-tree-images.sh` board arm `rpi_5` | S | 1, 3 | `tools/cts/pi5-full-tree.txt`, `pi5-deqp-images.sh`, `deqp-tree-images.sh:78-81`, `images-selftest.sh:403-404` | `--dry-run` lists the table's images; the table check (`cts-selftest`) covers every mustpass name once. Done in the commit `cts: pi5-full-tree.txt and the rpi_5 arm of deqp-tree-images.sh`: 31 images (the Pi 4's 29 with T1 split into T1 + TV and MISC into MISC + PO, sections 4 and 6), 17165 mustpass cases matched once (`check-gles3-tree.py --mustpass gles2-mustpass.txt`), `images-selftest.sh` section 7h |
-| 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`, wired for the host only: `5f4f51eff`, `f7cc337bf`), P10 (texture path host-test only) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done (2026-12-04, `77956ef0`); harness done (2026-12-08, `fde89e9ef`): 33 scenes, 12 record every draw, 13 refused by texture, 8 by the gl_FragCoord y transform; was blocked at `77956ef0`**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
+| 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`), P10's texture path (`0198ce921`, on main) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done (2026-12-04, `77956ef0`); harness done (2026-12-08, `fde89e9ef`): 33 scenes, 12 record every draw, 13 refused by texture, 8 by the gl_FragCoord y transform; was blocked at `77956ef0`**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
 | 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (image built, `c9cd9fdd2`); `texverdict71` not on main | `tools/board.sh` | **Done**: `board.sh --dry-run pi5 tree` with a GM row pinned (glmark2 end rule, 288 MiB window, done rule by the GLMARK2 record), `6ff559e9a` with its selftest in `tools/board/selftest/tryboot_selftest.sh` |
 | 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board/selftest/tryboot_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). |
 | 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules, `mip71` and `texuni71` still not wired (no `mod` line in `src/v3d/mod.rs`; only `tests/v3d71_mip.rs` and `v3d71_texuni.rs` use them, through `#[path]`); `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged, pure; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
@@ -612,20 +612,46 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   is missing.
 - **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, and the
   host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`,
-  harness71-run) prints all 33 scenes to their end. Per scene: some record
-  every draw, the texture scenes are refused by `REF_NO_TEXTURES`, and the
-  `conditionals`, `function` and `loop` scenes by the 7.1 `gl_FragCoord` y
-  transform (`uniform71`). One `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas
-  init appears in every scene and does not block the draws.
-- **Item 13:** GT (gl_test through `board-stage.sh pi5 common`) is done and
-  passes all six cases. **GM is a named wait on P10** (plan #384): the
-  texture wiring in a product build (the texture-refused scenes), the 7.1
-  `gl_FragCoord` y transform (the three scenes above), and the canvas-init
-  clear error. When they land, run `PI5_COMMON_GM=1 tools/cts/board-stage.sh
-  pi5 common` (it needs `GLMARK2_SRC`) and make a
-  `<date>-pi5-glmark2-<sha8>` slice (value in ms).
-- **Item 14** waits for the rest of the tree from one commit (rows not yet
-  run) and for the P10 re-runs above.
+  harness71-run) prints all 33 scenes to their end. The texture path (P10:
+  `0198ce921`) and the `gl_FragCoord` y words (`3fd63d1ef`) are on main, so
+  the texture scenes are no longer refused wholesale. What still does not
+  draw is named by cause under item 13. One
+  `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
+  and does not block the draws.
+- **Item 13:** done through `board-stage.sh pi5 common` with off-screen
+  glmark2, as the slices `tools/cts/log/2026-12-15-pi5-glmark2-04aaf6ba`
+  (GM) and `tools/cts/log/2026-12-15-pi5-gltest-04aaf6ba` (GT), both from a
+  main that has P10's texture wiring and the `gl_FragCoord` y fix. GM runs
+  all 33 scenes to their end; "ran" is not "drew right", so the GM slice's
+  README names each scene whose picture is empty or whose draw was refused.
+  What still does not pass, by cause (fixes belong to plan #384, not this
+  note):
+  - **`gl_FragCoord` y wiring**: the `conditionals`, `function` and `loop`
+    scenes. The product stream (`fill71`, `uniform71::word`) still passes an
+    absent window-position transform, because the path does not call
+    `word_y`/`fill_y`, which `3fd63d1ef` added. The same cause is the dEQP
+    family `tools/cts/pi5-gles2-families/fragcoord-y.txt`.
+  - **Compare code**: the `shadow` scene's depth-compare sampler is refused
+    by `texglue71` (a compare code it does not take).
+  - **Copy alignment and memory**: the `desktop` shadow-windows scene is
+    refused by `table71tex` because a texture's tiled copy is not 4 KiB
+    aligned inside the V3D's 32-bit address space, then runs out of GPU
+    memory. Found with the host harness (tex-harness2) and on the board.
+  - **`refract`**: a black picture with no refusal line and no GL error; its
+    cause is not named yet.
+  - The canvas-init clear error is not a blocker.
+- **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
+  slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
+  --board pi5` lists them). Their non-passes are named by the rule files in
+  `tools/cts/pi5-gles2-families/` (for instance `fragcoord-y`,
+  `no-texture`, `no-texture-texture-tests`, `no-texture-fbo-render`,
+  `depth-scale`, `multisample`, `msrtt`, `clip-control`,
+  `compressed-formats`, `line-interpolation-window-space`,
+  `flush-finish-timing`). `zs-d16-s8-shared-history` covers the FB2 D16+S8
+  cases and is a suspected regression from `f7b9996b6`, not a settled cause;
+  plan #384 is to confirm or refute it. Not run in a slice yet: the rows of
+  the tree after the slice for rows 1-16 at `04aaf6ba` (they wait on the
+  console feed of the task machine). P10 is no longer a wait.
 - P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
 **Where each Pi 5 piece stands (2026-12-13, origin/main `90abf8f9f`).**
