@@ -162,6 +162,10 @@ mod cf9b_divcols;
  * one, as Mesa draws them (plan #494 fix-c1-fobasic, c1 F-FO-OB, F-FO-MA) */
 mod fo_basic;
 
+/* matrix colour pairs Mesa computes a lane at a time (plan #494
+ * fix-s3b-cf6m, S3b C-S3B-CF6M) */
+mod cf6m_pairs;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
