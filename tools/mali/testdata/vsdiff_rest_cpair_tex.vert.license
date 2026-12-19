@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #336 item vs-defects-rest, not a dEQP file, in the layout of dEQP's operator tests; tests/mali_deqp_vsdiff_rest.rs.
