@@ -57,7 +57,7 @@ fn fnv_more(mut h: u64, bytes: &[u8]) -> u64 {
 }
 
 /// The board's identity registers, as kerneltest pokes them.
-fn poke_identity(m: &Model) {
+pub(super) fn poke_identity(m: &Model) {
     for (off, v) in [
         (0x18, 0x7000_6204),
         (0x20, 0x7000),
@@ -979,7 +979,7 @@ impl crate::mmio::Mmio for LiveAhb<'_> {
 /// on the STM32MP257F's.
 #[test]
 fn with_the_ahb_release_off_reset_and_init_write_what_they_always_did() {
-    assert_eq!(hw::HwOptions::default(), hw::HwOptions { ahb_reset_release: false });
+    assert_eq!(hw::HwOptions::default(), hw::HwOptions { ahb_reset_release: false, flop_reset: false });
     for st in [false, true] {
         let m = Model::new();
         let e = TestEnv::default();
@@ -1009,7 +1009,7 @@ fn with_the_ahb_release_off_reset_and_init_write_what_they_always_did() {
 /// diag lines read back bit 0 clear where the default leaves it set.
 #[test]
 fn with_the_ahb_release_on_0x3a8_is_released_in_galcore_order() {
-    let on = hw::HwOptions { ahb_reset_release: true };
+    let on = hw::HwOptions { ahb_reset_release: true, ..Default::default() };
     let m = Model::new();
     let e = TestEnv::default();
     super::tests_st::poke_st_identity(&m);
@@ -1067,7 +1067,7 @@ fn with_the_ahb_release_on_0x3a8_is_released_in_galcore_order() {
 /// AHB never writes 0x3A8 in its reset, opt-in or not.
 #[test]
 fn with_the_ahb_release_on_the_imx8mp_row_gains_only_the_release() {
-    let on = hw::HwOptions { ahb_reset_release: true };
+    let on = hw::HwOptions { ahb_reset_release: true, ..Default::default() };
     let m = Model::new();
     let e = TestEnv::default();
     poke_identity(&m);
