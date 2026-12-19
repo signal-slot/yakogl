@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_fsopform2_*` (plan #435, items
@@ -19,6 +20,11 @@
 //! of [`LOWERED`] stays byte-equal, every other one compiles or is refused
 //! as a gap. The step that lowers one moves it from [`STAYS_REFUSED`] to
 //! [`LOWERED`] and drops its `#[ignore]`.
+//!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the program of each of [`SNIR_LOWERED`] is byte-equal
+//! too: its test runs, `contract` keeps it byte-equal and `stays_refused`
+//! leaves it out.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsopform2
@@ -54,6 +60,19 @@ const STAYS_REFUSED: &[&str] = &[
     "splat_negsrc",
 ];
 
+/// The references of [`STAYS_REFUSED`] that the shader NIR path
+/// (`mali-shader-nir`) compiles byte-equal to Mesa's.
+const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(feature = "mali-shader-nir") {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
 /// What every `MaliError::FsOperandForm` refusal says.
 const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
 
@@ -82,7 +101,7 @@ fn const_negsrc() {
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
 fn mk_fmab() {
     mali_ref::assert_matches("deqp_fsopform2_mk_fmab");
 }
@@ -102,13 +121,13 @@ fn mk_negsrc() {
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
 fn neg_fmac() {
     mali_ref::assert_matches("deqp_fsopform2_neg_fmac");
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
 fn op_addb() {
     mali_ref::assert_matches("deqp_fsopform2_op_addb");
 }
@@ -129,14 +148,16 @@ fn splat_negsrc() {
 
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsopform2_", LOWERED, &[]);
+    mali_ref::assert_contract("deqp_fsopform2_", &lowered(), &[]);
 }
 
 /// Each of [`STAYS_REFUSED`] is refused with the operand-form text: an
-/// admission that lets one through compiles other words than Mesa's.
+/// admission that lets one through compiles other words than Mesa's. With
+/// the shader NIR path, those of [`SNIR_LOWERED`] are its, byte-equal.
 #[test]
 fn stays_refused() {
-    for n in STAYS_REFUSED {
+    let snir = if cfg!(feature = "mali-shader-nir") { SNIR_LOWERED } else { &[] };
+    for n in STAYS_REFUSED.iter().filter(|n| !snir.contains(n)) {
         let r = mali_ref::Reference::load(&format!("deqp_fsopform2_{n}"));
         mali_ref::assert_refused(&r.vs, &r.fs, OPERAND_FORM);
     }

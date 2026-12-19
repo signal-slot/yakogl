@@ -21,7 +21,14 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_lone16_phi
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) both programs are Mesa's words unedited: that path
+//! gives a kept loop no pass counter yet (`snir/` has no counterpart of
+//! `walk_kept_loop`'s), so both tests compare the references as drawn.
+//! When the path gets the counter, these pins take the cap's edits again.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -91,6 +98,11 @@ fn capped(mut r: Reference, edits: &[CapEdit]) -> Reference {
 /// seven edits.
 #[test]
 fn half_is_mesa_with_the_loop_cap() {
+    if cfg!(feature = "mali-shader-nir") {
+        /* the shader NIR path: Mesa's words, no pass counter */
+        mali_ref::assert_matches("deqp_lone16phi_half");
+        return;
+    }
     let r = capped(
         Reference::load("deqp_lone16phi_half"),
         &[
@@ -118,6 +130,11 @@ fn half_is_mesa_with_the_loop_cap() {
 /// (the report of fix-fs-lone16-phi names the site).
 #[test]
 fn rot_copies_the_high_half_to_the_lone_phi() {
+    if cfg!(feature = "mali-shader-nir") {
+        /* the shader NIR path: Mesa's words, no pass counter */
+        mali_ref::assert_matches("deqp_lone16phi_rot");
+        return;
+    }
     let r = Reference::load("deqp_lone16phi_rot");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     let (_, _, mesa) = fragment_words(&r.json);
