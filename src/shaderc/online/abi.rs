@@ -231,6 +231,9 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
      * with the number: the bound is the highest temps a band has been SEEN TO
      * DRAW, not the highest a shipped blob happens to carry.
      *
+     * Band 12|13 was probed the same way (issue #29830) and drew at every
+     * rung up to 27, so its bound is 27 by the same criterion.
+     *
      * The other bands still rest on the falsified criterion, because no arm
      * has probed them. They are not thereby safe, they are unprobed, and
      * 0|1's 21 and the three 16s may fall the same way. The next ladder should
@@ -242,16 +245,25 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
         4 | 5 => 16,
         6 | 7 => 16,
         9 => 18,
-        /* 10..16 outputs: no blob measured these bands, and a flat 16 is
-         * fewer registers than such a shader needs to hold its outputs and
-         * position (15 outputs: 17), so it refused every dEQP-GLES3
-         * transform_feedback shader with 15 outputs, whatever it did. They
-         * take the ceiling of band 9, the nearest band a blob measured: 18
-         * holds 16 outputs, position and a working register, and stays
-         * under the lowest count ever seen to hang (27, band 2|3). Unprobed
-         * in these bands, like 4..9; the X2 rerun of the transform_feedback
-         * images probes it (docs/notes/gc-vs-load-balancing.md). */
-        10..=16 => 18,
+        /* Band 12|13 is MEASURED TO DRAW up to 27 (issue #29830): ladder
+         * arms with num_out 13 drew at temps 18, 20, 22, 23, 24, 26 and 27
+         * on the Armadillo-X2, and 23, 26 and 27 drew three times each. A
+         * second shape (the varyings written first and held to the end)
+         * drew at 23 and 27, twice each. No arm in this band wedged, so 27
+         * is the highest count seen to draw, not a limit: arms above it
+         * were not run. Note the band 2|3 arms wedged at 27, so the count
+         * that hangs is not the same in every band.
+         * (docs/notes/gc-vs-load-balancing.md section 5). */
+        12 | 13 => 27,
+        /* 10, 11 and 14..16 outputs: no blob measured these bands, and a
+         * flat 16 is fewer registers than such a shader needs to hold its
+         * outputs and position (15 outputs: 17), so it refused every
+         * dEQP-GLES3 transform_feedback shader with 15 outputs, whatever it
+         * did. They take the ceiling of band 9, the nearest band a blob
+         * measured: 18 holds 16 outputs, position and a working register.
+         * Unprobed, like 4..9: the band 12|13 arms are not evidence for
+         * another output count. */
+        10 | 11 | 14..=16 => 18,
         /* No blob measured this band, so there is no ceiling for it. Take the
          * most conservative one that was measured rather than let a band the
          * formula newly enables through unguarded. */
@@ -1194,6 +1206,41 @@ mod tests {
         // would leave half the band unguarded.
         assert!(vs_load_balancing(SHC_STAGE_VERTEX, 3, 27).is_err());
         assert!(vs_load_balancing(SHC_STAGE_VERTEX, 3, 26).is_ok());
+    }
+
+    /// Band 12|13's ceiling, against the arms that measured it (issue
+    /// #29830, the X2 record slice named in
+    /// docs/notes/gc-vs-load-balancing.md section 5).
+    ///
+    /// Every rung drew: temps 18, 20, 22, 23, 24, 26 and 27 with num_out 13.
+    /// So every one of them must compile, and the bound is the highest, 27.
+    /// 28 stays refused: no arm ran there, so it is unmeasured, not safe.
+    /// 23 is the map line program's count that the old 18 refused.
+    ///
+    /// The neighbouring bands 10|11 and 14..16 were not probed, so they keep
+    /// 18: arms with 13 outputs say nothing about 11 or 15.
+    #[test]
+    fn band_twelve_thirteen_admits_every_rung_that_drew_and_nothing_above() {
+        for num_out in [12u8, 13] {
+            for temps in [18u16, 20, 22, 23, 24, 26, 27] {
+                assert!(
+                    vs_load_balancing(SHC_STAGE_VERTEX, num_out, temps).is_ok(),
+                    "num_out {num_out}, temps {temps} drew on the board and must not be refused"
+                );
+            }
+            assert_eq!(
+                vs_load_balancing(SHC_STAGE_VERTEX, num_out, 28),
+                Err(AbiError::LoadBalancingTempsUnmeasured { num_out, temps: 28, temps_max: 27 }),
+                "num_out {num_out}: no arm ran at 28"
+            );
+        }
+        for num_out in [10u8, 11, 14, 15, 16] {
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 18).is_ok());
+            assert!(
+                vs_load_balancing(SHC_STAGE_VERTEX, num_out, 19).is_err(),
+                "num_out {num_out} is not band 12|13 and was not probed"
+            );
+        }
     }
 
     /// The formula must reproduce every value the shipped blobs carry.
