@@ -1476,15 +1476,36 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
              * with a computed z): the lazy conversions of the variables
              * read before it, each `f2fmp` at its variable's first read
              * (deqp_texcoord_rnd_bias_const's `d - vec3(0, c, b)`: both
-             * conversions of `d` and `c`'s load, then `b`'s load) */
-            (LOAD, _) if arith_dir && (x as usize) < f.nvar => {
+             * conversions of `d` and `c`'s load, then `b`'s load).
+             * Elsewhere a slot of several scalars whose load stands before
+             * the later load has its `f2fmp` right after its own load, a
+             * dead first read of a variable placing it too (Mesa 26.2.1's
+             * NIR of deqp_varyres_rnd_basic30, whose `o = b` is dead, and
+             * of deqp_constres_nsz_basic_expression_fragment_4: `f2f16
+             * %2.yx` / `f2f16 %2` of the `.v2` load at 0x10, then the
+             * `.v4` load at 0x0 and its two conversions); converted at its
+             * first operation instead, the pressure schedule put the `.v4`
+             * load's pairs the other way round) */
+            (LOAD, _) if (x as usize) < f.nvar => {
                 let at = f.varyings[x as usize].key();
                 /* (a pair whose odd lane's variable is read first: that
                  * lane's `f2fmp` stands first, and the conversion keeps it
                  * low, `f2f16 %2.yx`) */
                 let first = |k: u8, c: u8| lane_first_read(f, k as usize, c);
-                let reads =
-                    |k: u8, c: u8| k != x && first(k, c) <= at && !(c & 1 == 0 && first(k, c | 1) < first(k, c));
+                /* the first read of lane `c`'s variable, dead or live */
+                let any = |k: u8, c: u8| {
+                    let v = f.varyings[k as usize].location;
+                    (0..MAX_VARYINGS)
+                        .filter(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == v && lane == c))
+                        .map(|l| f.var_key[l])
+                        .min()
+                        .unwrap_or(u32::MAX)
+                };
+                let reads = |k: u8, c: u8| {
+                    k != x
+                        && (if arith_dir { first(k, c) } else { any(k, c) }) <= at
+                        && !(c & 1 == 0 && first(k, c | 1) < first(k, c))
+                };
                 flush(p, &mut lv, &mut rows, &reads)?;
             }
             (LOAD | CONV, _) => {}
