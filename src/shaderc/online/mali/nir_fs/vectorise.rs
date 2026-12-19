@@ -409,10 +409,32 @@ pub(super) fn vectorise(
             let x = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Lane { x, half, first: true })
         }
+        /* two lanes of one vector instruction of an unrolled loop's pass
+         * ([`loop_pair`]) that `nir_opt_vectorize` leaves one lane each
+         * ([`loop_pair_apart`]): each its own tree, the pair their `vec2`
+         * (gm2_ideasspec_1's lamp 1 z and w: `FMA.v2f16 r2, r0.h00,
+         * 0x38000000.h11, r4.h00` and `FMA.v2f16 r0, r0^.h00,
+         * 0x3C000000.h11, r4^.h00`, then `MKVEC.v2i16 r2, r2^.h0, r0^.h0`
+         * as the colour's word; gm2_ideasspec_2's the next lamp's sum
+         * fused onto it, `FMA.v2f16 r0, r0^.h00, u7.w0, r2^`). Built under
+         * [`pair_node`], whose guard keeps each lane from asking for the
+         * pair again */
+        _ if loop_pair(f, a, b).is_some_and(|(u, v)| loop_pair_apart(f, u, v)) => {
+            if !pr.open[..pr.nopen].contains(&(a, b)) {
+                return pair_node(f, pr, a, b, pair, ubo);
+            }
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
+        /* (two other lanes of such an instruction are one operation of
+         * two lanes, below, as Mesa's vector instruction is) */
         _ if a != b
             && f.alu_of(a).is_some()
             && f.alu_of(b).is_some()
             && !f.same_op(a, b)
+            && loop_pair(f, a, b).is_none()
             && (has_lane_op(f, a, 0) || has_lane_op(f, b, 0)) =>
         {
             let x = lane_tree(f, pr, a, pair, ubo)?;
@@ -433,7 +455,11 @@ pub(super) fn vectorise(
          * vector by a scalar is `fmul(v, frcp(s).xxxx)`, the `frcp` one lane
          * of the wide instruction, [`splat_rcp`]; gm2_nbshrf_3's `FRCP.f16
          * r1, r1^.h00`, then `FMA.v2f16 r0, r0^, r1^.h00, 0x0.neg`) */
-        _ if a == b && f.alu_of(a).is_some() && (vec_tree(f, a) || !f.wide(a) || splat_rcp(f, a)) => {
+        _ if a == b
+            && f.alu_of(a).is_some()
+            && (vec_tree(f, a) || !f.wide(a) || splat_rcp(f, a))
+            && !loop_vec2_op(f, a) =>
+        {
             return lane_tree(f, pr, a, pair, ubo);
         }
         /* one lane in both of a vector operation on an fp16 look-up's
@@ -760,8 +786,10 @@ pub(super) fn vectorise(
             };
             /* (a product pair kept apart until after the fusion,
              * [`Fs::unfused`], stays a product: `fadd`) */
-            let once =
-                |k: usize| f.used_once(sa[k]) && f.used_once(sb[k]) && !f.is_unfused(sa[k]) && !f.is_unfused(sb[k]);
+            /* (a product the lanes of one loop instruction read is read
+             * once, [`loop_used_once`]) */
+            let one = |v: Val| f.used_once(v) || loop_used_once(f, v);
+            let once = |k: usize| one(sa[k]) && one(sb[k]) && !f.is_unfused(sa[k]) && !f.is_unfused(sb[k]);
             match (pr.nodes[x as usize], pr.nodes[y as usize]) {
                 (P::Op(Alu::Fmul, [m0, m1, _]), _) if once(0) => {
                     P::Op(Alu::Ffma, [wide(pr, m0, x)?, wide(pr, m1, x)?, y])

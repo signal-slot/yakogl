@@ -175,6 +175,105 @@ pub(super) fn loop_const_pair(f: &Fs<'_>, u: u16, v: u16, s: usize) -> Option<bo
     Some(at_of(mu)? / 2 == at_of(mv)? / 2)
 }
 
+/// Lanes `a` and `b` are two nodes of one 16-bit `fadd`, `fmul` or `ffma`
+/// vector instruction of one unrolled loop's pass ([`Fs::loop_lane`]),
+/// each its own lanes: Some(their nodes). The walk makes such lanes apart,
+/// so [`Fs::same_op`] does not see them as one operation.
+pub(super) fn loop_pair(f: &Fs<'_>, a: Val, b: Val) -> Option<(u16, u16)> {
+    let (Val::Lane(u, _), Val::Lane(v, _)) = (a, b) else { return None };
+    let (at, mu) = *f.loop_lane.get(u as usize)?;
+    let (bt, mv) = *f.loop_lane.get(v as usize)?;
+    let (nu, nv) = (f.nir.nodes[u as usize], f.nir.nodes[v as usize]);
+    let op = matches!(f.alu_of(a), Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)));
+    (u != v
+        && op
+        && at != u16::MAX
+        && at == bt
+        && f.pass[u as usize] == f.pass[v as usize]
+        && mu != 0
+        && mv != 0
+        && mu & mv == 0
+        && nu.kind == nv.kind
+        && nu.bits == 16
+        && nv.bits == 16)
+        .then_some((u, v))
+}
+
+/// Lane `v` is one node for both lanes of an aligned pair of a 16-bit
+/// `fadd`, `fmul` or `ffma` vector instruction of a loop's pass
+/// ([`Fs::loop_vec2`]): Mesa's `vec2` of that pair, an operation of two
+/// lanes on its sources read in both halves (`.xx`), fused as one
+/// (gm2_ideasspec_1's x and y of lamp 1, `ffma %50.xx, (0.3, 0.5,
+/// 1.0).xx, %33.xx`: `FMA.v2f16 r1, r0.h00, u5.w0, r4.h00`), not one lane
+/// read twice.
+pub(super) fn loop_vec2_op(f: &Fs<'_>, v: Val) -> bool {
+    matches!(v, Val::Lane(n, _) if f.loop_vec2(n as usize) && f.nir.nodes[n as usize].bits == 16)
+        && matches!(f.alu_of(v), Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)))
+}
+
+/// Lane `v` is read by lanes of one vector instruction of one loop's pass
+/// alone ([`loop_pair`]'s, at least one) and the colour does not store it:
+/// Mesa's product of that instruction is read by one sum, the vector one,
+/// before `nir_lower_alu_width` splits it, so the late fusion takes it
+/// (gm2_ideasspec_2's lamp 2 `p * (0.2, 0.2, 0.2, 1.0)`, whose x, y and z
+/// the walk keeps as one node: `%72 = ffma %70.xx, (0.2, 1.0).xx, %52` and
+/// `%74 = ffma %70.xx, (0.2, 1.0), %73`).
+pub(super) fn loop_used_once(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    if f.colour.is_some_and(|c| c.contains(&v)) {
+        return false;
+    }
+    let mut reader = None;
+    for (k, nd) in f.nir.nodes[..f.nir.n].iter().enumerate() {
+        if f.live[k / 64] >> (k % 64) & 1 == 0
+            || !nd.src[..nd.arity().min(3)].iter().any(|s| matches!(*s, Val::Lane(x, _) if x == n))
+        {
+            continue;
+        }
+        let (at, _) = f.loop_lane[k];
+        let key = (at, f.pass[k]);
+        if at == u16::MAX || reader.is_some_and(|r| r != key) {
+            return false;
+        }
+        reader = Some(key);
+    }
+    reader.is_some()
+}
+
+/// Two lanes of a [`loop_pair`] that `nir_opt_vectorize` leaves one lane
+/// each: a constant source of theirs falls in two aligned pairs
+/// ([`loop_const_pair`]), or a sum's product that the late fusion takes
+/// ([`loop_used_once`]) has such a constant. Mesa fuses each lane's
+/// `fadd(a, fmul(b, #k))` before it vectorises, so the `ffma`s keep the
+/// product's constant (gm2_ideasspec_2's lamp 1 z and w: `%53 = ffma %50,
+/// %51.y, %33` and `%54 = ffma %50, %51.z, %33`, `FMA.v2f16 r8, r6.h00,
+/// 0x38000000.h11, r4.h00` and `FMA.v2f16 r4, r6^.h00, 0x3C000000.h11,
+/// r4^.h00`).
+pub(super) fn loop_pair_apart(f: &Fs<'_>, u: u16, v: u16) -> bool {
+    let consts_apart = |u: u16, v: u16| {
+        let (nu, nv) = (f.nir.nodes[u as usize], f.nir.nodes[v as usize]);
+        (0..nu.arity().min(3)).any(|s| {
+            matches!((nu.src[s], nv.src[s]), (Val::Const(x), Val::Const(y)) if x != y)
+                && loop_const_pair(f, u, v, s) == Some(false)
+        })
+    };
+    if consts_apart(u, v) {
+        return true;
+    }
+    let (nu, nv) = (f.nir.nodes[u as usize], f.nir.nodes[v as usize]);
+    if !matches!(f.alu_of(Val::Lane(u, 0)), Some((Alu::Fadd, _))) {
+        return false;
+    }
+    (0..2).any(|s| {
+        let (p, q) = (nu.src[s], nv.src[s]);
+        p != q
+            && matches!(f.alu_of(p), Some((Alu::Fmul, _)))
+            && loop_used_once(f, p)
+            && loop_used_once(f, q)
+            && loop_pair(f, p, q).is_some_and(|(x, y)| consts_apart(x, y))
+    })
+}
+
 /// [`mates`] for the lanes of one vector `fadd`, `fmul`, `ffma`, `fmin` or
 /// `fmax` ([`vector_lanes`]) whose own pairs, lanes `2h` and `2h + 1`, cannot
 /// share their sources: `nir_lower_alu_width` leaves the instruction as

@@ -374,3 +374,70 @@ lamp 1's specular `pow * 0.5` and `pow * 1.0`, its z and w lanes.
   after the rule. Their lanes are paired by `vector_mates`, and they differ
   from Mesa in other places: the order of the lamps' dot products, and
   the late `ffma` fusion of the loop's sums.
+
+### 5.7 The specular sum's lanes (ideas-1aca-specular)
+
+Plan #508 ideas-1aca-specular, cause 2 of next-ideas-1aca's forecast. With
+5.6's rule the specular sum is past the cycle, but no reduction compiled
+byte-equal: a reader of lamp 1's lone z or w lane took a half of their
+packed word before its `MKVEC` stood (`Defect(IrIndex)`), the next lamp's
+sum was not fused onto them (FS_OPERAND), and the colour's x and y were one
+lane read twice.
+
+- **Mesa** (gm2_ideasspec_2's NIR at selection). Lamp 1's `(0.3, 0.3, 0.5,
+  1.0)` is `%51 = (0.3, 0.5, 1.0)`: x and y are `%52 = ffma %50.xx,
+  %51.xx, %33.xx`, z and w `%53 = ffma %50, %51.y, %33` and `%54 = ffma %50,
+  %51.z, %33`. The late fusion runs on each lane before `nir_opt_vectorize`,
+  so the `ffma`s keep the product's constant and z and w stay apart. Lamp
+  2's sum reads the lanes of the vector before: `%72 = ffma %70.xx, (0.2,
+  1.0).xx, %52` and `%74 = ffma %70.xx, (0.2, 1.0), %73` of `%73 = vec2 %53,
+  %54`, one vector `ffma` with the `MKVEC.v2i16` as its addend (`FMA.v2f16
+  r0, r0^.h00, u7.w0, r2^`).
+- **The rules** (`nir_fs/mates.rs`, used by `vectorise.rs`, `lane_tree.rs`
+  and `selection.rs`):
+  - `loop_pair`: two nodes of one 16-bit `fadd`, `fmul` or `ffma` of one
+    loop pass's vector instruction (`Fs::loop_lane`), disjoint lanes.
+    `Fs::same_op` does not see them as one operation.
+  - `loop_pair_apart`: such a pair is one lane each when a constant source
+    falls in two aligned pairs (5.6's `loop_const_pair`), or when a sum's
+    product that the late fusion takes has such a constant. `vectorise`
+    builds it once under `pair_node` (each lane its own tree, the word their
+    `vec2`), and `lane_tree` gives a reader of one lane that lane, not a
+    `Leaf::Part` of the packed word. Any other loop pair is one operation of
+    two lanes (the generic arms, with the late fusion), instead of the
+    "lane op beside another" pack.
+  - `loop_used_once`: a product read only by lanes of one loop instruction
+    of one pass counts as read once for the late fusion. The walk keeps
+    lamp 2's x, y and z products as one node, which three sums read; Mesa's
+    product is read by one vector sum.
+  - `loop_vec2_op`: a node that is both lanes of an aligned pair of a loop
+    instruction (`Fs::loop_vec2`), read in both halves, is Mesa's `vec2` on
+    `.xx` sources and is fused as one (`FMA.v2f16 r1, r0.h00, u5.w0,
+    r4.h00`), not one lane packed twice (`IADD.v2u16 r1, r1^.h00, 0x0`).
+    This is the colour-word part of next-ideas-1aca's cause 3. The rest of
+    cause 3 is left: a node whose lanes Mesa computes in two instructions
+    (an x, y and z node read for z).
+- **References.** `tools/mali/testdata/gm2_ideasspec_1..3` (Mesa 26.2.1
+  drm-shim, `--uniform-values`) are 1aca's specular sum with the diffuse
+  `pow(max(0.0, dot(l, n)), 20.0)` term: two lamps, 1aca's three, and a
+  third lamp of four different lanes. Before the rules they were
+  `Defect(IrIndex)`, `Defect(IrIndex)` and `Defect(LaneCycle)`. With them
+  all three are byte-equal (`tests/mali_gm2_ideas_specular.rs`).
+- **What else moved.** Over every committed reference pair
+  (`tests/mali_corpus_diff.rs`, with and without the rules) four moved,
+  none backwards. gm2_ideasmates_1..3 compile, each with Mesa's word count:
+  _1 and _2 load `v_dir`, `reflect`'s operand, before the first lamp's
+  direction where Mesa loads it after, and the registers follow. _3's last
+  lamp reads lamp 2's z sum as the low half of the x and y word (the rest
+  of cause 3). `tests/mali_gm2_ideas_mates.rs` pins this.
+  gm2_intloop_lamp_fs compiles with Mesa's instruction words; only its
+  uniform FAU words differ, which the reference was drawn without.
+  gm2_ideaslane_6 and _7 stay byte-equal. No glmark2 verdict moves:
+  1aca still stops at the 255 pair nodes.
+- **1aca past the cap.** On a scratch merge with pair-graph-u16's result
+  (not on main), gm2_ideas_3 compiles in 288 pair nodes. glmark2's corpus
+  verdict for fs 1aca is `ok`. Rows 0 to 188 equal Mesa's, then 18 rows
+  differ (208 words against 209): the order of lamp 2's x and y `ffma`
+  against its z and w, the product the colour's last `ffma` fuses (Mesa
+  `fmul((1.0, 0.2), ..)` then `ffma((0.5, 1.0), .., ..)`; next-ideas-1aca's
+  cause 3), and the final `MOV` before `BLEND`.
