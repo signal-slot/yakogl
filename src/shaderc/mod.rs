@@ -678,6 +678,26 @@ pub fn compile_rt_drop() -> u8 {
     COMPILE_RT_DROP.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// The program glLinkProgram is linking captures vertex outputs by
+/// transform feedback (ES 3.0 2.15): set by the GL core around its
+/// `compile_vs_linked` calls (gl/program.rs), false everywhere else. The
+/// PowerVR's link then keeps every varying the vertex shader writes (the
+/// online back end's `pvr_vs_for_fragment`): the capture runs the vertex
+/// shader on the CPU (gl/tf_capture.rs) and reads the program's vertex
+/// record for the samplers and uniforms the captured values use, which a
+/// dropped varying would take out of it.
+static LINK_CAPTURES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Set [`LINK_CAPTURES`]; returns the old value for the caller to put back.
+pub fn set_link_captures(on: bool) -> bool {
+    LINK_CAPTURES.swap(on, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`LINK_CAPTURES`].
+pub fn link_captures() -> bool {
+    LINK_CAPTURES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 /* ---- vertex-input variants (ShcBackend::vertex_variant) ------------------- */
 
 /// The source format of one vertex attribute array, as the vertex stage
