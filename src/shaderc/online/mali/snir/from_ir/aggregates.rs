@@ -658,7 +658,10 @@ fn structure_of(m: &Module<'_>, slots_: &[Slot]) -> Result<(Slot, usize, u16), P
         }
         let t = type_at(m, ty, &p0, len).ok_or_else(bad)?;
         let first_leaf = p0.steps[len..p0.n].iter().all(|s| matches!(s, Step::Elem(0) | Step::Field(0)));
-        if matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Struct { .. }))
+        /* the whole of an array variable too: a parameter's copy
+         * (local_arrays.rs) */
+        let whole_array = len == 0 && matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Array { .. }));
+        if (matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Struct { .. })) || whole_array)
             && first_leaf
             && slots(m, t, 0) == Some(slots_.len() as u32)
         {
@@ -704,6 +707,17 @@ fn same_type(m: &Module<'_>, a: u16, b: u16) -> bool {
             (m.aggregates.get(usize::from(a)), m.aggregates.get(usize::from(b))),
             (Some(Aggregate::Struct { name: x, .. }), Some(Aggregate::Struct { name: y, .. })) if x == y
         )
+        || match (m.aggregates.get(usize::from(a)), m.aggregates.get(usize::from(b))) {
+            /* an array parameter and its argument (local_arrays.rs) */
+            (Some(&Aggregate::Array { len: x, elem: e }), Some(&Aggregate::Array { len: y, elem: f })) => {
+                x == y
+                    && matches!(
+                        (m.aggregates.get(usize::from(e)), m.aggregates.get(usize::from(f))),
+                        (Some(Aggregate::Leaf { ty: p, cols: 1, .. }), Some(Aggregate::Leaf { ty: q, cols: 1, .. })) if p == q
+                    )
+            }
+            _ => false,
+        }
 }
 
 /// The copies of a whole structure (`t = s`, [`Origin::Whole`] of a

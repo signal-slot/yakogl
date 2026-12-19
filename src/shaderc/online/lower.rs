@@ -5585,8 +5585,32 @@ impl<'a> Lower<'_, 'a> {
                     inout: p.direction == ParamDirection::InOut,
                     word,
                 },
+                /* a structure or an array: one variable of its type
+                 * ([`ir::Aggregate::Decl`]), as a declaration's */
+                (run @ (Run::Struct(_) | Run::Array(_)), None) if !self.ast.es3 => {
+                    let len = run.elements().map_or(0, u32::from);
+                    let line = self.line;
+                    match self.aggregate_type(p.ty.base, len, word, line, 0) {
+                        Ok(ty) => {
+                            self.aggregates.push(self.a, ir::Aggregate::Decl { first: b.param.id, ty })?;
+                            ir::CallParam::Run {
+                                first: b.param.id,
+                                slots: u16::from(run.slots()),
+                                out: p.direction != ParamDirection::In,
+                                inout: p.direction == ParamDirection::InOut,
+                                word,
+                            }
+                        }
+                        /* a type the record does not describe: the call
+                         * is lowered as before, its record refused */
+                        Err(_) => {
+                            refused = Some("a structure or array parameter of a type the record does not describe");
+                            ir::CallParam::Sampler
+                        }
+                    }
+                }
                 _ => {
-                    refused = Some("a parameter of several slots (an array, a structure or a matrix)");
+                    refused = Some("a parameter of several slots (a matrix, or an ES 3.00 array)");
                     ir::CallParam::Sampler
                 }
             };

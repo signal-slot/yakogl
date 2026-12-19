@@ -75,7 +75,8 @@
 //!
 //! Refused by name: what the record names (a return in a loop or in a
 //! branch that returns on some paths, an if whose two branches return, a
-//! void function's early return, a parameter of several slots, an
+//! void function's early return, a matrix parameter (a structure or an
+//! array one is local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a matrix,
 //! structure or array, a function that ends without a `return`), a
 //! sampler parameter (glsl_to_nir derefs its uniform at the call), a body
@@ -142,13 +143,14 @@ impl Calls<'_> {
 }
 
 /// The locals the front end gave a call's parameters, which its record
-/// names ([`CallParam::Slot`]): Mesa's `param` variables, not the
-/// source's ([`super::super::scope::owns`] counts them apart).
+/// names ([`CallParam::Slot`], [`CallParam::Run`]): Mesa's `param`
+/// variables, not the source's ([`super::super::scope::owns`] counts them apart).
 pub(in super::super) fn is_param_slot(m: &Module<'_>, l: usize) -> bool {
     m.user_calls
         .iter()
         .flat_map(|c| c.params.iter())
         .any(|p| matches!(*p, CallParam::Slot { local, .. } if local.0 as usize == l))
+        || super::local_arrays::is_run_param(m, l)
 }
 
 /// The innermost call whose body declares the local `l` ([`UserCall::locals`]).
@@ -238,7 +240,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         /* a parameter is never lowered (lower_precision.cpp:1018-1030) */
         let param16 = c.params.iter().any(|p| match *p {
             CallParam::Slot { local, .. } => m.local_prec_of(local) == Prec::Medium,
-            CallParam::Value { .. } | CallParam::Sampler => false,
+            CallParam::Value { .. } | CallParam::Sampler | CallParam::Run { .. } => false,
         });
         if param16 {
             return Err(shape("a call with a 16-bit parameter's local (not a shape lower_precision makes)"));
@@ -284,7 +286,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     words.push(arena, (local.0, word)).map_err(oom)?;
                     let d = locals.as_slice()[l];
                     if d.array_len != 1 {
-                        return Err(shape("a parameter of several slots (an array, a structure or a matrix)"));
+                        return Err(shape("a parameter of several slots (a matrix, or an ES 3.00 array)"));
                     }
                     /* a fresh name: two calls' locals of one parameter are
                      * two variables (glsl.rs `same_run`) */
@@ -294,6 +296,27 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         /* the argument's store, made with the others */
                         let s = arg_store(m, c, list, at_body, local)?;
                         moved[s as usize] = true;
+                    }
+                }
+                /* a structure or an array: the run is one variable, its
+                 * copy in made with the other parameters' stores
+                 * (local_arrays.rs) */
+                CallParam::Run { first, slots, out, inout, word } => {
+                    super::local_arrays::check(m, first, slots)?;
+                    words.push(arena, (first.0, word)).map_err(oom)?;
+                    let name = arena.alloc_str("param").map_err(oom)?;
+                    for l in first.0 as usize..first.0 as usize + usize::from(slots) {
+                        locals.as_mut_slice()[l].name = name;
+                        roles.as_mut_slice()[l] = Role::Param;
+                    }
+                    if !out || inout {
+                        for &(load, store) in super::local_arrays::copy_in(m, arena, c, list, at_body, first, slots)? {
+                            moved[load as usize] = true;
+                            moved[store as usize] = true;
+                        }
+                    }
+                    if out {
+                        super::local_arrays::copy_back(m, arena, c, first, slots)?;
                     }
                 }
                 /* glsl_to_nir derefs the uniform at the call
@@ -427,7 +450,8 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                 continue;
             }
             let back = matches!(m.instrs.get(src.val.0 as usize), Some(&Op::LoadLocal { local: p, .. })
-                if c.params.iter().any(|q| matches!(*q, CallParam::Slot { local: s, .. } if s == p)));
+                if c.params.iter().any(|q| matches!(*q, CallParam::Slot { local: s, .. } if s == p))
+                    || super::local_arrays::copies_back(c, p));
             if back && roles.as_slice()[local.0 as usize] == Role::None {
                 roles.as_mut_slice()[local.0 as usize] = Role::OutArg;
             }
@@ -554,6 +578,28 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     for (b, c) in e.bodies.iter_mut().zip(calls) {
         b.flag = !c.early.is_empty();
+    }
+    /* a structure or array parameter's copies are copies of a whole
+     * variable (local_arrays.rs) */
+    for (k, c) in calls.iter().enumerate() {
+        let Some(p) = plans[k] else { continue };
+        for q in c.params {
+            let CallParam::Run { first, slots, out, inout, .. } = *q else { continue };
+            let copy_in = if !out || inout {
+                super::local_arrays::copy_in(m, arena, c, p.list, p.at_body, first, slots)?
+            } else {
+                &[]
+            };
+            let copy_back = if out { super::local_arrays::copy_back(m, arena, c, first, slots)? } else { &[] };
+            for pairs in [copy_in, copy_back] {
+                for (j, &(_, store)) in pairs.iter().enumerate() {
+                    let slot = u8::try_from(j).map_err(|_| shape("a parameter of more than 255 slots"))?;
+                    let x = e.map[store as usize] as usize;
+                    e.origin.as_mut_slice()[x] =
+                        Origin::Whole { slot, rhs: crate::shaderc::online::ir::MatRhs::Variable };
+                }
+            }
+        }
     }
     let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, flags, .. } = e;
     let module = Module {
@@ -1185,7 +1231,17 @@ impl<'a> Emit<'_, 'a> {
                                 None => self.instr(s, out)?,
                             }
                         }
-                        CallParam::Slot { .. } | CallParam::Sampler => {}
+                        /* `nir_copy_deref(param, argument)`, lowered slot by
+                         * slot (local_arrays.rs) */
+                        CallParam::Run { first, slots, out: o, inout, .. } if !o || inout => {
+                            let pairs =
+                                super::local_arrays::copy_in(self.m, self.arena, &c, p.list, p.at_body, first, slots)?;
+                            for &(load, store) in pairs {
+                                self.instr(load, out)?;
+                                self.instr(store, out)?;
+                            }
+                        }
+                        CallParam::Slot { .. } | CallParam::Sampler | CallParam::Run { .. } => {}
                     }
                 }
                 self.open.push(self.arena, k).map_err(oom)?;
