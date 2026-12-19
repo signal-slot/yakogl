@@ -2533,7 +2533,11 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = a * (true ? u.y : u.z);"), "a ?: of a constant condition"),
         (
             SHC_STAGE_FRAGMENT,
-            "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) return; }".into(),
+            /* a return the front end flags (one in a branch where it
+             * stood is taken: tests/mali_snir_returns.rs) */
+            "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) { if (v.y > 0.5) \
+             return; gl_FragColor *= 0.5; } }"
+                .into(),
             "control flow",
         ),
     ];

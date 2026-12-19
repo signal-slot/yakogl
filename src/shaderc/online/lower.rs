@@ -173,16 +173,6 @@ fn assigns_to(ast: &Ast<'_>, body: StmtId, name: &str, ro: &dyn Fn(ExprId) -> bo
 /// Does `s` hold a `return` anywhere inside it: in an arm, a block or a
 /// loop body. A function body is not a statement, so this never looks into
 /// a callee.
-/// A `return` inside an `if` or a loop of `s`; one of `s`'s own list, or
-/// of a block's in it, is not.
-fn nested_return(ast: &Ast<'_>, s: StmtId) -> bool {
-    match *ast.stmt(s) {
-        Stmt::Return(_) => false,
-        Stmt::Block(r) => r.indices().any(|i| nested_return(ast, ast.stmt_ids[i])),
-        _ => contains_return(ast, s),
-    }
-}
-
 fn contains_return(ast: &Ast<'_>, s: StmtId) -> bool {
     match *ast.stmt(s) {
         Stmt::Return(_) => true,
@@ -1067,6 +1057,7 @@ fn lower_ordered<'a>(
         fn_last: None,
         global_locals: 0,
         returns_early: false,
+        main_ids: &[],
         reads_builtin_constant: false,
         folds_an_index: false,
         uses_discard: false,
@@ -1333,6 +1324,10 @@ struct Lower<'x, 'a> {
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
     returns_early: bool,
+    /// `main`'s own statements, while it is lowered: a `return` in a run
+    /// that is not this one stands inside a branch, where the origin table
+    /// keeps it ([`ir::Module::returns_early`]).
+    main_ids: &'a [StmtId],
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
     /// An index was folded ([`ir::Module::folds_an_index`]).
@@ -2063,10 +2058,13 @@ impl<'a> Lower<'_, 'a> {
          * `if` that returns into that `if`'s `else`, so no `Return` is
          * emitted at all except the one appended below. */
         let ids: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
-        /* a `return` inside an `if` or a loop: one of main's own list (a
-         * block's too) ends it, GLSL removes the code after it */
-        self.returns_early = ids.iter().any(|&id| nested_return(self.ast, id));
+        self.main_ids = ids;
         self.lower_run("main", ids, Want::Nothing, None, &mut items)?;
+        /* a `return` the flag form took (in a loop, in a branch that
+         * returns on some paths only); one of main's own list ends it,
+         * GLSL removes the code after it, and one in a branch the other
+         * form took stays a node with the origin table */
+        self.returns_early = self.ret.is_some();
         /* After the run, so it is reached on every path: an early return
          * still has to store the outputs it wrote. */
         self.store_shadows(&mut items)?;
@@ -5877,6 +5875,13 @@ impl<'a> Lower<'_, 'a> {
                  * returned. */
                 Stmt::Return(value) => {
                     self.return_value(name, value, want, slot, out)?;
+                    /* with the origin table, a return of `main` in a branch
+                     * stays where it stands, for the Mali shader NIR's
+                     * nir_lower_returns (snir/lower_returns.rs); the flag
+                     * form's is `returns_early` */
+                    if self.origins && self.ret.is_none() && name == "main" && !core::ptr::eq(ids, self.main_ids) {
+                        out.push(self.a, Node::Return)?;
+                    }
                     /* a return before the function's last statement: the
                      * record's early store ([`ir::UserCall::early`]) */
                     if self.origins && self.fn_last != Some(id) {
@@ -18123,6 +18128,31 @@ mod origin_tests {
     use std::string::String;
     use std::vec::Vec;
 
+    /// The node tree under `r`, without a `return` of `main` in a branch,
+    /// which only the table keeps (`Lower::lower_run`).
+    fn node_tree(m: &ir::Module<'_>, r: IrRange, top: bool) -> String {
+        let nodes = m.nodes_of(r);
+        let mut out = String::new();
+        for (k, n) in nodes.iter().enumerate() {
+            match *n {
+                Node::Instr(i) => out += &format!("i{} ", i.0),
+                Node::If { cond, then_, else_ } => {
+                    out += &format!(
+                        "if {cond:?} {{ {}}} else {{ {}}} ",
+                        node_tree(m, then_, false),
+                        node_tree(m, else_, false)
+                    )
+                }
+                Node::Loop { body, do_while } => out += &format!("loop {do_while} {{ {}}} ", node_tree(m, body, false)),
+                Node::Break => out += "break ",
+                Node::Continue => out += "continue ",
+                Node::Return if top && k + 1 == nodes.len() => out += "return ",
+                Node::Return => {}
+            }
+        }
+        out
+    }
+
     /// The stage `src` with the table (Mesa's matrix order, the Mali's).
     fn with_origins<'a>(buf: &'a mut [u8], src: &'a str, stage: Stage) -> Lowered<'a> {
         let a = Arena::new(buf);
@@ -18401,7 +18431,8 @@ mod origin_tests {
 
     /// Recording the table changes nothing else of the module, the
     /// precision tables included (docs/notes/mali-shader-nir.md, section
-    /// 4.4), on every stage of every committed Mali reference pair; and
+    /// 4.4), but a `return` of `main` kept in its branch ([`node_tree`]),
+    /// on every stage of every committed Mali reference pair; and
     /// `relocate` moves the table with the module. The record of the
     /// varyings' use (`varying_use.rs`) is made with it and kept alike.
     #[test]
@@ -18450,9 +18481,11 @@ mod origin_tests {
                         mesa_prec: &[],
                         aggregates: &[],
                         user_calls: &[],
+                        nodes: &[],
+                        body: IrRange::EMPTY,
                         ..l.module
                     };
-                    Ok((format!("{rest:?}"), before, args))
+                    Ok((format!("{rest:?} {}", node_tree(&l.module, l.module.body, true)), before, args))
                 };
                 let without = lower(&mut buf, false);
                 let with = lower(&mut buf, true);
