@@ -31,8 +31,8 @@
 //!    the offset and hands the look-up on to [`Sel::tex_grad`] for a
 //!    gradient, to `Sel::tex_fetch` for a fetch, and to the plain path
 //!    otherwise.
-//! 5. **`TexLod::Grad`**: `tex_grad.rs`, [`Sel::tex_grad`] (2D and 2D array:
-//!    an explicit level from the gradients, `texldl`; cube and 3D refused).
+//! 5. **`TexLod::Grad`**: `tex_grad.rs`, [`Sel::tex_grad`] (2D, 2D array,
+//!    3D and cube: an explicit level from the gradients, `texldl`).
 //! 6. **`Implicit`, `Bias` or `Lod`** on a shape the plain path does not take:
 //!    `tex_proj.rs` as well, [`Sel::tex_lod`] (the textureLod / bias /
 //!    implicit forms three_lane_lookup does not cover). No float shape
