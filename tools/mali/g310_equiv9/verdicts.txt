@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+IDENTICAL deqp_fexp2w32_exp2_int
+IDENTICAL deqp_fexp2w32_exp2_intprod
+IDENTICAL deqp_fexp2w32_exp_int
+IDENTICAL deqp_fexp2w32_exp_int_lane
+IDENTICAL deqp_fexp2w32_exp_intprod
+IDENTICAL deqp_fexp2w32_exponential_43
+IDENTICAL deqp_fexp2w32_exponential_55
+IDENTICAL deqp_fexp2w32_exponential_65
+IDENTICAL deqp_fexp2w32_exponential_68
+IDENTICAL deqp_fexp2w32_exponential_76
+IDENTICAL deqp_fscubeharn_rtex139
+IDENTICAL deqp_fscubeharn_rtex24
+IDENTICAL deqp_fscubeharn_rtex86
+IDENTICAL deqp_fscubeharn_sbasic_both
+IDENTICAL deqp_fscubeharn_sbasic_frag
+IDENTICAL deqp_fscubeharn_snest_both
+IDENTICAL deqp_fscubeharn_snest_frag
+IDENTICAL deqp_fscubeharn_ssia_both
+IDENTICAL deqp_fscubeharn_ssia_frag
+IDENTICAL deqp_fscubeharn_uapi48
+IDENTICAL deqp_fscubeharn_uapi51
+IDENTICAL deqp_hpcounter_fs_for_dyn_basic_highp_float
+IDENTICAL deqp_hpcounter_fs_wh_uni_basic_highp_float
+IDENTICAL deqp_return_rebal_prod
+IDENTICAL deqp_return_rebal_sum
+IDENTICAL deqp_return_rebal_sumexpr
+26 identical, 0 differ, 0 skipped
