@@ -39,10 +39,20 @@ const LOWERED: &[&str] = &[
      * uniform's `F16_TO_F32`, `float(int(v))`'s `FROUND.f32.rtz`, raw
      * varying lanes and constants (lanes.rs `cube_scalar_lane`) */
     "rnd_3", "rnd_39", "rnd_149",
+    /* fix-tex-cube-arith (plan #494): three constant lanes beside a varying
+     * bias, its load sunk after the cube rows (rnd_20); the fp16 lane's
+     * `f2f32` before the bias's tree (rnd_58); x and y one fp16 pair, z an
+     * fp32 sum of the loads' words (rnd_117, rnd_126) */
+    "rnd_20", "rnd_58", "rnd_117", "rnd_126",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* fix-tex-cube-arith: `vec3(-2, -5.25, m) - l` of an int local `m`,
+     * which keeps Mesa's whole sum fp32; the walk folds `m` and makes the
+     * sum fp16, so the direction is one fp16 pair and a lane, widened */
+    "rnd_135",
+];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -67,7 +77,6 @@ fn rnd_3() {
 
 /// `textureCube(a, c, float(b))`: direction a vec3 varying read whole, bias float(int) (`shaders.random.texture.fragment.20`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_20() {
     mali_ref::assert_matches("deqp_tc5_rnd_20");
 }
@@ -80,7 +89,6 @@ fn rnd_39() {
 
 /// `textureCube(q, vec3(-1, 0, 6) + vec3(-3, false, l), c - l)`: a constant vector plus a vector with one varying lane, bias a difference (`shaders.random.texture.fragment.58`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_58() {
     mali_ref::assert_matches("deqp_tc5_rnd_58");
 }
@@ -94,21 +102,19 @@ fn rnd_74() {
 
 /// `textureCube(a, d + c, float(b))`: a varying sum as the direction, a bias float(int) (`shaders.random.texture.fragment.117`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_117() {
     mali_ref::assert_matches("deqp_tc5_rnd_117");
 }
 
 /// `textureCube(b, vec3(-3, h, j) + i, vec4(h, g, f, true).s)` and a second `textureCube(b, vec3(e, c, d), float(c)).yxwz`: two bias look-ups (`shaders.random.texture.fragment.126`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_126() {
     mali_ref::assert_matches("deqp_tc5_rnd_126");
 }
 
 /// `textureCube(k, vec3(-2, -5.25, m) - l, float(b))`: constants and a scalar minus a vec3 varying, bias float(int) (`shaders.random.texture.fragment.135`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[ignore = "compiles with other words than Mesa's; checked by contract"]
 fn rnd_135() {
     mali_ref::assert_matches("deqp_tc5_rnd_135");
 }

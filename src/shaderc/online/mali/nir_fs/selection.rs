@@ -465,6 +465,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * read by the cube ops alone, which are fp32, so `nir_lower_mediump_io`
      * narrows nothing: `CUBEFACE1 r2, 0x3F800000, r0, r1` of the load's
      * words and the link's constant) */
+    /* a cube direction of fp16 vector arithmetic: x and y one pair, z a
+     * computed lane alone or an fp32 operation of two raw lanes */
+    let mut arith_dir = false;
     let cube = match lone {
         Some(TexLookup { cube: Some(_), node, .. }) => {
             let nd = f.nir.nodes[node as usize];
@@ -472,8 +475,33 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 Val::Const(c) => Some(RawLane::F32(c)),
                 _ => f.input_lane(v).filter(|&(loc, _)| loc != POINT_COORD).map(|(loc, c)| RawLane::Input(loc, c)),
             };
+            /* an fp32 lane ([`cube_wide_lane`]) that the arm below does not
+             * take (an int uniform's float inside it, or beside it) has no
+             * reference: no other arm may read it as fp16 */
+            let wide_ok = |v: Val| {
+                cube_wide_lane(f, v, false)
+                    || matches!(
+                        cube_scalar_lane(f, v),
+                        Some(ScalarLane::Const | ScalarLane::Input(..) | ScalarLane::Trunc(..))
+                    )
+            };
+            if nd.src.iter().any(|&v| cube_wide_lane(f, v, true)) && !nd.src.iter().all(|&v| wide_ok(v)) {
+                return Err(MaliError::TexCoord);
+            }
             match (raw(nd.src[0]), raw(nd.src[1]), raw(nd.src[2])) {
                 (Some(x), Some(y), Some(z)) => Some(CubeDir::Raw([x, y, z])),
+                /* fp32 sums and products of raw lanes ([`cube_wide_lane`])
+                 * beside raw lanes, constants and `float(int(v))`: rows on
+                 * the loads' words (deqp_texcube_arith_allf11) */
+                _ if nd.src.iter().any(|&v| cube_wide_lane(f, v, false)) && nd.src.iter().all(|&v| wide_ok(v)) => {
+                    arith_dir = true;
+                    Some(CubeDir::Raw(nd.src.map(|v| match (cube_scalar_lane(f, v), v) {
+                        (_, Val::Const(c)) => RawLane::F32(c),
+                        (Some(ScalarLane::Input(loc, c)), _) => RawLane::Input(loc, c),
+                        (Some(ScalarLane::Trunc(loc, c)), _) => RawLane::Trunc(loc, c),
+                        _ => RawLane::Wide(v),
+                    })))
+                }
                 /* lanes that are each a value of its own at fp32
                  * ([`cube_scalar_lane`]): raw lanes beside an int
                  * uniform's float, `float(int(v))` of a varying's lane and
@@ -553,18 +581,50 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * re-paired lanes under the negation, and z a lane
                      * alone ([`lane_tree`]) */
                     let difference = cube_difference_lanes(f, nd.src);
-                    let admitted = if difference { ADMITTED | prod(Form::Mk, Place::NegSrc) } else { ADMITTED };
+                    /* a direction of fp16 vector arithmetic beyond those
+                     * forms ([`cube_dir_measured`]'s `arith`): z an fp32
+                     * operation of two raw lanes, as a bias's
+                     * ([`bias_pair`]; deqp_texlook_rnd_cube117's `d + c`:
+                     * `FADD.f32 r1, r5^, r2^`), or a lane alone of any
+                     * tree ([`lane_tree`]; deqp_texcube_arith_111's `c - b`:
+                     * `FADD.v2f16 r1, r1^.h00, u2.w1.neg.h00`) */
+                    let uniform_difference = cube_uniform_difference_lanes(f, nd.src);
+                    let wide_z = if difference || uniform_difference { None } else { bias_pair(f, nd.src[2]) };
+                    let tree_z = !difference
+                        && !uniform_difference
+                        && wide_z.is_none()
+                        && f.alu_of(nd.src[2]).is_some()
+                        && !coord_lane_form(f, nd.src[2]);
+                    arith_dir = wide_z.is_some() || tree_z;
+                    /* the pair's re-paired lanes as a sum's first operand
+                     * (deqp_texlook_rnd_cube117's `FADD.v2f16 r0, r1^, r0^` of
+                     * `MKVEC.v2i16 r1, r3^.h0, r1^.h0`) or under a negation
+                     * (deqp_texcoord_rnd_bias_const's `FADD.v2f16 r1, r1^,
+                     * r3^.neg` of `MKVEC.v2i16 r3, 0x0.h0, r0.h0`) */
+                    let admitted = if difference {
+                        ADMITTED | prod(Form::Mk, Place::NegSrc)
+                    } else if arith_dir {
+                        ADMITTED | prod(Form::Mk, Place::AddA) | prod(Form::Mk, Place::NegSrc)
+                    } else {
+                        ADMITTED
+                    };
                     if f.prods & !admitted != 0 {
                         return Err(MaliError::FsOperandForm);
                     }
-                    /* a varying less a uniform ([`cube_uniform_difference`]):
-                     * z a lane alone as well */
-                    let z = if difference || cube_uniform_difference_lanes(f, nd.src) {
-                        CubeLane::Node(lane_tree(f, &mut pr, nd.src[2], 0, ubo)?, Swz::H00)
-                    } else {
-                        cube_lane(f, &mut pr, nd.src[2], ubo)?
-                    };
-                    Some(CubeDir::Pair(xy, z))
+                    match wide_z {
+                        Some((op, l)) => Some(CubeDir::PairWide(xy, op, l)),
+                        None => {
+                            /* a varying less a uniform
+                             * ([`cube_uniform_difference`]): z a lane alone
+                             * as well */
+                            let z = if difference || tree_z || uniform_difference {
+                                CubeLane::Node(lane_tree(f, &mut pr, nd.src[2], 0, ubo)?, Swz::H00)
+                            } else {
+                                cube_lane(f, &mut pr, nd.src[2], ubo)?
+                            };
+                            Some(CubeDir::Pair(xy, z))
+                        }
+                    }
                 }
             }
         }
@@ -761,6 +821,28 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     }
     /* so are a cube direction's raw lanes (varyconst_101_cubebias) */
     if let Some(CubeDir::Raw(lanes)) = cube {
+        /* (an fp32 lane's leaves, each word once: allf11's `b.y` beside
+         * `int(c)`) */
+        let mut wide = [(0u8, 0u8); 8];
+        let mut nw = 0;
+        for l in lanes {
+            if let RawLane::Wide(v) = l {
+                let from = nw;
+                nw = cube_wide_reads(f, v, &mut wide, nw);
+                for i in from..nw {
+                    if wide[..from].contains(&wide[i]) {
+                        return Err(MaliError::TexCoord);
+                    }
+                }
+            }
+        }
+        for (loc, c) in wide[..nw].iter().copied() {
+            let (k, lane) = index(f, loc, c)?;
+            if used[k as usize] & (1 << lane) != 0 {
+                return Err(MaliError::TexCoordShared);
+            }
+            used[k as usize] |= 1 << lane;
+        }
         for l in lanes {
             let Some((loc, c)) = l.load_lane() else { continue };
             let (k, lane) = index(f, loc, c)?;
@@ -782,6 +864,31 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             return Err(MaliError::TexCoordShared);
         }
         used[k as usize] |= 1 << lane;
+    }
+    /* a lane that a cube direction's fp16 pair converts and a raw read
+     * takes as the load's word too: the conversion leaves the word live
+     * (deqp_texcube_arith_129's `c` in x and z: `FADD.f32 r4.h0, r1, 0x0.neg`,
+     * then z's `FADD.f32 r1, r4^, r1^`), for the 8.8 chain as well (deqp_tc5_rnd_126's bias `h`,
+     * `FADD.f32 r4.h0, r1, 0x0.neg` then `FMA.f32.clamp_m1_1 r1, r1^, ..`) */
+    let pair_reads = |k: u8, lane: u8| {
+        let mut tree = [false; MAX_PAIRS];
+        if let Some(CubeDir::Pair(xy, _) | CubeDir::PairWide(xy, ..)) = cube {
+            mark(&pr, xy, &mut tree);
+        }
+        (0..pr.n).any(|i| tree[i] && leaf_lanes(&pr.nodes[i]).contains(&Some((k, lane))))
+    };
+    /* and a direction's fp32 z of two raw lanes ([`CubeDir::PairWide`]) */
+    if let Some(CubeDir::PairWide(_, _, l)) = cube {
+        for (i, (loc, c)) in l.into_iter().enumerate() {
+            if i == 1 && l[0] == l[1] {
+                continue;
+            }
+            let (k, lane) = index(f, loc, c)?;
+            if used[k as usize] & (1 << lane) != 0 && !pair_reads(k, lane) {
+                return Err(MaliError::TexCoordShared);
+            }
+            used[k as usize] |= 1 << lane;
+        }
     }
     /* and a bias's lanes read from a varying ([`bias_raw_lanes`]) */
     let raw_bias = lone.map_or([None; 2], |t| bias_raw_lanes(f, t.bias));
@@ -822,7 +929,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     };
     for (loc, c) in raw_bias.into_iter().flatten() {
         let (k, lane) = index(f, loc, c)?;
-        let shared = raw_bias[1].is_none() && (coord_reads(k, lane) || trunc_reads(k, lane));
+        let shared = raw_bias[1].is_none() && (coord_reads(k, lane) || trunc_reads(k, lane) || pair_reads(k, lane));
         if used[k as usize] & (1 << lane) != 0 && !shared {
             return Err(MaliError::TexCoordShared);
         }
@@ -846,6 +953,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let cube_nodes = cube
         .map(|d| match d {
             CubeDir::Pair(xy, z) => [Some(xy), z.node(), None],
+            CubeDir::PairWide(xy, ..) => [Some(xy), None, None],
             CubeDir::Raw(l) => l.map(|l| match l {
                 RawLane::Node(x, _) => Some(x),
                 _ => None,
@@ -906,7 +1014,43 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             _ => None,
         })
     });
+    /* a load that only a cube direction's fp32 z reads
+     * ([`CubeDir::PairWide`]): sunk to the z's row, after the pair's
+     * `f2f32`s (deqp_tc5_rnd_126: `F16_TO_F32 r2, r2^.h1`, then
+     * `LD_VAR_BUF_IMM ... index:0x10` and `FADD.f32 r0, r0^, r4^`) */
+    let pairwide_late = || {
+        let Some(CubeDir::PairWide(_, _, l)) = cube else { return None };
+        let alone = |k: u8| {
+            conv_order.at_load[k as usize][0] == NO_LANE
+                && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k)
+                && lone.is_some_and(|t| t.load != Some(k))
+        };
+        let ks = l.map(|(loc, c)| index(f, loc, c).ok().map(|(k, _)| k));
+        match ks {
+            [Some(a), Some(b)] if alone(a) && (a == b || !alone(b)) => Some(a),
+            [Some(a), Some(b)] if alone(b) && !alone(a) => Some(b),
+            _ => None,
+        }
+    };
+    /* a direction of three constants whose bias is a varying's lane, the
+     * load's only reader: sunk to the bias's 8.8 chain, after the cube rows
+     * (deqp_tc5_rnd_20's `textureCube(a, c, float(b))` of a constant `c`:
+     * `CUBE_TSEL`, the `FMA`s and `MUX.i32.bit`, then `LD_VAR_BUF_IMM` and
+     * `FMA.f32.clamp_m1_1`) */
+    let words_dir = matches!(cube, Some(CubeDir::Raw(l)) if l.iter().all(|l| matches!(l, RawLane::F32(_))));
+    let words_late = || {
+        let t = lone?;
+        let (loc, c) = bias_lane(f, t.bias)?;
+        let (k, _) = index(f, loc, c).ok()?;
+        (words_dir
+            && t.load != Some(k)
+            && conv_order.at_load[k as usize][0] == NO_LANE
+            && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k))
+        .then_some(k)
+    };
     let late_load = match lone {
+        Some(_) if pairwide_late().is_some() => pairwide_late(),
+        Some(_) if words_late().is_some() => words_late(),
         /* a load that only the raw words of a computed 2D coordinate's
          * look-up read (the coordinate's lanes, [`coord_2d_raw`], and the
          * bias's, [`bias_raw_lanes`]): `nir_opt_move` sinks it to the
@@ -1186,7 +1330,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * lane low (deqp_mixcol_lz_rnd_other's `vec4(d, c, b,
                      * a)` of `b`, `d` packed as x, y: `V2F32_TO_V2F16 r0,
                      * r1^, r0^`) */
-                    if pair && c & 1 == 0 && !reads(k as u8, c) {
+                    if pair && c & 1 == 0 && !reads(k as u8, c) && !wide_varying_lane(f, k, c + 1) {
                         lv.conv_swap[k] |= 1 << c;
                     }
                     conversion(p, f, k, c, &conv_form, lv, rows)?;
@@ -1218,10 +1362,33 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         mark(&pr, r, &mut proj_tree);
     }
     let mut proj_order = lone.filter(|t| t.proj).map(|t| proj_reads(f, f.nir.nodes[t.node as usize].src));
+    /* so are a cube direction's fp16 lanes ([`RawLane::Node`]): their
+     * `f2f32`s before the bias's tree (deqp_tc5_rnd_58's `6 + l`:
+     * `F16_TO_F32 r1, r1^.h0`, then the bias's `FADD.v2f16 r0, u2.w1,
+     * r0^.neg.h00`) */
+    let mut cube_wide = [None::<Src>; 3];
     for &(_, _, what, x) in events.iter() {
         if what == NODE && proj_tree[x as usize] {
             for m in proj_order.take().iter().flatten() {
                 flush(p, &mut lv, &mut rows, &|k, c| m[k as usize] >> c & 1 != 0)?;
+            }
+        }
+        if let (NODE, Some(CubeDir::Raw(lanes))) = (what, cube) {
+            if bias_tree[x as usize] && cube_wide.iter().all(Option::is_none) {
+                for i in 0..3 {
+                    let RawLane::Node(n, swz) = lanes[i] else { continue };
+                    if bias_tree[n as usize] || val[n as usize].is_none() {
+                        continue;
+                    }
+                    let same = (0..i).find(|&j| matches!(lanes[j], RawLane::Node(m, t) if (m, t) == (n, swz)));
+                    cube_wide[i] = match same {
+                        Some(j) => cube_wide[j],
+                        None => {
+                            let w = operand(&pr, n, &lv, &val)?.swz(swz);
+                            Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[w])?))
+                        }
+                    };
+                }
             }
         }
         if let (NODE, Some((r, true)), None) = (what, coord, coord_wide) {
@@ -1238,6 +1405,22 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * load, and another load's conversion at a later variable's first
          * read, read none) */
         match (what, pr.nodes[x as usize]) {
+            /* (before a later variable's load, under a cube direction of
+             * fp16 arithmetic ([`CubeDir::PairWide`], [`CubeDir::Pair`]
+             * with a computed z): the lazy conversions of the variables
+             * read before it, each `f2fmp` at its variable's first read
+             * (deqp_texcoord_rnd_bias_const's `d - vec3(0, c, b)`: both
+             * conversions of `d` and `c`'s load, then `b`'s load) */
+            (LOAD, _) if arith_dir && (x as usize) < f.nvar => {
+                let at = f.varyings[x as usize].key();
+                /* (a pair whose odd lane's variable is read first: that
+                 * lane's `f2fmp` stands first, and the conversion keeps it
+                 * low, `f2f16 %2.yx`) */
+                let first = |k: u8, c: u8| lane_first_read(f, k as usize, c);
+                let reads =
+                    |k: u8, c: u8| k != x && first(k, c) <= at && !(c & 1 == 0 && first(k, c | 1) < first(k, c));
+                flush(p, &mut lv, &mut rows, &reads)?;
+            }
             (LOAD | CONV, _) => {}
             (NODE, P::Op(a, srcs)) if (x as usize) < pr.n => {
                 let ar = a.arity().min(3);
@@ -1248,6 +1431,13 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     P::Leaf(Leaf::Pack { x, y }) => {
                         let (l, m) = (leaf_lanes(&pr.nodes[x as usize]), leaf_lanes(&pr.nodes[y as usize]));
                         [l[0], l[1], m[0], m[1]]
+                    }
+                    /* (and a lane beside a constant half reads its lane's:
+                     * deqp_texcoord_rnd_bias_const's `d - vec3(0, c, b)`,
+                     * `MKVEC.v2i16 r3, 0x0.h0, r0.h0` of `c`) */
+                    P::Leaf(Leaf::Lane { x, .. }) => {
+                        let l = leaf_lanes(&pr.nodes[x as usize]);
+                        [l[0], l[1], None, None]
                     }
                     n => {
                         let l = leaf_lanes(&n);
@@ -1426,6 +1616,23 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                                 };
                                 [x, y, z]
                             }
+                            CubeDir::PairWide(xy, op, l) => {
+                                let w = operand(&pr, xy, &lv, &val)?;
+                                let x = f2f32(p, &mut rows, w.swz(Swz::H00))?;
+                                let y = f2f32(p, &mut rows, w.swz(Swz::H11))?;
+                                let word = |(loc, c): (u8, u8)| -> Result<Src, MaliError> {
+                                    let (k, l) = index(f, loc, c)?;
+                                    let w = lv.raw[k as usize][l as usize & 3];
+                                    Ok(Src::ssa(w.ok_or(MaliError::Defect(Defect::IrIndex))?))
+                                };
+                                /* z's row after a load sunk to it ([`late_load`]) */
+                                let mut z = Src::NULL;
+                                if late_load.is_none() {
+                                    let s = [word(l[0])?, word(l[1])?];
+                                    z = Src::ssa(row(p, &mut rows, Row { op, bits: 32, width: 1 }, &s)?);
+                                }
+                                [x, y, z]
+                            }
                             CubeDir::Face(lanes) => {
                                 let mut d = [Src::NULL; 3];
                                 for (s, l) in d.iter_mut().zip(lanes) {
@@ -1441,6 +1648,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                             CubeDir::Raw(lanes) => {
                                 let mut d = [Src::NULL; 3];
                                 let r32 = |op: Alu| Row { op, bits: 32, width: 1 };
+                                let mut truncs = [None; 4];
+                                wide_truncs(p, f, &lv, &mut rows, lanes, &mut truncs)?;
                                 for i in 0..3 {
                                     let word = |loc: u8, c: u8| -> Result<Src, MaliError> {
                                         let (k, l) = index(f, loc, c)?;
@@ -1457,6 +1666,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                                         _ => false,
                                     });
                                     d[i] = match (same, lanes[i]) {
+                                        (_, RawLane::Node(..)) if cube_wide[i].is_some() => {
+                                            cube_wide[i].ok_or(MaliError::Defect(Defect::IrIndex))?
+                                        }
                                         (Some(j), _) => d[j],
                                         (None, RawLane::F32(c)) => Src::of(Idx::Const(c)),
                                         (None, RawLane::Input(loc, c)) => word(loc, c)?,
@@ -1469,6 +1681,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                                         (None, RawLane::Node(x, swz)) => {
                                             f2f32(p, &mut rows, operand(&pr, x, &lv, &val)?.swz(swz))?
                                         }
+                                        (None, RawLane::Wide(v)) => wide_rows(p, f, &lv, &mut rows, &truncs, v)?,
                                     };
                                 }
                                 d
@@ -1487,11 +1700,30 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                          * from a Mesa IR dump). varyconst_101_cubebias's
                          * order is the scheduler's either way */
                         let widened = widen(p, &mut rows)?;
-                        if let Some(k) = late_load {
+                        let after_rows = words_dir && late_load.is_some();
+                        if let Some(k) = late_load.filter(|_| !after_rows) {
                             load(p, f, k as usize, &mut lv)?;
                         }
-                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
-                        let st = cube_rows(p, &mut rows, d)?;
+                        let mut d = d;
+                        if let (CubeDir::PairWide(_, op, l), Src::NULL) = (dir, d[2]) {
+                            let word = |(loc, c): (u8, u8)| -> Result<Src, MaliError> {
+                                let (k, l) = index(f, loc, c)?;
+                                let w = lv.raw[k as usize][l as usize & 3];
+                                Ok(Src::ssa(w.ok_or(MaliError::Defect(Defect::IrIndex))?))
+                            };
+                            let s = [word(l[0])?, word(l[1])?];
+                            d[2] = Src::ssa(row(p, &mut rows, Row { op, bits: 32, width: 1 }, &s)?);
+                        }
+                        let (bias, st) = if after_rows {
+                            let st = cube_rows(p, &mut rows, d)?;
+                            if let Some(k) = late_load {
+                                load(p, f, k as usize, &mut lv)?;
+                            }
+                            (bias_src(p, f, x, &lv, &mut rows, ubo, widened)?, st)
+                        } else {
+                            let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
+                            (bias, cube_rows(p, &mut rows, d)?)
+                        };
                         staging[..2].copy_from_slice(&st);
                         /* the bias word after the descriptor
                          * ([`TexLookup::bias`], [`bias_word`]) */
