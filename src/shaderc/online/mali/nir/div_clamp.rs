@@ -207,6 +207,15 @@ pub(super) fn vs_cmp_side(vs: &Nir<'_>, v: Val) -> Option<(Val, bool, u16)> {
         }
         (Alu::I2i32, [k, ..]) => {
             let (Alu::Fcmp(Cmpf::Lt), [mx, Val::Const(c16), _]) = vs_alu_of(vs, k)? else { return None };
+            /* a leaf [`vs_cmp16`] already made at 16 bits, `flt(fabs(x),
+             * c)`: read as the fp32 leaf above reads it */
+            if let Some((Alu::Fabs, [x, ..])) = vs_alu_of(vs, mx).filter(|_| vs_is_f16(vs, mx)) {
+                let x = match vs_alu_of(vs, x) {
+                    Some((Alu::Fadd, [y, Val::Const(0 | 0x8000 | F32_NEG_ZERO), _])) if vs_is_f16(vs, y) => y,
+                    _ => x,
+                };
+                return Some((x, true, (c16 & 0xffff) as u16));
+            }
             Some((mx, false, (c16 & 0xffff) as u16))
         }
         _ => None,

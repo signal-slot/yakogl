@@ -1141,7 +1141,11 @@ pub(super) fn walk<'s>(
                             && matches!(v, Val::Lane(n, 0) if vs.nodes[n as usize]
                                 == NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, ..vs.nodes[n as usize] }
                                 && matches!(vs.nodes[n as usize].src[1], Val::Const(_)));
-                        *x = if sum16 { v } else { vs_widen(&mut vs, v)? };
+                        /* and a `b2f`'s 16-bit mask, widened in its lane's
+                         * turn below: each lane's `S16_TO_S32` stands before
+                         * its own `CSEL` (deqp_audit_v1_swz_mediump_bvec2_grg_vs) */
+                        let mask16 = a == AluOp::B2f && vs_is_mask16(&vs, v);
+                        *x = if sum16 || mask16 { v } else { vs_widen(&mut vs, v)? };
                     }
                 }
                 /* an invariant output's sum or product of a 16-bit value
@@ -2151,14 +2155,17 @@ pub(super) fn walk<'s>(
                             None if a == AluOp::F2b => {
                                 vs.alu(Alu::Fcmp(Cmpf::Ne), x(0), Val::Const(F32_ZERO), Val::Undef)?
                             }
-                            None => match vs_alu_of(&vs, x(0)) {
-                                /* `b2f(inot(a))` is `bcsel_pan(a, 0.0, 1.0)`
-                                 * (bifrost_nir_algebraic.py:129) */
-                                Some((Alu::Inot, [c, ..])) => {
-                                    vs.alu(Alu::Bcsel, c, Val::Const(F32_ZERO), Val::Const(F32_ONE))?
+                            None => {
+                                let x0 = vs_widen(&mut vs, x(0))?;
+                                match vs_alu_of(&vs, x0) {
+                                    /* `b2f(inot(a))` is `bcsel_pan(a, 0.0, 1.0)`
+                                     * (bifrost_nir_algebraic.py:129) */
+                                    Some((Alu::Inot, [c, ..])) => {
+                                        vs.alu(Alu::Bcsel, c, Val::Const(F32_ZERO), Val::Const(F32_ONE))?
+                                    }
+                                    _ => vs.alu(Alu::B2f, x0, Val::Undef, Val::Undef)?,
                                 }
-                                _ => vs.alu(Alu::B2f, x(0), Val::Undef, Val::Undef)?,
-                            },
+                            }
                         },
                         AluOp::Flt => vs.alu(Alu::Fcmp(Cmpf::Lt), x(0), x(1), Val::Undef)?,
                         /* GLSL's `<=` is `fge` with its sources swapped
