@@ -1407,7 +1407,7 @@ pub fn compile_linked_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    compile_powervr(stage, glsl, blend_key, zero, None, scratch, keep)
+    compile_powervr(stage, glsl, blend_key, zero, None, PvrLink::NONE, scratch, keep)
 }
 
 /// A vertex shader compiled with the attribute locations the link decided
@@ -1419,7 +1419,141 @@ pub fn compile_vs_mapped_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    compile_powervr(crate::shaderc::SHC_STAGE_VERTEX, glsl, 0, &[], Some(map), scratch, keep)
+    compile_powervr(crate::shaderc::SHC_STAGE_VERTEX, glsl, 0, &[], Some(map), PvrLink::NONE, scratch, keep)
+}
+
+/// What the PowerVR's program link changes in one stage (Mesa's
+/// `pco_link_nir`, pco_nir.c, which runs `nir_link_opt_varyings`,
+/// `nir_remove_unused_varyings` and `nir_compact_varyings` before either
+/// stage is compiled): the vertex shader stores only the varyings its
+/// fragment shader reads and does not get as constants, and the fragment
+/// shader reads those constants in place of the varyings.
+///
+/// The vertex output size sets the VDM's vertex cache and the instances per
+/// vertex task (`driver/src/pvr_vdm_ppp_gen.c`, Mesa's table), and each
+/// output dword is 4 bytes per vertex in the parameter buffer, so a varying
+/// nobody reads is not free (issue #29942).
+#[cfg(feature = "gpu-powervr")]
+#[derive(Clone, Copy)]
+pub struct PvrLink<'a> {
+    /// A vertex shader for a program: the varying locations it stores, the
+    /// rest dropped (`lower::keep_varyings`). None: every one it writes.
+    pub keep: Option<&'a [bool; 256]>,
+    /// A fragment shader for a program: each fragment varying location
+    /// whose reads are the vertex shader's constant (`lower::
+    /// constant_varyings`).
+    pub consts: &'a [(u8, [u32; 4])],
+}
+
+#[cfg(feature = "gpu-powervr")]
+impl PvrLink<'_> {
+    /// A stage compiled from its source alone.
+    pub const NONE: PvrLink<'static> = PvrLink { keep: None, consts: &[] };
+}
+
+/// A program's stage on the PowerVR: [`compile_linked_blocks`] with the
+/// attribute locations of `map` (a vertex shader at the link's locations)
+/// and what the link changed in it ([`PvrLink`]).
+#[cfg(feature = "gpu-powervr")]
+#[allow(clippy::too_many_arguments)]
+pub fn compile_pvr_program_stage<'s>(
+    stage: u32,
+    glsl: &[u8],
+    blend_key: u32,
+    zero: &[&str],
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    link: PvrLink<'_>,
+    scratch: &Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    compile_powervr(stage, glsl, blend_key, zero, map, link, scratch, keep)
+}
+
+/// The most constant varyings one PowerVR link moves: one per varying
+/// location the compiler keeps.
+#[cfg(feature = "gpu-powervr")]
+pub const PVR_MAX_LINK_CONSTS: usize = 16;
+
+/// The PowerVR link's plan for vertex shader `glsl` and a fragment shader
+/// that reads the vertex outputs `fs_reads` says yes to (asked with each
+/// output's whole name): which vertex varying locations to store, and which
+/// the fragment shader takes as constants.
+#[cfg(feature = "gpu-powervr")]
+pub struct PvrVsPlan {
+    /// The vertex varying locations the program's vertex shader stores.
+    pub keep: [bool; 256],
+    /// The vertex varying locations (and their bits) the fragment shader
+    /// reads as constants.
+    pub consts: [(u8, [u32; 4]); PVR_MAX_LINK_CONSTS],
+    pub nconsts: usize,
+    /// Some written varying is dropped or moved: the shader's own record
+    /// stores more than the program needs.
+    pub changed: bool,
+}
+
+/// [`PvrVsPlan`] for vertex shader `glsl`: each varying it writes is kept
+/// when the fragment shader reads it, moved when `move_consts` and it is
+/// also a constant on every path
+/// (`ir::Module::constant_output`: a float scalar or vector of one
+/// location; Mesa moves uniform-only values too, which needs the uniform in
+/// the fragment shader and is not done here), and dropped otherwise.
+/// Transform feedback is not affected: it runs the vertex shader on the CPU
+/// from its source (gl/tf_capture.rs). `gl_Position` and `gl_PointSize` are
+/// not varyings and stay.
+#[cfg(feature = "gpu-powervr")]
+pub fn pvr_vs_plan(
+    glsl: &[u8],
+    fs_reads: &dyn Fn(&[u8]) -> bool,
+    move_consts: bool,
+    scratch: &Arena<'_>,
+) -> Result<PvrVsPlan, CompileError> {
+    let src = core::str::from_utf8(glsl).map_err(|_| CompileError::Rejected {
+        line: 0,
+        tok: Token::EMPTY,
+        msg: "shader source is not valid UTF-8",
+    })?;
+    let src = scratch.alloc_str(src)?;
+    /* the front of `compile_powervr` for a vertex shader with no
+     * sampler-state remap: the IR the program's compile drops from */
+    let l = super::lower::compile_to_ir(scratch, super::sema::Stage::Vertex, src)
+        .and_then(|l| super::dead_branch::fold(scratch, l))
+        .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
+    let m = &l.module;
+    let base = |n: &[u8]| -> usize { n.iter().position(|&c| c == b'[').unwrap_or(n.len()) };
+    let stored = |loc: u8| {
+        m.instrs
+            .iter()
+            .any(|op| matches!(op, super::ir::Op::StoreOutput { slot: super::ir::IoSlot::Varying(l), .. } if *l == loc))
+    };
+    let mut plan =
+        PvrVsPlan { keep: [false; 256], consts: [(0, [0; 4]); PVR_MAX_LINK_CONSTS], nconsts: 0, changed: false };
+    let varyings = || m.outputs.iter().filter(|o| o.kind == super::ir::IoKind::Varying);
+    for o in varyings().filter(|o| stored(o.location)) {
+        let name = o.name.as_bytes();
+        let stem = &name[..base(name)];
+        if !fs_reads(name) {
+            plan.changed = true;
+            continue;
+        }
+        /* one location: no other declaration of the same base name (a
+         * matrix's columns, an array's elements), and a float type */
+        let alone = varyings().filter(|p| p.name.as_bytes()[..base(p.name.as_bytes())] == *stem).count() == 1;
+        let float = matches!(o.gl_type, 0x1406 | 0x8B50 | 0x8B51 | 0x8B52);
+        let constant = if move_consts && alone && float && stem == name {
+            m.constant_output(super::ir::IoSlot::Varying(o.location), o.components)
+        } else {
+            None
+        };
+        match constant {
+            Some(bits) if plan.nconsts < PVR_MAX_LINK_CONSTS => {
+                plan.consts[plan.nconsts] = (o.location, bits);
+                plan.nconsts += 1;
+                plan.changed = true;
+            }
+            _ => plan.keep[o.location as usize] = true,
+        }
+    }
+    Ok(plan)
 }
 
 /// A vertex shader whose attributes do not fit the vertex-input registers
@@ -1488,15 +1622,18 @@ pub fn deferred_record<'s>(
     Ok((sh, names))
 }
 
-/// The PowerVR's compile of one stage, with the zero-varying list and, for
-/// a vertex shader at link, the attribute locations.
+/// The PowerVR's compile of one stage, with the zero-varying list, for
+/// a vertex shader at link the attribute locations, and what the program
+/// link changed in the stage ([`PvrLink`]).
 #[cfg(feature = "gpu-powervr")]
+#[allow(clippy::too_many_arguments)]
 fn compile_powervr<'s>(
     stage: u32,
     glsl: &[u8],
     blend_key: u32,
     zero: &[&str],
     map: Option<&crate::shaderc::ShcAttribMap>,
+    link: PvrLink<'_>,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
@@ -1526,6 +1663,11 @@ fn compile_powervr<'s>(
     let mag_switch = crate::shaderc::compile_lod_key().mag_switch;
     let lowered = super::lower::compile_to_ir(scratch, st, src)
         .and_then(|l| super::lower::zero_varyings(scratch, l, zero))
+        .and_then(|l| super::lower::constant_varyings(scratch, l, link.consts))
+        .and_then(|l| match link.keep {
+            Some(keep) => super::lower::keep_varyings(scratch, l, keep),
+            None => Ok(l),
+        })
         .and_then(|l| super::lodkey::remap_mag_switch(scratch, l, mag_switch))
         .and_then(|l| super::dead_branch::fold(scratch, l))
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))

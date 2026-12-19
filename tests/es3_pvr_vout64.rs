@@ -11,7 +11,9 @@
 //! in (src/pvr/backend.rs, the `PvrPdsCoeffVarying` loop). So a vertex
 //! shader of sixteen vec4 outputs beside gl_Position, of which the fragment
 //! shader reads fifteen (GL_MAX_FRAGMENT_INPUT_COMPONENTS stays 60), links
-//! and draws.
+//! and draws. The program's vertex shader stores the fifteen the fragment
+//! shader reads: the link drops the sixteenth, as Mesa's `pco_link_nir`
+//! does (issue #29942, tests/pvr_link_varyings.rs).
 //!
 //! What this file checks, through the GL on a stand-in back end that keeps
 //! a copy of every record a draw hands it:
@@ -24,7 +26,8 @@
 //! - the sixteen-output program links and draws with no error and no refused
 //!   draw, and the pixels are right: the vertex program the draw was handed
 //!   runs on the byte model for the three vertices (each output checked
-//!   against the shader's own arithmetic, the sixteenth included), each
+//!   against the shader's own arithmetic; the shader's own record stores
+//!   all sixteen), each
 //!   fragment input is iterated from the vertex output dwords its record
 //!   names, as the back end's coefficient program does, at the triangle's
 //!   centre (the mean of the three vertices), and the fragment program's
@@ -438,20 +441,35 @@ fn a_vertex_shader_reads_gl_max_vertex_output_vectors_as_16() {
 fn sixteen_vec4_outputs_fifteen_read_link_draw_and_colour_the_pixel() {
     let _g = context();
     let vs = vertex_shader();
+    /* the shader's own compile stores all sixteen: 64 output components */
+    let own = {
+        let text = CString::new(vs.as_str()).unwrap();
+        let mut sh = yakogl::shaderc::ShcShader::ZERO;
+        let f = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");
+        // SAFETY: a NUL-terminated source and a real output; no log.
+        let rc = unsafe { f(yakogl::shaderc::SHC_STAGE_VERTEX, text.as_ptr(), &mut sh, core::ptr::null_mut(), 0) };
+        assert_eq!(rc, 0, "the vertex shader compiles");
+        sh
+    };
+    assert_eq!(own.num_varyings as usize, OUTPUTS, "the shader's own record lists the sixteen");
+    assert!(own.vs_output_size as usize >= 4 + 4 * OUTPUTS, "and its output holds them: {}", own.vs_output_size);
+    yakogl::shaderc::release_shader(&own);
     for k in 0..READ {
         let p = program(&vs, &fragment_shader(k));
         let s = draw(p);
         // SAFETY: plain GL call.
         unsafe { glDeleteProgram(p) };
 
-        /* the records: sixteen outputs in the vertex record, fifteen inputs
-         * in the fragment record, each at the dwords of the vertex output
-         * of its name */
-        assert_eq!(s.vs_varyings.len(), OUTPUTS, "the vertex record lists the sixteen outputs: {:?}", s.vs_varyings);
+        /* the records: the fifteen outputs the fragment shader reads in the
+         * program's vertex record (the link drops the sixteenth), fifteen
+         * inputs in the fragment record, each at the dwords of the vertex
+         * output of its name */
+        assert_eq!(s.vs_varyings.len(), READ, "the vertex record lists the fifteen read: {:?}", s.vs_varyings);
+        assert!(s.vs_varyings.iter().all(|v| v.name != format!("v{}", OUTPUTS - 1)), "v15 is not stored");
         assert_eq!(s.fs_varyings.len(), READ, "the fragment record lists the fifteen inputs: {:?}", s.fs_varyings);
         assert!(
-            s.vs_output_size as usize >= 4 + 4 * OUTPUTS,
-            "the vertex output holds the position and the sixteen: {}",
+            s.vs_output_size as usize >= 4 + 4 * READ && (s.vs_output_size as usize) < 4 + 4 * OUTPUTS,
+            "the vertex output holds the position and the fifteen: {}",
             s.vs_output_size
         );
         for f in &s.fs_varyings {

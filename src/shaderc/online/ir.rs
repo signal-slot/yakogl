@@ -1728,43 +1728,67 @@ impl<'a> Module<'a> {
     /// what lets the PowerVR fragment program keep the TPU's own level
     /// (`shaderc::pvr_proj_lod`).
     pub fn constant_position_w(&self) -> Option<u32> {
+        let src = self.last_top_level_store(IoSlot::Position)?;
+        self.constant_lane(src, 3, 0)
+    }
+
+    /// The first `comps` lanes of output `slot` when the shader writes it as
+    /// compile-time constants on every path, as their bits (lanes past
+    /// `comps` 0); `None` otherwise. The same strict rule as
+    /// [`Module::constant_position_w`], for each lane: what Mesa's
+    /// `nir_opt_varyings` moves into the fragment shader as a constant
+    /// (`pco_link_nir`, pco_nir.c), here only when the lowered IR shows it
+    /// without any optimisation.
+    pub fn constant_output(&self, slot: IoSlot, comps: u8) -> Option<[u32; 4]> {
+        let src = self.last_top_level_store(slot)?;
+        let mut bits = [0u32; 4];
+        for (lane, b) in bits.iter_mut().enumerate().take(usize::from(comps.min(4))) {
+            *b = self.constant_lane(src, lane, 0)?;
+        }
+        Some(bits)
+    }
+
+    /// The source of the last top-level `StoreOutput` to `slot`, when that
+    /// store comes before any top-level `return` and no `if` or loop stores
+    /// `slot` or returns; `None` otherwise.
+    fn last_top_level_store(&self, slot: IoSlot) -> Option<Src> {
         let top = self.nodes_of(self.body);
         let mut last = None;
-        for (i, n) in top.iter().enumerate() {
+        for n in top {
             match *n {
                 Node::Instr(id) => {
-                    if let Some(Op::StoreOutput { slot: IoSlot::Position, src }) = self.instr(id) {
-                        last = Some((i, *src));
+                    if let Some(Op::StoreOutput { slot: s, src }) = self.instr(id) {
+                        if *s == slot {
+                            last = Some(*src);
+                        }
                     }
                 }
                 Node::Return => break,
                 Node::If { then_, else_, .. } => {
-                    if self.subtree_writes_position_or_returns(then_) || self.subtree_writes_position_or_returns(else_)
-                    {
+                    if self.subtree_writes_or_returns(then_, slot) || self.subtree_writes_or_returns(else_, slot) {
                         return None;
                     }
                 }
                 Node::Loop { body, .. } => {
-                    if self.subtree_writes_position_or_returns(body) {
+                    if self.subtree_writes_or_returns(body, slot) {
                         return None;
                     }
                 }
                 Node::Break | Node::Continue => return None,
             }
         }
-        let (_, src) = last?;
-        self.constant_lane(src, 3, 0)
+        last
     }
 
-    /// Does anything under `r` store the position, or return?
-    fn subtree_writes_position_or_returns(&self, r: Range) -> bool {
+    /// Does anything under `r` store output `slot`, or return?
+    fn subtree_writes_or_returns(&self, r: Range, slot: IoSlot) -> bool {
         self.nodes_of(r).iter().any(|n| match *n {
-            Node::Instr(id) => matches!(self.instr(id), Some(Op::StoreOutput { slot: IoSlot::Position, .. })),
+            Node::Instr(id) => matches!(self.instr(id), Some(Op::StoreOutput { slot: s, .. }) if *s == slot),
             Node::Return => true,
             Node::If { then_, else_, .. } => {
-                self.subtree_writes_position_or_returns(then_) || self.subtree_writes_position_or_returns(else_)
+                self.subtree_writes_or_returns(then_, slot) || self.subtree_writes_or_returns(else_, slot)
             }
-            Node::Loop { body, .. } => self.subtree_writes_position_or_returns(body),
+            Node::Loop { body, .. } => self.subtree_writes_or_returns(body, slot),
             Node::Break | Node::Continue => false,
         })
     }

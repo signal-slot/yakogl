@@ -933,7 +933,7 @@ pub fn zero_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, zero: &[&str]) -> R<'a, 
     }
     /* The locations to zero: every location of every named varying (a
      * matN is N of them, an array one per element). */
-    let mut locs = [false; 256];
+    let mut locs = [None; 256];
     let mut any = false;
     for v in l.reflection.varyings.iter().filter(|v| zero.contains(&v.name)) {
         let cols: u32 = match v.gl_type {
@@ -944,7 +944,7 @@ pub fn zero_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, zero: &[&str]) -> R<'a, 
         };
         for k in 0..u32::from(v.count.max(1)) * cols {
             if let Some(slot) = locs.get_mut(v.location as usize + k as usize) {
-                *slot = true;
+                *slot = Some([0; 4]);
                 any = true;
             }
         }
@@ -952,7 +952,34 @@ pub fn zero_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, zero: &[&str]) -> R<'a, 
     if !any {
         return Ok(l);
     }
-    let zeroed = |slot: &ir::IoSlot| matches!(slot, ir::IoSlot::Varying(loc) if locs[*loc as usize]);
+    replace_varying_reads(a, l, &locs)
+}
+
+/// The fragment shader as linked to a vertex shader that writes each
+/// varying of `consts` as constants: every read of the varying at fragment
+/// location `loc` is the constant `bits`, and it is no longer an input.
+/// Mesa's link does the same (`nir_opt_varyings` in `pco_link_nir`,
+/// pco_nir.c): the vertex shader stops storing the varying, and the
+/// fragment shader stops reading it. The link only names varyings of one
+/// location (no matrix, no array).
+pub fn constant_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, consts: &[(u8, [u32; 4])]) -> R<'a, Lowered<'a>> {
+    if consts.is_empty() {
+        return Ok(l);
+    }
+    let mut locs = [None; 256];
+    for &(loc, bits) in consts {
+        locs[loc as usize] = Some(bits);
+    }
+    replace_varying_reads(a, l, &locs)
+}
+
+/// `l` with each read of a varying location `locs` holds a value for
+/// replaced by that constant, and those varyings no longer inputs.
+fn replace_varying_reads<'a>(a: &Arena<'a>, l: Lowered<'a>, locs: &[Option<[u32; 4]>; 256]) -> R<'a, Lowered<'a>> {
+    let value = |slot: &ir::IoSlot| match slot {
+        ir::IoSlot::Varying(loc) => locs[*loc as usize],
+        _ => None,
+    };
 
     let mut instrs = AVec::with_capacity(a, l.module.instrs.len())?;
     for op in l.module.instrs.iter() {
@@ -961,25 +988,46 @@ pub fn zero_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, zero: &[&str]) -> R<'a, 
         instrs.push(
             a,
             match op {
-                Op::LoadInput { slot, .. } if zeroed(slot) => Op::ConstF32([0; 4]),
+                Op::LoadInput { slot, .. } => value(slot).map_or(*op, Op::ConstF32),
                 other => *other,
             },
         )?;
     }
     let mut inputs = AVec::new();
     for d in l.module.inputs.iter() {
-        if !(d.kind == IoKind::Varying && locs[d.location as usize]) {
+        if !(d.kind == IoKind::Varying && locs[d.location as usize].is_some()) {
             inputs.push(a, *d)?;
         }
     }
     let mut varyings = AVec::new();
-    for v in l.reflection.varyings.iter().filter(|v| !zero.contains(&v.name)) {
+    for v in l.reflection.varyings.iter().filter(|v| locs[v.location as usize].is_none()) {
         varyings.push(a, *v)?;
     }
     Ok(Lowered {
         module: ir::Module { instrs: instrs.into_slice(), inputs: inputs.into_slice(), ..l.module },
         reflection: reflect::Reflection { varyings: varyings.into_slice(), ..l.reflection },
     })
+}
+
+/// The vertex shader as linked to a fragment shader that reads only the
+/// varying locations `keep` holds: the store of every other varying is gone
+/// (a dead constant takes its place, so every value keeps its id), and so
+/// is the output (`powervr::abi::written_outputs` lists the varyings a
+/// store writes). Mesa's link does the same (`nir_remove_unused_varyings` in
+/// `pco_link_nir`, pco_nir.c), and the vertex output gets smaller. The
+/// precision tables stay as they are: only the dropped stores' entries
+/// change meaning, and nothing reads a dead constant's.
+pub fn keep_varyings<'a>(a: &Arena<'a>, l: Lowered<'a>, keep: &[bool; 256]) -> R<'a, Lowered<'a>> {
+    let dropped =
+        |op: &Op| matches!(op, Op::StoreOutput { slot: ir::IoSlot::Varying(loc), .. } if !keep[*loc as usize]);
+    if !l.module.instrs.iter().any(dropped) {
+        return Ok(l);
+    }
+    let mut instrs = AVec::with_capacity(a, l.module.instrs.len())?;
+    for op in l.module.instrs.iter() {
+        instrs.push(a, if dropped(op) { Op::ConstF32([0; 4]) } else { *op })?;
+    }
+    Ok(Lowered { module: ir::Module { instrs: instrs.into_slice(), ..l.module }, ..l })
 }
 
 /// Build the IR for `ast`, given the reflection already derived from it.
