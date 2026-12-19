@@ -7,11 +7,14 @@
 # An example has no board files of its own. What a board needs (its
 # devicetree overlay and its Kconfig fragment: the display path, the GPU
 # carve-out, the watchdog) is the board layer's, one pair per board for every
-# example, in driver/zephyr/lib/board/<board>/app.overlay and app.conf. The
-# board is chosen by west's -b only:
+# example, in driver/zephyr/lib/board/<layer>/app.overlay and app.conf. A
+# second board of a layer has its own pair there, app_<board>.overlay and
+# app_<board>.conf (the Armadillo-X2 in imx8mp). The board is chosen by
+# west's -b only:
 #
 #   west build -b verdin_am62p/am62p54/a53 examples/triangle
 #   west build -b verdin_imx8mp/mimx8ml8/a53 examples/triangle
+#   west build -b armadillo_x2/mimx8ml8/a53 examples/triangle
 #   west build -b rpi_4b examples/triangle
 #   west build -b nanopc_t6 examples/triangle
 #   west build -b verdin_imx95/mimx9596/a55 examples/triangle   (builds, with
@@ -33,19 +36,24 @@ set(_yk_layer_rpi_4b rpi4)
 set(_yk_layer_stm32mp257f_dk stm32mp2)
 set(_yk_layer_nanopc_t6 nanopc_t6)
 set(_yk_layer_verdin_imx95 verdin_imx95)
+set(_yk_layer_armadillo_x2 imx8mp)
+# A board that shares its layer with another board: the suffix of its own
+# files in the layer (app_armadillo_x2.conf, not the Verdin's app.conf).
+set(_yk_files_armadillo_x2 _armadillo_x2)
 if(NOT DEFINED _yk_layer_${_yk_board_name})
-  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95)")
+  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, armadillo_x2, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95)")
 endif()
 set(_yk_board_dir "${PVR_REPO}/zephyr/lib/board/${_yk_layer_${_yk_board_name}}")
+set(_yk_files "${_yk_files_${_yk_board_name}}")
 if(BOARD MATCHES "/direct$")
   # The direct variant (-b <board>/direct: started at power-on in place of
   # U-Boot proper) has the display path in its own devicetree: no overlay, and
-  # its Kconfig fragment is app_direct.conf.
-  set(_yk_app_conf "${_yk_board_dir}/app_direct.conf")
+  # its Kconfig fragment is app_direct.conf (app_direct_<board>.conf).
+  set(_yk_app_conf "${_yk_board_dir}/app_direct${_yk_files}.conf")
   set(_yk_app_overlay "")
 else()
-  set(_yk_app_conf "${_yk_board_dir}/app.conf")
-  set(_yk_app_overlay "${_yk_board_dir}/app.overlay")
+  set(_yk_app_conf "${_yk_board_dir}/app${_yk_files}.conf")
+  set(_yk_app_overlay "${_yk_board_dir}/app${_yk_files}.overlay")
 endif()
 if(NOT EXISTS "${_yk_app_conf}")
   message(FATAL_ERROR "examples: no board files for ${BOARD} (${_yk_app_conf})")

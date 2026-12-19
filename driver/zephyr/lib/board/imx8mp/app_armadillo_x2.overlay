@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * Armadillo-X2 (board definition: driver/boards/atmark/armadillo_x2), for
+ * every example. The board's devicetree already has display0 (the driver that
+ * adopts the LCDIF mode Linux left), so there is no display chain here, only
+ * two changes to the board's own nodes; the same as
+ * driver/samples/zephyr/glmark2/boards/armadillo_x2_mimx8ml8_a53.overlay.
+ *
+ * GPU carve-out: 240 MiB instead of the board's 128 MiB (issue #814: every
+ * GC7000 allocation comes from this one pool). It stays inside the 256 MiB at
+ * 0x80000000 that the board's map gives galcore (no-map for Linux), ends at
+ * 0x8f000000 below Linux's 0x90000000, and is 4 MiB aligned below 4 GiB as
+ * the GC's MMU needs. 240 MiB is 60 of the 64 slave tables
+ * (gc_internal.h GC_STLB_COUNT).
+ *
+ * Display: the HDMI sink is a 1920x1080 device. The adopt driver takes the
+ * running mode and only checks it against these two properties, and refuses
+ * a LCDIF that runs another mode, so they say what runs.
+ */
+&gpu_carveout {
+	reg = <0x80000000 0x0f000000>;
+};
+
+&display0 {
+	hactive = <1920>;
+	vactive = <1080>;
+};
