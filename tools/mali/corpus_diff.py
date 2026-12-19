@@ -86,6 +86,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -445,6 +446,12 @@ def stage_ref(out, cache, jobs, mesa):
     print("corpus_diff: %d programs, %d references cached in %s, %d to make%s"
           % (len(keys), len(keys) - len(todo), cache, len(todo), "" if mesa else " (--no-mesa: none made)"))
     if mesa and todo:
+        # the Mesa tree is extracted and built once here, not by the first of
+        # the parallel jobs below (deqp_ref.sh --prepare-shim, under its lock)
+        r = subprocess.run([os.path.join(HERE, "deqp_ref.sh"), "--prepare-shim"],
+                           capture_output=True, text=True, errors="replace")
+        if r.returncode != 0:
+            sys.exit("corpus_diff: the Mesa shim is not built: %s" % flat(r.stderr)[-400:])
         tmp = tempfile.mkdtemp(prefix="corpus_diff.", dir=out)
         try:
             with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
@@ -463,6 +470,8 @@ def stage_ref(out, cache, jobs, mesa):
                 shutil.copyfile(os.path.join(cache, k + ext), dst)
         n += os.path.exists(os.path.join(pairs, k + ".expect.json"))
     print("corpus_diff: %d of %d programs have Mesa's reference" % (n, len(keys)))
+    if mesa and keys and n == 0:
+        sys.exit("corpus_diff: no program has a Mesa reference (every one is noref)")
 
 
 # ---- ours ----------------------------------------------------------------------------
