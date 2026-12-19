@@ -45,17 +45,23 @@ gate needs only the hashes, not the commit.
   reports only the scenario's two injected bad entries in list 3 ("=
   fl audit 0", then "2"); the C's log showed list 1's first four and hid
   them. The rest of the record is the C's, up to a second deliberate
-  difference: the reconstruction now follows Linux drm/imagination's
-  `pvr_free_list_reconstruct`. It invalidates each list's firmware
-  structure before reading the firmware's current count (28 more `I` lines,
-  e.g. `I 0xa7630 64`), and writes the stack top from that count. List 1's
-  stack top (`0xa7640`) ends at 0x7ff (the firmware's 2048 current pages
-  - 1), where the C wrote 0xbff (its own 3072 listed - 1). The current,
-  ready and grow-pending fields are no longer written; in this scenario
-  they held the values the C wrote anyway, so no other word moves. Each
-  reconstruction then says what it did (18 lines, e.g. "freelist id=1
-  reconstructed: 3072 pages listed; firmware current 2048 ready 0, stack
-  top 2047; 0 HWRT datas reset to HWR").
+  difference: the reconstruction writes the firmware structure from the
+  host's counts, as the DDK's `RGXReconstructFreeList` does (issue
+  #29907; before, it followed Linux drm/imagination's
+  `pvr_free_list_reconstruct` and wrote only the stack top, from the
+  firmware's count). It invalidates each list's firmware structure before
+  reading the firmware's counts for its log line (28 more `I` lines, e.g.
+  `I 0xa7630 64`). List 1's stack top (`0xa7640`) ends at 0xbff and its
+  current pages (`0xa764c`) at 0xc00, the host's 3072 (the C wrote these
+  two the same way), and its current base (`0xa7638`) moves to the
+  array's start (entry 0, where the firmware's was entry 1024). Lists 4
+  and 5, which the scenario grew, move the same way: current 768 and 48
+  where the firmware said 512 and 16, with their stack tops and bases (9
+  words of the final dump in all). Each reconstruction then
+  says what it did (18 lines, e.g. "freelist id=1 reconstructed: 3072
+  pages listed from entry 0, current 3072 from entry 0, ready 0, stack top
+  3071 (the firmware had current 2048 ready 0 pending 0); 0 HWRT datas
+  reset to HWR").
   The third: the render service's stops apply without the grow knob too
   (docs/notes/pvr-render-pool.md, the common set's round 2).
   The scenario asks list 6, at its maximum of 16 pages with no room for a
