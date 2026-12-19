@@ -143,6 +143,8 @@ use self::forms::{vs_form16, AluSite};
 mod fma16;
 use self::fma16::{vs_is_refract16, vs_reflect16, vs_reflect16_ok, vs_refract16, vs_refract16_ok, vs_refract16_select};
 mod kept_dwexits;
+mod kernel_uni16;
+use self::kernel_uni16::vs_kernel_uniform16;
 pub(super) use self::{
     class::*, consts::*, div_clamp::*, fuse::*, int_fold::*, ladder::*, late_rules::*, layout::*, liveness::*,
     members16::*, opt_move::*, shapes::*, steps::*, tex16::*, trig::*,
