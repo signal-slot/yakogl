@@ -20,9 +20,8 @@
 //! - a compare read only by the `&&` is nir_opt_algebraic.py:1213's
 //!   `feq(fadd(fabs(a), fabs(b)), 0.0)` in Mesa, which the walk does not
 //!   have: gm2_ideasop_1..3 stay refused as an operand form;
-//! - the same function with an undivided last return (gm2_ideasop_6) is
-//!   32-bit at every level in Mesa, a chain not lowered: refused at the
-//!   colour's lanes;
+//! - the same function with an undivided last return (gm2_ideasop_6), 32-bit
+//!   at every level in Mesa, is `tests/mali_gm2_ideas_andsel.rs`'s;
 //! - `pow(max(0.0, dot(..)), #k)` (gm2_ideasop_7) is byte-equal.
 //!
 //! ```text
@@ -34,7 +33,6 @@
 mod mali_ref;
 
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
-const COLOUR_FORM: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
 /// References of `names` that are not refused with `text`, each with what
 /// it does instead.
@@ -90,12 +88,4 @@ fn gm2_ideasop_4_the_return_chain_matches_its_reference() {
 #[test]
 fn gm2_ideas_2_c565_matches_its_reference() {
     mali_ref::assert_matches("gm2_ideas_2");
-}
-
-/// The function with an undivided last return: Mesa's `&&` select is
-/// 32-bit too, which the chain does not make.
-#[test]
-fn a_chain_whose_outer_if_fits_the_gl_limit_stays_refused() {
-    let moved = not_refused_with(&["gm2_ideasop_6"], COLOUR_FORM);
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
