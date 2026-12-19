@@ -380,6 +380,11 @@ pub(super) fn walk_if16(
             f.sel16 = true;
             f.node(Alu::Bcsel, [cond, t, e], join)
         }
+        /* an integer local's 32-bit words (an int uniform's, a struct
+         * member's) under either mask: a 32-bit `bcsel`, `CSEL.u32.eq` on
+         * the mask, a 16-bit one widened once (`S16_TO_S32`;
+         * deqp_ctrlflow_fs_struct_select) */
+        _ if (cmp16 || int32) && f.int_word(t) && f.int_word(e) => bcsel32(f, cond, t, e, join),
         _ => Err(MaliError::ControlFlow),
     };
     for (l, lanes) in locals.iter_mut().enumerate().take(f.nl) {
@@ -622,6 +627,16 @@ fn side32(f: &mut Fs<'_>, v: Val, at: usize) -> Result<Val, MaliError> {
 /// The 32-bit `bcsel` of [`sel32`] over sides already as it reads them
 /// ([`side32`]), CSE'd.
 fn bcsel32(f: &mut Fs<'_>, cond: Val, t: Val, e: Val, at: usize) -> Result<Val, MaliError> {
+    /* `bcsel(a, 1.0, 0.0)` is `b2f(a)` and `bcsel(a, 0.0, 1.0)`
+     * `b2f(inot(a))` (nir_opt_algebraic.py), and nir_search matches a
+     * float constant by value: a -0.0 beside the 1.0 is taken too, and the
+     * select gives +0.0 (random.conditionals.combined.20's `MUX.v2i16 r0,
+     * 0x0, 0x3C000000.h11` of a link constant 1.0 and the shader's -0.0) */
+    let (t, e) = match (t, e) {
+        (Val::Const(F32_ONE), Val::Const(F32_NEG_ZERO)) => (t, Val::Const(0)),
+        (Val::Const(F32_NEG_ZERO), Val::Const(F32_ONE)) => (Val::Const(0), e),
+        _ => (t, e),
+    };
     let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cond, t, e], bits: 32, width: 1 };
     if let Some(i) = f.cse_node(&nd) {
         return Ok(Val::Lane(i as u16, 0));
