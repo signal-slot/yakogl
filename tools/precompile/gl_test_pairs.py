@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The source list's gl_test programs (tools/shaders/precompiled.list, apps
+# gl_test and gl_test_es100) are what gl_test.c links, read out of its text
+# by glsl2v3d.py's reader: a case that links a new program and a list that
+# was not told fail here, not as a miss on a board.
+# gate-row: row: tools   precompiled.list gl_test pairs == what gl_test.c links
+# gate-row: run: python3 tools/precompile/gl_test_pairs.py --check
 """The programs gl_test links, as the `pair` lines of tools/shaders/precompiled.list.
 
 gl_test.c is the one sample whose programs can be read out of the repository

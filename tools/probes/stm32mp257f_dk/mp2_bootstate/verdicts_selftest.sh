@@ -23,6 +23,12 @@
 #
 # Writes only under $TMPDIR. Prints one line per failed check and a last line
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed.
+#
+# mp2_bootstate's console reader (verdicts.py) on canned logs: pass at each
+# level, a verdict that disagrees with its counts, FAIL, cut short, usage.
+# Host only, offline.
+# gate-row: row: tools   mp2_bootstate verdicts.py on canned consoles (offline)
+# gate-row: run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
