@@ -72,17 +72,13 @@ fn the_gradient_floors_match_their_reference() {
 #[test]
 fn the_other_references_keep_their_refusals() {
     let _one = one_at_a_time();
-    let pins = [
-        ("gm2_terrarith_1", OPERAND),
-        ("gm2_terrarith_4", OPERAND),
-        ("gm2_terrarith_5", LANE),
-        ("gm2_terrarith_6", LANE),
-    ];
+    let pins = [("gm2_terrarith_1", OPERAND), ("gm2_terrarith_4", OPERAND), ("gm2_terrarith_5", LANE)];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
     mali_ref::assert_contract(
         "gm2_terrarith_",
-        &["gm2_terrarith_2", "gm2_terrarith_3", "gm2_terrarith_8"],
+        /* gm2_terrarith_6 is tests/mali_gm2_terrain_fsat.rs's (rule 4) */
+        &["gm2_terrarith_2", "gm2_terrarith_3", "gm2_terrarith_6", "gm2_terrarith_8"],
         &["gm2_terrarith_7"],
     );
 }
