@@ -114,6 +114,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         if multi16(f) {
             pair_scaled(f)?;
         }
+        if inputs16(f) {
+            fold_fge_and16(f)?;
+        }
         if f.uni_vec16 {
             pair_phis16(f)?;
         }
