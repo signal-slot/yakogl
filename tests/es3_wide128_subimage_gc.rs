@@ -6,7 +6,8 @@
 //!
 //! RGBA32F, RGBA32UI and RGBA32I are stored as two planes, 4x4-tiled at 8
 //! bytes a texel: plane 0 holds R,G and plane 1 holds B,A, plane 1 starting
-//! `layers` layer-planes into the level. A `glTexSubImage*` has to land each
+//! the level's layer-planes into the level (a volume's level `l` holds
+//! `max(depth >> l, 1)` slices). A `glTexSubImage*` has to land each
 //! texel's two halves in the two planes without disturbing any other texel.
 //! The draw tests go through the GL API on the stand-in OSAL
 //! (tests/es3_wide128_planes_gc.rs, tests/es3_wide128_layers_gc.rs): upload,
@@ -648,8 +649,9 @@ fn check(what: &str, t: &Tex, stream: &[(u32, u32)]) {
     }
     for l in 0..t.levels {
         let (lw, lh) = level_dims(t.w, t.h, l);
-        /* the copy reserves the level-0 layer count at every level */
-        let layers = if t.kind == Kind::D2 { 1 } else { t.layers };
+        /* plane 1 follows the level's own layers: an array's every level,
+         * a volume's `max(depth >> l, 1)` slices (Mesa's `lvl->depth`) */
+        let layers = layers_at(t, l);
         let plane = align4(lw) * align4(lh) * 8;
         let (a0, a1) = (d0[texdesc_lod_addr(l) as usize / 4], d1[texdesc_lod_addr(l) as usize / 4]);
         assert_eq!(a1, a0 + plane * layers, "{what}: level {l}: plane 1 after every layer of plane 0");
