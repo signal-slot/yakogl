@@ -273,15 +273,15 @@ pub(super) fn vs_note_expr(vs: &mut Nir<'_>, t: Mask, leaf: &[Mask]) {
     }
     let mut e = ExprProd { root, n: n as u8, ..ExprProd::NONE };
     e.leaf[..n].copy_from_slice(leaf);
-    if vs.nexpr > 0 {
-        let last = &mut vs.exprs[(vs.nexpr - 1) % MAX_EXPRS];
+    if let Some(last) = vs_expr_of(vs, vs.last_expr) {
         if usize::from(last.n) + 1 == n && mask_eq(&last.leaf[..n - 1], &leaf[..n - 1]) {
-            *last = e;
-            return;
+            vs.exprs[usize::from(last.root)] = ExprRec::NONE;
         }
     }
-    vs.exprs[vs.nexpr % MAX_EXPRS] = e;
-    vs.nexpr += 1;
+    if let Some(at) = vs.exprs.get_mut(usize::from(root)) {
+        *at = ExprRec::of(&e).unwrap_or(ExprRec::NONE);
+        vs.last_expr = root;
+    }
 }
 
 /// Two lists of conditions are the same.
@@ -289,7 +289,7 @@ pub(super) fn mask_eq(a: &[Mask], b: &[Mask]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y)
 }
 
-/// The expression product whose `fmax` tree has root `root`, the latest.
+/// The expression product whose `fmax` tree has root `root`.
 pub(super) fn vs_expr_of(vs: &Nir<'_>, root: u16) -> Option<ExprProd> {
-    (0..vs.nexpr.min(MAX_EXPRS)).map(|k| vs.exprs[(vs.nexpr - 1 - k) % MAX_EXPRS]).find(|e| e.root == root)
+    vs.exprs.get(usize::from(root))?.prod(root)
 }
