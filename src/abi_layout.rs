@@ -400,6 +400,7 @@ const _: () = assert!(offset_of!(crate::backend::GlesDraw, vs_ubos) == 3648);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, fs_ubos) == 3936);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, num_vs_ubos) == 4224);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, num_fs_ubos) == 4225);
+const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_alpha_bits_rt) == 4226);
 const _: () = assert!(size_of::<crate::backend::YakoglBackend>() == 240);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, name) == 0);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, native_attrib_formats) == 8);

@@ -513,6 +513,14 @@ struct gles_draw {
 	struct gles_ubo fs_ubos[GLES_MAX_STAGE_UBOS];
 	uint8_t  num_vs_ubos;
 	uint8_t  num_fs_ubos;
+	/* target_alpha_bits for each targets[k] ([0] is target_alpha_bits):
+	 * the alpha bits of the GL format attached to that draw buffer, 0 for
+	 * one without alpha (GL_RGB8, GL_RGB565). 8 for a slot with nothing
+	 * attached and past num_targets, so a backend that reads only
+	 * target_alpha_bits sees no change. For a backend that keeps every
+	 * target as four channels and must make an alpha-less target 1..3 read
+	 * 1 (the V3D with four draw targets). In what was tail padding. */
+	uint8_t  target_alpha_bits_rt[GLES_MAX_TARGETS];
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

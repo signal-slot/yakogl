@@ -429,6 +429,7 @@ _Static_assert(offsetof(struct gles_draw, vs_ubos) == 3648, "struct gles_draw.vs
 _Static_assert(offsetof(struct gles_draw, fs_ubos) == 3936, "struct gles_draw.fs_ubos");
 _Static_assert(offsetof(struct gles_draw, num_vs_ubos) == 4224, "struct gles_draw.num_vs_ubos");
 _Static_assert(offsetof(struct gles_draw, num_fs_ubos) == 4225, "struct gles_draw.num_fs_ubos");
+_Static_assert(offsetof(struct gles_draw, target_alpha_bits_rt) == 4226, "struct gles_draw.target_alpha_bits_rt");
 _Static_assert(sizeof(struct yakogl_backend) == 240, "struct yakogl_backend");
 _Static_assert(offsetof(struct yakogl_backend, name) == 0, "struct yakogl_backend.name");
 _Static_assert(offsetof(struct yakogl_backend, native_attrib_formats) == 8, "struct yakogl_backend.native_attrib_formats");
