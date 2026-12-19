@@ -1265,3 +1265,118 @@ pub(super) fn lit_pow32(f: &mut Fs<'_>) -> Result<(), MaliError> {
     }
     Ok(())
 }
+
+/// The most lanes [`lit_lanes16`] gives a node of their own.
+const MAX_LIT_LANES: usize = 32;
+
+/// A lit colour's vector lanes ([`lit_taps`]): the walk makes an IR vector
+/// operation lane by lane, and lanes of equal value are one node (bump
+/// height's `ambient + specular + diffuse`, whose r, g and b are the same
+/// sum). NIR keeps the operation a `vec4`, which `nir_lower_alu_width`
+/// cuts into (x, y) and (z, w) (`bi_vectorize_filter`'s width 2), each of
+/// two lanes whatever their values (deqp_glbump_height: `FMA.v2f16 r2,
+/// u5.w0, r1.h00, 0x2E660000.h11` of rg by `0x311e311e`, then `FMA.v2f16
+/// r1, u5.w1, r1^.h00, r3^` of ba by `0x3c00311e`). So every lane of such
+/// an operation after its first that is a node already taken gets a node
+/// of its own, reading its lane of each operand that was cut the same way,
+/// and the colour's stores read their own lane; the pairing
+/// ([`vectorize16`]) then meets the lanes as NIR has them. More lanes than
+/// [`MAX_LIT_LANES`] leave the shader as it was.
+pub(super) fn lit_lanes16(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    /* (the node, the lane, its own node) */
+    let mut own = [(0u16, 0u8, 0u16); MAX_LIT_LANES];
+    let mut n = 0;
+    let lanes_of = |f: &Fs<'_>, id: u16| -> Option<[Val; 4]> {
+        let o = f.origin[id as usize] as usize;
+        let comps = *f.ir_comps.get(o)?;
+        let vals = *f.ir_vals.get(o)?;
+        let nd = f.nir.nodes[id as usize];
+        let one = matches!(nd, NirNode { kind: Kind::Alu(_), bits: 16, width: 1, .. });
+        (one && comps > 1 && vals[..comps as usize].iter().filter(|&&v| v == Val::Lane(id, 0)).count() > 1)
+            .then_some(vals)
+    };
+    /* the count first: all lanes or none */
+    let mut need = 0;
+    for &id in &f.nir.order[..f.nir.len] {
+        if let Some(vals) = lanes_of(f, id) {
+            need += vals.iter().filter(|&&v| v == Val::Lane(id, 0)).count() - 1;
+        }
+    }
+    if need == 0 || need > MAX_LIT_LANES {
+        return Ok(());
+    }
+    let mut k = 0;
+    while k < f.nir.len {
+        let id = f.nir.order[k];
+        k += 1;
+        let Some(vals) = lanes_of(f, id) else { continue };
+        let lane = |own: &[(u16, u8, u16)], v: Val, i: u8| match v {
+            Val::Lane(m, 0) => own.iter().find(|e| e.0 == m && e.1 == i).map_or(v, |e| Val::Lane(e.2, 0)),
+            _ => v,
+        };
+        let mut first = true;
+        for (i, &v) in vals.iter().enumerate() {
+            if v != Val::Lane(id, 0) {
+                continue;
+            }
+            if core::mem::replace(&mut first, false) {
+                own[n] = (id, i as u8, id);
+                n += 1;
+                continue;
+            }
+            let mut nd = f.nir.nodes[id as usize];
+            for s in 0..3 {
+                nd.src[s] = lane(&own[..n], nd.src[s], i as u8);
+            }
+            let c = f.nir.insert_before(k, nd)?;
+            f.origin[c as usize] = f.origin[id as usize];
+            k += 1;
+            own[n] = (id, i as u8, c);
+            n += 1;
+        }
+    }
+    /* each lane of the colour reads its own node */
+    if let Some(c) = f.colour.as_mut() {
+        for (i, v) in c.iter_mut().enumerate() {
+            if let Val::Lane(m, 0) = *v {
+                if let Some(e) = own[..n].iter().find(|e| e.0 == m && e.1 == i as u8) {
+                    *v = Val::Lane(e.2, 0);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// "Propagate constants up multiplication chains" (nir_opt_algebraic.py:
+/// 2394, `fmul(fmul(a, b), #c)` with the inner product read once and
+/// neither `a` nor `b` a constant: `fmul(fmul(a, c), b)`, `a` the inner
+/// product's first operand) on a lit colour ([`lit_taps`]) once its lanes
+/// are paired ([`vectorize16`]): the two dots' z products of a normalised
+/// vector, `fmul(fmul(n.z, rsq), (H.z, L.z))` once the pairing made them one
+/// pair and the inner product read once (deqp_glbump_height: `FMA.v2f16
+/// r0, r0^.h00, u3.w0, 0x0.neg`, then `FMA.v2f16 r0, r0^, r2^.h00, 0x0.neg`).
+/// The two nodes are rewritten where they stand.
+pub(super) fn lit_chain16(f: &mut Fs<'_>) {
+    let half = |v: Val| match v {
+        Val::Lane(n, 0) => Some(Val::Pair(n, Swz::H00)),
+        Val::Lane(n, 1) => Some(Val::Pair(n, Swz::H11)),
+        _ => None,
+    };
+    for k in 0..f.nir.len {
+        let x = f.nir.order[k];
+        let NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 2, src } = f.nir.nodes[x as usize] else {
+            continue;
+        };
+        let (Val::Pair(i, Swz::H00), c @ Val::Const(_)) = (src[0], src[1]) else { continue };
+        let NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, src: [a, b, _] } = f.nir.nodes[i as usize] else {
+            continue;
+        };
+        if f.nir.uses(i).any(|(u, _)| u != x) || f.nir.uses(i).count() != 1 {
+            continue;
+        }
+        let (Some(pa), Some(pb)) = (half(a), half(b)) else { continue };
+        f.nir.nodes[i as usize] = NirNode { kind: Kind::Alu(Alu::Fmul), src: [pa, c, Val::Undef], bits: 16, width: 2 };
+        f.nir.nodes[x as usize].src = [Val::Pair(i, Swz::H01), pb, Val::Undef];
+    }
+}

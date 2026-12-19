@@ -14,6 +14,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     let defect = MaliError::Defect(Defect::IrIndex);
     dot_forms(f)?;
     f.ubo = *ubo;
+    let lit = multi16(f) && lit_taps(f);
+    if lit {
+        lit_lanes16(f)?;
+    }
     let mut c = f.colour.ok_or(MaliError::NoColour)?;
     let store0 = f.nir.n;
     /* the colour's stores, then the further targets': the fusion counts
@@ -151,6 +155,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     nir::fuse(&mut f.nir);
     nir::dot_addend(&mut f.nir)?;
     nir::late_rules(&mut f.nir);
+    if lit {
+        lit_chain16(f);
+    }
     /* TEX_MULTI's colour lanes as the pairing left them (its stores'
      * sources: a lane paired is the pair's half); and those of a loop
      * unrolled by the array it reads, whose ladder's selects pair
