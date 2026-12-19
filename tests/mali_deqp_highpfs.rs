@@ -65,6 +65,15 @@ const LOWERED: &[&str] = &[
      * `walk_nodes`) */
     "hp_mod_vec3",
     "hp_mod_vec3_float",
+    /* fsdiff-other: a `mat3` column the link packed across two slots is
+     * converted per slot pair and its x and y paired across the two
+     * conversions, and `all(lessThanEqual(diff, vec3(eps)))` folds to one
+     * compare of an `fmax` tree (nir_fs/vector16.rs `straddle16`,
+     * `fold_fge_and16`) */
+    "l3_float_to_mat3_vs",
+    "l3_mat3_to_mat3_vs",
+    "l3_vec3x3_to_mat3_fs",
+    "l3_vec3x3_to_mat3_vs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -74,15 +83,7 @@ const LOWERED: &[&str] = &[
 /// `select_highp`'s load scans), and Mesa converts each load's lanes apart
 /// (`mali-deqp-irindex.md` 5.3). The mediump `vec3 * float` products (step
 /// PT3) are byte-equal since plan #387 mali-train-5a ([`LOWERED`]).
-const DIFFERS: &[&str] = &[
-    "l3_float_mat3_fs",
-    "l3_float_to_mat3_vs",
-    "l3_mat3_to_mat2_fs",
-    "l3_mat3_to_mat3_vs",
-    "l3_mat3_to_mat4_fs",
-    "l3_vec3x3_to_mat3_fs",
-    "l3_vec3x3_to_mat3_vs",
-];
+const DIFFERS: &[&str] = &["l3_float_mat3_fs", "l3_mat3_to_mat2_fs", "l3_mat3_to_mat4_fs"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -262,7 +263,6 @@ fn l3_float_mat3_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_float_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_float_to_mat3_vs");
 }
@@ -276,7 +276,6 @@ fn l3_mat3_to_mat2_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_mat3_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_mat3_to_mat3_vs");
 }
@@ -290,14 +289,12 @@ fn l3_mat3_to_mat4_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_vec3x3_to_mat3_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_vec3x3_to_mat3_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_vec3x3_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_vec3x3_to_mat3_vs");
 }

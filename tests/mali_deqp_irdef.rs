@@ -53,13 +53,21 @@ const LOWERED: &[&str] = &[
     "mat4_addassign",
     "mat4_mat4",
     "mat4_preinc",
+    /* R2 since fsdiff-other: a `mat3` column the link packed across two
+     * slots is converted per slot pair, its x and y paired across the two
+     * conversions, and `all(lessThanEqual(diff, vec3(eps)))` is one compare
+     * of an `fmax` tree (nir_fs/vector16.rs `straddle16`, `fold_fge_and16`) */
+    "mat3_combine",
+    "mat3_vertex",
 ];
 
 /// The references that compile with other words than Mesa's (hazards). R2
 /// since plan #402's fix-irindex: the second compact `mat3` load stands
 /// before the two-lane conversion that reads it (nir_fs.rs `move_loads`);
-/// Mesa converts each load's lanes apart.
-const DIFFERS: &[&str] = &["mat3_combine", "mat3_datatypes", "mat3_linkage", "mat3_vertex"];
+/// Mesa converts each load's lanes apart. Of these two the conversions are
+/// Mesa's since fsdiff-other, the place of the loads and conversions is not
+/// (Mesa converts the copied local's or the parameter's slots first).
+const DIFFERS: &[&str] = &["mat3_datatypes", "mat3_linkage"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -81,7 +89,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (`conversions.matrix_to_matrix.mat3_to_mat3_vertex`; the fragment shader of
 /// all 12 `_vertex` cases of the group).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_vertex() {
     mali_ref::assert_matches("deqp_irdef_mat3_vertex");
 }
@@ -89,7 +96,6 @@ fn mat3_vertex() {
 /// R2: `mat3(in0, in1, in2)` of three `vec3` varyings against a `mat3` uniform
 /// (`conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_combine() {
     mali_ref::assert_matches("deqp_irdef_mat3_combine");
 }
