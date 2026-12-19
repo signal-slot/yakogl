@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   mp2-p9-notes-check.py (the live DK P9 notes and shard logs, acceptance mode)
+# gate-row: run: python3 -I tools/cts/mp2-p9-notes-check.py
 """Check the DK's P9 notes: the plan's acceptance lines (default) or docs-p9's.
 
     tools/cts/mp2-p9-notes-check.py [--strict] [--only c2|c3|c4] [--bringup FILE]
