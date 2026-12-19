@@ -25,6 +25,10 @@
 //! variant's lighting equation on the drawn mesh's normals with the
 //! uniforms the test set (a lit face is brighter than an unlit one).
 //!
+//! The last four tests link and draw the scene's real pairs (read at run time
+//! from the glmark2 source, see the section at the end; SKIP without it): the
+//! cel pair (fs fea0) is `#[ignore]` until cel-fea0-land.
+//!
 //! Not yet a tools/check.sh row (check-rows-367c adds it).
 //!
 //! ```text
@@ -461,4 +465,232 @@ fn blinn_phong_inf_links_and_draws() {
 #[test]
 fn cel_links_and_draws() {
     run(FRAG_VS, CEL_FS, true);
+}
+
+/* ---- the scene's real pairs ----------------------------------------------
+ *
+ * glmark2's own shader text is GPL-3.0 and is never committed: the pairs
+ * below are read at run time from the glmark2 source (`GLMARK2_SRC`, else
+ * `$CONNECTED_DEPS_DIR/glmark2-src`) at the pinned commit and put together
+ * the way `src/scene-shading.cpp` and `ShaderSource::str` do (the constants
+ * `add_const` writes in front of the file, the `$DO_LIGHTS$` expansion of
+ * phong's one light, the fragment stage's `precision mediump float`). With
+ * no source at the default place the tests print a SKIP line and return; a
+ * `GLMARK2_SRC` that does not hold the files fails them.
+ */
+
+/// The header `ShaderSource::str` puts in front of every stage, with the
+/// default precision (no statement for a vertex shader; `mediump float` for a
+/// fragment shader).
+fn stage_text(fragment: bool, body: &str) -> String {
+    let mut s = String::from(
+        "#if defined(GL_ES)\n#define HIGHP_OR_DEFAULT highp\n#else\n#define HIGHP_OR_DEFAULT\n#endif\n\
+         #if defined(GL_ES)\n#define MEDIUMP_OR_DEFAULT mediump\n#else\n#define MEDIUMP_OR_DEFAULT\n#endif\n",
+    );
+    if fragment {
+        s += "#ifdef GL_ES\nprecision mediump float;\n#endif\n";
+    }
+    s + body
+}
+
+/// `add_const` of a vec4 / vec3: the text it writes (`std::fixed`, six places).
+fn const_vec(name: &str, v: &[f32]) -> String {
+    let parts: Vec<String> = v.iter().map(|x| format!("{x:.6}")).collect();
+    format!("const vec{n} {name} = vec{n}({});\n", parts.join(", "), n = v.len())
+}
+
+/// The glmark2 source directory, or None (and a SKIP line) when there is none
+/// at the default place.
+fn glmark2_shader_dir() -> Option<std::path::PathBuf> {
+    let (named, dir) = match std::env::var_os("GLMARK2_SRC") {
+        Some(d) => (true, std::path::PathBuf::from(d)),
+        None => {
+            let d = std::env::var_os("CONNECTED_DEPS_DIR")?;
+            (false, std::path::PathBuf::from(d).join("glmark2-src"))
+        }
+    };
+    let dir = dir.join("data/shaders");
+    if dir.join("light-basic.vert").is_file() {
+        return Some(dir);
+    }
+    assert!(!named, "GLMARK2_SRC={} holds no data/shaders/light-basic.vert", dir.display());
+    None
+}
+
+fn data(dir: &std::path::Path, file: &str) -> String {
+    std::fs::read_to_string(dir.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
+}
+
+/// One variant as the scene builds it: (vertex text, fragment text, the
+/// uniforms of the pair, one per name: the program's active uniforms).
+struct Pair {
+    vs: String,
+    fs: String,
+    uniforms: &'static [&'static core::ffi::CStr],
+}
+
+fn pair(dir: &std::path::Path, shading: &str) -> Pair {
+    const MAT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+    const POS: [f32; 4] = [20.0, 20.0, 10.0, 1.0];
+    let (vs_file, fs_file) = match shading {
+        "gouraud" => ("light-basic.vert", "light-basic.frag"),
+        "blinn-phong-inf" => ("light-advanced.vert", "light-advanced.frag"),
+        "phong" => ("light-phong.vert", "light-phong.frag"),
+        "cel" => ("light-phong.vert", "light-cel.frag"),
+        _ => unreachable!(),
+    };
+    let (vs, fs) = (data(dir, vs_file), data(dir, fs_file));
+    let (vs, fs) = match shading {
+        "gouraud" => (const_vec("LightSourcePosition", &POS) + &const_vec("MaterialDiffuse", &MAT) + &vs, fs),
+        "blinn-phong-inf" => {
+            // the half vector: the light direction normalised, plus the
+            // viewer's +z, normalised again
+            let n = (POS[0] * POS[0] + POS[1] * POS[1] + POS[2] * POS[2]).sqrt();
+            let h = [POS[0] / n, POS[1] / n, POS[2] / n + 1.0];
+            let hn = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
+            let half = [h[0] / hn, h[1] / hn, h[2] / hn];
+            (vs, const_vec("LightSourceHalfVector", &half) + &const_vec("LightSourcePosition", &POS) + &fs)
+        }
+        "phong" => {
+            // num-lights 1: theta = 2 pi, phi = pi, light 0 at (0, 1, 0, 1),
+            // intensity 0.8
+            let lights = "    gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);\n    gl_FragColor += compute_color(LightSourcePosition0, LightColor0);\n";
+            let fs = fs.replace("$DO_LIGHTS$", lights);
+            let fs = const_vec("MaterialDiffuse", &MAT)
+                + &const_vec("LightColor0", &[0.8, 0.8, 0.8, 1.0])
+                + &const_vec("LightSourcePosition0", &[0.0, 1.0, 0.0, 1.0])
+                + &fs;
+            (vs, fs)
+        }
+        _ => (vs, fs),
+    };
+    let uniforms: &'static [&'static core::ffi::CStr] = match shading {
+        "gouraud" | "blinn-phong-inf" => &[c"ModelViewProjectionMatrix", c"NormalMatrix"],
+        _ => &[c"ModelViewProjectionMatrix", c"NormalMatrix", c"ModelViewMatrix"],
+    };
+    Pair { vs: stage_text(false, &vs), fs: stage_text(true, &fs), uniforms }
+}
+
+/// Link the pair as the scene's Program does: no bound locations, the
+/// attributes asked for by name afterwards. Returns the program with the
+/// locations of `position` and `normal`.
+fn link_pair(p: &Pair) -> (GLuint, GLint, GLint) {
+    let (v, f) = (shader(GL_VERTEX_SHADER, &p.vs), shader(GL_FRAGMENT_SHADER, &p.fs));
+    // SAFETY: plain GL calls.
+    unsafe {
+        let prog = glCreateProgram();
+        glAttachShader(prog, v);
+        glAttachShader(prog, f);
+        glLinkProgram(prog);
+        let mut ok: GLint = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "the pair links");
+        glUseProgram(prog);
+        let (pos, nrm) =
+            (glGetAttribLocation(prog, c"position".as_ptr()), glGetAttribLocation(prog, c"normal".as_ptr()));
+        (prog, pos, nrm)
+    }
+}
+
+/// Link, set the scene's uniforms, draw one frame from a VBO of interleaved
+/// position and normal (what `Mesh::build_vbo` makes), and check what the
+/// scene relies on.
+fn run_real(shading: &str) {
+    let Some(dir) = glmark2_shader_dir() else {
+        println!("SKIP shading={shading}: no glmark2 source (set GLMARK2_SRC)");
+        return;
+    };
+    let pr = pair(&dir, shading);
+    let _g = context();
+    let (fbo, tex) = target(8, 8);
+    let (p, pos, nrm) = link_pair(&pr);
+
+    // The scene's attributes resolve, to two distinct slots.
+    assert!(pos >= 0 && nrm >= 0 && pos != nrm, "position and normal resolve: {pos} {nrm}");
+    // Its uniforms resolve, and the program has no other active one.
+    for u in pr.uniforms {
+        // SAFETY: plain GL call.
+        let l = unsafe { glGetUniformLocation(p, u.as_ptr()) };
+        assert!(l >= 0, "{u:?} is active in the {shading} pair");
+    }
+    let mut n: GLint = 0;
+    // SAFETY: plain GL call.
+    unsafe { glGetProgramiv(p, GL_ACTIVE_UNIFORMS, &mut n) };
+    assert_eq!(n as usize, pr.uniforms.len(), "the {shading} pair's active uniforms are the scene's");
+
+    // The scene's per-frame uniforms, as `SceneShading::draw` sets them (a
+    // scaled model view; the normal matrix is its inverse transpose).
+    let mv: [f32; 16] = [0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, -3.0, 1.0];
+    let nm: [f32; 16] = [2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    for u in pr.uniforms {
+        let m = if *u == c"NormalMatrix" { &nm } else { &mv };
+        // SAFETY: sixteen floats; the location was checked above.
+        unsafe {
+            let l = glGetUniformLocation(p, u.as_ptr());
+            glUniformMatrix4fv(l, 1, 0, m.as_ptr());
+            let mut back = [0f32; 16];
+            glGetUniformfv(p, l, back.as_mut_ptr());
+            assert_eq!(&back, m, "{u:?} reads back as set");
+        }
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the uniforms raise no GL error");
+
+    // The mesh: two triangles, interleaved position and normal, in a VBO.
+    let mut vb = [0f32; 36];
+    for (v, (p3, n3)) in POS.chunks(3).zip(NRM.chunks(3)).enumerate() {
+        vb[v * 6..v * 6 + 3].copy_from_slice(p3);
+        vb[v * 6 + 3..v * 6 + 6].copy_from_slice(n3);
+    }
+    SEEN.lock().unwrap().clear();
+    let mut buf: GLuint = 0;
+    // SAFETY: the buffer is filled before the draw; a VBO offset is a pointer.
+    unsafe {
+        yakogl::gl::buffer::glGenBuffers(1, &mut buf);
+        glBindBuffer(GL_ARRAY_BUFFER, buf);
+        yakogl::gl::buffer::glBufferData(GL_ARRAY_BUFFER, 144, vb.as_ptr().cast(), GL_STATIC_DRAW);
+        glVertexAttribPointer(pos as GLuint, 3, GL_FLOAT, 0, 24, core::ptr::null());
+        glEnableVertexAttribArray(pos as GLuint);
+        glVertexAttribPointer(nrm as GLuint, 3, GL_FLOAT, 0, 24, 12usize as *const c_void);
+        glEnableVertexAttribArray(nrm as GLuint);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glFinish();
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the {shading} draw raises no GL error");
+    let s = core::mem::take(&mut *SEEN.lock().unwrap());
+    assert_eq!(s.len(), 1, "one draw reached the back end");
+    assert_eq!(s[0].mali, -ENODEV, "the Mali takes the {shading} draw (ends at -ENODEV on the host)");
+
+    // SAFETY: names this test made.
+    unsafe {
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        yakogl::gl::buffer::glDeleteBuffers(1, &buf);
+        yakogl::gl::vertex::glDisableVertexAttribArray(pos as GLuint);
+        yakogl::gl::vertex::glDisableVertexAttribArray(nrm as GLuint);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tex);
+    }
+}
+
+#[test]
+fn real_gouraud_pair_links_and_draws() {
+    run_real("gouraud");
+}
+
+#[test]
+fn real_blinn_phong_inf_pair_links_and_draws() {
+    run_real("blinn-phong-inf");
+}
+
+#[test]
+fn real_phong_pair_links_and_draws() {
+    run_real("phong");
+}
+
+/// The cel pair: light-phong.vert (vs e5f2, ok) with light-cel.frag (fs
+/// fea0, refused today: a fragment operand of a form no reference draws).
+#[test]
+#[ignore = "fs fea0 refused until cel-fea0-land"]
+fn real_cel_pair_links_and_draws() {
+    run_real("cel");
 }
