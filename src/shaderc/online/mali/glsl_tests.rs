@@ -439,3 +439,36 @@ fn a_chain_of_several_uses_is_rebalanced_as_a_call_argument() {
         |op: &Op| matches!(op, Op::Alu(AluOp::Fmul, s) if s[0].val == s[1].val && fadd(&ir, s[0].val, None).is_some());
     assert!(ir.iter().any(squared), "{ir:?}");
 }
+
+/// `do_tree_grafting` runs before `do_rebalance_tree`
+/// (glsl_parser_extras.cpp:2602-2605): a local of `main` assigned once and
+/// read once in the same block is its right-hand side at the read. A
+/// product grafted into a sum ends the reduction (`is_reduction`: one
+/// operation), so the source's order stays; a store between them of a
+/// variable the right-hand side reads stops the graft
+/// (opt_tree_grafting.cpp:154-169), and a global is never grafted
+/// (`is_global`, :393-395): then the read is a variable leaf and the sum of
+/// four is balanced. A sum grafted into a sum is part of the reduction,
+/// which this pass does not rebuild: refused.
+#[test]
+fn a_grafted_local_is_its_right_hand_side_in_a_reduction() {
+    let highp = |body: &str| std::format!("precision highp float; varying vec4 v; {body}");
+    let (passes, before) = rewrite(
+        SHC_STAGE_FRAGMENT,
+        &highp("void main() { float t = v.x * v.y; gl_FragColor = vec4(t + v.z + v.w + v.x); }"),
+    );
+    assert_eq!(sums_of_four(&before, None), (0, 1), "the front end's chain: {before:?}");
+    assert_eq!(passes.expect("no refusal"), before, "a grafted product ends the reduction");
+
+    let killed =
+        highp("void main() { float a = v.x; float t = a * v.y; a = v.z; gl_FragColor = vec4(t + v.z + v.w + a); }");
+    let ir = rewrite(SHC_STAGE_FRAGMENT, &killed).0.expect("no refusal");
+    assert_eq!(sums_of_four(&ir, None), (1, 0), "a killed graft is a variable leaf: {ir:?}");
+
+    let global = highp("float g; void main() { g = v.x * v.y; gl_FragColor = vec4(g + v.z + v.w + v.x); }");
+    let ir = rewrite(SHC_STAGE_FRAGMENT, &global).0.expect("no refusal");
+    assert_eq!(sums_of_four(&ir, None), (1, 0), "a global is a variable leaf: {ir:?}");
+
+    let sum = highp("void main() { float t = v.x + v.y; gl_FragColor = vec4(t + v.z + v.w); }");
+    assert_eq!(rewrite(SHC_STAGE_FRAGMENT, &sum).0.err(), Some(MaliError::Rebalance));
+}
