@@ -210,6 +210,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             P::Leaf(_) => false,
         });
     let admitted = if packed_sums { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
+    let admitted = if post_step_sums(&pr, roots) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if negated_mk && lane_minus_mk { admitted | prod(Form::Splat, Place::AddA) } else { admitted };
     /* the `vec2` of a uniform's half and a constant as an operand
      * ([`Pairs::half_const`]), where a reference draws it and nowhere else:
@@ -1985,4 +1986,33 @@ fn zero_kept_products(f: &Fs<'_>, pr: &Pairs) -> u128 {
     } else {
         0
     }
+}
+
+/// fsopform2 (deqp_fsopform2_mk_adda): the colour of a `mat4` post-step,
+/// `vec4(Σres, 1.0) + vec4(Σtmp, 0.0)` of `res = tmp--`, where `res` and
+/// `tmp` differ (`packed_sums` in [`select`] takes the pre-step, whose two
+/// sums are one). Every `vec2` first in a sum is one of two lanes
+/// [`vector_mates`] took apart (`MKVEC.v2i16 r5, r5^.h0, r6^.h0`, then
+/// `FADD.v2f16` of it), the colour's first word the sum of two such
+/// `vec2`s, save the second word: the last lane of `Σres` beside the
+/// constant plus the last lane of `Σtmp` zero-extended (`U16_TO_U32`,
+/// `MKVEC.v2i16` of the lane and the constant, `FADD.v2f16`), two one-lane
+/// sums. Another `vec2` first in a sum has no reference and keeps the
+/// refusal.
+fn post_step_sums(pr: &Pairs, roots: [u8; 2]) -> bool {
+    let node = |x: u8| pr.nodes[x as usize];
+    let apart = |x: u8| pr.packed_apart[x as usize];
+    let lone = |x: u8| pr.scalar[x as usize] && matches!(node(x), P::Op(Alu::Fadd, _));
+    let mk_sum = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Mk);
+    let first = matches!(node(roots[0]), P::Op(Alu::Fadd, [x, y, _]) if apart(x) && apart(y));
+    let second = matches!(node(roots[1]), P::Op(Alu::Fadd, [x, y, _])
+        if matches!((node(x), node(y)),
+            (P::Leaf(Leaf::Lane { x: u, first: false, .. }), P::Leaf(Leaf::Zext(w))) if lone(u) && lone(w) && u != w));
+    roots[0] != roots[1]
+        && first
+        && second
+        && (0..pr.n).filter(|&i| mk_sum(&pr.nodes[i])).all(|i| match pr.nodes[i] {
+            P::Op(_, [x, ..]) => apart(x) || i == roots[1] as usize,
+            P::Leaf(_) => false,
+        })
 }
