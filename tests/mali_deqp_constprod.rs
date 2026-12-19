@@ -74,6 +74,11 @@ const LOWERED: &[&str] = &[
     /* `reflect` of highp floats, `ffma(-(N + N), I * N, I)` (plan #435
      * fmavs-lower-arith, nir.rs `is_reflect1`) */
     "fma_geom_reflect_vs",
+    /* `-2.0 * a` of a mediump mat2: the negated literal every column reads
+     * left to the walks, `fneg(fadd(a, a))` per column (plan #543
+     * arithconst, tests/mali_arithconst2.rs) */
+    "litfirst_mat_fs",
+    "litfirst_mat_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
@@ -223,13 +228,11 @@ fn litfirst_array_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn litfirst_mat_fs() {
     mali_ref::assert_matches("deqp_constprod_litfirst_mat_fs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn litfirst_mat_vs() {
     mali_ref::assert_matches("deqp_constprod_litfirst_mat_vs");
 }
