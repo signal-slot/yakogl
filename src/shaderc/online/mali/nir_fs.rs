@@ -59,24 +59,33 @@ mod builtin_pair;
 mod builtins;
 mod colnode;
 mod conversions;
-mod coords16;
 /* TEX_MULTI's chain of look-ups through refract() (glmark2 refract fs 3fae) */
 mod coord_chain;
-use self::coord_chain::*;
+mod coords16;
+/* a lone lane of a flattened early-return chain (glmark2 ideas fs 1aca) */
+mod early_return;
+/* a vector `exp2` of a varying read through a swizzle (c1 F-EXP2V) */
+mod exp2_pair;
 mod ffwd_pow;
 mod fne_mixed;
+/* an `ffma` of the `vec2` of two lanes second, split into its lanes (plan
+ * #494 fix-c1-fofmab, c1 F-FO-FMAB) */
+mod fo_fmab;
 mod fold;
 mod fs_alu32;
-mod fselect;
-pub use self::fselect::{fselect16, fselect16_order, fselect_alone, fselect_ints};
 mod fs_bool;
 mod fs_int;
 mod fs_io;
 mod fs_node;
 mod fs_reads;
+/* a float `!=` lane the walk's `Fne` arm refused (plan #494 fix-fs-reduce) */
+mod fs_reduce;
 mod fs_rules;
 mod fs_width;
+mod fselect;
 mod halfswap;
+/* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
+mod halfswap_rest;
 mod instr;
 mod instr_alu;
 mod instr_arith;
@@ -94,17 +103,23 @@ mod mat_sum;
 mod mates;
 mod mod_floor;
 mod multi_colour;
-use self::multi_colour::*;
 mod operands;
 mod order;
 mod pair_forms;
 mod pairs;
 mod passes;
+/* texture2DProj of a computed coordinate (design-tex-proj) */
+mod proj;
 mod ret_chain;
 mod select_highp;
 mod selection;
 mod sign32;
 mod state;
+/* the struct-member uniform words of contract F-FU1 */
+mod struct_uniform;
+/* dEQP's `ivecN(floor(a + 0.5)) == b` as a colour of booleans (cause U1 of
+ * plan #494's forecast-s3de) */
+mod swz_ivec;
 mod trips;
 mod types;
 mod unfused;
@@ -117,43 +132,51 @@ mod walk_loop;
 mod walk_nodes;
 mod words;
 
-/* a lone lane of a flattened early-return chain (glmark2 ideas fs 1aca) */
-mod early_return;
+pub use self::admitted::*;
+pub(super) use self::builtins::*;
+pub use self::colnode::splat_words16;
+use self::colnode::*;
+use self::conversions::*;
+use self::coord_chain::*;
+pub use self::coords16::*;
 use self::early_return::*;
-
-/* an `ffma` of the `vec2` of two lanes second, split into its lanes (plan
- * #494 fix-c1-fofmab, c1 F-FO-FMAB) */
-mod fo_fmab;
-
-/* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
-mod halfswap_rest;
-
-/* a vector `exp2` of a varying read through a swizzle (c1 F-EXP2V) */
-mod exp2_pair;
-
-/* dEQP's `ivecN(floor(a + 0.5)) == b` as a colour of booleans (cause U1 of
- * plan #494's forecast-s3de) */
-mod swz_ivec;
-
-/* the struct-member uniform words of contract F-FU1 */
-mod struct_uniform;
-pub use self::struct_uniform::*;
-
-/* a float `!=` lane the walk's `Fne` arm refused (plan #494 fix-fs-reduce) */
-mod fs_reduce;
-
-/* texture2DProj of a computed coordinate (design-tex-proj) */
-mod proj;
+pub(super) use self::fold::*;
+pub use self::fselect::{fselect16, fselect16_order, fselect_alone, fselect_ints};
+use self::instr::*;
+use self::instr_alu::*;
+use self::instr_arith::*;
+use self::instr_builtin::*;
+use self::instr_float::*;
+use self::instr_int::*;
+use self::instr_tex::*;
+use self::instr_uniform::*;
+use self::lane_tree::*;
+use self::lanes::*;
+pub use self::layout::*;
+pub(super) use self::leaves::*;
+use self::mat_sum::*;
+use self::mates::*;
+use self::multi_colour::*;
+use self::operands::*;
+pub use self::order::*;
+use self::pair_forms::*;
+pub use self::pairs::*;
+use self::passes::*;
 use self::proj::*;
-
+use self::ret_chain::*;
+pub use self::select_highp::*;
+pub use self::selection::*;
+use self::sign32::*;
+pub use self::state::*;
+pub use self::struct_uniform::*;
+pub(super) use self::trips::*;
+pub use self::types::*;
 use self::unfused::crossed_pairs;
-pub use self::{
-    admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
-    state::*, types::*, uniforms::*, vector16::*, walk::*, words::*,
-};
-pub(super) use self::{builtins::*, fold::*, leaves::*, trips::*, walk_loop::*};
-use self::{
-    colnode::*, conversions::*, instr::*, instr_alu::*, instr_arith::*, instr_builtin::*, instr_float::*, instr_int::*,
-    instr_tex::*, instr_uniform::*, lane_tree::*, lanes::*, mat_sum::*, mates::*, operands::*, pair_forms::*,
-    passes::*, ret_chain::*, sign32::*, vectorise::*, walk_if::*, walk_nodes::*,
-};
+pub use self::uniforms::*;
+pub use self::vector16::*;
+use self::vectorise::*;
+pub use self::walk::*;
+use self::walk_if::*;
+pub(super) use self::walk_loop::*;
+use self::walk_nodes::*;
+pub use self::words::*;

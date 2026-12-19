@@ -78,21 +78,22 @@ struct Ask<'a, 'n, 'm, 'w> {
 
 type Claim = fn(&Ask<'_, '_, '_, '_>) -> Result<Option<Form>, MaliError>;
 
-const FORMS: [(Scope, Claim); 14] = [
-    (Scope::Refused, neg_literal),
+/// In the order of their names: the scope decides, not the place.
+const FORMS: &[(Scope, Claim)] = &[
+    (Scope::Lanes, abs),
+    (Scope::Lanes, ceil_sign),
+    (Scope::Shader, chain),
     (Scope::Reader, exp_product),
     (Scope::Reader, f2i_sum),
-    (Scope::Shader, chain),
-    (Scope::Shader, vec_chain),
-    (Scope::Shader, vec_chain_select),
-    (Scope::Shader, vec_chain_index),
-    (Scope::Lanes, pairs),
-    (Scope::Lanes, kept_compare),
-    (Scope::Lanes, abs),
     (Scope::Lanes, fract),
-    (Scope::Lanes, ceil_sign),
     (Scope::Load, input_product),
+    (Scope::Lanes, kept_compare),
+    (Scope::Refused, neg_literal),
+    (Scope::Lanes, pairs),
     (Scope::Uniform, uniform),
+    (Scope::Shader, vec_chain),
+    (Scope::Shader, vec_chain_index),
+    (Scope::Shader, vec_chain_select),
 ];
 
 /// The form of the operation `q`, None for the fp32 walk's.
