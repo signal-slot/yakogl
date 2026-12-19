@@ -219,22 +219,24 @@ fn assert_loads_are_mesa_s(name: &str, k: usize) {
 /// `uniform_api.random.79`: one struct uniform of 311 words; Mesa pushes
 /// its first 116 and loads the rest as `LD_PKA.i128` at 0x1d0, 0x1e0, ..
 /// and `.i96` at 0x4d0. Cut to 37 statements, the 17 loads are Mesa's
-/// first 17 exactly; cut to 51 (the most whose block the scheduler takes,
-/// `sched.rs` `MAX_BLOCK_INSTRS`), its first 41 and the start of the 42nd.
+/// first 17 exactly; with all 55 (one block of the scheduler, whose DAG
+/// has no block limit since `sched.rs` keeps a child row per node), its
+/// first 48 and the start of the 49th, the last.
 #[test]
 fn rand79_loads_past_the_fau_are_mesa_s() {
-    for k in [28, 37, 51] {
+    for k in [28, 37, 55] {
         assert_loads_are_mesa_s("deqp_ivtex_rand79", k);
     }
 }
 
 /// `uniform_api.random.3`: five uniforms, three of them structs, 458 words;
-/// Mesa loads from 0x1d0 as `random.79` does, 86 loads. Cut to 79
-/// statements (the most the scheduler takes), its first 40 and the start
-/// of the 41st.
+/// Mesa loads from 0x1d0 as `random.79` does, 86 loads. Cut to 111
+/// statements, its first 68 and the start of the 69th; at 112 the register
+/// allocator's table (`ra.rs`, the nodes squared) outgrows the scratch
+/// arena, which the scheduler no longer reaches first.
 #[test]
 fn rand3_loads_past_the_fau_are_mesa_s() {
-    for k in [36, 40, 79] {
+    for k in [36, 40, 111] {
         assert_loads_are_mesa_s("deqp_ivtex_rand3", k);
     }
 }
