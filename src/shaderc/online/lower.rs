@@ -4757,8 +4757,29 @@ impl<'a> Lower<'_, 'a> {
              * lowering reads its 32-bit value and has no form for that
              * rounding: Unknown. A constant expression is the case below;
              * a transcendental of a varying value keeps its class
-             * ([`Lower::varies_through`]). */
-            if !self.precs.folds(e) && !self.varies(e, 0) && !self.varies_through(e, 0) {
+             * ([`Lower::varies_through`]), and so does an operation whose
+             * value is 16-bit whatever NIR folds ([`Lower::rounded16`]). */
+            /* The value of a Medium pow, asin or acos is 16-bit in Mesa
+             * whatever its argument (`nir_asin`/`nir_acos` return the
+             * `nir_f2f16` of the 32-bit expansion, nir_builtin_builder.c;
+             * bi_lower_bit_size narrows the `fpow`), and no rule removes
+             * `f2f32(f2f16(a))`: a full-width reader takes the fp16 value.
+             * Its expansion here records High (a Medium reader narrows it),
+             * so this read records the narrowing: Medium. */
+            if !self.precs.folds(e) && self.full_width_result(e, 0) {
+                if let Some(x) = self.prec.as_mut_slice().get_mut(src.val.0 as usize) {
+                    if *x == Prec::High {
+                        *x = Prec::Medium;
+                    }
+                }
+                continue;
+            }
+            if !self.precs.folds(e)
+                && !self.varies(e, 0)
+                && !self.varies_through(e, 0)
+                && !(matches!(self.instrs.as_slice().get(src.val.0 as usize), Some(Op::Alu(..)))
+                    && self.rounded16(src.val, 0))
+            {
                 if let Some(x) = self.prec.as_mut_slice().get_mut(src.val.0 as usize) {
                     *x = Prec::Unknown;
                 }
@@ -4874,6 +4895,75 @@ impl<'a> Lower<'_, 'a> {
                     && self.user_function(name, args).is_none()
                     && (self.varies(*a, depth + 1) || self.varies_through(*a, depth + 1))
             }
+            _ => false,
+        }
+    }
+
+    /// `e` is a call of the built-in pow, asin or acos made in a Medium tree
+    /// (so computed at full width, [`Lower::full_width_args`]), or a
+    /// swizzle of one.
+    fn full_width_result(&self, e: ExprId, depth: u32) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match *self.ast.expr(e) {
+            Expr::Field(b, _) => self.full_width_result(b, depth + 1),
+            Expr::Call { name, args } => {
+                matches!(name, "pow" | "asin" | "acos")
+                    && self.user_function(name, args).is_none()
+                    && self.precs.class(e) == Prec::Medium
+            }
+            _ => false,
+        }
+    }
+
+    /// The value `v` is a 16-bit value in Mesa's NIR whether NIR computes
+    /// it or folds it, so a full-width built-in reads it as the
+    /// `f2f32` of that value and nothing else ([`Lower::full_width_args`]).
+    /// NIR folds a 16-bit operation at 16 bits, so a fold keeps the
+    /// rounding; what drops it is the algebra reducing the operation to a
+    /// conversion of a 32-bit value (`f2f32(f2fmp(a@32))` is `a`,
+    /// `nir_opt_algebraic.py:1991`): fifth review B-G's `x * 1.0` and
+    /// `max(h.x, 0.1)` of a highp `h`, which Mesa reads at 32 bits. So:
+    ///
+    /// - a read of a Medium slot is 16-bit storage (`lower_variables`,
+    ///   `LP:961-1352`; [`ir::Module::local_prec`]); a constant recorded
+    ///   Medium, or exact in fp16, is the same value at either width;
+    /// - an operation recorded Medium that the algebra may reduce to one of
+    ///   its operands (`+`, `*`, `min`, `max`, `-x`, `abs`, the rounding
+    ///   ops, a dot, a select's arms) is 16-bit when every float operand
+    ///   is;
+    /// - a transcendental recorded Medium is 16-bit when its operand is,
+    ///   or when the operand is no operation (a load or a constant): the
+    ///   only rules that remove one are its inverse pairs
+    ///   (`exp2(log2(a))`, `rcp(rcp(a))`), which need an operation under
+    ///   it.
+    ///
+    /// Anything else (an input or a uniform under a reducible operation,
+    /// a 32-bit slot, an operation recorded High) is not shown 16-bit.
+    fn rounded16(&self, v: ValueId, depth: u32) -> bool {
+        use ir::AluOp::*;
+        if depth > 64 {
+            return false;
+        }
+        let i = v.0 as usize;
+        let medium = self.prec.as_slice().get(i) == Some(&Prec::Medium);
+        match self.instrs.as_slice().get(i) {
+            Some(&Op::LoadLocal { local, .. }) => {
+                self.local_prec.as_slice().get(local.0 as usize) == Some(&Prec::Medium)
+            }
+            Some(&Op::ConstF32(bits)) => medium || bits.iter().all(|&b| precision::f16_exact(f32::from_bits(b))),
+            Some(&Op::Alu(op, srcs)) if medium => match op {
+                Fadd | Fmul | Ffma | Fmin | Fmax | Fneg | Fabs | Fsign | Ffloor | Fceil | Ftrunc | Ffract | Fdot2
+                | Fdot3 | Fdot4 => srcs[..op.arity()].iter().all(|s| self.rounded16(s.val, depth + 1)),
+                Bcsel => srcs[1..3].iter().all(|s| self.rounded16(s.val, depth + 1)),
+                Frcp | Frsq | Fsqrt | Fexp2 | Flog2 | Fsin | Fcos => {
+                    let a = srcs[0].val;
+                    !matches!(self.instrs.as_slice().get(a.0 as usize), Some(Op::Alu(..)))
+                        || self.rounded16(a, depth + 1)
+                }
+                _ => false,
+            },
             _ => false,
         }
     }
