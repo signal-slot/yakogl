@@ -21,9 +21,19 @@
 //!   `FADD.v2f16` per word of the result. The `0 < x` compares stand in
 //!   the reverse order of their first lanes, the `x < 0` ones in that
 //!   order.
-//! - `mod` and `exp` of the same vectors are not lowered: their
-//!   references are drawn and held to the contract
-//!   ([`references_compile_or_are_gaps`]).
+//! - `mod` of a vec2, a vec3 or a vec4 by a vector or a float (item
+//!   fix-c1-fmod16, `nir_fs/builtin_pair.rs`): the front end's
+//!   `ffma(-y, floor(x * frcp(y)), x)`. Each lane's `FRCP.f16` (one of a
+//!   float's), the quotients paired as `ceil`'s lanes are (one
+//!   `FMA.v2f16` of one lane each, or of two lanes of one aligned pair by
+//!   one reciprocal), the `floor` of each pair of the result's lanes on
+//!   the `MKVEC.v2i16` of its quotients (`FROUND.v2f16.rtn`), then each
+//!   lane's `FMA.v2f16` alone: `nir_lower_alu_width` splits a sum whose
+//!   `x` lanes are no aligned pair. Where the `y` lanes are none either
+//!   (`mod(v_in0.zxy, v_in1.yzx)`) the product stays two lanes of one
+//!   lane each, their `MKVEC.v2i16` unfused under each lane's `FADD.v2f16`.
+//! - `exp` of the same vectors is not lowered: its references are drawn
+//!   and held to the contract ([`references_compile_or_are_gaps`]).
 //!
 //! The `deqp_c1_fbuiltinpair_*` references are the dEQP programs of the
 //! host run (`$CONNECTED_DEPS_DIR/deqp-es2-programs-*`), drawn with
@@ -97,13 +107,33 @@ pinned! {
     /// `sign.mediump_vec4_fragment` (`v_in0.yzwx`): `0 < x` of (z, w)
     /// first, then of (y, x); `x < 0` of (y, x) first, then of (z, w).
     sign_vec4_mp => "deqp_fclres_sign_vec4_mp";
+    /// `mod.mediump_vec2_fragment` (`v_in0.wy`, `v_in1.yx`): `FRCP.f16`
+    /// and `FMA.v2f16 .., 0x0.neg` of each lane, `MKVEC.v2i16 r3, r3^.h0,
+    /// r4^.h0`, `FROUND.v2f16.rtn r3, r3^`, then `FMA.v2f16 r1, r2.neg.h11,
+    /// r3.h00, r1^.h00` and `FMA.v2f16 r0, r2^.neg.h00, r3^.h11, r0^.h00`.
+    mod_vec2_mp => "deqp_c1_fbuiltinpair_mod_mediump_vec2";
+    /// `mod.mediump_vec2_float_fragment`.
+    mod_vec2_float_mp => "deqp_c1_fbuiltinpair_mod_mediump_vec2_float";
+    /// `mod.mediump_vec3_fragment` (`v_in0.zxy`, `v_in1.yzx`): the first
+    /// two lanes' products `FMA.v2f16 r6, r2.h11, r4.h00, 0x0.neg` and
+    /// `FMA.v2f16 r3, r3^.h00, r4^.h11, 0x0.neg`, `MKVEC.v2i16 r3, r6^.h0,
+    /// r3^.h0`, then `FADD.v2f16 r1, r1^.h00, r3.neg.h00` and `FADD.v2f16
+    /// r3, r0.h00, r3^.neg.h11`; the third lane fused.
+    mod_vec3_mp => "deqp_fclres_mod_vec3_mp";
+    /// `mod.mediump_vec3_float_fragment`.
+    mod_vec3_float_mp => "deqp_c1_fbuiltinpair_mod_mediump_vec3_float";
+    /// `mod.mediump_vec4_fragment`.
+    mod_vec4_mp => "deqp_c1_fbuiltinpair_mod_mediump_vec4";
+    /// `mod.mediump_vec4_float_fragment` (`v_in0.yzwx`): the quotients of
+    /// (y, x) and of (z, w) one `FMA.v2f16` each by the one `FRCP.f16`,
+    /// the `floor`s on `MKVEC.v2i16 r5, r4.h0, r3.h0` and `MKVEC.v2i16 r3,
+    /// r3^.h1, r4^.h1`.
+    mod_vec4_float_mp => "deqp_c1_fbuiltinpair_mod_mediump_vec4_float";
 }
 
 /// Every `deqp_c1_fbuiltinpair_*` reference compiles byte-equal (the
-/// pinned ones) or is refused as a gap: `mod` (one `FRCP.f16` and one
-/// `FMA.v2f16` per lane, their `MKVEC.v2i16` under `FROUND.v2f16.rtn`)
-/// and `exp` of a vec3 (each lane's `FEXP.f32`, narrowed in the result's
-/// own pairs) have no node here yet.
+/// pinned ones) or is refused as a gap: `exp` of a vec3 (each lane's
+/// `FEXP.f32`, narrowed in the result's own pairs) has no node here yet.
 #[test]
 fn references_compile_or_are_gaps() {
     let prefix = "deqp_c1_fbuiltinpair_";

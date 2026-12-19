@@ -714,6 +714,15 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
     if let Some(x) = ret_chain_lane(f, pr, v, ubo)? {
         return Ok(x);
     }
+    /* a lane of a vector `mod` Mesa computes alone, and a lane of the
+     * `floor` of its quotients ([`builtin_pair::mod_tree`],
+     * [`builtin_pair::floor_lane`]) */
+    if let Some(x) = builtin_pair::mod_tree(f, pr, v, pair, ubo)? {
+        return Ok(x);
+    }
+    if let Some(x) = builtin_pair::floor_lane(f, pr, v, pair, ubo)? {
+        return Ok(x);
+    }
     /* (a lane of an unrolled pass's vector instruction that [`mates`] did
      * not pair: [`Fs::loop_pair_lane`]) */
     let unmated = matches!(v, Val::Lane(n, 0) if pr.mate.get(n as usize).copied().flatten().is_none()
@@ -770,9 +779,9 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             place.1 = h as u8;
         }
     }
-    /* a lane of another vector operation (`floor`, a negation; a `min` or
-     * `max` has [`mates`]) on lanes [`vector_mates`] took apart: Mesa pairs
-     * that operation's own
+    /* a lane of another vector operation (a negation; a `min` or `max`
+     * has [`mates`]; a `floor` of quotients is [`builtin_pair::floor_lane`]'s)
+     * on lanes [`vector_mates`] took apart: Mesa pairs that operation's own
      * lanes over the `vec2` of its sources (deqp_fclres_mod_vec3_mp's
      * `MKVEC.v2i16 r4, r4^.h0, r5^.h0` of two quotients under one
      * `FROUND.v2f16.rtn r4, r4^`), which no arm here builds: refused */
