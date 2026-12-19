@@ -18,12 +18,31 @@
 //! then propagated into the writer, [`out_of_ssa`]), `bi_lower_vector`
 //! (COLLECT and SPLIT become word moves, the dead ones are removed),
 //! `squeeze_index` (values renumbered by first appearance), then LCRA,
-//! "Linearly Constrained Register Allocation" (bi_ra.c:36-172), over the
-//! split register file r0-r15 and r48-r63 that gives 32 work registers
-//! (bi_ra.c:1276-1285), with the interference of each block marked from
-//! its live-out set ([`liveness_ra`], `bi_compute_liveness_ra`). A program
-//! that does not fit is refused: the full-file retry and spilling are not
-//! transcribed.
+//! "Linearly Constrained Register Allocation" (bi_ra.c:36-172), with the
+//! interference of each block marked from its live-out set
+//! ([`liveness_ra`], `bi_compute_liveness_ra`).
+//!
+//! The register file, as `bi_register_allocate` chooses it (bi_ra.c:
+//! 1274-1292, every stage, arch >= 7):
+//!
+//! 1. First the split file, r0-r15 and r48-r63 (`full_regs` false: the
+//!    default affinity of :435-438, and `bi_make_affinity`'s `split_file`,
+//!    which also keeps a multi-register write from running from r15 into
+//!    r16). A solution gives 32 work registers, two threads a core.
+//! 2. If that finds no solution, the equations are made again from nothing
+//!    (`lcra_alloc_equations`) in the full file, r0-r63 (`full_regs` true;
+//!    a blend shader keeps r0-r15 either way). A solution gives 64 work
+//!    registers (`BI_MAX_REGS`), one thread a core.
+//!
+//! The work register count is what [`allocate`] returns; the program's
+//! descriptor takes its `Register allocation` from it as Mesa does
+//! (`pan_register_allocation`, pan_shader.h:33-38: 32 or fewer is
+//! `32_PER_THREAD`, more is `64_PER_THREAD`; `src/mali/program.rs`), and
+//! a reference's `work_reg_count` (pan_shc, the shaderdb line's threads)
+//! is the same number. Mesa then spills until the full file holds the
+//! program (and before both, spills in SSA form when its register demand
+//! is over 64, `bi_spill_ssa`); neither is transcribed: a program the full
+//! file does not hold is refused as [`MaliError::Spill`].
 
 use super::bir::{self, props, Dest, Idx, Ins, Op, Prog, Src, MAX_BLOCKS, MAX_NODES};
 use super::MaliError;
@@ -261,6 +280,10 @@ const EVEN_BITS_MASK: u64 = 0x5555_5555_5555_5555;
 
 /// The work register count of a program allocated in the split file.
 pub const WORK_REGS_SPLIT: u8 = 32;
+/// The work register count of a program allocated in the full file
+/// (`BI_MAX_REGS`, compiler.h:1114): one thread per core, the descriptor's
+/// `Register allocation` 64 per thread (`pan_register_allocation`).
+pub const WORK_REGS_FULL: u8 = 64;
 
 fn temp(p: &mut Prog<'_>) -> Result<u16, MaliError> {
     Ok(p.temp()?)
@@ -593,9 +616,79 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
         linear: scratch.alloc_filled(n * n, 0u16).map_err(oom)?,
         solutions: scratch.alloc_filled(n, NO).map_err(oom)?,
     };
-    /* the split file: r0-r15 and r48-r63 (bi_ra.c:435-438); a blend
-     * shader r0-r15 */
-    let default_affinity = if blend { 0xffffu64 } else { 0xffffu64 | (0xffffu64 << 48) };
+    /* a BLEND's dual-source colour (blend_src1_c0, bi_ra.c:448-451) is
+     * not lowered */
+    for i in p.as_slice() {
+        if let (Op::Blend { .. }, false, Idx::Ssa(v, _)) = (i.op, blend, i.src[4].idx) {
+            return Err(MaliError::Defect(super::Defect::DualSource(v)));
+        }
+    }
+    /* "Try with reduced register pressure to improve thread count"
+     * (bi_ra.c:1274-1284, arch >= 7): the split file, 32 work registers;
+     * "otherwise, use the register file" (:1287-1292), the whole of it, 64
+     * work registers. Mesa's next step, spilling until it succeeds, is not
+     * transcribed: a program the full file does not hold is refused. */
+    let work_reg_count = if allocate_registers(p, &mut l, &mut lr, blend, false) {
+        WORK_REGS_SPLIT
+    } else if allocate_registers(p, &mut l, &mut lr, blend, true) {
+        WORK_REGS_FULL
+    } else {
+        return Err(MaliError::Spill);
+    };
+    /* bi_install_registers (bi_ra.c:577-590) */
+    let reg = |idx: Idx| -> Result<Idx, MaliError> {
+        match idx {
+            Idx::Ssa(v, off) => {
+                let s = l.solutions[v as usize];
+                if s == NO {
+                    return Err(MaliError::Defect(super::Defect::Unallocated));
+                }
+                Ok(Idx::Reg((s + off as u32) as u8))
+            }
+            other => Ok(other),
+        }
+    };
+    for k in 0..p.n {
+        for d in 0..p.ins[k].nd as usize {
+            p.ins[k].dest[d].idx = reg(p.ins[k].dest[d].idx)?;
+        }
+        for s in 0..p.ins[k].ns as usize {
+            p.ins[k].src[s].idx = reg(p.ins[k].src[s].idx)?;
+        }
+    }
+    /* bi_opt_post_ra (bifrost_compile.c:4200-4208) */
+    let mut k = 0;
+    while k < p.n {
+        let i = p.ins[k];
+        if i.op == Op::MovI32 && i.dest[0].idx == i.src[0].idx {
+            p.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    Ok(work_reg_count)
+}
+
+/// `bi_allocate_registers` (bi_ra.c:427-547) on fresh equations
+/// (`lcra_alloc_equations`): every destination's default affinity, the
+/// precoloured nodes, the interference (`bi_compute_interference`, its
+/// `split_file` being `!full_regs`), the coalesced preload moves, then
+/// `lcra_solve`. Whether it found a solution.
+fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend: bool, full_regs: bool) -> bool {
+    let n = l.n;
+    l.affinity.fill(0);
+    l.linear.fill(0);
+    l.solutions.fill(NO);
+    /* Blend shaders are restricted to r0-r15; other shaders at full
+     * occupancy (the split file) also reach r48-r63, at half occupancy the
+     * whole file (bi_ra.c:431-438) */
+    let default_affinity = if blend {
+        0xffffu64
+    } else if full_regs {
+        u64::MAX
+    } else {
+        0xffffu64 | (0xffffu64 << 48)
+    };
     for i in p.as_slice() {
         for d in i.dests() {
             if let Idx::Ssa(v, _) = d.idx {
@@ -605,9 +698,6 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
         if let (Op::Blend { .. }, false) = (i.op, blend) {
             if let Idx::Ssa(v, _) = i.src[0].idx {
                 l.solutions[v as usize] = BLEND_SRC0_C0 as u32;
-            }
-            if let Idx::Ssa(v, _) = i.src[4].idx {
-                return Err(MaliError::Defect(super::Defect::DualSource(v)));
             }
             if let Idx::Ssa(v, _) = i.dest[0].idx {
                 l.solutions[v as usize] = BLEND_LINK as u32;
@@ -626,7 +716,8 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
     }
     /* bi_compute_interference (bi_ra.c:410-424): each block in reverse,
      * from its live-out set (bi_mark_interference, :322-408) */
-    liveness_ra(p, &mut lr);
+    let split_file = !full_regs;
+    liveness_ra(p, lr);
     let (_, reg_out) = postra_liveness(p);
     let mut live = [0u8; MAX_NODES];
     for b in (0..p.nblocks).rev().filter(|&b| !p.blocks[b as usize].dead) {
@@ -636,7 +727,7 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
             for (d, x) in i.dests().iter().enumerate() {
                 let Idx::Ssa(node, offset) = x.idx else { continue };
                 let count = i.count_write(d);
-                let mut aff = make_affinity(preload_live, count, true) >> offset;
+                let mut aff = make_affinity(preload_live, count, split_file) >> offset;
                 if count >= 2 || offset != 0 {
                     aff &= EVEN_BITS_MASK;
                 }
@@ -697,39 +788,5 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
             }
         }
     }
-    if !l.solve() {
-        return Err(MaliError::Spill);
-    }
-    /* bi_install_registers (bi_ra.c:577-590) */
-    let reg = |idx: Idx| -> Result<Idx, MaliError> {
-        match idx {
-            Idx::Ssa(v, off) => {
-                let s = l.solutions[v as usize];
-                if s == NO {
-                    return Err(MaliError::Defect(super::Defect::Unallocated));
-                }
-                Ok(Idx::Reg((s + off as u32) as u8))
-            }
-            other => Ok(other),
-        }
-    };
-    for k in 0..p.n {
-        for d in 0..p.ins[k].nd as usize {
-            p.ins[k].dest[d].idx = reg(p.ins[k].dest[d].idx)?;
-        }
-        for s in 0..p.ins[k].ns as usize {
-            p.ins[k].src[s].idx = reg(p.ins[k].src[s].idx)?;
-        }
-    }
-    /* bi_opt_post_ra (bifrost_compile.c:4200-4208) */
-    let mut k = 0;
-    while k < p.n {
-        let i = p.ins[k];
-        if i.op == Op::MovI32 && i.dest[0].idx == i.src[0].idx {
-            p.remove(k);
-        } else {
-            k += 1;
-        }
-    }
-    Ok(WORK_REGS_SPLIT)
+    l.solve()
 }
