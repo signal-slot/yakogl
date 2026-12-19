@@ -52,10 +52,16 @@ impl PvrGpuBo {
     pub const NONE: PvrGpuBo = PvrGpuBo { gpu: 0, cpu: core::ptr::null_mut(), heap_off: 0 };
 }
 
-/// Leaf-entry flags of the render path (pvr_drv.h `PVR_L0_FLAGS_*`): data is
-/// SLC-bypassed; the PM's own structures (freelist PFN arrays, the MList) are
-/// also PM_META_PROTECT.
+/// Leaf-entry flags of the render path (pvr_drv.h `PVR_L0_FLAGS_*`).
+/// [`L0_FLAGS_DATA`] bypasses the GPU's system-level cache (SLC): the render
+/// target structures (TPC, VHEAP, region headers), the freelists and the
+/// other memory Mesa allocates with `PVR_BO_ALLOC_FLAG_GPU_UNCACHED`.
+/// [`L0_FLAGS_CACHED`] goes through the SLC: the pool heaps that
+/// [`super::pool`] maps so (its "The SLC" section says why that is coherent).
+/// The PM's own structures (freelist PFN arrays, the MList) are also
+/// PM_META_PROTECT.
 pub const L0_FLAGS_DATA: u64 = MMU_PT_DATA_SLC_BYPASS_CTRL_EN;
+pub const L0_FLAGS_CACHED: u64 = 0;
 pub const L0_FLAGS_PM: u64 = MMU_PT_DATA_PM_META_PROTECT_EN | MMU_PT_DATA_SLC_BYPASS_CTRL_EN;
 pub const L0_FLAGS_PM_CACHED: u64 = MMU_PT_DATA_PM_META_PROTECT_EN;
 
@@ -216,11 +222,11 @@ pub fn bo_alloc(k: &mut YdPvrKm, heap_base: u64, heap_bump: &mut u32, size: u32,
 
 /// Allocate `size` bytes (page rounded, zeroed, cleaned) from the top of the
 /// render pool: right under the top region's floor, which moves down by it,
-/// mapped at `heap_base + TOP_VA + co` with [`L0_FLAGS_DATA`]. Only the pages
+/// mapped at `heap_base + TOP_VA + co` with `l0flags`. Only the pages
 /// below the region's high-water are mapped: those above it already map the
 /// same pages. [`PvrGpuBo::NONE`] when the gap to the bump is too small, with
 /// no line (the caller decides what to try next).
-pub fn bo_alloc_top(k: &mut YdPvrKm, heap_base: u64, size: u32) -> PvrGpuBo {
+pub fn bo_alloc_top(k: &mut YdPvrKm, heap_base: u64, size: u32, l0flags: u64) -> PvrGpuBo {
     let msz = round_up(u64::from(size), PAGE);
     if !k.pool_top_on() || msz == 0 || msz > k.pool_gap() {
         return PvrGpuBo::NONE;
@@ -238,7 +244,7 @@ pub fn bo_alloc_top(k: &mut YdPvrKm, heap_base: u64, size: u32) -> PvrGpuBo {
     k.flush(p, msz as usize);
     let va = heap_base + u64::from(TOP_VA) + co;
     if co < mapped {
-        mmu::map(k, va, k.phys + co, mapped.min(co + msz) - co, L0_FLAGS_DATA);
+        mmu::map(k, va, k.phys + co, mapped.min(co + msz) - co, l0flags);
     }
     PvrGpuBo { gpu: va, cpu: p, heap_off: TOP_VA + co as u32 }
 }
