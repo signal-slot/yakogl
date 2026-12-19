@@ -5587,13 +5587,22 @@ pub struct SelectOptions {
     /// which reads them from the constant file so that a board run can A/B
     /// the integer immediates against the lane-z fault.
     pub s20_literals: bool,
+    /// The constant registers the stage may take
+    /// (`shaderc::compile_const_regs`): [`crate::shaderc::CONST_REGS_FILE`]
+    /// for the whole file, or the share a link leaves it of the file the two
+    /// stages hold together (docs/notes/gc-uniform-budget.md). Past it,
+    /// [`select_from`] reads the end of the default block from memory.
+    pub const_regs: u16,
 }
 
 impl SelectOptions {
     /// The options of the part this library is built for
     /// (`vivante::profile::ACTIVE`).
-    pub const BUILT: SelectOptions =
-        SelectOptions { f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS, s20_literals: true };
+    pub const BUILT: SelectOptions = SelectOptions {
+        f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS,
+        s20_literals: true,
+        const_regs: crate::shaderc::CONST_REGS_FILE,
+    };
 
     /// The options a compile takes now: [`Self::BUILT`], unless a test has
     /// set the lane-z literal knob (`vivante::knobs_lane_z`,
@@ -5603,7 +5612,11 @@ impl SelectOptions {
     /// into the constant file too. Without the knob it is [`Self::BUILT`].
     pub fn now() -> SelectOptions {
         use crate::vivante::knobs_lane_z as k;
-        SelectOptions { f20_literals: k::f20_literals(), s20_literals: k::s20_literals() }
+        SelectOptions {
+            f20_literals: k::f20_literals(),
+            s20_literals: k::s20_literals(),
+            const_regs: crate::shaderc::compile_const_regs(),
+        }
     }
 }
 
@@ -5731,7 +5744,8 @@ const SPILL_PASSES: usize = 4;
 ///
 /// Selected once as before; when the stage's constant file (uniforms in the
 /// file, literals, driver slots) comes out over [`STAGE_CONST_REGS`]
-/// registers, its scratch is given back and it is selected again with the
+/// registers (or the fewer [`SelectOptions::const_regs`] a link leaves the
+/// stage, docs/notes/gc-uniform-budget.md), its scratch is given back and it is selected again with the
 /// last registers of its default block read from memory like a user block's
 /// members (`Sel::uniform_block`, `Sel::block_read`): the back end copies
 /// the whole stage array for `load` once the address slot is in the file
@@ -5747,18 +5761,19 @@ fn select_from<'a>(
     opts: SelectOptions,
 ) -> Result<Selected<'a>, SelectError> {
     let mark = arena.used();
+    let budget = STAGE_CONST_REGS.min(usize::from(opts.const_regs));
     let mut spill = 0usize;
     for _ in 0..SPILL_PASSES {
         let sel = select_pass(m, arena, front_flipped, rows, opts, spill)?;
         let regs = sel.consts.len().div_ceil(4);
-        if regs <= STAGE_CONST_REGS {
+        if regs <= budget {
             return Ok(sel);
         }
         let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data: ARRAY_ADDR };
         let has_addr = sel.consts.contains(&want);
         let in_file = in_file_uniform_regs(m, rows).saturating_sub(spill);
         /* The address register a first spill adds, then whatever is over. */
-        let more = regs - STAGE_CONST_REGS + usize::from(!has_addr);
+        let more = regs - budget + usize::from(!has_addr);
         if in_file == 0 {
             return Ok(sel);
         }
@@ -7952,8 +7967,14 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, UboRows::EMPTY, SelectOptions { f20_literals: true, s20_literals: true })
-                .expect("selects");
+            let s = select_with(
+                &m,
+                a,
+                false,
+                UboRows::EMPTY,
+                SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE },
+            )
+            .expect("selects");
             let imm = s
                 .instrs
                 .iter()
@@ -8335,8 +8356,14 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, UboRows::EMPTY, SelectOptions { f20_literals: true, s20_literals: true })
-                .expect("selects");
+            let s = select_with(
+                &m,
+                a,
+                false,
+                UboRows::EMPTY,
+                SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE },
+            )
+            .expect("selects");
             assert!(s.consts.is_empty(), "an immediate needs no constant file");
             assert_eq!(s.instrs.len(), 1);
         })
@@ -9300,9 +9327,11 @@ mod lane_z_literal_tests {
     use crate::shaderc::online::abi::ConstSlot;
 
     /// The STM32MP257F's row (`reads_lane_z_literals` false).
-    const ST: SelectOptions = SelectOptions { f20_literals: false, s20_literals: true };
+    const ST: SelectOptions =
+        SelectOptions { f20_literals: false, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE };
     /// The i.MX8MP's row.
-    const IMX8MP: SelectOptions = SelectOptions { f20_literals: true, s20_literals: true };
+    const IMX8MP: SelectOptions =
+        SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE };
 
     fn is_f20(p: &build::Src) -> bool {
         p.is_immediate() && (p.amode >> 1) & 3 == 0
