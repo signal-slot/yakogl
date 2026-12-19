@@ -1425,6 +1425,17 @@ pub struct Module<'a> {
     /// declared with its first store. Read it through
     /// [`Module::local_init_of`].
     pub local_init: &'a [bool],
+    /// The value of each `return` of an inlined user function, in the
+    /// order lowered: the value stored to the call's result slot, or the
+    /// one the caller reads ([`UserCall::ret`]). Mesa's GLSL passes run on
+    /// the function before it is inlined, where such a value is an
+    /// `ir_return`'s rvalue, not an assignment's right-hand side (Mesa
+    /// 26.2.1 opt_rebalance_tree.cpp:151-163); the Mali back end's GLSL
+    /// passes read it (mali/glsl.rs `Tree::returned`). Recorded whatever
+    /// [`Module::origin`]; the rule for a pass that renumbers the
+    /// instructions is [`Module::prec`]'s, so read it only where
+    /// [`Module::has_prec`].
+    pub returns: &'a [ValueId],
 }
 
 impl<'a> Module<'a> {
@@ -1461,6 +1472,7 @@ impl<'a> Module<'a> {
             mesa_prec: &[],
             aggregates: &[],
             local_init: &[],
+            returns: &[],
         }
     }
 
