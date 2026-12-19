@@ -192,6 +192,7 @@ pub fn build(k: &mut YdPvrKm, gen_b: &mut u32, npages: u32, maxpages: u32, grow:
         t.grow = grow;
         t.backed = cur_back;
         t.reserve = reserve_pages;
+        t.arr_gpu = arr.gpu;
         k.nfls += 1;
     }
     // SAFETY: as above.
@@ -664,9 +665,15 @@ fn fw_before_the_answer(k: &YdPvrKm, i: usize) {
 ///   pages from the current base, the stack base `(max - current) * 4`
 ///   aligned down to 16 bytes (`RGX_BIF_PM_FREELIST_BASE_ADDR_ALIGNSIZE`),
 ///   the ready pages just below it. [`build`] puts them there too;
-/// - the firmware structure gets the host's counts: max, grow, current and
-///   ready pages, the stack top `current - 1`, the current base, grow
-///   pending 0 and both allocated counts 0;
+/// - the firmware structure gets the host's values: the PFN array's GPU
+///   address, max, grow, current and ready pages, the stack top
+///   `current - 1`, the current base, grow pending 0 and both allocated
+///   counts 0. The array's address and the current base come from the
+///   host's own copy (`YdPvrFl::arr_gpu`), as the DDK writes
+///   `psFreeListDevVAddr` from its `sFreeListBaseDevVAddr`. Until issue
+///   #30022 they were read back from the firmware structure: on the AM62P
+///   that word read 0 after the firmware had run, the current base became
+///   VA 0x3000, and every kick after each recovery faulted there;
 /// - every HWRT data in `hwrts` (heap offsets of the render service's built
 ///   members) that uses the list goes to `RGXFWIF_RTDATA_STATE_HWR` and loses
 ///   `HWRTDATA_HAS_LAST_TA` and `HWRTDATA_PARTIAL_RENDERED` ([`reset_hwrts`]).
@@ -720,14 +727,14 @@ pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
             rd32(fl, FREELIST_READY_PAGES),
             fl.add(FREELIST_GROW_PENDING).read_volatile(),
         );
-        let arr_gpu = rd64(fl, FREELIST_DEVVADDR);
+        wr64(fl, FREELIST_DEVVADDR, t.arr_gpu);
         wr32(fl, FREELIST_MAX_PAGES, t.maxpages);
         wr32(fl, FREELIST_GROW_PAGES, t.grow);
         wr32(fl, FREELIST_CURRENT_PAGES, t.npages);
         wr32(fl, FREELIST_READY_PAGES, t.ready);
         fl.add(FREELIST_GROW_PENDING).write_volatile(0);
         wr32(fl, FREELIST_CURRENT_STACK_TOP, t.npages.wrapping_sub(1));
-        wr64(fl, FREELIST_CURRENT_DEVVADDR, arr_gpu + u64::from(cur_base) * 4);
+        wr64(fl, FREELIST_CURRENT_DEVVADDR, t.arr_gpu + u64::from(cur_base) * 4);
         wr32(fl, FREELIST_ALLOCATED_PAGE_COUNT, 0);
         wr32(fl, FREELIST_ALLOCATED_MMU_PAGE_COUNT, 0);
         was
@@ -983,6 +990,7 @@ mod grow_tests {
             f.backed = 512;
             f.reserve = reserve;
             f.heap_off = 0x1000; // its RGXFWIF_FREELIST, below the Blocks
+            f.arr_gpu = PMMETA_PROTECT_HEAP_BASE; // where the board's first list's array sits
             k.nfls = 1;
             Rig { mem, arr, _ops: ops, k }
         }
@@ -1301,11 +1309,9 @@ mod grow_tests {
     fn reconstruction_lists_from_the_aligned_base() {
         let mut r = Rig::new(0);
         let f = &mut r.k.fls[0];
-        (f.id, f.npages, f.maxpages, f.grow, f.backed) = (3, 26, 32, 0, 26);
+        (f.id, f.npages, f.maxpages, f.grow, f.backed, f.arr_gpu) = (3, 26, 32, 0, 26, 0xfa_0000_8000);
         let fl = r.k.fls[0].heap_off;
         r.arr[..32].iter_mut().for_each(|v| *v = 0xdead);
-        // SAFETY: the list's RGXFWIF_FREELIST in the Rig's buffer.
-        unsafe { wr64(r.k.heap_cpu(fl), FREELIST_DEVVADDR, 0xfa_0000_8000) };
         reconstruct(&mut r.k, 3, &[]);
         let backing = ((PHYS + 0x10_0000) >> 12) as u32;
         let want: Vec<u32> = (0..26).map(|j| backing + j).collect();
@@ -1316,6 +1322,32 @@ mod grow_tests {
         assert_eq!(unsafe { rd64(r.k.heap_cpu(fl), FREELIST_CURRENT_DEVVADDR) }, 0xfa_0000_8010);
         assert_eq!((r32(&r, fl, FREELIST_CURRENT_PAGES), r32(&r, fl, FREELIST_CURRENT_STACK_TOP)), (26, 25));
         assert_eq!(audit(&r.k), 0);
+    }
+
+    /// The PFN array's GPU address comes from the host, not from the
+    /// firmware structure (issue #30022). On the AM62P the firmware's
+    /// `psFreeListDevVAddr` read 0 and its current base sat at the array's
+    /// start before the first grow; the reconstruction read the 0 back, set
+    /// the current base to VA 0x3000, and every kick after each recovery
+    /// faulted there. Here the firmware structure holds those values, and
+    /// the reconstruction still writes the host's array address and the
+    /// current base from it: entry 3584 for 512 pages of 4096.
+    #[test]
+    fn reconstruction_takes_the_array_address_from_the_host() {
+        let mut r = Rig::new(0);
+        assert_eq!(r.k.fls[0].arr_gpu, 0xfa_0000_0000, "the host's copy");
+        let fl = r.k.fls[0].heap_off;
+        // SAFETY: the list's RGXFWIF_FREELIST in the Rig's buffer.
+        unsafe {
+            wr64(r.k.heap_cpu(fl), FREELIST_DEVVADDR, 0);
+            wr64(r.k.heap_cpu(fl), FREELIST_CURRENT_DEVVADDR, 0xfa_0000_0000);
+        }
+        reconstruct(&mut r.k, 1, &[]);
+        // SAFETY: as above.
+        let (base, cur) =
+            unsafe { (rd64(r.k.heap_cpu(fl), FREELIST_DEVVADDR), rd64(r.k.heap_cpu(fl), FREELIST_CURRENT_DEVVADDR)) };
+        assert_eq!((base, cur), (0xfa_0000_0000, 0xfa_0000_3800));
+        assert_eq!((r32(&r, fl, FREELIST_CURRENT_PAGES), r32(&r, fl, FREELIST_CURRENT_STACK_TOP)), (512, 511));
     }
 
     /// UPDATE_STATS: counted by element, said by its DDK name; a value
@@ -1468,8 +1500,6 @@ mod grow_tests {
     fn reconstruction_writes_the_host_counts() {
         let mut r = grown_twice();
         let fl = r.k.fls[0].heap_off;
-        // SAFETY: the list's RGXFWIF_FREELIST in the Rig's buffer.
-        unsafe { wr64(r.k.heap_cpu(fl), FREELIST_DEVVADDR, 0xfa_0000_0000) };
         reconstruct(&mut r.k, 1, &[]);
         assert_eq!(r32(&r, fl, FREELIST_CURRENT_PAGES), 1024, "current is the host's");
         assert_eq!(r32(&r, fl, FREELIST_READY_PAGES), 0, "ready is the host's");

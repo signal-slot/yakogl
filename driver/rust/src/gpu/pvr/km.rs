@@ -240,6 +240,12 @@ pub struct YdPvrFl {
     /// KiB taken from the render pool for grows when the firmware asked
     /// (on-demand grows, [`super::freelist::grow`]; 0 without them).
     pub pool_kib: u32,
+    /// The PFN array, GPU address: what [`super::freelist::build`] wrote to
+    /// the firmware's `psFreeListDevVAddr`, and what
+    /// [`super::freelist::reconstruct`] writes there again (the DDK's
+    /// `sFreeListBaseDevVAddr`). The host keeps it; it never reads it back
+    /// from firmware memory (issue #30022).
+    pub arr_gpu: u64,
 }
 
 const _: () = {
@@ -267,23 +273,24 @@ const _: () = {
     assert!(offset_of!(YdPvrKm, nfls) == 664);
     assert!(offset_of!(YdPvrKm, fl_pool_phys) == 672);
     assert!(offset_of!(YdPvrKm, fls) == 680);
-    assert!(size_of::<YdPvrFl>() == 64);
+    assert!(size_of::<YdPvrFl>() == 72);
     assert!(offset_of!(YdPvrFl, arr) == 16);
     assert!(offset_of!(YdPvrFl, backing_phys) == 24);
     assert!(offset_of!(YdPvrFl, npages) == 32);
     assert!(offset_of!(YdPvrFl, grows) == 56);
-    assert!(offset_of!(YdPvrKm, sysinit_off) == 680 + 64 * FL_MAX);
-    assert!(offset_of!(YdPvrKm, hwrinfobuf_off) == 680 + 64 * FL_MAX + 12);
-    assert!(offset_of!(YdPvrKm, fl_grow_pfn) == 680 + 64 * FL_MAX + 16);
-    assert!(offset_of!(YdPvrKm, fl_spare_pfn) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX);
-    assert!(offset_of!(YdPvrKm, fw_stats) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 8);
-    assert!(offset_of!(YdPvrKm, stop_cause) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 36);
-    assert!(offset_of!(YdPvrKm, fwccb_check) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 56);
-    assert!(offset_of!(YdPvrKm, fw_uncached) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 80);
+    assert!(offset_of!(YdPvrFl, arr_gpu) == 64);
+    assert!(offset_of!(YdPvrKm, sysinit_off) == 680 + 72 * FL_MAX);
+    assert!(offset_of!(YdPvrKm, hwrinfobuf_off) == 680 + 72 * FL_MAX + 12);
+    assert!(offset_of!(YdPvrKm, fl_grow_pfn) == 680 + 72 * FL_MAX + 16);
+    assert!(offset_of!(YdPvrKm, fl_spare_pfn) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX);
+    assert!(offset_of!(YdPvrKm, fw_stats) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 8);
+    assert!(offset_of!(YdPvrKm, stop_cause) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 36);
+    assert!(offset_of!(YdPvrKm, fwccb_check) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 56);
+    assert!(offset_of!(YdPvrKm, fw_uncached) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 80);
     assert!(
-        offset_of!(YdPvrKm, pool_top_above) == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 88
+        offset_of!(YdPvrKm, pool_top_above) == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 88
     );
-    assert!(size_of::<YdPvrKm>() == 680 + 64 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 104);
+    assert!(size_of::<YdPvrKm>() == 680 + 72 * FL_MAX + 16 + 4 * FL_GROWS_MAX * FL_MAX + 4 * FL_MAX + 104);
 };
 
 /// Log levels (Zephyr's numbering).

@@ -1971,6 +1971,7 @@ struct yd_pvr_fl {
 	uint32_t backed, reserve;       /* backing pages listed so far / still unlisted */
 	uint32_t grows;                 /* grows served */
 	uint32_t pool_kib;              /* KiB taken from the render pool for on-demand grows */
+	uint64_t arr_gpu;               /* the PFN array, GPU address (the host's; reconstruct writes it back) */
 };
 
 struct yd_pvr_km {
@@ -3210,33 +3211,34 @@ _Static_assert(offsetof(struct yd_pvr_km, pm_bump) == 632, "yd_pvr_km.pm_bump");
 _Static_assert(offsetof(struct yd_pvr_km, nfls) == 664, "yd_pvr_km.nfls");
 _Static_assert(offsetof(struct yd_pvr_km, fl_pool_phys) == 672, "yd_pvr_km.fl_pool_phys");
 _Static_assert(offsetof(struct yd_pvr_km, fls) == 680, "yd_pvr_km.fls");
-_Static_assert(sizeof(struct yd_pvr_fl) == 64, "struct yd_pvr_fl");
+_Static_assert(sizeof(struct yd_pvr_fl) == 72, "struct yd_pvr_fl");
 _Static_assert(offsetof(struct yd_pvr_fl, arr) == 16, "yd_pvr_fl.arr");
 _Static_assert(offsetof(struct yd_pvr_fl, backing_phys) == 24, "yd_pvr_fl.backing_phys");
 _Static_assert(offsetof(struct yd_pvr_fl, npages) == 32, "yd_pvr_fl.npages");
 _Static_assert(offsetof(struct yd_pvr_fl, grows) == 56, "yd_pvr_fl.grows");
-_Static_assert(offsetof(struct yd_pvr_km, sysinit_off) == 680 + 64 * YD_PVR_FL_MAX, "yd_pvr_km.sysinit_off");
-_Static_assert(offsetof(struct yd_pvr_km, hwrinfobuf_off) == 680 + 64 * YD_PVR_FL_MAX + 12,
+_Static_assert(offsetof(struct yd_pvr_fl, arr_gpu) == 64, "yd_pvr_fl.arr_gpu");
+_Static_assert(offsetof(struct yd_pvr_km, sysinit_off) == 680 + 72 * YD_PVR_FL_MAX, "yd_pvr_km.sysinit_off");
+_Static_assert(offsetof(struct yd_pvr_km, hwrinfobuf_off) == 680 + 72 * YD_PVR_FL_MAX + 12,
 	       "yd_pvr_km.hwrinfobuf_off");
-_Static_assert(offsetof(struct yd_pvr_km, fl_grow_pfn) == 680 + 64 * YD_PVR_FL_MAX + 16,
+_Static_assert(offsetof(struct yd_pvr_km, fl_grow_pfn) == 680 + 72 * YD_PVR_FL_MAX + 16,
 	       "yd_pvr_km.fl_grow_pfn");
 _Static_assert(offsetof(struct yd_pvr_km, fw_stats) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 8,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 8,
 	       "yd_pvr_km.fw_stats");
 _Static_assert(offsetof(struct yd_pvr_km, stop_cause) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 36,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 36,
 	       "yd_pvr_km.stop_cause");
 _Static_assert(offsetof(struct yd_pvr_km, fwccb_check) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 56,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 56,
 	       "yd_pvr_km.fwccb_check");
 _Static_assert(offsetof(struct yd_pvr_km, fw_uncached) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 80,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 80,
 	       "yd_pvr_km.fw_uncached");
 _Static_assert(offsetof(struct yd_pvr_km, pool_top_above) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 88,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 88,
 	       "yd_pvr_km.pool_top_above");
 _Static_assert(sizeof(struct yd_pvr_km) ==
-		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 104,
+		       680 + 72 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 104,
 	       "struct yd_pvr_km");
 _Static_assert(sizeof(struct yd_pvr_fwinit) == 28, "struct yd_pvr_fwinit");
 _Static_assert(sizeof(struct yd_pvr_hwrt) == 176, "struct yd_pvr_hwrt");
