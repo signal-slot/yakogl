@@ -612,6 +612,11 @@ pub(super) fn merged_break(m: &Module<'_>, nodes: &[Node], k: usize) -> Option<(
                 }
             }
             Node::If { then_, else_, .. } => {
+                /* a `return` the same as the rest after the loop
+                 * ([`loop_return::is_return_break`]) */
+                if super::loop_return::is_return_break(m, nodes, j) {
+                    return Some((j, false));
+                }
                 if else_.len == 0 && m.nodes_of(then_) == [Node::Break] {
                     return Some((j, false));
                 }

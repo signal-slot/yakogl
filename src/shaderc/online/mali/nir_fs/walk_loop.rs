@@ -231,8 +231,9 @@ pub(super) fn kept_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[
     }
     /* a body that ends in a `break` and has no `continue` runs once:
      * `wrapper_unroll` (nir_opt_loop_unroll.c) drops the loop, its head
-     * test an `if` around the one pass (deqp_loops_fs_uncond_break) */
-    if ends_in_break(nodes) && !holds_continue(m, nodes) {
+     * test an `if` around the one pass (deqp_loops_fs_uncond_break), as
+     * does one that always returns ([`loop_return::always_returns`]) */
+    if (ends_in_break(nodes) || super::loop_return::always_returns(m, nodes).is_some()) && !holds_continue(m, nodes) {
         return false;
     }
     let Some(head) = nodes.iter().find(|n| !matches!(n, Node::Instr(_))) else { return false };
@@ -1018,6 +1019,8 @@ pub(super) fn walk_kept_loop(
     if stored_lanes(m, body, &mut masks)? {
         return Err(MaliError::LoopForm);
     }
+    /* a return's slot and flag: no phi ([`loop_return::drop_return_lanes`]) */
+    super::loop_return::drop_return_lanes(m, nodes, &mut masks);
     /* a lane the body stores that holds no value before the loop and is
      * read before its store in a pass (`tmp[i] = ..` of an uninitialised
      * `tmp`, its other lanes read after the loop): Mesa's phi takes the
