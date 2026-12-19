@@ -2645,10 +2645,26 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     // SAFETY: a shader object's NUL-terminated copy of its source, or null.
     st.es300[ctx][obj_index(program)] =
         !crate::REPORT_ES2 && !vs_src.is_null() && is_glsl_es300(unsafe { util::cstr_bytes(vs_src) });
-    match link_attrib_layout(ctx, program, p, vs_src, &explicit, log)? {
+    /* a program that captures varyings keeps every vertex output in its
+     * vertex shader (`shaderc::set_link_captures`), put back on every way
+     * out of the link */
+    struct Captures(bool);
+    impl Drop for Captures {
+        fn drop(&mut self) {
+            shaderc::set_link_captures(self.0);
+        }
+    }
+    let captures = Captures(shaderc::set_link_captures(!crate::REPORT_ES2 && inputs.tf.count > 0));
+    let relinked = link_attrib_layout(ctx, program, p, vs_src, &explicit, log).and_then(|r| match r {
+        None => link_vs_for_fs(p, vs_src, log).map(|()| None),
+        some => Ok(some),
+    });
+    drop(captures);
+    match relinked? {
         /* the vertex shader for the fragment shader (with a map, the
-         * attribute relink's call carried the fragment shader already) */
-        None => link_vs_for_fs(p, vs_src, log)?,
+         * attribute relink's call carried the fragment shader already):
+         * done above */
+        None => {}
         Some(active) => {
             st.relinked[ctx][obj_index(program)] = true;
             if let Some(active) = active {

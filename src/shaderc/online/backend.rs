@@ -557,9 +557,21 @@ impl SnirPartner {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LinkConsts(super::mali_codegen::FsConsts);
 
+/// The constant varyings of a program's vertex shader that its fragment
+/// shader reads as constants (the PowerVR's link, Mesa's `pco_link_nir`:
+/// [`pvr_vs_for_fragment`], `lower::constant_varyings`): each fragment
+/// varying location and its bits, in the order the link found them.
+#[cfg(feature = "gpu-powervr")]
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LinkConsts {
+    at: [(u8, [u32; 4]); codegen::PVR_MAX_LINK_CONSTS],
+    n: u8,
+}
+
 /// No other GPU folds a vertex shader's constants into the fragment shader:
 /// nothing, in no bytes.
-#[cfg(not(feature = "gpu-mali"))]
+#[cfg(not(any(feature = "gpu-mali", feature = "gpu-powervr")))]
 #[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LinkConsts;
@@ -567,15 +579,46 @@ pub struct LinkConsts;
 impl LinkConsts {
     #[cfg(feature = "gpu-mali")]
     const NONE: LinkConsts = LinkConsts(super::mali_codegen::FsConsts::NONE);
-    #[cfg(not(feature = "gpu-mali"))]
+    #[cfg(feature = "gpu-powervr")]
+    const NONE: LinkConsts = LinkConsts { at: [(0, [0; 4]); codegen::PVR_MAX_LINK_CONSTS], n: 0 };
+    #[cfg(not(any(feature = "gpu-mali", feature = "gpu-powervr")))]
     const NONE: LinkConsts = LinkConsts;
+
+    /// The fragment locations and their constants.
+    #[cfg(feature = "gpu-powervr")]
+    fn as_slice(&self) -> &[(u8, [u32; 4])] {
+        &self.at[..self.n as usize]
+    }
+
+    #[cfg(feature = "gpu-powervr")]
+    pub fn is_none(&self) -> bool {
+        self.n == 0
+    }
+
+    /// The bytes the record key chains ([`record_key`]): each varying's
+    /// fragment location and its four lanes' bits. None for none, so every
+    /// other key is the one it was.
+    #[cfg(feature = "gpu-powervr")]
+    fn key(&self) -> Option<[u8; 17 * codegen::PVR_MAX_LINK_CONSTS]> {
+        if self.is_none() {
+            return None;
+        }
+        let mut k = [0u8; 17 * codegen::PVR_MAX_LINK_CONSTS];
+        for (d, &(loc, bits)) in k.as_chunks_mut::<17>().0.iter_mut().zip(self.as_slice()) {
+            d[0] = loc;
+            for (b, w) in d[1..].as_chunks_mut::<4>().0.iter_mut().zip(bits) {
+                *b = w.to_le_bytes();
+            }
+        }
+        Some(k)
+    }
 
     #[cfg(feature = "gpu-mali")]
     pub fn is_none(&self) -> bool {
         self.0.is_empty()
     }
     /* the V3D links a program record, never `link_substituted` */
-    #[cfg(not(any(feature = "gpu-mali", feature = "gpu-v3d")))]
+    #[cfg(not(any(feature = "gpu-mali", feature = "gpu-powervr", feature = "gpu-v3d")))]
     fn is_none(&self) -> bool {
         true
     }
@@ -605,6 +648,11 @@ impl LinkConsts {
 /// expressions the link moves into the vertex shader, as the bytes the
 /// back end encodes them in (`mali::motion`): a slice, empty for every
 /// other compile, so a record of any other GPU carries no room for them.
+/// On the PowerVR ([`pvr_vs_for_fragment`]) the reads are the vertex
+/// varying locations the program's vertex shader stores (whole, mask
+/// 0xf), and `moved` the constants the link moved the other way, into the
+/// fragment shader: [`PVR_MOVED_BYTES`] each, the vertex location and the
+/// four lanes' bits ([`pvr_link_consts`] reads them at link).
 /// In a record the slice is in its keep extent ([`publish_as`] copies it
 /// there, as it copies the attribute map); the facts of a compile borrow
 /// the caller's.
@@ -1531,7 +1579,7 @@ fn record_key(
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
-    #[cfg(feature = "gpu-mali")]
+    #[cfg(any(feature = "gpu-mali", feature = "gpu-powervr"))]
     if let Some(k) = facts.consts.key() {
         let mut sha = sha;
         for extra in [&b"vs-consts"[..], &k[..]] {
@@ -1607,8 +1655,8 @@ fn compile_and_publish_keyed(
             )));
         }
         let compiled = match map {
-            /* only the Mali builds a vertex shader for a fragment shader's
-             * reads (`vs_for_fragment`) */
+            /* the Mali's vertex shader for a fragment shader's reads
+             * (`vs_for_fragment`); the PowerVR's is below */
             #[cfg(feature = "gpu-mali")]
             None if facts.fs_reads.program => codegen::compile_vs_for_reads(
                 glsl,
@@ -1629,6 +1677,14 @@ fn compile_and_publish_keyed(
                     Err(constant_lanes_refused())
                 }
             }
+            /* the PowerVR's link: a program's vertex shader storing only
+             * what its fragment shader reads, or that fragment shader with
+             * the vertex shader's constants (`pvr_vs_for_fragment`); a draw's
+             * variant of either keeps them (`Facts::of`) */
+            #[cfg(feature = "gpu-powervr")]
+            None if facts.fs_reads.program || !facts.consts.is_none() => {
+                pvr_program_stage(stage, glsl, blend_key, names, None, facts, scratch)
+            }
             None => {
                 let plain = codegen::compile_linked_blocks(stage, glsl, blend_key, names, scratch, store::keep());
                 #[cfg(feature = "gpu-mali")]
@@ -1642,7 +1698,11 @@ fn compile_and_publish_keyed(
                 let reads = facts.fs_reads.program.then(|| facts.fs_reads.reads());
                 codegen::compile_vs_mapped_blocks(glsl, map, reads, facts.fs_reads.moved, scratch, store::keep())
             }
-            #[cfg(not(feature = "gpu-mali"))]
+            /* the PowerVR's at the link's locations, for the fragment
+             * shader's reads as well (`pvr_vs_for_fragment` with the map) */
+            #[cfg(feature = "gpu-powervr")]
+            Some(map) => pvr_program_stage(stage, glsl, blend_key, names, Some(map), facts, scratch),
+            #[cfg(not(any(feature = "gpu-mali", feature = "gpu-powervr")))]
             Some(map) => codegen::compile_vs_mapped_blocks(glsl, map, scratch, store::keep()),
         };
         compiled.and_then(|(sh, b)| {
@@ -1660,6 +1720,31 @@ fn compile_and_publish_keyed(
         Ok(rec) => Ok(rec),
         Err(left) => Err(report(log, stage, CompileError::OutOfMemory { which: Which::Keep, left })),
     }
+}
+
+/// A PowerVR program's stage as `facts` say the link left it
+/// ([`codegen::PvrLink`]): a vertex shader built for a fragment shader
+/// stores the varying locations of `facts.fs_reads` and no other; a
+/// fragment shader reads `facts.consts` as constants.
+#[cfg(feature = "gpu-powervr")]
+fn pvr_program_stage<'s>(
+    stage: u32,
+    glsl: &[u8],
+    blend_key: u32,
+    zero: &[&str],
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    facts: Facts<'_>,
+    scratch: &super::arena::Arena<'s>,
+) -> Result<(ShcShader, codegen::Blocks<'s>), CompileError> {
+    let mut keep = [false; 256];
+    for &(loc, _) in facts.fs_reads.reads() {
+        keep[loc as usize] = true;
+    }
+    let link = codegen::PvrLink {
+        keep: (stage == SHC_STAGE_VERTEX && facts.fs_reads.program).then_some(&keep),
+        consts: if stage == SHC_STAGE_FRAGMENT { facts.consts.as_slice() } else { &[] },
+    };
+    codegen::compile_pvr_program_stage(stage, glsl, blend_key, zero, map, link, scratch, store::keep())
 }
 
 /// The Mali's refusal of a varying lane computed from no attribute, the
@@ -2143,10 +2228,10 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
     let _ = vs;
     let (vsrc, fsrc) = (vr.source, fr.source);
     let fs_copy = *fs;
-    let verdict = store::with_scratch(|a| -> Result<(ZeroList, bool), i32> {
+    let verdict = store::with_scratch(|a| -> Result<(ZeroList, bool, LinkConsts), i32> {
         let text = |t: &[u8]| core::str::from_utf8(t).ok().and_then(|s| a.alloc_str(s).ok());
         let (Some(vsrc), Some(fsrc)) = (text(vsrc), text(fsrc)) else {
-            return Ok((ZeroList::EMPTY, false));
+            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
         };
         use super::sema::Stage;
         /* Both sources compiled, so neither can fail here short of running
@@ -2154,7 +2239,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         let (Ok(vi), Ok(fi)) =
             (super::reflect::interface(a, Stage::Vertex, vsrc), super::reflect::interface(a, Stage::Fragment, fsrc))
         else {
-            return Ok((ZeroList::EMPTY, false));
+            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
         };
 
         for fu in fi.uniforms {
@@ -2219,7 +2304,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
          * `linkage.varying_type_mismatch_1` reads its varying only under
          * `if (false)`. A varying the record lists counts too. */
         let Ok(fl) = super::lower::compile_to_ir(a, Stage::Fragment, fsrc) else {
-            return Ok((ZeroList::EMPTY, false));
+            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
         };
         let statically_read = |name: &str| {
             fl.module
@@ -2276,7 +2361,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
          * output (its register is never written, so the fragment shader
          * would read whatever was there), the GC7000 omits it. */
         let Ok(vl) = super::lower::compile_to_ir(a, Stage::Vertex, vsrc) else {
-            return Ok((ZeroList::EMPTY, false));
+            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
         };
         /* A constant W (the vertex shader's gl_Position.w, strictly: see
          * ir::Module::constant_position_w) makes every varying affine: the
@@ -2287,6 +2372,12 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
             && super::powervr::select::samples_with_plane_gradients(&fl.module);
         #[cfg(not(feature = "gpu-powervr"))]
         let affine = false;
+        /* the constants the program's vertex shader no longer stores
+         * (`pvr_vs_for_fragment`), at the fragment shader's locations */
+        #[cfg(feature = "gpu-powervr")]
+        let consts = pvr_link_consts(vr, &vl.module, &fl.module);
+        #[cfg(not(feature = "gpu-powervr"))]
+        let consts = LinkConsts::NONE;
         let written = |name: &str| {
             vl.module
                 .outputs
@@ -2316,11 +2407,11 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         if full {
             /* More than the table can hold: leave it to the table rules,
              * which refuse it by name rather than half-substitute. */
-            return Ok((ZeroList::EMPTY, affine));
+            return Ok((ZeroList::EMPTY, affine, consts));
         }
-        Ok((zero, affine))
+        Ok((zero, affine, consts))
     });
-    let (zero, affine) = match verdict {
+    let (zero, affine, consts) = match verdict {
         Some(Ok(z)) => z,
         Some(Err(rc)) => return rc,
         /* A compile inside a compile. Elsewhere the table rules still apply
@@ -2333,7 +2424,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
     };
     #[cfg(feature = "gpu-v3d")]
     {
-        let _ = affine;
+        let _ = (affine, consts);
         link_program(vr, fr, &zero, fs, log)
     }
     #[cfg(not(feature = "gpu-v3d"))]
@@ -2343,7 +2434,9 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
          * reads the lanes left; the program's vertex shader was built for
          * that fragment shader's reads (`vs_for_fragment`). Not with a zero
          * list: a vertex shader that leaves a varying unwritten is refused
-         * at its compile on this GPU. */
+         * at its compile on this GPU. The PowerVR's (Mesa's pco_link_nir)
+         * folds the constant varyings its program's vertex shader no longer
+         * stores (`consts`, from the closure above), beside a zero list. */
         /* a program whose vertex shader the shader NIR path built for this
          * fragment shader ([`vs_for_fragment`]): its fragment shader is the
          * same program's */
@@ -2366,9 +2459,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
             };
         }
         #[cfg(feature = "gpu-mali")]
-        let consts = if zero.n == 0 { link_consts_of(vsrc, fsrc) } else { None }.unwrap_or(LinkConsts::NONE);
-        #[cfg(not(feature = "gpu-mali"))]
-        let consts = LinkConsts::NONE;
+        let consts = if zero.n == 0 { link_consts_of(vsrc, fsrc) } else { None }.unwrap_or(consts);
         let rc = link_substituted(fr, &zero, affine, consts, fs, log);
         if rc != 0 {
             return rc;
@@ -2399,7 +2490,8 @@ fn link_checked(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter) -> i32 {
 
 /// The fragment shader recompiled with the varyings in `zero` read as 0,
 /// without exact gradients when `w_constant`, and with the vertex shader's
-/// constant lanes `consts` folded in (the Mali), in place of `*fs` (see
+/// constant lanes `consts` folded in (the Mali; on the PowerVR its constant
+/// varyings, [`pvr_link_consts`]), in place of `*fs` (see
 /// [`link_online`]). Not on the V3D, where the program compile applies the
 /// list.
 #[cfg(not(feature = "gpu-v3d"))]
@@ -2631,11 +2723,13 @@ pub fn v3d_f32_rt_variant(
 /// link decided (SHADERC_NOTES.md, "Attribute registers decided at link").
 /// With no map, for the program's fragment shader `fs`: on the Mali, the
 /// vertex shader storing only the components `fs` reads
-/// ([`vs_for_fragment`], Mesa's nir_opt_varyings); 1, and `*out`
+/// ([`vs_for_fragment`], Mesa's nir_opt_varyings), on the PowerVR only the
+/// varyings `fs` reads and does not get as constants
+/// ([`pvr_vs_for_fragment`], Mesa's pco_link_nir); 1, and `*out`
 /// untouched, when there is nothing to build (the shader's own vertex code
-/// is the program's, on every other GPU always). With a map the Mali reads
-/// `fs` too: the program's vertex shader is built for `fs` at the map's
-/// locations (#11388); the other GPUs do not read it then.
+/// is the program's, on every other GPU always). With a map the Mali and
+/// the PowerVR read `fs` too: the program's vertex shader is built for `fs`
+/// at the map's locations (#11388); the other GPUs do not read it then.
 /// A program's copy, so at the program's end of the keep region, and cached
 /// under the source and the map or the reads.
 #[doc(hidden)]
@@ -2664,10 +2758,11 @@ pub unsafe extern "C" fn online_compile_vs_linked(
     // SAFETY: a NUL-terminated source (the shader object's copy) and a map
     // the caller holds across the call.
     let (text, map) = unsafe { (cstr_bytes(glsl), &*map) };
-    /* the Mali's program vertex shader is built for the fragment shader's
-     * reads at the link's locations too; 1 when `fs` is none of its
-     * records, and then the shader stores every output it writes */
-    #[cfg(feature = "gpu-mali")]
+    /* the Mali's and the PowerVR's program vertex shader is built for the
+     * fragment shader's reads at the link's locations too; 1 when there is
+     * nothing to build for `fs`, and then the shader stores every output it
+     * writes */
+    #[cfg(any(feature = "gpu-mali", feature = "gpu-powervr"))]
     if !fs.is_null() {
         // SAFETY: `fs` is the program's fragment shader, valid across the call.
         match vs_for_fragment(text, Some(map), unsafe { &*fs }, out, &mut log) {
@@ -2807,6 +2902,8 @@ fn vs_for_fragment(
     out: *mut ShcShader,
     log: &mut CStrWriter,
 ) -> i32 {
+    #[cfg(feature = "gpu-powervr")]
+    return pvr_vs_for_fragment(text, map, fs, out, log);
     /* the shader NIR path first: the program through it when it takes
      * both stages; else a stage that waits for the program has the old
      * path's refusal, and the old path builds the vertex shader below */
@@ -2908,8 +3005,132 @@ fn vs_for_fragment(
             Err(rc) => rc,
         };
     }
-    let _ = (text, map, fs, out, log);
-    1
+    #[cfg(not(feature = "gpu-powervr"))]
+    {
+        let _ = (text, map, fs, out, log);
+        1
+    }
+}
+
+/// The bytes one moved constant takes in [`FsReads::moved`] on the
+/// PowerVR: the vertex varying location, then its four lanes' bits.
+#[cfg(feature = "gpu-powervr")]
+const PVR_MOVED_BYTES: usize = 17;
+
+/// [`vs_for_fragment`] on the PowerVR: the program's vertex shader built
+/// as Mesa's link leaves it (`pco_link_nir`, pco_nir.c, before either stage
+/// is compiled): a varying `fs` does not read is not stored
+/// (`nir_remove_unused_varyings`), and one the vertex shader writes as a
+/// constant on every path is not stored either: the link compiles the
+/// fragment shader with the constant in its place (`nir_link_opt_varyings`;
+/// [`pvr_link_consts`], `lower::constant_varyings`). The rest are packed as
+/// before (`assemble::vertex_output_offsets`), so the vertex output is
+/// smaller by every varying taken out.
+///
+/// The record is keyed by the varyings kept and the constants moved
+/// ([`FsReads::key`]): a vertex shader built for one fragment shader is the
+/// record of another only when that one reads the same varyings, and then
+/// it is that program's vertex shader too. A draw's variant of it (vertex
+/// input, uniform values, sampler state) keeps both (`Facts::of`).
+///
+/// Constants move only into a fragment shader this back end compiled (it is
+/// compiled again at link). 1, and `*out` untouched, when the program
+/// needs every varying the shader stores, or captures varyings by transform
+/// feedback (`shaderc::link_captures`): its own record is the program's.
+#[cfg(feature = "gpu-powervr")]
+fn pvr_vs_for_fragment(
+    text: &[u8],
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    fs: &ShcShader,
+    out: *mut ShcShader,
+    log: &mut CStrWriter,
+) -> i32 {
+    /* a program that captures varyings keeps every one
+     * (`shaderc::link_captures`) */
+    if crate::shaderc::link_captures() {
+        return 1;
+    }
+    let move_consts = base_of(fs).is_some_and(|fr| fr.stage == SHC_STAGE_FRAGMENT);
+    let n = (fs.num_varyings as usize).min(fs.varyings.len());
+    /* the fragment record lists the varyings it reads (a matrix's later
+     * columns unnamed); a vertex output pairs by its base name */
+    let reads = |name: &[u8]| {
+        (0..n).map(|i| crate::shaderc::varying_name(fs, i)).any(|v| !v.is_empty() && base_name(v) == base_name(name))
+    };
+    let plan = match store::with_scratch(|a| codegen::pvr_vs_plan(text, &reads, move_consts, a)) {
+        Some(Ok(p)) => p,
+        Some(Err(e)) => return report(log, SHC_STAGE_VERTEX, e),
+        None => return report(log, SHC_STAGE_VERTEX, CompileError::Reentered),
+    };
+    if !plan.changed {
+        return 1;
+    }
+    let mut reads = FsReads { program: true, ..FsReads::NONE };
+    for loc in (0..=255u8).filter(|&l| plan.keep[l as usize]) {
+        let Some(r) = reads.at.get_mut(reads.n as usize) else {
+            /* more varyings than a record holds: the shader's own compile
+             * refused them already */
+            return 1;
+        };
+        *r = (loc, 0xf);
+        reads.n += 1;
+    }
+    let mut moved = [0u8; PVR_MOVED_BYTES * codegen::PVR_MAX_LINK_CONSTS];
+    for (d, &(loc, bits)) in moved.as_chunks_mut::<PVR_MOVED_BYTES>().0.iter_mut().zip(&plan.consts[..plan.nconsts]) {
+        d[0] = loc;
+        for (b, w) in d[1..].as_chunks_mut::<4>().0.iter_mut().zip(bits) {
+            *b = w.to_le_bytes();
+        }
+    }
+    reads.moved = &moved[..PVR_MOVED_BYTES * plan.nconsts];
+    let facts = Facts { fs_reads: reads, ..Facts::plain() };
+    match compile_and_publish_linked(
+        SHC_STAGE_VERTEX,
+        Glsl::of(text),
+        0,
+        &ZeroList::EMPTY,
+        map,
+        facts,
+        store::KeepEnd::Low,
+        log,
+    ) {
+        Ok(sh) => {
+            // SAFETY: out is non-null and points at the caller's shc_shader.
+            unsafe { out.write(sh) };
+            0
+        }
+        Err(rc) => rc,
+    }
+}
+
+/// The constants a PowerVR program's vertex shader `vr` no longer stores
+/// ([`pvr_vs_for_fragment`]), at the fragment shader's varying locations:
+/// each paired by name through the two stages' IR (`vs` the vertex
+/// shader's, `fs` the fragment shader's). None for a vertex shader not
+/// built for a program, or one that moved nothing.
+#[cfg(feature = "gpu-powervr")]
+fn pvr_link_consts(vr: &Base, vs: &ir::Module<'_>, fs: &ir::Module<'_>) -> LinkConsts {
+    let mut out = LinkConsts::NONE;
+    if !vr.fs_reads.program {
+        return out;
+    }
+    let varying = |io: &&ir::IoDecl<'_>| io.kind == ir::IoKind::Varying;
+    for c in vr.fs_reads.moved.as_chunks::<PVR_MOVED_BYTES>().0 {
+        let Some(name) = vs.outputs.iter().filter(varying).find(|io| io.location == c[0]).map(|io| io.name) else {
+            continue;
+        };
+        let Some(loc) = fs.inputs.iter().filter(varying).find(|io| io.name == name).map(|io| io.location) else {
+            continue;
+        };
+        let Some(slot) = out.at.get_mut(out.n as usize) else { break };
+        let mut bits = [0u32; 4];
+        for (w, b) in bits.iter_mut().zip(c[1..].as_chunks::<4>().0) {
+            *w = u32::from_le_bytes(*b);
+        }
+        *slot = (loc, bits);
+        out.n += 1;
+    }
+    out
 }
 
 /* ---- sampler-state variants (shaderc::LodKey) ----------------------------- */
