@@ -11918,29 +11918,31 @@ fn glsl_leaves_a_chain_of_matrix_local_columns_in_order() {
 /// highp attributes is `(a + b) + (c + d)` at 32 bits (attr32); of mediump
 /// uniforms, fp16 storage, `(a + b) + (c + d)` at 16 bits (uni16); of four
 /// mediump varyings in a mediump fragment shader, each read narrowed,
-/// `((a + b) + c) + d` (fsvary). These three are byte-equal.
+/// `((a + b) + c) + d` (fsvary); of four mediump attributes, each read
+/// narrowed, `((a + b) + c) + d` at 16 bits (attr16, probe q8: the vertex
+/// walk's fp16 sum of attribute lanes, alu16.rs `vs_attr_sum16`). These
+/// four are byte-equal.
 #[test]
 fn glsl_rebalances_only_a_tree_without_a_conversion() {
     let mut failed = Vec::new();
-    for (name, vs, fs, json) in [pair!("prec_rebal_attr32"), pair!("prec_rebal_uni16"), pair!("prec_rebal_fsvary")] {
+    for (name, vs, fs, json) in
+        [pair!("prec_rebal_attr32"), pair!("prec_rebal_uni16"), pair!("prec_rebal_fsvary"), pair!("prec_rebal_attr16")]
+    {
         if let Err(e) = std::panic::catch_unwind(|| check_program(vs, fs, json)) {
             let m = e.downcast_ref::<String>().cloned().unwrap_or_else(|| format!("{:?}", e.downcast_ref::<&str>()));
             failed.push(format!("{name}: {m}"));
         }
     }
-    assert!(failed.is_empty(), "{} of 3 differ:\n{}", failed.len(), failed.join("\n"));
+    assert!(failed.is_empty(), "differ:\n{}", failed.join("\n"));
 }
 
-/// The two probes whose trees the passes now leave as Mesa's, but whose
-/// words still differ. attr16 (q8): four mediump attributes,
-/// `((a + b) + c) + d`, each read narrowed, at 16 bits. local16 (q9): four
-/// 16-bit locals, read twice each, `(ma + mb) + (mc + md)` at 16 bits, and
-/// `ma * mb` a 32-bit `fmul` of the attributes (the late mediump rule).
-/// The vertex walk builds both sums at 32 bits: it has no fp16 form for an
-/// operation of narrowed attributes alone (nir.rs `vs_uniform16` wants an
-/// fp16 uniform or a 16-bit lane), and attr16's splat of a 16-bit sum is
-/// four stores in Mesa. Pinned so that a fix of the walk moves them to the
-/// test above.
+/// The probe trees the passes leave as Mesa's. attr16 (q8): four mediump
+/// attributes, `((a + b) + c) + d`, each read narrowed, at 16 bits, now
+/// byte-equal (the test above). local16 (q9): four 16-bit locals, read
+/// twice each, `(ma + mb) + (mc + md)` at 16 bits, and `ma * mb` a 32-bit
+/// `fmul` of the attributes (the late mediump rule), whose words still
+/// differ: the vertex walk builds its sums at 32 bits. Pinned so that a fix
+/// of the walk moves it to the test above.
 #[test]
 fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
     /* the sum's root: its last `fadd`, which no `fadd` reads */
@@ -11967,13 +11969,12 @@ fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
     for half in [l, r] {
         assert!(alu_at(&ir, half.val).is_some_and(|(a, _)| a == AluOp::Fadd), "rebalanced: {ir:?}");
     }
-    for (name, vs, fs, json) in [pair!("prec_rebal_attr16"), pair!("prec_rebal_local16")] {
-        let Err(e) = std::panic::catch_unwind(|| check_program(vs, fs, json)) else {
-            panic!("{name}: byte-equal now; move it to the test above")
-        };
-        let m = e.downcast_ref::<String>().cloned().unwrap_or_default();
-        assert!(m.starts_with("vs.varying: "), "{name}: {m}");
-    }
+    let (name, vs, fs, json) = pair!("prec_rebal_local16");
+    let Err(e) = std::panic::catch_unwind(|| check_program(vs, fs, json)) else {
+        panic!("{name}: byte-equal now; move it to the test above")
+    };
+    let m = e.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(m.starts_with("vs.varying: "), "{name}: {m}");
 }
 
 /// #12009: a value of no known class that no output reads asks no

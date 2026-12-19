@@ -40,11 +40,10 @@
 //!
 //! The vertex twin of `funcsum_fs`
 //! (`shaders.functions.misc.multi_arg_float_vertex`,
-//! `deqp_arith_other_x_vs_mediump` of `tests/mali_deqp_arith.rs`) compiles
-//! too, its sums in Mesa's order, but is not byte-equal: the vertex
-//! builder makes a mediump sum of attribute lanes at 32 bits where Mesa
-//! makes it at 16, with or without a function
-//! (`funcsum_vs_is_no_longer_refused`).
+//! `deqp_arith_other_x_vs_mediump` of `tests/mali_deqp_arith.rs`) is
+//! byte-equal too (`funcsum_vs`): its sums keep Mesa's order, and the
+//! vertex walk makes a mediump sum of attribute lanes at 16 bits, as Mesa
+//! does (item fix-vs-sum16, `tests/mali_vs_sum16.rs`).
 //!
 //! Each dEQP pair is the program the host dEQP run compiled
 //! (`tools/cts/deqp-es2-programs.sh`; `.license` sidecars); the references
@@ -83,12 +82,11 @@ fn rebalance_funcsum_fs() {
     mali_ref::assert_matches("deqp_misc2_rebalance_funcsum_fs");
 }
 
-/// The vertex twin compiles (it was `MaliError::Rebalance`); its words are
-/// not Mesa's yet, see the header.
+/// The vertex twin (it was `MaliError::Rebalance`): its sums in Mesa's
+/// order, at 16 bits.
 #[test]
-fn funcsum_vs_is_no_longer_refused() {
-    let r = mali_ref::outcome("deqp_arith_other_x_vs_mediump");
-    assert!(r.is_ok(), "{:?}", r.err());
+fn funcsum_vs() {
+    mali_ref::assert_matches("deqp_arith_other_x_vs_mediump");
 }
 
 /// Two locals grafted into a sum (sf-rebalance-graft): their products and
