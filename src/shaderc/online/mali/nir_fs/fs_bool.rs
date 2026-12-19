@@ -1601,12 +1601,18 @@ impl<'s> Fs<'s> {
              * where the constant takes a compare of a varying's lane away:
              * the link kept that lane and Mesa's load stays as wide
              * (random.comparison_ops.fragment.27's `.v3` load of which one
-             * lane is read), which the layout does not draw.
+             * lane is read), which the layout does not draw. Where every
+             * varying lane the compare reads is read by another live
+             * instruction of the module too ([`lanes_read_twice`]), the
+             * load stays as wide without it and the lane folds as Mesa's
+             * does (basic_shader.91's `vec4(c, o, c, n) == vec4(m, l, a,
+             * k)`, `c` read again by `int(c)`: deqp_c1_fcmpdead_bs91).
              * Also dEQP's random vectors of constants and varyings,
              * `vec4(c, 1.0, c, 7.0) == vec4(b, 1.0, float(a), 7.0)`
              * (deqp_intvalue2_ivb8, tests/mali_intvalue2.rs) */
             (Val::Const(k @ (0 | u32::MAX)), v) | (v, Val::Const(k @ (0 | u32::MAX)))
-                if (self.bool32(v) || self.mask16(v)) && ((k == 0) == (op == Alu::Ior) || !self.reads_input(v, 0)) =>
+                if (self.bool32(v) || self.mask16(v))
+                    && ((k == 0) == (op == Alu::Ior) || !self.reads_input(v, 0) || self.inputs_read_twice(v, 0)) =>
             {
                 Ok(if (k == 0) == (op == Alu::Ior) { v } else { Val::Const(k) })
             }
@@ -1686,6 +1692,20 @@ impl<'s> Fs<'s> {
         }
     }
 
+    /// Every varying lane `v`'s tree reads is one of
+    /// [`Fs::lanes_read_twice`] ([`Fs::mask_op`]).
+    fn inputs_read_twice(&self, v: Val, depth: u8) -> bool {
+        let Val::Lane(n, c) = v else { return true };
+        let nd = self.nir.nodes[n as usize];
+        match nd.kind {
+            Kind::Input { loc, .. } => {
+                loc < 32 && self.lanes_read_twice >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0
+            }
+            Kind::Alu(a) => depth < 16 && nd.src[..a.arity()].iter().all(|&x| self.inputs_read_twice(x, depth + 1)),
+            _ => true,
+        }
+    }
+
     /// The `a` of `v`, a 32-bit `ieq(a, 0)`.
     pub(super) fn zero_compare(&self, v: Val) -> Option<Val> {
         let Val::Lane(n, 0) = v else { return None };
@@ -1729,4 +1749,30 @@ impl<'s> Fs<'s> {
             _ => None,
         }
     }
+}
+
+/// The varying lanes (bit `4 * loc + component`, `loc` below 32) that two
+/// or more live instructions of module `m` read ([`Fs::mask_op`]): a lane
+/// a folded compare no longer reads is still loaded for the other.
+pub(super) fn lanes_read_twice(m: &Module<'_>, live: &[bool]) -> u128 {
+    let n = m.instrs.len().min(MAX_VALUES);
+    let (mut once, mut twice) = (0u128, 0u128);
+    for (i, op) in m.instrs[..n].iter().enumerate() {
+        if !live.get(i).copied().unwrap_or(true) {
+            continue;
+        }
+        let mut mine = 0u128;
+        op.for_each_src(|s| {
+            if let Some(&ir::Op::LoadInput { slot: IoSlot::Varying(loc), comps }) = m.instrs.get(s.val.0 as usize) {
+                if loc < 32 {
+                    for &c in &s.swizzle {
+                        mine |= 1 << (4 * u32::from(loc) + u32::from(c.min(comps.max(1) - 1) & 3));
+                    }
+                }
+            }
+        });
+        twice |= once & mine;
+        once |= mine;
+    }
+    twice
 }
