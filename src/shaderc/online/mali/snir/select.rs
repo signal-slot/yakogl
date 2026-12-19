@@ -948,12 +948,12 @@ fn emit_load_var_buf(
     Ok(())
 }
 
-/// `BI_VARYING_NAME_FRAG_Z` and `_FRAG_W` (`enum bi_varying_name`, the
-/// generated bi_opcodes.h), gl_FragCoord.z and .w
-/// (pan_nir_lower_var_special.c:17-23); gl_PointCoord's `point` has no
-/// reference, so it is refused.
+/// `BI_VARYING_NAME_FRAG_Z`, `_FRAG_W` and `_POINT` (`enum
+/// bi_varying_name`, the generated bi_opcodes.h), gl_FragCoord.z and .w
+/// and gl_PointCoord (pan_nir_lower_var_special.c:17-26).
 const VARYING_NAME_FRAG_Z: i32 = super::lower_frag_coord::BI_VARYING_NAME_FRAG_Z;
 const VARYING_NAME_FRAG_W: i32 = super::lower_frag_coord::BI_VARYING_NAME_FRAG_W;
+const VARYING_NAME_POINT: i32 = super::lower_frag_coord::BI_VARYING_NAME_POINT;
 
 /// `bi_emit_load_var_special_pan` (:1419-1441): `LD_VAR_SPECIAL` of the
 /// varying `flags` names, at the centre through r61 (its barycentric a
@@ -968,7 +968,8 @@ fn emit_load_var_special(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: Ins
     let name = match sh.index(i, NirIndex::Flags) {
         Some(VARYING_NAME_FRAG_Z) => VaryingName::FragZ,
         Some(VARYING_NAME_FRAG_W) => VaryingName::FragW,
-        Some(_) => return refuse("a load_var_special_pan of a varying other than frag_z or frag_w"),
+        Some(VARYING_NAME_POINT) => VaryingName::Point,
+        Some(_) => return refuse("a load_var_special_pan of a varying other than frag_z, frag_w or point"),
         None => return defect(),
     };
     if sh.def(d).bits != 32 {
