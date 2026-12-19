@@ -1105,8 +1105,13 @@ pub(super) fn walk<'s>(
             }
             IrOp::Alu(a, s) => {
                 let at = AluSite { id: ValueId(id.0), a, s, width, kept: kept_loop.is_some() || outer_kept.is_some() };
-                /* at 16 bits where one of the forms takes it ([`forms`]) */
-                if !vs_form16(&mut vs, m, w, &at, &mut out)? {
+                /* Mesa's fold of the pair first ([`vs_fold_exp_log`]),
+                 * then at 16 bits where one of the forms takes it
+                 * ([`forms`]) */
+                if !vs_fold_exp_log(m, w, &at, &mut out)
+                    && !vs_fold_cmp(&mut vs, m, w, &at, &mut out)?
+                    && !vs_form16(&mut vs, m, w, &at, &mut out)?
+                {
                     vs_alu32(&mut vs, m, w, mask_chains, &at, &mut out)?;
                 }
             }

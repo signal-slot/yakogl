@@ -199,16 +199,32 @@ pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usiz
 /// ([`vs_if_over_gl`]) stays refused, as before bifrost's limit was taken
 /// ([`build`]): flattened, such a program compiles with other words than
 /// Mesa's (route.sh compare rule 2). Each shape comes off with the fold it
-/// waits for:
+/// waits for. `log2(exp2(x))` and the compare of `(x + c0) + c1` with a
+/// constant are Mesa's now ([`vs_fold_exp_log`], [`vs_fold_cmp`]); the
+/// programs they refused that still differ do so at the next shape, each
+/// measured on its reference:
 ///
-/// - `log2(exp2(x))` (GLSL's `log2(exp(a))`), which Mesa folds to `x`
-///   (nir_opt_algebraic.py `('flog2', ('fexp2', a))`) and the walk computes
-///   (all_features.vertex.45);
-/// - a float compare of `(x + c0) + c1` with a constant `c2`, which Mesa
-///   reassociates to a compare of `x` with `c2 - c1 - c0` (`fge(a + #b,
-///   #c)` twice) and the walk to a compare of `x + (c0 + c1)` with `c2`
-///   (all_features.vertex.90; one sum, `x + c1 >= c2`, is equal:
-///   all_features.vertex.10).
+/// - `frcp` of an `fexp2` lane (`atan`'s `1 / |y|` of `vec4(.., exp2(f *
+///   e), ..)`), which Mesa makes `fexp2(fneg(a))` (nir_opt_algebraic.py:1890,
+///   two `FMA_RSCALE`) and the walk a `FRCP.f32` of the `FEXP`
+///   (all_features.vertex.13, deqp_negzero_mainbuiltin_vs);
+/// - `fsqrt` of a vector of two or more computed lanes, which Mesa lowers on
+///   the vector (`lower_fsqrt` before `nir_lower_alu_width`: every lane's
+///   `FRSQ`, then every lane's `FRCP`) and the walk lane by lane
+///   (all_features.vertex.45's `sqrt(sqrt(log2(exp(a))))`);
+/// - a product with a constant of a folded `log2`/`exp2` pair whose
+///   operand is a product with a constant of a vector with constant and
+///   computed lanes: Mesa reassociates the constants on the vector
+///   (`fmul(fmul(a, #b), #c)`), so a constant lane is `x * (b * c)`, where
+///   the walk folds it `(x * b) * c` (all_features.vertex.76's `log(exp2(..))`
+///   of `log(vec4(12.875, z, y, x))`: 0x3F5F0AA7, the walk's 0x3F5F0AA8);
+/// - a float compare of `(x + c0) + c1` with a constant: the compare is
+///   Mesa's, but the one program with it that is refused here,
+///   all_features.vertex.90, then differs in the order of its flattened
+///   side (the vector constructors of `vec4(t + e, ..) * vec4(.., t -
+///   log(s), ..)`, `s` assigned before: Mesa computes `t + e` first). Its
+///   arm stays until that order is Mesa's; all_features.vertex.7, with the
+///   same compare, waits on it too.
 pub(super) fn vs_fold_differs(m: &Module<'_>) -> bool {
     /* the operand `x` of a sum `x + c` with one constant operand */
     let sum_of_const = |v: ir::ValueId| match m.def(v) {
@@ -220,13 +236,256 @@ pub(super) fn vs_fold_differs(m: &Module<'_>) -> bool {
         _ => None,
     };
     let twice = |v: ir::ValueId| sum_of_const(v).and_then(sum_of_const).is_some();
-    m.instrs.iter().any(|op| match *op {
-        IrOp::Alu(AluOp::Flog2, s) => matches!(m.def(s[0].val), Some(IrOp::Alu(AluOp::Fexp2, _))),
+    /* lane `l` of `v` read through a local stored once (a constructor's
+     * temporary, [`ir_const_lane`]'s rule) and an `fabs` */
+    fn traced(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> (ir::ValueId, usize) {
+        match m.def(v) {
+            Some(&IrOp::LoadLocal { local, index: None, .. }) if depth < 16 => {
+                let mut stores = m.instrs.iter().filter_map(|op| match op {
+                    IrOp::StoreLocal { local: s, index, src, write_mask }
+                        if *s == local && (index.is_some() || write_mask & (1 << l) != 0) =>
+                    {
+                        Some((*index, *src, *write_mask))
+                    }
+                    _ => None,
+                });
+                match (stores.next(), stores.next()) {
+                    (Some((None, src, mask)), None) if mask & (1 << l) != 0 => {
+                        traced(m, src.val, usize::from(src.swizzle[l] & 3), depth + 1)
+                    }
+                    _ => (v, l),
+                }
+            }
+            Some(&IrOp::Alu(AluOp::Fabs, s)) if depth < 16 => {
+                traced(m, s[0].val, usize::from(s[0].swizzle[l] & 3), depth + 1)
+            }
+            _ => (v, l),
+        }
+    }
+    let comps = |v: ir::ValueId| usize::from(m.comps_of(v)).clamp(1, 4);
+    /* the operand of a folded `log2`/`exp2` pair, or `v` */
+    let unfolded = |v: ir::ValueId| match m.def(v) {
+        Some(&IrOp::Alu(AluOp::Flog2, s)) => match m.def(s[0].val) {
+            Some(&IrOp::Alu(AluOp::Fexp2, e)) => Some(e[0].val),
+            _ => None,
+        },
+        Some(&IrOp::Alu(AluOp::Fexp2, s)) => match m.def(s[0].val) {
+            Some(&IrOp::Alu(AluOp::Flog2, e)) => Some(e[0].val),
+            _ => None,
+        },
+        _ => None,
+    };
+    let const_product = |v: ir::ValueId| match m.def(v) {
+        Some(&IrOp::Alu(AluOp::Fmul, s)) => match (ir_const_whole(m, s[0].val, 0), ir_const_whole(m, s[1].val, 0)) {
+            (true, false) => Some(s[1]),
+            (false, true) => Some(s[0]),
+            _ => None,
+        },
+        _ => None,
+    };
+    /* lane `l` of `v` is a constant, or a one-operand operation of one
+     * (the walk folds it per lane: `log(vec4(12.875, z, y, x))`) */
+    fn from_const(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> bool {
+        if ir_const_lane(m, v, l, 0).is_some() {
+            return true;
+        }
+        match m.def(v) {
+            Some(&IrOp::Alu(a, s)) if depth < 16 && super::super::nir_fs::ir_arity(a) == 1 => {
+                from_const(m, s[0].val, usize::from(s[0].swizzle[l] & 3), depth + 1)
+            }
+            _ => false,
+        }
+    }
+    let mixed = |x: ir::Src| {
+        let n = comps(x.val);
+        let k = (0..n).filter(|&i| from_const(m, x.val, usize::from(x.swizzle[i] & 3), 0)).count();
+        k > 0 && k < n
+    };
+    m.instrs.iter().enumerate().any(|(id, op)| match *op {
         IrOp::Alu(AluOp::Flt | AluOp::Fle, s) => {
             (twice(s[0].val) && ir_const_whole(m, s[1].val, 0)) || (twice(s[1].val) && ir_const_whole(m, s[0].val, 0))
         }
+        IrOp::Alu(AluOp::Frcp, s) => (0..comps(s[0].val)).any(|i| {
+            let (v, _) = traced(m, s[0].val, usize::from(s[0].swizzle[i] & 3), 0);
+            matches!(m.def(v), Some(IrOp::Alu(AluOp::Fexp2, _)))
+        }),
+        IrOp::Alu(AluOp::Fsqrt, s) => {
+            /* of a folded pair, or of an `fsqrt` of one, of two or more
+             * computed components (the walk's width of the site, walk.rs) */
+            let x = match m.def(s[0].val) {
+                Some(&IrOp::Alu(AluOp::Fsqrt, e)) => e[0],
+                _ => s[0],
+            };
+            let n = comps(ir::ValueId(id as u32));
+            unfolded(x.val).is_some() && {
+                let mut seen = 0u8;
+                for i in 0..n {
+                    let c = x.swizzle[i] & 3;
+                    if ir_const_lane(m, x.val, usize::from(c), 0).is_none() {
+                        seen |= 1 << c;
+                    }
+                }
+                seen.count_ones() > 1
+            }
+        }
+        IrOp::Alu(AluOp::Fmul, s) => {
+            let inner = match (ir_const_whole(m, s[0].val, 0), ir_const_whole(m, s[1].val, 0)) {
+                (true, false) => s[1].val,
+                (false, true) => s[0].val,
+                _ => return false,
+            };
+            unfolded(inner).and_then(const_product).is_some_and(mixed)
+        }
         _ => false,
     })
+}
+
+/// Mesa's exponential identities, nir_opt_algebraic.py:1867-1868:
+/// `flog2(fexp2(a))` and `fexp2(flog2(a))` are `fcanonicalize(a)`, which
+/// is `a` for bifrost (no fp32 denormal flush, :162). The site's lanes are
+/// the inner operand's, read through both swizzles; the inner operation's
+/// own lanes are then read by nothing else in this site and go with the
+/// walk's dead code. Ok(false): not such a pair, the walk builds the site.
+/// GLSL's `log2(exp(a))` is `flog2(fexp2(a * log2 e))`, so the fold leaves
+/// the product (all_features.vertex.45).
+pub(super) fn vs_fold_exp_log(m: &Module<'_>, w: &Walk<'_>, at: &AluSite, out: &mut [Val; 4]) -> bool {
+    let inner = match (at.a, m.def(at.s[0].val)) {
+        (AluOp::Flog2, Some(&IrOp::Alu(AluOp::Fexp2, e))) | (AluOp::Fexp2, Some(&IrOp::Alu(AluOp::Flog2, e))) => e[0],
+        _ => return false,
+    };
+    for (i, o) in out.iter_mut().enumerate().take(at.width.max(1)) {
+        let c = inner.swizzle[at.s[0].swizzle[i] as usize & 3];
+        *o = lane(w, ir::Src { val: inner.val, swizzle: [c; 4] }, 0);
+    }
+    true
+}
+
+/// Mesa's compare of a sum with a constant, nir_opt_algebraic.py:866-871:
+/// `flt`, `fge`, `feq`, `fneu` of `~fadd(is_used_once)(a, #b)` and a
+/// constant `#c` (either side, both finite) is the compare of `a` with `c +
+/// -b`, folded. The rule runs again on its own result, so `(x + c0) + c1`
+/// against `c2` compares `x` with `(c2 - c1) - c0` (all_features.vertex.90:
+/// `(5.25 - b) + 0.001 >= -2.25` is `b <= 7.501`, `FCMP_OR.f32.ge` of the
+/// one FAU constant). The sums are IR values read by this compare alone
+/// and of whole constants ([`ir_const_whole`]), so every lane peels the
+/// same sums; not in an invariant output's exact tree (the rule is
+/// inexact), nor of a mediump operand (lower_precision makes the sum fp16,
+/// which this fp32 form does not build). The compare lanes are those the
+/// walk builds for the IR's compare (alu32/int.rs): GLSL's `<=` is `fge`
+/// with its sources swapped. Ok(false): no sum peeled, the walk builds the
+/// site.
+pub(super) fn vs_fold_cmp(
+    vs: &mut Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    at: &AluSite,
+    out: &mut [Val; 4],
+) -> Result<bool, MaliError> {
+    let cmp = match at.a {
+        AluOp::Flt => Cmpf::Lt,
+        AluOp::Fle => Cmpf::Ge,
+        AluOp::Feq => Cmpf::Eq,
+        AluOp::Fne => Cmpf::Ne,
+        _ => return Ok(false),
+    };
+    if vs.exact_build {
+        return Ok(false);
+    }
+    /* the side of the sum and that of the constant */
+    let (k, mut x) = match (ir_const_whole(m, at.s[0].val, 0), ir_const_whole(m, at.s[1].val, 0)) {
+        (false, true) => (1, at.s[0]),
+        (true, false) => (0, at.s[1]),
+        _ => return Ok(false),
+    };
+    let once = |v: ir::ValueId| {
+        let mut n = 0;
+        for op in m.instrs.iter() {
+            op.for_each_src(|s| n += usize::from(s.val == v));
+        }
+        n == 1
+    };
+    let finite = |c: u32| f32::from_bits(c).is_finite();
+    let medium = |v: ir::ValueId| vs_class_of(vs, m, v).map(|p| p == Prec::Medium);
+    if medium(at.s[0].val)? || medium(at.s[1].val)? {
+        return Ok(false);
+    }
+    let lanes = at.width.max(1);
+    let mut c = [0u32; 4];
+    for (i, ci) in c.iter_mut().enumerate().take(lanes) {
+        let s = at.s[k];
+        match ir_const_lane(m, s.val, usize::from(s.swizzle[i] & 3), 0) {
+            Some(v) if finite(v) => *ci = v,
+            _ => return Ok(false),
+        }
+    }
+    let mut peeled = false;
+    /* each lane's component of `x` */
+    let mut comp = [0u8; 4];
+    for (i, ci) in comp.iter_mut().enumerate().take(lanes) {
+        *ci = x.swizzle[i] & 3;
+    }
+    while let Some(&IrOp::Alu(AluOp::Fadd, e)) = m.def(x.val) {
+        if !once(x.val) || medium(x.val)? {
+            break;
+        }
+        let j = match (ir_const_whole(m, e[0].val, 0), ir_const_whole(m, e[1].val, 0)) {
+            (true, false) => 0,
+            (false, true) => 1,
+            _ => break,
+        };
+        let mut next = c;
+        let mut ok = true;
+        for i in 0..lanes {
+            let b = ir_const_lane(m, e[j].val, usize::from(e[j].swizzle[comp[i] as usize] & 3), 0);
+            match b
+                .filter(|&b| finite(b))
+                .and_then(|b| fold_f32(AluOp::Fadd, Val::Const(c[i]), Val::Const(b ^ F32_NEG_ZERO)))
+            {
+                Some(r) => next[i] = r,
+                _ => ok = false,
+            }
+        }
+        if !ok {
+            break;
+        }
+        c = next;
+        for ci in comp.iter_mut().take(lanes) {
+            *ci = e[1 - j].swizzle[*ci as usize] & 3;
+        }
+        x = ir::Src { val: e[1 - j].val, swizzle: x.swizzle };
+        peeled = true;
+    }
+    if !peeled {
+        return Ok(false);
+    }
+    /* then the compare of an `fneg` with a constant is that of the value
+     * with the negated constant, the sides swapped (:765-770; vertex.90's
+     * `5.25 - b` is `fadd(5.25, fneg(b))`) */
+    let mut k = k;
+    if let Some(&IrOp::Alu(AluOp::Fneg, e)) = m.def(x.val) {
+        if !medium(x.val)? {
+            for i in 0..lanes {
+                c[i] ^= F32_NEG_ZERO;
+                comp[i] = e[0].swizzle[comp[i] as usize] & 3;
+            }
+            x = ir::Src { val: e[0].val, swizzle: x.swizzle };
+            k = 1 - k;
+        }
+    }
+    for i in 0..lanes {
+        let v = lane(w, ir::Src { val: x.val, swizzle: [comp[i]; 4] }, 0);
+        if v == Val::Undef {
+            out[i] = Val::Undef;
+            continue;
+        }
+        let v = vs_widen(vs, v)?;
+        let (p, q) = if k == 1 { (v, Val::Const(c[i])) } else { (Val::Const(c[i]), v) };
+        out[i] = match at.a {
+            AluOp::Fle => vs.alu(Alu::Fcmp(cmp), q, p, Val::Undef)?,
+            _ => vs.alu(Alu::Fcmp(cmp), p, q, Val::Undef)?,
+        };
+    }
+    Ok(true)
 }
 
 /// The ALU instructions of side `r`, those of its `if`s' taken sides
