@@ -17,9 +17,10 @@
 //! aliasing references.
 //!
 //! All compile. The ones that differ are ignored with the difference quoted:
-//! dEQP's mediump vertex arithmetic is fp32 here (#4536), and in 13 of the
-//! highp ones the first `FCMP` comes after the first `LD_ATTR_IMM` (Mesa:
-//! before it; the same with one attribute and no aliasing). The lowering
+//! dEQP's mediump vertex arithmetic is fp32 here (#4536). The highp ones
+//! match: a flattened `if`'s compare stands before its side's
+//! `LD_ATTR_IMM`, as Mesa's two `nir_opt_move` runs put it (nir/opt_move.rs
+//! `vs_move_postprocess`, `vs_move_late`). The lowering
 //! removes the `ignore` and moves the reference from `DIFFERS` to
 //! `MATCHED`. `contract` checks every `deqp_misc3_*` reference on disk
 //! (`mali_ref::assert_contract_with`, compiled by [`compile_bound`]): each
@@ -98,19 +99,16 @@ fn misc3_bind_max_cond_mat4() {
  * the link's locations, byte for byte (#11388) */
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_float() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_float");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_vec2() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_vec2");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_vec3() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_vec3");
 }
@@ -121,25 +119,21 @@ fn misc3_bind_hp_cond_vec4() {
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_mat2() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_mat2");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_mat2_offset_1() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_mat2_offset_1");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_mat3() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_mat3");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_mat3_offset_1() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_mat3_offset_1");
 }
@@ -150,13 +144,11 @@ fn misc3_bind_hp_cond_mat4() {
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_cond_mat4_offset_1() {
     assert_matches_bound("deqp_misc3_bind_hp_cond_mat4_offset_1");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_max_cond_float() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_float");
 }
@@ -167,19 +159,16 @@ fn misc3_bind_hp_max_cond_vec2() {
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_max_cond_vec3() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_vec3");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_max_cond_vec4() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_vec4");
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_max_cond_mat2() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_mat2");
 }
@@ -190,7 +179,6 @@ fn misc3_bind_hp_max_cond_mat3() {
 }
 
 #[test]
-#[ignore = "differs: the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa"]
 fn misc3_bind_hp_max_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_mat4");
 }
@@ -205,27 +193,27 @@ const DIFFERS: &[&str] = &[
     "deqp_misc3_bind_cond_mat3",
     "deqp_misc3_bind_cond_mat4",
     "deqp_misc3_bind_max_cond_mat4",
-    "deqp_misc3_bind_hp_cond_float",
-    "deqp_misc3_bind_hp_cond_vec2",
-    "deqp_misc3_bind_hp_cond_vec3",
-    "deqp_misc3_bind_hp_cond_mat2",
-    "deqp_misc3_bind_hp_cond_mat2_offset_1",
-    "deqp_misc3_bind_hp_cond_mat3",
-    "deqp_misc3_bind_hp_cond_mat3_offset_1",
-    "deqp_misc3_bind_hp_cond_mat4_offset_1",
-    "deqp_misc3_bind_hp_max_cond_float",
-    "deqp_misc3_bind_hp_max_cond_vec3",
-    "deqp_misc3_bind_hp_max_cond_vec4",
-    "deqp_misc3_bind_hp_max_cond_mat2",
-    "deqp_misc3_bind_hp_max_cond_mat4",
 ];
 
 /// The references that compile byte-equal (their tests run).
 const MATCHED: &[&str] = &[
+    "deqp_misc3_bind_hp_cond_float",
+    "deqp_misc3_bind_hp_cond_vec2",
+    "deqp_misc3_bind_hp_cond_vec3",
     "deqp_misc3_bind_hp_cond_vec4",
+    "deqp_misc3_bind_hp_cond_mat2",
+    "deqp_misc3_bind_hp_cond_mat2_offset_1",
+    "deqp_misc3_bind_hp_cond_mat3",
+    "deqp_misc3_bind_hp_cond_mat3_offset_1",
     "deqp_misc3_bind_hp_cond_mat4",
+    "deqp_misc3_bind_hp_cond_mat4_offset_1",
+    "deqp_misc3_bind_hp_max_cond_float",
     "deqp_misc3_bind_hp_max_cond_vec2",
+    "deqp_misc3_bind_hp_max_cond_vec3",
+    "deqp_misc3_bind_hp_max_cond_vec4",
+    "deqp_misc3_bind_hp_max_cond_mat2",
     "deqp_misc3_bind_hp_max_cond_mat3",
+    "deqp_misc3_bind_hp_max_cond_mat4",
 ];
 
 /// The compiler's process-wide state takes one pair at a time

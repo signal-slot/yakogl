@@ -1974,6 +1974,7 @@ pub(super) fn walk<'s>(
     }
     shrink(&mut vs, m)?;
     move_members16(&mut vs);
+    vs_move_postprocess(&mut vs, scratch)?;
     /* a fragment expression the link moved in (`nir_opt_varyings`) is
      * cloned before the link's own `nir_opt_move` run (bifrost_nir.c:889),
      * so the loads it reads move twice: two attribute loads that share it
