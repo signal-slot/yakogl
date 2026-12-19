@@ -33,6 +33,9 @@
 //!   chain.rs `compile_program_rt`'s `rt_f32`): chain71 has no `rt_f32`
 //!   parameter, so a non-zero key is refused by name ([`RT_F32_NOT_YET`])
 //!   rather than compiled as the plain program.
+//! * The dropped render-target variant (`shaderc::compile_rt_drop`, chain.rs
+//!   `compile_program_rts`'s `rt_drop`): likewise refused by name
+//!   ([`RT_DROP_NOT_YET`]) until chain71 takes the key.
 //! * A refusal of a 7.1-only stage ([`V3d71Error`] other than `Chain`)
 //!   has no [`BackEndError`] variant of its own (codegen.rs is the 4.2
 //!   entry's and stays as it is): [`compile_error71`] carries it as
@@ -53,6 +56,9 @@ use crate::shaderc::ShcShader;
 
 /// The refusal of a non-zero `compile_rt_f32` key at 7.1.
 pub const RT_F32_NOT_YET: &str = "the 32-bit float render-target variant (rt_f32) at 7.1";
+
+/// The refusal of a non-zero `compile_rt_drop` key at 7.1.
+pub const RT_DROP_NOT_YET: &str = "the dropped render-target variant (rt_drop) at 7.1";
 
 /// A [`V3d71Error`] as the link entry's [`CompileError`] (the module
 /// comment says why each 7.1-only refusal is a named `NotYet`).
@@ -112,6 +118,9 @@ pub fn compile_program71_shader<'s>(
      * never built as the plain program */
     if crate::shaderc::compile_rt_f32() != 0 {
         return Err(V3dError::NotYet(RT_F32_NOT_YET).into());
+    }
+    if crate::shaderc::compile_rt_drop() != 0 {
+        return Err(V3dError::NotYet(RT_DROP_NOT_YET).into());
     }
     let prog = chain71::compile_program71_keyed(
         &vs.module,

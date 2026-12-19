@@ -638,7 +638,7 @@ pub fn compile_lod_key() -> LodKey {
 /// `f32_color_rb` key, gallium/drivers/v3d/v3d_program.c:683-686; the
 /// compiler's `rt_f32`, `online::v3d::chain::compile_program_rt`). Set by
 /// the online back end around the link of a draw-time variant
-/// (`online::backend::v3d_f32_rt_variant`), like the [`LodKey`] above; 0
+/// (`online::backend::v3d_rt_variant`), like the [`LodKey`] above; 0
 /// everywhere else, and then the program is the plain link's, word for word.
 /// Not a user switch, and not part of [`LodKey::bits`]: the V3D back end
 /// asks for the variant itself, from the formats of the draw's targets.
@@ -653,6 +653,28 @@ pub fn set_compile_rt_f32(mask: u8) -> u8 {
 /// The compile's 32-bit float render-target key ([`COMPILE_RT_F32`]).
 pub fn compile_rt_f32() -> u8 {
     COMPILE_RT_F32.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The V3D's dropped render-target key of the program compile in progress:
+/// bit n, the draw has no attachment slot for render target n, and the
+/// fragment shader leaves its output out: no TLB write and none of the code
+/// that only fed it (ES 3.0 4.2.1 drops a write with no draw buffer; Mesa's
+/// `fs_key->cbufs`, gallium/drivers/v3d/v3d_program.c:635-644, read in
+/// nir_to_vir.c `vir_emit_tlb_color_write`). Set by the online back end
+/// around the link of a draw-time variant (`online::backend::v3d_rt_variant`)
+/// beside [`COMPILE_RT_F32`]; 0 everywhere else, and then the program is the
+/// plain link's, word for word.
+static COMPILE_RT_DROP: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// Set the compile's dropped render-target key ([`COMPILE_RT_DROP`]);
+/// returns the old one for the caller to put back.
+pub fn set_compile_rt_drop(mask: u8) -> u8 {
+    COMPILE_RT_DROP.swap(mask, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The compile's dropped render-target key ([`COMPILE_RT_DROP`]).
+pub fn compile_rt_drop() -> u8 {
+    COMPILE_RT_DROP.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /* ---- vertex-input variants (ShcBackend::vertex_variant) ------------------- */

@@ -24,7 +24,7 @@
 use super::alloc::{allocate_from, rf_end, AllocError, Allocation, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
 use super::encode::{encode_program, ProgramEncodeError};
 use super::isa::Instr;
-use super::prepare::{fragment_inputs, prepare_fragment_with, prepare_vertex_with, PrepError, SOp};
+use super::prepare::{fragment_inputs, prepare_fragment_keyed, prepare_vertex_with, PrepError, SOp};
 use super::sched::{schedule, SchedError};
 use super::select::{select_fragment_keyed, select_vertex_keyed, Pressure, SelectError, Selected, Uniform, VOp};
 use super::verify::{branches_are_structured, registers_fit_threads, verify, VerifyError};
@@ -736,6 +736,26 @@ pub fn compile_program_rt<'a>(
     rt_f32: u8,
     a: &'a Arena<'a>,
 ) -> Result<V3dProgram<'a>, V3dError> {
+    compile_program_rts(vs, fs, prim, target, vs_key, fs_key, rt_f32, 0, a)
+}
+
+/// [`compile_program_rt`] with the dropped render-target key `rt_drop`:
+/// bit n, the draw has no attachment slot for render target n, and the
+/// fragment shader leaves that output out, its TLB write and the code only
+/// it needed (`prepare_fragment_keyed`, Mesa's `fs_key->cbufs`). With 0 the
+/// program is [`compile_program_rt`]'s, word for word.
+#[allow(clippy::too_many_arguments)]
+pub fn compile_program_rts<'a>(
+    vs: &'a ir::Module<'a>,
+    fs: &'a ir::Module<'a>,
+    prim: Prim,
+    target: Target,
+    vs_key: crate::shaderc::LodKey,
+    fs_key: crate::shaderc::LodKey,
+    rt_f32: u8,
+    rt_drop: u8,
+    a: &'a Arena<'a>,
+) -> Result<V3dProgram<'a>, V3dError> {
     match prim {
         Prim::Triangles => {}
         Prim::Lines => return Err(V3dError::NotYet("the lines variant of the fragment shader")),
@@ -751,8 +771,8 @@ pub fn compile_program_rt<'a>(
     let (fs, fs_trips) = unrolled(fs, a)?;
 
     /* The fragment shader, and the order of its inputs. */
-    let mut fsp = prepare_fragment_with(fs, fs_trips, fs_key.cube_noseam, a)?;
-    fsp.rt_f32 = rt_f32;
+    let mut fsp = prepare_fragment_keyed(fs, fs_trips, fs_key.cube_noseam, rt_drop, a)?;
+    fsp.rt_f32 = rt_f32 & !rt_drop;
     let inputs = fragment_inputs(&fsp, a)?;
     /* Bit i: input i is flat (Mesa emit_fragment_varying: BITSET_SET of
      * flat_shade_flags at the input's index). Inputs 0..31 are in
@@ -900,6 +920,7 @@ mod tests {
     use crate::shaderc::online::v3d::decode::{decode, same_instr};
     use crate::shaderc::online::v3d::isa::{AddOp, Alu, BranchCond, MulOp, Mux};
     use crate::shaderc::online::v3d::listing::write_instr;
+    use crate::shaderc::online::v3d::prepare::prepare_fragment_with;
     use crate::shaderc::online::v3d::select::{
         QUNIFORM_FB_WPOS_Y_OFFSET, QUNIFORM_FB_WPOS_Y_SCALE, TLB_Z_FROM_FEP, TLB_Z_PER_PIXEL,
     };

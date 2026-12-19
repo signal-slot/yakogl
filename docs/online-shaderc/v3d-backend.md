@@ -1082,17 +1082,19 @@ backend takes up to four colour attachments. Each one past the first must be RGB
 sizes may differ (ES 3.0 4.4.4.2): the job's frame is their intersection (4.4.1),
 each RT stored inside it at its own pitch, and a frame smaller than RT 0 gives RT 0
 no render image (docs/notes/v3d-mrt-sizes.md). The job's RT count is the
-draw's `num_targets`. A program that writes a location with no attachment slot is
-refused ("a colour output with no attachment slot") and counted. So is a colour
-clear the quad would do on several attachments, because the quad writes RT 0 only.
+draw's `num_targets`. A program that writes a location with no attachment slot was
+refused ("a colour output with no attachment slot") and counted; since noslot-fix it
+is drawn with its variant that drops those outputs (docs/notes/v3d-fragment-out.md,
+"Four draw buffers"). So was a colour clear the quad would do on several attachments,
+because the quad wrote RT 0 only.
 The tile pools are sized for four RTs (32x32 tiles, about 1.1 MB more than before).
 GL_MAX_DRAW_BUFFERS answers 3 on the V3D (every colour attachment, as on the
 PowerVR) since the step-4 commit. It answered 1 before, and the first board run
 (records/pi4/record_VIDMRT_gt_VIDMRT_227e5dec.txt) skipped gl_test 106 for it: 55
 PASS, 106 "SKIP (GL_MAX_DRAW_BUFFERS 1 < 3)".
-**Not built:** GL's real semantics for an output with no draw buffer (the write is
-dropped). That needs a program variant keyed by the framebuffer's RT count, as
-Mesa keys `fs_key.cbufs`. Two findings go to the lead:
+**Built since (noslot-fix):** GL's real semantics for an output with no draw buffer
+(the write is dropped), by a program variant keyed by the outputs past the job's RTs,
+as Mesa keys `fs_key.cbufs`. Two findings went to the lead:
 - The GL core stops listing targets at the first GL_NONE draw buffer
   (`resolve_targets` breaks at the first `fb_target_n` that is None). So (ATT0,
   NONE, ATT2) reaches every backend as one target.

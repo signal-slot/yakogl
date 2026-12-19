@@ -169,14 +169,31 @@ before its GL half, otherwise no draw reaches them.
    walks up to `GLES_MAX_TARGETS` (4), `Target::rts` is a `u8`, the compiler
    writes four (`MAX_RTS`), the job builder sizes the tile for four. The
    refusals a four-target draw can reach and that need a look on the host
-   before the arm moves: "a colour output with no attachment slot"
-   (`draw_call`, rt_mask against `rts`), "4x multisampling of several colour
-   attachments", and "colour attachments of different sizes"
+   before the arm moves: "4x multisampling of several colour attachments",
+   and "colour attachments of different sizes"
    (`docs/notes/v3d-mrt-sizes.md`); "a scissored or masked colour clear of
    several colour attachments" is gone (`v3d-mrt-clear`: one quad from
    `src/v3d/clear_mrt.rs`, up to its four RTs).
-   dEQP's random cases clear nothing and use one size, so only the first
-   matters for G5.
+   "A colour output with no attachment slot" is gone too (noslot-fix): a
+   program that writes a location past the draw's RTs (fewer attachments,
+   or a `glDrawBuffers` list shorter than its outputs, as gl_test case 245
+   part 5 pair (a): four outputs over RGBA16F + RGBA8 + RGBA8) is drawn with
+   its variant that drops those outputs, as ES 3.0 4.2.1 drops the write.
+   The key is the back end's (`rt_variant_key` in `draw_call`: the outputs
+   at RT `rts.max(1)` and up), beside the 32-bit float key of piece 3 in the
+   same variant table (`f32_rt_program`); the compiler clears the dropped
+   outputs before `compact` (`prepare_fragment_keyed`, the `rt_drop` key),
+   so no TLB word and none of the code only they fed is left, Mesa's
+   `fs_key->cbufs` (`vir_emit_tlb_color_write`). The job and its RT count
+   stay the framebuffer's: no RT is added for a dropped output, so the tile
+   size does not change and a clear and the draws after it still share one
+   job. The candidate that configured an RT with no address for each such
+   output was not taken: it changes the job's RT count per draw (a new job
+   at each change, smaller tiles for the widened ones), and writes an
+   integer output into an RGBA8 slot that no board has shown.
+   `tests/es3_mrt_noslot_v3d.rs` pins both shapes.
+   dEQP's random cases give every output its own attachment, so they do
+   not reach it.
 
 ### What is not a `src/v3d` change
 
