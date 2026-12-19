@@ -181,6 +181,10 @@
 //!   (cf.rs `L::Call`) with its initializers at its top
 //!   ([`Tx::call_body`]).
 //!
+//! - local_arrays.rs: structure and array parameters of a call: one
+//!   `param` variable, the argument copied to it and back whole
+//!   ([`local_arrays::copy_in`], [`local_arrays::copy_back`]).
+//!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
 //! and adds one `mod` line here.
@@ -253,6 +257,7 @@ mod glsl_ir;
 mod int_bool;
 mod invariant;
 mod io_precision;
+mod local_arrays;
 mod locals;
 mod mat_ctor;
 mod matrix;

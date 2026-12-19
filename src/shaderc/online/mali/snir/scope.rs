@@ -27,7 +27,10 @@
 //!   matrix local, written whole only (`Origin::Column`), is the
 //!   translation's (from_ir/locals.rs), and so is a local the front end
 //!   records an array or structure of (`Module::aggregates`) and an array
-//!   output it holds in locals (from_ir/aggregates.rs).
+//!   output it holds in locals (from_ir/aggregates.rs), a structure or
+//!   array parameter of a call among them (from_ir/local_arrays.rs). What
+//!   is left is a matrix read or written by column, a matrix parameter
+//!   too.
 //! - A `return` is allowed as the last node of `main` and of a branch:
 //!   the front end ends every `main` with one, and keeps one of `main` in
 //!   a branch where it stood (lower.rs, with the origin table), which
