@@ -2706,7 +2706,9 @@ fn with_live_values<R>(
     let dead = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
     for _ in 0..=m.instrs.len() {
         let live = nir_fs::live_values(m, scratch, false, |i| zero(i) || dead[i]).ok_or_else(none)?;
-        if !replaced_across_ifs(m, live, dead) {
+        let across = replaced_across_ifs(m, live, dead);
+        let after = stored_after_live_loads(m, live, dead, scratch).ok_or_else(none)?;
+        if !across && !after {
             break;
         }
     }
@@ -2766,8 +2768,18 @@ fn replaced_across_ifs(m: &ir_mod::Module<'_>, live: &[bool], dead: &mut [bool])
         })
     }
     /* Some(true) when `rest` replaces `l` whole before a live load of it,
-     * Some(false) when a live load or a jump comes first, None at its end */
-    let replaced_in = |rest: &[Node], l: ir_mod::LocalId| {
+     * Some(false) when a live load or a jump comes first, None at its end.
+     * An `if` both of whose sides replace it so replaces it
+     * (random.conditionals.fragment.12: the colour stored, then an `if`
+     * whose two sides store it again; Mesa's phi of the two leaves the
+     * first store no use) */
+    fn replaced_list(
+        m: &ir_mod::Module<'_>,
+        rest: &[Node],
+        l: ir_mod::LocalId,
+        live: &[bool],
+        whole: &dyn Fn(ir_mod::LocalId, u8) -> bool,
+    ) -> Option<bool> {
         for n in rest {
             match *n {
                 Node::Instr(id) => match m.instr(id) {
@@ -2781,15 +2793,27 @@ fn replaced_across_ifs(m: &ir_mod::Module<'_>, live: &[bool], dead: &mut [bool])
                     }
                     _ => {}
                 },
-                Node::If { .. } | Node::Loop { .. } if reads(m, core::slice::from_ref(n), l, live) => {
-                    return Some(false)
+                Node::If { cond, then_, else_ } => {
+                    /* the condition is read before either side */
+                    if matches!(m.def(cond.val), Some(&Op::LoadLocal { local, .. }) if local == l) {
+                        return Some(false);
+                    }
+                    let t = replaced_list(m, m.nodes_of(then_), l, live, whole);
+                    let e = replaced_list(m, m.nodes_of(else_), l, live, whole);
+                    match (t, e) {
+                        (Some(true), Some(true)) => return Some(true),
+                        (Some(false), _) | (_, Some(false)) => return Some(false),
+                        _ => {}
+                    }
                 }
-                Node::If { .. } | Node::Loop { .. } => {}
+                Node::Loop { .. } if reads(m, core::slice::from_ref(n), l, live) => return Some(false),
+                Node::Loop { .. } => {}
                 Node::Break | Node::Continue | Node::Return => return Some(false),
             }
         }
         None
-    };
+    }
+    let replaced_in = |rest: &[Node], l: ir_mod::LocalId| replaced_list(m, rest, l, live, &whole);
     fn visit(
         m: &ir_mod::Module<'_>,
         nodes: &[Node],
@@ -2831,6 +2855,89 @@ fn replaced_across_ifs(m: &ir_mod::Module<'_>, live: &[bool], dead: &mut [bool])
     let mut grew = false;
     visit(m, m.nodes_of(m.body), None, &own, &replaced_in, dead, &mut grew);
     grew
+}
+
+/// Marks in `dead` each whole or partial store of a local (no indexed one)
+/// in module `m` that stands, in program order and in no loop, after every
+/// load of that local that is `live`, and says whether it marked one.
+/// `nir_lower_vars_to_ssa` gives such a store's value no use and
+/// `nir_opt_dce` drops it and what only it reads before the link. The
+/// fragment walk's own rule (nir_fs `late_stores`) counts every load,
+/// live or not; the link's reads count the live ones only
+/// (random.basic_expression.fragment.75: `a = float(0.75) + d - .. * a`
+/// after the colour's read of `a`, the one later load of `a` in an
+/// expression statement nothing reads: Mesa's vertex shader stores `h`
+/// alone, not `d`). A load in a loop is at the loop's end, a store in one
+/// at its start. `None` when `scratch` is full.
+fn stored_after_live_loads(
+    m: &ir_mod::Module<'_>,
+    live: &[bool],
+    dead: &mut [bool],
+    scratch: &Arena<'_>,
+) -> Option<bool> {
+    use ir_mod::{Node, Op};
+    /* each instruction's place in program order, (as a store, as a load) */
+    let place = scratch.alloc_filled(m.instrs.len(), (0u32, 0u32)).ok()?;
+    fn count(m: &ir_mod::Module<'_>, nodes: &[Node]) -> u32 {
+        nodes
+            .iter()
+            .map(|n| match *n {
+                Node::Instr(_) => 1,
+                Node::If { then_, else_, .. } => count(m, m.nodes_of(then_)) + count(m, m.nodes_of(else_)),
+                Node::Loop { body, .. } => count(m, m.nodes_of(body)),
+                _ => 0,
+            })
+            .sum()
+    }
+    fn walk(m: &ir_mod::Module<'_>, nodes: &[Node], at: &mut u32, lp: Option<(u32, u32)>, place: &mut [(u32, u32)]) {
+        for n in nodes {
+            match *n {
+                Node::Instr(id) => {
+                    *at += 1;
+                    if let Some(p) = place.get_mut(id.0 as usize) {
+                        *p = lp.unwrap_or((*at, *at));
+                    }
+                }
+                Node::If { then_, else_, .. } => {
+                    walk(m, m.nodes_of(then_), at, lp, place);
+                    walk(m, m.nodes_of(else_), at, lp, place);
+                }
+                Node::Loop { body, .. } => {
+                    let span = (*at + 1, *at + count(m, m.nodes_of(body)));
+                    walk(m, m.nodes_of(body), at, lp.or(Some(span)), place);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut at = 0;
+    walk(m, m.nodes_of(m.body), &mut at, None, place);
+    /* the last live load of each local; a local with no live load is left
+     * as it is (its stores are no part of the liveness already) */
+    let last = scratch.alloc_filled(m.locals.len(), None::<u32>).ok()?;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let Op::LoadLocal { local, .. } = *op {
+            if live.get(i) != Some(&true) {
+                continue;
+            }
+            if let Some(l) = last.get_mut(local.0 as usize) {
+                *l = Some(l.unwrap_or(0).max(place[i].1));
+            }
+        }
+    }
+    let mut grew = false;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let Op::StoreLocal { local, index: None, .. } = *op {
+            if let Some(Some(l)) = last.get(local.0 as usize) {
+                /* a store no walk placed (a removed side's) is at 0 */
+                if place[i].0 > *l && dead.get(i) == Some(&false) {
+                    dead[i] = true;
+                    grew = true;
+                }
+            }
+        }
+    }
+    Some(grew)
 }
 
 /// How often the live values of module `m` ([`with_live_values`]) read
