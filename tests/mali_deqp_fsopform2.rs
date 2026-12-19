@@ -28,14 +28,11 @@ mod mali_ref;
 
 /// The references that compile byte-equal, without the `deqp_fsopform2_`
 /// prefix.
-const LOWERED: &[&str] = &["mk_adda"];
+const LOWERED: &[&str] = &["mk_adda", "abs_fmaa", "mk_negsrc", "splat_adda"];
 
 /// The references that differ from Mesa with the gate open, and what
 /// differs (the steps after fsopform2-lower own them).
 const STAYS_REFUSED: &[&str] = &[
-    /* `abs(v.zxy)`: Mesa takes the fabs of z alone and of the (x, y) pair,
-     * then packs (|z|, |x|); ours packs (z, x) first (`Mk@AbsSrc`) */
-    "abs_fmaa",
     /* the link's constant `c` times `d + K`: Mesa folds the fneg into the
      * constant pair and adds `d` to an `IADD_IMM` constant; ours keeps a
      * `.neg` modifier and an `FADD_IMM` (`Const@NegSrc`) */
@@ -46,18 +43,12 @@ const STAYS_REFUSED: &[&str] = &[
     /* `v_mat4 * v_coords`: the same 31 words, the loads and sums in
      * another order (`Mk@MulB`) */
     "mk_mulb",
-    /* `-v.zxy`: Mesa multiplies the pairs by constant pairs of ±1.0 before
-     * the colour's `FMA`, 17 words against our 12 (`Mk@NegSrc`) */
-    "mk_negsrc",
     /* a negated product as an FMA's addend: the constant pairs in another
      * FAU order and sign (`Neg@FmaC`) */
     "neg_fmac",
     /* `u_in0 * u_in1` of lowp mat3s: 36 words against Mesa's 31
      * (`Op@AddB`) */
     "op_addb",
-    /* `float - vec3`: 16 words against Mesa's 17 (`Splat@AddA`,
-     * `Mk@NegSrc`) */
-    "splat_adda",
     /* a constant `mat2` minus a lane: 13 words against Mesa's 11
      * (`Splat@NegSrc`) */
     "splat_negsrc",
@@ -76,8 +67,10 @@ fn mk_adda() {
     mali_ref::assert_matches("deqp_fsopform2_mk_adda");
 }
 
+/// `common_functions.abs.lowp_vec3_fragment`: `abs(v_in0.zxy)`, the fabs
+/// of z alone and of the (x, y) pair, then the `vec2`s of their halves
+/// (plan #494 fix-c1-fomods, `nir_fs/fo_mods.rs`).
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
 fn abs_fmaa() {
     mali_ref::assert_matches("deqp_fsopform2_abs_fmaa");
 }
@@ -100,8 +93,10 @@ fn mk_mulb() {
     mali_ref::assert_matches("deqp_fsopform2_mk_mulb");
 }
 
+/// `unary_operator.minus.lowp_vec3_fragment`: `-v_in0.zxy`, the pairs
+/// multiplied by constant pairs of ±1.0 (Mesa's late `vec2(fneg a, b)`
+/// rule; plan #494 fix-c1-fomods).
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
 fn mk_negsrc() {
     mali_ref::assert_matches("deqp_fsopform2_mk_negsrc");
 }
@@ -118,8 +113,10 @@ fn op_addb() {
     mali_ref::assert_matches("deqp_fsopform2_op_addb");
 }
 
+/// `binary_operator.sub.lowp_float_vec3_fragment`: `in0 - v_in1.yzx`, the
+/// pair times (1.0, -1.0), then the fused `FMA` by (-1.0, 1.0) plus `in0`
+/// (plan #494 fix-c1-fomods).
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
 fn splat_adda() {
     mali_ref::assert_matches("deqp_fsopform2_splat_adda");
 }
