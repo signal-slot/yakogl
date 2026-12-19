@@ -67,7 +67,7 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
   drain was given a join (`yd_pvr_hwperf_drain_join`), at most 80 a drain
   (`KICK_LINES`): `pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none>
   k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
-  [ufo_fail=<n>]` (`KickLine`, `hwperf.rs`). `post_ns` is the kick's CPU post
+  [ufo_fail=<n>] ctx=<0xN|none>` (`KickLine`, `hwperf.rs`). `post_ns` is the kick's CPU post
   time on the packets' clock (through the clock pair), `none` when the post
   ring has no time for it. `start_ns` and `end_ns` (newer logs) are the task's
   start and finish from the drain's first packet, on the firmware's clock.
@@ -75,7 +75,10 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
   fences, found them unmet and retried, before the task started (`Task::ufo_fail`:
   the UFO `CHECK_FAIL` and `PRCHECK_FAIL` packets of the kick's
   `ui32ExtJobRef` on the lane's data master); it is left out when the drain
-  read no UFO packet at all, so `ufo_fail=0` means checked and met. A kick
+  read no UFO packet at all, so `ufo_fail=0` means checked and met. `ctx`
+  (newer logs) is the GL context that submitted the kick (`Task::ctx`: the
+  library's context number, its pool slot plus one), `0x0` for a kick that
+  named none, `none` when the post ring has no entry for it. A kick
   line without `post_ns` (an older log) is ignored.
 
 - glmark2 frame markers, from the glmark2 sample built with its HWPerf knob
@@ -160,6 +163,18 @@ min, max`, and one for the drain, `ufo_fail: X failed checks over M kick
 lines, K with at least one` (or `ufo_fail: not on the kick lines` when no
 line carries the field).
 
+## The GL contexts
+
+When a drain's kick lines carry `ctx`, a last table `per GL context` has one
+row per context: `ctx` (`-` for the lines without the field), `tasks` (kick
+lines), `ta_n` and `ta_gpu_us`, `3d_n` and `3d_gpu_us`, `other_gpu_us` (the
+other lanes together) and `busy_us`, the union of the context's lines'
+`start_ns`..`end_ns`, so its own TA and 3D at once count once. A line without
+`start_ns`/`end_ns` is left out of `busy_us`, and a note says how many. Two
+contexts' busy times can overlap each other: their sum is not the drain's
+busy time. Like the other kick tables it covers only the printed kick lines
+(at most 80 a drain).
+
 ## The glmark2 frames
 
 A drain between a pair of `glmark2-hwperf:` markers ends with one line
@@ -195,12 +210,16 @@ line, a stray lane line, a drain of kick lines with `post_ns` (one line a kick,
 with `none` and `src=fb` among them), a drain whose kicks have a `ta` and
 a `3d` line each, and a drain with the `busy_` fields and `start_ns`/`end_ns`
 (a TA inside the previous kick's 3D, and a 3D still running at the drain),
-and two glmark2 frames between their markers whose kick lines carry
-`ufo_fail` (one frame with a re-post). The self-test also cuts the log down to
+two glmark2 frames between their markers whose kick lines carry
+`ufo_fail` (one frame with a re-post), and a drain whose kick lines carry
+`ctx` (two contexts, one TA inside the other context's 3D, and a kick with
+`ctx=none`). The self-test also cuts the log down to
 the lines of the older format, and checks one kick line without `post_ns`:
 neither prints a kick table. It checks a negative start-minus-prev-end, a
 `ufo_fail` that is not a number and a frame with no end marker on a short
-log of its own. `decode_selftest.sh` compares the decoder's
+log of its own, and the per-context table's other-lane column, a line
+without `ctx` or without a span and a `ctx` that is not `0x<hex>` or `none`
+on another. `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside; `expected-open.txt` is the same with `--open-questions`), reads the log from stdin as well, checks `--core-mhz 720`, the busy
 line and the `busy_cut` warning, and checks the exit status of a log with no

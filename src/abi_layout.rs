@@ -100,6 +100,7 @@ const _: () = assert!(size_of::<crate::osal::render::PvrRenderKick>() == 352);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, width) == 0);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, height) == 4);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, samples) == 8);
+const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, ctx) == 12);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, geom) == 16);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, frag) == 32);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, frag_pr) == 232);

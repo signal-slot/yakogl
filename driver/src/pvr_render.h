@@ -190,6 +190,8 @@ struct pvr_render_frag_pr {
 struct pvr_render_kick {
 	uint32_t width, height;         /* render target size (selects the HWRT dataset) */
 	uint32_t samples;               /* 1, 2 or 4 samples per pixel (0 = 1) */
+	uint32_t ctx;                   /* the submitting GL context (0 = none named): kept
+	                                 * with the post time for the HWPerf drain only */
 	struct pvr_render_geom_regs geom;
 	struct pvr_render_frag_regs frag;
 	struct pvr_render_frag_pr frag_pr;   /* the partial-render block (zero: none) */

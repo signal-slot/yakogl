@@ -2296,11 +2296,12 @@ struct yd_pvr_grow_scene {
 };
 
 #define YD_PVR_POST_RING 64
-/* Each kick's post time (CPU counter) by seq % YD_PVR_POST_RING, filled with
- * pvr-hwperf (gpu::pvr::kick_times::PostRing); seq 0: free slot. */
+/* Each kick's post time (CPU counter) and submitting GL context by
+ * seq % YD_PVR_POST_RING, filled with pvr-hwperf
+ * (gpu::pvr::kick_times::PostRing); seq 0: free slot. */
 struct yd_pvr_post_slot {
 	uint64_t t;
-	uint32_t seq, pad;
+	uint32_t seq, ctx;
 };
 struct yd_pvr_post_ring {
 	struct yd_pvr_post_slot slot[YD_PVR_POST_RING];

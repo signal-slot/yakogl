@@ -981,3 +981,47 @@ but the fence was not signalled: the geometry started at once and the late
 line is the `3d` one. `insufficient data` if the frame's drain holds no
 stalled kick or the `ta` line lacks its start or end. The thresholds are the
 `SLOW_NS` and `STALL_NS` constants of `decode.py`, and the block names them.
+
+## GPU time per GL context
+
+An application with two GL contexts, for example a web page drawn into a
+texture with one and the window (Slint) drawn with the other, needs each
+context's GPU time. The kick line ends with one more field when the drain
+is given a join (always so in `drain_log_with`):
+
+```
+pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns> [ufo_fail=<n>] ctx=<0xN|none>
+```
+
+- **What names the context.** The HWPerf packet carries two words that look
+  like it and neither separates GL contexts. `ui32DMContext` is the firmware
+  render context, and the driver builds one for the process
+  (`render::ctx_init`, called once from `driver/src/pvr_render.c`), so every
+  GL context's kicks carry the same value. `ui32WorkTarget` is the HWRT
+  dataset, picked by the target's size and samples (`render::hwrt_get`), so
+  two contexts that draw targets of one size share it, and one context's
+  frames move between the two members of its pair. The kick has to say whose
+  it is, so the library writes it into the kick descriptor:
+  `pvr_render_kick.ctx` (offset 12, padding before; the size stays 352).
+- **The value.** The PowerVR backend sets it when it closes a frame, from
+  `gl::context::current_id`: the current context's pool slot plus one, 0
+  when none is current. The frame belongs to the current context, because a
+  context switch flushes the frame of the context it leaves before the new one
+  is current (`egl.rs` `make_current`, `context.rs` `destroy_with`). A later
+  context can take the slot, and so the number, of one that was destroyed.
+- **The way to the line.** `render::submit` passes it to
+  `kick_times::post_recorded`, which keeps it in the post ring next to the
+  post time (`PostSlot::ctx`, in place of the old padding). The drain's join
+  reads both (`hwperf::Posted`), and `Task::ctx` carries it to the line.
+  `ctx=0x0` is a kick that named no context, `ctx=none` a kick the post ring
+  no longer holds (the same cases as `post_ns=none`). The firmware never sees
+  the value.
+- **The field is the last one**, so older readers keep reading the line.
+
+`decode.py` prints, after the gaps per kick, one row per context: the kick
+lines, the TA and 3D GPU time (the other lanes in one column) and the
+context's busy time, the union of its lines' `start_ns`..`end_ns`. A context's
+own TA and 3D at once count once; two contexts' busy times can overlap, so
+they do not add up to the drain's busy time. Like the other kick tables it
+covers only the printed kick lines (`KICK_LINES`, 80 a drain).
+`tools/pvr-hwperf/README.md` ("The GL contexts") gives the exact columns.

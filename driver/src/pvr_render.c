@@ -813,6 +813,7 @@ int pvr_render_init(void)
  * Submit / wait: gpu::pvr::render (render.rs has the sequences and why).
  * ---------------------------------------------------------------------- */
 BUILD_ASSERT(sizeof(struct pvr_render_kick) == 352, "gpu::pvr::render::PvrRenderKick");
+BUILD_ASSERT(offsetof(struct pvr_render_kick, ctx) == 12, "PvrRenderKick.ctx");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag) == 32, "PvrRenderKick.frag");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.pbe_word) == 80, "PvrRenderKick.frag.pbe_word");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.num_rt) == 144, "PvrRenderKick.frag.num_rt");
