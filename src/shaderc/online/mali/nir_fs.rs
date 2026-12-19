@@ -121,6 +121,9 @@ use self::early_return::*;
 /* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
 mod halfswap_rest;
 
+/* a vector `exp2` of a varying read through a swizzle (c1 F-EXP2V) */
+mod exp2_pair;
+
 /* dEQP's `ivecN(floor(a + 0.5)) == b` as a colour of booleans (cause U1 of
  * plan #494's forecast-s3de) */
 mod swz_ivec;
