@@ -39,9 +39,19 @@ pub(super) fn instr_int(
             let op = if a == AluOp::Bany { Alu::Ior } else { Alu::Iand };
             let mut acc = lane(vals, s[0], n - 1);
             let mut accs = [Val::Undef; 3];
+            /* the merge's first source is a compare used once
+             * ([`Fs::all_masks`]): the odd last lane of a `vec3`, alone
+             * after `nir_lower_alu_width`, then each fold's own */
+            let mut once = n % 2 == 1;
             for i in (0..n - 1).rev() {
                 let before = f.nir.n;
-                acc = f.mask_op(op, acc, lane(vals, s[0], i), at)?;
+                acc = if op == Alu::Iand && once {
+                    let (m, folded) = f.all_masks(acc, lane(vals, s[0], i), at)?;
+                    once = folded;
+                    m
+                } else {
+                    f.mask_op(op, acc, lane(vals, s[0], i), at)?
+                };
                 accs[n - 2 - i] = if f.nir.n > before { acc } else { Val::Undef };
             }
             if acc == Val::Undef {

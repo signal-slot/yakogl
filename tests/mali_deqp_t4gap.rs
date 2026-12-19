@@ -14,10 +14,12 @@
 //! (`docs/notes/mali-train4-refs.md` has the table).
 //!
 //! `contract` checks every `deqp_t4gap_*` reference on disk
-//! (`mali_ref::assert_contract_with`): each of [`DIFFERS`] (compiles with
-//! other words than Mesa's) keeps compiling, and every other one compiles or
-//! is refused as a gap, never a back-end defect or a panic. The step that
-//! makes one byte-equal drops the test's `#[ignore]` in the same commit.
+//! (`mali_ref::assert_contract_with`): each of [`LOWERED`] stays
+//! byte-equal, each of [`DIFFERS`] (compiles with other words than Mesa's)
+//! keeps compiling, and every other one compiles or is refused as a gap,
+//! never a back-end defect or a panic. The step that makes one byte-equal
+//! drops the test's `#[ignore]` and moves it to [`LOWERED`] in the same
+//! commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_t4gap
@@ -27,19 +29,27 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// Every reference compiles with other words than Mesa's since plan #402's
-/// fix-irindex (`mali-deqp-irindex.md` 5.3: the `mat3` varying's second load
-/// stands before the two-lane conversion that reads it, nir_fs.rs
-/// `move_loads`; Mesa converts each load's lanes apart).
+/// Byte-equal since plan #336's t4gap-diff-1: the fragment `isOk` of a
+/// `mat3` varying converts column 1's lanes in `VAR1` as one pair, pairs
+/// its x and y over their `vec2` (nir_fs/vector16.rs `convert_inputs16`,
+/// `column_pair16`) and folds `all(lessThanEqual(diff, vec3(eps)))` into
+/// `FMAX`es and one compare (nir_fs/fs_bool.rs `all_masks`).
+const LOWERED: &[&str] =
+    &["highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs", "highpfs_l3_mat2_to_mat3_vs", "highpfs_l3_mat4_to_mat3_vs"];
+
+/// Compile with other words than Mesa's: the four `bool` conversions in
+/// the vertex shader's `vs.varying` (Mesa narrows each `bool(x)` to fp16
+/// first, `FCMP_OR.v2f16.ne`, `S16_TO_S32`, `CSEL.u32.eq`; ours compares at
+/// fp32); `int_to_mat3` and `bool_to_mat3` in the fragment shader's lanes
+/// the link made constant (Mesa pairs `vec2(x, 0.0)`, `U16_TO_U32`); and
+/// `varying_type_mat3`, whose loads Mesa issues before the first column's
+/// arithmetic.
 const DIFFERS: &[&str] = &[
     "highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs",
     "highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs",
     "highpfs_l3_bool_to_mat3_vs",
     "highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs",
     "highpfs_l3_int_to_mat3_vs",
-    "highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs",
-    "highpfs_l3_mat2_to_mat3_vs",
-    "highpfs_l3_mat4_to_mat3_vs",
     "highpfs_l3_varying_type_mat3",
     "highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs",
 ];
@@ -61,70 +71,67 @@ fn assert_matches(name: &str) {
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the vertex shader's bool conversion and the fragment's linked constant lanes (see DIFFERS)"]
 fn highpfs_l3_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_to_mat3_vs");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the fragment shader's linked constant lanes (see DIFFERS)"]
 fn highpfs_l3_int_to_mat3_vs() {
     assert_matches("highpfs_l3_int_to_mat3_vs");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs() {
     assert_matches("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_mat2_to_mat3_vs() {
     assert_matches("highpfs_l3_mat2_to_mat3_vs");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_mat4_to_mat3_vs() {
     assert_matches("highpfs_l3_mat4_to_mat3_vs");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: Mesa issues the loads before column 0's arithmetic (see DIFFERS)"]
 fn highpfs_l3_varying_type_mat3() {
     assert_matches("highpfs_l3_varying_type_mat3");
 }
 
 /// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
+#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs");
 }
@@ -132,7 +139,7 @@ fn highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs() {
 /// The contract of every `deqp_t4gap_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_t4gap_", &[], DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_t4gap_", LOWERED, DIFFERS, |name| {
         differences(name.strip_prefix("deqp_t4gap_").unwrap_or(name))
     });
 }

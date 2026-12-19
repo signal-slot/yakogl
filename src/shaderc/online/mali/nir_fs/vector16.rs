@@ -371,6 +371,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             && ((0..op.arity())
                 .all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || int_pair16(f, x.src[s], y.src[s]))
                 || chunk(f, a, b)
+                || column_pair16(f, a, b)
                 || (phi_store(f, a)
                     && phi_store(f, b)
                     && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
@@ -574,6 +575,49 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// Nodes `a` and `b` are lanes x and y of one fp16 operation on a matrix
+/// column the link packed across two slots, whose x and y lanes Mesa
+/// converts in two pairs of two loads ([`convert_inputs16`]): column 1 of a
+/// `mat3` at `VAR0.w`, `VAR1.xy`. `nir_lower_alu_width` keeps the `vec3`
+/// operation's `.xy` whole, its source the column's `vec3` of the two
+/// conversions' halves: one `vec2` of them, then the pair
+/// (deqp_t4gap_highpfs_l3_mat4_to_mat3_vs: `MKVEC.v2i16 r1, r1^.h1, r3.h0`,
+/// `FADD.v2f16 r1, r1^, u3.w0.neg` of `a[1] - b[1]`). Every other source
+/// pairs by [`lane_key`].
+fn column_pair16(f: &Fs<'_>, a: usize, b: usize) -> bool {
+    let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
+    let Kind::Alu(op) = x.kind else { return false };
+    if f.origin[a] != f.origin[b] || f.pass[a] != f.pass[b] || op != Alu::Fadd {
+        return false;
+    }
+    /* the varying lane a converted lane reads, and its conversion */
+    let input = |v: Val| match v {
+        Val::Lane(n, c) => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::F2f16), src, width, bits: 16 } => {
+                let s = if width == 2 { src[c as usize & 1] } else { src[0] };
+                f.input_lane(s).map(|(loc, k)| (loc, k, n))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut columns = 0;
+    let all = (0..op.arity()).all(|s| {
+        let (p, q) = (x.src[s], y.src[s]);
+        if lane_key(f, p).is_some() && lane_key(f, p) == lane_key(f, q) && lane_half(f, p) == Some(0) {
+            return true;
+        }
+        match (input(p), input(q)) {
+            (Some((l, i, n)), Some((m, j, o))) if l == m && i % 2 == 0 && j == i + 1 && n != o => {
+                columns += 1;
+                true
+            }
+            _ => false,
+        }
+    });
+    all && columns > 0
 }
 
 /// The most pairs [`sum_chunks16`] holds.
@@ -2073,7 +2117,19 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
          * r0^, r1^`) */
         let partner = |c: usize| -> Option<usize> {
             if merged == 0 {
-                return (c.is_multiple_of(2) && lanes & 3 << c == 3 << c).then_some(c + 1);
+                if c.is_multiple_of(2) && lanes & 3 << c == 3 << c {
+                    return Some(c + 1);
+                }
+                /* a `mat3` column the link packed across two slots
+                 * (column 1 at `VAR0.w`, `VAR1.xy`): its lanes in one slot
+                 * pair by their place there, as Mesa converts each slot's
+                 * load by pairs (deqp_t4gap_highpfs_l3_mat4_to_mat3_vs's
+                 * `V2F32_TO_V2F16 r3, r4^, r5^` of column 1's y and z) */
+                let (slot, l) = of[c]?;
+                if l % 2 != 0 || elsewhere == 0 {
+                    return None;
+                }
+                return (c + 1..4).find(|&d| lanes & 1 << d != 0 && of[d] == Some((slot, l + 1)));
             }
             let (slot, l) = of[c]?;
             if l % 2 != 0 {

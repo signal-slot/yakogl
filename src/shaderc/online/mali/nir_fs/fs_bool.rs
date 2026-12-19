@@ -125,6 +125,33 @@ impl<'s> Fs<'s> {
         self.mask_op(Alu::Iand, a, b, at)
     }
 
+    /// A merge of `all(..)`'s reduction ([`walk_nodes`]' Ball arm) whose
+    /// first source `a` is a compare used once in Mesa's NIR:
+    /// `iand(fge(a, b), fge(a, c))` of two 16-bit masks is `fge(a, fmax(b,
+    /// c))` (nir_opt_algebraic.py, `fge(is_used_once)`; the `fge` sibling
+    /// of [`Fs::and_masks`]' rules), else [`Fs::mask_op`]; true when it
+    /// folded. dEQP's `isOk` of a `mat3`, `all(lessThanEqual(diff,
+    /// vec3(eps)))`: `lower_reduction` merges lane z (alone after
+    /// `nir_lower_alu_width`) with y, then the fold with x, so `FMAX.v2f16
+    /// r1, r1^.h00, r0.h11`, `FMAX.v2f16 r0, r1^.h00, r0^.h00` and one
+    /// `FCMP_OR.v2f16.ge.f1` against `eps` (deqp_t4gap_highpfs_l3_*). The
+    /// lanes of a `vec2` compare are one `fge` used twice: no fold
+    /// (deqp_varylink2_mat2's `FCMP_OR.v2f16.ge.m1`, `LSHIFT_AND.v2i16`).
+    pub(super) fn all_masks(&mut self, a: Val, b: Val, at: usize) -> Result<(Val, bool), MaliError> {
+        let u = Val::Undef;
+        if self.mask16(a) && self.mask16(b) {
+            if let (Some((Alu::Fcmp(Cmpf::Ge), [c, x, _])), Some((Alu::Fcmp(Cmpf::Ge), [d, y, _]))) =
+                (self.alu_of(a), self.alu_of(b))
+            {
+                if c == d {
+                    let m = self.node(Alu::Fmax, [x, y, u], at)?;
+                    return Ok((self.node(Alu::Fcmp(Cmpf::Ge), [c, m, u], at)?, true));
+                }
+            }
+        }
+        Ok((self.mask_op(Alu::Iand, a, b, at)?, false))
+    }
+
     /// `ior` of two 16-bit masks of a `||`: the constant first, `flt(c, a)
     /// | flt(c, b)` is `flt(c, fmax(a, b))` (deqp_intval4_logical_or_fs:
     /// `FMAX.v2f16`, then `FCMP_OR.v2f16.lt`); the constant second, `flt(a,
