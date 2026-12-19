@@ -223,6 +223,7 @@ bootstate: mods row 00 40:.. 54:.. 78:.. other:..
 ...
 bootstate: texel-scaled pixel (32,32) 0x80f08080 want 0x80808080; frame exact .. low .. high .. other ..
 bootstate: texel-bare pixel (32,32) 0x80808080 want 0x80808080; frame exact 4096 low 0 high 0 other 0
+bootstate: texel-scaled alpha 0x80 want 0x80; frame exact .. low .. high .. other .. level=<exact|low|high|other>
 bootstate: texel pair scaled 0x80f08080 bare 0x80808080 (blue 128 none, 168 low, 240 high)
 bootstate: verdict level=high found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=........
 mp2_bootstate: PASS: readings complete
@@ -259,7 +260,7 @@ the boot's own `bootstate: verdict` line the probe:
 4. prints one line per level, then the end of the sweep:
 
 ```
-bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other>
+bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other> alpha=0x.. want=0x.. alpha-level=<exact|low|high|other>
 ...
 bootstate: sweep done <n> levels
 ```

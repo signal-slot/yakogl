@@ -543,6 +543,15 @@ static int read_level(const char **step)
 	}
 	histogram(&texel_scaled, false);
 	px_scaled = s_px[(TH / 2u) * TW + TW / 2u];
+	{
+		uint32_t an[CLS_N];
+
+		alpha_count(&texel_scaled, an);
+		printk("bootstate: texel-scaled alpha 0x%02x want 0x%02x; frame exact %u low %u "
+		       "high %u other %u level=%s\n",
+		       (unsigned int)(px_scaled >> 24), (unsigned int)(texel_scaled.want >> 24),
+		       an[0], an[1], an[2], an[3], alpha_word(an));
+	}
 	glUseProgram(p_bare);
 	glUniform1i(glGetUniformLocation(p_bare, "s"), 0);
 	*step = "draw-texel-bare";
@@ -707,7 +716,7 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	static const struct level_ref bare = { "sweep-texel-bare", 0x80808080u, { 128, 168, 240 }, 2 };
 	struct sweep_step s = { .khz = khz };
 	bool boot_seen[CLS_N];
-	uint32_t clk_khz = 0, px_scaled, px_bare;
+	uint32_t clk_khz = 0, px_scaled, px_bare, an[CLS_N];
 	char clk[12] = "n/a";
 	int rc;
 
@@ -743,6 +752,7 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	}
 	histogram(&scaled, false);
 	px_scaled = s_px[(TH / 2u) * TW + TW / 2u];
+	alpha_count(&scaled, an);
 	*step = "sweep-draw-texel-bare";
 	if (!draw_full(p->bare)) {
 		rc = -EIO;
@@ -751,9 +761,10 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	histogram(&bare, false);
 	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
 	printk("bootstate: sweep level %u found %u set %u clk %s texel scaled 0x%08x bare 0x%08x "
-	       "level=%s\n",
+	       "level=%s alpha=0x%02x want=0x%02x alpha-level=%s\n",
 	       (unsigned int)khz, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
-	       px_scaled, px_bare, level_word(true));
+	       px_scaled, px_bare, level_word(true), (unsigned int)(px_scaled >> 24),
+	       (unsigned int)(scaled.want >> 24), alpha_word(an));
 out:
 	memcpy(s_seen, boot_seen, sizeof(boot_seen));
 	return rc;

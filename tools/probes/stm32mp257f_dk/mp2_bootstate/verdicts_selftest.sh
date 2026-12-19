@@ -73,6 +73,8 @@ draws() {
   frame mods $2
   # shellcheck disable=SC2086
   frame texel-scaled $3
+  # the alpha line beside the scaled frame: verdicts.py takes no field from it
+  echo "bootstate: texel-scaled alpha 0x80 want 0x80; frame exact 4096 low 0 high 0 other 0 level=exact"
   # shellcheck disable=SC2086
   frame texel-bare $4
 }

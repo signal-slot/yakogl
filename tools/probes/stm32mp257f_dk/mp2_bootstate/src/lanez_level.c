@@ -193,3 +193,39 @@ static const char *level_word(bool drawn)
 	}
 	return "none";
 }
+
+/* The alpha of the scaled texel frame (docs/notes/stm32mp257f-dk-lane-z.md
+ * 6.2): the wanted alpha is the want's top byte (128), and a boot's alpha
+ * excess is read against the same two gains as the blue level, x1.3125 and
+ * x1.875 of it, +-tol. Counts are exact, low, high, other over the frame in
+ * s_px (the enum cls slots). */
+static enum cls alpha_class(const struct level_ref *r, uint32_t px)
+{
+	int want = (int)(r->want >> 24), a = (int)(px >> 24);
+	int ref[3] = { want, want * 21 / 16, want * 15 / 8 };
+
+	for (int c = 0; c < 3; c++) {
+		if (a - ref[c] >= -(int)r->tol && a - ref[c] <= (int)r->tol) {
+			return (enum cls)c;
+		}
+	}
+	return CLS_OTHER;
+}
+
+static void alpha_count(const struct level_ref *r, uint32_t n[CLS_N])
+{
+	memset(n, 0, CLS_N * sizeof(n[0]));
+	for (uint32_t i = 0; i < TW * TH; i++) {
+		n[alpha_class(r, s_px[i])]++;
+	}
+}
+
+/* The frame's alpha level: "exact" when only exact alphas were counted,
+ * "low" or "high" with that one beside, "other" otherwise. */
+static const char *alpha_word(const uint32_t n[CLS_N])
+{
+	if (n[CLS_OTHER] != 0u || (n[CLS_LOW] != 0u && n[CLS_HIGH] != 0u)) {
+		return "other";
+	}
+	return n[CLS_LOW] != 0u ? "low" : n[CLS_HIGH] != 0u ? "high" : "exact";
+}
