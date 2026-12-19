@@ -51,10 +51,10 @@
  * case alone, more are walked on one context; it overrides the SET_HEAD.
  * A one-case run prints the "gl_test: all: N of 1" tally itself.
  *
- * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected six
- * times, under the modes 0, 5, 6, 0, 7, 0 of the test knob
+ * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected ten
+ * times, under the modes 0, 5, 6, 0, 8, 0, 9, 0, 7, 0 of the test knob
  * gc_debug_set_lane_z_literals (the profile's, dual16-sh-config,
- * ps-msaa-config-init, the profile's, flop-reset, which sticks until
+ * ps-msaa-config-init, the profile's, vs-8b8-init, the profile's, usc-control-init, the profile's, flop-reset, which sticks until
  * power-off and so runs after every other arm, then the profile's, whose
  * result the tally and the record carry); gl_test.c, "LANE-Z A/B".
  *
@@ -294,7 +294,7 @@ static int run(void)
 	gl_test_skip = CONFIG_GL_TEST_MP2_SKIP;
 #ifdef CONFIG_GL_TEST_MP2_LANE_Z_AB
 	/* the lane-z A/B: every case under arms 0, 5 (dual16-sh-config), 6
-	 * (ps-msaa-config-init), 0, 7 (flop-reset) and 0 (the table is in gl_test.c) */
+	 * (ps-msaa-config-init), 0, 8 (vs-8b8-init), 0, 9 (usc-control-init), 0, 7 (flop-reset) and 0 (the table is in gl_test.c) */
 	gl_test_lane_z_ab = 1;
 #endif
 
