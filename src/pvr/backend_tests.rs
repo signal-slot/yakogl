@@ -1885,6 +1885,9 @@ fn strips_are_cut_with_their_shared_vertices_repeated() {
     assert_eq!(counts, [65534, 65534, 140_000 - 131064]);
 
     rig.reset_records();
+    /* the same frame, no clear: a clear after the draw would be a clear
+     * quad ahead of the pieces (`clear_joins_frame`) */
+    d.do_clear = false;
     d.prim = GLES_PRIM_LINE_STRIP;
     d.index_count = 65536;
     assert_eq!(draw(&d), 0);
@@ -1957,6 +1960,9 @@ fn draws_that_cannot_be_cut_report_e2big() {
     assert_eq!(draw(&d), -E2BIG);
     assert_eq!(draw(&rig.draw(MAX_PIECES * 65535 + 1)), -E2BIG, "one piece too many");
     assert_eq!(draw(&rig.draw(MAX_PIECES * 65535)), 0, "the largest draw the backend splits");
+    /* a fresh frame, which the refused draw's clear opens: in the frame
+     * above it would be a clear quad (`clear_joins_frame`) */
+    assert_eq!(pvr_backend_flush(), 0);
     rig.reset_records();
     d.index_count = 70_000;
     let mut vs = *rig.fvs;
@@ -2048,15 +2054,19 @@ fn a_failed_draw_leaves_no_trace_in_the_frame() {
 
     assert_eq!(draw(&d), 0);
     /* the arena cannot take it; the frame has an application draw, so it
-     * is retried once in a new frame (which, as `bad` clears, needs no
-     * load quad), where it fails again */
+     * is retried once in a new frame, where it fails again. `bad`'s clear
+     * went into the first frame as a clear quad before the draw
+     * (`clear_joins_frame`), so the new frame loads that colour back: its
+     * load quad is all it holds */
     assert_eq!(draw(&bad), -ENOMEM);
     assert_eq!(rig.kicks().len(), 1);
-    assert_eq!((rig.b().pds.bump, rig.b().gen.bump, rig.b().ndraws, rig.b().term_gpu), (0, 0, 0, 0));
-    /* the next draw records from the frame's start */
-    assert_eq!(draw(&d), 0);
-    assert_eq!(rig.b().ndraws, 1);
-    assert_eq!(rig.streams().len(), 2);
+    let b = rig.b();
+    assert_eq!((b.ndraws, b.frame_quads), (1, 1), "the load quad alone");
+    /* the next draw records right after it */
+    let streams0 = rig.streams().len();
+    assert_eq!(draw(&GlesDraw { do_clear: false, ..d }), 0);
+    assert_eq!(rig.b().ndraws, 2);
+    assert_eq!(rig.streams().len(), streams0 + 1);
 }
 
 /// A VDM size field that does not fit refuses the draw: -E2BIG (not retried
@@ -2609,6 +2619,7 @@ fn a_fragment_shader_reading_gl_pointcoord_gets_a_point_sprite_iterator() {
 fn a_point_on_a_y_up_target_is_drawn_as_sprite_10uv() {
     let rig = Rig::new();
     for (flip_y, want) in [(false, PVR_TA_OBJTYPE_SPRITE_10UV), (true, PVR_TA_OBJTYPE_SPRITE_01UV)] {
+        assert_eq!(pvr_backend_flush(), 0);
         rig.reset_records();
         let mut d = rig.draw(3);
         d.prim = GLES_PRIM_POINTS;
@@ -2739,6 +2750,7 @@ fn a_fragment_shader_reading_the_z_plane_gets_a_z_iterator_and_the_te_hands_z_ov
      * follow the flag, or the shader reads a set nobody wrote. */
     let rig = Rig::new();
     for z in [0u8, 1] {
+        assert_eq!(pvr_backend_flush(), 0);
         rig.reset_records();
         let mut ffs = *rig.ffs;
         ffs.uses_z = z;
@@ -2916,7 +2928,9 @@ fn the_workload_counters_add_up_the_draws_and_tiles_of_every_kick() {
     }
     let (draws0, tiles0, kicks0) = (draws, tiles, kicks);
     assert_eq!(draw(&d), 0);
-    assert_eq!(draw(&d), 0);
+    /* the second draw clears nothing: a clear after a draw would be a
+     * clear quad, a third object of the frame (`clear_joins_frame`) */
+    assert_eq!(draw(&GlesDraw { do_clear: false, ..d }), 0);
     assert_eq!(pvr_backend_flush(), 0);
     // SAFETY: as above.
     unsafe {
@@ -2924,7 +2938,7 @@ fn the_workload_counters_add_up_the_draws_and_tiles_of_every_kick() {
         pvr_backend_counters(&mut kicks, &mut waits);
     }
     /* the two draws, and the 64x64 target's 4 x 4 tiles of 16x16 pixels
-     * once per kick (a draw that clears closes the open frame) */
+     * once per kick */
     assert_eq!(draws - draws0, 2);
     assert_eq!(tiles - tiles0, 16 * (kicks - kicks0));
     assert!(kicks > kicks0);
@@ -3060,6 +3074,9 @@ fn the_fs_temps_floor_raises_only_the_kick_allocation() {
     let rig = Rig::new();
     let declared = |floor: u32| {
         pvr_backend_set_option(PVR_BACKEND_OPT_FS_TEMPS_MIN, floor);
+        /* each draw in a frame of its own: a clear after a draw joins its
+         * frame as a quad (`clear_joins_frame`) */
+        assert_eq!(pvr_backend_flush(), 0);
         with_platform(|p| p.kick_usc_temps.clear());
         assert_eq!(draw(&rig.draw(3)), 0);
         pvr_backend_set_option(PVR_BACKEND_OPT_FS_TEMPS_MIN, 0);
@@ -3704,12 +3721,14 @@ fn a_kick_with_nothing_to_tile_still_carries_one_object() {
 }
 
 #[test]
-fn a_colour_clear_does_not_join_a_frame_that_began_by_loading_colour() {
+fn a_colour_clear_over_a_frame_that_began_by_loading_colour_is_a_quad_after_the_load() {
     /* The frame's first object reloads the old colour when it began without
      * a colour clear; a colour clear made its background afterwards was
-     * painted over by that load quad. AM62P 2026-09-24: dEQP color_clear's
+     * painted over by that load quad (AM62P 2026-09-24: dEQP color_clear's
      * scissored cases, and glColorMask(0,0,0,0) + glClear(COLOR|DEPTH) then
-     * glClear(COLOR), read back the picture from before the clear. */
+     * glClear(COLOR), read back the picture from before the clear). It is
+     * a clear quad drawn after the load quad instead, in the same frame
+     * (`clear_joins_frame`, issue #29933). */
     let rig = Rig::new();
     let mut first = rig.draw(3);
     first.index_count = 0;
@@ -3723,9 +3742,12 @@ fn a_colour_clear_does_not_join_a_frame_that_began_by_loading_colour() {
     colour.do_clear = true;
     colour.clear_rgba = [0.0, 1.0, 0.0, 1.0];
     assert_eq!(draw(&colour), 0);
-    assert!(rig.b().frame_cleared && !rig.b().frame_loads_color, "the colour clear starts its own frame");
+    assert!(!rig.b().frame_cleared, "not the frame's background clear");
+    let counts: Vec<u32> = rig.index_lists().iter().map(|l| l.2).collect();
+    assert_eq!(counts, [6, 6], "the load quad, then the clear quad over it");
+    assert!(rig.ppp()[1].color_write_disable == 0, "the clear quad writes colour");
     assert_eq!(pvr_backend_flush(), 0);
-    assert_eq!(rig.kicks().len(), 2, "the loading frame was submitted first");
+    assert_eq!(rig.kicks().len(), 1, "one frame");
 }
 
 #[test]
@@ -5203,6 +5225,164 @@ fn a_clear_quad_that_opens_a_frame_leaves_the_background_clear_alone() {
     let counts: Vec<u32> = rig.index_lists().iter().map(|l| l.2).collect();
     assert_eq!(counts, [6, 6]);
     assert_eq!(b.frame_quads, 1, "only the load quad counts as the frame's own");
+}
+
+/* ---- a whole-target clear after the frame's objects (issue #29933) ----------- */
+
+/// The rig's draw into a target with the window's depth/stencil buffer.
+fn ds_draw(rig: &Rig, count: u32) -> GlesDraw {
+    let mut d = rig.draw(count);
+    d.ds_persist = true;
+    d.ds_id = 1;
+    (d.depth_id, d.stencil_id) = (1, 1);
+    (d.ds_w, d.ds_h) = (d.target_w, d.target_h);
+    d
+}
+
+/// Draw, clear the buffers `bits` names (colour, depth, stencil) with no
+/// scissor, then draw again: one frame, the clear a quad between the two
+/// draws that writes the clear values over the whole target. Returns the
+/// clear quad's PPP state and the GlesDraw it was recorded from.
+fn clear_between_draws(
+    rig: &Rig,
+    (c, z, s): (bool, bool, bool),
+    tweak: impl Fn(&mut GlesDraw),
+) -> (PvrPppState, GlesDraw) {
+    let first = ds_draw(rig, 3);
+    assert_eq!(draw(&first), 0, "the first draw opens the frame from its clear");
+    let mut clear = ds_draw(rig, 0);
+    (clear.do_clear, clear.do_clear_depth, clear.do_clear_stencil) = (c, z, s);
+    clear.clear_rgba = [0.25, 0.5, 0.75, 1.0];
+    clear.clear_depth = 0.375;
+    clear.clear_stencil = 0x5a;
+    clear.clear_stencil_write_mask = if s { 0xff } else { 0 };
+    tweak(&mut clear);
+    assert_eq!(draw(&clear), 0);
+    let quad = rig.fbload().load_draw;
+    let second = GlesDraw { do_clear: false, ..ds_draw(rig, 3) };
+    assert_eq!(draw(&second), 0);
+    assert_eq!(rig.kicks().len(), 0, "the clear did not end the frame");
+    /* the frame's depth/stencil initialisation quad ([`record_frame_quad`]),
+     * the draw, the clear quad, the draw */
+    let counts: Vec<u32> = rig.index_lists().iter().map(|l| l.2).collect();
+    assert_eq!(counts, [6, 3, 6, 3], "draw, the clear quad, draw");
+    let ppp = rig.ppp();
+    assert_eq!(ppp.len(), 4);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(rig.kicks().len(), 1, "one kick for the whole frame");
+    (ppp[2], quad)
+}
+
+#[test]
+fn a_full_clear_after_a_draw_is_a_clear_quad_in_the_frame() {
+    for bits in [(true, false, false), (false, true, false), (false, false, true), (true, true, true)] {
+        let rig = Rig::new();
+        let (st, q) = clear_between_draws(&rig, bits, |_| {});
+        let (c, z, s) = bits;
+        let b = rig.b();
+        assert!(!b.frame_cleared || b.clear_rgba != [0.25, 0.5, 0.75, 1.0], "{bits:?}: not the background clear");
+        /* the whole target, no scissor */
+        assert_eq!(st.scissor_enable, 0, "{bits:?}");
+        assert_eq!((q.viewport[2], q.viewport[3]), (64, 64), "{bits:?}");
+        /* colour: written by the clear program for every channel */
+        assert_eq!(st.color_write_disable != 0, !c, "{bits:?}");
+        if c {
+            assert_eq!(q.color_mask, 0xf, "{bits:?}");
+            let fl = rig.fbload();
+            assert_eq!(fl.clear_pack, clear_uniform(GLES_SURF_RGBA8888, &[0.25, 0.5, 0.75, 1.0]), "{bits:?}");
+        }
+        /* depth: ALWAYS and written, at the clear depth */
+        if z {
+            assert_eq!((st.depth_cmp, st.depth_write), (PVR_TA_CMPMODE_ALWAYS, 1), "{bits:?}");
+            assert_eq!(q.depth_range, [0.375, 0.375], "{bits:?}");
+        } else {
+            assert_eq!(st.depth_write, 0, "{bits:?}");
+        }
+        /* stencil: ALWAYS, REPLACE with the clear value, every bit */
+        if s {
+            assert_eq!(st.stencil_cmp, PVR_TA_CMPMODE_ALWAYS, "{bits:?}");
+            assert_eq!(st.stencil_ref, 0x5a, "{bits:?}");
+            assert_eq!(
+                (st.stencil_sop_fail, st.stencil_sop_dfail, st.stencil_sop_pass),
+                (PVR_TA_STENCILOP_REPLACE, PVR_TA_STENCILOP_REPLACE, PVR_TA_STENCILOP_REPLACE),
+                "{bits:?}"
+            );
+            assert_eq!(st.stencil_write_mask, 0xff, "{bits:?}");
+        } else {
+            assert!(!q.stencil, "{bits:?}");
+        }
+        /* the planes it cleared count as written: the kick stores them */
+        assert!(!z || b.frame_wrote[DEPTH], "{bits:?}");
+        assert!(!s || b.frame_wrote[STENCIL], "{bits:?}");
+    }
+}
+
+#[test]
+fn a_full_clear_after_a_draw_keeps_its_write_masks() {
+    /* glColorMask(1,0,1,0) at the glClear: the masked clear program for R
+     * and B, in the same quad as the depth and stencil */
+    let rig = Rig::new();
+    let (st, q) = clear_between_draws(&rig, (true, true, true), |d| d.clear_color_mask = 0b0101);
+    let fl = rig.fbload();
+    let i = clear_masked_index(0, 0b0101).expect("a partial mask");
+    assert_eq!(q.fs, &fl.clear_mask_sh[i] as *const ShcShader, "the program for R and B");
+    assert_eq!(q.color_mask, 0b0101);
+    assert_eq!((st.depth_cmp, st.depth_write), (PVR_TA_CMPMODE_ALWAYS, 1));
+    assert_eq!(st.stencil_ref, 0x5a);
+    drop(rig); /* one rig at a time: it holds the backend */
+    /* a clear fused into a draw carries its own masks: the draw's 0x0f
+     * stencil write mask is not the clear's 0xff */
+    let rig = Rig::new();
+    let first = ds_draw(&rig, 3);
+    assert_eq!(draw(&first), 0);
+    let mut fused = ds_draw(&rig, 3);
+    (fused.do_clear, fused.do_clear_stencil) = (false, true);
+    fused.clear_stencil = 3;
+    fused.clear_stencil_write_mask = 0xff;
+    (fused.stencil, fused.stencil_write_mask, fused.stencil_back_write_mask) = (true, 0x0f, 0x0f);
+    assert_eq!(draw(&fused), 0);
+    let ppp = rig.ppp();
+    let counts: Vec<u32> = rig.index_lists().iter().map(|l| l.2).collect();
+    assert_eq!(counts, [6, 3, 6, 3], "the init quad, draw, the clear quad, then the draw it was fused into");
+    assert_eq!((ppp[2].stencil_ref, ppp[2].stencil_write_mask), (3, 0xff), "the clear's mask");
+    assert_eq!(ppp[3].stencil_write_mask, 0x0f, "the draw's own");
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(rig.kicks().len(), 1);
+}
+
+#[test]
+fn a_full_clear_after_a_draw_still_ends_a_frame_it_cannot_join() {
+    /* a frame of several colour attachments: the background clear writes
+     * each, the clear quad does not always (`clear_joins_frame`) */
+    let rig = Rig::new();
+    let mut d = rig.draw(3);
+    let a = d.target_gpu;
+    d.num_targets = 2;
+    d.targets[0] = GlesDrawTarget { gpu: a, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
+    d.targets[1] =
+        GlesDrawTarget { gpu: HEAP_GENERAL_BASE + 0x2100_0000, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
+    assert_eq!(draw(&d), 0);
+    assert_eq!(draw(&GlesDraw { index_count: 0, ..d }), 0);
+    assert_eq!(rig.kicks().len(), 1, "the clear ended the frame of two attachments");
+    assert_eq!(pvr_backend_flush(), 0);
+    drop(rig); /* one rig at a time: it holds the backend */
+
+    /* a frame whose draw table is full: the clear quad would not fit */
+    let rig = Rig::new();
+    let first = rig.draw(3);
+    assert_eq!(draw(&first), 0);
+    rig.b().ndraws = MAX_DRAWS_PER_FRAME;
+    assert!(!clear_joins_frame(rig.b(), &GlesDraw { index_count: 0, ..first }));
+    rig.b().ndraws = 1;
+    assert!(clear_joins_frame(rig.b(), &GlesDraw { index_count: 0, ..first }), "the control");
+    drop(rig);
+
+    /* a clear before any object of the frame stays its background clear */
+    let rig = Rig::new();
+    let mut z = ds_draw(&rig, 0);
+    (z.do_clear, z.do_clear_depth) = (true, true);
+    assert_eq!(draw(&z), 0);
+    assert!(!clear_joins_frame(rig.b(), &z), "only the frame's own quads are ahead of it");
 }
 
 /* ---- clipping against the near and far planes -------------------------------- */
