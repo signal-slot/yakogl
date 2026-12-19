@@ -33,7 +33,7 @@ gate needs only the hashes, not the commit.
 - `mem`: the Rust record is the C record, byte for byte (11,749 lines:
   every page-table entry, every allocation, every clean and barrier in
   order, the doorbell writes and readbacks, every log line).
-- `ccb`: the same, byte for byte, up to three deliberate differences
+- `ccb`: the same, byte for byte, up to four deliberate differences
   (26,313 lines; the C's are 26,261). After list 1 grew by 1024 pages from the
   shared grow pool, the C's reconstruction listed `backing + j` for every
   page. That gave the PM PFNs 0xc1430..0xc182f: 4 pages nobody owns, then
@@ -63,6 +63,13 @@ gate needs only the hashes, not the commit.
   pages)" is now followed by "render: stopped: the parameter manager out
   of memory with its freelist at the maximum (list 6, 0 KiB); ..." (22
   lines). The scenario waits for no fence, so nothing else moves.
+  The fourth (issue #29907): a reconstruction lists the pages from the
+  stack base the build used, `max - listed` aligned down to 16 bytes, where
+  the C started at `max - listed` itself. Only list 3 (26 pages, max 32)
+  has a base that is not a multiple of four entries: its pages now sit at
+  0x1c52010..0x1c52074 (entries 4..29), where they sat at
+  0x1c52018..0x1c5207c (entries 6..31). Its first two stack entries held
+  zero (25 words of the final dump move).
 - `fwinit`: at the former allocation sizes (`PVR_LEGACY_SIZE_*`: the CCB
   controls at 24 bytes, the trace buffer at 864, the GPU utilisation at 10280)
   and the former object base (0xa1000) the Rust record is the C record, byte
