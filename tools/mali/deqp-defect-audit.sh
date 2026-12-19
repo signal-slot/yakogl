@@ -27,8 +27,16 @@
 #   --jobs N        tests in parallel (default 4)
 #   --timeout SECS  per-test limit (default 180)
 #   --only <glob>   only the test files whose base name (x.rs or x) matches
+#   --diffs DIR     also write the full output (the panic text with the word
+#                   diff) of each differs, crash and hang test to
+#                   DIR/<file>::<test>.txt during the same run (DIR is created)
 #   TEST            only these tests, by name (`name` or `file::name`);
 #                   default: every test of the selected files
+#
+# Cargo target dir: CARGO_TARGET_DIR when the caller sets it; else
+# <worktree>/target/deqp-defect-audit, so two worktrees never share test
+# binaries (cargo keeps the first worktree's binaries when the metadata hash
+# is equal and the target dir is shared).
 #
 # stdout: a TSV line `test<TAB>class<TAB>text` per test (test is
 # `file::name`), sorted. stderr: a per-class summary. Exit 0 when the audit
@@ -96,11 +104,27 @@ run_one() {
   st=$?
   res=$(classify "$st" "$dir/$label.out")
   printf '%s\t%s\n' "$label" "$res" >"$dir/$label.tsv"
+  # DEFECT_AUDIT_DIFFS (set by --diffs): keep the full text of a defect
+  case "$res" in
+    differs$'\t'* | crash$'\t'* | hang$'\t'*)
+      [ -z "${DEFECT_AUDIT_DIFFS:-}" ] || cp "$dir/$label.out" "$DEFECT_AUDIT_DIFFS/$label.txt"
+      ;;
+  esac
+}
+
+# target_dir ROOT: the cargo target dir: the caller's, else one in the worktree.
+target_dir() {
+  printf '%s' "${CARGO_TARGET_DIR:-$1/target/deqp-defect-audit}"
 }
 
 if [ "${1:-}" = "--classify" ]; then
   [ $# -eq 3 ] || { echo "usage: $0 --classify STATUS OUTFILE" >&2; exit 2; }
   classify "$2" "$3"
+  exit 0
+fi
+if [ "${1:-}" = "--target-dir" ]; then # internal: self-test
+  [ $# -eq 2 ] || { echo "usage: $0 --target-dir ROOT" >&2; exit 2; }
+  target_dir "$2"
   exit 0
 fi
 if [ "${1:-}" = "--run-one" ]; then # internal: xargs worker
@@ -111,7 +135,7 @@ fi
 
 die_usage() {
   echo "deqp-defect-audit: $1" >&2
-  echo "usage: $0 [--jobs N] [--timeout SECS] [--only <glob>]... [TEST]..." >&2
+  echo "usage: $0 [--jobs N] [--timeout SECS] [--only <glob>]... [--diffs DIR] [TEST]..." >&2
   exit 2
 }
 
@@ -119,12 +143,14 @@ jobs=4
 secs=180
 only=()
 want=()
+diffs=
 while [ $# -gt 0 ]; do
   case "$1" in
     --jobs) [ $# -ge 2 ] || die_usage "--jobs needs a number"; jobs=$2; shift ;;
     --timeout) [ $# -ge 2 ] || die_usage "--timeout needs seconds"; secs=$2; shift ;;
     --only) [ $# -ge 2 ] || die_usage "--only needs a glob"; only+=("$2"); shift ;;
-    -h | --help) sed -n '5,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --diffs) [ $# -ge 2 ] || die_usage "--diffs needs a directory"; diffs=$2; shift ;;
+    -h | --help) sed -n '5,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die_usage "unknown argument '$1'" ;;
     *) want+=("$1") ;;
   esac
@@ -135,6 +161,13 @@ case "$jobs$secs" in *[!0-9]* | "") die_usage "--jobs and --timeout take whole n
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 2
 cd "$root" || exit 2
+if [ -n "$diffs" ]; then
+  mkdir -p "$diffs" || exit 2
+  DEFECT_AUDIT_DIFFS=$(cd "$diffs" && pwd) || exit 2
+  export DEFECT_AUDIT_DIFFS
+fi
+CARGO_TARGET_DIR=$(target_dir "$root")
+export CARGO_TARGET_DIR
 self=$(realpath "${BASH_SOURCE[0]}")
 
 selected() { # base name without .rs
