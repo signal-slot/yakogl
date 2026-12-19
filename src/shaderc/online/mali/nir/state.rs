@@ -112,15 +112,17 @@ pub struct Nir<'s> {
     /// (deqp_vscprod_inv_cse2_mediump).
     pub(super) exact_medium: bool,
     /// The vertex shader has a tree Mesa computes at 16 bits (a value of
-    /// `Prec::Medium`): lower_precision narrows it before NIR's folds, so
-    /// the fp32 fold of a constant times a product with a constant
-    /// ([`Nir::alu`]) is not Mesa's in such a tree
-    /// (deqp_vscprod_degrees_mediump_vec3, deqp_vscprod_inv_loop0_mediump),
-    /// and a shader that has one beside the folded product compiles to
-    /// other words than Mesa's once the fold lets it through
-    /// (deqp_vscprod_rnd_expr24: its mediump products are fp16 pairs in
-    /// Mesa). Both are refused as before.
+    /// `Prec::Medium`, [`alu_sized::vs_medium_tree`]): lower_precision
+    /// narrows it before NIR's folds, so the fp32 fold of a constant times a
+    /// product with a constant ([`Nir::alu`]) is refused where the product
+    /// is mediump or reads a 16-bit value ([`Nir::medium_value`]): Mesa's
+    /// is not fp32 there (deqp_vscprod_degrees_mediump_vec3,
+    /// deqp_vscprod_rnd_expr24). A highp product of highp values folds.
     pub(super) medium_build: bool,
+    /// The IR value being built is mediump or reads a mediump source
+    /// ([`medium_src`]): its constant products are not folded at fp32
+    /// ([`Nir::alu`]'s `fmul(#a, fmul(b, #c))`).
+    pub(super) medium_value: bool,
     /// The vertex shader halves a scalar mediump local by a constant again
     /// and again (`coords = coords * 0.5` in a loop, [`vs_chain16_ok`]):
     /// Mesa computes the chain at 16 bits and folds each constant times a
@@ -236,6 +238,7 @@ impl<'s> Nir<'s> {
             exact_build: false,
             exact_medium: false,
             medium_build: false,
+            medium_value: false,
             chain16: false,
             chain16v: false,
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,

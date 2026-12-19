@@ -452,8 +452,19 @@ impl<'s> Nir<'s> {
              * `ffma(fadd(x, x), frcp(u), ...)`). A folded constant that is
              * not a plain normal float stays refused, and so does the fold
              * in an invariant output's exact arithmetic (the rule is
-             * inexact) and in a shader with a tree Mesa computes at 16
-             * bits ([`Nir::medium_build`]). An exact product that is not
+             * inexact). In a shader with a tree Mesa computes at 16 bits
+             * ([`Nir::medium_build`]) a highp product of highp values folds
+             * at fp32 as in any other (dEQP's random.basic_expression.vertex.24:
+             * `m * -0.25 * 0.25` is Mesa's `FMA.f32 r2, u7.w0, r2^, 0x0.neg`
+             * of -0.0625, beside fp16 pairs). Refused there: a mediump
+             * product or one with a mediump source ([`Nir::medium_value`]),
+             * and one of a 16-bit value or its widening
+             * ([`Nir::cprod_reads16`]). Mesa has no fp32 fold of either:
+             * lower_precision puts an `f2f16` or `f2f32` between the two
+             * products or computes both at 16 bits, which this fp32 walk
+             * does not build (deqp_vscprod_rnd_sconv4: `f16(i * 0.75) *
+             * -0.75` as `FMA.v2f16`; deqp_vscprod_rnd_expr24: `f2f32(0.75 *
+             * d) * -1.5`, `d` a mediump uniform). An exact product that is not
              * mediump is built as written: `propagate_invariance` makes an
              * invariant output's variable precise, every store of it, so no
              * inexact rule matches (deqp_cfold3_inv_highp_loop2,
@@ -467,7 +478,7 @@ impl<'s> Nir<'s> {
                     && consts[..2].iter().any(|c| c.is_some())
                     && (self.is_const_product(a) || self.is_const_product(b)) =>
             {
-                if self.exact_build || self.medium_build {
+                if self.exact_build || (self.medium_build && (self.medium_value || self.cprod_reads16(a, b))) {
                     return Err(MaliError::ArithConstant);
                 }
                 let (k, p) = if consts[0].is_some() { (consts[0], b) } else { (consts[1], a) };
@@ -582,6 +593,26 @@ impl<'s> Nir<'s> {
         }
     }
 
+    /// The product with a constant of `fmul(a, b)` ([`Nir::is_const_product`]
+    /// of `a` or `b`) has an operand that is a 16-bit value or the `f2f32`
+    /// of one: Mesa's product is fp16 there (a mediump uniform's 16-bit
+    /// load times a constant, deqp_vscprod_rnd_expr24).
+    fn cprod_reads16(&self, a: Val, b: Val) -> bool {
+        let w16 = |v: Val| match v {
+            Val::Lane(n, _) | Val::Pair(n, _) => {
+                let nd = self.nodes[n as usize];
+                nd.bits == 16
+                    || (nd.kind == Kind::Alu(Alu::F2f32)
+                        && matches!(nd.src[0], Val::Lane(x, _) | Val::Pair(x, _) if self.nodes[x as usize].bits == 16))
+            }
+            _ => false,
+        };
+        [a, b].iter().any(|&p| {
+            self.is_const_product(p)
+                && matches!(p, Val::Lane(n, _) if self.nodes[n as usize].src[..2].iter().any(|&x| w16(x)))
+        })
+    }
+
     /// `v` is a 32-bit scalar sum with a constant.
     pub(super) fn is_const_sum(&self, v: Val) -> bool {
         match v {
@@ -611,4 +642,24 @@ impl<'s> Nir<'s> {
 pub(super) fn vs_medium_tree(m: &Module<'_>) -> bool {
     (0..m.instrs.len())
         .any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium && !matches!(m.instrs[i], IrOp::StoreOutput { .. }))
+}
+
+/// The IR value `id` of the vertex walk is mediump, or an operation with a
+/// source that is (a mediump value or a load of a mediump local, as
+/// [`medium_src`] reads it). A class the front end does not know counts as
+/// mediump: the fold it guards stays refused, the walk's own refusal of the
+/// value is not moved.
+pub(super) fn vs_medium_value(m: &Module<'_>, id: ir::InstrId) -> bool {
+    let medium = |v: ValueId| match (m.prec_of(v), m.def(v)) {
+        (Prec::Medium, _) => true,
+        (_, Some(IrOp::LoadLocal { local, .. })) => matches!(m.local_prec_of(*local), Prec::Medium | Prec::Unknown),
+        (p, _) => p == Prec::Unknown,
+    };
+    if medium(ValueId(id.0)) {
+        return true;
+    }
+    match m.instr(id) {
+        Some(IrOp::Alu(a, s)) => s[..a.arity()].iter().any(|sk| medium(sk.val)),
+        _ => false,
+    }
 }
