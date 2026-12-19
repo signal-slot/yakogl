@@ -6,6 +6,10 @@
 
 use super::*;
 
+/* the colour of these lanes, narrowed (contracts F-ASINPAIR, F-ASIN) */
+#[path = "asin_colour.rs"]
+pub(super) mod asin_colour;
+
 /// The front end's `asin` expansion (builtin_call.rs `asin`), found from its
 /// last instruction: the argument `x`, the IR values of the steps (`acos`
 /// without the Taylor series), and whether the result is `acos`'s `pi/2 -
