@@ -26,6 +26,17 @@
 //! - `random_vs54` (`shaders.random.all_features.vertex.54`, verbatim): no
 //!   longer refused for its chain; what refuses it now is another gap
 //!   (`contract`).
+//! - `graft_cse_highp` (the first program of
+//!   `shaders.invariance.highp.common_subexpression_1`, its highp
+//!   arguments; item sf-rebalance-graft): `v_unrelated = a + b + c + d + e`
+//!   with `a` and `d` assigned once and read once, which GLSL's
+//!   `do_tree_grafting` moves into the sum before `do_rebalance_tree`. The
+//!   grafted difference and product are expressions of other operations,
+//!   so the sum is no reduction and keeps the source's order.
+//! - `random_vs35` (`shaders.random.all_features.vertex.35`, verbatim): a
+//!   product of vector constructors whose lane stores (`vec_ctor.x = ..`)
+//!   the IR has between the product's instructions; GLSL emits them before
+//!   the statement, and so does the rebuilt tree.
 //!
 //! The vertex twin of `funcsum_fs`
 //! (`shaders.functions.misc.multi_arg_float_vertex`,
@@ -48,7 +59,7 @@
 mod mali_ref;
 
 /// The `deqp_rebalance_*` references that are byte-equal.
-const MATCHED: [&str; 3] = ["param_sum_fs", "param_arg_fs", "random_vs84"];
+const MATCHED: [&str; 5] = ["param_sum_fs", "param_arg_fs", "random_vs84", "graft_cse_highp", "random_vs35"];
 
 #[test]
 fn rebalance_param_sum_fs() {
@@ -78,6 +89,20 @@ fn rebalance_funcsum_fs() {
 fn funcsum_vs_is_no_longer_refused() {
     let r = mali_ref::outcome("deqp_arith_other_x_vs_mediump");
     assert!(r.is_ok(), "{:?}", r.err());
+}
+
+/// Two locals grafted into a sum (sf-rebalance-graft): their products and
+/// differences end the reduction, nothing is reassociated.
+#[test]
+fn rebalance_graft_cse_highp() {
+    mali_ref::assert_matches("deqp_rebalance_graft_cse_highp");
+}
+
+/// A product chain whose constructor stores sit between its instructions
+/// (sf-rebalance-graft).
+#[test]
+fn rebalance_random_vs35() {
+    mali_ref::assert_matches("deqp_rebalance_random_vs35");
 }
 
 #[test]
