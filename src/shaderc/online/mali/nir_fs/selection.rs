@@ -74,7 +74,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * then `IADD.v2u16 r0, r0^.h00, 0x0`); a word `nir_opt_vectorize`
          * pairs with another ([`wide_mate`]) is [`vectorise`]'s */
         let wide16 = f.wide_uniform(a).is_some() && wide_mate(f, ubo, a).is_none();
-        if a == b && (f.alu_of(a).is_some() && (!f.wide(a) || wide16) && !vec_tree(f, a) || texel16) {
+        /* (a loop instruction's aligned pair in one node is its `vec2`,
+         * [`loop_vec2_op`]) */
+        let loop_word = loop_vec2_op(f, a);
+        if a == b && (f.alu_of(a).is_some() && (!f.wide(a) || wide16) && !vec_tree(f, a) && !loop_word || texel16) {
             let x = lane_tree(f, &mut pr, a, k as u8, ubo)?;
             let p = P::Leaf(Leaf::Pack { x, y: x });
             *r = match (0..pr.n).find(|&i| pr.nodes[i] == p) {
