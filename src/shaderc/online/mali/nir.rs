@@ -134,6 +134,8 @@ pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types
 
 mod bool_chain;
 use self::bool_chain::vs_reduction_inot_first;
+mod kernel_uni16;
+use self::kernel_uni16::vs_kernel_uniform16;
 pub(super) use self::{
     class::*, consts::*, div_clamp::*, fuse::*, int_fold::*, ladder::*, late_rules::*, layout::*, liveness::*,
     members16::*, opt_move::*, shapes::*, steps::*, tex16::*, trig::*,

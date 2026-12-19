@@ -1370,7 +1370,11 @@ pub(super) fn walk<'s>(
                             }
                             _ => None,
                         };
+                        /* or each lane an fp16 uniform's, widened for the
+                         * fp32 kernel ([`vs_kernel_uniform16`]) */
+                        let uni16 = vs_kernel_uniform16(&vs, m, id.0, a, &xs[0], lanes)?;
                         if wide
+                            && !uni16
                             && !(0..lanes)
                                 .filter(|&i| xs[0][i] != Val::Undef)
                                 .all(|i| load(xs[0][i]).is_some() && load(xs[0][i]) == load(xs[0][0]))
@@ -1379,6 +1383,7 @@ pub(super) fn walk<'s>(
                         }
                         if matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2)
                             && vs_alu_of(&vs, x(0)).is_some()
+                            && !uni16
                             && !(a == AluOp::Fexp2 && pow)
                         {
                             return Err(MaliError::Arithmetic);
@@ -1924,6 +1929,20 @@ pub(super) fn walk<'s>(
                                 } else {
                                     vs.alu(Alu::Fpow, base, b, Val::Undef)?
                                 }
+                            }
+                            /* `fexp2(i2f(a))` is `ldexp(1.0, a)`
+                             * (nir_opt_algebraic.py:3298-3300, `contract`;
+                             * deqp_vswidek_av42: `LDEXP.f32 r0, 0x3F800000,
+                             * u5.w1`), not built here: refused by name. Under
+                             * a `sqrt` Mesa makes it `fexp2(i2f(a) * 0.5)`
+                             * first, the kernel kept (all_features.vertex.36) */
+                            Some((Alu::I2f, _))
+                                if !vs.exact_build
+                                    && !m.instrs.iter().any(
+                                        |op| matches!(op, IrOp::Alu(AluOp::Fsqrt, e) if e[0].val == ValueId(id.0)),
+                                    ) =>
+                            {
+                                return Err(MaliError::AlgebraicForm)
                             }
                             _ => vs.alu(Alu::Fexp2, x(0), Val::Undef, Val::Undef)?,
                         },
