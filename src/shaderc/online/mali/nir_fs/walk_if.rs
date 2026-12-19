@@ -487,7 +487,13 @@ pub(super) fn walk_if16(
     f.colour = match (then_colour, f.colour) {
         (Some(a), Some(b)) if int32 && !agree => Some(sel32_lanes(f, cond, &a, &b, join)?),
         (Some(a), Some(b)) if cmp16 && join32(f, &a, &b) => {
-            cond32(f, cond)?;
+            let cond = match lanes_cond32(f, cond, join)? {
+                Some(wide) => wide,
+                None => {
+                    cond32(f, cond)?;
+                    cond
+                }
+            };
             let mut c = [Val::Undef; 4];
             for (k, v) in c.iter_mut().enumerate() {
                 *v = sel32(f, cond, a[k], b[k], join)?;
@@ -554,6 +560,116 @@ fn cond32(f: &Fs<'_>, cond: Val) -> Result<(), MaliError> {
         return Err(MaliError::AlgebraicForm);
     }
     Ok(())
+}
+
+/// The condition `cond` of an `if` whose colour joins at 32 bits
+/// ([`join32`]) when it is the `all()` of a vector `==` of varying
+/// lanes as loaded: a left-deep 16-bit `iand` chain whose leaves compare
+/// lane `c` of one varying with lane `c` of another ([`Fs::varying_cmp16`]).
+/// Mesa's `nir_opt_vectorize` pairs the compares of a slot's lane pair
+/// (`FCMP_OR.v2f16`), and the late rule `feq(f2fmp(a), f2fmp(b))` ->
+/// `feq(a, b)` (nir_opt_algebraic.py:4185-4186) takes a lone lane's back to
+/// the fp32 words; `pan_nir_lower_bool_to_bitsize` gives each `iand` its
+/// first source's width, so with the lone lane first the chain is 32 bits,
+/// each 16-bit mask widened (`i2i32`, `S16_TO_S32`) before its `iand`
+/// (deqp_cfatlink_cond28: `FCMP_OR.f32.eq.m1 r2, r2^, r2^`, then
+/// `LSHIFT_AND.i32` of the lanes' `S16_TO_S32`). Some(the 32-bit chain), or
+/// None for another condition, which [`cond32`] judges.
+fn lanes_cond32(f: &mut Fs<'_>, cond: Val, at: usize) -> Result<Option<Val>, MaliError> {
+    const MAX: usize = 4;
+    let iand16 = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, 0) => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Iand), bits: 16, width: 1, src: [a, b, _] } => Some((a, b)),
+            _ => None,
+        },
+        _ => None,
+    };
+    /* the leaves, first to last */
+    let mut leaves = [Val::Undef; MAX];
+    let mut n = 0;
+    let mut v = cond;
+    while let Some((a, b)) = iand16(f, v) {
+        if n + 1 >= MAX {
+            return Ok(None);
+        }
+        leaves[n] = b;
+        n += 1;
+        v = a;
+    }
+    if n == 0 {
+        return Ok(None);
+    }
+    leaves[n] = v;
+    n += 1;
+    leaves[..n].reverse();
+    let mut lanes = [(Cmpf::Eq, Val::Undef, Val::Undef, 0u8, 0u8, 0u8); MAX];
+    for (l, &leaf) in lanes.iter_mut().zip(&leaves[..n]) {
+        let Some((c, a, b)) = f.varying_cmp16(leaf) else { return Ok(None) };
+        let (Some((la, ca)), Some((lb, cb))) = (f.input_lane(a), f.input_lane(b)) else { return Ok(None) };
+        if ca != cb {
+            return Ok(None);
+        }
+        *l = (c, a, b, la, lb, ca);
+    }
+    let lanes = &lanes[..n];
+    let (c0, _, _, la0, lb0, _) = lanes[0];
+    if lanes.iter().any(|&(c, _, _, la, lb, _)| c != c0 || la != la0 || lb != lb0) {
+        return Ok(None);
+    }
+    /* a lane whose pair mate is compared too is in a vectorised pair */
+    let lone = |k: usize| !lanes.iter().any(|l| l.5 == lanes[k].5 ^ 1);
+    /* the 32-bit chain needs its one lone lane first */
+    if !lone(0) || (1..n).any(lone) {
+        return Ok(None);
+    }
+    let u = Val::Undef;
+    let (_, a, b, ..) = lanes[0];
+    let mut acc = f.int32(Alu::Fcmp(c0), [a, b, u], at)?;
+    for &leaf in &leaves[1..n] {
+        let w = f.int32(Alu::I2i32, [leaf, u, u], at)?;
+        acc = f.int32(Alu::Iand, [acc, w, u], at)?;
+    }
+    Ok(Some(acc))
+}
+
+/// `m` is a mask [`lanes_cond32`] builds: a 32-bit `iand` chain whose
+/// first leaf is an fp32 compare of varying lanes as loaded
+/// ([`Fs::varying_fcmp32`]) and whose other leaves are 16-bit masks
+/// widened by `i2i32`, so the colour's 32-bit selects read it whole
+/// (select_highp.rs `select32`).
+pub(super) fn lanes_mask32(f: &Fs<'_>, m: Val) -> bool {
+    let node = |v: Val| match v {
+        Val::Lane(n, 0) => Some(f.nir.nodes[n as usize]),
+        _ => None,
+    };
+    let mut v = m;
+    let mut depth = 0;
+    while let Some(NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, width: 1, src: [a, b, _] }) = node(v) {
+        let wide = matches!(node(b), Some(NirNode { kind: Kind::Alu(Alu::I2i32), bits: 32, width: 1, src: [w, ..] })
+            if f.mask16(w));
+        if !wide || depth == 4 {
+            return false;
+        }
+        depth += 1;
+        v = a;
+    }
+    depth > 0 && f.varying_fcmp32(v)
+}
+
+/// A colour lane of `f` is a 32-bit select on a [`lanes_mask32`] mask.
+/// Its paired lane compares are scalars in Mesa's NIR, which the link's
+/// `nir_opt_move` (bifrost_nir.c:889-890) puts right before their first
+/// users, the chain's `i2i32`s, before `nir_opt_vectorize` pairs them in
+/// that order (deqp_cfatlink_cond28: the `iand` of `.z` and `.y` first,
+/// so `FCMP_OR.v2f16.eq.m1 r0, r0^.h10, r0^.h10`; select_highp.rs).
+pub(super) fn lanes_mask_colour(f: &Fs<'_>) -> bool {
+    let Some(c) = f.colour else { return false };
+    c.iter().any(|&v| {
+        matches!(v, Val::Lane(n, _) if matches!(
+            f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if lanes_mask32(f, m)
+        ))
+    })
 }
 
 /// Lane `t` / `e` of the colour of an `if` on fp16 compare `cond`, joined
