@@ -140,6 +140,10 @@ mod fs_reduce;
 mod proj;
 use self::proj::*;
 
+/* a lane of a vector `tan`'s `frcp` or a cross's `fneg` on lanes
+ * `vector_mates` took apart (c1 F-TAN, F-CF11) */
+mod split_lanes;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
