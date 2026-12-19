@@ -110,34 +110,80 @@ fn info(op: NirIntrinsic) -> Option<(usize, i32, i32, i32)> {
     }
 }
 
-/// `nir_def_num_lsb_zero` (nir_range_analysis.c:2615-2653) for the defs an
-/// address is made of here: a constant's trailing zeros; any other def 0,
-/// as Mesa has it for an op outside `get_alu_num_lsb`'s list and an
-/// intrinsic outside `get_intrinsic_num_lsb`'s. The ops of those lists
-/// are refused (their analysis is not ported).
+/// `nir_def_num_lsb_zero` (nir_range_analysis.c:2615-2653): a constant's
+/// trailing zeros (its bit size for 0), the ALU ops of `get_alu_num_lsb`
+/// (:2524-2613) from their sources', and 0 for any other def, as Mesa has
+/// it for an op outside that list and an intrinsic outside
+/// `get_intrinsic_num_lsb`'s (none of those is made here). A phi
+/// (`get_phi_num_lsb`, the least of its sources') is refused: not ported.
 fn num_lsb_zero(sh: &Shader, def: DefId, comp: u8) -> R<u32> {
+    num_lsb_zero_at(sh, def, comp, 0)
+}
+
+/// The analysis' query stack in Mesa holds 16 queries before it grows;
+/// an address deeper than this is refused rather than walked.
+const LSB_DEPTH: u32 = 32;
+
+fn num_lsb_zero_at(sh: &Shader, def: DefId, comp: u8, depth: u32) -> R<u32> {
+    if depth > LSB_DEPTH {
+        return Err(PassError::Refused { pass: PASS, shape: "an address deeper than nir_def_num_lsb_zero is walked" });
+    }
     let i = sh.def_instr(def);
-    match sh.instr(i).kind {
+    let bits = sh.def(def).bits as u32;
+    let op = match sh.instr(i).kind {
         Kind::LoadConst { .. } => {
             let v = sh.const_values(i)[comp as usize];
-            Ok(if v == 0 { sh.def(def).bits as u32 } else { v.trailing_zeros() })
+            return Ok(if v == 0 { bits } else { v.trailing_zeros() });
         }
-        Kind::Alu {
-            op:
-                NirOp::Ior
-                | NirOp::Ixor
-                | NirOp::Iadd
-                | NirOp::Iand
-                | NirOp::Imul
-                | NirOp::Pack64_2x32Split
-                | NirOp::Ishl
-                | NirOp::U2u64
-                | NirOp::Ushr
-                | NirOp::Bcsel,
-            ..
-        } => Err(PassError::Refused { pass: PASS, shape: "an address computed by an op nir_def_num_lsb_zero reads" }),
-        _ => Ok(0),
-    }
+        Kind::Alu { op, .. } => op,
+        Kind::Phi => {
+            return Err(PassError::Refused { pass: PASS, shape: "an address of a phi (get_phi_num_lsb is not ported)" })
+        }
+        _ => return Ok(0),
+    };
+    let src = |n: u32| {
+        let s = sh.instr_src(i, n);
+        (sh.src_def(s), sh.src(s).swizzle[comp as usize])
+    };
+    let of = |n: u32| {
+        let (d, c) = src(n);
+        num_lsb_zero_at(sh, d, c, depth + 1)
+    };
+    Ok(match op {
+        NirOp::Ior | NirOp::Ixor | NirOp::Iadd => of(0)?.min(of(1)?),
+        NirOp::Iand => of(0)?.max(of(1)?),
+        NirOp::Imul => (of(0)? + of(1)?).min(bits),
+        NirOp::Ishl => {
+            let (d, c) = src(1);
+            let amount = scalar_const(sh, d, c).map_or(0, |a| (a & u64::from(bits - 1)) as u32);
+            (of(0)? + amount).min(bits)
+        }
+        NirOp::Ishr | NirOp::Ushr => {
+            let (d, c) = src(1);
+            match scalar_const(sh, d, c) {
+                Some(a) => of(0)?.saturating_sub((a & u64::from(bits - 1)) as u32),
+                None => 0,
+            }
+        }
+        NirOp::Bcsel => of(1)?.min(of(2)?),
+        NirOp::U2u64 => {
+            let s0 = of(0)?;
+            if s0 == sh.def(src(0).0).bits as u32 {
+                64
+            } else {
+                s0
+            }
+        }
+        NirOp::Pack64_2x32Split => {
+            let s0 = of(0)?;
+            if s0 < 32 {
+                s0
+            } else {
+                32 + of(1)?
+            }
+        }
+        _ => 0,
+    })
 }
 
 /// The constant value of a scalar (`nir_scalar_is_const`), if it is one.
@@ -167,34 +213,83 @@ fn parse_iadd(sh: &Shader, def: DefId, comp: u8) -> Option<(DefId, u8, u64)> {
     }
 }
 
-/// `parse_entry_offset` (:759-785) with `parse_offset` and
-/// `create_entry_key_from_offset` for the addresses here: a constant, or
-/// a def plus constants added by `iadd`. Refused: any other arithmetic of
-/// the address (`imul`, `ishl`, `mov`, `u2u64` chains, several terms).
+/// `parse_alu` (:382-404) for `op` (`imul`, `ishl` or `iadd`; no `nuw`
+/// needed, as no `u2u64` is taken): the other source and the constant.
+/// `amul` is `imul` (`get_effective_alu_op`, :368-379); `ishl` takes its
+/// constant from source 1 only.
+fn parse_alu(sh: &Shader, def: DefId, comp: u8, op: NirOp) -> Option<(DefId, u8, u64)> {
+    if op == NirOp::Iadd {
+        return parse_iadd(sh, def, comp);
+    }
+    let i = sh.def_instr(def);
+    let Kind::Alu { op: a, .. } = sh.instr(i).kind else { return None };
+    let a = if a == NirOp::Amul { NirOp::Imul } else { a };
+    if a != op {
+        return None;
+    }
+    let chase = |n| {
+        let s = sh.instr_src(i, n);
+        (sh.src_def(s), sh.src(s).swizzle[comp as usize])
+    };
+    let (d0, c0) = chase(0);
+    let (d1, c1) = chase(1);
+    match (op != NirOp::Ishl).then(|| scalar_const(sh, d0, c0)).flatten() {
+        Some(c) => Some((d1, c1, c)),
+        None => scalar_const(sh, d1, c1).map(|c| (d0, c0, c)),
+    }
+}
+
+/// `parse_entry_offset` (:759-785) with `parse_offset` (:406-502),
+/// `parse_entry_key_from_offset` (:636-662) and
+/// `create_entry_key_from_offset` (:665-688) for the addresses here: a
+/// constant, or one term `s * mul` plus a constant, `mul` and the constant
+/// made of `imul`, `ishl` and `iadd` by constants and `mov`s (a uniform
+/// array's element at a run-time index, io_offset.rs). Refused: a `u2u64`
+/// (its no-wrap analysis is not ported) and an address of several terms.
 fn parse_entry_offset(sh: &Shader, e: &mut Entry, base_src: i32) -> R<()> {
     e.offset = 0;
     e.nterms = 0;
     let s = sh.instr_src(e.instr, base_src as u32);
     let (mut def, mut comp) = (sh.src_def(s), 0u8);
+    let base_bits = sh.def(def).bits as u32;
     if let Some(c) = scalar_const(sh, def, comp) {
-        e.offset = sign_extend(c, sh.def(def).bits as u32);
+        e.offset = sign_extend(c, base_bits);
         return Ok(());
     }
-    let mut add = 0u64;
-    while let Some((d, c, k)) = parse_iadd(sh, def, comp) {
-        add = add.wrapping_add(k);
-        def = d;
-        comp = c;
-    }
-    let i = sh.def_instr(def);
-    if let Kind::Alu { op, .. } = sh.instr(i).kind {
-        if matches!(op, NirOp::Imul | NirOp::Ishl | NirOp::Mov | NirOp::U2u64 | NirOp::Iadd) {
-            return Err(PassError::Refused { pass: PASS, shape: "an address made by imul, ishl, mov or u2u64" });
+    let (mut mul, mut add) = (1u64, 0u64);
+    loop {
+        let mut progress = false;
+        if let Some((d, c, k)) = parse_alu(sh, def, comp, NirOp::Imul) {
+            (def, comp, mul, progress) = (d, c, mul.wrapping_mul(k), true);
+        }
+        if let Some((d, c, k)) = parse_alu(sh, def, comp, NirOp::Ishl) {
+            let shift = k & u64::from(sh.def(d).bits - 1);
+            (def, comp, mul, progress) = (d, c, mul << shift, true);
+        }
+        if let Some((d, c, k)) = parse_alu(sh, def, comp, NirOp::Iadd) {
+            (def, comp, add, progress) = (d, c, add.wrapping_add(k.wrapping_mul(mul)), true);
+        }
+        let i = sh.def_instr(def);
+        match sh.instr(i).kind {
+            Kind::Alu { op: NirOp::Mov, .. } => {
+                let src = sh.instr_src(i, 0);
+                (def, comp, progress) = (sh.src_def(src), sh.src(src).swizzle[comp as usize], true);
+            }
+            Kind::Alu { op: NirOp::U2u64, .. } => {
+                return Err(PassError::Refused { pass: PASS, shape: "an address made by u2u64" })
+            }
+            _ => {}
+        }
+        if !progress {
+            break;
         }
     }
-    e.terms[0] = Term { def, comp, mul: 1 };
+    if matches!(sh.instr(sh.def_instr(def)).kind, Kind::Alu { op: NirOp::Iadd, .. }) {
+        return Err(PassError::Refused { pass: PASS, shape: "an address of several terms" });
+    }
+    e.terms[0] = Term { def, comp, mul: sign_extend(mul, base_bits) as u64 };
     e.nterms = 1;
-    e.offset = sign_extend(add, sh.def(sh.src_def(s)).bits as u32);
+    e.offset = sign_extend(add, base_bits);
     Ok(())
 }
 
@@ -757,6 +852,8 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
         }
     }
     let mut progress = false;
+    let made_before = sh.num_instrs();
+    let mut several_combined = false;
     for mode in [MODE_UBO, MODE_GLOBAL] {
         let mut groups_combined = false;
         for is_store in [false, true] {
@@ -781,14 +878,9 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
                 let (p, combined) = vectorize_group(sh, &mut group[..g])?;
                 progress |= p;
                 if combined {
-                    if groups_combined {
-                        /* Mesa walks its hash table of groups, whose order
-                         * decides where each group's undefs go */
-                        return Err(PassError::Refused {
-                            pass: PASS,
-                            shape: "two groups of one block combined (the hash table order is not ported)",
-                        });
-                    }
+                    /* Mesa walks its hash table of groups, whose order
+                     * decides where each group's undefs go: checked below */
+                    several_combined |= groups_combined;
                     groups_combined = true;
                 }
             }
@@ -801,7 +893,34 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
             }
         }
     }
+    if several_combined {
+        order_free(sh, made_before)?;
+    }
     Ok(progress)
+}
+
+/// Two groups of one block combined: Mesa combines them in the order of
+/// its hash table of groups (`vectorize_entries`, :1743-1771), which only
+/// decides the order of their padding undefs at the top of the impl
+/// (`vectorize_loads`, :1015-1020; each combination's other instructions
+/// go after its own loads, and Mesa numbers the defs again before the
+/// selection, bifrost_compile.c:4419-4423). Undefs nothing reads are
+/// removed by `nir_opt_dce` whatever their order, so the combination is
+/// taken when every undef this block's combinations made is unread; else
+/// it is refused (the hash table's order is not ported).
+fn order_free(sh: &Shader, made_before: usize) -> R<()> {
+    for k in made_before..sh.num_instrs() {
+        let i = InstrId(k as u32);
+        let ins = sh.instr(i);
+        if ins.linked && matches!(ins.kind, Kind::Undef) && !sh.def_is_unused(ins.def) {
+            return Err(PassError::Refused {
+                pass: PASS,
+                shape: "two groups of one block combined with a padding undef read (the hash table order is not \
+                        ported)",
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -273,6 +273,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(v) = self.slot_load(op)? {
             return Ok(v);
         }
+        /* a uniform array's element at a run-time index (uniform_index.rs) */
+        if let Some(v) = self.uniform_index_load(op)? {
+            return Ok(v);
+        }
         match op {
             Op::LoadUniform { dword_off, comps } => {
                 let (u, at) =

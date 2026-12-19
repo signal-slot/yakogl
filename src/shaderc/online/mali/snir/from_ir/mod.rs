@@ -141,6 +141,8 @@
 //!   `const_temp`s and their initializers, deref indices.
 //! - uniforms.rs: the uniforms declared in the order of the source
 //!   ([`Tx::declare_uniforms`]).
+//! - uniform_index.rs: a uniform array's element read at a run-time
+//!   index ([`Tx::uniform_index_load`]).
 //! - call.rs: the built-in calls: which ones are built ([`ONE_OPCODE`],
 //!   [`origins`]), their plan ([`calls`]) and their bodies ([`Tx::call`]).
 //! - glsl_ir.rs: what GLSL IR does before glsl_to_nir and the IR does not
@@ -255,6 +257,7 @@ mod precision;
 mod reassoc;
 mod statements;
 mod tex;
+mod uniform_index;
 mod uniforms;
 mod user_calls;
 mod vars;
