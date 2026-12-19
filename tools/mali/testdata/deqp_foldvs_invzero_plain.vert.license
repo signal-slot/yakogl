@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #336 item vs-invzero-fix2, not a dEQP file: the same product as deqp_foldvs_invzero_min with no invariant qualifier (the order does not depend on invariance); tests/mali_deqp_foldvs_invzero.rs.
