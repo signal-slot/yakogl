@@ -438,7 +438,17 @@ pub(super) fn op(
                 let s = [Src::of(Idx::Ubo { base, comp })];
                 val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?))
             }
-            P::Leaf(Leaf::Part { x: z, .. }) => wide_pair(p, pr, z, val, rows)?,
+            P::Leaf(Leaf::Part { x: z, .. }) => {
+                wide_pair(p, pr, z, val, rows)?;
+                /* a half of two lanes alone ([`builtin_pair::mod_tree`]'s
+                 * products), their `vec2` made where it is first read
+                 * (deqp_fclres_mod_vec3_mp: `MKVEC.v2i16 r3, r6^.h0,
+                 * r3^.h0`, then `FADD.v2f16 r1, r1^.h00, r3.neg.h00`) */
+                if let (P::Leaf(Leaf::Pack { x: u, y: w }), None) = (pr.nodes[z as usize], val[z as usize]) {
+                    let s = [pack_lane(pr, u, lv, val)?, pack_lane(pr, w, lv, val)?];
+                    val[z as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
+                }
+            }
             /* a lane alone and a constant half as an operand, made where
              * it is read as an output word is ([`vectorise`]'s computed
              * lane beside a constant; deqp_constop_op_abs: `U16_TO_U32 r0,

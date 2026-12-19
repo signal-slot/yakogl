@@ -146,6 +146,18 @@ pub(super) fn word(
 ) -> Result<Option<u8>, MaliError> {
     mate_lanes(f, pr, a);
     mate_lanes(f, pr, b);
+    if let Some(x) = quotient_floor_word(f, pr, a, b, pair, ubo)? {
+        return Ok(Some(x));
+    }
+    /* two lanes of a vector `mod` each computed alone ([`mod_tree`]): the
+     * word their `vec2` (deqp_c1_fbuiltinpair_mod_mediump_vec4's
+     * `MKVEC.v2i16 r0, r0^.h0, r6^.h0`) */
+    if let (Some(_), Some(_)) = (mod_alone(f, pr, a)?, mod_alone(f, pr, b)?) {
+        pr.hint = None;
+        let x = lane_tree(f, pr, a, pair, ubo)?;
+        let y = lane_tree(f, pr, b, pair, ubo)?;
+        return Ok(Some(pr.push(P::Leaf(Leaf::Pack { x, y }), (f.key(a), pair))?));
+    }
     if let Some(x) = sign_word(f, pr, a, b, pair, ubo)? {
         return Ok(Some(x));
     }
@@ -343,4 +355,156 @@ pub(super) fn sign_masks(pr: &Pairs) -> u128 {
     } else {
         0
     }
+}
+
+/// 16-bit lane `v` is a lane of a vector `floor` of a quotient `x *
+/// frcp(y)` whose lanes [`vector_mates`] took apart (`mod`'s quotient of a
+/// varying read through a swizzle, `in0 = v_in0.wy`; the lanes of a vector
+/// `frcp` are each an operation of one lane, `bi_vectorize_filter`): that
+/// quotient's lane. Mesa's `floor` of two lanes reads their `vec2`
+/// (deqp_c1_fbuiltinpair_mod_mediump_vec2: `MKVEC.v2i16 r3, r3^.h0,
+/// r4^.h0`, then `FROUND.v2f16.rtn r3, r3^`).
+pub(super) fn apart_floor(f: &Fs<'_>, pr: &Pairs, v: Val) -> Option<Val> {
+    let Val::Lane(n, 0) = v else { return None };
+    let (Alu::Ffloor, [x, ..]) = f.alu_of(v)? else { return None };
+    let apart = matches!(x, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
+    let rcp = |q: Val| matches!(f.alu_of(q), Some((Alu::Frcp, _)));
+    let quotient = matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _])) if rcp(p) || rcp(q));
+    (f.nir.nodes[n as usize].bits == 16 && f.is_vector_node(n) && apart && quotient).then_some(x)
+}
+
+/// Lanes `a` and `b` of one vector `floor` over lanes [`vector_mates`]
+/// took apart ([`apart_floor`]) as one `floor` of two lanes on the `vec2`
+/// of its operand's lanes, else `None`.
+fn quotient_floor_word(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    a: Val,
+    b: Val,
+    pair: u8,
+    ubo: &UboLayout,
+) -> Result<Option<u8>, MaliError> {
+    let (Some(s), Some(t)) = (apart_floor(f, pr, a), apart_floor(f, pr, b)) else { return Ok(None) };
+    let (Val::Lane(m, _), Val::Lane(n, _)) = (a, b) else { return Ok(None) };
+    if m == n || f.origin[m as usize] != f.origin[n as usize] {
+        return Ok(None);
+    }
+    let x = vectorise(f, pr, s, t, pair, ubo)?;
+    Ok(Some(pr.push(P::Op(Alu::Ffloor, [x, 0, 0]), (f.key(a), pair))?))
+}
+
+/// Lane `v` of a vector `floor` over lanes [`vector_mates`] took apart
+/// ([`apart_floor`]) as nodes of one lane, else `None` ([`lane_tree`]'s
+/// own arms): a half of the `floor` of its instruction's pair
+/// ([`quotient_floor_word`]), the last lane of an odd width a `floor` of
+/// one lane (deqp_c1_fbuiltinpair_mod_mediump_vec3_float's `FROUND.v2f16.rtn
+/// r3, r3^` of the first two quotients, then `FROUND.v2f16.rtn r4,
+/// r4^.h11` of the third).
+pub(super) fn floor_lane(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    v: Val,
+    pair: u8,
+    ubo: &UboLayout,
+) -> Result<Option<u8>, MaliError> {
+    let (Val::Lane(n, _), Some(s)) = (v, apart_floor(f, pr, v)) else { return Ok(None) };
+    let o = f.origin[n as usize] as usize;
+    let (Some(lanes), Some(&w)) = (f.ir_vals.get(o), f.ir_comps.get(o)) else { return Ok(None) };
+    let w = usize::from(w).min(4);
+    let Some(i) = lanes[..w].iter().position(|&l| l == v) else { return Ok(None) };
+    let place = (f.key(v), pair);
+    if (i | 1) < w {
+        let x = pair_node(f, pr, lanes[i & !1], lanes[i | 1], (i / 2) as u8, ubo)?;
+        return Ok(Some(lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place)?));
+    }
+    let x = lane_tree(f, pr, s, pair, ubo)?;
+    Ok(Some(lone_node(pr, P::Op(Alu::Ffloor, [x, 0, 0]), place)?))
+}
+
+/// 16-bit lane `v` is a lane of the front end's vector `mod(x, y)`,
+/// `ffma(fneg(y), floor(x * frcp(y)), x)`, of a varying's lanes read
+/// through a swizzle, its `floor` over quotients [`vector_mates`] took
+/// apart ([`apart_floor`]): its instruction's lanes, their count, the
+/// lane's place there, and its `y`, `floor` and `x`.
+fn mod_lane(f: &Fs<'_>, pr: &Pairs, v: Val) -> Option<([Val; 4], usize, usize, [Val; 3])> {
+    let Val::Lane(n, 0) = v else { return None };
+    let (Alu::Ffma, [ny, fl, x]) = f.alu_of(v)? else { return None };
+    let (Alu::Fneg, [y, ..]) = f.alu_of(ny)? else { return None };
+    let bare = |l: Val| f.alu_of(l).is_none() && f.varying_lane(l);
+    if f.nir.nodes[n as usize].bits != 16 || !f.is_vector_node(n) || !bare(x) || !bare(y) {
+        return None;
+    }
+    apart_floor(f, pr, fl)?;
+    let o = f.origin[n as usize] as usize;
+    let (lanes, w) = (*f.ir_vals.get(o)?, usize::from(*f.ir_comps.get(o)?).min(4));
+    let i = lanes[..w].iter().position(|&l| l == v)?;
+    Some((lanes, w, i, [y, fl, x]))
+}
+
+/// Two varying lanes are lanes of one aligned pair of one load, or one
+/// lane: a source `nir_lower_alu_width` keeps in bounds
+/// (`alu_is_swizzled_in_bounds`).
+fn in_bounds(f: &Fs<'_>, a: Val, b: Val) -> bool {
+    let at = |l: Val| f.input_lane(l).and_then(|(loc, c)| index(f, loc, c).ok());
+    a == b || matches!((at(a), at(b)), (Some((k, c)), Some((e, d))) if k == e && c / 2 == d / 2)
+}
+
+/// Lane `v` of a vector `mod` ([`mod_lane`]) that Mesa computes alone, and
+/// how: `Some(true)` fused, `Some(false)` its product a half of the pair's
+/// products. `nir_lower_alu_width` keeps an instruction's two lanes
+/// (`2h`, `2h + 1`) one operation of two only where each source reads one
+/// aligned pair: the sum `x - y * floor(..)` is split where the two `x`
+/// lanes are not one pair (or the lane is the last of an odd width), and
+/// the product `y * floor(..)` where the two `y` lanes are not. The late
+/// fusion (`is_only_used_by_fadd`) then fuses each lane's sum with a
+/// product of two lanes (deqp_c1_fbuiltinpair_mod_mediump_vec4's
+/// `FMA.v2f16 r6, r0.neg.h00, r3.h11, r1.h00` a lane), but not with the
+/// `vec2` of two products of one lane: each sum reads its half
+/// (deqp_fclres_mod_vec3_mp's `FMA.v2f16 r6, r2.h11, r4.h00, 0x0.neg` and
+/// `r3, r3^.h00, r4^.h11, 0x0.neg`, `MKVEC.v2i16 r3, r6^.h0, r3^.h0`, then
+/// `FADD.v2f16 r1, r1^.h00, r3.neg.h00`). `None` for a lane of a pair Mesa
+/// keeps, `x`'s two lanes one pair (no reference): refused as before.
+fn mod_alone(f: &Fs<'_>, pr: &Pairs, v: Val) -> Result<Option<bool>, MaliError> {
+    let Some((lanes, w, i, [y, _, x])) = mod_lane(f, pr, v) else { return Ok(None) };
+    let j = i ^ 1;
+    if j >= w {
+        return Ok(Some(true));
+    }
+    let Some((.., [y2, _, x2])) = mod_lane(f, pr, lanes[j]) else { return Err(MaliError::ColourForm) };
+    if in_bounds(f, x, x2) {
+        return Err(MaliError::ColourForm);
+    }
+    Ok(Some(in_bounds(f, y, y2)))
+}
+
+/// Lane `v` of a vector `mod` that Mesa computes alone ([`mod_alone`]) as
+/// nodes of one lane, else `None` ([`lane_tree`]'s own arms).
+pub(super) fn mod_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
+    let Some(fused) = mod_alone(f, pr, v)? else { return Ok(None) };
+    let Some((lanes, _, i, [y, fl, x])) = mod_lane(f, pr, v) else { return Ok(None) };
+    let place = (f.key(v), pair);
+    if fused {
+        let ly = lane_tree(f, pr, y, pair, ubo)?;
+        let ny = lone_node(pr, P::Op(Alu::Fneg, [ly, 0, 0]), place)?;
+        let lf = lane_tree(f, pr, fl, pair, ubo)?;
+        let lx = lane_tree(f, pr, x, pair, ubo)?;
+        return Ok(Some(lone_node(pr, P::Op(Alu::Ffma, [ny, lf, lx]), place)?));
+    }
+    /* the `vec2` of the pair's two products, each of one lane */
+    let mut prod = [0u8; 2];
+    for (k, p) in prod.iter_mut().enumerate() {
+        let Some((.., [y, fl, _])) = mod_lane(f, pr, lanes[(i & !1) + k]) else { return Ok(None) };
+        let ly = lane_tree(f, pr, y, pair, ubo)?;
+        let lf = lane_tree(f, pr, fl, pair, ubo)?;
+        *p = lone_node(pr, P::Op(Alu::Fmul, [ly, lf, 0]), place)?;
+    }
+    let pack = P::Leaf(Leaf::Pack { x: prod[0], y: prod[1] });
+    let pk = match (0..pr.n).find(|&k| !pr.scalar[k] && pr.nodes[k] == pack) {
+        Some(k) => k as u8,
+        None => pr.push(pack, place)?,
+    };
+    let half = lone_node(pr, P::Leaf(Leaf::Part { x: pk, h: (i % 2) as u8 }), place)?;
+    let neg = lone_node(pr, P::Op(Alu::Fneg, [half, 0, 0]), place)?;
+    let lx = lane_tree(f, pr, x, pair, ubo)?;
+    Ok(Some(lone_node(pr, P::Op(Alu::Fadd, [lx, neg, 0]), place)?))
 }
