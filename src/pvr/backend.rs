@@ -8113,7 +8113,10 @@ impl StagedIndices<'_> {
 /// first. Everything the frame fixed at `frame_begin` is here: the colour
 /// target, its size, the sample count, how many attachments it has, and which
 /// depth/stencil buffer is behind it. A clear after the frame's own draws
-/// ends it too -- the frame has one background clear, at its start.
+/// ends it too -- the frame has one background clear, at its start -- when
+/// it reaches here: most such clears are drawn as a clear quad inside the
+/// frame before this is asked ([`clear_joins_frame`]), and the two clear
+/// rows below are for the ones that quad does not carry.
 ///
 /// The depth/stencil buffer is the one that is easy to miss: two framebuffer
 /// objects can share a colour buffer and keep depth/stencil of their own, so
@@ -8151,6 +8154,9 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
         /* apart, a respecified object (same names, a new stamp) is another
          * buffer, and so another frame */
         || (d.ds_persist && split_zs_on() && b.frame_zs != [d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen])
+        /* A whole-target clear after the frame's objects, which
+         * [`clear_joins_frame`] left out: made the background clear, it
+         * would sit under the objects drawn before it. */
         || (any_clear && b.ndraws > b.frame_quads)
         /* A colour clear into a frame whose first object reloads the old
          * colour: made the background clear, it would be painted over by
@@ -8158,8 +8164,60 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
          * scissored cases (a clear under a box that misses the target opened
          * the frame, then a full clear followed) and glColorMask(0,0,0,0) +
          * glClear(COLOR|DEPTH) before a colour clear both read back the
-         * picture from before the clear (AM62P, 2026-09-24). */
+         * picture from before the clear (AM62P, 2026-09-24). A clear quad
+         * is drawn after the load quad and is right, so this row is also
+         * only for the clears [`clear_joins_frame`] left out. */
         || (any_clear && d.do_clear && b.frame_loads_color)
+}
+
+/// Whether the whole-target glClear `d` (the background object's kind, not
+/// a clear quad) is drawn into the open frame as a clear quad instead of
+/// ending it (issue #29933). Such a clear came after the frame's objects
+/// (its draws, or the colour load quad it began with): the frame's one
+/// background clear is behind them, so [`frame_ends_here`] used to end the
+/// frame and start the next from the clear -- a store and a reload of
+/// colour, depth and stencil, and one more kick, for each mid-frame clear
+/// (Mapbox Streets clears its stencil twice a page frame for its clipping
+/// masks: three kicks a frame on the AM62P).
+///
+/// The quad is the one a scissored or masked clear already draws
+/// ([`record_clear_quad`]), here with no scissor: a full-screen quad over
+/// the whole target that writes the clear colour through the clear program
+/// (the masked program for a partial colour mask), the clear depth (depth
+/// ALWAYS, the depth range collapsed to it) and the clear stencil (stencil
+/// ALWAYS, REPLACE, under the clear's write mask). The ISP draws it in
+/// submission order after the objects before it, so every pixel of the
+/// target holds the clear values afterwards. Mesa's pvr does the same for
+/// vkCmdClearAttachments inside a render (Mesa 26.2.1
+/// `rogue/pvr_blit.c` `pvr_clear_attachments`: one quad per attachment in
+/// the render's control stream, the depth as the quad's z, the stencil by
+/// ISP REPLACE of `sref`), and never ends the render for it. A float or
+/// integer target takes it too: its background colour clear is a quad of
+/// the same clear program already ([`clears_by_quad`], [`record_frame_quad`]).
+///
+/// It is not drawn (the frame ends as before) when:
+///
+/// - the frame is not open, or the clear comes before any object: the
+///   background clear is right there and costs nothing;
+/// - the clear could not join the frame anyway: a target change or any
+///   other row of [`frame_ends_here`];
+/// - the frame has several colour attachments: the clear quad writes
+///   attachment 0, and each later one by a quad of its own
+///   ([`record_slot_clear_quad`]) only where the frame carries it -- not
+///   under a partial colour mask, and refused for several SRGB8_ALPHA8
+///   attachments -- while the background clear writes every attachment;
+/// - the draw table or an arena is full ([`frame_has_room`]): a clear quad
+///   is recorded without [`draw_part`]'s split, so it would be lost;
+/// - the draw carries depth texels or staged ones (the caller checks):
+///   such a draw opens a frame of its own in any case.
+fn clear_joins_frame(b: &Backend, d: &GlesDraw) -> bool {
+    let clears = d.do_clear || d.do_clear_depth || d.do_clear_stencil;
+    if d.clear_quad || !clears || !b.frame_open {
+        return false;
+    }
+    let after_objects = b.ndraws > b.frame_quads || (d.do_clear && b.frame_loads_color);
+    let one_attachment = d.num_targets <= 1 && b.num_targets <= 1;
+    after_objects && one_attachment && frame_has_room(b) && !frame_ends_here(b, d, false)
 }
 
 /// Whether a draw into several colour attachments, some integer, is drawn
@@ -8536,6 +8594,42 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
      * some of several attachments, or of several where one is integer
      * ([`clear_by_target_quads`]): the quad carries the attachments it
      * clears, each drawn by a quad of its own over the frame's load. */
+    /* A whole-target clear after the frame's objects: a clear quad in the
+     * frame, where GL put the clear, then the draw it was fused into, if
+     * any ([`clear_joins_frame`]). */
+    let staged = d.ds_persist && (p.b.ds_stage.holds(d.depth_id) || p.b.ds_stage.holds(d.stencil_id));
+    if d.depth_texels.is_null() && !staged && clear_joins_frame(&p.b, d) {
+        /* a background clear writes every bit: 0 is "not given" for both
+         * masks (`GlesDraw::clear_color_mask`, `clear_stencil_write_mask`),
+         * and the GL core sends a narrower mask as a clear quad already */
+        let stencil_mask = match d.clear_stencil_write_mask {
+            0 => 0xff,
+            m => m,
+        };
+        let quad = GlesDraw {
+            clear_quad: true,
+            scissor: false,
+            index_count: 0,
+            clear_color_mask: match d.clear_color_mask & 0xf {
+                0 => 0xf,
+                m => m,
+            },
+            clear_stencil_write_mask: stencil_mask,
+            stencil_write_mask: stencil_mask,
+            stencil_back_write_mask: stencil_mask,
+            /* the quad runs the clear program, not the draw's */
+            vs: core::ptr::null(),
+            fs: core::ptr::null(),
+            ..*d
+        };
+        let rc = draw_one(p, &quad);
+        if rc != 0 || d.index_count == 0 {
+            return rc;
+        }
+        let draw =
+            GlesDraw { do_clear: false, clear_color_mask: 0, do_clear_depth: false, do_clear_stencil: false, ..*d };
+        return draw_one(p, &draw);
+    }
     let partial = |m: u8| (m & 0xf) != 0 && (m & 0xf) != 0xf;
     let by_targets = clear_by_target_quads(&p.b, d);
     if d.do_clear && !d.clear_quad && (partial(d.clear_color_mask) || by_targets) {
@@ -9710,6 +9804,18 @@ fn public_rc(rc: i32) -> i32 {
     }
 }
 
+/// Whether the open frame's draw table and arenas can take one more draw of
+/// at most PDS_PER_DRAW_MAX / GEN_PER_DRAW_MAX bytes and VDM_PER_DRAW_MAX
+/// stream words. [`draw_part`] splits the frame when they cannot; a clear
+/// quad, which is recorded without that split, joins the frame only when
+/// they can ([`clear_joins_frame`]).
+fn frame_has_room(b: &Backend) -> bool {
+    b.ndraws < MAX_DRAWS_PER_FRAME
+        && b.pds.bump.saturating_add(PDS_PER_DRAW_MAX) as usize <= b.pds.mem.size
+        && b.gen.bump.saturating_add(GEN_PER_DRAW_MAX) as usize <= b.gen.mem.size
+        && b.vdm_dw.saturating_add(VDM_PER_DRAW_MAX).saturating_mul(4) <= VDM_STREAM_BYTES
+}
+
 /// Record vertices `first..first + count` of `d` (the whole draw: 0 and
 /// `d.index_count`; `win` as [`record_draw`]'s) into the open frame. Split the frame (the next kick
 /// loads this one's colour back) when the draw table or an arena could not
@@ -9718,12 +9824,7 @@ fn public_rc(rc: i32) -> i32 {
 /// words -- and once more when the draw still did not fit (large staged
 /// arrays or indices, full depth-bias / scissor tables).
 fn draw_part(p: &mut Pvr, d: &GlesDraw, first: u32, count: u32, win: Option<(u32, u32)>) -> i32 {
-    if p.b.ndraws > 0
-        && (p.b.ndraws >= MAX_DRAWS_PER_FRAME
-            || p.b.pds.bump.saturating_add(PDS_PER_DRAW_MAX) as usize > p.b.pds.mem.size
-            || p.b.gen.bump.saturating_add(GEN_PER_DRAW_MAX) as usize > p.b.gen.mem.size
-            || p.b.vdm_dw.saturating_add(VDM_PER_DRAW_MAX).saturating_mul(4) > VDM_STREAM_BYTES)
-    {
+    if p.b.ndraws > 0 && !frame_has_room(&p.b) {
         let rc = split_frame(p, d);
         if rc != 0 {
             return rc;
