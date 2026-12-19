@@ -417,7 +417,7 @@ pub(super) fn wide_lane(
     v: Val,
     place: (u32, u8),
     ubo: &UboLayout,
-) -> Result<u8, MaliError> {
+) -> Result<NodeIx, MaliError> {
     let at = |x: Val| -> Result<(u16, u8), MaliError> {
         let d = f.wide_uniform(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
         let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
@@ -431,7 +431,7 @@ pub(super) fn wide_lane(
     let ((b0, c0), (b1, c1)) = if first { (at(v)?, at(m)?) } else { (at(m)?, at(v)?) };
     let leaf = P::Leaf(Leaf::WidePair { b0, c0, b1, c1 });
     let w = match (0..pr.n).find(|&i| pr.nodes[i] == leaf) {
-        Some(i) => i as u8,
+        Some(i) => i as NodeIx,
         None => pr.push(leaf, place)?,
     };
     lone_node(pr, P::Leaf(Leaf::Part { x: w, h: u8::from(!first) }), place)

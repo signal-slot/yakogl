@@ -39,7 +39,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);
-    let mut roots = [0u8; 2];
+    let mut roots: [NodeIx; 2] = [0; 2];
     let c = f.colour.ok_or(MaliError::NoColour)?;
     /* each further target's two fp16 words: constants only (fsout_106_mrt3:
      * `MOV.i32` of each word into r0-r1, then its `BLEND.v4.f16`); a
@@ -78,7 +78,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             let x = lane_tree(f, &mut pr, a, k as u8, ubo)?;
             let p = P::Leaf(Leaf::Pack { x, y: x });
             *r = match (0..pr.n).find(|&i| pr.nodes[i] == p) {
-                Some(i) => i as u8,
+                Some(i) => i as NodeIx,
                 None => pr.push(p, (f.key(a), k as u8))?,
             };
             continue;
@@ -117,7 +117,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * read second in a product: `MKVEC.v2i16 r0, u2.w1.h0, u2.w0.h0`, then
      * `FMA.v2f16 r0, u3.w0, r0^, 0x0.neg` (deqp_unifmp_rsg_sconv12,
      * deqp_unif2_fs_other) */
-    let uniform = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Uniform { .. }));
+    let uniform = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Uniform { .. }));
     let two = pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Leaf(Leaf::Pack { x, y }) if uniform(x) && uniform(y)));
     let admitted = if two { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     /* a matrix uniform plus or minus a lane alone, its columns summed: each
@@ -161,7 +161,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * `FMIN.v2f16 r0, r0^, r2^.h00`. A `vec2` under another operation of
      * that place (`abs`, deqp_arith_op_common_abs_fs_mediump) is not drawn
      * so */
-    let packed = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { .. }));
+    let packed = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { .. }));
     let other_place = |op: Alu| !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg);
     let mk_first = |n: &P| matches!(*n, P::Op(op, [x, ..]) if other_place(op) && pr.form(x) == Form::Mk);
     let minmax_pack = pr.nodes[..pr.n].iter().any(mk_first)
@@ -176,7 +176,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * (matrix.mul.uniform_mediump_mat3_float_fragment: `FADD.v2f16 r1,
      * u2.w0, u2.w1`, `FADD.v2f16 r1, u4.w0, r1^`) */
     let uniform_pair_sum =
-        |y: u8| matches!(pr.nodes[y as usize], P::Op(Alu::Fadd, [a, b, _]) if uniform(a) && uniform(b));
+        |y: NodeIx| matches!(pr.nodes[y as usize], P::Op(Alu::Fadd, [a, b, _]) if uniform(a) && uniform(b));
     let factored =
         pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fadd, [x, y, _]) if uniform(x) && uniform_pair_sum(y)));
     let admitted =
@@ -185,9 +185,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * a sum, and a lane alone first in that sum and no other
      * (deqp_fclres_kneg_random: `FADD.v2f16 r1, u4.w1, r1^.neg`, the first
      * operand a constant pair once the link folds the varying) */
-    let mk_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
-    let neg_mk = |y: u8| matches!(pr.nodes[y as usize], P::Op(Alu::Fneg, [m, ..]) if mk_first(m));
-    let negated_mk = (0..pr.n).any(|y| neg_mk(y as u8));
+    let mk_first = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
+    let neg_mk = |y: NodeIx| matches!(pr.nodes[y as usize], P::Op(Alu::Fneg, [m, ..]) if mk_first(m));
+    let negated_mk = (0..pr.n).any(|y| neg_mk(y as NodeIx));
     let lane_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Splat);
     let lane_minus_mk =
         pr.nodes[..pr.n].iter().filter(|n| lane_first(n)).all(|n| matches!(*n, P::Op(_, [_, y, _]) if neg_mk(y)));
@@ -224,7 +224,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * other operand a constant pair. Another reader or place has no
      * reference and keeps the uniform's refusal
      * (deqp_fsunif4_s3_interaction_30's sum with a product) */
-    let uni_lane = |x: u8| pr.half_const[x as usize];
+    let uni_lane = |x: NodeIx| pr.half_const[x as usize];
     let mk_at = |n: &P, op: Alu, k: usize| matches!(*n, P::Op(o, s) if o == op && pr.form(s[k]) == Form::Mk && !pr.packed_apart[s[k] as usize]);
     let only_uni = |op: Alu, k: usize| {
         pr.nodes[..pr.n].iter().any(|n| mk_at(n, op, k))
@@ -234,16 +234,16 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         .iter()
         .enumerate()
         .any(|(i, n)| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x))) && !pr.scalar[i]);
-    let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
-    let const_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
+    let konst = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
+    let const_first = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
     /* a product of two `vec2`s each beside a constant, one or both of a
      * uniform's half, the second factor's made first ([`op`]):
      * deqp_fsunif7_mul_lane_sconv76's `vec2(d, 0.5) * vec2(d, 1.0)`
      * (`MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, `MKVEC.v2i16 r1, u2.w0.h0,
      * r1^.h0`, `FMA.v2f16 r0, r1^, r0^, 0x0.neg`), deqp_fsunif7_mul_mk_bexpr80's
      * `vec2(0.75, a) * vec2(i, -0.25)` */
-    let mk_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. } | Leaf::Lane { .. }));
-    let mk_product = |op: Alu, s: [u8; 3]| op == Alu::Fmul && mk_leaf(s[0]) && mk_leaf(s[1]);
+    let mk_leaf = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. } | Leaf::Lane { .. }));
+    let mk_product = |op: Alu, s: [NodeIx; 3]| op == Alu::Fmul && mk_leaf(s[0]) && mk_leaf(s[1]);
     /* (lower-unitype-other-int) the same `vec2` of a uniform's half and a
      * constant drawn in three more places, each where a reference draws it:
      * - first in a sum whose result no operation reads, the constant first
@@ -262,12 +262,13 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      *   (deqp_unitype_intuni_swizzle30's `c * vec4(b, int(b), 0, a)`:
      *   `MKVEC.v2i16 r1, 0x0.h0, u2.w0.h0`, `FMA.v2f16 r0, r0^, r1^,
      *   0x0.neg`) */
-    let read =
-        |i: usize| pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&(i as u8))));
-    let fused = |a: u8, b: u8| {
+    let read = |i: usize| {
+        pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&(i as NodeIx))))
+    };
+    let fused = |a: NodeIx, b: NodeIx| {
         pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Ffma, [x, y, z]) if x == a && y == b && konst(z)))
     };
-    let varying_pair = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
+    let varying_pair = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
     let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
         P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x)) => {
             let k = usize::from(uni_lane(s[1]));
@@ -312,8 +313,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * `MKVEC.v2i16 r1, r2^.h0, u2.w0.h0` times a constant pair: Mesa
      * converts the other word's varying pair before it) and keeps the
      * uniform's refusal */
-    let half_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { x: u, .. }) if uniform(u));
-    let pair_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. }));
+    let half_first = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { x: u, .. }) if uniform(u));
+    let pair_leaf = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. }));
     let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
         P::Op(op, s) if s[..op.arity()].iter().any(|&x| pr.half_lane[x as usize]) => {
             !pr.scalar[i] && op == Alu::Fmul && pr.half_lane[s[0] as usize] && half_first(s[0]) && pair_leaf(s[1])
@@ -348,7 +349,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     }
     /* a look-up's word swapped is an output word: an operation reading it
      * (`t.yx * 2.0`, a swizzle on the operation's source) has no reference */
-    let swapped = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::TexSwapped(..)));
+    let swapped = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::TexSwapped(..)));
     if pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&x| swapped(x)))) {
         return Err(MaliError::TexLanes);
     }
@@ -409,8 +410,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * `FADD.v2f16 r0, r0^, r0^`; [`late_rules`] goes over the
                  * colour's roots only) */
                 if let P::Op(Alu::Fmul, [a, b, _]) = pr.nodes[xy as usize] {
-                    let two = |y: u8| pr.nodes[y as usize] == P::Leaf(Leaf::Const(F16X2_TWO));
-                    let half = |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+                    let two = |y: NodeIx| pr.nodes[y as usize] == P::Leaf(Leaf::Const(F16X2_TWO));
+                    let half =
+                        |y: NodeIx| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
                     if two(a) && half(b) {
                         pr.nodes[xy as usize] = P::Op(Alu::Fadd, [b, b, 0]);
                     } else if two(b) && half(a) {
@@ -587,7 +589,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* the discards' compares: one 16-bit lane each, its operands leaves
      * of one lane (a uniform's half, a constant, [`cmp_leaf`]), in
      * program order */
-    let mut discards = [(0u32, Cmpf::Lt, [(0u8, Swz::H00); 2]); MAX_DISCARDS];
+    let mut discards = [(0u32, Cmpf::Lt, [(0, Swz::H00); 2]); MAX_DISCARDS];
     /* per discard, `demote`: no compare ([`Fs::discard`]'s constant) */
     let mut demote = [false; MAX_DISCARDS];
     /* per discard, its compare's first operand negated */
@@ -877,14 +879,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* a cube direction's int uniform lane converted ([`RawLane::Int`]) */
     const CUBE_INT: u8 = 9;
     let mut events =
-        [(0u32, 0u8, LOAD, 0u8); MAX_VARYINGS + MAX_PAIRS + MAX_LOOK_UPS + 3 + 2 * MAX_UBO_READS + MAX_DISCARDS + 11];
+        [(0u32, 0u8, LOAD, 0u16); MAX_VARYINGS + MAX_PAIRS + MAX_LOOK_UPS + 3 + 2 * MAX_UBO_READS + MAX_DISCARDS + 11];
     let mut ne = 0;
     for (i, l) in conv_order.later[..conv_order.n_later].iter().enumerate() {
-        events[ne] = (l.0, 0, CONV, i as u8);
+        events[ne] = (l.0, 0, CONV, i as u16);
         ne += 1;
     }
     for (k, d) in discards[..nd].iter().enumerate() {
-        events[ne] = (d.0, 0, DISCARD, k as u8);
+        events[ne] = (d.0, 0, DISCARD, k as u16);
         ne += 1;
     }
     /* a load only the colour's own conversions read stands before the
@@ -1002,9 +1004,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * load at index 0x0 and its two conversions, then `v_coords` at
          * 0x10, though the product reads `v_coords` first) */
         events[ne] = if matrix_slot(f, v.location) {
-            (0, (v.offset / 16).min(255) as u8, LOAD, k as u8)
+            (0, (v.offset / 16).min(255) as u8, LOAD, k as u16)
         } else {
-            (v.key(), 0, LOAD, k as u8)
+            (v.key(), 0, LOAD, k as u16)
         };
         ne += 1;
     }
@@ -1030,7 +1032,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         if ka == ky || !alone(ka) || !alone(ky) {
             continue;
         }
-        let at = |k: u8| events[..ne].iter().position(|e| e.2 == LOAD && e.3 == k);
+        let at = |k: u8| events[..ne].iter().position(|e| e.2 == LOAD && e.3 == u16::from(k));
         if let (Some(ea), Some(ey)) = (at(ka), at(ky)) {
             if events[ea].0 < events[ey].0 {
                 (events[ea].0, events[ey].0) = (events[ey].0, events[ea].0);
@@ -1065,14 +1067,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         let src = f.nir.nodes[t.node as usize].src;
         for (i, l) in lanes.iter().enumerate() {
             if matches!(l, RawLane::Int { .. }) && !(0..i).any(|j| src[j] == src[i]) {
-                events[ne] = (f.key(src[i]), 0, CUBE_INT, i as u8);
+                events[ne] = (f.key(src[i]), 0, CUBE_INT, i as u16);
                 ne += 1;
             }
         }
     }
     for (j, t) in f.live_look_ups() {
         let at = if unrolled(t) { f.key(Val::Lane(t.node, 0)) } else { key_of(t.at)? };
-        events[ne] = (at, 0, TEX, j as u8);
+        events[ne] = (at, 0, TEX, j as u16);
         ne += 1;
     }
     /* the indexed vec4 element the colour reads (its lanes in a live pair),
@@ -1083,7 +1085,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * colour's conversions (`nir_opt_move` of `load_ubo`, bifrost_nir.c
      * :380-381; uniidx_j: `V2F32_TO_V2F16` of `v_color.rg`, then the
      * element's address and load) */
-    let ubo_at_store = vec4 && (0..pr.n).filter(|&i| ubo_leaf(i)).all(|i| roots.contains(&(i as u8)));
+    let ubo_at_store = vec4 && (0..pr.n).filter(|&i| ubo_leaf(i)).all(|i| roots.contains(&(i as NodeIx)));
     if vec4 && !ubo_at_store && (0..pr.n).any(ubo_leaf) {
         events[ne] = (key_of(f.origin[f.ubo_idx[0] as usize])?, 0, UBO, 0);
         ne += 1;
@@ -1101,7 +1103,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             continue;
         }
         let at = key_of(f.origin[f.ubo_idx[k] as usize])?;
-        events[ne] = (at, 0, OFFSET, k as u8);
+        events[ne] = (at, 0, OFFSET, k as u16);
         ne += 1;
         /* a read only the colour's word reads is loaded at the word (after
          * ATEST, [`select`]'s words) */
@@ -1113,13 +1115,13 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             .map(|i| pr.place[i])
             .min();
         if let Some(first) = first {
-            events[ne] = (first.0, first.1, UBO, k as u8);
+            events[ne] = (first.0, first.1, UBO, k as u16);
             ne += 1;
         }
     }
     for i in 0..pr.n {
         if live[i] && matches!(pr.nodes[i], P::Op(..)) {
-            events[ne] = (pr.place[i].0, pr.place[i].1, NODE, i as u8);
+            events[ne] = (pr.place[i].0, pr.place[i].1, NODE, i as u16);
             ne += 1;
         }
     }
@@ -1132,7 +1134,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * `FADD.f32 .h0`, then z's `LD_VAR_SPECIAL` and its own, then the
      * `MKVEC.v2i16` of x and y) */
     let frag_event = events.iter().any(|e| e.2 == FRAG);
-    let rank = |e: &(u32, u8, u8, u8)| match e.2 {
+    let rank = |e: &(u32, u8, u8, u16)| match e.2 {
         CONV => 0,
         LOAD if frag_event && f.varyings[e.3 as usize].location == FRAG_Z => 2 * (FRAG + 2),
         FRAG_WORD => 2 * (FRAG + 3),
@@ -1140,7 +1142,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         TEX if f.look_ups.get(e.3 as usize).is_some_and(unrolled) => 2 * (NODE + 1) + 1,
         w => 2 * (w + 1),
     };
-    let org = |e: &(u32, u8, u8, u8)| if e.2 == NODE { pr.org[e.3 as usize] } else { 0 };
+    let org = |e: &(u32, u8, u8, u16)| if e.2 == NODE { pr.org[e.3 as usize] } else { 0 };
     events.sort_unstable_by_key(|e| (e.0, org(e), e.1, rank(e), e.3));
     let mut lv = Leaves {
         conv: [[None; 4]; MAX_VARYINGS],
@@ -1229,7 +1231,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 /* (a `vec2` of two lanes alone reads what its lanes do:
                  * deqp_fsunif4_s5_conv_fs_63's `MKVEC.v2i16 r2, r2^.h0,
                  * u2.w0.h0` of a varying's lane and a uniform's half) */
-                let lanes = |s: u8| match pr.nodes[s as usize] {
+                let lanes = |s: NodeIx| match pr.nodes[s as usize] {
                     P::Leaf(Leaf::Pack { x, y }) => {
                         let (l, m) = (leaf_lanes(&pr.nodes[x as usize]), leaf_lanes(&pr.nodes[y as usize]));
                         [l[0], l[1], m[0], m[1]]
@@ -1279,7 +1281,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * where the colour reads it, after the look-up (`FADD.f32
                  * .wait1 r0.h0` after `TEX_SINGLE`), so its conversions
                  * follow that look-up */
-                if f.live_look_ups().any(|(_, t)| t.load == Some(x) && t.load_lane == 1) {
+                if f.live_look_ups().any(|(_, t)| t.load == Some(x as u8) && t.load_lane == 1) {
                     continue;
                 }
                 if conv_order.lazy[x as usize] {
@@ -1336,7 +1338,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     if let Some(k) = late_load.filter(|&k| bias_reads(k)) {
                         load(p, f, k as usize, lv)?;
                     }
-                    let n = match bias_src(p, f, x, lv, rows, ubo, widened)? {
+                    let n = match bias_src(p, f, x as u8, lv, rows, ubo, widened)? {
                         Some(b) => {
                             staging[2] = bias_word(p, rows, b)?;
                             3
@@ -1475,7 +1477,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         if let Some(k) = late_load {
                             load(p, f, k as usize, &mut lv)?;
                         }
-                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
+                        let bias = bias_src(p, f, x as u8, &lv, &mut rows, ubo, widened)?;
                         let st = cube_rows(p, &mut rows, d)?;
                         staging[..2].copy_from_slice(&st);
                         /* the bias word after the descriptor
@@ -1497,7 +1499,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     (None, None) if proj.is_some() => {
                         let defect = MaliError::Defect(Defect::IrIndex);
                         let widened = widen(p, &mut rows)?;
-                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
+                        let bias = bias_src(p, f, x as u8, &lv, &mut rows, ubo, widened)?;
                         if let Some(k) = late_load {
                             load(p, f, k as usize, &mut lv)?;
                         }
@@ -1520,7 +1522,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     }
                     (None, None) => {
                         let widened = widen(p, &mut rows)?;
-                        match bias_src(p, f, x, &lv, &mut rows, ubo, widened)? {
+                        match bias_src(p, f, x as u8, &lv, &mut rows, ubo, widened)? {
                             Some(b) => {
                                 staging[0] = bias_word(p, &mut rows, b)?;
                                 if let Some(k) = late_load {
@@ -1550,7 +1552,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * copies the colour itself ([`Fs::fragcolor`]): the moves
                  * the words' own, after ATEST (fstex_cube_whole: `ATEST`
                  * then `BLEND` of the look-up's `@r0:r1`, the moves gone) */
-                let whole = [P::Leaf(Leaf::Tex(x, 0)), P::Leaf(Leaf::Tex(x, 1))];
+                let whole = [P::Leaf(Leaf::Tex(x as u8, 0)), P::Leaf(Leaf::Tex(x as u8, 1))];
                 if !f.fragcolor && roots.map(|r| pr.nodes[r as usize]) == whole {
                     let mut w = [Src::NULL; 2];
                     for (k, x) in w.iter_mut().enumerate() {
@@ -1628,7 +1630,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * emitted yet: its place stands after the reader's. No
                      * reference draws that order here: refused, not a
                      * defect (docs/notes/mali-vec-div.md) */
-                    let pending = |y: u8| matches!(pr.nodes[y as usize], P::Op(..)) && val[y as usize].is_none();
+                    let pending = |y: NodeIx| matches!(pr.nodes[y as usize], P::Op(..)) && val[y as usize].is_none();
                     if s[..o.arity()].iter().any(|&y| pending(y)) {
                         return Err(MaliError::FsOperandForm);
                     }
@@ -1658,7 +1660,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* the fp32 operations of the colour's lanes ([`Leaf::Wide32`]): the
      * operation where the expression stands, before the store's
      * narrowings; its own narrowing after them (lane order) */
-    let wide32 = |pr: &Pairs, r: u8| match pr.nodes[r as usize] {
+    let wide32 = |pr: &Pairs, r: NodeIx| match pr.nodes[r as usize] {
         P::Leaf(Leaf::Wide32 { .. }) => Some(r),
         P::Leaf(Leaf::Lane { x, .. }) if matches!(pr.nodes[x as usize], P::Leaf(Leaf::Wide32 { .. })) => Some(x),
         _ => None,
@@ -1941,15 +1943,15 @@ fn zero_kept_products(f: &Fs<'_>, pr: &Pairs) -> u128 {
             P::Leaf(_) => None,
         })
     };
-    let neg_zero_mk = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0x8000, first: true, .. }));
+    let neg_zero_mk = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0x8000, first: true, .. }));
     let zero_mk =
-        |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0, first: false, .. })) || neg_zero_mk(x);
+        |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0, first: false, .. })) || neg_zero_mk(x);
     if !ops().any(|(op, s)| op == Alu::Fmul && zero_mk(s[1])) {
         return 0;
     }
-    let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
+    let konst = |x: NodeIx| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
     let lanes = ops().any(|(op, s)| op == Alu::Fmul && neg_zero_mk(s[1]));
-    let mk_leaf = |x: u8| match pr.nodes[x as usize] {
+    let mk_leaf = |x: NodeIx| match pr.nodes[x as usize] {
         P::Leaf(Leaf::Mk { .. }) => true,
         P::Leaf(Leaf::Lanes { .. }) => lanes,
         _ => false,

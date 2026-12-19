@@ -183,7 +183,7 @@ pub(super) fn packed_whole(f: &Fs<'_>, v: u8) -> bool {
 pub(super) fn conversion_order(
     f: &Fs<'_>,
     pr: &Pairs,
-    roots: [u8; 2],
+    roots: [NodeIx; 2],
     coord_load: Option<u8>,
     conv_form: &mut [[Option<bool>; 4]; MAX_VARYINGS],
 ) -> Result<Conversions, MaliError> {
@@ -201,7 +201,7 @@ pub(super) fn conversion_order(
      * and the lanes an operation read that the walk folded ([`Fs::folded`]) */
     let mut tree = [0u8; MAX_VARYINGS];
     for (i, x) in pr.nodes[..pr.n].iter().enumerate() {
-        if roots.contains(&(i as u8)) {
+        if roots.contains(&(i as NodeIx)) {
             continue;
         }
         /* a constant then a lane as an operation's operand is its tree's

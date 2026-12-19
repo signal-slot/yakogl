@@ -93,7 +93,7 @@ pub(super) fn word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<NodeIx>, MaliError> {
     mate_lanes(f, pr, a);
     mate_lanes(f, pr, b);
     let (Some((m, op, ..)), Some((n, ..))) = (round_lane(f, a), round_lane(f, b)) else { return Ok(None) };

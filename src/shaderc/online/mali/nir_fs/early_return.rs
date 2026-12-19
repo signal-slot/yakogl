@@ -94,15 +94,15 @@ pub(super) fn chain_lane(f: &Fs<'_>, v: Val) -> Option<ChainLane> {
     (f.uniform_dword(qw) == Some(qd + 3)).then_some(ChainLane { loc, qd, lane, pw, qw })
 }
 
-fn lone(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+fn lone(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<NodeIx, MaliError> {
     lone_node(pr, p, place)
 }
 
 /// A row that is not fp16 lanes ([`wide_row`]), one for equal sources.
-fn wide(pr: &mut Pairs, op: Alu, s: [u8; 3], place: (u32, u8)) -> Result<u8, MaliError> {
+fn wide(pr: &mut Pairs, op: Alu, s: [NodeIx; 3], place: (u32, u8)) -> Result<NodeIx, MaliError> {
     let p = P::Op(op, s);
     if let Some(i) = (0..pr.n).find(|&i| pr.wide32[i] && pr.nodes[i] == p) {
-        return Ok(i as u8);
+        return Ok(i as NodeIx);
     }
     let x = pr.push(p, place)?;
     pr.scalar[x as usize] = true;
@@ -111,14 +111,14 @@ fn wide(pr: &mut Pairs, op: Alu, s: [u8; 3], place: (u32, u8)) -> Result<u8, Mal
 }
 
 /// A node of two lanes, one for equal sources.
-fn two(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+fn two(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<NodeIx, MaliError> {
     match (0..pr.n).find(|&i| !pr.scalar[i] && pr.nodes[i] == p) {
-        Some(i) => Ok(i as u8),
+        Some(i) => Ok(i as NodeIx),
         None => pr.push(p, place),
     }
 }
 
-fn part(pr: &mut Pairs, x: u8, h: u8, place: (u32, u8)) -> Result<u8, MaliError> {
+fn part(pr: &mut Pairs, x: NodeIx, h: u8, place: (u32, u8)) -> Result<NodeIx, MaliError> {
     lone(pr, P::Leaf(Leaf::Part { x, h }), place)
 }
 
@@ -134,7 +134,7 @@ fn part(pr: &mut Pairs, x: u8, h: u8, place: (u32, u8)) -> Result<u8, MaliError>
 /// three of one `p` (gm2_ideaslane_7); two chains, a chain with a lane no
 /// select reads, and chains of two `p`s have no reference and keep
 /// [`MaliError::ColourForm`].
-pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<u8, MaliError> {
+pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<NodeIx, MaliError> {
     let found = |pr: &Pairs| pr.ret[..pr.nret].iter().find(|r| r.0 == v).map(|r| r.1);
     if let Some(x) = found(pr) {
         return Ok(x);
@@ -195,7 +195,7 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         let qz = lone(pr, uni(comp + 1, Swz::H00), at)?;
         let qw = lone(pr, uni(comp + 1, Swz::H11), at)?;
         /* `vec3(q)`, the third return's value, widened */
-        let mut wq = [0u8; 3];
+        let mut wq = [0; 3];
         for (o, x) in wq.iter_mut().zip([qx, qy, qz]) {
             *o = wide(pr, Alu::F2f32, [x, 0, 0], at)?;
         }
@@ -211,7 +211,7 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         let npz = lone(pr, P::Op(Alu::Fneg, [pz, 0, 0]), at)?;
         let dxy = two(pr, P::Op(Alu::Fadd, [qxy, npxy, 0]), at)?;
         let dz = lone(pr, P::Op(Alu::Fadd, [qz, npz, 0]), at)?;
-        let mut wnp = [0u8; 3];
+        let mut wnp = [0; 3];
         for (l, o) in wnp.iter_mut().enumerate() {
             let h = if l == 2 { npz } else { part(pr, npxy, l as u8, at)? };
             *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
@@ -225,14 +225,14 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         let npzq = lone(pr, P::Op(Alu::Fneg, [pzq, 0, 0]), at)?;
         let qxyq = two(pr, P::Op(Alu::Ffma, [qxy, rq, npxyq]), at)?;
         let qzq = lone(pr, P::Op(Alu::Ffma, [qz, rq, npzq]), at)?;
-        let mut wquot = [0u8; 3];
+        let mut wquot = [0; 3];
         for (l, o) in wquot.iter_mut().enumerate() {
             let h = if l == 2 { qzq } else { part(pr, qxyq, l as u8, at)? };
             *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
         }
         /* the two inner selects, fp32, each level x, y, z */
         let m32 = wide(pr, Alu::I2i32, [mq, 0, 0], at)?;
-        let mut inner = [0u8; 3];
+        let mut inner = [0; 3];
         for l in 0..3 {
             inner[l] = wide(pr, Alu::Bcsel, [m32, wq[l], wquot[l]], at)?;
         }
@@ -241,7 +241,7 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
             inner[l] = wide(pr, Alu::Bcsel, [m32, wnp[l], inner[l]], at)?;
         }
         /* the fp32 chain narrowed, then the outer select, a lane each */
-        let mut narrow = [0u8; 3];
+        let mut narrow = [0; 3];
         for l in 0..3 {
             narrow[l] = wide(pr, Alu::F2f16, [inner[l], 0, 0], at)?;
         }
@@ -262,7 +262,7 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
 pub(super) fn wide_row(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    x: u8,
+    x: NodeIx,
     lv: &Leaves,
     val: &mut [Option<Src>; MAX_PAIRS],
     rows: &mut u128,

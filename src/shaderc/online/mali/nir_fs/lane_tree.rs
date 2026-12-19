@@ -7,7 +7,7 @@ use super::*;
 
 /// Lane `v` ([`sum_of_reads`]) as nodes of one lane: each fadd its own
 /// node (its sources in order), each read its half.
-pub(super) fn scalar(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8) -> Result<u8, MaliError> {
+pub(super) fn scalar(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8) -> Result<NodeIx, MaliError> {
     let place = (f.key(v), pair);
     let p = match (f.alu_of(v), f.ubo_read(v)) {
         (Some((Alu::Fadd, s)), _) => {
@@ -37,7 +37,7 @@ pub(super) fn scalar(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8) -> Result<u8,
 /// word (ideas df64's `c.w < 0.5`, gm2_ideas_1: `DISCARD.f32.lt r1.h1,
 /// 0x38000000.h1`). Any other operand has no reference
 /// ([`MaliError::DiscardForm`]).
-pub(super) fn cmp_leaf(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<(u8, Swz), MaliError> {
+pub(super) fn cmp_leaf(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<(NodeIx, Swz), MaliError> {
     let (leaf, swz) = match (f.alu_of(v), f.input_lane(v), f.uniform_dword(v), v) {
         (_, _, _, Val::Const(c)) => (Leaf::Const(u32::from(f16_rtne(c).ok_or(MaliError::Fp16Inexact)?)), Swz::H00),
         (None, None, None, _) if f.texel(v).is_some() => {
@@ -193,7 +193,7 @@ pub(super) fn mask_node(
     m: Val,
     place: (u32, u8),
     ubo: &UboLayout,
-) -> Result<u8, MaliError> {
+) -> Result<NodeIx, MaliError> {
     /* the `&&` of two compares ([`and_cmps`]): both compares and the
      * `iand` stand where the `iand` does (Mesa's `nir_move_comparisons`
      * moves the compares down to the `iand`, which stays), the `&&`'s left
@@ -221,7 +221,7 @@ pub(super) fn cmp_node(
     c: Val,
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
-) -> Result<u8, MaliError> {
+) -> Result<NodeIx, MaliError> {
     if let Some((p, q)) = and_cmp(f, c) {
         let x = cmp_node(f, pr, p, ubo, at)?;
         let y = cmp_node(f, pr, q, ubo, at)?;
@@ -252,15 +252,15 @@ pub(super) fn cmp_node(
             _ => return Err(MaliError::FsOperandForm),
         };
     }
-    let same = |x: u8, l: Leaf| pr.nodes[x as usize] == P::Leaf(l);
+    let same = |x: NodeIx, l: Leaf| pr.nodes[x as usize] == P::Leaf(l);
     if let Some(i) = (0..pr.n).find(|&i| match pr.nodes[i] {
         P::Op(o, [x, y, _]) => o == op && pr.scalar[i] && same(x, leaf[0]) && same(y, leaf[1]),
         _ => false,
     }) {
-        return Ok(i as u8);
+        return Ok(i as NodeIx);
     }
     let place = at.unwrap_or((f.key(c), 0));
-    let mut x = [0u8; 2];
+    let mut x = [0; 2];
     for (n, l) in x.iter_mut().zip(leaf) {
         *n = pr.push(P::Leaf(l), place)?;
         pr.scalar[*n as usize] = true;
@@ -317,11 +317,11 @@ pub(super) fn varying_cmp(f: &Fs<'_>, c: Val) -> bool {
 
 /// Lane `v`, a flattened `if`'s select of two constants ([`vectorise`]),
 /// as a node of one lane: `MUX.v2i16 else, then, c.h00`.
-pub(super) fn select_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
+pub(super) fn select_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<NodeIx, MaliError> {
     let Some((Alu::Bcsel, [c, t, e])) = f.alu_of(v) else { return Err(MaliError::FsOperandForm) };
     let c = cmp_node(f, pr, c, ubo, None)?;
     let place = (f.key(v), pair);
-    let mut x = [0u8; 2];
+    let mut x = [0; 2];
     for (n, k) in x.iter_mut().zip([t, e]) {
         let Val::Const(k) = k else { return Err(MaliError::FsOperandForm) };
         *n = pr.push(P::Leaf(Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?))), place)?;
@@ -345,7 +345,7 @@ pub(super) fn lane_word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<NodeIx>, MaliError> {
     let Val::Const(c) = b else { return Ok(None) };
     if f.alu_of(a).is_none() || !lone_tree(f, a) {
         return Ok(None);
@@ -615,7 +615,7 @@ pub(super) fn pair_node(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<u8, MaliError> {
+) -> Result<NodeIx, MaliError> {
     if let Some(k) = (0..pr.ncache).find(|&k| pr.cache[k].0 == a && pr.cache[k].1 == b) {
         return Ok(pr.cache[k].2);
     }
@@ -701,7 +701,7 @@ pub(super) fn fma_chain(f: &Fs<'_>, v: Val, i: Val) -> Option<([(Val, Val); 4], 
 /// [`vectorise`] fuses it (texmore_2.stderr: `%9 = fmul %6.z, 0.25`,
 /// `%12 = ffma %4.z, 0.5, %9`; `FMA.v2f16 %35^.h00, u268[1].h11, u256.neg`
 /// then `FMA.v2f16 %27^.h00, u269.h11, %9^.h00`).
-pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
+pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<NodeIx, MaliError> {
     let mut place = (f.key(v), pair);
     /* a lane of a vector operation ([`Fs::pair_lane`]): `nir_lower_alu_width`
      * keeps its lanes in pairs, so the lane is a half of its pair's
@@ -877,7 +877,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
                     if [a, b].iter().all(|&x| f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS))) =>
         {
             let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-            let mut w = [0u8; 2];
+            let mut w = [0; 2];
             for (o, x) in w.iter_mut().zip(s) {
                 let (loc, l) = f.input_lane(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let (k, c) = index(f, loc, l)?;
@@ -930,7 +930,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
                 return chain_node(f, pr, v, ubo);
             }
             let Some((_, [p, q, _])) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-            let mut k = [0u8; 2];
+            let mut k = [0; 2];
             for (n, c) in k.iter_mut().zip([p, q]) {
                 let (Val::Lane(cn, _), Some((op @ Alu::Fcmp(_), s))) = (c, f.alu_of(c)) else {
                     return Err(MaliError::FsOperandForm);
@@ -977,7 +977,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * first (deqp_arith_op_exponential_pow_fs_mediump: `in1`'s
          * `LD_VAR_BUF_IMM`, index 0x10, then `in0`'s) */
         (Some((Alu::Fpow, [a, y, _])), ..) if f.varying_lane(a) && f.varying_lane(y) => {
-            let mut raw = [0u8; 2];
+            let mut raw = [0; 2];
             for (r, v) in raw.iter_mut().zip([y, a]) {
                 let Some((loc, i)) = f.input_lane(v) else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 let (k, c) = index(f, loc, i)?;
@@ -1008,7 +1008,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let y = lane_tree(f, pr, s[1], pair, ubo)?;
             /* an fadd of a negated product is the `ffma` of the negated
              * first factor ([`vectorise`]'s late fusion) */
-            let neg_mul = |pr: &Pairs, n: u8, v: Val| match (pr.nodes[n as usize], f.alu_of(v)) {
+            let neg_mul = |pr: &Pairs, n: NodeIx, v: Val| match (pr.nodes[n as usize], f.alu_of(v)) {
                 (P::Op(Alu::Fneg, [m, ..]), Some((Alu::Fneg, [p, ..]))) => match pr.nodes[m as usize] {
                     P::Op(Alu::Fmul, [m0, m1, _]) if f.only_used_by_fadd(p, 0) => Some((m0, m1)),
                     _ => None,

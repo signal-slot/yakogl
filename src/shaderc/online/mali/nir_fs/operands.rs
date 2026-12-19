@@ -94,7 +94,7 @@ pub(super) fn mkvec_lanes(p: &mut Prog<'_>, lv: &Leaves, x: [(u8, u8); 2], rows:
 pub(super) fn wide_pair(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    z: u8,
+    z: NodeIx,
     val: &mut [Option<Src>; MAX_PAIRS],
     rows: &mut u128,
 ) -> Result<(), MaliError> {
@@ -126,7 +126,7 @@ pub(super) fn int_wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -
 
 /// Pair node `x` as a source: a conversion, a constant, a uniform word, a
 /// word of the look-up, or an operation already selected.
-pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
+pub(super) fn operand(pr: &Pairs, x: NodeIx, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
     Ok(match pr.nodes[x as usize] {
         P::Leaf(Leaf::Half { k, h, swz }) => Src::ssa(conv_of(lv, k, 2 * h)?).swz(half_swz(lv, k, h, swz)),
         P::Leaf(Leaf::Splat { k, c }) => conv_lane(lv, k, c)?,
@@ -210,7 +210,7 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
 /// r1^, r0^`: `d` is `r0.h1`), a uniform's or a look-up's odd lane its high
 /// half, and a two-lane operation's high lane its own (deqp_varyload_basic33's
 /// `MKVEC.v2i16 r1, r2^.h0, r1^.h1`: the `FMA.v2f16`'s second lane).
-pub(super) fn pack_lane(pr: &Pairs, n: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
+pub(super) fn pack_lane(pr: &Pairs, n: NodeIx, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
     let half = match pr.nodes[n as usize] {
         P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => half_swz(lv, k, h, s),
         P::Leaf(Leaf::Uniform { swz: Swz::H11, .. }) => Swz::H11,
@@ -226,7 +226,7 @@ pub(super) fn pack_lane(pr: &Pairs, n: u8, lv: &Leaves, val: &[Option<Src>; MAX_
 /// constant's half, the constant first when `first`.
 pub(super) fn lane_srcs(
     pr: &Pairs,
-    x: u8,
+    x: NodeIx,
     half: u16,
     first: bool,
     lv: &Leaves,
@@ -253,7 +253,7 @@ pub(super) fn lane_srcs(
 pub(super) fn op(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    x: u8,
+    x: NodeIx,
     lv: &Leaves,
     val: &mut [Option<Src>; MAX_PAIRS],
     rows: &mut u128,
@@ -268,7 +268,7 @@ pub(super) fn op(
      * such, read whole; and such a value's narrowing */
     let narrowing = a == Alu::F2f16 && pr.fp32[srcs[0] as usize];
     if pr.fp32[x as usize] || narrowing {
-        let whole = |y: u8| val[y as usize].ok_or(MaliError::Defect(Defect::IrIndex));
+        let whole = |y: NodeIx| val[y as usize].ok_or(MaliError::Defect(Defect::IrIndex));
         let (r, s, n) = match a {
             Alu::F2f32 => {
                 (Row { op: a, bits: 32, width: 1 }, [pack_lane(pr, srcs[0], lv, val)?, Src::NULL, Src::NULL], 1)
@@ -372,12 +372,12 @@ pub(super) fn op(
      * `vec2(i, -0.125) * vec2(-1.75, i)`, both reading one register, keeps
      * the factors' order in Mesa (`MKVEC.v2i16 r1, r0.h0, u2.w1.h0`, then
      * `MKVEC.v2i16 r2, u3.w0.h0, r0.h0`); select refuses it */
-    let reg = |y: u8| match pr.nodes[y as usize] {
+    let reg = |y: NodeIx| match pr.nodes[y as usize] {
         P::Leaf(Leaf::Mk { .. }) => Some(true),
         P::Leaf(Leaf::Lane { x: z, .. }) => Some(!matches!(pr.nodes[z as usize], P::Leaf(Leaf::Uniform { .. }))),
         _ => None,
     };
-    let mk_leaf = |y: u8| reg(y).is_some() && val[y as usize].is_none();
+    let mk_leaf = |y: NodeIx| reg(y).is_some() && val[y as usize].is_none();
     let second_first = a == Alu::Fmul
         && !pr.scalar[x as usize]
         && srcs[0] != srcs[1]

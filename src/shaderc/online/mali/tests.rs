@@ -4691,7 +4691,7 @@ fn the_tables_high_water_marks_are_measured() {
             ("FAU words", 64, 128),
             ("immediates", 17, 512),
             ("uniform rows", 70, 256),
-            ("fragment pair nodes", 126, 255),
+            ("fragment pair nodes", 126, 1024),
         ],
         "(table, the referenced programs' most, capacity)"
     );

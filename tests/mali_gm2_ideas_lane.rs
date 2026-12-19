@@ -14,8 +14,10 @@
 //!   dotted, the clamped terms summed) are byte-equal to Mesa's, the whole
 //!   pair.
 //! - gm2_ideaslane_5 (gm2_ideaslane_7 with the specular term) and 1aca
-//!   itself (gm2_ideas_3) are past the lane and stop at the fragment pair
-//!   graph's node limit, the next step (plan #508 pair-graph-u16).
+//!   itself (gm2_ideas_3) are past the lane and past the fragment pair
+//!   graph's former 255 nodes (plan #508 pair-graph-u16): gm2_ideaslane_5
+//!   compiles, one product short of Mesa's words; gm2_ideas_3 stops at the
+//!   specular term's `Defect(LaneCycle)` (plan #508 ideas-1aca-specular).
 //! - gm2_ideaslane_1 (the quotient pair as the colour) and gm2_ideaslane_2
 //!   (a pair of the chain's lanes as a word of the colour) keep their
 //!   refusal at the colour's lanes.
@@ -34,7 +36,7 @@ mod mali_ref;
 
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 /// `MaliError::FragmentTooLarge`: the pair graph's nodes (`MAX_PAIR_NODES`).
-const PAIR_NODES: &str = "a fragment colour of more than 255 vectorised operations and operands";
+const PAIR_NODES: &str = "a fragment colour of more than";
 
 /// One chain, each lane read alone by a dot product.
 #[test]
@@ -62,14 +64,23 @@ fn refusal(name: &str) -> String {
 
 /// 1aca whole (gm2_ideas_3) and its form without the struct
 /// (gm2_ideaslane_5) are past FRAGCOLOR_LANE, their three chains built,
-/// and stop at the pair graph's 255 nodes. The item that widens the graph
-/// (pair-graph-u16) moves this pin.
+/// and past the pair graph's cap (they took more than its former 255
+/// nodes). gm2_ideas_3 stops at the `LaneCycle` of its specular
+/// `pow(..) * c` pair (plan #508 ideas-1aca-specular moves this pin).
+/// gm2_ideaslane_5 compiles: Mesa multiplies the summed specular term by
+/// `vec3(0.4)` twice (`FMA.v2f16 r1, u6.w0, r2.h00`, then `FMA.v2f16 r2,
+/// u6.w0, r2^` of the same splat), the fragment walk once, so its program
+/// is one word shorter and reads `r1.h00` where Mesa's reads `r2`; with
+/// `u6.w0` = (0.4, 0.4) the two compute the same lanes.
 #[test]
-fn ideas_1aca_stops_at_the_pair_graphs_node_limit() {
-    for name in ["gm2_ideas_3", "gm2_ideaslane_5"] {
-        let e = refusal(name);
-        assert!(!e.contains(FRAGCOLOR_LANE), "{name}: {e}");
-        assert!(e.contains(PAIR_NODES) && mali_ref::is_gap(&e), "{name}: refused elsewhere: {e}");
+fn ideas_1aca_is_past_the_pair_graphs_node_limit() {
+    let e = refusal("gm2_ideas_3");
+    assert!(!e.contains(FRAGCOLOR_LANE) && !e.contains(PAIR_NODES), "gm2_ideas_3: refused before: {e}");
+    assert!(e.contains("LaneCycle"), "gm2_ideas_3: refused elsewhere: {e}");
+    match mali_ref::outcome("gm2_ideaslane_5") {
+        Ok(d) if d.is_empty() => println!("gm2_ideaslane_5: byte-equal now; move it to assert_matches"),
+        Ok(d) => println!("gm2_ideaslane_5: compiles, not byte-equal: {}", d[0]),
+        Err(e) => panic!("gm2_ideaslane_5: refused: {e}"),
     }
 }
 

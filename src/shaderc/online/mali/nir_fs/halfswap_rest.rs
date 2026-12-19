@@ -36,7 +36,7 @@ pub(super) fn lane_form(form: Option<bool>, pair: bool) -> bool {
 /// swizzles the columns: Mesa multiplies each column and re-pairs the
 /// halves, `MKVEC.v2i16 r0, r0^.h0, r2^.h0`), and this site cannot tell
 /// the two apart (deqp_halfswap_rest_c7_div_const_*).
-pub(super) fn uniform_dividend(pr: &Pairs, n: u8) -> bool {
+pub(super) fn uniform_dividend(pr: &Pairs, n: NodeIx) -> bool {
     match pr.nodes[n as usize] {
         P::Leaf(Leaf::Uniform { swz: Swz::H01, .. }) => true,
         P::Op(Alu::Fadd, [a, b, _]) => uniform_dividend(pr, a) && uniform_dividend(pr, b),
