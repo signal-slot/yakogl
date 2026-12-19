@@ -811,6 +811,16 @@ impl<'s> Fs<'s> {
         let int = |i: usize| kind[i].is_none() && !word[i];
         /* a compare of `lanes` lanes with constants other than zeros */
         let fk = |i: usize, lanes: usize| kind[i] == Some((lanes, false));
+        /* a word's `inot` below masks of another kind ([`Fs::mix_product`]'s
+         * floor): the arrangement measured, uniform_api.random.50's `bvec4`
+         * and `bool` against false, then a `mat4` with zeros, an `ivec4`
+         * mask and a `vec4` with zeros (deqp_c1_fcf8_random50) */
+        let word_not = |m: Val| matches!(self.alu_of(m), Some((Alu::Inot, [w, ..])) if self.alu_of(w).is_none());
+        if let Some(k) = l.iter().rposition(|&m| word_not(m)).filter(|&k| l.len() > 2 && k + 1 < l.len()) {
+            return Some(
+                k == 1 && l.len() == 5 && int(0) && kind[2] == Some((16, true)) && int(3) && kind[4] == Some((4, true)),
+            );
+        }
         /* the arrangements that end in a word (a word elsewhere is none) */
         let last = l.len() - 1;
         if word[..last].iter().any(|&w| w) {
@@ -1072,7 +1082,21 @@ impl<'s> Fs<'s> {
          * r0^.h00, 0x0.b00, r1^`). With more masks it pairs otherwise
          * (note section 10): no such product is built */
         let word_not = |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
-        if !bools && l[..n].iter().any(|&m| word_not(self, m)) {
+        /* (or, past two masks, the word's `inot` with 32-bit booleans alone
+         * below it and 16-bit or 32-bit masks above: the masks above pair
+         * among themselves as below, and their product is the first
+         * source of one last `iand` with the booleans' mask, which the
+         * walk made before the masks above came (De Morgan's `inot(ior(..))`
+         * of a `bvec == bvec(false)` and the word: uniform_api.random.50,
+         * deqp_c1_fcf8_random50's `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00,
+         * r1^` of the `mat4`, `ivec4`, `vec4` masks' product and the
+         * `LSHIFT_OR.i32 .not` of five words). [`Fs::mix_measured`] lets
+         * the measured arrangements through */
+        let floor = match l[..n].iter().rposition(|&m| word_not(self, m)) {
+            Some(k) if !bools && n > 2 && k + 1 < n && l[..=k].iter().all(|&m| self.bool32(m)) => Some(k + 1),
+            _ => None,
+        };
+        if floor.is_none() && !bools && l[..n].iter().any(|&m| word_not(self, m)) {
             if n != 2 {
                 return Ok(None);
             }
@@ -1083,7 +1107,53 @@ impl<'s> Fs<'s> {
             }
         }
         let (leaves, leaf_at) = (l, ats);
-        let mut len = n;
+        let mask = match floor {
+            None => self.mix_rounds(l, ats, n, bools)?,
+            Some(k) => {
+                let below = self.mix_rounds(l, ats, k, true)?;
+                l.copy_within(k..n, 0);
+                ats.copy_within(k..n, 0);
+                let above = self.mix_rounds(l, ats, n - k, false)?;
+                self.mix_and(above, below, leaf_at[n - 1] as usize)?
+            }
+        };
+        let r = match (base == one, self.mask16(mask)) {
+            (true, true) => self.node(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
+            (true, false) => self.op32(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
+            /* the 16-bit select of the varying's lane, narrowed alone, by
+             * the mask's low half ([`bool_colour`], [`select_highp`]'s
+             * store: `FADD.f32 r1.h0, r1^, 0x0.neg`, `MUX.v2i16 r0, 0x0,
+             * r1^.h00, r0^.h00`; measured on constructed programs whose
+             * vertex shader computes the varying, note section 10) */
+            (false, _) => self.node(Alu::Bcsel, [mask, base, Val::Const(0)], at)?,
+        };
+        /* the product so far gives way to this one */
+        let slot =
+            self.mix_chain[..self.nmix_chain].iter().position(|e| e.0 == x || e.0 == y).unwrap_or(self.nmix_chain);
+        if slot >= MAX_MIX_CHAIN {
+            return Ok(None);
+        }
+        self.mix_chain[slot] = (r, base, leaves, n as u8);
+        self.mix_at[slot] = leaf_at;
+        self.nmix_chain = self.nmix_chain.max(slot + 1);
+        Ok(Some(r))
+    }
+
+    /// The mask of the masks `l[..len]` of [`Fs::mix_product`], in
+    /// source order, each multiplied in at `ats`: the rounds of Mesa's
+    /// `bcsel` rule from the top, each pairing the masks two by two (the
+    /// later the first source, standing where its factor did), an odd one
+    /// at the bottom joining the next round. `bools`: 32-bit booleans alone
+    /// times a varying's lane, where a word's `inot` is the second source.
+    fn mix_rounds(
+        &mut self,
+        mut l: [Val; MAX_MIX_LEAVES],
+        mut ats: [u16; MAX_MIX_LEAVES],
+        len: usize,
+        bools: bool,
+    ) -> Result<Val, MaliError> {
+        let word_not = |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
+        let mut len = len;
         while len > 1 {
             let mut next = [Val::Undef; MAX_MIX_LEAVES];
             let mut next_at = [0u16; MAX_MIX_LEAVES];
@@ -1111,27 +1181,7 @@ impl<'s> Fs<'s> {
             }
             len = k;
         }
-        let mask = l[0];
-        let r = match (base == one, self.mask16(mask)) {
-            (true, true) => self.node(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
-            (true, false) => self.op32(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
-            /* the 16-bit select of the varying's lane, narrowed alone, by
-             * the mask's low half ([`bool_colour`], [`select_highp`]'s
-             * store: `FADD.f32 r1.h0, r1^, 0x0.neg`, `MUX.v2i16 r0, 0x0,
-             * r1^.h00, r0^.h00`; measured on constructed programs whose
-             * vertex shader computes the varying, note section 10) */
-            (false, _) => self.node(Alu::Bcsel, [mask, base, Val::Const(0)], at)?,
-        };
-        /* the product so far gives way to this one */
-        let slot =
-            self.mix_chain[..self.nmix_chain].iter().position(|e| e.0 == x || e.0 == y).unwrap_or(self.nmix_chain);
-        if slot >= MAX_MIX_CHAIN {
-            return Ok(None);
-        }
-        self.mix_chain[slot] = (r, base, leaves, n as u8);
-        self.mix_at[slot] = leaf_at;
-        self.nmix_chain = self.nmix_chain.max(slot + 1);
-        Ok(Some(r))
+        Ok(l[0])
     }
 
     /// The `b2f` of the product of two compare selects `x` and `y`
