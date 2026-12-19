@@ -82,3 +82,63 @@ run records/pi4/common-07d901c6/20261213-0951-GM-77f4d29f
   (`value=ms`: ms per frame).
 - The whole redacted record (all console lines, `INDEX.txt`, `meta.txt`) stays
   in the gitignored `records/pi4/20261213-0951-common-07d901c6/`.
+
+## By-eye frame-dump verdicts
+
+The console probes above are not a picture check; the frame dumps are. Each
+scene was dumped with `tools/cts/pi4-glmark2-dumps.sh` from images built at
+`07d901c6` (with main's dump script and ring tooling) and compared by eye with
+the pi4 column of `tools/cts/glmark2-pictures.txt`. The rule: same size, not
+black, probes and mean within tolerance 8, and a correct picture by eye. A
+crc16 difference on an animated scene is not a mismatch. Every dump decoded
+600 of 600 rows good, its frame crc32 agreed, and glmark2 reported 0 GL errors
+and 0 GPU resets.
+
+Result: all 33 scenes **match**. No scene is a mismatch, a hang or a GL error.
+
+- Scenes 1-6 and 24-28 were measured on the reTerminal (Compute Module 4, same
+  BCM2711 / V3D 4.2), not on the Pi 4. The others were measured on the Pi 4
+  (pi4-elegance, over ssh).
+- The four scenes the console probes flagged above (16, 18, 22, 23) are judged
+  correct by eye: their differences are animation phase, so none is a drawing
+  fault.
+- Scenes 13 and 14 count only from their rerun with the `;` escape fix; the
+  earlier run without it built the wrong kernel.
+- The records are gitignored and live only where they were made (the
+  `records/` directory of the host that ran each dump).
+
+| # | scene | verdict | board | record |
+|---|-------|---------|-------|--------|
+| 1 | [build] use-vbo=false | match | reTerminal (CM4) | records/reterminal/20261215-0836-gm01-build-7242bb3b |
+| 2 | [build] use-vbo=true | match | reTerminal (CM4) | records/reterminal/20261215-0849-gm02-build-b4abd39a |
+| 3 | [texture] texture-filter=nearest | match | reTerminal (CM4) | records/reterminal/20261215-0903-gm03-texture-ade02ea0 |
+| 4 | [texture] texture-filter=linear | match | reTerminal (CM4) | records/reterminal/20261215-0916-gm04-texture-2db1e7dc |
+| 5 | [texture] texture-filter=mipmap | match | reTerminal (CM4) | records/reterminal/20261215-0930-gm05-texture-2e8b6664 |
+| 6 | [shading] shading=gouraud | match | reTerminal (CM4) | records/reterminal/20261215-0944-gm06-shading-34b5f937 |
+| 7 | [shading] shading=blinn-phong-inf | match | Pi 4 | records/pi4/ssh-a2a/20261218-1051-gm07-shading-567132ee |
+| 8 | [shading] shading=phong | match | Pi 4 | records/pi4/ssh-a2a/20261218-1058-gm08-shading-d3a0795f |
+| 9 | [shading] shading=cel | match | Pi 4 | records/pi4/ssh-a2a/20261218-1109-gm09-shading-e259fb93 |
+| 10 | [bump] bump-render=high-poly | match | Pi 4 | records/pi4/20261218-1722-gm10-bump-3db4b1fa |
+| 11 | [bump] bump-render=normals | match | Pi 4 | records/pi4/20261218-1733-gm11-bump-e57e2194 |
+| 12 | [bump] bump-render=height | match | Pi 4 | records/pi4/20261218-1743-gm12-bump-33b9a916 |
+| 13 | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; (rerun with the `;` fix) | match | Pi 4 | records/pi4/20261219-0649-gm13-effect2d-01dc06ba |
+| 14 | [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; (rerun with the `;` fix) | match | Pi 4 | records/pi4/20261219-0700-gm14-effect2d-73c0fa16 |
+| 15 | [pulsar] light=false:quads=5:texture=false | match | Pi 4 | records/pi4/20261217-2338-gm15-pulsar-690a7295 |
+| 16 | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4 (probe flagged; correct by eye, probes equal) | match | Pi 4 | records/pi4/20261217-2347-gm16-desktop-fb2fbbe4 |
+| 17 | [desktop] effect=shadow:windows=4 | match | Pi 4 | records/pi4/20261217-2357-gm17-desktop-88be4f4e |
+| 18 | [buffer] interleave=false:update-method=map (probe flagged; centre b5daf0 vs b4daf0 now, animation) | match | Pi 4 | records/pi4/20261218-1800-gm18-buffer-fe006714 |
+| 19 | [buffer] interleave=false:update-method=subdata | match | Pi 4 | records/pi4/20261218-1811-gm19-buffer-01aafcb6 |
+| 20 | [buffer] interleave=true:update-method=map | match | Pi 4 | records/pi4/20261219-0855-gm20-buffer-734ca09f |
+| 21 | [ideas] speed=duration | match | Pi 4 | records/pi4/20261218-2149-gm21-ideas-dc93b064 |
+| 22 | [jellyfish] <default> (probe flagged; correct by eye, corner probes equal, centre/mean differ by animation phase) | match | Pi 4 | records/pi4/20261218-2159-gm22-jellyfish-8711a0a8 |
+| 23 | [terrain] <default> (probe flagged; correct by eye, animated) | match | Pi 4 | records/pi4/20261218-2208-gm23-terrain-2e7154ae |
+| 24 | [shadow] <default> | match | reTerminal (CM4) | records/reterminal/20261215-0617-gm24-shadow-a33265bf |
+| 25 | [refract] <default> | match | reTerminal (CM4) | records/reterminal/20261215-0624-gm25-refract-cce36571 |
+| 26 | [conditionals] fragment-steps=0:vertex-steps=0 | match | reTerminal (CM4) | records/reterminal/20261215-0629-gm26-conditionals-df891a76 |
+| 27 | [conditionals] fragment-steps=5:vertex-steps=0 | match | reTerminal (CM4) | records/reterminal/20261215-0635-gm27-conditionals-ce81789f |
+| 28 | [conditionals] fragment-steps=0:vertex-steps=5 | match | reTerminal (CM4) | records/reterminal/20261215-0640-gm28-conditionals-09047a47 |
+| 29 | [function] fragment-complexity=low:fragment-steps=5 | match | Pi 4 | records/pi4/20261218-2233-gm29-function-593039dc |
+| 30 | [function] fragment-complexity=medium:fragment-steps=5 | match | Pi 4 | records/pi4/20261218-2243-gm30-function-e5150c34 |
+| 31 | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | match | Pi 4 | records/pi4/20261218-2316-gm31-loop-52c05ef1 |
+| 32 | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | match | Pi 4 | records/pi4/20261219-0815-gm32-loop-92a73bde |
+| 33 | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | match | Pi 4 | records/pi4/20261219-0825-gm33-loop-3d9e471c |
