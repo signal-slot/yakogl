@@ -632,7 +632,8 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     /* the lit colour of terrain fs 4d26 (gm2_terrtex_4, _5; [`lit_colour`]):
      * its varyings' conversions, its narrowings and its selects are colour
      * operands, and its fp32 island's nodes stand among the colour's */
-    let lit = lit_colour(f, &under);
+    let litb = lit_taps(f);
+    let lit = !litb && lit_colour(f, &under);
     let narrowing = |v: Val| {
         matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src, .. })
             if matches!(node(src[0]), Some(NirNode { kind: Kind::Alu(_), bits: 32, width: 1, .. })))
@@ -716,7 +717,6 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
      * sums, products, multiply-adds, negations, `inversesqrt` and `max(x,
      * 0.0)` over constants, texels, converted varying lanes and each other,
      * and a `pow` by a constant is the fp32 island [`lit_pow32`] made */
-    let litb = lit_taps(f);
     let lit_kind = |k: Kind| {
         matches!(k, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Frsq | Alu::Fclamp(clamp::ZERO_INF)))
     };
@@ -758,7 +758,9 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         let ok = match nd.kind {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
-            Kind::Uniform { .. } => nd.bits == 16 && uniform_ok(id),
+            /* beside a lit colour at a highp coordinate a uniform has no
+             * reference (gm2_bumph: `u * dx * v_t`) */
+            Kind::Uniform { .. } => !litb && nd.bits == 16 && uniform_ok(id),
             Kind::Alu(Alu::F2f16) if lit && (frame(Val::Lane(id, 0)) || narrowing(Val::Lane(id, 0))) => true,
             /* the island of a local declared highp ([`Fs::hp_local`]) and
              * `pow` ([`pow16`]): fp32 operations of one lane on each other,
