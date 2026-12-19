@@ -3,6 +3,7 @@
 //! The uniform load arms of [`walk_instr`].
 
 use super::*;
+use crate::gl::consts::{GL_UNSIGNED_INT, GL_UNSIGNED_INT_VEC2, GL_UNSIGNED_INT_VEC3, GL_UNSIGNED_INT_VEC4};
 
 /// The arms of [`walk_instr`] for uniform loads, in their order: `None`
 /// when none takes the instruction.
@@ -47,7 +48,8 @@ pub(super) fn instr_uniform(
             /* an int or a bool: one 32-bit word (a bool's as GL stores
              * it, read as it is, intbig_case112.expect.json); an ivec's
              * lanes too (deqp_intval_reslib_mixed_fs's `ivec3 ref_out0`,
-             * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`) */
+             * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`), and a uint's or a
+             * uvec's (deqp_sweep226_negapi_uni's `U32_TO_F32 r4, u5.w0`) */
             let int = decl.is_some_and(|u| {
                 matches!(
                     u.gl_type as u32,
@@ -59,6 +61,10 @@ pub(super) fn instr_uniform(
                         | GL_BOOL_VEC2
                         | GL_BOOL_VEC3
                         | GL_BOOL_VEC4
+                        | GL_UNSIGNED_INT
+                        | GL_UNSIGNED_INT_VEC2
+                        | GL_UNSIGNED_INT_VEC3
+                        | GL_UNSIGNED_INT_VEC4
                 )
             });
             /* a float uniform Mesa keeps fp32 (`FsPrecision::fp32_uniforms`):
