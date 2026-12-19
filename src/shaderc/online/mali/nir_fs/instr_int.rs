@@ -16,6 +16,33 @@ fn lane16(f: &Fs<'_>, v: Val) -> bool {
     f.alu_of(v).is_none() && !f.hp_lane(v) && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
 }
 
+/// `v` is a lane of a varying array's element as [`instr_int`]'s 32-bit
+/// index ladder selects it: a lane of a mediump varying as loaded
+/// ([`lane16`]), or a rung's 32-bit select of such lanes on an index
+/// compare's mask, narrowed or not ([`wide32`]).
+fn varying32(f: &Fs<'_>, v: Val) -> bool {
+    let v = wide32(f, v);
+    lane16(f, v)
+        || matches!(v, Val::Lane(n, 0) if matches!(
+            f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [c, ..] } if index_mask(f, c)
+        ))
+}
+
+/// `v` without its narrowing when it is the `f2f16` of a 32-bit select
+/// (a rung of [`instr_int`]'s varying ladder, read by the next rung): the
+/// select itself, else `v`.
+fn wide32(f: &Fs<'_>, v: Val) -> Val {
+    match f.alu_of(v) {
+        Some((Alu::F2f16, [s @ Val::Lane(n, 0), ..]))
+            if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, .. }) =>
+        {
+            s
+        }
+        _ => v,
+    }
+}
+
 /// The arms of [`walk_instr`] for boolean reductions, integer operations
 /// and selects of masks, in their order: `None` when none takes the
 /// instruction.
@@ -96,6 +123,7 @@ pub(super) fn instr_int(
          * uniform's word, intbig_case112.expect.json) */
         ir::Op::Alu(AluOp::Bcsel, s) if f.bool32(lane(vals, s[0], 0)) || f.mask16(lane(vals, s[0], 0)) => {
             let w = width_of(m, ir::ValueId(id.0));
+            let mut narrow = [false; 4];
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let (mut c, mut y, mut z) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
                 if let Some((Alu::Inot, [a, ..])) = f.alu_of(c) {
@@ -149,6 +177,30 @@ pub(super) fn instr_int(
                     (_, y, z) if f.kept.is_some() && f.mask_lane(c) && f.is_f16(y) && f.is_f16(z) => {
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }
+                    /* a read at a run-time index of a mediump varying
+                     * array (`res += var[ui_one]`): the ladder
+                     * `nir_lower_indirect_derefs` builds on the index's
+                     * 32-bit compares selects the fp32 lanes of the
+                     * varying's loads as loaded, each rung a `CSEL.u32` of
+                     * one lane, the next rung's sides the 32-bit selects
+                     * of the last (deqp_idx_varying_vec2_s_d:
+                     * `ICMP_OR.s32.lt.m1 r1, u2.w0, 0x1000000.b3, r0`,
+                     * `CSEL.u32.eq r6, r1, 0x0, r4, r2`). lower_precision's
+                     * `f2fmp` stands on the element read, so each lane of
+                     * the read is narrowed alone after the last rung's
+                     * selects of all its lanes (`FADD.f32 r6.h0, r6^,
+                     * 0x0.neg` below the loop) and two such lanes pair
+                     * through `MKVEC.v2i16` where an fp16 operation reads
+                     * them (vector16.rs `int_pair16`). Not a lane narrowed
+                     * first: Mesa never selects fp16 halves of the
+                     * varying here. The program is [`read16`]'s, as the
+                     * fp16 ladder's below; in a kept loop Mesa unrolls
+                     * the read by the array's bound instead (not lowered) */
+                    (_, y, z) if index_mask(f, c) && f.kept.is_none() && varying32(f, y) && varying32(f, z) => {
+                        f.read16 = true;
+                        narrow[i] = true;
+                        f.int32(Alu::Bcsel, [c, wide32(f, y), wide32(f, z)], at)?
+                    }
                     /* a read at a run-time index of a mediump local array,
                      * matrix or vector (`res += arr[ui_one]`): the ladder
                      * of selects `nir_lower_indirect_derefs` builds on the
@@ -179,6 +231,13 @@ pub(super) fn instr_int(
                         None => super::fselect::select(f, c, y, z, at)?.ok_or(MaliError::Arithmetic)?,
                     },
                 };
+            }
+            /* the narrowing of each lane of a varying array's element,
+             * after the selects of every lane; a rung the next rung reads
+             * takes its select back ([`wide32`]), the narrowing left
+             * unread */
+            for (o, _) in out.iter_mut().zip(narrow).filter(|(_, n)| *n) {
+                *o = f.node16(Alu::F2f16, [*o, Val::Undef, Val::Undef], 1, at)?;
             }
         }
         /* `sin`, `cos`, `log2` of an fp16 uniform's component: evaluated

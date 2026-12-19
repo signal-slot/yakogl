@@ -566,14 +566,29 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
 /// `FADD.v2f16 r0, r0^, u2.w0.neg` of `vec2(in0) - ref_out0`). So are two
 /// lanes of a highp helper's result narrowed at the return
 /// ([`super::mod_floor::helper_result`]; gm2_terrarith_9's `MKVEC.v2i16
-/// r2, r2^.h0, r3^.h0`, then `FADD.v2f16 r2, r2^, r0.h00`).
+/// r2, r2^.h0, r3^.h0`, then `FADD.v2f16 r2, r2^, r0.h00`). So are two
+/// lanes of a varying array's element read at a run-time index, each the
+/// narrowing of its ladder's last `CSEL.u32` ([`varying_select`];
+/// deqp_idx_varying_vec2_s_d's `MKVEC.v2i16 r1, r6^.h0, r1^.h0`, then
+/// `FADD.v2f16 r1, r1^, r6^`).
 fn int_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
     let int16 = |v: Val| {
         matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize],
             NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src }
-                if f.int_float(src[0]) || super::mod_floor::helper_result(f, src[0])))
+                if f.int_float(src[0]) || super::mod_floor::helper_result(f, src[0]) || varying_select(f, src[0])))
     };
     p != q && int16(p) && int16(q)
+}
+
+/// `v` is a 32-bit select of a mediump shader's lanes on an integer
+/// compare's mask: a rung of the ladder of a read at a run-time index of
+/// a varying array (nir_fs/instr_int.rs), the only 32-bit select of float
+/// lanes the walk makes on such a mask.
+fn varying_select(f: &Fs<'_>, v: Val) -> bool {
+    matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize],
+        NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [c, y, _] }
+            if matches!(f.alu_of(c), Some((Alu::Icmp(_), _)))
+                && (f.input_lane(y).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS) || varying_select(f, y))))
 }
 
 /// Mesa's packed dword of each struct-member word the chain of member
