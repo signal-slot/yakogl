@@ -296,3 +296,136 @@ pub(super) fn move_before_users_by(
     }
     Ok(())
 }
+
+/// The `load_const`s node `id` reads that [`move_all`] places, one key each
+/// (the constant's width and bits): the ones a lowering pass makes right
+/// where the node stands, the 32-bit zero every `load_input` reads as its
+/// offset and `b2f32`'s 1.0 and 0.0. A literal of the source is not one:
+/// glsl_to_nir emits it where its operand is evaluated, which the order
+/// does not record (the builtin population's `ffma(a, 0.25, b)` keeps its
+/// two loads in Mesa's order only without it).
+fn const_keys(vs: &Nir<'_>, id: u16, out: &mut [u64; 2]) -> usize {
+    let nd = vs.nodes[id as usize];
+    let mut n = 0;
+    let mut push = |k: u64, n: &mut usize| {
+        if *n < out.len() && !out[..*n].contains(&k) {
+            out[*n] = k;
+            *n += 1;
+        }
+    };
+    let key = |bits: u8, v: u32| (u64::from(bits) << 32) | u64::from(v);
+    match nd.kind {
+        /* `load_input`'s offset, the 32-bit zero */
+        Kind::Input { .. } => push(key(32, 0), &mut n),
+        /* `b2f32` is `bcsel_pan(c, 1.0, 0.0)` after
+         * `pan_nir_lower_bool_to_bitsize` */
+        Kind::Alu(Alu::B2f) if nd.bits == 32 => {
+            push(key(32, 0x3f80_0000), &mut n);
+            push(key(32, 0), &mut n);
+        }
+        _ => {}
+    }
+    n
+}
+
+/// `nir_opt_move` with `move_all` (bifrost_nir.c:375-381; nir_opt_move.c,
+/// as [`move_before_users_by`]) over the order: the nodes `movable` takes
+/// and the `load_const`s of [`const_keys`], each of which stands right
+/// before the first node that reads it (where the lowering and `nir_opt_cse`
+/// leave it) and moves like the others. The constants make no node here;
+/// they decide which node is already right before its user
+/// (deqp_vs16ref_cmp_eq_mediump_vec3: `b2f`'s 1.0 between the first `feq`
+/// and its `bcsel_pan`, so the `feq` moves, takes its user's index, and the
+/// two loads before it keep their order).
+pub(super) fn move_all(
+    vs: &mut Nir<'_>,
+    scratch: &Arena<'_>,
+    movable: &dyn Fn(&Nir<'_>, u16) -> bool,
+) -> Result<(), MaliError> {
+    const NONE: u16 = u16::MAX;
+    let n = vs.len;
+    /* ext: the order with the constants, a constant as MAX_NODES + k */
+    let ext = scratch.alloc_filled(2 * MAX_NODES, NONE).map_err(|_| MaliError::OutOfScratch)?;
+    let keys = scratch.alloc_filled(MAX_NODES, 0u64).map_err(|_| MaliError::OutOfScratch)?;
+    let mut nkeys = 0usize;
+    let mut len = 0usize;
+    for k in 0..n {
+        let id = vs.order[k];
+        let mut ks = [0u64; 2];
+        let c = const_keys(vs, id, &mut ks);
+        for &key in &ks[..c] {
+            if !keys[..nkeys].contains(&key) {
+                if nkeys == MAX_NODES || len == ext.len() {
+                    return Err(MaliError::OutOfScratch);
+                }
+                keys[nkeys] = key;
+                ext[len] = (MAX_NODES + nkeys) as u16;
+                nkeys += 1;
+                len += 1;
+            }
+        }
+        if len == ext.len() {
+            return Err(MaliError::OutOfScratch);
+        }
+        ext[len] = id;
+        len += 1;
+    }
+    let reads = |vs: &Nir<'_>, u: u16, x: u16| -> bool {
+        if (x as usize) < MAX_NODES {
+            let nd = vs.nodes[u as usize];
+            nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(m, _) | Val::Pair(m, _) if m == x))
+        } else {
+            let mut ks = [0u64; 2];
+            let c = const_keys(vs, u, &mut ks);
+            ks[..c].contains(&keys[x as usize - MAX_NODES])
+        }
+    };
+    let index = scratch.alloc_filled(2 * MAX_NODES, 0u32).map_err(|_| MaliError::OutOfScratch)?;
+    let mut next = 1u32;
+    let mut pos = len;
+    while pos > 0 {
+        pos -= 1;
+        let id = ext[pos];
+        index[id as usize] = next;
+        next += 1;
+        if (id as usize) < MAX_NODES && !movable(vs, id) {
+            continue;
+        }
+        /* the first user: the one with the largest index; a phi is none */
+        let mut first: Option<usize> = None;
+        for (at, &u) in ext[..len].iter().enumerate() {
+            if (u as usize) >= MAX_NODES || u == id || !reads(vs, u, id) || vs.nodes[u as usize].kind == Kind::Phi {
+                continue;
+            }
+            if first.is_none_or(|f| index[u as usize] > index[ext[f] as usize]) {
+                first = Some(at);
+            }
+        }
+        let Some(mut f) = first else { continue };
+        let fi = index[ext[f] as usize];
+        while f > 0 && index[ext[f - 1] as usize] == fi && ext[f - 1] != id {
+            f -= 1;
+        }
+        if f > 0 && ext[f - 1] == id {
+            continue;
+        }
+        if f <= pos {
+            return Err(MaliError::Defect(Defect::IrIndex));
+        }
+        ext.copy_within(pos + 1..f, pos);
+        ext[f - 1] = id;
+        index[id as usize] = fi;
+        let input = |x: u16| (x as usize) < MAX_NODES && matches!(vs.nodes[x as usize].kind, Kind::Input { .. });
+        if input(id) && f > 1 && input(ext[f - 2]) {
+            vs.note(Prod::SharedFirstUse);
+        }
+    }
+    let mut k = 0;
+    for &id in &ext[..len] {
+        if (id as usize) < MAX_NODES {
+            vs.order[k] = id;
+            k += 1;
+        }
+    }
+    Ok(())
+}
