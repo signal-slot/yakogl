@@ -141,6 +141,50 @@ else
 	fail=1
 fi
 
+# --open-questions: the block must be the default output plus the Q1/Q2
+# block (expected-open.txt), print one Q1 line and one Q2 line per re-posted
+# frame, and say "insufficient data" where the log lacks what the answer needs.
+sed '/^# SPDX-/d' "$data/expected-open.txt" >"$tmp/want_open"
+"$py" -I "$here/decode.py" --open-questions "$data/fixture.log" >"$tmp/open"
+reposted=$(grep -c ': reposts +[1-9]' "$data/fixture.log")
+if cmp -s "$tmp/want_open" "$tmp/open" &&
+	[ "$(grep -c '^Q1: ' "$tmp/open")" = 1 ] &&
+	[ "$(grep -c '^Q2: ' "$tmp/open")" = "$reposted" ] &&
+	! grep -q '^Q[12]' "$tmp/got"; then
+	echo "ok   --open-questions block, one Q1 line and a Q2 line per re-posted frame"
+else
+	echo "FAIL --open-questions:"
+	diff -u "$tmp/want_open" "$tmp/open" || true
+	fail=1
+fi
+
+# Q1 wait-for-previous and fw-held alone, Q2 cause1 (the ta ran at once, the
+# 3d was late), and no data (kicks without start_ns).
+oq() { # name, K of kick 2, its start, kick 1's end (ns)
+	printf '%s\n' 'glmark2-hwperf: s frame 0: reposts +1 (total 1): drain begin' \
+		'[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=3 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 err=None' \
+		"pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 start_ns=0 end_ns=$4" \
+		"pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=$2 gpu_ns=50000 post_ns=1000 start_ns=$3 end_ns=$(($3 + 50000))" \
+		'pvr-hwperf kick seq=2 lane=3d src=ref k2s_ns=15000000 gpu_ns=50000 post_ns=1000 start_ns=15000000 end_ns=15050000' \
+		'glmark2-hwperf: s frame 0: drain end (widx 1)' >"$tmp/$1.log"
+	"$py" -I "$here/decode.py" --open-questions "$tmp/$1.log" >"$tmp/$1"
+}
+oq wait 900000 1000000 950000   # posted at 100 us, previous ends at 950 us: waits
+oq held 900000 1000000 50000    # previous ended at 50 us: the lane was free
+oq none 900000 1000000 950000
+sed -i 's/ start_ns=[0-9]* end_ns=[0-9]*//' "$tmp/none.log"
+"$py" -I "$here/decode.py" --open-questions "$tmp/none.log" >"$tmp/none"
+if grep -q '^Q1: wait-for-previous: ' "$tmp/wait" && grep -q '^Q1: fw-held: ' "$tmp/held" &&
+	grep -q '^Q2: frame 0: cause1: ' "$tmp/wait" &&
+	grep -q '^Q1: insufficient data: ' "$tmp/none" &&
+	grep -q '^Q2: frame 0: insufficient data: ' "$tmp/none"; then
+	echo "ok   Q1/Q2 verdicts for a held kick, a late fragment and missing data"
+else
+	echo "FAIL Q1/Q2 verdicts:"
+	cat "$tmp/wait" "$tmp/none"
+	fail=1
+fi
+
 printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=2 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 busy_ticks=10 busy_ns=3200 busy_open_ns=0 busy_cut=2 err=None' \
 	'pvr-hwperf lane=ta tasks=2 gpu_ticks=10 gpu_ns=3200 k2s_n=0 k2s_ticks=0 k2s_ns=0' >"$tmp/cut.log"
 "$py" -I "$here/decode.py" "$tmp/cut.log" >"$tmp/cut"
