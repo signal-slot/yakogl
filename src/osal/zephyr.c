@@ -131,7 +131,7 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
 	struct pvr_gpu_bo bo;
 	int rc;
 
-	(void)flags;   /* all GL data is SLC-bypassed (pvr_fw_boot.c:1201) */
+	(void)flags;   /* the pool maps each heap with its own PTE flags (pool.rs, "The SLC") */
 	if (!s.inited || !out || size == 0)
 		return -EINVAL;
 	if (heap_base != PVR_GENERAL_HEAP_BASE && heap_base != PVR_USCCODE_HEAP_BASE &&

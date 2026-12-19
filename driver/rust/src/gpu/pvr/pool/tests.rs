@@ -785,4 +785,36 @@ fn a_small_buffer_takes_a_whole_page() {
     assert_eq!(BUFFERS * P, 26_447_872);
 }
 
+/* ---- the SLC ------------------------------------------------------------------ */
+
+/// The SLC bypass bit of the leaf entry for `va`.
+fn slc_bypass(r: &Rig, va: u64) -> bool {
+    let pte = mmu::lookup(&r.k, va);
+    assert_ne!(pte & crate::gpu::pvr::fwif::MMU_PT_DATA_VALID_EN, 0, "0x{va:x} is mapped");
+    pte & crate::gpu::pvr::fwif::MMU_PT_DATA_SLC_BYPASS_CTRL_EN != 0
+}
+
+/// Every page of a PDS or USC block goes through the SLC and every page of
+/// a GENERAL block bypasses it, from the bump, from a list and from the top
+/// region (the module's "The SLC").
+#[test]
+fn each_heap_maps_its_pages_with_its_own_slc_flags() {
+    const PDS: usize = 1;
+    let mut r = top_rig();
+    let pds = r.alloc(PDS, 3 * P);
+    let usc = r.alloc(USC, 2 * P);
+    let gen = r.alloc(GEN, P);
+    let big = r.alloc(GEN, MIB_B);
+    for (bo, size, bypass) in [(&pds, 3 * P, false), (&usc, 2 * P, false), (&gen, P, true), (&big, MIB_B, true)] {
+        for pg in (0..size).step_by(P as usize) {
+            assert_eq!(slc_bypass(&r, bo.gpu + u64::from(pg)), bypass, "0x{:x} +0x{pg:x}", bo.gpu);
+        }
+    }
+    /* taken again from the list: the mapping is the one it had */
+    r.free(&usc, 2 * P);
+    let again = r.alloc(USC, 2 * P);
+    assert_eq!(again.gpu, usc.gpu, "the freed range came back");
+    assert!(!slc_bypass(&r, again.gpu) && !slc_bypass(&r, again.gpu + u64::from(P)));
+}
+
 mod replay;
