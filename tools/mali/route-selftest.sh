@@ -8,6 +8,11 @@
 # same share and of the other shares must still be measured.
 #
 #   tools/mali/route-selftest.sh   prints "...: N checks passed"
+#
+# tools/mali/route.sh's per-program watchdog, against a fake compiler that
+# hangs on one program (no cargo).
+# gate-row: row: tools   mali route.sh watchdog self-test (a hang is recorded, the share goes on)
+# gate-row: run: tools/mali/route-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The partial render's background-object load shader (spm_load/, Mesa's
+# pvr_uscgen_spm_load as pco compiles it): the committed words disassemble
+# with the online compiler's decoder (yakogl-tools usc-dis), tile the
+# program, end once, read the sampler and texture state from the shared
+# registers the metadata names and nothing past the block the PDS program
+# DMAs, and write pixel output 0; the size and the sha256 are the
+# metadata's. No Mesa build; that the words are what this Mesa's pco makes
+# is the capture --check row of tools/check.sh (PCO_SHC).
+# gate-row: row: gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds
+# gate-row: run: python3 tools/pco_shc/gen_spm_load.py check
 """The partial render's background-object load shader (tools/pco_shc/spm_load/)
 as generator output.
 

@@ -8,6 +8,10 @@
 # other channels' LPTRS and the other HVS registers are refused. Prints
 # "io_filter_selftest: N ok, 0 failed"; exit 0, nonzero on any failure.
 # No cc: a gap, exit 77. Scratch goes to a mktemp dir under $TMPDIR.
+#
+# rpi5_scanout32: io_filter_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout32 io_filter self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 root=$(cd "$here/../../../.." && pwd) || exit 1
 cc=${CC:-cc}

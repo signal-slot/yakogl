@@ -23,6 +23,13 @@
 #      ring, and a boot_id that never changes; then board.sh am62p tally of each
 #      run directory: only the whole ring from a new boot is done.
 #   bash tools/board_am62p_ramlog_selftest.sh
+#
+# board.sh am62p with the console from the image's RAM ring
+# (AM62P_IMAGE_CONSOLE=ramlog, no serial console): dry runs, the refusals,
+# and the ring functions against a fake ssh (boot_ids, a ring dump), then the
+# tally. No board. It decodes with the probes' ramlog_decode.py.
+# gate-row: row: tools   board.sh am62p ring console mode (AM62P_IMAGE_CONSOLE=ramlog; fake ssh, ring dumps)
+# gate-row: run: bash tools/board_am62p_ramlog_selftest.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 B="$here/board.sh"

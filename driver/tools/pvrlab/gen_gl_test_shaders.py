@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The two headers gl_test.c includes are generated from tools/shaders/, never
+# edited: regenerate them and refuse a drift. They hold the only copy of the
+# GLSL the suite compiles, while the source list, the offline table and the
+# host tests name the files -- the 61 texts gl_test.c wrote as C string
+# literals became tools/shaders/gltest/ (88246148), so a header that is not
+# that text is a suite drawing one program while everything else checks another.
+# gate-row: row: gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders
+# gate-row: run: python3 driver/tools/pvrlab/gen_gl_test_shaders.py --check
 """Regenerate the two gl_test shader headers: the GLSL sources gl_test.c feeds to
 glShaderSource, as C strings byte-identical to tools/shaders/* (the offline
 shader table matches by SHA-256 of the text, so a stray byte here is a miss there).

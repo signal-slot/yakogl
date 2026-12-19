@@ -31,6 +31,13 @@
 #   one without an end line stays no_end_line;
 # - BOARD_END_RE set: its first match is the end.
 # The console lines are made up here; they name no board, address or path.
+#
+# tools/board.sh's pi5 wait in the console file mode (console_file_wait), on
+# a console file a writer appends in steps: the capture goes on past the
+# first end line ('glmark2: score', 'deqp: summary:') to the image's last
+# line, and a file without one ends at the bound with a timeout said.
+# gate-row: row: tools   board-pi5-capture-selftest.sh (board.sh pi5: a console file appended in steps is captured to the image's last line)
+# gate-row: run: selftest_row tools/cts/board-pi5-capture-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -14,19 +14,6 @@ run: sh -c 'for t in baseline-tree am62p-full-tree am62p-ms4-tree; do tools/cts/
 row: tools   common-images.sh --dry-run reads the live common-tree.txt for pi4, am62p and imx8mp
 run: sh -c 'for b in pi4 am62p imx8mp; do tools/cts/common-images.sh --dry-run $b tools/cts/common-tree.txt "${TMPDIR:-/tmp}/live-common-dry" >/dev/null || exit 1; done'
 
-# board.sh am62p with the console from a file (BOARD_UART=file:<path>, the
-# leased console's MCP holds the bridge): dry runs, the refusals, and the
-# capture's own functions on a fake console file, then the tally. No board.
-row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
-run: bash tools/board_am62p_console_file_selftest.sh
-
-# board.sh am62p with the console from the image's RAM ring
-# (AM62P_IMAGE_CONSOLE=ramlog, no serial console): dry runs, the refusals,
-# and the ring functions against a fake ssh (boot_ids, a ring dump), then the
-# tally. No board. It decodes with the probes' ramlog_decode.py.
-row: tools   board.sh am62p ring console mode (AM62P_IMAGE_CONSOLE=ramlog; fake ssh, ring dumps)
-run: bash tools/board_am62p_ramlog_selftest.sh
-
 # The gl_test image with the multisample overlay (driver/samples/zephyr/gl_test/
 # msaa-fbo.conf, CONFIG_YAKOGL_MSAA_FBO=y: the crate's msaa-fbo feature,
 # docs/notes/es3-msaa-renderbuffers.md), for the three boards whose back ends

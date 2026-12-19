@@ -25,6 +25,10 @@
 #             printed lines -> none reach the output; 0x values print
 #   usage     wrong argument count, unreadable file -> exit 2; an empty log
 #             -> incomplete, exit 1
+#
+# rpi5_scanout16: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout16 verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
 set -u
 unset LC_ALL LANGUAGE
 export LANG=C

@@ -28,6 +28,10 @@
 #
 # Prints one line per failed check and a last line
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed.
+#
+# rpi5_mbox: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_mbox verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)

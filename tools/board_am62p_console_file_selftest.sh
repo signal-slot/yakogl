@@ -23,6 +23,12 @@
 #      board.sh am62p tally of the run directory reads the phases
 #      (boot_verdict=done) and counts the reset (resets=1).
 #   bash tools/board_am62p_console_file_selftest.sh
+#
+# board.sh am62p with the console from a file (BOARD_UART=file:<path>, the
+# leased console's MCP holds the bridge): dry runs, the refusals, and the
+# capture's own functions on a fake console file, then the tally. No board.
+# gate-row: row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
+# gate-row: run: bash tools/board_am62p_console_file_selftest.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 B="$here/board.sh"

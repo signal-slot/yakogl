@@ -16,6 +16,10 @@
 #
 # Writes only under $TMPDIR. Prints one line per failed check and a last line
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed.
+#
+# rpi5_ident: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_ident verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
 set -u
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at

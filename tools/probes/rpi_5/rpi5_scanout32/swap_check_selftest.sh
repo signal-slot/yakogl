@@ -21,6 +21,10 @@
 # And the main stack (s32-nullfix): swap_stack_ok refuses the 4096-byte main
 # stack that overflowed into the idle stack on the board, and a measured
 # stack within SWAP_STACK_MARGIN.
+#
+# rpi5_scanout32: swap_check_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout32 swap_check self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh
 cd "$(dirname "$0")/../../../.." || exit 1
 cc=${CC:-cc}
 if ! command -v "$cc" >/dev/null 2>&1; then

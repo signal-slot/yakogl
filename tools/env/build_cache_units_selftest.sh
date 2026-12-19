@@ -5,6 +5,12 @@
 # Self-test of tools/env/build-cache-units.sh: fake trees of both cargo
 # build-dir layouts under $TMPDIR with chosen read and write times. It
 # deletes only inside those trees.
+#
+# build-cache-units.sh on fake trees of both cargo build-dir layouts: used
+# units stay file by file, unused units go whole, --dry-run and noatime
+# remove nothing.
+# gate-row: row: tools   build-cache-units.sh (old and new build-dir layout, --dry-run, noatime; fake tree)
+# gate-row: run: bash tools/env/build_cache_units_selftest.sh
 
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)

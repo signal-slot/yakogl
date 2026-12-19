@@ -9,6 +9,10 @@
 # (3), truncated (1), a missing GPU node with `done` (3), a blob that does not
 # walk (3), usage (2). Prints one line per failed check and a last line
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed.
+#
+# rpi5_dtb: verdicts_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_dtb verdicts self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
 set -u
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at

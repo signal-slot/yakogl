@@ -4,6 +4,11 @@
 # t6-uboot-rows-selftest.sh - t6-uboot-rows.sh with a fake prompt-go.
 #
 #   bash tools/cts/t6-uboot-rows-selftest.sh
+#
+# t6-uboot-rows.sh with a fake prompt-go (local route) and judging recorded
+# lease-route transcripts (T6_CONSOLE=lease): rows.tsv, the stop rule, resume.
+# gate-row: row: tools   t6-uboot-rows-selftest.sh (the T6 dEQP row runner, local and lease route)
+# gate-row: run: selftest_row tools/cts/t6-uboot-rows-selftest.sh
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

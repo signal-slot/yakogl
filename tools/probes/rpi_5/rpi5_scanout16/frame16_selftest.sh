@@ -16,6 +16,10 @@
 # its first match leaves printf writing to a closed pipe: "write error:
 # Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
 # here-string.
+#
+# rpi5_scanout16: frame16_selftest.sh, host only, offline.
+# gate-row: row: tools   rpi5_scanout16 frame16 self-test (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh
 grep_text() {
   _grep_text=$1
   shift

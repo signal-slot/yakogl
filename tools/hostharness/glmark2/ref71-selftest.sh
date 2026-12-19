@@ -3,6 +3,11 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Host self-test of ref71.sh's refusals: a missing knob exits 3 and names it.
 # Needs no Mesa tree and no glmark2 checkout.
+#
+# tools/hostharness/glmark2/ref71.sh: its refusals (a missing V3D_SHC or
+# GLMARK2_SRC exits 3 naming it). Needs no Mesa tree. Host only.
+# gate-row: row: tools   glmark2 ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
+# gate-row: run: no_board_env bash tools/hostharness/glmark2/ref71-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/ref71_selftest.XXXXXX") || exit 1

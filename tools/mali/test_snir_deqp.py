@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# tools/mali/snir_deqp.py: the dEQP measure of the shader NIR path, its
+# verdicts and case classes i to iv on synthetic SNIRDEQP lines (no cargo, no
+# Mesa). The row judges the exit status; it pins no test count.
+# gate-row: row: tools   mali snir_deqp case-class self-test
+# gate-row: run: python3 -I tools/mali/test_snir_deqp.py
 """Tests of snir_deqp.py that need no cargo, no board and no Mesa build.
 
     python3 -I tools/mali/test_snir_deqp.py

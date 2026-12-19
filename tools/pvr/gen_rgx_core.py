@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# driver/compat/pvr_rgx_core.h spells out every feature, erratum and value of
+# the vendored DDK's rgx_bvnc_defs_km.h for the rgxlayer pins; generated.
+# gate-row: row: gen     driver/compat/pvr_rgx_core.h == gen_rgx_core.py
+# gate-row: run: python3 tools/pvr/gen_rgx_core.py --check
 """Generate driver/compat/pvr_rgx_core.h from the vendored DDK's
 hwdefs/rogue/km/rgx_bvnc_defs_km.h: for every feature bit, erratum bit and
 feature with a value the DDK knows, what the build configuration of this GPU

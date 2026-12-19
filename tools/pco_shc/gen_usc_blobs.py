@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The PowerVR driver's USC blobs (driver/src/pvr_usc_*_blob.h) are the
+# rendering of usc_blobs.txt, the list of what Mesa's pco made for each
+# program, and the clear-attach words are the listed ones in both copies
+# (Mesa's, tests/reference/pvr_internal.rs; the backend's, our encoder's,
+# src/pvr/internal.rs). No Mesa build needed; that the list is what pco
+# makes is `gen_usc_blobs.py capture <capture_usc> --check` against a build
+# (README.md), which this row does not run.
+# gate-row: row: gen     driver/src/pvr_usc_*_blob.h == tools/pco_shc/usc_blobs.txt
+# gate-row: run: python3 tools/pco_shc/gen_usc_blobs.py render --check
 """The driver's USC blobs (driver/src/pvr_usc_*_blob.h) as generator output.
 
 Two steps, so that the second needs no Mesa build:

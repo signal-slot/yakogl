@@ -7,6 +7,12 @@
 # build, a console lacking a case, and an existing output directory are refused. No board, no
 # address, no device path.
 # usage: sh tools/cts/selftest_am62p_gltest_slice.sh
+#
+# The AM62P gl_test slice writer: a synthetic record (clean, a failing case,
+# another build, a missing case, an existing output) written as a slice that
+# slices.py check accepts.
+# gate-row: row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
+# gate-row: run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/am62p-gltest-slice.py"
 d=$(mktemp -d "${TMPDIR:-/tmp}/am62p-gltest-slice.XXXXXX") || exit 2

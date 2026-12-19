@@ -6,6 +6,12 @@
 # reservation names the given address and size, a second install changes
 # nothing, undo gives back the original bytes, a missing address or size is
 # refused. A fake dtc stands in for the compiler.
+#
+# The AM62P RAM-ring reservation (am62p-ramlog/install.sh and undo.sh) on a
+# fake boot directory: the overlay names the given region, a second install
+# changes nothing, undo restores the bytes, a missing address or size is refused.
+# gate-row: row: tools   selftest_am62p_ramlog_reserve.sh (the AM62P RAM-ring reservation install/undo on a fake boot directory)
+# gate-row: run: selftest_row tools/cts/selftest_am62p_ramlog_reserve.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)/am62p-ramlog
 work=$(mktemp -d "${TMPDIR:-/tmp}/am62p-ramlog.XXXXXX")
