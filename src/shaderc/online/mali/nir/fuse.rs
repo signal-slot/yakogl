@@ -119,42 +119,65 @@ pub(in super::super) fn fuse(vs: &mut Nir<'_>) {
     }
 }
 
-/// The late reassociation of a sum into a negated fused dot product
-/// (nir_opt_algebraic.py:4004-4005, "Things that look like DPH"; the
+/// The late reassociation of a sum into a fused dot product
+/// (nir_opt_algebraic.py:3998-4005, "Things that look like DPH"; the
 /// fragment stage only: Mesa's condition leaves out the vertex stage), after
-/// [`fuse`], on fp32 lanes: `fadd(fneg(ffma(a, b, ffma(c, d, fmul(e, f)))),
-/// g)` is `ffma(fneg(a), b, ffma(fneg(c), d, ffma(fneg(e), f, g)))`, a
-/// commutative match on the fadd; the outer `ffma` and the `fmul` used once,
-/// `g` not a constant, `e` and `f` neither a constant nor an `fsign`. The
+/// [`fuse`], on fp32 lanes, the rules in Mesa's list order, each a
+/// commutative match on the fadd (its sources in order, then swapped):
+/// `fadd(ffma(a, b, ffma(c, d, ffma(e, f, fmul(g, h)))), i)` (:3998),
+/// `fadd(ffma(a, b, ffma(c, d, fmul(e, f))), g)` (:4000) and
+/// `fadd(ffma(a, b, fmul(c, d)), e)` (:4002) are the chain of `ffma`s ending
+/// in the addend, `ffma(a, b, ffma(c, d, ffma(e, f, g)))` and so on; and
+/// `fadd(fneg(ffma(a, b, ffma(c, d, fmul(e, f)))), g)` (:4004) is
+/// `ffma(fneg(a), b, ffma(fneg(c), d, ffma(fneg(e), f, g)))`. Each `ffma`
+/// marked `is_used_once` in the pattern and the `fmul` are used once, the
+/// addend is not a constant, and the product's factors are neither a
+/// constant nor an `fsign`. The fadds are visited last first, as
+/// nir_algebraic's worklist meets them once the fusion has made their
+/// sources `ffma`s: the column sums `res[0] + res[1] + res[2]` of a highp
+/// `mat3 * mat3` take the third column's chain first, then the first's
+/// ending in the second's, one chain of nine products a lane
+/// (deqp_s3b_hpmat_mul_*_mat3_mat3.expect.json). The fneg form is the
 /// terrain noise's `m - vec4(dot(x0, x0), ..)` (gm2_locals_noise,
-/// docs/notes/mali-local-arrays.md section 7). The three rules before it in
-/// Mesa's list (the sums without the fneg, :3998-4003) match no reference,
-/// glmark2 or corpus shader and are not taken; none of them matches an fneg,
-/// so this one's matches are Mesa's whatever the order.
+/// docs/notes/mali-local-arrays.md section 7).
 pub(in super::super) fn dot_addend(vs: &mut Nir<'_>) -> Result<(), MaliError> {
-    let mut k = 0;
-    while k < vs.len {
+    /* the patterns' `ffma`s outermost first, `true` where it is used once
+     * (the `fmul` always is) */
+    const RULES: [&[bool]; 3] = [&[true, true, false], &[true, false], &[true]];
+    let mut k = vs.len;
+    while k > 0 {
+        k -= 1;
         let x = vs.order[k] as usize;
         let nd = vs.nodes[x];
-        let matched = match nd {
-            NirNode { kind: Kind::Alu(Alu::Fadd), bits: 32, width: 1, src } => (0..2).find_map(|s| {
+        let NirNode { kind: Kind::Alu(Alu::Fadd), bits: 32, width: 1, src } = nd else { continue };
+        if vs.exact[x] && x < vs.user_end {
+            continue;
+        }
+        let plain = RULES.iter().find_map(|once| {
+            (0..2).find_map(|s| {
+                let g = src[1 - s];
+                let chain = vs.dot_chain(src[s], once)?;
+                (!matches!(g, Val::Const(_))).then_some((chain, g, false))
+            })
+        });
+        let matched = plain.or_else(|| {
+            (0..2).find_map(|s| {
                 let g = src[1 - s];
                 let chain = vs.negated_dot(src[s])?;
-                (!matches!(g, Val::Const(_))).then_some((chain, g))
-            }),
-            _ => None,
-        };
-        let Some((chain, g)) = matched else {
-            k += 1;
-            continue;
-        };
-        /* the new chain, innermost first, before the fadd; each first factor
-         * negated (a constant's sign flipped, as [`fuse`] does) */
+                (!matches!(g, Val::Const(_))).then_some((chain, g, true))
+            })
+        });
+        let Some((chain, g, neg)) = matched else { continue };
+        /* the new chain, innermost first, before the fadd; in the fneg
+         * form each first factor negated (a constant's sign flipped, as
+         * [`fuse`] does) */
         let mut acc = g;
         let mut at = k;
-        for (j, &f) in chain.iter().rev().enumerate() {
+        let n = chain.iter().position(|&f| f == u16::MAX).unwrap_or(chain.len());
+        for (j, &f) in chain[..n].iter().rev().enumerate() {
             let fd = vs.nodes[f as usize];
             let a = match fd.src[0] {
+                a if !neg => a,
                 Val::Const(c) => Val::Const(c ^ F32_NEG_ZERO),
                 a => {
                     let neg =
@@ -165,7 +188,7 @@ pub(in super::super) fn dot_addend(vs: &mut Nir<'_>) -> Result<(), MaliError> {
                 }
             };
             let node = NirNode { kind: Kind::Alu(Alu::Ffma), src: [a, fd.src[1], acc], bits: 32, width: 1 };
-            if j + 1 == chain.len() {
+            if j + 1 == n {
                 vs.nodes[x] = node;
             } else {
                 acc = Val::Lane(vs.insert_before(at, node)?, 0);
@@ -173,35 +196,53 @@ pub(in super::super) fn dot_addend(vs: &mut Nir<'_>) -> Result<(), MaliError> {
             }
         }
         if x < vs.user_end {
-            vs.note(Prod::FusedNegated);
+            vs.note(if neg { Prod::FusedNegated } else { Prod::Fused });
         }
-        k = at + 1;
     }
     Ok(())
 }
 
 impl Nir<'_> {
-    /// The `ffma`, `ffma` and `fmul` of [`dot_addend`]'s `fneg(ffma(a, b,
-    /// ffma(c, d, fmul(e, f))))`, outermost first, when `p` is one.
-    pub(super) fn negated_dot(&self, p: Val) -> Option<[u16; 3]> {
-        let fp32 = |v: Val, op: Alu| match v {
+    /// The fp32 one-lane node of kind `op` that `v` reads whole, when it
+    /// is still in the order.
+    fn fp32_of(&self, v: Val, op: Alu) -> Option<u16> {
+        match v {
             Val::Lane(n, 0) => match self.nodes[n as usize] {
                 NirNode { kind, bits: 32, width: 1, .. } if kind == Kind::Alu(op) && self.live_in_order(n) => Some(n),
                 _ => None,
             },
             _ => None,
-        };
-        let once = |n: u16| self.uses(n).count() == 1;
-        let neg = fp32(p, Alu::Fneg)?;
-        let outer = fp32(self.nodes[neg as usize].src[0], Alu::Ffma).filter(|&n| once(n))?;
-        let inner = fp32(self.nodes[outer as usize].src[2], Alu::Ffma)?;
-        let mul = fp32(self.nodes[inner as usize].src[2], Alu::Fmul).filter(|&n| once(n))?;
+        }
+    }
+
+    /// The `ffma`s and the `fmul` of one of [`dot_addend`]'s chains
+    /// `ffma(a, b, .. fmul(e, f))`, outermost first (`u16::MAX` after the
+    /// `fmul`), when `p` is one: an `ffma` a level of `once`, used once
+    /// where it says so, then the `fmul`, used once, of no constant factor.
+    pub(super) fn dot_chain(&self, p: Val, once: &[bool]) -> Option<[u16; 4]> {
+        let used_once = |n: u16| self.uses(n).count() == 1;
+        let mut out = [u16::MAX; 4];
+        let mut v = p;
+        for (i, &o) in once.iter().enumerate() {
+            let n = self.fp32_of(v, Alu::Ffma).filter(|&n| !o || used_once(n))?;
+            out[i] = n;
+            v = self.nodes[n as usize].src[2];
+        }
+        let mul = self.fp32_of(v, Alu::Fmul).filter(|&n| used_once(n))?;
         /* `is_not_const_and_not_fsign`: no `fsign` reaches this graph (the
          * GLSL front end's `sign` is a select) */
         if self.nodes[mul as usize].src[..2].iter().any(|s| matches!(s, Val::Const(_))) {
             return None;
         }
-        Some([outer, inner, mul])
+        out[once.len()] = mul;
+        Some(out)
+    }
+
+    /// The `ffma`, `ffma` and `fmul` of [`dot_addend`]'s `fneg(ffma(a, b,
+    /// ffma(c, d, fmul(e, f))))`, outermost first, when `p` is one.
+    pub(super) fn negated_dot(&self, p: Val) -> Option<[u16; 4]> {
+        let neg = self.fp32_of(p, Alu::Fneg)?;
+        self.dot_chain(self.nodes[neg as usize].src[0], &[true, false])
     }
 
     /// `is_only_used_by_fadd` (nir_search_helpers.h:594-613): every use an
