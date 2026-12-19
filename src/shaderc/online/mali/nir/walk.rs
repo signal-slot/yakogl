@@ -99,16 +99,21 @@ pub(super) fn walk<'s>(
     /* those beside fp16 uniform sums alone: flat ([`uniform_sum16`]) */
     let mut kept_uniform = 0u64;
     let mut joined = false;
-    /* the selects of an `if` under another kept `if`, as node ranges. Mesa
-     * flattens such a pair with words no reference of this walk draws
-     * (deqp_ctrlflow_vs_elseif's paired `FCMP_OR.v2f16`,
-     * deqp_ctrlres_vs_nested_bool's `LSHIFT_AND.i32`), so a shader whose
-     * output reads one is refused. Where every one is dead (the nested `if`
-     * writes values a later store overwrites, which `nir_opt_dce` removes
-     * with its selects) the shader is the one without them:
-     * deqp_ctrlres_vs_nested_long, CT-4 of mali-ctrlres-lowering.md */
-    let mut nested = [(0u16, 0u16); 8];
+    /* the selects of an `if` under another kept `if`, as node ranges, and
+     * the `if`'s [`VsIf::begin`]. Where the `if` around leaves a lane the
+     * nested one sets as it was, the join collapses the pair as Mesa does
+     * (deqp_ctrlres_vs_nested_bool's `LSHIFT_AND.i32`, [`vs_collapse`]).
+     * Mesa flattens any other pair with words no reference of this walk
+     * draws (deqp_ctrlflow_vs_elseif's paired `FCMP_OR.v2f16`), so a shader
+     * whose output reads one of these selects is refused. Where every one
+     * is dead (the nested `if` writes values a later store overwrites,
+     * which `nir_opt_dce` removes with its selects) the shader is the one
+     * without them: deqp_ctrlres_vs_nested_long, CT-4 of
+     * mali-ctrlres-lowering.md */
+    let mut nested: [VsSels; 8] = [(0, 0, 0); 8];
     let mut nnested = 0usize;
+    /* the joins that collapsed such a pair as Mesa does ([`vs_collapse`]) */
+    let mut collapsed = VsCollapsed::NONE;
     /* where Mesa's link resolves each lane (`nir_scalar_resolved`, through
      * `mov` and `vec`): 0 a scalar of its own (the lane's value names it),
      * or 1 + 4 * value + lane, a component of the vector operation `value`
@@ -714,7 +719,7 @@ pub(super) fn walk<'s>(
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
-                vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, &live);
+                vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, vs.n, &live);
                 nifs += 1;
                 continue;
             }
@@ -737,7 +742,17 @@ pub(super) fn walk<'s>(
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
-                let (j, n) = vs_if_end(&mut vs, ifs, nifs, live, join, &mut phis, kept_loop.as_mut())?;
+                let (j, n) = vs_if_end(
+                    &mut vs,
+                    ifs,
+                    nifs,
+                    live,
+                    join,
+                    &mut phis,
+                    kept_loop.as_mut(),
+                    &nested[..nnested],
+                    &mut collapsed,
+                )?;
                 if let Some(n) = n {
                     *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = n;
                     nnested += 1;
@@ -2194,6 +2209,18 @@ pub(super) fn walk<'s>(
                         AluOp::F2b | AluOp::B2f if x(0) == Val::Undef => Val::Undef,
                         AluOp::F2b | AluOp::B2f => match fold_int(a, x(0), x(1)) {
                             Some(v) => v,
+                            /* of an fp16 uniform's lane, lower_precision's
+                             * `f162b` (lower_precision.cpp:804): `fneu` of
+                             * the half against 0, a 16-bit mask
+                             * (deqp_ctrlres_vs_nested_bool's `bool(i)`, the
+                             * `FCMP_OR.v2f16` of `u5.w1.h00`) */
+                            None if a == AluOp::F2b && vs_uniform16_lane(&vs, x(0)).is_some() => {
+                                let h = vs_uniform16_lane(&vs, x(0)).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                                Val::Lane(
+                                    vs_node16w(&mut vs, Alu::Fcmp(Cmpf::Ne), [h, Val::Const(0), Val::Undef], 1)?,
+                                    0,
+                                )
+                            }
                             None if a == AluOp::F2b => {
                                 vs.alu(Alu::Fcmp(Cmpf::Ne), x(0), Val::Const(F32_ZERO), Val::Undef)?
                             }
@@ -2849,6 +2876,9 @@ pub(super) fn walk<'s>(
                     return Err(MaliError::ControlFlow);
                 }
             }
+            if collapsed.refuses(&vs, *v) {
+                return Err(MaliError::ControlFlow);
+            }
         }
     }
     if p.contains(&Val::Undef) {
@@ -3325,6 +3355,16 @@ pub(super) fn walk<'s>(
      * before the operation that reads it (deqp_intval_opvs_mul_ivec3_mediump:
      * each `MKVEC.v2i16` before its `FMA.v2f16`) */
     move_compares(&mut vs, scratch, true)?;
+    /* that run moves the loads too (`nir_move_load_input`), walked
+     * backwards: a load read by one compare alone is reached after the
+     * compare has moved, and follows it (deqp_ctrlres_vs_nested_bool's
+     * `e`: `LD_ATTR_IMM` right before its `FCMP_OR.f32.ne`, after the
+     * collapsed condition's `S16_TO_S32`; deqp_vs16ref_lt_mediump_float's
+     * two attributes right before their `FCMP_OR.f32.lt.f1`) */
+    move_before_users_by(&mut vs, scratch, &|vs, id| {
+        let cmp = |u: u16| matches!(vs.nodes[u as usize].kind, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_)));
+        vs.nodes[id as usize].kind.movable() && vs.uses(id).count() == 1 && vs.uses(id).all(|(u, _)| cmp(u))
+    })?;
     /* an `inot` is a comparison to the pass too (`nir_alu_instr_is_comparison`,
      * nir.c:3313), and the pass runs twice on a vertex shader, before and
      * after `pan_nir_lower_bool_to_bitsize` (bifrost_nir.c:381 and the

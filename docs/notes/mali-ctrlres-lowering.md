@@ -220,6 +220,30 @@ after the walk so that the walk's own refusals come first (`nir/build.rs`,
   `conditionals.combined.10`, and `deqp_constres_n3_cond_combined_10`: lanes
   +0.0 where Mesa's `fmul(a, -1.0)`, an `fneg` before the link, gives -0.0).
 
+ctrl-vs-nested (plan #494) lowers the else-if ladder of step 4 the way
+Mesa does, which is not the late `bcsel` rules of nir_opt_algebraic.py
+(2486-2489): those give Mesa's mask but put its `iand` after the inner
+side's work. `nir_opt_if` turns `if (c) {} else ..` into `if (!c) ..`
+(`opt_if_simplification`), and `nir_opt_collapse_if`
+(nir_opt_peephole_select.c:409-502, tried before the inner `if` is
+flattened) makes `if (c) { if (x) .. }` one `if (x && c)`, the `iand` before
+the inner `if`. At the join of the outer `if`, a lane whose value the outer
+`if` leaves as it was on one side and the inner `if` sets on one side alone
+becomes one select on `iand(x, c)` or `iand(x, !c)` (`nir/ifs.rs`
+`vs_collapse`; `vs_inot` folds the `inot` into the compare), and the `iand`
+moves to where the inner `if` began (`vs_hoist`). A live select of that join
+that does not collapse (the outer `if` has a side of its own) is still
+refused. `vs_nested_bool` (`random.conditionals.vertex.6`) is byte-equal.
+Two causes outside control flow came with it: `bool(x)` of an fp16 uniform
+is `f162b`, a 16-bit `fneu` (lower_precision.cpp:804), and an attribute
+load read by one compare alone follows the compare when `nir_move_comparisons`
+moves it, as `nir_opt_move`'s backward walk over `move_all` does
+(`nir/walk.rs`). The second also makes three `deqp_vs16ref_*` references
+and `deqp_audit_a1_op_greater_or_equal_highp_float_vs` byte-equal.
+`vs_nested_int_bool` (`vertex.79`) collapses too and is then refused as
+`VaryingDuplicate`: its lanes 1 and 3 are one select, which Mesa stores
+twice.
+
 ## 5. Caveats
 
 - HOST-ONLY: a case that compiles on the host is not a board pass.
