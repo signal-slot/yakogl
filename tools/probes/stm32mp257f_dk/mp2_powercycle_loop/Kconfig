@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config MP2_POWERCYCLE_LOOP_CYCLES
+	int "GPU SCMI power cycles in one boot"
+	default 16
+	range 1 1000
+	help
+	  Each cycle powers the GPU off and on through SCMI at the level the
+	  boot set, re-initialises the core and draws the lane-z level draws.
+
+config MP2_POWERCYCLE_LOOP_REPEATS
+	int "Draws of each lane-z variant (mul, mad, varying) after each cycle"
+	default 3
+	range 1 100
+
+config MP2_POWERCYCLE_LOOP_FLOP_RESET
+	bool "Run the PPU flop reset after each power-on"
+	select YAKOGL_STM32MP2_GC_FLOP_RESET
+	help
+	  Turns on the driver option (flop-reset-init): every ring init,
+	  which gc_reinit runs after each power-on, first runs the PPU
+	  flop-reset job. The summary line says "flop=on" then.
+
+# mp2_bootstate's options (the clock's WAITs, the RCC reading, the fence
+# bound), which also sources Kconfig.zephyr.
+rsource "../mp2_bootstate/Kconfig"
