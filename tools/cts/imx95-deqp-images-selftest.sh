@@ -73,6 +73,18 @@ rc=$?
 check $? "(d) a missing table is refused (rc=$rc)"
 echo "SKIP (d) unknown label refused: the headers do not document it (a dry run with one prints nothing and exits 0)"
 
+# (f) the shader NIR switch: the T6's conf fragment, opt-in
+out=$(MALI_SHADER_NIR=1 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
+rc=$?
+[ "$rc" = 0 ] && [ "$(echo "$out" | grep -c '\[-DEXTRA_CONF_FILE=mali-shader-nir.conf\]$')" = "$n" ] && [ ! -e "$tmp/img" ]
+check $? "(f) MALI_SHADER_NIR=1 --dry-run: every row carries mali-shader-nir.conf, nothing built (rc=$rc)"
+out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
+! echo "$out" | grep -q 'mali-shader-nir'
+check $? "(f) without the switch no row names mali-shader-nir.conf"
+MALI_SHADER_NIR=2 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" > /dev/null 2>&1
+[ $? -ne 0 ]
+check $? "(f) MALI_SHADER_NIR=2 is refused"
+
 # the check must notice a lost label
 grep -v "^# image $l1:" "$table" > "$tmp/short.txt"
 out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$tmp/short.txt" "$tmp/img" 2>&1)
@@ -186,6 +198,15 @@ env -u WEST_VENV -u DEQP_MODULE PATH="$tmp/bin2:$PATH" ZEPHYR_WS="$tmp/ws" DEQP_
 rc=$?
 [ "$rc" = 2 ] && [ ! -e "$tmp/iwrap" ] && grep -q 'cannot tell which python' "$tmp/wrap.err"
 check $? "(e) a west whose interpreter cannot be read: exit 2, nothing built (rc=$rc)"
+
+# (f) a build with the switch: cmake gets the conf fragment
+MALI_SHADER_NIR=1 build nir "$tmp/good.txt" "$tmp/inir"
+rc=$?
+[ "$rc" = 0 ] && grep -qxF -- "-DEXTRA_CONF_FILE=mali-shader-nir.conf" "$tmp/inir/A1/cmake.args"
+check $? "(f) MALI_SHADER_NIR=1 build: cmake gets -DEXTRA_CONF_FILE=mali-shader-nir.conf (rc=$rc)"
+grep -q 'mali-shader-nir' "$tmp/igood/A1/cmake.args"
+[ $? -ne 0 ]
+check $? "(f) the default build's cmake arguments have no mali-shader-nir.conf"
 
 echo "$pass ok, $fail failed"
 [ "$fail" = 0 ]
