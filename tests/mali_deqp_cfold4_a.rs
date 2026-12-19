@@ -38,9 +38,6 @@ const LEFT: &[(&str, &str)] = &[
     /* the fragment shader's `res += var[i]` over `ui_four`: a 16-bit
      * select the fragment walk has no form of (nir_fs/instr_int.rs) */
     ("idx_varying_vec2_static_dynloop", TEXT_ARITH),
-    /* compiles; the vertex program is Mesa's, the fragment sum's operand
-     * order and load order are not */
-    ("idx_varying_vec4_dyn_staticloop", TEXT_CPROD),
 ];
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold";
@@ -69,9 +66,11 @@ fn idx_varying_vec2_static_dynloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_varying_vec2_static_dynloop");
 }
 
-/// (`indexing.varying_array.vec4_dynamic_loop_write_static_loop_read`)
+/// (`indexing.varying_array.vec4_dynamic_loop_write_static_loop_read`):
+/// the vertex chain, and the fragment shader's unrolled `res += var[i]`
+/// with each element loaded and converted in its pass, before the pass's
+/// two `FADD.v2f16` (plan #494 fix-fs-cfold-chain16).
 #[test]
-#[ignore = "not byte-equal yet; pinned by left_pinned"]
 fn idx_varying_vec4_dyn_staticloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_varying_vec4_dyn_staticloop");
 }

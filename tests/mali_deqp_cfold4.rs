@@ -39,14 +39,17 @@ const LOWERED: &[&str] = &[
      * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
      * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
     "mat_add_const_mat4",
+    /* plan #494 fix-fs-cfold-chain16: the vertex shader's chain
+     * (`vs_vchain16`), and the fragment shader's unrolled `res += var[i]`
+     * loads each vec4 element in its pass and converts it there, before
+     * the pass's sum (nir_fs/conversions.rs `unrolled_element`; its test
+     * is tests/mali_deqp_cfold4_a.rs) */
+    "idx_varying_vec4_dyn_staticloop",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[
-    /* the vertex shader is Mesa's (`vs_vchain16`); the fragment shader's
-     * sum of the four varyings is not */
-    "idx_varying_vec4_dyn_staticloop",
-    /* an invariant output's sum of two swizzles of the attribute */
+    // an invariant output's sum of two swizzles of the attribute
     "inv_highp_cse2",
 ];
 
