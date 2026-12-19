@@ -716,6 +716,7 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
             && splat_rcp(f, sa[k])
             && !in_order(other)
             && !(k == 0 && factored(other))
+            && !cf9b_divcols::divided_column(f, pr, k, other)
             && !mated_dividend(f, pr, sa, sb, k, other)
         {
             return Err(MaliError::ColourForm);

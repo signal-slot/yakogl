@@ -171,6 +171,14 @@ pub(super) fn instr_arith(
             if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
                 return Err(MaliError::FsUniform);
             }
+            /* the first and the later column sums of a mat4 over a float
+             * on x and y, two lanes no `vec2` makes one (cf9b_divcols.rs) */
+            let mut first_sum = false;
+            if a == AluOp::Fadd && w >= 2 {
+                let op = |k: usize| [0, 1].map(|i| lane(vals, s[k], i));
+                first_sum = cf9b_divcols::split_first(f, op(0), op(1));
+                cut[0] |= first_sum || cf9b_divcols::split_pair(f, op(0), op(1));
+            }
             let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
             /* a product pair cut across a constructor's packed constant
              * that no rule folds: no fusion into its sum (unfused.rs) */
@@ -334,6 +342,19 @@ pub(super) fn instr_arith(
                         continue;
                     }
                 }
+                /* a mat4's second column sum over a float on x and y, which
+                 * Mesa vectorises before it can factor it (cf9b_divcols.rs) */
+                if a == AluOp::Fadd && rule == Rule::None && lanes.len() == 2 && !split {
+                    let (i0, i1) = (lanes.start, lanes.start + 1);
+                    let op = |k: usize| [i0, i1].map(|i| lane(vals, s[k], i));
+                    if cf9b_divcols::unfactored_pair(f, op(0), op(1)) {
+                        let x = op(0).map(|v| f.fp16_operand(v));
+                        let y = op(1).map(|v| f.fp16_operand(v));
+                        out[i0] = f.node(Alu::Fadd, [x[0], y[0], Val::Undef], at)?;
+                        out[i1] = f.node(Alu::Fadd, [x[1], y[1], Val::Undef], at)?;
+                        continue;
+                    }
+                }
                 for i in lanes.clone() {
                     let (mut x, mut y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
                     let mut rule = rule;
@@ -398,7 +419,13 @@ pub(super) fn instr_arith(
                     {
                         (x, y) = (y, x);
                     }
+                    let made = f.nir.n;
                     out[i] = f.op(a, x, y, at, rule, Some(vec_neg))?;
+                    /* each lane of such a first sum factored alone, its
+                     * product right after its own sum (cf9b_divcols.rs) */
+                    if split && first_sum && g0 < 2 {
+                        cf9b_divcols::product_after_sum(f, out[i], made);
+                    }
                     if !split && rule == Rule::None && crossed[g0 / 2] && f.nunfused < f.unfused.len() {
                         f.unfused[f.nunfused] = out[i];
                         f.nunfused += 1;
