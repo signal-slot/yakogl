@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of the fstransc_tan_sin shape of plan #435 item fstransc-refs: verbatim from the .qpa-equivalent shader dump of the dEQP-GLES2 random.exponential/trigonometric fragment case it stands for (tools/cts/deqp-es2-programs.sh, VK-GL-CTS 93bca01).
