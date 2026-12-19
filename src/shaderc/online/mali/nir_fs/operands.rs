@@ -524,7 +524,13 @@ pub(super) fn op(
         }
         s[0] = s[0].swz(Swz::H01);
     }
-    let width = if pr.scalar[x as usize] { 1 } else { 2 };
+    /* a `b2f` of one lane on the high half of a compare of two
+     * ([`builtin_pair::lane`]) reads that half in both lanes, which the
+     * one-lane row would make the low one: the two-lane row's `MUX` keeps
+     * the source's swizzle (deqp_c1_fbuiltinpair_sign_mediump_vec3:
+     * `MUX.v2i16 r2, 0x0, 0x3C000000.h11, r2^.h11`) */
+    let high_mask = a == Alu::B2f && matches!(pr.nodes[srcs[0] as usize], P::Leaf(Leaf::Part { h: 1, .. }));
+    let width = if pr.scalar[x as usize] && !high_mask { 1 } else { 2 };
     val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 16, width }, &s)?));
     Ok(())
 }

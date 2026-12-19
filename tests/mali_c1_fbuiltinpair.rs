@@ -14,7 +14,14 @@
 //!   middle two one on its (z, w), and each word of the colour is the
 //!   `MKVEC.v2i16` of two halves; of `.zxy` the first lane is an
 //!   operation of one lane and the other two one of two.
-//! - `sign`, `mod` and `exp` of the same vectors are not lowered: their
+//! - `sign` of a vec2, a vec3 or a vec4 (item fix-c1-fsign16,
+//!   `nir_fs/builtin_pair.rs`): each side's compares with 0.0 are paired
+//!   by their sources as `ceil`'s lanes are, each side's `b2f` is the
+//!   `MUX.v2i16` of the `MKVEC.v2i16` of two lanes' masks, then one
+//!   `FADD.v2f16` per word of the result. The `0 < x` compares stand in
+//!   the reverse order of their first lanes, the `x < 0` ones in that
+//!   order.
+//! - `mod` and `exp` of the same vectors are not lowered: their
 //!   references are drawn and held to the contract
 //!   ([`references_compile_or_are_gaps`]).
 //!
@@ -72,15 +79,31 @@ pinned! {
     floor_vec3_mp => "deqp_c1_fbuiltinpair_floor_mediump_vec3";
     /// `floor.mediump_vec4_fragment`: the same words with `FROUND.v2f16.rtn`.
     floor_vec4_mp => "deqp_c1_fbuiltinpair_floor_mediump_vec4";
+    /// `sign.lowp_vec2_fragment` (`v_in0.wy`): each lane's two compares
+    /// of one lane, `0 < x` of (w, y) and `x < 0` of (w, y), their masks'
+    /// `MKVEC.v2i16` under one `MUX.v2i16` each, then one `FADD.v2f16`.
+    sign_vec2_lp => "deqp_c1_fbuiltinpair_sign_lowp_vec2";
+    /// `sign.lowp_vec3_fragment` (`v_in0.zxy`).
+    sign_vec3_lp => "deqp_c1_fbuiltinpair_sign_lowp_vec3";
+    /// `sign.lowp_vec4_fragment` (`v_in0.yzwx`).
+    sign_vec4_lp => "deqp_c1_fbuiltinpair_sign_lowp_vec4";
+    /// `sign.mediump_vec2_fragment`.
+    sign_vec2_mp => "deqp_c1_fbuiltinpair_sign_mediump_vec2";
+    /// `sign.mediump_vec3_fragment`: `FCMP_OR.v2f16.lt.m1 r2, 0x0, r0` of
+    /// (x, y) and `r3, 0x0, r1.h00` of z, `MKVEC.v2i16 r3, r3^.h0, r2.h0`
+    /// and `MUX.v2i16 r2, .., r2^.h11` of the last lane alone, the same
+    /// for `x < 0`, then `FADD.v2f16` of each word.
+    sign_vec3_mp => "deqp_c1_fbuiltinpair_sign_mediump_vec3";
+    /// `sign.mediump_vec4_fragment` (`v_in0.yzwx`): `0 < x` of (z, w)
+    /// first, then of (y, x); `x < 0` of (y, x) first, then of (z, w).
+    sign_vec4_mp => "deqp_fclres_sign_vec4_mp";
 }
 
 /// Every `deqp_c1_fbuiltinpair_*` reference compiles byte-equal (the
-/// pinned ones) or is refused as a gap: `sign` (the compares paired by
-/// their sources, the masks' `MKVEC.v2i16` under one `MUX.v2i16` of two
-/// lanes), `mod` (one `FRCP.f16` and one `FMA.v2f16` per lane, their
-/// `MKVEC.v2i16` under `FROUND.v2f16.rtn`) and `exp` of a vec3 (each
-/// lane's `FEXP.f32`, narrowed in the result's own pairs) have no node
-/// here yet.
+/// pinned ones) or is refused as a gap: `mod` (one `FRCP.f16` and one
+/// `FMA.v2f16` per lane, their `MKVEC.v2i16` under `FROUND.v2f16.rtn`)
+/// and `exp` of a vec3 (each lane's `FEXP.f32`, narrowed in the result's
+/// own pairs) have no node here yet.
 #[test]
 fn references_compile_or_are_gaps() {
     let prefix = "deqp_c1_fbuiltinpair_";
