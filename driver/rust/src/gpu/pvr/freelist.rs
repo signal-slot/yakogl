@@ -661,17 +661,25 @@ fn fw_before_the_answer(k: &YdPvrKm, i: usize) {
 ///
 /// The pages are listed in our order (`page_phys`: the build, then each
 /// grow, from the bottom of the stack), not upstream's (the build at the top,
-/// each grow below). Both list the same set. With the firmware's counts left
-/// alone, both put valid pages of the list under its stack. Ours keeps the
-/// km records of the C for lists that grew from their own reserve.
-/// An unknown ID is ignored.
+/// each grow below). Both list the same set, from the stack base `build`
+/// used: `max - listed` entries up, aligned down to 16 bytes. Until issue
+/// #29907 the listing started at `max - listed` itself. For the local list
+/// (26 pages, max 32, its base at entry 4) the pages went to entries 6..31,
+/// and the stack the firmware reads, entries 4..29, held two zero PFNs: on
+/// the AM62P the 3D faulted right after the recovery (gl_test case 254).
+/// Ours keeps the km records of the C for lists that grew from their own
+/// reserve. An unknown ID is ignored.
 pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
     let Some(i) = by_id(k, id) else {
         return;
     };
     let t = k.fls[i];
     let listed = t.npages.wrapping_add(t.ready);
-    let start = t.maxpages.wrapping_sub(listed);
+    // From the base `build` listed them at: `max - listed` entries up,
+    // aligned down to 16 bytes (`RGX_BIF_PM_FREELIST_BASE_ADDR_ALIGNSIZE`,
+    // the firmware's stack base). The DDK aligns each block so
+    // (`_RGXFreeListReconstruction`, TI DDK 25.2 rgxta3d.c:1408-1414).
+    let start = (t.maxpages.wrapping_sub(listed).wrapping_mul(4) & !15) / 4;
     for j in 0..t.maxpages {
         // SAFETY: the array has maxpages entries.
         unsafe { arr_set(t.arr, j, 0) };
@@ -681,7 +689,7 @@ pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
     // grow table, this was `backing_phys + j`, which after a grow from the
     // shared or the render pool handed the PM pages of other objects.
     for j in 0..listed {
-        // SAFETY: start + listed == maxpages.
+        // SAFETY: start <= maxpages - listed, so start + j < maxpages.
         unsafe { arr_set(t.arr, start + j, pfn(page_phys(k, i, j))) };
     }
     k.flush(t.arr, t.maxpages as usize * 4);
@@ -1250,6 +1258,25 @@ mod grow_tests {
         let start = (MAX - 1024) as usize;
         let want: Vec<u32> = (0..1024).map(|j| (backing + j) as u32).collect();
         assert_eq!(r.arr[start..], want[..]);
+    }
+
+    /// A list whose stack base is not a multiple of four entries (the local
+    /// list: 26 pages, max 32) is listed from its aligned base, entry 4, as
+    /// `build` listed it: entries 4..29 hold its pages, the rest are zero.
+    /// Before issue #29907 the pages went to entries 6..31; the stack the
+    /// firmware reads (entries 4..29) then held two zero PFNs.
+    #[test]
+    fn reconstruction_lists_from_the_aligned_base() {
+        let mut r = Rig::new(0);
+        let f = &mut r.k.fls[0];
+        (f.id, f.npages, f.maxpages, f.grow, f.backed) = (3, 26, 32, 0, 26);
+        r.arr[..32].iter_mut().for_each(|v| *v = 0xdead);
+        reconstruct(&mut r.k, 3, &[]);
+        let backing = ((PHYS + 0x10_0000) >> 12) as u32;
+        let want: Vec<u32> = (0..26).map(|j| backing + j).collect();
+        assert_eq!(r.arr[4..30], want[..]);
+        assert!(r.arr[..4].iter().chain(&r.arr[30..32]).all(|&v| v == 0), "{:x?}", &r.arr[..32]);
+        assert_eq!(audit(&r.k), 0);
     }
 
     /// UPDATE_STATS: counted by element, said by its DDK name; a value
