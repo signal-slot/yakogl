@@ -69,9 +69,12 @@
 #include "bootstate_mp2.h"
 #include "stm32mp2.h"
 
+/* the level draw: TW x TH, program, draw_full, classify, level_word (shared
+ * with the DK's dEQP image, which prints the boot's level before its first
+ * case) */
+#include "lanez_level.c"
+
 #define NAME "mp2_bootstate"
-#define TW   64u
-#define TH   64u
 
 /* gpu::vivante's front-end opcodes (regs.rs) */
 #define FE_NOP  0x18000000u
@@ -99,34 +102,12 @@ static const char mods_fs_src[] = "#version 100\n"
 				  "                      (u_b * 1.0) * u_q * 8.0, 1.0);\n"
 				  "}\n";
 
-/* The texel pair: dEQP's TextureRenderer form, and the bare sample. */
-static const char tex_vs_src[] = "#version 100\n"
-				 "attribute vec4 a_pos;\n"
-				 "varying vec2 v_uv;\n"
-				 "void main() { gl_Position = a_pos; v_uv = a_pos.xy * 0.5 + 0.5; }\n";
-
-static const char tex_scaled_fs_src[] =
-	"#version 100\n"
-	"precision mediump float;\n"
-	"uniform sampler2D s;\n"
-	"uniform vec4 u_colorScale;\n"
-	"uniform vec4 u_colorBias;\n"
-	"varying vec2 v_uv;\n"
-	"void main() { gl_FragColor = texture2D(s, v_uv) * u_colorScale + u_colorBias; }\n";
-
+/* The texel pair's bare sample (the scaled one is lanez_level.c's). */
 static const char tex_bare_fs_src[] = "#version 100\n"
 				      "precision mediump float;\n"
 				      "uniform sampler2D s;\n"
 				      "varying vec2 v_uv;\n"
 				      "void main() { gl_FragColor = texture2D(s, v_uv); }\n";
-
-/* The level's classes of one blue value. */
-enum cls { CLS_EXACT, CLS_LOW, CLS_HIGH, CLS_OTHER, CLS_N };
-
-/* What the frames showed, over every draw: a class seen at all. */
-static bool s_seen[CLS_N];
-
-static uint32_t s_px[TW * TH];
 
 static uint64_t cntpct(void)
 {
@@ -469,99 +450,6 @@ static int counter_clock(uint32_t *khz)
 
 /* ---- (4) the level ---------------------------------------------------------- */
 
-static GLuint compile(GLenum type, const char *src)
-{
-	GLuint s = glCreateShader(type);
-	GLint ok = 0;
-	char log[160];
-
-	glShaderSource(s, 1, &src, NULL);
-	glCompileShader(s);
-	glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-	if (!ok) {
-		log[0] = 0;
-		glGetShaderInfoLog(s, sizeof(log), NULL, log);
-		printk("bootstate: shader compile failed: %s\n", log);
-		return 0;
-	}
-	return s;
-}
-
-static GLuint program(const char *vs, const char *fs)
-{
-	GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs), p;
-	GLint ok = 0;
-
-	if (!v || !f) {
-		return 0;
-	}
-	p = glCreateProgram();
-	glAttachShader(p, v);
-	glAttachShader(p, f);
-	glLinkProgram(p);
-	glGetProgramiv(p, GL_LINK_STATUS, &ok);
-	if (!ok) {
-		printk("bootstate: program link failed\n");
-		return 0;
-	}
-	return p;
-}
-
-/* The whole frame drawn with `p`: case 189's uniforms set where the program
- * has them; then read back top-down into s_px. */
-static bool draw_full(GLuint p)
-{
-	static const float quad[12] = { -1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1 };
-	static const char *const names[4] = { "u_x", "u_q", "u_a", "u_b" };
-	static const float vals[4] = { 0.25f, 0.125f, 0.25f, 0.25f };
-	static uint32_t rows[TW * TH];
-	GLint pos = glGetAttribLocation(p, "a_pos");
-
-	if (pos < 0) {
-		return false;
-	}
-	glViewport(0, 0, TW, TH);
-	glDisable(GL_BLEND);
-	glDisable(GL_DEPTH_TEST);
-	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-	glUseProgram(p);
-	for (int i = 0; i < 4; i++) {
-		glUniform1f(glGetUniformLocation(p, names[i]), vals[i]);
-	}
-	glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, quad);
-	glEnableVertexAttribArray((GLuint)pos);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glDisableVertexAttribArray((GLuint)pos);
-	glReadPixels(0, 0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, rows);
-	for (uint32_t y = 0; y < TH; y++) {
-		memcpy(&s_px[y * TW], &rows[(TH - 1u - y) * TW], TW * 4u);
-	}
-	return glGetError() == GL_NO_ERROR;
-}
-
-/* The want, x1.3125 and x1.875 of a blue value, and the tolerance. */
-struct level_ref {
-	const char *name;
-	uint32_t want; /* the whole pixel, R in the low byte */
-	uint8_t b[3];  /* exact, low, high */
-	uint8_t tol;
-};
-
-static enum cls classify(const struct level_ref *r, uint32_t px)
-{
-	int b = (int)((px >> 16) & 0xffu);
-
-	for (int c = 0; c < 3; c++) {
-		int d = b - (int)r->b[c];
-
-		if (d >= -(int)r->tol && d <= (int)r->tol) {
-			return (enum cls)c;
-		}
-	}
-	return CLS_OTHER;
-}
-
 /* The frame in s_px against `r`: per row and by 2-pixel column pairs. */
 static void histogram(const struct level_ref *r, bool rows)
 {
@@ -602,10 +490,7 @@ static int read_level(const char **step)
 {
 	static const struct level_ref half = { "half", 0xff303050u, { 0x30, 0x3f, 0x5a }, 1 };
 	static const struct level_ref mods = { "mods", 0xff402040u, { 0x40, 0x54, 0x78 }, 1 };
-	static const struct level_ref scaled = { "texel-scaled", 0x80808080u, { 128, 168, 240 }, 2 };
 	static const struct level_ref bare = { "texel-bare", 0x80808080u, { 128, 168, 240 }, 2 };
-	static const uint8_t texels[2 * 2 * 4] = { 128, 128, 128, 128, 128, 128, 128, 128,
-						   128, 128, 128, 128, 128, 128, 128, 128 };
 	struct gl_context *ctx;
 	GLuint p_half, p_mods, p_scaled, p_bare, tex;
 	uint32_t px_scaled, px_bare;
@@ -647,28 +532,26 @@ static int read_level(const char **step)
 	histogram(&mods, true);
 
 	*step = "texture";
-	glGenTextures(1, &tex);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, tex);
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	texel_texture(&tex);
 	if (glGetError() != GL_NO_ERROR) {
 		return -EIO;
 	}
-	glUseProgram(p_scaled);
-	glUniform1i(glGetUniformLocation(p_scaled, "s"), 0);
-	glUniform4f(glGetUniformLocation(p_scaled, "u_colorScale"), 1.0f, 1.0f, 1.0f, 1.0f);
-	glUniform4f(glGetUniformLocation(p_scaled, "u_colorBias"), 0.0f, 0.0f, 0.0f, 0.0f);
+	texel_scaled_uniforms(p_scaled);
 	*step = "draw-texel-scaled";
 	if (!draw_full(p_scaled)) {
 		return -EIO;
 	}
-	histogram(&scaled, false);
+	histogram(&texel_scaled, false);
 	px_scaled = s_px[(TH / 2u) * TW + TW / 2u];
+	{
+		uint32_t an[CLS_N];
+
+		alpha_count(&texel_scaled, an);
+		printk("bootstate: texel-scaled alpha 0x%02x want 0x%02x; frame exact %u low %u "
+		       "high %u other %u level=%s\n",
+		       (unsigned int)(px_scaled >> 24), (unsigned int)(texel_scaled.want >> 24),
+		       an[0], an[1], an[2], an[3], alpha_word(an));
+	}
 	glUseProgram(p_bare);
 	glUniform1i(glGetUniformLocation(p_bare, "s"), 0);
 	*step = "draw-texel-bare";
@@ -683,20 +566,6 @@ static int read_level(const char **step)
 }
 
 /* ---- (5) the verdict -------------------------------------------------------- */
-
-static const char *level_word(bool drawn)
-{
-	if (!drawn || s_seen[CLS_OTHER] || (s_seen[CLS_LOW] && s_seen[CLS_HIGH])) {
-		return "other";
-	}
-	if (s_seen[CLS_LOW]) {
-		return "low";
-	}
-	if (s_seen[CLS_HIGH]) {
-		return "high";
-	}
-	return "none";
-}
 
 static void verdict(bool drawn, int clock_rc, uint32_t khz)
 {
@@ -821,9 +690,6 @@ struct sweep_gl {
 /* The programs and the texel pair's texture, as read_level made them. */
 static int sweep_gl_init(struct sweep_gl *p)
 {
-	static const uint8_t texels[2 * 2 * 4] = { 128, 128, 128, 128, 128, 128, 128, 128,
-						   128, 128, 128, 128, 128, 128, 128, 128 };
-
 	p->half = program(vs_src, half_fs_src);
 	p->mods = program(vs_src, mods_fs_src);
 	p->scaled = program(tex_vs_src, tex_scaled_fs_src);
@@ -831,19 +697,8 @@ static int sweep_gl_init(struct sweep_gl *p)
 	if (!p->half || !p->mods || !p->scaled || !p->bare) {
 		return -EINVAL;
 	}
-	glGenTextures(1, &p->tex);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, p->tex);
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glUseProgram(p->scaled);
-	glUniform1i(glGetUniformLocation(p->scaled, "s"), 0);
-	glUniform4f(glGetUniformLocation(p->scaled, "u_colorScale"), 1.0f, 1.0f, 1.0f, 1.0f);
-	glUniform4f(glGetUniformLocation(p->scaled, "u_colorBias"), 0.0f, 0.0f, 0.0f, 0.0f);
+	texel_texture(&p->tex);
+	texel_scaled_uniforms(p->scaled);
 	glUseProgram(p->bare);
 	glUniform1i(glGetUniformLocation(p->bare, "s"), 0);
 	return glGetError() == GL_NO_ERROR ? 0 : -EIO;
@@ -861,7 +716,7 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	static const struct level_ref bare = { "sweep-texel-bare", 0x80808080u, { 128, 168, 240 }, 2 };
 	struct sweep_step s = { .khz = khz };
 	bool boot_seen[CLS_N];
-	uint32_t clk_khz = 0, px_scaled, px_bare;
+	uint32_t clk_khz = 0, px_scaled, px_bare, an[CLS_N];
 	char clk[12] = "n/a";
 	int rc;
 
@@ -897,6 +752,7 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	}
 	histogram(&scaled, false);
 	px_scaled = s_px[(TH / 2u) * TW + TW / 2u];
+	alpha_count(&scaled, an);
 	*step = "sweep-draw-texel-bare";
 	if (!draw_full(p->bare)) {
 		rc = -EIO;
@@ -905,9 +761,10 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	histogram(&bare, false);
 	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
 	printk("bootstate: sweep level %u found %u set %u clk %s texel scaled 0x%08x bare 0x%08x "
-	       "level=%s\n",
+	       "level=%s alpha=0x%02x want=0x%02x alpha-level=%s\n",
 	       (unsigned int)khz, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
-	       px_scaled, px_bare, level_word(true));
+	       px_scaled, px_bare, level_word(true), (unsigned int)(px_scaled >> 24),
+	       (unsigned int)(scaled.want >> 24), alpha_word(an));
 out:
 	memcpy(s_seen, boot_seen, sizeof(boot_seen));
 	return rc;
