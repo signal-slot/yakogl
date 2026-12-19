@@ -196,6 +196,10 @@ pub(super) fn vs_uniform16(
 ) -> Result<bool, MaliError> {
     let n = super::super::nir_fs::ir_arity(a);
     let wd = vs_width16(w, s, n, width);
+    /* a sum of mediump attribute lanes ([`vs_attr_sum16`]) */
+    if vs_attr_sum16(vs, m, w, a, s, wd)? {
+        return Ok(true);
+    }
     let (mut uni, mut half, mut any) = (false, true, false);
     for k in 0..n {
         let narrow = vs_class_of(vs, m, s[k].val)? == Prec::Medium;

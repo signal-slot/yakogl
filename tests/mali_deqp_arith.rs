@@ -55,6 +55,10 @@ const LOWERED: &[&str] = &[
      * (`nir_fs::libm_call`), as the fragment walk does */
     "constexpr_fexp2_vs_highp",
     "constexpr_flog2_vs_highp",
+    /* plan #494 fix-vs-sum16: a mediump vertex sum of attribute lanes at
+     * 16 bits, the attribute narrowed in pairs (alu16.rs `vs_attr_sum16`;
+     * `shaders.functions.misc.multi_arg_float_vertex`) */
+    "other_x_vs_mediump",
     /* arith step 3: floor, ceil, sign of a mediump varying lane, float `!=`
      * of varying lanes (fp32 at either precision) */
     "op_binary_not_equal_fs_highp",
@@ -873,8 +877,8 @@ fn other_storeoutput_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_storeoutput_fs_none");
 }
 
+/// `shaders.functions.misc.multi_arg_float_vertex` (plan #494 fix-vs-sum16).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn other_x_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_other_x_vs_mediump");
 }

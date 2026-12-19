@@ -44,8 +44,11 @@ pub(super) fn vs_alu16u(
     let n = super::super::nir_fs::ir_arity(a);
     let width = vs_width16(w, s, n, width);
     let mut x = [[u; 4]; 3];
+    /* the sum of attribute lanes reads a mediump local's load as mediump
+     * whatever class the front end gave the load ([`vs_attr_sum16`]) */
+    let attr_sum = vs_attr_sum16(vs, m, w, a, s, width)?;
     for k in 0..n {
-        let narrow = vs_class_of(vs, m, s[k].val)? == Prec::Medium;
+        let narrow = vs_class_of(vs, m, s[k].val)? == Prec::Medium || attr_sum && vs_attr_sum_narrow(vs, m, s[k])?;
         for i in 0..width {
             x[k][i] = match lane(w, s[k], i) {
                 c @ Val::Const(_) => c,

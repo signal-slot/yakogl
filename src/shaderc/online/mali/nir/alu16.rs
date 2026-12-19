@@ -470,3 +470,60 @@ pub(super) fn vs_bisect16(vs: &mut Nir<'_>, c: Val, t: Val, e: Val) -> Result<Op
     }
     Ok(Some(half(vs, i, &lanes, 0, n)?))
 }
+
+/// A mediump `fadd` whose operand lanes are a mediump attribute's 32-bit
+/// lanes, 16-bit lanes and constants, one at least an attribute's: Mesa's
+/// is fp16 (lower_precision narrows the attribute where the sum reads it,
+/// the whole vector's `f2fmp`, `V2F32_TO_V2F16` of `xy` then of `zw`), and
+/// a sum of one lane is an operation of its 16-bit halves, `FADD.v2f16 r0,
+/// r0^.h00, r0^.h11` (deqp_vs_sum16_lanes: `in0.x + in0.y + in0.z +
+/// in0.w`, then `F16_TO_F32` at the varying store). [`vs_uniform16`] takes
+/// it to [`vs_alu16u`], which narrows the attribute ([`vs_narrow32`]).
+pub(super) fn vs_attr_sum16(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    a: AluOp,
+    s: &[ir::Src; 3],
+    width: usize,
+) -> Result<bool, MaliError> {
+    /* an invariant output's exact sums keep the refusal the fp32 walk
+     * gives them (deqp_loops2_vs_inv_mediump_2: Mesa's `x / 1.0` is gone,
+     * this walk's exact build keeps it as a product) */
+    if a != AluOp::Fadd || width == 0 || vs.exact_build {
+        return Ok(false);
+    }
+    /* a sum with a constant vector (`color += a_0` of a `vec4(0.0)`, the
+     * identity Mesa keeps at 32 bits: deqp_arith_other_storeoutput_fs_none)
+     * is no sum of lanes */
+    if s[..2].iter().any(|sk| (0..width).all(|i| matches!(lane(w, *sk, i), Val::Const(_)))) {
+        return Ok(false);
+    }
+    let mut attr = false;
+    for sk in &s[..2] {
+        let narrow = vs_attr_sum_narrow(vs, m, *sk)?;
+        for i in 0..width {
+            match lane(w, *sk, i) {
+                Val::Const(_) => {}
+                v if vs_is_f16(vs, v) => {}
+                Val::Lane(n, _)
+                    if narrow && matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) =>
+                {
+                    attr = true
+                }
+                _ => return Ok(false),
+            }
+        }
+    }
+    Ok(attr)
+}
+
+/// Source `s` of a mediump sum is read at 16 bits ([`vs_attr_sum16`]): a
+/// mediump value, or a load of a local of any class. lower_precision lowers
+/// no function parameter, and the front end classes the storage of one
+/// whose argument is forwarded whole (`sum(e)` of
+/// deqp_arith_other_x_vs_mediump's `func(.., vec4 e)`) highp; Mesa's mediump
+/// sum reads it through an `f2fmp`, the attribute's narrowing.
+pub(super) fn vs_attr_sum_narrow(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src) -> Result<bool, MaliError> {
+    Ok(medium_src(vs, m, s)? || matches!(m.def(s.val), Some(IrOp::LoadLocal { .. })))
+}
