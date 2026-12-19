@@ -32,17 +32,19 @@
 //! (bi_liveness.c:26-104, [`liveness_ssa`]): a phi's write is killed and
 //! its source for the predecessor made live on that edge.
 
-use super::bir::{props, Dest, Idx, Ins, Msg, Op, Prog, Src, MAX_BLOCKS, MAX_INSTRS, MAX_NODES};
+use super::bir::{props, Dest, Idx, Ins, Msg, Op, Prog, Src, MAX_BLOCKS, MAX_INSTRS, MAX_NODES, MAX_SRCS};
 use super::MaliError;
 use crate::shaderc::online::arena::Arena;
 
 const WORDS: usize = MAX_NODES.div_ceil(64);
 
-/// The instructions one block may hold for the scheduler: its DAG's edge
-/// rows take the block's size squared (512 KiB of the scratch arena here).
-/// The largest measured, case 194's offarm256, is one block of 329;
-/// filter_image's 949 words are 82 blocks of at most 60 or so.
-pub const MAX_BLOCK_INSTRS: usize = 512;
+/// The children one DAG node may have: every edge [`create_dag`] adds goes
+/// from the node it is creating, to the last writer of each of its SSA
+/// sources ([`MAX_SRCS`]), the last preload and at most three of the
+/// memory-load, memory-store and coverage chains (a DISCARD's three). Like
+/// util/dag.c's per-node child lists, this bounds a node's row and not a
+/// block, which [`MAX_INSTRS`] alone bounds.
+const MAX_CHILDREN: usize = MAX_SRCS + 4;
 
 /// A set of SSA values.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -161,15 +163,17 @@ fn delta(i: &Ins, live: &Live) -> i32 {
 }
 
 struct Dag<'s> {
-    /// Children (earlier instructions) of each node: `n` rows of `n`
-    /// entries, row `p` at `p * n`, in the scratch arena.
+    /// Children (earlier instructions) of each node, in the order their
+    /// edges were added: row `p` at `p * MAX_CHILDREN`, its first
+    /// `nedges[p]` entries, in the scratch arena.
     edges: &'s mut [u16],
     nedges: &'s mut [u16],
     parents: &'s mut [u16],
     heads: &'s mut [u16],
     nheads: usize,
-    /// The block's node count: the edge table's row length.
-    n: usize,
+    /// An edge found its parent's row full (a defect: [`MAX_CHILDREN`]
+    /// bounds every node [`create_dag`] makes).
+    full: bool,
 }
 
 /// The scheduler's scratch tables, sized by the largest block.
@@ -186,16 +190,11 @@ struct Tables<'s> {
 }
 
 impl<'s> Dag<'s> {
-    /// An empty DAG over `n` nodes; the tables hold at least `n * n`
-    /// (`edges`) and `n` (the others) entries, all zero.
-    fn new(
-        n: usize,
-        edges: &'s mut [u16],
-        nedges: &'s mut [u16],
-        parents: &'s mut [u16],
-        heads: &'s mut [u16],
-    ) -> Self {
-        Dag { edges, nedges, parents, heads, nheads: 0, n }
+    /// An empty DAG over `n` nodes; the tables hold at least
+    /// `n * MAX_CHILDREN` (`edges`) and `n` (the others) entries, and
+    /// `nedges` and `parents` are zero.
+    fn new(edges: &'s mut [u16], nedges: &'s mut [u16], parents: &'s mut [u16], heads: &'s mut [u16]) -> Self {
+        Dag { edges, nedges, parents, heads, nheads: 0, full: false }
     }
 
     fn remove_head(&mut self, n: u16) {
@@ -209,8 +208,12 @@ impl<'s> Dag<'s> {
     fn add(&mut self, parent: Option<u16>, child: Option<u16>) {
         let (Some(p), Some(c)) = (parent, child) else { return };
         let (p, c) = (p as usize, c as usize);
-        let row = p * self.n;
+        let row = p * MAX_CHILDREN;
         if self.edges[row..row + self.nedges[p] as usize].contains(&(c as u16)) {
+            return;
+        }
+        if self.nedges[p] as usize == MAX_CHILDREN {
+            self.full = true;
             return;
         }
         self.remove_head(c as u16);
@@ -222,7 +225,7 @@ impl<'s> Dag<'s> {
     /// `dag_prune_head` (dag.c).
     fn prune(&mut self, n: u16) {
         self.remove_head(n);
-        let row = n as usize * self.n;
+        let row = n as usize * MAX_CHILDREN;
         for k in 0..self.nedges[n as usize] as usize {
             let c = self.edges[row + k] as usize;
             self.parents[c] -= 1;
@@ -313,11 +316,13 @@ fn schedule_block(
     if n == 0 {
         return Ok(());
     }
-    tables.edges[..n * n].fill(0);
     tables.nedges[..n].fill(0);
     tables.parents[..n].fill(0);
-    let mut dag = Dag::new(n, &mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
+    let mut dag = Dag::new(&mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
     create_dag(&p.ins[start..stop], &mut dag);
+    if dag.full {
+        return Err(MaliError::Defect(super::Defect::ScheduleTable));
+    }
     let mut live = *live_out;
     let (mut pressure, mut max) = (0i32, 0i32);
     let schedule = &mut *tables.schedule;
@@ -429,11 +434,13 @@ fn schedule_capped(
     if m == 0 {
         return Ok(());
     }
-    tables.edges[..m * m].fill(0);
     tables.nedges[..m].fill(0);
     tables.parents[..m].fill(0);
-    let mut dag = Dag::new(m, &mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
+    let mut dag = Dag::new(&mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
     create_dag(&out[..m], &mut dag);
+    if dag.full {
+        return Err(MaliError::Defect(super::Defect::ScheduleTable));
+    }
     let mut live = live_out;
     let (mut pressure, mut max) = (0i32, 0i32);
     let schedule = &mut *tables.schedule;
@@ -603,20 +610,16 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
     }
     let live_out = liveness_ssa(p, scratch)?;
     /* a block's DAG holds the instructions before its branch, so the
-     * largest block bounds every table */
+     * largest block bounds every table; its edges are at most
+     * MAX_CHILDREN a node, linear in the block's size */
     let max_n = (0..p.nblocks)
         .filter(|&b| !p.blocks[b as usize].dead)
         .map(|b| p.block_end(b) - p.block_start(b))
         .max()
         .unwrap_or(0);
-    /* the edge rows are the block's size squared: a longer block is
-     * refused before they outgrow the scratch arena */
-    if max_n > MAX_BLOCK_INSTRS {
-        return Err(MaliError::InstrTableFull);
-    }
     let oos = |_| MaliError::OutOfScratch;
     let mut tables = Tables {
-        edges: scratch.alloc_filled(max_n * max_n, 0u16).map_err(oos)?,
+        edges: scratch.alloc_filled(max_n * MAX_CHILDREN, 0u16).map_err(oos)?,
         nedges: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
         parents: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
         heads: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
@@ -624,7 +627,9 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
         index: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
         placed: scratch.alloc_filled(max_n, false).map_err(oos)?,
     };
-    let out = scratch.alloc_filled(MAX_INSTRS, Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
+    /* schedule_capped puts a block's order after its DAG's instructions:
+     * up to twice the largest block */
+    let out = scratch.alloc_filled(MAX_INSTRS.max(2 * max_n), Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
     for b in 0..p.nblocks {
         if p.blocks[b as usize].dead {
             continue;
@@ -642,13 +647,14 @@ mod tests {
     use super::*;
 
     /// More nodes than a `u8` index holds (the size-limit programs need
-    /// 312): the DAG keeps every edge, parent count and head.
+    /// 312): the DAG keeps every edge, parent count and head, each node's
+    /// children in its own row of the flat list in the order they came.
     #[test]
     fn dag_indices_pass_255() {
         const N: usize = 300;
-        let mut edges = vec![0u16; N * N];
+        let mut edges = vec![0u16; N * MAX_CHILDREN];
         let (mut nedges, mut parents, mut heads) = (vec![0u16; N], vec![0u16; N], vec![0u16; N]);
-        let mut dag = Dag::new(N, &mut edges, &mut nedges, &mut parents, &mut heads);
+        let mut dag = Dag::new(&mut edges, &mut nedges, &mut parents, &mut heads);
         for k in 0..N {
             dag.heads[dag.nheads] = k as u16;
             dag.nheads += 1;
@@ -664,9 +670,10 @@ mod tests {
         assert_eq!(dag.nheads, 1);
         assert_eq!(dag.heads[0], N as u16 - 1);
         assert_eq!(dag.nedges[N - 1], 1); /* 299 is not a multiple of 3 */
-        assert_eq!(dag.edges[(N - 1) * N], N as u16 - 2);
+        assert_eq!(dag.edges[(N - 1) * MAX_CHILDREN], N as u16 - 2);
         assert_eq!(dag.nedges[270], 2);
-        assert_eq!(dag.edges[270 * N + 1], 268);
+        assert_eq!(dag.edges[270 * MAX_CHILDREN..270 * MAX_CHILDREN + 2], [269, 268]);
+        assert!(!dag.full);
         assert_eq!(dag.parents[0], 1);
         assert_eq!(dag.parents[N - 1], 0);
         /* pruning from the head down visits the chain in order */
@@ -714,11 +721,101 @@ mod tests {
     fn create_dag_pass_255() {
         const N: usize = 300;
         let ins = vec![Ins::NOP; N];
-        let mut edges = vec![0u16; N * N];
+        let mut edges = vec![0u16; N * MAX_CHILDREN];
         let (mut nedges, mut parents, mut heads) = (vec![0u16; N], vec![0u16; N], vec![0u16; N]);
-        let mut dag = Dag::new(N, &mut edges, &mut nedges, &mut parents, &mut heads);
+        let mut dag = Dag::new(&mut edges, &mut nedges, &mut parents, &mut heads);
         create_dag(&ins, &mut dag);
         assert_eq!(dag.nheads, N);
         assert_eq!(dag.heads[N - 1], N as u16 - 1);
+        assert!(nedges.iter().all(|&e| e == 0));
+    }
+
+    /// A node's row holds [`MAX_CHILDREN`]: an instruction of [`MAX_SRCS`]
+    /// sources written by earlier ones has one child each, in source
+    /// order; an edge past a full row marks the DAG full (a defect), never
+    /// lands in another node's row.
+    #[test]
+    fn a_node_holds_max_children() {
+        use super::super::bir::Dest;
+        let mut dag_ins = Vec::new();
+        for v in 0..MAX_SRCS as u16 {
+            dag_ins.push(Ins::new(Op::FaddF32, &[Dest::ssa(v)], &[Src::of(Idx::Const(0)), Src::of(Idx::Const(0))]));
+        }
+        let srcs: Vec<Src> = (0..MAX_SRCS as u16).map(Src::ssa).collect();
+        let at = dag_ins.len();
+        dag_ins.push(Ins::new(Op::FaddF32, &[], &srcs));
+        const N: usize = 16;
+        let mut edges = vec![0u16; N * MAX_CHILDREN];
+        let (mut nedges, mut parents, mut heads) = (vec![0u16; N], vec![0u16; N], vec![0u16; N]);
+        let mut dag = Dag::new(&mut edges, &mut nedges, &mut parents, &mut heads);
+        create_dag(&dag_ins, &mut dag);
+        assert!(!dag.full);
+        assert_eq!(dag.edges[at * MAX_CHILDREN..at * MAX_CHILDREN + MAX_SRCS], [0, 1, 2, 3, 4]);
+        for c in (0..N as u16).filter(|&c| c as usize != at) {
+            dag.add(Some(at as u16), Some(c));
+        }
+        assert!(dag.full);
+        assert_eq!(dag.nedges[at] as usize, MAX_CHILDREN);
+        assert!(dag.nedges[..at].iter().all(|&e| e == 0));
+    }
+
+    /// One block of 1500 instructions, three times the old per-block limit
+    /// and near [`MAX_INSTRS`]: 750 values all defined before any is read
+    /// keep 750 live; the schedule puts each right before its reader,
+    /// bottom-up the first head of least delta (each reader in creation
+    /// order, then the value it frees), so the block ends with the first
+    /// pair and starts with the last.
+    #[test]
+    fn a_block_of_1500_instructions_is_scheduled() {
+        use super::super::bir::Dest;
+        const PAIRS: u16 = 750;
+        let k0 = [Src::of(Idx::Const(0)), Src::of(Idx::Const(0))];
+        let def = |v: u16| Ins::new(Op::FaddF32, &[Dest::ssa(v)], &k0);
+        let read = |v: u16| Ins::new(Op::FaddF32, &[Dest::ssa(PAIRS + v)], &[Src::ssa(v), Src::ssa(v)]);
+        let mut buf = vec![Ins::NOP; MAX_INSTRS];
+        let mut mem = vec![0u8; 4 << 20];
+        let a = Arena::new(&mut mem);
+        let mut p = Prog::new(&mut buf);
+        p.ssa_alloc = 2 * PAIRS;
+        for v in 0..PAIRS {
+            p.push(def(v)).unwrap();
+        }
+        for v in 0..PAIRS {
+            p.push(read(v)).unwrap();
+        }
+        pressure_schedule(&mut p, &a).unwrap();
+        let want: Vec<Ins> = (0..PAIRS).rev().flat_map(|v| [def(v), read(v)]).collect();
+        assert_eq!(p.as_slice(), want);
+    }
+
+    /// [`schedule_capped`] over one block of 1001 instructions: its order
+    /// is built after the DAG's own instructions, more than [`MAX_INSTRS`]
+    /// entries together. The cap's word, which nothing before the end
+    /// reads, follows Mesa's order of the 500 pairs.
+    #[test]
+    fn a_capped_block_past_half_the_table_is_scheduled() {
+        use super::super::bir::Dest;
+        const PAIRS: u16 = 500;
+        let k0 = [Src::of(Idx::Const(0)), Src::of(Idx::Const(0))];
+        let def = |v: u16| Ins::new(Op::FaddF32, &[Dest::ssa(v)], &k0);
+        let read = |v: u16| Ins::new(Op::FaddF32, &[Dest::ssa(PAIRS + v)], &[Src::ssa(v), Src::ssa(v)]);
+        let step = Ins::new(Op::IaddImmI32(1), &[Dest::ssa(2 * PAIRS)], &[Src::of(Idx::Const(0))]);
+        let mut buf = vec![Ins::NOP; MAX_INSTRS];
+        let mut mem = vec![0u8; 4 << 20];
+        let a = Arena::new(&mut mem);
+        let mut p = Prog::new(&mut buf);
+        p.ssa_alloc = 2 * PAIRS + 1;
+        p.cap.set(2 * PAIRS);
+        p.push(step).unwrap();
+        for v in 0..PAIRS {
+            p.push(def(v)).unwrap();
+        }
+        for v in 0..PAIRS {
+            p.push(read(v)).unwrap();
+        }
+        pressure_schedule(&mut p, &a).unwrap();
+        let mut want: Vec<Ins> = (0..PAIRS).rev().flat_map(|v| [def(v), read(v)]).collect();
+        want.push(step);
+        assert_eq!(p.as_slice(), want);
     }
 }

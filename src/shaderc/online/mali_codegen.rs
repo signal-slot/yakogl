@@ -573,7 +573,7 @@ impl MaliError {
                 "Valhall: a program with more than 64 distinct immediates outside the table is not lowered yet"
             }
             MaliError::InstrTableFull => {
-                "Valhall: a program longer than the back end's 1536-instruction table (or a block longer than 512) is not lowered yet"
+                "Valhall: a program longer than the back end's 1536-instruction table is not lowered yet"
             }
             MaliError::ValueTableFull => {
                 "Valhall: a program defining more than the back end's 1536 SSA values is not lowered yet"
