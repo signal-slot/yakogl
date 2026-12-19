@@ -70,8 +70,10 @@ use crate::shaderc::online::ir::{
 
 mod alu16;
 mod alu16u;
+mod alu32;
 mod alu_sized;
 mod atan_vs;
+mod bool_chain;
 mod build;
 mod ceilsign16;
 mod cfg;
@@ -84,16 +86,21 @@ mod consts;
 mod dce;
 mod div_clamp;
 mod ffract16;
+mod fma16;
+mod forms;
 mod fp16;
 mod fuse;
 mod ifs;
+mod index_tree;
 mod int_fold;
 mod ir_dead;
 mod kept;
+mod kept_dwexits;
 mod kept_end;
 mod kept_head;
 mod kept_whnest;
 mod kernel16;
+mod kernel_uni16;
 mod kj;
 mod ladder;
 mod lanes16;
@@ -125,29 +132,57 @@ mod uniforms;
 mod vectorize16;
 mod walk;
 
-use self::const_mat16::vs_const_mat16;
-use self::kernel16::vs_kernel16;
-use self::{
-    alu16::*, alu16u::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*, kept::*,
-    kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*, ops16::*,
-    reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
-};
-pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types::*, uniforms::*};
-
-mod bool_chain;
-use self::bool_chain::vs_reduction_inot_first;
-mod index_tree;
-use self::index_tree::vs_index_tree;
-mod alu32;
+use self::alu16::*;
+use self::alu16u::*;
 use self::alu32::vs_alu32;
-mod forms;
-use self::forms::{vs_form16, AluSite};
-mod fma16;
+use self::bool_chain::vs_reduction_inot_first;
+pub use self::build::*;
+use self::chain16::*;
+use self::chain_step::*;
+pub(super) use self::class::*;
+use self::cmp16::*;
+use self::const_mat16::vs_const_mat16;
+pub(super) use self::consts::*;
+pub use self::dce::*;
+pub(super) use self::div_clamp::*;
+use self::ffract16::*;
 use self::fma16::{vs_is_refract16, vs_reflect16, vs_reflect16_ok, vs_refract16, vs_refract16_ok, vs_refract16_select};
-mod kept_dwexits;
-mod kernel_uni16;
+use self::forms::{vs_form16, AluSite};
+use self::fp16::*;
+pub(super) use self::fuse::*;
+use self::ifs::*;
+use self::index_tree::vs_index_tree;
+pub(super) use self::int_fold::*;
+use self::ir_dead::*;
+use self::kept::*;
+use self::kept_end::*;
+use self::kept_head::*;
+use self::kernel16::vs_kernel16;
 use self::kernel_uni16::vs_kernel_uniform16;
-pub(super) use self::{
-    class::*, consts::*, div_clamp::*, fuse::*, int_fold::*, ladder::*, late_rules::*, layout::*, liveness::*,
-    members16::*, opt_move::*, shapes::*, steps::*, tex16::*, trig::*,
-};
+use self::kj::*;
+pub(super) use self::ladder::*;
+use self::lanes16::*;
+pub(super) use self::late_rules::*;
+pub(super) use self::layout::*;
+pub(super) use self::liveness::*;
+use self::mask_chain::*;
+use self::mask_tree::*;
+pub(super) use self::members16::*;
+use self::model::*;
+use self::model_mixed::*;
+pub use self::narrowings::*;
+use self::ops16::*;
+pub(super) use self::opt_move::*;
+use self::reduce::*;
+pub use self::registration::*;
+pub(super) use self::shapes::*;
+use self::shrink::*;
+pub use self::state::*;
+use self::step_loops::*;
+pub(super) use self::steps::*;
+pub(super) use self::tex16::*;
+pub(super) use self::trig::*;
+pub use self::types::*;
+pub use self::uniforms::*;
+use self::vectorize16::*;
+use self::walk::*;
