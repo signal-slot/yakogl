@@ -158,6 +158,10 @@ use self::proj::*;
  * sums Mesa leaves unfactored (S3b C-S3B-CF9B) */
 mod cf9b_divcols;
 
+/* the difference of a lane-and-constant word and a colour word's sum of
+ * one, as Mesa draws them (plan #494 fix-c1-fobasic, c1 F-FO-OB, F-FO-MA) */
+mod fo_basic;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
