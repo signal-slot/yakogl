@@ -252,10 +252,18 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
     };
     /* two products of one IR operation (a vector's lanes) in one pass */
     let one_op = |f: &Fs<'_>, a: usize, b: usize| f.origin[a] == f.origin[b] && f.pass[a] == f.pass[b];
+    /* two products outside every pass (a matrix's columns stored before
+     * the loop that reads them) stand in one block when bifrost's loop
+     * first vectorises, an iteration before `nir_opt_algebraic` could fuse
+     * either (bifrost_nir.c:227-239): they pair, and a pair two sums read
+     * is no `ffma` (msub_vec_mat3's `FMA.v2f16 r2, r0.h10, u2.w1, 0x0.neg`
+     * of `coords.y * 0.5` and `coords.x * 0.25`) */
+    let outside = |f: &Fs<'_>, a: usize, b: usize| f.pass[a] == 0 && f.pass[b] == 0;
     let fused = |f: &Fs<'_>, a: usize, b: usize| {
         read16(f)
             && f.nir.nodes[a].kind == Kind::Alu(Alu::Fmul)
             && !one_op(f, a, b)
+            && !outside(f, a, b)
             && (only_summed(f, a) || only_summed(f, b))
     };
     /* a select of [`read16`]'s ladder whose side is a lane of a varying's
@@ -348,9 +356,16 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || (value16(f, x.src[s]) && value16(f, y.src[s]))
             })
     };
+    let (chunks, nchunks) = sum_chunks16(f);
+    let chunk_of = |n: usize| chunks[..nchunks].iter().find(|c| c.0 as usize == n || c.1 as usize == n);
     let same = |f: &Fs<'_>, a: usize, b: usize| {
         let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
         let Kind::Alu(op) = x.kind else { return false };
+        /* a lane of a pair `nir_lower_alu_width` left whole pairs with
+         * its other lane alone ([`sum_chunks16`]) */
+        if let Some(c) = chunk_of(a).or(chunk_of(b)) {
+            return *c == (a as u16, b as u16);
+        }
         x.kind == y.kind
             && b2f(f, a) == b2f(f, b)
             && ((0..op.arity())
@@ -461,7 +476,10 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 }
                 /* the side of a [`chunk`] that is two values: their
                  * `vec2`, one for the selects that read it
-                 * (`nir_opt_cse`), right before the first */
+                 * (`nir_opt_cse`), right before the first; and the two
+                 * lanes of a vector of other operations' lanes that a
+                 * whole pair reads ([`sum_chunks16`]): their `vec2`,
+                 * right before the pair */
                 (p @ Val::Lane(..), q @ Val::Lane(..)) if lane_key(f, p) != lane_key(f, q) => {
                     let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 };
                     let pos = f.nir.order[..f.nir.len]
@@ -556,6 +574,90 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// The most pairs [`sum_chunks16`] holds.
+const MAX_SUM_CHUNKS: usize = 32;
+
+/// The sums of a loop unrolled by the array it reads ([`read16`]) that
+/// `nir_lower_alu_width` leaves whole: (lane 2k's node, lane 2k+1's) of one
+/// pass's vector `fadd`, each source's two lanes in one aligned pair of
+/// one value (`alu_is_swizzled_in_bounds`, nir_lower_alu_width.c:72-86;
+/// a `vec3` or `vec4` operation is cut two lanes by two, :392-430, at
+/// `bi_vectorize_filter`'s width 2, bifrost_nir.c:107), where a source is
+/// the lanes of another vector operation that the walk made lane by lane:
+/// a product whose own swizzle is out of bounds, cut into scalars that
+/// `nir_opt_vectorize` pairs by the value they read. The sum reads the
+/// `vec2` of its two lanes then (msub_vec_mat4's `res += tmp[1]` with
+/// `tmp[1] = coords.yzwx * 0.5`: `MKVEC.v2i16 r6, r2.h0, r3.h0` of
+/// `y * 0.5` and `z * 0.5`, halves of two products, `FADD.v2f16 r6, r0,
+/// r6^`). A sum whose sources are lanes of one node pairs by
+/// [`lane_key`] as before.
+fn sum_chunks16(f: &Fs<'_>) -> ([(u16, u16); MAX_SUM_CHUNKS], usize) {
+    let mut out = ([(0u16, 0u16); MAX_SUM_CHUNKS], 0);
+    if !read16(f) {
+        return out;
+    }
+    let sum = |nd: &NirNode| matches!(nd, NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, .. });
+    /* (the vector operation, its pass, the lane) of a one-lane node's value */
+    let lane_of = |v: Val| -> Option<(u16, u8, usize)> {
+        let Val::Lane(n, 0) = v else { return None };
+        let nd = f.nir.nodes[n as usize];
+        if !matches!(nd, NirNode { kind: Kind::Alu(_), bits: 16, width: 1, .. }) {
+            return None;
+        }
+        let (at, mask) = *f.loop_lane.get(n as usize)?;
+        if at != u16::MAX && mask == 0 && sum(&nd) {
+            /* a pass's sum the next pass replaced as the local's value:
+             * its lane is its place among the pass's sums, as below */
+            let pass = f.pass[n as usize];
+            let one = |k: usize| sum(&f.nir.nodes[k]) && f.loop_lane[k].0 == at && f.pass[k] == pass;
+            return Some((at, pass, (0..n as usize).filter(|&k| one(k)).count()));
+        }
+        if at != u16::MAX {
+            return (mask.count_ones() == 1).then(|| (at, f.pass[n as usize], mask.trailing_zeros() as usize));
+        }
+        let o = f.origin[n as usize];
+        let lanes = f.ir_vals.get(o as usize)?;
+        (f.ir_comps.get(o as usize).is_some_and(|&c| c > 1) && lanes.iter().filter(|&&x| x == v).count() == 1)
+            .then(|| lanes.iter().position(|&x| x == v).map(|i| (o, 0, i)))?
+    };
+    for &a in &f.nir.order[..f.nir.len] {
+        let x = f.nir.nodes[a as usize];
+        let (at, _) = f.loop_lane[a as usize];
+        if !sum(&x) || at == u16::MAX || out.1 == MAX_SUM_CHUNKS {
+            continue;
+        }
+        /* the lanes of one pass's `fadd` are the nodes the walk made in
+         * lane order */
+        let one = |k: usize| sum(&f.nir.nodes[k]) && f.loop_lane[k].0 == at && f.pass[k] == f.pass[a as usize];
+        let rank = (0..a as usize).filter(|&k| one(k)).count();
+        let Some(b) = (a as usize + 1..f.nir.n).find(|&k| one(k)) else { continue };
+        if rank % 2 != 0 || !f.nir.order[..f.nir.len].contains(&(b as u16)) {
+            continue;
+        }
+        let y = f.nir.nodes[b];
+        let mut vectors = 0;
+        let whole = (0..2).all(|s| {
+            let (p, q) = (x.src[s], y.src[s]);
+            match (lane_of(p), lane_of(q)) {
+                (Some((i, pi, li)), Some((j, pj, lj))) if (i, pi) == (j, pj) && li % 2 == 0 && lj == li + 1 => {
+                    vectors += 1;
+                    true
+                }
+                _ => {
+                    lane_key(f, p).is_some()
+                        && lane_key(f, p) == lane_key(f, q)
+                        && (lane_half(f, p), lane_half(f, q)) == (Some(0), Some(1))
+                }
+            }
+        });
+        if whole && vectors > 0 {
+            out.0[out.1] = (a, b as u16);
+            out.1 += 1;
+        }
+    }
+    out
 }
 
 /// `p` and `q` are two different integers' floats narrowed where a mediump
