@@ -108,9 +108,22 @@ mkdir -p "$(dirname "$OUT")"
 if [ "$INSTRUMENT" = shim ]; then
   WORK="${MESA_SHIM_WORK:-${DEPS:+$DEPS/mesa-shim}}"
   [ -n "$WORK" ] || die "set MESA_SHIM_WORK or CONNECTED_DEPS_DIR"
-  if [ ! -f "$WORK/inst/lib64/libpanfrost_noop_drm_shim.so" ] &&
-     [ ! -f "$WORK/inst/lib/$(gcc -dumpmachine)/libpanfrost_noop_drm_shim.so" ]; then
-    "$HERE/drm_shim_ref.sh" build "$(tarball)" "$WORK" >&2
+  # The first build runs once: jobs that start together (corpus_diff --jobs N)
+  # wait on the lock beside the shim directory, then find the finished
+  # install. drm_shim_ref.sh installs by rename, so a job that does not take
+  # the lock never sees a half install either.
+  shim_built() {
+    [ -f "$WORK/inst/lib64/libpanfrost_noop_drm_shim.so" ] ||
+      [ -f "$WORK/inst/lib/$(gcc -dumpmachine)/libpanfrost_noop_drm_shim.so" ]
+  }
+  if ! shim_built; then
+    command -v flock >/dev/null || die "flock is needed for the first shim build"
+    mkdir -p "$(dirname "$WORK")"
+    exec 9> "$WORK.lock"
+    flock 9
+    shim_built || "$HERE/drm_shim_ref.sh" build "$(tarball)" "$WORK" >&2
+    flock -u 9
+    exec 9>&-
   fi
   "$HERE/drm_shim_ref.sh" run "$WORK" "$VS" "$FS" "$TMP/$NAME" --prim "$PRIM" ${VALUES:+"$VALUES"} ${BINDINGS:+--attrib-bindings "$BINDINGS"} >&2
   # the trace field is the trace's file name, so the trace carries <name>.trace
