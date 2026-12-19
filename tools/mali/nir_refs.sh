@@ -9,10 +9,11 @@
 # variant. Draws each pair on the drm-shim twice, with NIR_DEBUG=print_vs
 # and with NIR_DEBUG=print_fs, normalises each dump and writes
 # tools/mali/testdata/<name>.nir.sha, the SHA-256 of each normalised text
-# (docs/notes/mali-shader-nir.md, 7.2). The rules and the file format are in
+# (docs/notes/mali-shader-nir.md, 7.2). --sha-dir <dir> writes (and compares
+# against) the .nir.sha files there instead of in tools/mali/testdata. The rules and the file format are in
 # tools/mali/nir_refs.py.
 #
-#   tools/mali/nir_refs.sh [--build-dir <dir>] [--texts <dir>] [--jobs <n>] [--scratch <dir>] [<name or glob>...]
+#   tools/mali/nir_refs.sh [--build-dir <dir>] [--texts <dir>] [--jobs <n>] [--scratch <dir>] [--sha-dir <dir>] [<name or glob>...]
 #   tools/mali/nir_refs.sh normalise < dump.txt
 set -euo pipefail
 exec python3 -I "$(cd "$(dirname "$0")" && pwd)/nir_refs.py" "$@"

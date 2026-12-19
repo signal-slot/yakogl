@@ -60,3 +60,8 @@ weight: 2
 # deqp-gles2 over a fixture, no CTS build). Host only.
 row: tools   deqp-host-measure.sh --refusals self-test (TSV format on a fixture)
 run: tools/mali/test-host-measure-refusals.sh
+
+# tools/mali/snir_pairs.sh: fails with a message on a missing shim or 0
+# pairs, and leaves no .nir.sha in tools/mali/testdata (stubs, no cargo).
+row: tools   mali snir_pairs.sh loud-failure self-test
+run: tools/mali/snir_pairs-selftest.sh
