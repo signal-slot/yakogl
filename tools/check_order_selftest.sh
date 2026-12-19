@@ -48,7 +48,9 @@ has() {
   grep -qE -- "$2" <<<"$3"
   rc=$?
   check "$1" "$rc"
-  [ "$rc" -eq 0 ] || printf '%s\n' "$3" | tail -20 | sed 's/^/    /'
+  # The whole text: the line a check looks for can be anywhere in it (the
+  # alone run's order line comes first), and the probe's logs go with $tmp.
+  [ "$rc" -eq 0 ] || printf '%s\n' "$3" | sed 's/^/    /'
 }
 hasnt() {
   checks_ran
