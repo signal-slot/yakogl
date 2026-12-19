@@ -1546,7 +1546,10 @@ impl<'s> Fs<'s> {
              * where the constant takes a compare of a varying's lane away:
              * the link kept that lane and Mesa's load stays as wide
              * (random.comparison_ops.fragment.27's `.v3` load of which one
-             * lane is read), which the layout does not draw */
+             * lane is read), which the layout does not draw.
+             * Also dEQP's random vectors of constants and varyings,
+             * `vec4(c, 1.0, c, 7.0) == vec4(b, 1.0, float(a), 7.0)`
+             * (deqp_intvalue2_ivb8, tests/mali_intvalue2.rs) */
             (Val::Const(k @ (0 | u32::MAX)), v) | (v, Val::Const(k @ (0 | u32::MAX)))
                 if (self.bool32(v) || self.mask16(v)) && ((k == 0) == (op == Alu::Ior) || !self.reads_input(v, 0)) =>
             {
