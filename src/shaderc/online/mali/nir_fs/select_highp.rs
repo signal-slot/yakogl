@@ -295,7 +295,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * reads stands between them (deqp_fs16const_scalar_conversion_
      * fragment_40: the first's two constants are pushed before the
      * vector's, `u3.w0`, `u3.w1`, then `u4.w0`) */
-    if int_inputs16(f) {
+    if int_inputs16(f) || super::fselect::fselect16(f) {
         /* the pass walks the block backwards: the last `vec2` first, each
          * one moved once */
         for k in (0..f.nir.len).rev() {
