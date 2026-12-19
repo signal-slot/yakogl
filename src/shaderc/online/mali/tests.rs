@@ -4787,18 +4787,20 @@ fn a_chain_of_additions_is_mesa_s_rebalanced_tree() {
 /// The gaps that need a large program, each reached by one.
 fn stress_cases() -> Vec<(u32, String, MaliError)> {
     const VS: u32 = SHC_STAGE_VERTEX;
-    /* 40 matrix products in one block: past the scheduler's 512 a block
-     * (sched.rs MAX_BLOCK_INSTRS; 30 fit) */
+    /* 93 matrix products in one block: past the program's 1536
+     * instructions (bir.rs MAX_INSTRS) after the values table took them
+     * (60 compile; 80 outgrow the scratch arena at the register
+     * allocator's table first) */
     let chain = |n: usize| {
         format!(
             "attribute vec4 a; uniform mat4 m; void main(){{ vec4 t = a; {} gl_Position = t; }}",
             "t = m * t; ".repeat(n)
         )
     };
-    let instrs = chain(40);
+    let instrs = chain(93);
     /* 94 of them: selection defines a value per FMA and fills the values
      * table (1536) before the block reaches the scheduler; 93 are refused
-     * there, 95 by the front end's IR values (2048) */
+     * at the instruction table, 95 by the front end's IR values (2048) */
     let values = chain(94);
     /* 516 distinct fused addends, four a statement: past the constant
      * histogram's 512 (fau.rs MAX_CONSTANTS) */
