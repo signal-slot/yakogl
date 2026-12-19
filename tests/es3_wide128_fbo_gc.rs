@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP): an RGBA32F, RGBA32UI or RGBA32I texture as a colour
-//! attachment is refused cleanly (item gc-w128-fbo of plan #366).
+//! attachment (item gc-w128-fbo of plan #366).
 //!
 //! The flip (gc-w128-flip) stores the three classes as two G32R32 planes
-//! (docs/notes/gc-128bit-texture-sampling.md), but the GC has no 128-bit
-//! render target yet: Mesa draws one as two G32R32F hardware targets, and
-//! yakogl's pieces of that are inert behind the refusal
-//! (docs/notes/gc-128bit-render-targets.md, `GC_INT_RT_128BPP`). RGBA32I and
-//! RGBA32UI are colour-renderable in ES 3.0 (table 3.13); RGBA32F is not
-//! without EXT_color_buffer_float. A framebuffer with such a texture attached
-//! must therefore never be drawn into plane 0 as if it were one G32R32
-//! surface. What this file pins, for each class and for three attachments
+//! (docs/notes/gc-128bit-texture-sampling.md). RGBA32I and RGBA32UI are
+//! colour-renderable in ES 3.0 (table 3.13) and the GC draws them as Mesa
+//! does, two G32R32F hardware targets in a two-plane tiled shadow
+//! (docs/notes/gc-128bit-render-targets.md, tests/gc_derivate_float_surface.rs);
+//! RGBA32F is not colour-renderable without EXT_color_buffer_float. What
+//! this file pins, for each class and for three attachments
 //! (glFramebufferTexture2D at attachment 0, glFramebufferTextureLayer of a 2D
 //! array's layer 1 at attachment 0, and glFramebufferTexture2D at attachment
 //! 1 beside an RGBA8 attachment 0):
 //!
-//! - the attachment call raises nothing, and glCheckFramebufferStatus
-//!   answers GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT: `attachment_storage`
-//!   (src/gl/framebuffer.rs) finds no colour-renderable storage, since
-//!   `rt_format_drawable` refuses `GLES_SURF_RGBA32I/UI` on this back end and
-//!   no 16-byte class is in its list of float render classes;
-//! - glDrawArrays, glClear and glClearBuffer{f,i,ui}v raise
+//! - the attachment call raises nothing;
+//! - RGBA32I/UI: the framebuffer is complete. At attachment 0 glDrawArrays,
+//!   glClear, glClearBuffer and glReadPixels raise nothing; the stand-in GPU
+//!   writes nothing, so the storage is what was uploaded and the read-back
+//!   is the upload (the shadow's split and join). At attachment 1 the shadow
+//!   cannot serve the draw (no CPU view of attachments 1..): the draw and
+//!   the glClearBuffer are refused with GL_INVALID_OPERATION;
+//! - RGBA32F: glCheckFramebufferStatus answers
+//!   GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT (`attachment_storage`,
+//!   src/gl/framebuffer.rs: no 16-byte class is in the back end's list of
+//!   float render classes); glDrawArrays, glClear and glClearBufferfv raise
 //!   GL_INVALID_FRAMEBUFFER_OPERATION at the call (ES 3.0 4.4.4.4) and the
-//!   glFinish after them raises nothing (until 2026-11-16 glClear and
-//!   glClearBufferfv raised it only at that glFinish, and the integer forms
-//!   not at all). glReadPixels raises GL_INVALID_FRAMEBUFFER_OPERATION for
-//!   every class (ES 3.0 4.3.1: the incomplete read framebuffer is checked
-//!   before the format and type). Not one kick is submitted for any
-//!   of them, the texture's storage (both planes once the class is stored)
-//!   is byte for byte what was uploaded, and the read-back buffer is not
-//!   written;
+//!   glFinish after them raises nothing; glReadPixels raises
+//!   GL_INVALID_FRAMEBUFFER_OPERATION (ES 3.0 4.3.1: the incomplete read
+//!   framebuffer is checked before the format and type). Not one kick is
+//!   submitted, the texture's storage is byte for byte what was uploaded,
+//!   and the read-back buffer is not written;
 //! - a later draw into the window that samples the texture reads what was
 //!   uploaded: the descriptor's level 0 holds the model's texels (both
 //!   planes, R,G in plane 0 and B,A in plane 1, once stored as planes).
@@ -40,8 +40,7 @@
 //! cannot add them (as tests/es3_wide128_planes_gc.rs): until
 //! GC_SAMPLED_TEXFMTS holds them (gc-w128-flip) a closed integer class has no
 //! storage (glTexImage* is GL_INVALID_OPERATION) and RGBA32F is held as
-//! RGBA16F halves; stderr says which state a run checked. The refusals above
-//! are the same in both states. Run locally once with the three classes added
+//! RGBA16F halves; stderr says which state a run checked. Run locally once with the three classes added
 //! to GC_SAMPLED_TEXFMTS (not committed): every test passed, with both
 //! integer classes stored as planes and sampled back from both, RGBA32F still
 //! as halves (`sized_format`).
@@ -598,6 +597,14 @@ fn finished(call: impl FnOnce()) -> (GLenum, GLenum) {
 /// was submitted and that the read-back buffer was not written.
 fn refused_calls(c: &Wide, a: Attach, what: &str) -> Errors {
     let k0 = kicks();
+    let (errors, px) = calls(c, a);
+    assert_eq!(kicks(), k0, "{what}: a refused call submitted a kick");
+    assert!(px.iter().all(|&v| v == 0x5a5a_5a5a), "{what}: glReadPixels wrote the buffer");
+    errors
+}
+
+/// [`refused_calls`]' calls, their errors and the read-back buffer.
+fn calls(c: &Wide, a: Attach) -> (Errors, Vec<u32>) {
     let p = program(&fs_into(c, a));
     let buf = a.buffer() as GLint;
     // SAFETY: plain GL calls; QUAD is a static.
@@ -626,9 +633,7 @@ fn refused_calls(c: &Wide, a: Attach, what: &str) -> Errors {
     // SAFETY: the buffer holds W * H texels of four words.
     let read =
         finished(|| unsafe { glReadPixels(0, 0, W as GLsizei, H as GLsizei, format, ty, px.as_mut_ptr().cast()) });
-    assert_eq!(kicks(), k0, "{what}: a refused call submitted a kick");
-    assert!(px.iter().all(|&v| v == 0x5a5a_5a5a), "{what}: glReadPixels wrote the buffer");
-    [draw, clear, clear_buffer, read]
+    ([draw, clear, clear_buffer, read], px)
 }
 
 /// A draw into the window that samples the texture (layer 1 of the array)
@@ -742,6 +747,9 @@ fn check(c: &Wide, a: Attach) {
 
     let (attach_err, status) = attach(tex, a);
     assert_eq!(attach_err, GL_NO_ERROR, "{what}: the attachment call itself");
+    if !c.float() {
+        return drawn(c, a, tex, status, before, stored, &what);
+    }
     assert_eq!(status, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{what}: glCheckFramebufferStatus 0x{status:x}");
 
     let [draw, clear, clear_buffer, read] = refused_calls(c, a, &what);
@@ -762,6 +770,45 @@ fn check(c: &Wide, a: Attach) {
     }
 }
 
+/// An RGBA32I/UI attachment: complete, and drawn as two G32R32F planes
+/// through the tiled shadow (tests/gc_derivate_float_surface.rs). At
+/// attachment 0 every call goes through; the stand-in GPU writes nothing and
+/// the shadow's split and join is the identity, so the storage is what was
+/// uploaded and the read-back is the upload. At attachment 1 beside RGBA8
+/// the shadow cannot serve the draw (no CPU view of attachments 1..): the
+/// back end refuses it and the glClearBuffer of it (GL_INVALID_OPERATION),
+/// the storage untouched.
+fn drawn(
+    c: &Wide,
+    a: Attach,
+    tex: GLuint,
+    status: GLenum,
+    before: Option<(u8, Vec<u8>)>,
+    stored: Option<u8>,
+    what: &str,
+) {
+    assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{what}: glCheckFramebufferStatus 0x{status:x}");
+    let k0 = kicks();
+    let ([draw, clear, clear_buffer, read], px) = calls(c, a);
+    const OK: (GLenum, GLenum) = (GL_NO_ERROR, GL_NO_ERROR);
+    if a == Attach::Beside {
+        assert_eq!(draw, (GL_INVALID_OPERATION, GL_NO_ERROR), "{what}: glDrawArrays");
+        /* the clear is recorded and refused when it is drawn, at the glFinish */
+        assert_eq!(clear_buffer, (GL_NO_ERROR, GL_INVALID_OPERATION), "{what}: glClearBuffer");
+        assert_eq!(read, OK, "{what}: glReadPixels of attachment 0");
+    } else {
+        assert_eq!([draw, clear, clear_buffer, read], [OK; 4], "{what}: drawn, cleared and read");
+        assert!(kicks() > k0, "{what}: submitted");
+        let layer = a.layers() - 1;
+        let want: Vec<u32> = (0..H).flat_map(|y| (0..W).flat_map(move |x| texel(false, layer, x, y))).collect();
+        assert!(px == want, "{what}: the read-back is the upload");
+    }
+    assert!(before == storage(tex), "{what}: the texture's storage changed");
+    if let Some(s) = stored {
+        samples_the_upload(c, a, tex, s, what);
+    }
+}
+
 #[test]
 fn an_rgba32f_attachment_is_incomplete_and_nothing_renders_into_it() {
     for a in ATTACHES {
@@ -770,24 +817,23 @@ fn an_rgba32f_attachment_is_incomplete_and_nothing_renders_into_it() {
 }
 
 #[test]
-fn an_rgba32ui_attachment_is_incomplete_and_nothing_renders_into_it() {
+fn an_rgba32ui_attachment_is_complete_and_drawn() {
     for a in ATTACHES {
         on_gc7000(|| check(&WIDE[1], a));
     }
 }
 
 #[test]
-fn an_rgba32i_attachment_is_incomplete_and_nothing_renders_into_it() {
+fn an_rgba32i_attachment_is_complete_and_drawn() {
     for a in ATTACHES {
         on_gc7000(|| check(&WIDE[2], a));
     }
 }
 
-/// The surfaces stay out of the GC's render classes: what makes the
-/// framebuffer incomplete rather than drawn into plane 0.
+/// The integer surfaces are GC render classes, drawn as two planes.
 #[test]
-fn the_128_bit_surfaces_are_not_drawable_on_the_gc() {
+fn the_128_bit_integer_surfaces_are_drawable_on_the_gc() {
     for surf in [GLES_SURF_RGBA32I, GLES_SURF_RGBA32UI] {
-        assert!(!rt_format_drawable(surf), "{}: a drawable GC render class", gles_surf_name(surf));
+        assert!(rt_format_drawable(surf), "{}: not a drawable GC render class", gles_surf_name(surf));
     }
 }

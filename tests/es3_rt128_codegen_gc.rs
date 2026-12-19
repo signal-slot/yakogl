@@ -8,9 +8,8 @@
 //!   compiles to the same words as under a key naming outputs the shader does
 //!   not write, which leaves the module untouched;
 //! - with output 0 keyed the compile goes through the split: the companion
-//!   output is `FragColor(4)`, past the four colour registers selection has
-//!   (`MAX_COLOUR_OUTPUTS`), and the refusal is selection's, by name (the
-//!   entry item lifts it);
+//!   output is `FragColor(4)`, which selection takes in a keyed compile
+//!   (`COLOUR_OUTPUT_SLOTS`), so the code is not the plain shader's;
 //! - the key is put back after the compile, a refusal included.
 //!
 //! ```text
@@ -79,8 +78,10 @@ fn an_empty_key_is_the_module_as_before() {
 fn a_keyed_output_goes_through_the_split() {
     let _g = serial();
     for ty in ["vec4", "uvec4"] {
-        let err = compile(&fs(ty, "o = u;"), RtPlanes::NONE.with(0)).expect_err("the companion has no register yet");
-        assert!(err.contains("a colour output past the fourth draw buffer"), "{ty}: {err}");
+        let src = fs(ty, "o = u;");
+        let keyed = compile(&src, RtPlanes::NONE.with(0)).unwrap_or_else(|e| panic!("{ty}: {e}"));
+        let plain = compile(&src, RtPlanes::NONE).expect("compiles");
+        assert_ne!(keyed, plain, "{ty}: the split stores the B,A half to the companion");
     }
 }
 

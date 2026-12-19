@@ -11,8 +11,11 @@
 //!   integer surface, against the rnndb header the back end is written from
 //!   (driver/src/vivante/hw/state_3d.xml.h, read here by name so that a wrong
 //!   constant in src/vivante/regs.rs shows);
-//! - RGBA32I and RGBA32UI, which the PE has no format for, refused by name
-//!   (`rt_format_drawable`, GL_INVALID_OPERATION) and never drawn;
+//! - RGBA32I and RGBA32UI, which the PE has no format for, drawn as two
+//!   64-bit G32R32F planes in the two-plane tiled shadow of
+//!   `src/vivante/wide_target.rs` (tests/gc_derivate_float_surface.rs holds
+//!   the plane words); a second draw buffer of them, which the shadow cannot
+//!   serve yet (no CPU view of attachments 1..), is refused;
 //! - the four 64-bit surfaces (RGBA16I/UI, RG32I/UI), drawn as RGBA16F is:
 //!   into the 4x4-tiled shadow of `src/vivante/wide_target.rs` (gl_test case
 //!   44: the PE misplaces 64-bit pixels in a LINEAR target), its address,
@@ -68,8 +71,8 @@ fn rnndb(name: &str) -> u32 {
     u32::from_str_radix(v.trim_start_matches("0x"), 16).expect("hex")
 }
 
-/// Every integer surface: its rnndb PE format and output mode, or `None`
-/// where the PE has no format (the 128-bit ones).
+/// Every integer surface: its rnndb PE format and output mode (a 128-bit
+/// one's for each of its two planes).
 fn expected(s: u8) -> Option<(&'static str, &'static str)> {
     Some(match s {
         GLES_SURF_R8I => ("PE_FORMAT_R8I", "COLOR_OUTPUT_MODE_I8"),
@@ -89,7 +92,8 @@ fn expected(s: u8) -> Option<(&'static str, &'static str)> {
         GLES_SURF_R32I | GLES_SURF_R32UI => ("PE_FORMAT_R32F", "COLOR_OUTPUT_MODE_UIF32"),
         GLES_SURF_RG32I | GLES_SURF_RG32UI => ("PE_FORMAT_G32R32F", "COLOR_OUTPUT_MODE_UIF32"),
         GLES_SURF_RGB10_A2UI => ("PE_FORMAT_A2B10G10R10UI", "COLOR_OUTPUT_MODE_A2B10G10R10UI"),
-        GLES_SURF_RGBA32I | GLES_SURF_RGBA32UI => return None,
+        /* no 128-bit PE format: two G32R32F planes, as etnaviv draws one */
+        GLES_SURF_RGBA32I | GLES_SURF_RGBA32UI => ("PE_FORMAT_G32R32F", "COLOR_OUTPUT_MODE_UIF32"),
         _ => panic!("{} is not an integer surface", gles_surf_name(s)),
     })
 }
@@ -107,15 +111,21 @@ fn pe_format_bytes(name: &str) -> u32 {
     }
 }
 
-/// Is the surface drawn? Every one but the 128-bit ones (no PE format).
+/// Is the surface drawn? Every one.
 fn drawn(s: u8) -> bool {
     expected(s).is_some()
 }
 
-/// Is a single-target draw into the surface rendered through the tiled
-/// shadow (`src/vivante/wide_target.rs`)? The 64-bit ones, as RGBA16F.
+/// Is a 128-bit surface, drawn as two planes of its PE format?
+fn planes(s: u8) -> bool {
+    GC_INT_RT_128BPP & (1u32 << (s - GLES_SURF_INT_FIRST)) != 0
+}
+
+/// Is a single-attachment draw into the surface rendered through the tiled
+/// shadow (`src/vivante/wide_target.rs`)? The 64-bit ones, as RGBA16F, and
+/// the 128-bit ones, two 64-bit planes.
 fn shadowed(s: u8) -> bool {
-    gles_surf_bytes_per_pixel(s) == 8
+    gles_surf_bytes_per_pixel(s) >= 8
 }
 
 #[test]
@@ -132,26 +142,25 @@ fn every_integer_surface_takes_the_rnndb_pe_format_and_output_mode() {
                 /* every one is past the 4-bit FORMAT field: FORMAT_EXT with FORMAT_MASK */
                 assert!(ext && fmt >= 0x10, "{name}: an extended format");
                 assert_eq!(ps_color_output_mode(s), rnndb(mode), "{name}: {mode}");
-                assert_eq!(gles_surf_bytes_per_pixel(s), pe_format_bytes(pe), "{name}: pixel size of {pe}");
+                let n = if planes(s) { 2 } else { 1 };
+                assert_eq!(gles_surf_bytes_per_pixel(s), n * pe_format_bytes(pe), "{name}: pixel size of {pe}");
                 assert_eq!(rt_format_drawable(s), drawn(s), "{name}");
                 assert!(drawn(s), "{name}");
                 drawable |= bit;
-                if shadowed(s) {
+                if shadowed(s) && !planes(s) {
                     wide |= bit;
                 }
             }
-            None => {
-                assert!(!rt_format_drawable(s), "{name}: the PE has no format; refused by name");
-                assert_eq!(GC_INTEGER_RT_FORMATS & bit, 0, "{name}");
-                assert_ne!(GC_INT_RT_128BPP & bit, 0, "{name}");
-            }
+            None => unreachable!("{name}"),
         }
     }
     assert_eq!(GC_INTEGER_RT_FORMATS, drawable);
     assert_eq!(GC_INT_RT_64BPP, wide, "GC_INT_RT_64BPP is the four 64-bit surfaces");
     assert_eq!(GC_INTEGER_RT_FORMATS & GC_INT_RT_64BPP, GC_INT_RT_64BPP, "the 64-bit ones are drawn");
     assert_eq!(INTEGER_RT_FORMATS, drawable, "the build's mask is the back end's");
-    assert_eq!((drawable.count_ones(), wide.count_ones(), GC_INT_RT_128BPP.count_ones()), (17, 4, 2));
+    let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
+    assert_eq!(drawable, all, "every integer surface is drawn");
+    assert_eq!(GC_INT_RT_128BPP & GC_INT_RT_64BPP, 0, "the 128-bit ones are not the 64-bit ones");
 }
 
 /// The register constants the back end writes are the rnndb's.
@@ -529,7 +538,11 @@ mod gl_path {
             assert_eq!(stride, yakogl::vivante::wide_target::stride(16), "{name}: the shadow's stride");
             assert_eq!(stride, 16 * 8, "{name}");
             assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
-            assert_eq!(copied_back, 16 * 16 * 8, "{name}: the shadow went back into the storage");
+            assert_eq!(
+                copied_back,
+                16 * 16 * u64::from(gles_surf_bytes_per_pixel(surf)),
+                "{name}: the shadow went back into the storage"
+            );
         } else {
             assert_eq!(single, 1, "{name}: SINGLE_BUFFER(1), linear");
             assert_eq!(stride, 16 * gles_surf_bytes_per_pixel(surf), "{name}: linear pitch");
@@ -580,6 +593,15 @@ mod gl_path {
                     | rnndb("VIVS_PE_COLOR_FORMAT_FORMAT_MASK")
                     | field("VIVS_PE_COLOR_FORMAT_COMPONENTS__MASK", if alpha { 0xf } else { 0x7 })
                     | if alpha { rnndb("VIVS_PE_COLOR_FORMAT_OVERWRITE") } else { 0 };
+                /* a 128-bit target's R,G plane takes the R,G bits of the mask
+                 * (`hw_target_mask`), its B,A plane the bank's RT1 */
+                let word = if planes(surf) {
+                    field("VIVS_PE_COLOR_FORMAT_FORMAT_EXT__MASK", rnndb(pe))
+                        | rnndb("VIVS_PE_COLOR_FORMAT_FORMAT_MASK")
+                        | field("VIVS_PE_COLOR_FORMAT_COMPONENTS__MASK", 0x3)
+                } else {
+                    word
+                };
                 assert_eq!(color, word, "{name}: PE_COLOR_FORMAT");
                 match surf {
                     GLES_SURF_RGBA16I | GLES_SURF_RGBA16UI => assert_eq!(color, 0x1c01_0f10, "{name}"),
@@ -588,6 +610,9 @@ mod gl_path {
                 }
                 let ext = last(&w, rnndb("VIVS_PS_CONTROL_EXT")).expect("PS_CONTROL_EXT");
                 assert_eq!(ext & 0x7, rnndb(mode), "{name}: OUTPUT_MODE0 is {mode}");
+                if planes(surf) {
+                    assert_eq!((ext >> 4) & 0x7, rnndb(mode), "{name}: the B,A plane's OUTPUT_MODE1 is {mode}");
+                }
                 let ctl = last(&w, rnndb("VIVS_PS_CONTROL")).expect("PS_CONTROL");
                 assert_eq!(ctl & rnndb("VIVS_PS_CONTROL_SATURATE_RT0"), 0, "{name}: an integer is not saturated");
                 assert_eq!(last(&w, rnndb("VIVS_PE_ALPHA_CONFIG")), Some(0), "{name}: never blended");
@@ -641,8 +666,10 @@ mod gl_path {
         });
     }
 
-    /// RGBA32UI as a second draw buffer is refused as the first is: by name,
-    /// nothing drawn.
+    /// RGBA32UI as a second draw buffer is refused by the back end: its two
+    /// planes render into a shadow, which needs a CPU view of the attachment
+    /// that the GL core hands over for the first only (`attachment_view`).
+    /// Nothing drawn.
     #[test]
     fn a_128_bit_second_target_refuses_the_draw() {
         on_gc7000(|| {
