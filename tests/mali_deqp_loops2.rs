@@ -389,8 +389,10 @@ fn fs_wh_con_101_iterations_is_its_uniform_twin() {
 }
 
 /// The references of `docs/notes/mali-loops2-lowering.md` (without the
-/// `deqp_loops2_` prefix), each with its step there. Mesa keeps a loop in the `LP2`, `LP3`, `LP6`, `LP7`, `LP8` and
-/// `vs_idx_vec3_dynsubw_dlr` references (compare those with `CapEdit`); the
+/// `deqp_loops2_` prefix), each with its step there. Mesa keeps a loop in the `LP2`, `LP3`, `LP6`, `LP7` and `LP8`
+/// references (compare those with `CapEdit`; `vs_idx_vec3_dynsubw_dlr`, an
+/// `IDX` one with a kept loop, left this table for its `CapEdit` compare in
+/// `tests/mali_vs_loopcarry16.rs` with plan #494's `fix-vs-loopcarry16`); the
 /// `LP1` `*_only_continue` and other `IDX` ones have no loop in Mesa's words
 /// (plain `mali_ref::assert_matches`). Steps LP4 and LP5 (vertex loops with
 /// no loop in Mesa's words) left this table for [`MATCHED`] and
@@ -416,7 +418,6 @@ const OPEN_STEPS: &[(&str, &str)] = &[
     ("vs_wh_dyn_nested_tricky_dataflow_1", "LP7"),
     ("vs_for_dyn_nested_tricky_dataflow_2", "LP7"),
     ("vs_do_dyn_mixed_break_continue", "LP8"),
-    ("vs_idx_vec3_dynsubw_dlr", "IDX"),
 ];
 
 /// The byte compares of [`OPEN_STEPS`] (`--ignored`). Each fails at the
