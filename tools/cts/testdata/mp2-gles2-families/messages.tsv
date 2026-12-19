@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Fixture of tools/cts/mp2-gles2-families-selftest.sh: <case> TAB <board message> TAB <family the
+# rules must give>. Messages as the slices' cases.tsv carries them (empty for the shader groups).
+dEQP-GLES2.functional.multisample.depth	No multisample buffers	ns-allowed-multisample
+dEQP-GLES2.functional.clip_control.origin	Required extension EXT_clip_control is not supported	ns-allowed-clip-control
+dEQP-GLES2.functional.multisampled_render_to_texture.readpixels	EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77	ns-allowed-msrtt
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset	No suitable compressed formats found	ns-allowed-compressedtexsubimage2d
+dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds	qw-rasterization-line-interpolation
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest	Low-quality method used	qw-mipmap-generate-low-quality
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest	Low-quality method used	qw-mipmap-generate-low-quality
+dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube	Image comparison failed	lanez-texture-cube-coordinate
+dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4	Image comparison failed	lanez-texture-cube-coordinate
+dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d	Image comparison failed	unclassified
+dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest	Image comparison failed	alpha-mipmap-generate
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	Image comparison failed	alpha-mipmap-generate
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest	Image comparison failed	lanez-texture-colour-scale
+dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_npot_rgba8888	Image comparison failed	lanez-texture-colour-scale
+dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444	Image comparison failed	lanez-texture-colour-scale
+dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1	Image verification failed	lanez-texture-colour-scale
+dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16	Image comparison failed	lanez-fbo-colour-scale
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.77		lanez-fs-mul-mad
+dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat3_static_write_static_read_fragment		lanez-fs-dynamic-indexing
+dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment		lanez-fs-dynamic-indexing
+dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_direct_write_direct_read_vertex		lanez-vs-arithmetic
+dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec4_vertex		lanez-vs-arithmetic
+dEQP-GLES2.functional.shaders.random.comparison_ops.vertex.7		lanez-vs-arithmetic
+dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_fragment		lanez-fs-arithmetic
+dEQP-GLES2.functional.shaders.random.basic_expression.combined.12		lanez-fs-arithmetic
+dEQP-GLES2.functional.shaders.random.texture.fragment.3		lanez-fs-arithmetic
+dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz		lanez-fs-arithmetic
+dEQP-GLES2.functional.depth_stencil_clear.depth	Image comparison failed	unclassified
