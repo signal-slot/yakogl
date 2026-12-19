@@ -153,11 +153,17 @@ pub struct Nir<'s> {
     /// lane: its lanes less the constant ones ([`walk`]). The numbering
     /// walk stores the same lanes ([`build`]).
     pub(super) own_reads: Option<([(u8, u8); MAX_VARYINGS], usize)>,
-    /// The expression products of float compares the walk made, latest
-    /// last ([`ExprProd`]), and the worklist model a statement chain of
-    /// them is joined by ([`vs_model_tree`]).
-    pub(super) exprs: &'s mut [ExprProd],
-    pub(super) nexpr: usize,
+    /// The expression products of float compares the walk made
+    /// ([`ExprProd`]), each at the node of its root ([`ExprRec`]), and the
+    /// worklist model a statement chain of them is joined by
+    /// ([`vs_model_tree`]). Every statement's tree reads all the products
+    /// of the chain so far, so a product's record stays while its root
+    /// does ([`Nir::slot`] drops it): a list of the latest 64 lost
+    /// `uniform_api.random.79`'s first `compare_mat3` products at its 45th
+    /// statement. Empty but in the vertex walk ([`walk`]).
+    pub(super) exprs: &'s mut [ExprRec],
+    /// The root of the product [`vs_note_expr`] noted last, or `u16::MAX`.
+    pub(super) last_expr: u16,
     /// The walk read a struct's mediump matrix member ([`member16`]).
     pub(super) members16: bool,
     /// Bit n: node n is the load of a struct's mediump `float` / `vecN`
@@ -199,8 +205,49 @@ impl ExprProd {
     pub(super) const NONE: ExprProd = ExprProd { root: u16::MAX, n: 0, leaf: [Mask::Pos(Val::Undef); 4] };
 }
 
-/// The expression products [`Nir::exprs`] keeps.
-pub(super) const MAX_EXPRS: usize = 64;
+/// An [`ExprProd`] as [`Nir::exprs`] keeps it, at its root's node: its
+/// factors are fp16 compares of one constant `c`, each of a node's lane
+/// (`x`, the node above the lane's byte), with its `fabs` still to make
+/// where bit k of `fabs` is set. 20 bytes a node, not an `ExprProd`'s 52:
+/// a vertex walk's arena has no room for a table of those.
+#[derive(Clone, Copy)]
+pub(super) struct ExprRec {
+    x: [u32; 4],
+    c: u16,
+    n: u8,
+    fabs: u8,
+}
+
+impl ExprRec {
+    pub(super) const NONE: ExprRec = ExprRec { x: [0; 4], c: 0, n: 0, fabs: 0 };
+
+    /// The record of `e`, or None where a factor is not a compare of a
+    /// node's lane against the first factor's constant.
+    pub(super) fn of(e: &ExprProd) -> Option<ExprRec> {
+        let n = usize::from(e.n);
+        let mut r = ExprRec { n: e.n, ..ExprRec::NONE };
+        for (k, m) in e.leaf.get(..n)?.iter().enumerate() {
+            let Mask::Cmp16(Val::Lane(node, lane), fabs, c) = *m else { return None };
+            if k > 0 && c != r.c {
+                return None;
+            }
+            r.c = c;
+            r.x[k] = u32::from(node) << 8 | u32::from(lane);
+            r.fabs |= u8::from(fabs) << k;
+        }
+        (n > 0).then_some(r)
+    }
+
+    /// The product whose root is `root`, if one is kept.
+    pub(super) fn prod(&self, root: u16) -> Option<ExprProd> {
+        let mut e = ExprProd { root, n: self.n, ..ExprProd::NONE };
+        for k in 0..usize::from(self.n) {
+            let x = Val::Lane((self.x[k] >> 8) as u16, self.x[k] as u8);
+            e.leaf[k] = Mask::Cmp16(x, self.fabs & 1 << k != 0, self.c);
+        }
+        (self.n > 0).then_some(e)
+    }
+}
 
 impl<'s> Nir<'s> {
     pub(in super::super) fn new(scratch: &Arena<'s>) -> Result<Nir<'s>, MaliError> {
@@ -251,8 +298,8 @@ impl<'s> Nir<'s> {
             output_inputs: 0,
             lane_inputs: [0; 4 * MAX_VARYINGS],
             own_reads: None,
-            exprs: scratch.alloc_filled(MAX_EXPRS, ExprProd::NONE).map_err(oom)?,
-            nexpr: 0,
+            exprs: &mut [],
+            last_expr: u16::MAX,
             members16: false,
             member_f16: scratch.alloc_filled(MAX_NODES / 64, 0u64).map_err(oom)?,
             member_mat: scratch.alloc_filled(MAX_NODES / 64, 0u64).map_err(oom)?,

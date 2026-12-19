@@ -76,6 +76,8 @@ pub(super) fn walk<'s>(
         return Err(MaliError::TooManyLocals);
     }
     let mut vs = Nir::new(scratch)?;
+    /* a vertex walk's expression products, by their roots ([`Nir::exprs`]) */
+    vs.exprs = scratch.alloc_filled(MAX_NODES, ExprRec::NONE).map_err(|_| MaliError::OutOfScratch)?;
     vs.numbering_walk = numbering;
     let vals = scratch.alloc_filled(MAX_VALUES, [Val::Undef; 4]).map_err(|_| MaliError::OutOfScratch)?;
     let w = &mut Walk { vals, locals: super::super::nir_fs::local_table(scratch)? };
