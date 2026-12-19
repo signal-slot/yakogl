@@ -166,6 +166,22 @@ pub struct Fs<'s> {
     /// ([`int_high`]): roots of a highp island ([`Fs::hp32`]), as a highp
     /// varying's lane is.
     pub(super) int_hi: [u64; MAX_NODES / 64],
+    /// The fp32 values a local the mediump shader declares highp took from
+    /// fp16 lanes (lower_precision's `f162f` at the assignment, the walk's
+    /// `StoreLocal` arm): roots of a highp island ([`Fs::hp32`]) whose
+    /// operations widen the fp16 values they read beside it (terrain fs
+    /// 4d26's `highp vec3 lVector = lPosition.xyz + vViewPosition.xyz`,
+    /// gm2_terrtex_5).
+    pub(super) hp_local: [u16; 6],
+    pub(super) n_hp_local: u8,
+    /// The reads of mediump locals such an island's operations widened
+    /// ([`Fs::hp_local`]): the `LoadLocal` and the operation that reads it.
+    /// lower_precision converts a lowered variable read in a highp
+    /// expression in a statement of its own before the one that reads it
+    /// (`lower_variables_visitor::handle_rvalue`'s temporary, inserted
+    /// before `base_ir`), which no later grafting moves ([`walk`]).
+    pub(super) hp_reads: [(u16, u16); 4],
+    pub(super) n_hp_reads: u8,
     /// The lanes of a local vector a flattened `if` selects whole
     /// ([`walk_if16`]): `nir_opt_peephole_select` makes one vector
     /// `bcsel` of the local's phi, a lane the two sides agree on included,
