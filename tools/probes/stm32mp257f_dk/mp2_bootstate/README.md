@@ -147,6 +147,12 @@ before `main()`:
    (the runner's `END_RE`). The runner's verdict is `done` with
    `result=pass:mp2_bootstate`.
 
+The level draw (`program`, `draw_full`, `classify`, `level_word`, the
+scaled texel program and texture) is `src/lanez_level.c`, which `src/main.c`
+includes. The DK's dEQP image compiles the same file to print its boot's
+level before its first case (`driver/samples/zephyr/deqp`,
+`CONFIG_DEQP_MP2_LANE_Z_LEVEL`).
+
 ## Reading a log
 
 `verdicts.py` reads one boot's console log back into one line and says

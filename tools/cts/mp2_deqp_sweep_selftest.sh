@@ -45,6 +45,8 @@ d = open(sys.argv[1], "rb").read()
 at = d.find(b"yakogl-deqp-case-slot/1\0") + 36
 print(d[at:d.index(b"\0", at)].decode())
 PY
+# the DK image's lane-z lines come before the first case (no result line)
+sed -i '1i deqp: lane-z level=high texel=0x80f08080 even=2048/0/0/0 odd=0/0/2048/0\ndeqp: lane-z mode=0' "$3/stamp-$4/console.txt"
 echo "fake runner: $4 done"
 EOS
 chmod +x "$D/runner.sh"
