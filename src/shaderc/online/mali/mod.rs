@@ -1504,6 +1504,7 @@ fn compile_stage<'s>(
             nir_fs::member_words(m, &mut f);
         }
         nir_fs::fselect_alone(&f)?;
+        nir_fs::island_route(&mut f);
         let mut p = prog(scratch)?;
         let sel = if fs.highp {
             /* the fp32 uniform block; a uniform declared at the other
