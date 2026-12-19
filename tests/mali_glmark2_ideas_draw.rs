@@ -24,7 +24,17 @@
 //! as refused (`the_forms_still_refused`), so the test moves only forward:
 //! a lowering that takes one fails that test and the form moves to `CASES`.
 //!
-//! Not yet a test row of tools/check.sh (check-rows-367e adds it).
+//! The scene's real programs: the tests whose names start `real_` link the
+//! nine programs of glmark2's `ideas` scene from its own shader files
+//! (`data/shaders/ideas-*`, GPL-3.0, read at run time from `GLMARK2_SRC` or
+//! `$CONNECTED_DEPS_DIR/glmark2-src`, never copied here; with no source the
+//! test prints a SKIP line and returns) and draw one frame of each, set up as
+//! `src/scene-ideas.cpp` and `src/scene-ideas/{table,logo,lamp}.cc` set it up:
+//! VBO and element buffer, the uniforms by name, depth and cull state of the
+//! scene's order, the logo's shadow texture. The lit lamp (fs 1aca) is still
+//! refused by the compiler (`ideas-1aca-finish`); its test is `#[ignore]`.
+//! The logo's fs c565 compiles since `fix-op-ideas`, so its test runs.
+//!
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_ideas_draw
@@ -47,7 +57,7 @@ use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
+use yakogl::gl::vertex::{glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::mali::backend::{mali_draw, yakogl_backend_mali};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::util::ENODEV;
@@ -81,6 +91,7 @@ struct Seen {
     depth_test: bool,
     depth_write: bool,
     blend: bool,
+    num_textures: u8,
     mali: i32,
 }
 
@@ -98,6 +109,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         depth_test: d.depth_test,
         depth_write: d.depth_write,
         blend: d.blend,
+        num_textures: d.num_textures,
         mali,
     });
     0
@@ -494,4 +506,277 @@ void main()
         }
     }
     assert_eq!(err(), GL_NO_ERROR, "a refusal raises no GL error");
+}
+
+/* ---- the scene's real programs ------------------------------------------- */
+
+/// The glmark2 source tree, if there is one.
+fn glmark2_dir() -> Option<std::path::PathBuf> {
+    let d = match std::env::var_os("GLMARK2_SRC") {
+        Some(d) => std::path::PathBuf::from(d),
+        None => std::path::PathBuf::from(std::env::var_os("CONNECTED_DEPS_DIR")?).join("glmark2-src"),
+    };
+    d.join("data/shaders/ideas-table.vert").exists().then_some(d)
+}
+
+/// One stage's text as glmark2 hands it to the compiler: the file, and for a
+/// fragment shader the default `precision mediump float;` of the ES path.
+fn scene_source(dir: &std::path::Path, name: &str, frag: bool) -> String {
+    let f = dir.join("data/shaders").join(format!("ideas-{name}.{}", if frag { "frag" } else { "vert" }));
+    let t = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+    if frag {
+        format!("precision mediump float;\n{t}")
+    } else {
+        t
+    }
+}
+
+/// Link `ideas-<name>` as the scene does: `vertex` at 0 and `normal` at 1
+/// (the scene reads the locations back; fixed ones are as good).
+fn scene_program(dir: &std::path::Path, name: &str) -> Result<GLuint, String> {
+    let v =
+        shader(GL_VERTEX_SHADER, &scene_source(dir, name, false)).map_err(|e| format!("vertex shader refused: {e}"))?;
+    let f = shader(GL_FRAGMENT_SHADER, &scene_source(dir, name, true))
+        .map_err(|e| format!("fragment shader refused: {e}"))?;
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glBindAttribLocation(p, 0, c"vertex".as_ptr());
+        glBindAttribLocation(p, 1, c"normal".as_ptr());
+        glLinkProgram(p);
+        glDeleteShader(v);
+        glDeleteShader(f);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        if ok != 1 {
+            glDeleteProgram(p);
+            return Err("link failed".into());
+        }
+        Ok(p)
+    }
+}
+
+/// The scene's geometry: positions and normals in one array buffer (the
+/// normals after the positions, as the objects' data maps do), a strip of
+/// 16-bit indices in an element buffer. Returns (normal offset, index count).
+fn scene_buffers(components: usize) -> (usize, i32) {
+    let (mut pos, mut nrm) = (Vec::<f32>::new(), Vec::<f32>::new());
+    for j in 0..4 {
+        for i in 0..4 {
+            pos.extend_from_slice(&[i as f32 / 2.0 - 0.75, j as f32 / 2.0 - 0.75, 0.0][..components]);
+            nrm.extend_from_slice(&[0.0, 0.0, 1.0]);
+        }
+    }
+    let idx: Vec<u16> = (0..4u16).flat_map(|i| [i + 4, i]).collect();
+    let mut data = pos.clone();
+    data.extend_from_slice(&nrm);
+    let mut bufs = [0u32; 2];
+    // SAFETY: the vectors outlive the calls; BufferData copies.
+    unsafe {
+        glGenBuffers(2, bufs.as_mut_ptr());
+        glBindBuffer(GL_ARRAY_BUFFER, bufs[0]);
+        glBufferData(GL_ARRAY_BUFFER, (data.len() * 4) as GLsizeiptr, data.as_ptr().cast(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bufs[1]);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (idx.len() * 2) as GLsizeiptr, idx.as_ptr().cast(), GL_STATIC_DRAW);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "scene buffers");
+    (pos.len() * 4, idx.len() as i32)
+}
+
+fn set_mat4(p: GLuint, name: &core::ffi::CStr) {
+    // SAFETY: a 16-float array.
+    unsafe { glUniformMatrix4fv(loc(p, name), 1, 0, IDENT4.as_ptr()) };
+}
+
+/// Draw the program once the way the scene does: `vertex` from the buffer
+/// (`comps` floats), `normal` too when `normals`, as a strip of the element
+/// buffer; returns the draw the back end saw.
+fn scene_draw(p: GLuint, comps: i32, normals: bool, depth: bool, cull: bool) -> Seen {
+    let (nrm_off, n) = scene_buffers(comps as usize);
+    // SAFETY: plain GL calls; offsets inside the bound buffers.
+    unsafe {
+        glUseProgram(p);
+        if depth {
+            glEnable(GL_DEPTH_TEST);
+        } else {
+            glDisable(GL_DEPTH_TEST);
+        }
+        if cull {
+            glEnable(GL_CULL_FACE);
+        } else {
+            glDisable(GL_CULL_FACE);
+        }
+    }
+    set_mat4(p, c"projection");
+    set_mat4(p, c"modelview");
+    // SAFETY: plain GL calls.
+    unsafe {
+        glVertexAttribPointer(0, comps, GL_FLOAT, 0, 0, core::ptr::null());
+        glEnableVertexAttribArray(0);
+        if normals {
+            glVertexAttribPointer(1, 3, GL_FLOAT, 0, 0, nrm_off as *const c_void);
+            glEnableVertexAttribArray(1);
+        }
+    }
+    SEEN.lock().unwrap().clear();
+    // SAFETY: the element buffer is bound.
+    unsafe {
+        glDrawElements(GL_TRIANGLE_STRIP, n, GL_UNSIGNED_SHORT, core::ptr::null());
+        glFinish();
+        glDisableVertexAttribArray(0);
+        glDisableVertexAttribArray(1);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the draw raises no GL error");
+    let s = core::mem::take(&mut *SEEN.lock().unwrap());
+    assert_eq!(s.len(), 1, "one draw reaches the Mali: {s:?}");
+    let d = s[0];
+    assert_eq!(d.index_count, n as u32);
+    assert_eq!(d.index_size, 2);
+    assert!(!d.blend, "the scene never blends: {d:?}");
+    assert_eq!(d.depth_test, depth, "{d:?}");
+    assert_eq!(d.mali, -ENODEV, "the Mali takes the draw and ends at -ENODEV on the host: {d:?}");
+    d
+}
+
+/// The frame's target, the scene's depth-tested one.
+fn scene_context() -> Option<(MutexGuard<'static, ()>, std::path::PathBuf)> {
+    let Some(dir) = glmark2_dir() else {
+        println!("SKIP: no glmark2 source (set GLMARK2_SRC); the scene's shader files are never committed");
+        return None;
+    };
+    let g = context();
+    let _fbo = target();
+    Some((g, dir))
+}
+
+/// Table and paper: the table's strips with depth off, the paper with depth
+/// on; `lightPosition` and `logoDirection` vec3s, `currentTime` a float.
+fn table_like(name: &str, depth: bool) {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, name).unwrap_or_else(|e| panic!("ideas-{name}: {e}"));
+    // SAFETY: plain GL calls.
+    unsafe {
+        glUseProgram(p);
+        glUniform3f(loc(p, c"lightPosition"), 0.0, 2.0, 0.0);
+        glUniform3f(loc(p, c"logoDirection"), 0.0, 1.0, 0.0);
+        glUniform1f(loc(p, c"currentTime"), 11.0);
+    }
+    scene_draw(p, 3, false, depth, false);
+}
+
+#[test]
+fn real_table() {
+    table_like("table", false);
+}
+
+#[test]
+fn real_paper() {
+    table_like("paper", true);
+}
+
+#[test]
+fn real_text() {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, "text").unwrap_or_else(|e| panic!("ideas-text: {e}"));
+    // SAFETY: plain GL calls.
+    unsafe {
+        glUseProgram(p);
+        glUniform1f(loc(p, c"currentTime"), 11.0);
+    }
+    // vertex is a vec2; depth off as the text is drawn
+    scene_draw(p, 2, false, false, false);
+}
+
+#[test]
+fn real_under_table() {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, "under-table").unwrap_or_else(|e| panic!("ideas-under-table: {e}"));
+    scene_draw(p, 3, false, false, false);
+}
+
+#[test]
+fn real_logo_flat() {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, "logo-flat").unwrap_or_else(|e| panic!("ideas-logo-flat: {e}"));
+    // SAFETY: plain GL call.
+    unsafe {
+        glUseProgram(p);
+        glUniform4f(loc(p, c"logoColor"), 0.25, 0.2, 0.35, 1.0);
+    }
+    // the shadow pass: cull on, depth off
+    scene_draw(p, 3, false, false, true);
+}
+
+#[test]
+fn real_logo_shadow() {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, "logo-shadow").unwrap_or_else(|e| panic!("ideas-logo-shadow: {e}"));
+    // The logo's 32x32 alpha texture: repeat, nearest.
+    let texels = [0xffu8; 32 * 32];
+    // SAFETY: plain GL calls; the texel array is 32*32 bytes.
+    unsafe {
+        let mut tex = 0;
+        glGenTextures(1, &mut tex);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_ALPHA as GLint,
+            32,
+            32,
+            0,
+            GL_ALPHA,
+            GL_UNSIGNED_BYTE,
+            texels.as_ptr().cast(),
+        );
+        glUseProgram(p);
+        glUniform1i(loc(p, c"tex"), 0);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the shadow texture");
+    let d = scene_draw(p, 3, false, false, true);
+    assert_eq!(d.num_textures, 1, "{d:?}");
+}
+
+/// The lit logo (vs c236-ish, fs c565) and the lit lamp (fs 1aca): `normal`,
+/// the normal matrix and the light positions; depth on, cull off.
+fn lit(name: &str, lights: &[&core::ffi::CStr]) {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, name).unwrap_or_else(|e| panic!("ideas-{name}: {e}"));
+    // SAFETY: plain GL calls; a 9-float array.
+    unsafe {
+        glUseProgram(p);
+        glUniformMatrix3fv(loc(p, c"normalMatrix"), 1, 0, IDENT3.as_ptr());
+        for (i, l) in lights.iter().enumerate() {
+            glUniform4f(loc(p, l), 0.0, 1.0 - i as f32, i as f32, 0.0);
+        }
+    }
+    scene_draw(p, 3, true, true, false);
+}
+
+#[test]
+fn real_logo() {
+    lit("logo", &[c"light0Position"]);
+}
+
+/// ideas fs 1aca is refused at this tip (the pair graph past 255 nodes).
+#[test]
+#[ignore = "ideas-1aca-finish: fs 1aca (the lit lamp) is refused; ideas-c565-divide covers the other fragment shader"]
+fn real_lamp_lit() {
+    lit("lamp-lit", &[c"light0Position", c"light1Position", c"light2Position"]);
+}
+
+#[test]
+fn real_lamp_unlit() {
+    let Some((_g, dir)) = scene_context() else { return };
+    let p = scene_program(&dir, "lamp-unlit").unwrap_or_else(|e| panic!("ideas-lamp-unlit: {e}"));
+    scene_draw(p, 3, false, true, false);
 }
