@@ -247,6 +247,7 @@ mod call;
 mod cf;
 mod glsl_ir;
 mod int_bool;
+mod invariant;
 mod io_precision;
 mod locals;
 mod mat_ctor;
@@ -263,6 +264,8 @@ pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
+#[cfg(test)]
+pub(super) use invariant::any as has_invariant_output;
 pub(super) use locals::is_matrix_local;
 
 /// Whether local `l` is a slot of an array or structure of the source, or
@@ -484,6 +487,9 @@ fn translate<'r, 'a>(
          * main is nir_lower_returns' (scope::owns) */
         t.walk(tree)?;
         t.initializers()?;
+        /* an invariant output's exact (invariant.rs) */
+        let Tx { b, outputs, .. } = t;
+        invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
     Ok(sh)
 }

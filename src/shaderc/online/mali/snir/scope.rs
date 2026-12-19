@@ -7,8 +7,9 @@
 //! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
 //! no 16-bit form on panfrost), with no look-up other than the ones the
 //! translation builds ([`look_up_shape`]), in `if`s, loops with `break`
-//! and `continue`, and `discard` (from_ir/cf.rs), with no system value, no
-//! invariant output. Every other stage is a
+//! and `continue`, and `discard` (from_ir/cf.rs), with no system value.
+//! An invariant output is in the class (from_ir/invariant.rs: Mesa's
+//! `propagate_invariance` and `exact`). Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -168,9 +169,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
      * of the calls (from_ir/user_calls.rs) */
     if m.inlined_calls && m.user_calls.is_empty() {
         return out("a user-defined function call (Mesa's parameter and return variables)");
-    }
-    if m.outputs.iter().any(|o| o.is_invariant()) {
-        return out("an invariant output");
     }
     Ok(())
 }

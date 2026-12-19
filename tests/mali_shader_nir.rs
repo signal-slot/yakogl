@@ -140,13 +140,15 @@ fn a_stage_the_old_path_refuses_waits_for_its_program() {
 }
 
 /// A program the new path refuses (its vertex shader has an invariant
-/// output, out of the class: `scope::owns`) with the stage that waits:
-/// the link fails with the old path's refusal of that stage, the text its
-/// compile gave before.
+/// output beside a user-defined function call, out of the class:
+/// from_ir/invariant.rs) with the stage that waits: the link fails with
+/// the old path's refusal of that stage, the text its compile gave before.
 #[test]
 fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
-    const INVARIANT_VS: &str = "invariant gl_Position;\nattribute highp vec4 a_position;\nattribute highp vec4 a_in0;\n\
-                           varying highp vec4 v_in0;\nvoid main()\n{\n\tgl_Position = a_position;\n\tv_in0 = a_in0;\n}\n";
+    const INVARIANT_VS: &str =
+        "invariant gl_Position;\nattribute highp vec4 a_position;\nattribute highp vec4 a_in0;\n\
+                           varying highp vec4 v_in0;\nhighp vec4 f(highp vec4 x) { return x * 2.0; }\n\
+                           void main()\n{\n\tgl_Position = a_position;\n\tv_in0 = f(a_in0);\n}\n";
     let _one = serial();
     let r = mali_ref::route(INVARIANT_VS, &testdata(&format!("{COS}.frag")));
     assert_eq!(r.fs, Ok(()), "the fragment shader's compile waits");
