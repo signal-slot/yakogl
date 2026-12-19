@@ -154,6 +154,69 @@ pub(super) fn opt_move(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), Mali
     move_before_users(vs, scratch, Kind::movable)
 }
 
+/// The comparisons and copies a vertex shader's `nir_opt_move` runs move
+/// (`nir_move_comparisons`, `nir_move_copies`; `nir_alu_instr_is_comparison`,
+/// nir.c:3292-3314, the `_pan` forms included).
+fn vs_compare(k: Kind) -> bool {
+    matches!(k, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i | Alu::Vec2))
+}
+
+/// The first of the two `nir_opt_move` runs of a vertex shader: the
+/// postprocess one (bifrost_nir.c:885-890, `bifrost_postprocess_nir`),
+/// which moves `load_ubo`, comparisons and copies but no `load_input`.
+/// [`vs_move_late`] is the second. Only the 32-bit compares take part
+/// here. The uniform loads do not: the walk's vectors are already cut
+/// into lanes, so a uniform's first user here is not the one the run met
+/// in Mesa's vector NIR, and one run of them gives Mesa's order
+/// (sel_u_attr_fma: `b`'s `LD_ATTR_IMM` before `a`'s). The 16-bit pairs
+/// do not either, nor a compare a 16-bit node reads: they and their
+/// readers are `nir_opt_vectorize`'s (:352), made in the compile after
+/// this run, which moved their scalar halves through other first users
+/// (deqp_vs16ref_bcmp_eq_bvec3's `ICMP_OR.v2u16.eq.m1` pair before its
+/// `LSHIFT_AND.v2i16`, deqp_vsloop4_idx_vec2_dl_static's two
+/// `ICMP_OR.u32.eq.m1` before their `MKVEC.v2i16`, in the order one run
+/// gives).
+pub(super) fn vs_move_postprocess(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    move_before_users_by(vs, scratch, &|vs, id| {
+        let nd = vs.nodes[id as usize];
+        vs_compare(nd.kind)
+            && nd.bits == 32
+            && vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 32)
+            && !vs_by_cap(vs, id)
+    })
+}
+
+/// Node `id` is a kept loop's pass-counter node ([`Nir::cap_nodes`],
+/// [`Nir::cap_head`]) or read beside one: the `ior` of the loop's own
+/// compare and the counter's is the cap's, which Mesa has not (its loop
+/// tests its compare alone), so the two compares keep the order one run
+/// gives them (deqp_loops_vs_float_uni with the loop cap: `ICMP_OR.s32.lt.m1`
+/// of the counter, then the loop's `FCMP_OR.f32.ge.m1`).
+fn vs_by_cap(vs: &Nir<'_>, id: u16) -> bool {
+    let caps = || vs.cap_nodes[..vs.ncap as usize].iter().chain(&vs.cap_head[..vs.ncap_head as usize]);
+    let is_cap = |n: u16| caps().any(|&c| c == n);
+    is_cap(id)
+        || vs.uses(id).any(|(u, _)| {
+            let r = vs.nodes[u as usize];
+            r.src[..r.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n != id && is_cap(n)))
+        })
+}
+
+/// The second `nir_opt_move` run of a vertex shader, the compile's
+/// (bifrost_nir.c:375-381, `bi_optimize_late`, after
+/// `pan_nir_lower_bool_to_bitsize`): the loads ([`Kind::movable`]), the
+/// comparisons and the copies in one pass over the block. A flattened
+/// `if`'s compare and the attribute load of its side share the select as
+/// their first user: [`vs_move_postprocess`] puts the compare right
+/// before it, this run the load, between them, so the compare stands
+/// first (dEQP-GLES2 attribute_location.bind_aliasing.cond_float,
+/// deqp_misc3_bind_hp_cond_float: `FCMP_OR.f32.ne.m1`, then `LD_ATTR_IMM`,
+/// then `CSEL.u32.eq`); moving the compares in a pass of their own after
+/// the loads put the load first.
+pub(super) fn vs_move_late(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    move_before_users(vs, scratch, |k| k.movable() || vs_compare(k))
+}
+
 /// [`opt_move`] of the comparisons (`nir_move_comparisons`,
 /// bifrost_nir.c:375-381; nir_opt_sink.c:94-95) over a mediump shader's
 /// flattened ladder, one block (nir_fs.rs `guarded16`): each compare stands
