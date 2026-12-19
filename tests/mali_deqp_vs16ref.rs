@@ -105,19 +105,16 @@ fn vs16ref_eq_mediump_vec4() {
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_lt_lowp_float() {
     mali_ref::assert_matches("deqp_vs16ref_lt_lowp_float");
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_lt_mediump_float() {
     mali_ref::assert_matches("deqp_vs16ref_lt_mediump_float");
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_ne_mediump_float() {
     mali_ref::assert_matches("deqp_vs16ref_ne_mediump_float");
 }
@@ -181,9 +178,6 @@ const DIFFERS: &[&str] = &[
     "deqp_vs16ref_cmp_eq_mediump_vec3",
     "deqp_vs16ref_cmp_lt_mediump_vec3",
     "deqp_vs16ref_cmp_ne_mediump_vec3",
-    "deqp_vs16ref_lt_lowp_float",
-    "deqp_vs16ref_lt_mediump_float",
-    "deqp_vs16ref_ne_mediump_float",
     "deqp_vs16ref_not_bool",
     "deqp_vs16ref_xor_bool",
 ];
@@ -206,6 +200,12 @@ const MATCHED: &[&str] = &[
     /* plan #387 mali-train-3b: the product of compare results as Mesa's
      * selects join it */
     "deqp_vs16ref_uapi_struct_int_ivec4",
+    /* plan #494 ctrl-vs-nested: an attribute read by one compare alone
+     * follows the compare (nir/walk.rs, the load move after
+     * `move_compares`) */
+    "deqp_vs16ref_lt_lowp_float",
+    "deqp_vs16ref_lt_mediump_float",
+    "deqp_vs16ref_ne_mediump_float",
 ];
 
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).

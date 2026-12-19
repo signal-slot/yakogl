@@ -89,11 +89,14 @@ const LOWERED: &[&str] = &[
      * after its own calls and before the next column's (nir_fs.rs
      * `call_returns`) */
     "f1_uniform_info_mat4_fs",
+    /* plan #494 ctrl-vs-nested: an attribute read by one compare alone
+     * follows the compare (nir/walk.rs, the load move after
+     * `move_compares`) */
+    "a1_op_greater_or_equal_highp_float_vs",
 ];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[
-    "a1_op_greater_or_equal_highp_float_vs",
     "a1_op_greaterthan_highp_ivec2_vs",
     "f1_conv_float_to_mat3_fs",
     "f1_conv_vec3_float_to_mat2_fs",
@@ -317,10 +320,9 @@ fn a1_op_greaterthan_highp_ivec2_vs() {
     mali_ref::assert_matches("deqp_audit_a1_op_greaterthan_highp_ivec2_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.operator.binary_operator.greater_or_equal.highp_float_vertex` (cause A1): the same attribute-load order.
+/// `dEQP-GLES2.functional.shaders.operator.binary_operator.greater_or_equal.highp_float_vertex` (cause A1): the same attribute-load order, Mesa's since plan #494 ctrl-vs-nested.
 /// Rebuilt from es2fShaderOperatorTests.cpp `ShaderOperatorCase`.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn a1_op_greater_or_equal_highp_float_vs() {
     mali_ref::assert_matches("deqp_audit_a1_op_greater_or_equal_highp_float_vs");
 }
