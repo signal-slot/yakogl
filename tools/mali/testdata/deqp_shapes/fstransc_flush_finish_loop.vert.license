@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vert shader of the fstransc_flush_finish_loop shape of plan #435 item fstransc-refs: written verbatim from dEQP-GLES2 flush_finish.finish (modules/gles2/functional/es2fFlushFinishTests.cpp, VK-GL-CTS 93bca01, NUM_ITERS_IN_SHADER 10).
