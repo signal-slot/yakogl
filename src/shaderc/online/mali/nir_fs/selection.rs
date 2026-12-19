@@ -110,6 +110,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * a sum is not (deqp_arith_op_binary_add_assign_fs_mediump) */
     let cross = pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Leaf(Leaf::Lanes { k, e, .. }) if k != e));
     let admitted = if cross { ADMITTED | prod(Form::Mk, Place::AddA) | prod(Form::Op, Place::AddB) } else { ADMITTED };
+    let admitted = admitted | fo_mods::source_mods(f, &mut pr, roots)?;
     /* the texture scene's `texel * Color` beside a coordinate in lanes 1
      * and 2 of Color's load, Color's three equal lanes one component and
      * its alpha the constant 1.0: the zw pair times `MKVEC.v2i16 r0,

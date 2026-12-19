@@ -142,6 +142,11 @@ pub use self::struct_uniform::*;
 /* a float `!=` lane the walk's `Fne` arm refused (plan #494 fix-fs-reduce) */
 mod fs_reduce;
 
+/* the `fneg` and `fabs` of a `vec2` of lanes in two words, per lane as
+ * Mesa draws them (plan #494 fix-c1-fomods, c1 F-FO-SPLAT, F-FO-NEG,
+ * F-FO-ABS) */
+mod fo_mods;
+
 /* texture2DProj of a computed coordinate (design-tex-proj) */
 mod proj;
 use self::proj::*;
