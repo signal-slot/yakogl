@@ -542,12 +542,16 @@ ran `rpi5_wdog` and `rpi5_dtb` through `tools/board.sh pi5`:
 
 ### Standalone boot from the SD card (no host): what is needed and what exists
 
-Nothing below was run on a board; this is a plan, written 2026-12-04 from
-`docs/notes/rpi5-deqp-glmark2.md`, `docs/notes/rpi5-gl-scanout.md` and the
-`pi5` arm of `tools/board.sh` (read only). Every step is marked **done**
+This is a plan, written 2026-12-04 from `docs/notes/rpi5-deqp-glmark2.md`,
+`docs/notes/rpi5-gl-scanout.md` and the `pi5` arm of `tools/board.sh`, and
+since brought to the merged board work. Every step is marked **done**
 (exists and was measured on the Pi 5), **untested** (code or facts exist, no
-Pi 5 run of this step) or **todo** (nothing exists). The tryboot runs above
-are measured; a boot with no host is not.
+Pi 5 run of this step) or **todo** (nothing exists). The rows that cite a
+slice directory under `tools/cts/log/` were measured on the board: the
+glmark2 image's tryboot run, the `rpi5_gl_scanout` frame on HDMI and the
+session that tried to boot the repository-built card. The tryboot runs above
+are measured too. The other rows were checked on the host only (builds,
+selftests, reading the code), and a boot with no host is not measured.
 
 **The firmware files on the boot partition.** The Pi 5 has no `start4.elf`,
 `fixup4.dat` or `bootcode.bin`: the boot loader is in the SPI EEPROM and the
