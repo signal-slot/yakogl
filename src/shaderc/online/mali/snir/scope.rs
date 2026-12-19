@@ -191,7 +191,15 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             }
         }
         Op::ConstI32(_) | Op::ConstBool(_) => {}
-        Op::LoadUniformIdx { .. } => return out("a uniform read at a run-time index"),
+        /* a float scalar or vector array of its own variable
+         * (from_ir/uniform_index.rs) */
+        Op::LoadUniformIdx { base_dw, .. } => match m.uniforms.iter().find(|u| u.dword_off == base_dw) {
+            Some(u)
+                if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float
+                    && matches!(u.gl_type, 0x1406 | 0x8B50..=0x8B52)
+                    && !u.name.contains('.') => {}
+            _ => return out("a uniform read at a run-time index"),
+        },
         Op::LoadLocal { index: Some(_), .. } | Op::StoreLocal { index: Some(_), .. } => {
             return out("a local read or written at an index")
         }

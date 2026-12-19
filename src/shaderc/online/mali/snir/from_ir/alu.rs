@@ -146,7 +146,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let made = self.alu(v, a, s)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
-            Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. } => {
+            Op::LoadUniform { .. }
+            | Op::LoadUniformIdx { .. }
+            | Op::LoadInput { .. }
+            | Op::LoadLocal { index: None, .. } => {
                 if self.chain[i] == Chain::Inner {
                     return Ok(());
                 }

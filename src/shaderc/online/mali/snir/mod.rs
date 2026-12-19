@@ -212,6 +212,8 @@ mod tables_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod uniform_index_tests;
+#[cfg(test)]
 mod vars_tests;
 
 pub use intrinsics::{NirIndex, NirIndexInfo, NirIntrinsic, NirIntrinsicInfo, MAX_CONST_INDEX};

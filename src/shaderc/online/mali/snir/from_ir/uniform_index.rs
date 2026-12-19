@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A uniform array's element read at a run-time index (`u[i]`, the IR's
+//! [`Op::LoadUniformIdx`]), as glsl_to_nir makes it: the index's rvalue
+//! evaluated first, then `deref_var` of the array, `deref_array` of the
+//! element by the index and `load_deref` of the element
+//! (`nir_visitor::visit(ir_dereference_array *)`, glsl_to_nir.cpp
+//! :2916-2929; `nir_build_deref_array` takes the 32-bit index as it is).
+//!
+//! The rest is Mesa's passes on that form, already ported: `nir_lower_io`
+//! of the uniform makes the offset `index * stride` in dwords, then bytes
+//! (io_offset.rs [`super::super::io_offset::io_offset`], io_link.rs
+//! `lower_uniforms`), and `nir_lower_uniforms_to_ubo` a `load_ubo` of block
+//! 0 at that run-time offset, which the selection takes as
+//! `bi_emit_load_ubo` does (select.rs): one `LD_PKA` of the element's words
+//! from the block in memory.
+//!
+//! The IR clamps the index to the array (ir.rs `LoadUniformIdx`); Mesa
+//! does not (GLSL ES 1.00 leaves an index out of range undefined, and the
+//! UBO's descriptor bounds the load). The translation follows Mesa: the
+//! clamp is not made.
+//!
+//! In the class: an array of float scalars or vectors, a variable of its
+//! own (not a struct's member nor a built-in's). Refused by name: a matrix
+//! array (the front end reads its columns another way), an int or bool
+//! array (no reference reads one at a run-time index yet).
+
+/* the scope this code had in the one file: the parent's imports and items */
+use super::vars::{uniform_at, uniform_type};
+use super::*;
+
+impl Tx<'_, '_, '_, '_> {
+    /// The read `op` when it is a [`Op::LoadUniformIdx`]: the element of
+    /// the array's variable at the index's value; `None` for any other.
+    pub(super) fn uniform_index_load(&mut self, op: Op) -> Result<Option<Val>, PassError> {
+        let Op::LoadUniformIdx { base_dw, index, comps, .. } = op else { return Ok(None) };
+        let m = self.m;
+        let (u, at) = uniform_at(m, base_dw).ok_or(shape("a uniform of a type other than float, int or bool"))?;
+        let d = m.uniforms[u];
+        let (_, rows, cols, base) =
+            uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
+        if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+            return Err(shape("a struct or built-in uniform read at a run-time index"));
+        }
+        if cols > 1 {
+            return Err(shape("a matrix uniform array read at a run-time index"));
+        }
+        if base != BaseType::Float {
+            return Err(shape("an int or bool uniform array read at a run-time index"));
+        }
+        if d.array_len <= 1 || at.elem != 0 || at.lane != 0 || at.col != 0 || comps != rows {
+            return Err(shape("a uniform read at a run-time index other than a whole element of an array"));
+        }
+        /* the index first (glsl_to_nir.cpp:2916-2929), one lane of it */
+        let s = self.src(Src { val: index.val, swizzle: [index.swizzle[0]; 4] }, 1)?;
+        let i = if self.b.sh.def(s.def).comps == 1 { s.def } else { self.swizzle(s, 1)? };
+        let var = self.uniform_var(u, rows, cols, base)?;
+        let parent = self.b.deref_var(var)?;
+        let e = self.b.sh.deref_array_create(parent, i)?;
+        self.b.insert(e)?;
+        let deref = self.b.sh.instr(e).def;
+        let def = self.load_deref(deref, rows)?;
+        let mut swz = [0u8; 4];
+        for (k, l) in swz.iter_mut().enumerate() {
+            *l = (k as u8).min(rows - 1);
+        }
+        Ok(Some(Val { def, swz }))
+    }
+}

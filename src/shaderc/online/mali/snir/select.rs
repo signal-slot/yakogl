@@ -69,6 +69,9 @@
 //! FAU slots; the push takes each load whole ([`UboLayout::from_loads`]).
 //! A load the push would not push (the FAU full) is refused there
 //! ([`MaliError::UboFallback`]), never loaded.
+//! A `load_ubo` of the uniform block at a run-time offset (a uniform
+//! array's element at a run-time index) is `bi_load_ubo_to`'s `LD_PKA`
+//! itself ([`emit_load_ubo_at`]), which the push leaves.
 //!
 //! The preloaded registers are read as [`Idx::Reg`] and moved at the start
 //! of the program afterwards ([`select::preloads`]), in `bi_preload`'s
@@ -620,6 +623,27 @@ fn valid_const_table(t: u32) -> bool {
     t <= 11 || (60..=63).contains(&t)
 }
 
+/// `bi_emit_load_ubo` (:983-995) at a run-time offset: `bi_load_ubo_to`
+/// (:869-884), on Valhall `LD_PKA` of `num_components * bit_size` bits
+/// (`LD_PKA.i16` and `.i48` for an odd count of 16-bit components) at the
+/// byte offset of source 1 in the block source 0 names, then the split of
+/// its words. `bi_opt_push_ubo` leaves it (its offset is no constant), so
+/// the program reads the block from memory.
+fn emit_load_ubo_at(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<()> {
+    let d = sh.instr(i).def;
+    let bits = u32::from(sh.def(d).comps) * u32::from(sh.def(d).bits);
+    if bits == 0 || bits > 128 {
+        return refuse("a load_ubo at a run-time offset of more than 128 bits");
+    }
+    let words = bits.div_ceil(32) as u8;
+    let ld = Op::LdPka { words, half: bits % 32 != 0 };
+    let block = src_index(sh, sh.instr_src(i, 0))?;
+    let offset = src_index(sh, sh.instr_src(i, 1))?;
+    let dst = def_index(sh, d)?;
+    p.push(Ins::new(ld, &[Dest::ssa(dst)], &[offset, block])).map_err(full)?;
+    cached_split_i32(p, cx, dst, usize::from(words))
+}
+
 /// `bi_emit_intrinsic` (:1579-2225): `load_ubo`, then the vertex
 /// intrinsics or the fragment ones ([`emit_fs_intrinsic`]).
 fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic, ncomp: u8) -> R<()> {
@@ -673,6 +697,9 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             let block = const_comp(sh, sh.instr_src(i, 0), 0)?;
             let offset = match src_const(sh, sh.instr_src(i, 1)) {
                 Some(_) => const_comp(sh, sh.instr_src(i, 1), 0)?,
+                /* a uniform array's element at a run-time index
+                 * (from_ir/uniform_index.rs): the load itself */
+                None if block == UNIFORM_UBO => return emit_load_ubo_at(p, cx, sh, i),
                 None => return refuse("a load_ubo at a run-time offset"),
             };
             if offset % 4 != 0 {
@@ -1693,9 +1720,10 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
             if const_comp(sh, sh.instr_src(i, 0), 0)? != UNIFORM_UBO {
                 continue;
             }
-            let Some(_) = src_const(sh, sh.instr_src(i, 1)) else {
-                return refuse_layout("a load_ubo at a run-time offset");
-            };
+            /* a load at a run-time offset is not pushed: it reads the
+             * block in memory (`bi_is_pushable_ubo`, bi_opt_push_ubo.c
+             * :27-32, wants a constant offset) */
+            let Some(_) = src_const(sh, sh.instr_src(i, 1)) else { continue };
             let first = (const_comp(sh, sh.instr_src(i, 1), 0)? / 4) as u16;
             /* the load's words: two fp16 components a word */
             let def = sh.def(sh.instr(i).def);
