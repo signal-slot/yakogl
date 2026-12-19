@@ -231,6 +231,14 @@ pub(super) fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
          * item 6, tools/mali/testdata/foldfs_rsq_tilt) */
         let (Some(hb), Some(hc)) = (half(kb), half(kc)) else { continue };
         let Ok(folded) = round16((hb * hc).to_bits()) else { continue };
+        /* a folded `b * c` that rounds to the half 1.0 leaves `fmul(a,
+         * 1.0)`, which is `a` (nir_opt_algebraic.py; 0x2e66 * 10.0 is
+         * 0.999755859375, rounded once 0x3c00; tiltone-unit,
+         * tools/mali/testdata/foldfs_one1) */
+        if folded == 1.0f32.to_bits() {
+            redirect(f, id, inner.src[1 - b]);
+            continue;
+        }
         let mut src = inner.src;
         src[b] = Val::Const(folded);
         f.nir.nodes[id as usize].src = src;
