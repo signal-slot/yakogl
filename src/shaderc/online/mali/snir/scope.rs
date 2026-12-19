@@ -26,8 +26,12 @@
 //!   translation's (from_ir/locals.rs), and so is a local the front end
 //!   records an array or structure of (`Module::aggregates`) and an array
 //!   output it holds in locals (from_ir/aggregates.rs).
-//! - A `return` is allowed as the last node of `main` only: the front end
-//!   ends every `main` with one, and `nir_lower_returns` removes it.
+//! - A `return` is allowed as the last node of `main` and of a branch:
+//!   the front end ends every `main` with one, and keeps one of `main` in
+//!   a branch where it stood (lower.rs, with the origin table), which
+//!   `nir_lower_returns` takes (lower_returns.rs). One it rewrote with its
+//!   own flag (in a loop, in a branch that returns on some paths only;
+//!   `Module::returns_early`) is out.
 //!
 //! What the program's link does to a stage (`nir_opt_varyings`, row L5 of
 //! the note's section 5) is no condition: the class is a condition on the
@@ -160,7 +164,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         return out("an index the front end folded to a constant (GLSL indexes at run time by the index's read)");
     }
     if m.returns_early {
-        return out("control flow: a return before the end of main");
+        return out(
+            "control flow: a return before the end of main in a loop or in a branch that returns on some paths only",
+        );
     }
     /* glsl_to_nir makes a call's parameters and return value variables,
      * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until

@@ -1523,7 +1523,7 @@ fn flag_stores<'a>(
                 flag_stores(body, stores, depth + 1, out, arena)?;
                 flag_stores(cont, stores, depth + 1, out, arena)?;
             }
-            L::Instr(_) | L::Call { .. } | L::Break | L::Continue | L::SetFlag(_) => {}
+            L::Instr(_) | L::Call { .. } | L::Break | L::Continue | L::Return | L::SetFlag(_) => {}
         }
     }
     Ok(())

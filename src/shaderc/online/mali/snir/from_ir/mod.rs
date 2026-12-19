@@ -485,6 +485,10 @@ fn translate<'r, 'a>(
         t.walk(tree)?;
         t.initializers()?;
     }
+    /* gl_nir_inline_functions: nir_lower_returns after the initializers
+     * (gl_nir_linker.c:146-149), of main's returns (cf.rs) */
+    super::lower_returns::front_end_shape(&sh)?;
+    super::lower_returns::lower_returns(&mut sh)?;
     Ok(sh)
 }
 

@@ -1099,8 +1099,6 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         )
     };
     let cases: &[(String, &str)] = &[
-        /* nir_lower_returns' flag */
-        (fs("if (c.x > u) { gl_FragColor = c; return; }"), "a return before the end of main"),
         /* nir_lower_continue_constructs' jump flag */
         (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* no graft into a condition's expression: the call's _retval stays */
