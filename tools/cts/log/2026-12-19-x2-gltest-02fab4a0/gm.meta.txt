@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gm run: board.sh x2 meta.txt, as written
+board=x2
+board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP
+boot=kexec-dev
+name=gm-pr
+probe=0
+image=zephyr.bin
+image_sha256=9099fe3d64afd27c3f9aa903af8ba35517431e6fa8152685efb2a4698a19f111
+image_size=13337384
+footprint=169582592
+image_build=YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=v0.1.0-7769-g02fab4a02
+image_zephyr=af17c0c8aa2a
+started=2026-12-19 21:38:18
+who_sessions=0
+board_state=openrc settled uptime 21s kexec=0 containers=0 crash_window=268435456 crash_loaded=0
+rec0=00000000 00000000 00000000
+staged=/tmp/yakogl-kexec/zephyr.bin, read back equal
+key_keep=1 live key line(s) persisted for the reset; persisted copy sha256 2df26ba83ed54f22 kept on the board
+t_reboot=1797716305
+jump=ok
+lost=8
+timeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 381s, route --crash
+back=1
+t_back=1797716692
+up=20.64
+key_restore=persisted copy back after the return (sha256 2df26ba83ed54f22)
+ended=2026-12-19 21:44:54
