@@ -55,11 +55,15 @@ pub(super) const SCALAR_F2F16: Val = Val::Const(1);
 
 /// The lanes of a mediump compare ([`vs_cmp16_ok`]): for each computed lane
 /// the operand that is not the constant, and the constant (fp32 bits).
-/// `k` is the side of the constant.
-pub(super) fn vs_cmp16_lanes(w: &Walk<'_>, s: &[ir::Src; 3], k: usize, width: usize) -> ([Val; 4], [u32; 4]) {
+/// `k` is the side of the constant. A `bool(x)` (`F2b`) is `fneu(x, 0.0)`:
+/// its operand is `s[0]`, its constant `0.0` on side 1.
+pub(super) fn vs_cmp16_lanes(w: &Walk<'_>, a: AluOp, s: &[ir::Src; 3], k: usize, width: usize) -> ([Val; 4], [u32; 4]) {
     let (mut x, mut c) = ([Val::Undef; 4], [0u32; 4]);
     for i in 0..width {
         x[i] = lane(w, s[1 - k], i);
+        if a == AluOp::F2b {
+            continue;
+        }
         if let Val::Const(v) = lane(w, s[k], i) {
             c[i] = v;
         }
@@ -73,7 +77,11 @@ pub(super) fn vs_cmp16_lanes(w: &Walk<'_>, s: &[ir::Src; 3], k: usize, width: us
 /// compare of two narrowed values is back at 32 bits (`flt(f2f16(a),
 /// f2f16(b))` is `flt(a, b)`, nir_opt_algebraic.py;
 /// deqp_vs16ref_lt_mediump_float's `FCMP_OR.f32.lt.f1`) and keeps the fp32
-/// walk. The side of the constant and the width, or None.
+/// walk. A mediump `bool(x)` of attribute lanes is `fneu(f2f16(x), 0.0)`
+/// at 16 bits the same way (glsl_to_nir.cpp's `f2b`; deqp_boolpix_bw_swz_
+/// bvec2_r_vs: `FADD.f32 r0.h0, r0^, 0x0.neg`, `FCMP_OR.v2f16.ne.m1 r0,
+/// r0^.h00, 0x0, 0x0`, then the mask's `S16_TO_S32` and `CSEL.u32.eq`).
+/// The side of the constant and the width, or None.
 pub(super) fn vs_cmp16_ok(
     vs: &Nir<'_>,
     m: &Module<'_>,
@@ -82,19 +90,25 @@ pub(super) fn vs_cmp16_ok(
     s: &[ir::Src; 3],
     width: usize,
 ) -> Result<Option<(usize, usize)>, MaliError> {
-    if !matches!(a, AluOp::Flt | AluOp::Fle) || width == 0 {
+    let f2b = a == AluOp::F2b;
+    if !(f2b || matches!(a, AluOp::Flt | AluOp::Fle)) || width == 0 {
         return Ok(None);
     }
-    let wd = vs_width16(w, s, 2, width);
+    let wd = vs_width16(w, s, if f2b { 1 } else { 2 }, width);
     if wd == 0 {
         return Ok(None);
     }
-    let Some(k) = (0..2).find(|&k| (0..wd).all(|i| matches!(lane(w, s[k], i), Val::Const(_)))) else {
-        return Ok(None);
+    let k = if f2b {
+        1
+    } else {
+        let Some(k) = (0..2).find(|&k| (0..wd).all(|i| matches!(lane(w, s[k], i), Val::Const(_)))) else {
+            return Ok(None);
+        };
+        k
     };
     /* a source of no known class is not narrowed (the fp32 walk) */
     let narrow = medium_src(vs, m, s[1 - k]).unwrap_or(false);
-    let (x, c) = vs_cmp16_lanes(w, s, k, wd);
+    let (x, c) = vs_cmp16_lanes(w, a, s, k, wd);
     let c0 = c_first(&c[..wd]);
     if c[..wd].iter().any(|&v| v != c0 || half(v).is_err()) {
         return Ok(None);
@@ -156,11 +170,16 @@ pub(super) fn vs_cmp16(
     out: &mut [Val; 4],
 ) -> Result<(), MaliError> {
     let u = Val::Undef;
-    let (x, c) = vs_cmp16_lanes(w, s, k, wd);
+    let (x, c) = vs_cmp16_lanes(w, a, s, k, wd);
     let h = Val::Const(half(c_first(&c[..wd]))?);
     /* `flt(a, b)` as it is, GLSL's `a <= b` `fge(b, a)` (glsl_to_nir.cpp:
      * 2488): the constant's side after the swap */
-    let (op, kc) = if a == AluOp::Flt { (Cmpf::Lt, k) } else { (Cmpf::Ge, 1 - k) };
+    let (op, kc) = match a {
+        AluOp::Flt => (Cmpf::Lt, k),
+        /* `fneu(x, 0.0)`, the constant second */
+        AluOp::F2b => (Cmpf::Ne, 1),
+        _ => (Cmpf::Ge, 1 - k),
+    };
     let srcs = |v: Val| if kc == 0 { [h, v, u] } else { [v, h, u] };
     /* the lanes of each attribute the compare reads */
     let read = |n: u16, l: u8| x[..wd].contains(&Val::Lane(n, l));
@@ -274,4 +293,102 @@ pub(super) fn vs_mask_op16(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result
         _ => return Err(MaliError::Defect(Defect::IrIndex)),
     };
     Ok(Val::Lane(vs_node16w(vs, op, [p, q, u], 1)?, 0))
+}
+
+/// `nir_opt_shrink_vectors` of a two-lane mediump compare against a
+/// constant ([`vs_cmp16`]) of an attribute's narrowed pair whose readers
+/// take one lane only: the compare and the `f2f16` it alone reads shrink
+/// to that lane (`opt_shrink_vectors_alu` packs the lane read to lane 0),
+/// the narrowing then lane `c` of the vector's `f2fmp` alone
+/// (deqp_boolpix_bw_swz_bvec2_r_vs: `bvec2(a_in0).r` is `FADD.f32 r0.h0,
+/// r0^, 0x0.neg` and `FCMP_OR.v2f16.ne.m1 r0, r0^.h00, 0x0, 0x0`, the load
+/// `.v2`).
+pub(super) fn shrink_cmp16(vs: &mut Nir<'_>) {
+    for k in (0..vs.len).rev() {
+        let id = vs.order[k];
+        let NirNode { kind: Kind::Alu(Alu::Fcmp(_)), src, bits: 16, width: 2 } = vs.nodes[id as usize] else {
+            continue;
+        };
+        let f = match src {
+            [Val::Lane(f, 0), Val::Const(_), _] | [Val::Const(_), Val::Lane(f, 0), _] => f,
+            _ => continue,
+        };
+        let NirNode { kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(n, lo), Val::Lane(n1, hi), _], bits: 16, width: 2 } =
+            vs.nodes[f as usize]
+        else {
+            continue;
+        };
+        if n != n1 || hi != lo + 1 || !matches!(vs.nodes[n as usize].kind, Kind::Input { .. }) {
+            continue;
+        }
+        /* the one lane every reader takes, at most eight readers */
+        let mut users = [(0u16, 0usize); 8];
+        let mut nu = 0;
+        let mut lane = None;
+        let mut one = true;
+        for (u, s) in vs.uses(id) {
+            match (vs.nodes[u as usize].src[s], users.get_mut(nu)) {
+                (Val::Lane(_, l), Some(slot)) if lane.is_none_or(|x| x == l) => {
+                    lane = Some(l);
+                    *slot = (u, s);
+                    nu += 1;
+                }
+                _ => one = false,
+            }
+        }
+        let in_if = vs.ifs[..vs.nifs].iter().any(|r| matches!(r.cond, Val::Lane(c, _) | Val::Pair(c, _) if c == id));
+        let Some(l) = lane.filter(|_| one && !in_if) else { continue };
+        if vs.uses(f).any(|(u, _)| u != id) {
+            continue;
+        }
+        vs.nodes[f as usize].width = 1;
+        vs.nodes[f as usize].src = [Val::Lane(n, lo + l), Val::Undef, Val::Undef];
+        vs.nodes[id as usize].width = 1;
+        for &(u, s) in &users[..nu] {
+            vs.nodes[u as usize].src[s] = Val::Lane(id, 0);
+        }
+    }
+}
+
+/// `inot` of a one-lane float compare that nothing else reads is the
+/// inverted compare (nir_opt_algebraic.py:738-741, `is_a_number` holding
+/// under GL's float controls): `flt`/`fge` and `feq`/`fneu` swap, the
+/// sources kept. `v` is the `inot`'s lane; the new compare, or None when
+/// `v` is no such `inot` (deqp_vs16ref_not_bool: `!(a_in0.z > 0.0)` is
+/// `FCMP_OR.v2f16.ge.m1 r0, 0x0, r0^.h00`, the `float()` then the plain
+/// `CSEL.u32.eq c, 0, 0, 1.0`).
+pub(super) fn vs_inot_cmp(vs: &mut Nir<'_>, v: Val) -> Result<Option<Val>, MaliError> {
+    let Val::Lane(i, 0) = v else { return Ok(None) };
+    let NirNode { kind: Kind::Alu(Alu::Inot), src: [Val::Lane(mut c, 0), ..], .. } = vs.nodes[i as usize] else {
+        return Ok(None);
+    };
+    /* a 16-bit compare's, through the `i2i32` the 32-bit `inot` reads
+     * ([`vs_widen`]): the `inot` stands before the widening in Mesa's NIR */
+    let mut reader = i;
+    if let NirNode { kind: Kind::Alu(Alu::I2i32), src: [Val::Lane(k, 0), ..], .. } = vs.nodes[c as usize] {
+        if vs.nodes[k as usize].bits != 16 || vs.uses(c).any(|(u, _)| u != i) {
+            return Ok(None);
+        }
+        reader = c;
+        c = k;
+    }
+    let NirNode { kind: Kind::Alu(Alu::Fcmp(f)), src, bits, width: 1 } = vs.nodes[c as usize] else {
+        return Ok(None);
+    };
+    let inv = match f {
+        Cmpf::Lt => Cmpf::Ge,
+        Cmpf::Ge => Cmpf::Lt,
+        Cmpf::Eq => Cmpf::Ne,
+        Cmpf::Ne => Cmpf::Eq,
+        _ => return Ok(None),
+    };
+    if vs.uses(c).any(|(u, _)| u != reader) {
+        return Ok(None);
+    }
+    let n = if bits == 16 {
+        Val::Lane(super::vs_node16w(vs, Alu::Fcmp(inv), src, 1)?, 0)
+    } else {
+        vs.alu(Alu::Fcmp(inv), src[0], src[1], Val::Undef)?
+    };
+    Ok(Some(n))
 }

@@ -17,6 +17,7 @@ use super::*;
 /// `nir_opt_shrink_vectors` for the loads: the lanes up to the highest one
 /// read.
 pub(super) fn shrink(vs: &mut Nir<'_>, m: &Module<'_>) -> Result<(), MaliError> {
+    super::cmp16::shrink_cmp16(vs);
     /* a two-lane 16-bit product by a constant of another such product or
      * of an attribute's narrowed pair ([`vs_fmul16_input`]) whose high lane
      * nothing reads is the product of the low lane alone (`FMA.v2f16 r3,
