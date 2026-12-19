@@ -251,7 +251,6 @@ fn f1_swz_mediump_vec3_sp_fs() {
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec3_x_fragment` (cause F1): a scalar `isOk` (`abs(a-b) <= eps*abs(b)+eps`).
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn f1_swz_mediump_vec3_x_fs() {
     mali_ref::assert_matches("deqp_audit_f1_swz_mediump_vec3_x_fs");
 }
@@ -298,7 +297,6 @@ fn f1_uniform_info_mat4_fs() {
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_yyyy_fragment` (cause S1): the same opcodes in another order: Mesa does `abs(b)` and the `FMA` first.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn s1_swz_mediump_vec4_yyyy_fs() {
     mali_ref::assert_matches("deqp_audit_s1_swz_mediump_vec4_yyyy_fs");
 }
@@ -375,7 +373,6 @@ fn r1_idx_vec2_static_loop_write_component_read_fs() {
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_xyzw_vertex` (cause R1): the fragment `isOk`: Mesa does the `.zw` pair first and puts `ATEST` after the colour `MKVEC`.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn r1_swz_mediump_vec4_xyzw_vs() {
     mali_ref::assert_matches("deqp_audit_r1_swz_mediump_vec4_xyzw_vs");
 }
@@ -383,7 +380,6 @@ fn r1_swz_mediump_vec4_xyzw_vs() {
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_qpts_vertex` (cause R1): as `xyzw`, the `qpts` swizzle.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn r1_swz_mediump_vec4_qpts_vs() {
     mali_ref::assert_matches("deqp_audit_r1_swz_mediump_vec4_qpts_vs");
 }

@@ -232,7 +232,6 @@ fn mat2_postinc_lp() {
 
 /// `mat3 += mat3`, highp.
 #[test]
-#[ignore = "FC-R4c: refused as a gap; checked by contract"]
 fn mat3_addassign_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_addassign_hp");
@@ -254,7 +253,6 @@ fn mat3_float_mul_mp() {
 
 /// `matrixCompMult` of highp `mat3`s.
 #[test]
-#[ignore = "FC-R4c: refused as a gap; checked by contract"]
 fn mat3_mat3_cmult_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_cmult_hp");
@@ -576,7 +574,6 @@ fn reads_every_lane(vs: &str) -> String {
 /// shader is not a dEQP shader and may meet another refusal as other
 /// families change; run it with `--ignored linked_vertex_layout`.
 #[test]
-#[ignore = "FC-R4 measure: the program's vertex packing (note 10.1)"]
 fn linked_vertex_layout() {
     let _one = serial();
     let mut bad = Vec::new();

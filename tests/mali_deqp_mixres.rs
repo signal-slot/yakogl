@@ -92,7 +92,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `in0 == in1` of two highp vec3s (`operator.binary_operator.equal.highp_vec3_fragment`,
 /// step M2-4c): `FCMP_OR.f32` per lane, the three masks reduced.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_bin_eq_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_bin_eq_vec3");
 }
@@ -171,7 +170,6 @@ fn hp_loop_while_dynamic() {
 
 /// `lessThan(in0, in1)` of highp vec3s (`operator.float_compare.lessThan.highp_vec3_fragment`, step M2-4c).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_lt_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_lt_vec3");
 }
@@ -278,7 +276,6 @@ fn rnd_block_store() {
 /// A live fp32 sum of a mediump float uniform under `if` arms
 /// (`shaders.random.conditionals.fragment.1`, step M2-2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_cond1() {
     mali_ref::assert_matches("deqp_mixres_rnd_cond1");
 }

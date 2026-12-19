@@ -137,14 +137,12 @@ fn fcm_int_to_mat4() {
 
 /// `shaders.conversions.vector_to_vector.ivec3_to_vec3_fragment`: three `F16_TO_S32.rtz` / `S32_TO_F32` lanes, the harness as a pair and a lone lane (step 2, width 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fcm_ivec3_to_vec3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_ivec3_to_vec3");
 }
 
 /// `shaders.conversions.vector_to_vector.ivec4_to_vec4_fragment`: four int round-trip lanes, two pair harnesses joined by `LSHIFT_AND.v2i16` (step 2, width 4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fcm_ivec4_to_vec4() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_ivec4_to_vec4");
 }
@@ -158,7 +156,6 @@ fn fcm_rnd_cmp_ops() {
 
 /// `shaders.random.scalar_conversion.fragment.40`: `S32_TO_F32` of an int uniform beside a constant half (`nir_fs.rs:3956`; step 6).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fcm_rnd_conv_const() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_conv_const");
 }
@@ -196,7 +193,6 @@ fn tk_rnd_bias_dead_proj() {
 
 /// `shaders.random.texture.fragment.70`: `texture2DProj(.., float(bool(b)))` whose bias folds to 0.0: Mesa's plain `2d.computed` (TM1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_zero() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_zero");
 }

@@ -127,7 +127,6 @@ fn assert_matches(name: &str) {
 /// three words not padded; 27 `FMA.f32`, each colour lane narrowed alone).
 /// Shape C1, step FR5 (`nir_fs.rs:11835`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn highp_mat3_dyn_mul() {
     assert_matches("highp_mat3_dyn_mul");
 }
@@ -163,7 +162,6 @@ fn inter_9() {
 /// `val.a.x + val.b.y`, struct members fp32 (`FADD.f32 r.h0` of each word,
 /// then the fp16 compare). Shape E, step FR7 (`mod.rs:1824`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn lk_struct_fo_vec4_vec3() {
     assert_matches("lk_struct_fo_vec4_vec3");
 }
@@ -171,7 +169,6 @@ fn lk_struct_fo_vec4_vec3() {
 /// `shaders.linkage.uniform_struct_vec4_float`: `isOk` of `val.b +
 /// val.a.x`. Shape E, step FR7 (`mod.rs:1824`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn lk_struct_vec4_float() {
     assert_matches("lk_struct_vec4_float");
 }

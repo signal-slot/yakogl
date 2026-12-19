@@ -162,7 +162,6 @@ fn assert_matches(name: &str) {
 /// constant `v_color` into the fragment shader; its x is a sum below fp16's
 /// normal range, which Mesa makes -0.0 (`0x8000`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fp16_sub_highp_mat3() {
     assert_matches("fp16_sub_highp_mat3");
 }
@@ -170,7 +169,6 @@ fn fp16_sub_highp_mat3() {
 /// `uniform_api.value.initial.*.nested_structs_arrays.mat4_mat2_fragment`:
 /// compares of nested struct arrays of mat4 and mat2, more pair nodes than 255.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ftl_nested_initial() {
     assert_matches("ftl_nested_initial");
 }
@@ -301,7 +299,6 @@ fn precision_trig51() {
 /// `state_query.shader.uniform_value_sampler`: `vec4(texture2D(highp s, ..).x)`;
 /// Mesa's look-up here is 16-bit (`TEX_SINGLE ... .16.r`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texhighp_sampler_value() {
     assert_matches("texhighp_sampler_value");
 }

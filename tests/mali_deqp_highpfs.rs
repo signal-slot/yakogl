@@ -209,7 +209,6 @@ fn hp_pow_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.sign.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sign_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_sign_vec3");
 }
@@ -237,14 +236,12 @@ fn hp_sin_vec4() {
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec3_fragment` (step HF2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_smoothstep_float_float_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_smoothstep_float_float_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec3_fragment` (step HF2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_smoothstep_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_smoothstep_vec3");
 }
@@ -384,7 +381,6 @@ fn pt_add_vec4_float() {
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.clamp.mediump_vec2_float_fragment` (step PT2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn pt_clamp_vec2_float_float() {
     mali_ref::assert_matches("deqp_highpfs_pt_clamp_vec2_float_float");
 }
@@ -457,7 +453,6 @@ fn pt_sub_assign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.sub.mediump_float_vec4_fragment` (step PT1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn pt_sub_float_vec4() {
     mali_ref::assert_matches("deqp_highpfs_pt_sub_float_vec4");
 }

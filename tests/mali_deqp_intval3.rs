@@ -175,7 +175,6 @@ fn opfs_pre_decrement_result_int_mediump() {
 /// `shaders.operator.sequence.no_side_effects.mediump_bool_vec2_fragment`:
 /// `vec2(bool)` as an fp16 `.f1` compare, `F16_TO_S32` and `S32_TO_F32`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn opfs_sequence_bool_vec2_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_sequence_bool_vec2_mediump");
 }

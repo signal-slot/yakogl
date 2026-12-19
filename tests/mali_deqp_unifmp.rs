@@ -109,7 +109,6 @@ fn assert_matches(name: &str) {
 /// uniforms multiplied, the colour mediump (fp32 words, a mat3's padded
 /// columns; site `nir_fs.rs:10318`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn highp_mat3_mul() {
     assert_matches("highp_mat3_mul");
 }
@@ -117,7 +116,6 @@ fn highp_mat3_mul() {
 /// `shaders.matrix.mul.uniform_highp_vec3_mat3_fragment`: a highp varying
 /// times a `highp mat3` (fp32 FMA chains, each lane narrowed alone).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn highp_vec3_mat3() {
     assert_matches("highp_vec3_mat3");
 }

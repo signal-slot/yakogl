@@ -160,7 +160,6 @@ fn fma_geom_reflect_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fma_geom_refract_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_geom_refract_vs");
 }
@@ -177,7 +176,6 @@ fn fma_matmul_const_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fma_matmul_dynamic_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_matmul_dynamic_vs");
 }
@@ -194,13 +192,11 @@ fn fma_mulassign_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fma_random_trig_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_random_trig_vs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fma_trig_acos_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_trig_acos_vs");
 }

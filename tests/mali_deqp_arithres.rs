@@ -134,7 +134,6 @@ fn fsvec_log_vec2() {
 
 /// `pow` of two mediump `vec4`s: four `log2`/`exp2` kernel pairs.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fsvec_pow_vec4() {
     mali_ref::assert_matches("deqp_arithres_fsvec_pow_vec4");
 }
@@ -175,7 +174,6 @@ fn matdiv_hp_mat3_mat3() {
 /// vertex `in0 != in1` of two mediump `vec2` attributes: two fp32
 /// `FCMP_OR.f32.ne.m1`, the second lane's result the first's accumulator.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vsfne_mediump_vec2() {
     mali_ref::assert_matches("deqp_arithres_vsfne_mediump_vec2");
 }

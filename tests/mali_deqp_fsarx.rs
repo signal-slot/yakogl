@@ -112,7 +112,6 @@ fn ck_exp_highp_vec2() {
 /// lane: `FCMP_OR.f32.ne.m1` of the uniform word against the loaded fp32 word.
 /// Cluster FN, step FX10 (`nir_fs.rs:9720`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fn_rnd_cond15() {
     assert_matches("fn_rnd_cond15");
 }
@@ -131,7 +130,6 @@ fn g_acos_vec2() {
 /// ivec2)`: the same harness at width 2. Cluster I2, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn i2_conv_float_ivec2() {
     assert_matches("i2_conv_float_ivec2");
 }
@@ -140,7 +138,6 @@ fn i2_conv_float_ivec2() {
 /// ivec3)`: the same harness at width 3 (Mesa narrows x, y as a pair and z
 /// alone). Cluster I3, step FX1 (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn i3_conv_float_ivec3() {
     assert_matches("i3_conv_float_ivec3");
 }
@@ -150,7 +147,6 @@ fn i3_conv_float_ivec3() {
 /// `ivec4` uniform; `floor` of a computed fp16 lane. Cluster I4, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn i4_conv_float_ivec4() {
     assert_matches("i4_conv_float_ivec4");
 }
@@ -258,7 +254,6 @@ fn sb_sel_bvec3() {
 /// `ivec3`: `F32_TO_S32.rtz` arms, `S16_TO_S32` of the mask, `CSEL.u32.eq`,
 /// `S32_TO_F32`. Cluster SI, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn si_sel_ivec3() {
     assert_matches("si_sel_ivec3");
 }
@@ -306,7 +301,6 @@ fn xt_float_dyn_static() {
 /// (`ICMP_OR.s32.lt.m1` + `MUX.v2i16`). Cluster XV, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn xv_vec2_direct_dyn() {
     assert_matches("xv_vec2_direct_dyn");
 }

@@ -74,7 +74,6 @@ fn constructor_second_stays_refused() {
 }
 
 #[test]
-#[ignore = "differs: the walk builds the constant pair (-2.0, 9.0) as MKVEC.v2i16 of two splat words, Mesa reads one word 0x4880C000 (u5.w1); both fuse"]
 fn pair_inside_the_constant_stays_fused() {
     mali_ref::assert_matches("fmafuse_vs_t");
 }

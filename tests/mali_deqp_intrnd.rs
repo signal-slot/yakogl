@@ -100,7 +100,6 @@ fn dead_bool_cmp_fs() {
 /// `int(e) != i` and nested `if`s on folded bools; only the `uniform vec4`
 /// colour times a constant pair and one varying lane are left.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn dead_cond_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_cond_fs");
 }
@@ -119,7 +118,6 @@ fn dead_ivec_uniform_fs() {
 /// to 1.0/0.0, and `S32_TO_F32` narrowed by `FADD.f32 .h0`; the `ivec4`
 /// locals are dead.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn int_uniform_lanes_fs() {
     mali_ref::assert_matches("deqp_intrnd_int_uniform_lanes_fs");
 }

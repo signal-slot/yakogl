@@ -66,7 +66,6 @@ fn negzero_constglobal_reduced() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn negzero_constglobal_vs() {
     mali_ref::assert_matches("deqp_negzero_constglobal_vs");
 }
