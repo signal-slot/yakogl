@@ -129,6 +129,9 @@ pub struct Fs<'s> {
     /// `f2fmp` of the variable stands once the dead code is gone (a read
     /// only a replaced colour store took is none).
     pub(super) var_live_key: [u32; MAX_VARYINGS],
+    /// The varying lanes two or more live instructions read
+    /// ([`fs_bool::lanes_read_twice`], [`Fs::mask_op`]).
+    pub(super) lanes_read_twice: u128,
     /// Each read float varying location's declared components (0: not
     /// read, or not a float), for [`conversion_order`].
     pub(super) var_comps: [u8; MAX_VARYINGS],
