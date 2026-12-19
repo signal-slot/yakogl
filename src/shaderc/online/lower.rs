@@ -732,6 +732,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         blk!(c.early);
     }
     blk!(m.local_init);
+    blk!(m.returns);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -893,6 +894,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         mesa_prec: moved_slice(m.mesa_prec, &map),
         aggregates,
         local_init: moved_slice(m.local_init, &map),
+        returns: moved_slice(m.returns, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -1037,6 +1039,7 @@ fn lower_ordered<'a>(
         origin_args: AVec::new(),
         splat: AVec::new(),
         local_init: AVec::new(),
+        returns: AVec::new(),
         cur: Prec::High,
         cur_class: Prec::None,
         slot_prec: None,
@@ -1131,6 +1134,7 @@ fn lower_ordered<'a>(
         mesa_prec: l.mesa_prec.into_slice(),
         aggregates: l.aggregates.into_slice(),
         local_init: a.alloc_copy(l.local_init.as_slice())?,
+        returns: a.alloc_copy(l.returns.as_slice())?,
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1235,6 +1239,8 @@ struct Lower<'x, 'a> {
     /// Whether each local was declared with an initialiser, in step with
     /// [`Lower::locals`]. See [`ir::Module::local_init`].
     local_init: AVec<'a, bool>,
+    /// The value of each inlined `return`. See [`ir::Module::returns`].
+    returns: AVec<'a, ValueId>,
     /// The [`Prec`] the instructions of the expression being lowered
     /// record ([`Precs::instr`]); High outside any expression (a copy the
     /// lowering makes is read at full width).
@@ -5654,6 +5660,7 @@ impl<'a> Lower<'_, 'a> {
                         let w = self.width(e)?;
                         let v = self.value(e, w, out)?;
                         self.last_ret = Some(v);
+                        self.returns.push(self.a, v.val)?;
                         Ok(Ret::Value(v))
                     }
                     /* `f(x);` where `f` returns a value: the result is
@@ -6038,6 +6045,7 @@ impl<'a> Lower<'_, 'a> {
             }
             Want::Value(_) => {
                 let v = self.value(e, slot.comps, out)?;
+                self.returns.push(self.a, v.val)?;
                 self.store_local(slot, v, out)
             }
             /* A function that returns a value, called as a statement

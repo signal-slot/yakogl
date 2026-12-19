@@ -23,7 +23,10 @@
 //!    itself (:151-163): a whole assignment's right-hand side is no
 //!    candidate, its operands are, and so is every other rvalue, a
 //!    constructor's lane among them (`vec_ctor.x = swizzle(arg)`,
-//!    ast_function.cpp:1619-1632).
+//!    ast_function.cpp:1619-1632). A user function's `return` value is
+//!    one too: Mesa runs the pass on the function before it is inlined,
+//!    where the value is an `ir_return`'s, though the IR stores it whole
+//!    in the caller ([`Tree::returned`]).
 //! 2. `do_algebraic` (opt_algebraic.cpp), of which only
 //!    `reassociate_constant` (:175-216, :276-284) changes these trees: for
 //!    `op(const, tree)` of one operation it walks the tree, operand 0
@@ -123,6 +126,9 @@ struct Tree<'m, 'a, 'f> {
     /// together; false for the shader NIR's entry ([`passes_nir`]), whose
     /// constant folding is NIR's own, at Mesa's time.
     fold: bool,
+    /// The module's [`Module::returns`] name its values: it has its
+    /// precision tables and [`ilt_trees`] did not renumber it.
+    returns: bool,
 }
 
 /// The storage of a function's `in` parameter, which is what a value of
@@ -303,6 +309,7 @@ fn run<'s>(
         prec,
         fp16,
         fold: walks,
+        returns: trees.is_none() && m.has_prec(),
     };
     t.count();
     if t.struct_array_reads() {
@@ -1759,6 +1766,15 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// The value `v` is a `return`'s of an inlined function
+    /// ([`Module::returns`]): Mesa's passes see it in the function, an
+    /// `ir_return`'s rvalue, which the rebalance visitor handles
+    /// (`ir_rvalue_enter_visitor::visit_enter(ir_return)`), not the
+    /// right-hand side of the caller's assignment the IR stores it with.
+    fn returned(&self, v: ValueId) -> bool {
+        self.returns && self.m.returns.contains(&v)
+    }
+
     /// Where the value `v` is in GLSL's tree after the grafts
     /// ([`Tree::graft`]): the read it is grafted into, in turn; else `v`.
     fn graft_site(&self, mut v: ValueId) -> ValueId {
@@ -1829,6 +1845,8 @@ impl Tree<'_, '_, '_> {
                  * ir_rvalue_enter_visitor), and a leaf of its readers'
                  * trees ([`Tree::reduction`]) */
                 Use::Many => true,
+                /* a return's value, or a value grafted into one */
+                _ if self.returned(v) || self.returned(self.graft_site(v)) => true,
                 _ => !self.whole_rhs(self.graft_site(v)),
             };
             self.visit(v, handled, 0)?;
