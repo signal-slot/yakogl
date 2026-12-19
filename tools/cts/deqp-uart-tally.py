@@ -514,6 +514,25 @@ def capture_self_test():
     checks.append(("no case numbering: 2 lost by the counters, unplaced, and they stay in none",
                    (pl["loss"] or {}).get("lost") == 2 and "2 more lost cases could not be placed" in out.getvalue()
                    and "Lost %s" % names[2] not in out.getvalue()))
+    # past the photo deadline (v3d_board.c): the INCOMPLETE record, the case lines after it, and
+    # the closing record last, after dEQP's summary or at the lifetime's end without one
+    inc = v3d_log({0, 1, 2, 3, 4}).split("\n")
+    rec = "v3d_deqp: build 0123abcd INCOMPLETE (the photo deadline came first): 2 cases, P 2 F 0 R 0 N 0 other 0"
+    inc.insert(1 + 2 * 2, rec)  # after case #1's lines
+    inc = [l for l in inc if not l.startswith("v3d_deqp: build 0123abcd DONE")]
+    ended = "\n".join(inc).rstrip("\n") + "\n" + "v3d_deqp: build 0123abcd INCOMPLETE END (dEQP ended after " \
+        "the record): 5 cases, P 5 F 0 R 0 N 0 other 0\n"
+    r = scan(ended)
+    checks.append(("case lines after the INCOMPLETE record, then the summary and the closing record: complete, "
+                   "every case named, nothing lost or damaged",
+                   read_log(ended)[0] is None and sorted(r["got"]) == names[:5] and r["loss"] is None
+                   and not r["damaged"] and sorted(n for n, _ in r["cases"].values()) == names[:5]))
+    life = "\n".join(l for l in inc if not l.startswith("deqp: done") and not l.startswith("deqp: summary")) \
+        .rstrip("\n") + "\nv3d_deqp: build 0123abcd INCOMPLETE END (the lifetime ran out: the watchdog resets the " \
+        "SoC, later cases have no line): 5 cases, P 5 F 0 R 0 N 0 other 0\n"
+    checks.append(("the lifetime's closing record, no summary: MISSING (not a result), the cases after the "
+                   "INCOMPLETE record named",
+                   (read_log(life)[0] or "").startswith("MISSING") and sorted(scan(life)["got"]) == names[:5]))
     # a spliced result line (a name no case line has) does not make a case seen
     splice = lossy_text.replace("deqp: Pass %s" % names[4], "deqp: Pass %sXX" % names[4])
     checks.append(("a damaged result line is named and the case stays lost",
