@@ -1537,6 +1537,21 @@ impl<'s> Fs<'s> {
         let u = Val::Undef;
         match (a, b) {
             (Val::Const(x), Val::Const(y)) => Ok(Val::Const(if op == Alu::Ior { x | y } else { x & y })),
+            /* a lane the constants decided beside run-time lanes (an
+             * `ivec == ivec` with a constant lane on both sides): `ior(a,
+             * true)` is true, `ior(a, false)` `a`, `iand(a, false)` false,
+             * `iand(a, true)` `a` (nir_opt_algebraic.py), so the reduction
+             * keeps the run-time lanes' compares alone or is a constant,
+             * whose `if` `nir_opt_dead_cf` removes ([`walk_nodes`]). Not
+             * where the constant takes a compare of a varying's lane away:
+             * the link kept that lane and Mesa's load stays as wide
+             * (random.comparison_ops.fragment.27's `.v3` load of which one
+             * lane is read), which the layout does not draw */
+            (Val::Const(k @ (0 | u32::MAX)), v) | (v, Val::Const(k @ (0 | u32::MAX)))
+                if (self.bool32(v) || self.mask16(v)) && ((k == 0) == (op == Alu::Ior) || !self.reads_input(v, 0)) =>
+            {
+                Ok(if (k == 0) == (op == Alu::Ior) { v } else { Val::Const(k) })
+            }
             /* `iand(inot(a), inot(b))` is `inot(ior(a, b))`
              * (nir_opt_algebraic.py, De Morgan): deqp_fsunif_arr_bvec4's
              * `u_var[0] == bvec4(true, true, false, false)`, its two false
@@ -1599,6 +1614,17 @@ impl<'s> Fs<'s> {
                 self.node(op, [a, b, u], at)
             }
             _ => Err(MaliError::IntValue),
+        }
+    }
+
+    /// `v`'s tree reads a varying's lane ([`Fs::mask_op`]).
+    fn reads_input(&self, v: Val, depth: u8) -> bool {
+        let Val::Lane(n, _) = v else { return false };
+        let nd = self.nir.nodes[n as usize];
+        match nd.kind {
+            Kind::Input { .. } => true,
+            Kind::Alu(a) => depth >= 16 || nd.src[..a.arity()].iter().any(|&x| self.reads_input(x, depth + 1)),
+            _ => false,
         }
     }
 
