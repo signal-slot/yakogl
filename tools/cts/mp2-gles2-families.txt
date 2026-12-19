@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Cause-family rules for the STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2, back end gpu-vivante with
+# the vivante-st feature) dEQP-GLES2 not-pass cases (read by python3 -I tools/cts/slices.py families
+# --board mp2 --set gles2 --rules <this file>). One rule per line, tab separated:
+#   <family-id> TAB <comma-separated case globs> [TAB <message regex> [TAB <fixing commit>]]
+# Globs (fnmatch) match the full case name, the regex (re.search) the first board message of the
+# row; the first matching line wins, so specific rules come first. The rules are triage (causes),
+# never counts. The slices' cases.tsv rows of the shader groups carry no message and the texture
+# rows only 'Image comparison failed' / 'Image verification failed', so the Fail rules are globs.
+# The X2 (GC7000UL, the same Vivante family) passes the same tree, so every Fail here is the
+# DK's own: the vivante-st path or the part. The vivante-st compile differs from the GC7000UL
+# compile only by where a float literal is read from (SelectOptions::f20_literals,
+# src/shaderc/online/select.rs, from ChipProfile::reads_lane_z_literals in
+# src/core/gpu/vivante/profile.rs) and the moves and mul/add splits that placement causes; no
+# program of the tree uses the address register, so the ST row's hwdb bits no_index_const_on_a0
+# and movai_movar_dirty_data_fix false reach none of them, and no_oneconst_limit only relaxes a
+# rule the compiler keeps everywhere (host compile diff of every dumped dEQP-GLES2 program under
+# both feature sets, in this file's commit message).
+#
+# Family ids, prefixed with the cause:
+#   lanez-*       the per-power-on lane-z gain: lane-z (blue) results of the fragment stage, ALU
+#                 products and constants alike, come back x1.3125 or x1.875 on one fixed half of
+#                 the pixels, the gain chosen at each GPU power-on (docs/notes/
+#                 stm32mp257f-dk-lane-z.md section 5 and 6.1; the f20-literal cause of
+#                 stm32mp257f-dk-p9.md "Cause of the DK-only failures" is refuted in lane-z.md
+#                 section 2). Suspected GPU state yakogl's init leaves unprogrammed; no host fix
+#                 until the board decides it. The suffix names the path that carries lane z.
+#   alpha-*       an alpha-only failure the blue gain cannot explain (lane-z.md 6.2, open).
+#   ns-allowed-*  a NotSupported for a capability ES 2.0 does not require; the X2 and the
+#                 i.MX8MP report the same names (stm32mp257f-dk-p10.md, the 34 accepted
+#                 NotSupported; tools/cts/es2-accepted.txt). Not a defect, no fix wanted.
+#   qw-*          a QualityWarning (the case passes its tolerance with a warning), the same
+#                 names the X2 warns on.
+#
+#   lanez-texture-cube-coordinate  texture.specification's cube cases. Their fragment shader
+#       (es2fTextureSpecificationTests.cpp TexCubeShader) builds the cube coordinate from
+#       v_coord*2.0-1.0 and +-1 literals: the compile writes the coordinate's z with a mad or
+#       mov into lane z before the texld, so the gain moves the look-up. Hence a8, l16f and the
+#       float formats fail too, while every 2d case of the same shards, whose shader is texld
+#       alone, passes in the same boot (shard 120 of the 7abb37b1 shards115-137 slice). They
+#       passed in the P9 sweep (tools/cts/log/2026-11-mp2-gles2-p9, its boot level not
+#       recorded): a rerun with the boot level read decides.
+#   alpha-mipmap-generate  texture.mipmap.{2d,cube}.generate of the formats with a multi-bit
+#       alpha (a8, la88, rgba4444, rgba8888 2d; a8 cube). The formats without alpha (l8,
+#       rgb565, rgb888) and rgba5551 end in the X2's QualityWarning; a8 has no blue, so the
+#       lane-z gain does not explain them. P9 had them Pass or QualityWarning. Candidate: the
+#       per-boot alpha excess of lane-z.md 6.2 (gl_test 47, 141, 182), unmeasured per boot.
+#   lanez-texture-colour-scale  every colour texture.* case that goes through TextureRenderer's
+#       u_colorScale product (filtering, size, format, wrap, mipmap): stm32mp257f-dk-p9.md
+#       "dEQP-GLES2 sweep" class (b), lane-z.md 6.1; the shader compiles byte-identically on
+#       both rows (tests/vivante_st_texture_renderer.rs); a8 passes (blue 0).
+#   lanez-fbo-colour-scale  fbo.render.color.mix_*: the same u_colorScale product on a texture
+#       rendered into (lane-z.md 6.1; p9.md slice 1).
+#   lanez-fs-mul-mad  fragment_ops.interaction.basic_shader: a fragment mul or mad writes the
+#       colour's z or w (p9.md class (c); lane-z.md 6.1).
+#   lanez-fs-dynamic-indexing  shaders.indexing.* and shaders.struct.*nested_struct_array*
+#       (fragment). The compile lowers every indexed array to cmp/select chains with no
+#       address register, so the ST row's a0 bits do not apply; the vivante-st compile differs
+#       from the GC7000UL one by literal placement only (struct.local.nested_struct_array and
+#       its dynamic_index variant compile byte-identically). tmp_array and vector_subscript
+#       cases flip between the 7abb37b1 and 2f540d98 runs of the same shards: per boot.
+#   lanez-vs-arithmetic  the vertex-stage cases: operator smoothstep, mod, log, refract,
+#       faceforward, sequence.side_effects, pre_increment_result, matrix.mul.dynamic,
+#       indexing.vector_subscript *_vertex, all vec3 or vec4 but pre_increment_result's
+#       mediump_vec2, so lane z of a vertex result reaches the colour; gl_test 47 and 182 show the
+#       same in the vertex stage (p9.md "Cause of the DK-only failures"). The compile differs
+#       from the GC7000UL one by literal placement only, and most failed in P9 under the
+#       GC7000UL compile too. The vertex-stage reach of the gain is not yet shown on the board.
+#   lanez-fs-arithmetic  the remaining fragment shader cases (operator, random incl. combined
+#       and texture, swizzles, conversions, functions, constant_expressions, matrix, algorithm,
+#       builtin_variable.fragcoord_xyz): p9.md class (a), lane-z.md 6.1, 6.3 and 6.4. 6.3's
+#       test is met: div.mediump_vec3 and div.mediump_vec4 fail together (shard 67 of the
+#       2f540d98 shards046-068 slice) and highp_vec3 and highp_vec4 pass together (shard 66),
+#       so div is 6.1, not the non-t1 colour output. Many of these flip between runs.
+#
+# ---- NotSupported allowed by ES 2.0 and QualityWarning, the names the X2 reports too ----
+ns-allowed-multisample	dEQP-GLES2.functional.multisample.*	No multisample buffers
+ns-allowed-clip-control	dEQP-GLES2.functional.clip_control.*	EXT_clip_control is not supported
+ns-allowed-msrtt	dEQP-GLES2.functional.multisampled_render_to_texture.*	EXT_multisampled_render_to_texture is not supported
+ns-allowed-compressedtexsubimage2d	dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_*	No suitable compressed formats found
+qw-rasterization-line-interpolation	dEQP-GLES2.functional.rasterization.interpolation.*	Interpolation was calculated using projected coord
+qw-mipmap-generate-low-quality	dEQP-GLES2.functional.texture.mipmap.*.generate.*	Low-quality method used
+#
+# ---- texture paths ----
+lanez-texture-cube-coordinate	dEQP-GLES2.functional.texture.specification.*cube*
+alpha-mipmap-generate	dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_*,dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_*
+lanez-texture-colour-scale	dEQP-GLES2.functional.texture.filtering.*,dEQP-GLES2.functional.texture.size.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wrap.*,dEQP-GLES2.functional.texture.mipmap.*
+lanez-fbo-colour-scale	dEQP-GLES2.functional.fbo.render.color.mix_*
+#
+# ---- shader paths ----
+lanez-fs-mul-mad	dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.*
+lanez-fs-dynamic-indexing	dEQP-GLES2.functional.shaders.indexing.*_fragment,dEQP-GLES2.functional.shaders.struct.*nested_struct_array*_fragment
+lanez-vs-arithmetic	dEQP-GLES2.functional.shaders.*_vertex,dEQP-GLES2.functional.shaders.random.*.vertex.*
+lanez-fs-arithmetic	dEQP-GLES2.functional.shaders.*_fragment,dEQP-GLES2.functional.shaders.random.*.fragment.*,dEQP-GLES2.functional.shaders.random.*.combined.*,dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
