@@ -26,7 +26,21 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vscprod
 //! ```
 //!
+//! The `deqp_vscprod16_*` references are vertex trees Mesa builds as fp16
+//! vectors (a mediump product beside a constant product, a highp product of
+//! a 16-bit value: the cases the fold of `fmul(#a, fmul(b, #c))` refuses in
+//! a shader with a mediump tree, nir/alu_sized.rs). The old walks build no
+//! such tree, and no new shape goes into them (issue #11251): the shader NIR
+//! path (feature `mali-shader-nir`) is where they compile. [`SNIR_LOWERED`]
+//! holds the references it makes byte-equal, checked with the feature on;
+//! [`LOWERED16`] the ones the old walks already make byte-equal.
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_vscprod
+//! ```
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -270,4 +284,44 @@ fn references_parse() {
 #[test]
 fn contract() {
     mali_ref::assert_contract("deqp_vscprod_", LOWERED, DIFFERS);
+}
+
+/// The references the shader NIR path makes byte-equal (feature
+/// `mali-shader-nir`), with or without the `deqp_` prefix: the old walks
+/// refuse each one in its vertex shader at the constant-product fold.
+#[cfg(feature = "mali-shader-nir")]
+const SNIR_LOWERED: &[&str] = &[
+    /* `f16(i * 0.75) * -0.75` as `FMA.v2f16` after an `MKVEC.v2i16` of a
+     * constant half and the narrowed lane (random.scalar_conversion.vertex.4) */
+    "deqp_vscprod_rnd_sconv4",
+    /* `f2f32(0.75 * d) * -1.5`, `d` a mediump uniform
+     * (random.basic_expression.vertex.24) */
+    "deqp_vscprod_rnd_expr24",
+    /* random.basic_expression.combined.37 */
+    "deqp_vscprod16_rnd_comb37",
+    /* random.basic_expression.vertex.78 */
+    "deqp_vscprod16_rnd_expr78",
+];
+
+/// Each of [`SNIR_LOWERED`] is byte-equal to Mesa's on the shader NIR path.
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn shader_nir_path() {
+    for name in SNIR_LOWERED {
+        mali_ref::assert_matches(name);
+    }
+}
+
+/// The `deqp_vscprod16_*` references the old walks make byte-equal: the
+/// mediump scalar `degrees`/`radians` of a vertex attribute
+/// (operator.angle_and_trigonometry.{degrees,radians}.mediump_float_vertex),
+/// which sf-vs-cprod16 still found refused at this fold and which compile now.
+const LOWERED16: &[&str] = &["degrees_mediump_float", "radians_mediump_float"];
+
+/// The contract of every `deqp_vscprod16_*` reference
+/// (`mali_ref::assert_contract`): each of [`LOWERED16`] stays byte-equal,
+/// every other one is refused as a gap or compiles, never a defect.
+#[test]
+fn contract16() {
+    mali_ref::assert_contract("deqp_vscprod16_", LOWERED16, &[]);
 }
