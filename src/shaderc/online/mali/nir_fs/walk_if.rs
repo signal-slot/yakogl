@@ -92,7 +92,16 @@ pub(super) fn walk_if_sides(
         && compare(inner(src[1])[0])
         && kind(inner(src[1])[1]) == Some(Kind::Alu(Alu::Icmp(Cmpf::Lt)));
     let capped = capped || merged_head;
-    if !compare(cond) && !capped {
+    /* or a mediump kept do-while's second exit, `iand(c3, !c0)` of `if
+     * (c0) continue; else if (c3) break;` ([`else_break`]: one
+     * `ICMP_AND` before its `BRANCHZ`) */
+    let second_exit = !prec.highp
+        && f.kept.is_some()
+        && f.loops == 0
+        && then_ == [Node::Break]
+        && else_.is_empty()
+        && and_of_compares(cond);
+    if !compare(cond) && !capped && !second_exit {
         return Err(MaliError::IfForm);
     }
     if f.nir.nifs >= nir::MAX_IFS {
