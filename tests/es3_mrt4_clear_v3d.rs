@@ -1284,3 +1284,119 @@ fn a_drawbuffer_of_four_is_invalid_value() {
     }
     assert!(since(m).is_empty());
 }
+
+/* ---- a masked clear over targets of different channel counts ------------------------------ */
+
+/// The number of colour channels a renderbuffer format has, and so the
+/// channel bits (R = bit 0 .. A = bit 3) a clear quad may write to it.
+fn channel_bits(f: GLenum) -> u32 {
+    match f {
+        GL_R8 => 0b0001,
+        GL_RG8 => 0b0011,
+        GL_RGB8 | GL_RGB565 => 0b0111,
+        _ => 0b1111,
+    }
+}
+
+/// RT `rt`'s COLOR_WRITE_MASKS nibble of the clear quad as the job builder
+/// takes it (an enabled channel is a set bit): RT 0 from `colormask`, RT 1..3
+/// from `rt_colormask` when `rt_colormask_own`, else RT 0's nibble
+/// (v3dx_emit.c:571-585).
+fn quad_nibble(st: &V3dJobState, rt: usize) -> u32 {
+    if rt > 0 && st.rt_colormask_own {
+        (st.rt_colormask >> (4 * (rt - 1))) & 0xf
+    } else {
+        st.colormask & 0xf
+    }
+}
+
+/// One scissored, colour-masked glClear over `formats` with `draw_buffers`
+/// (GL_NONE where a slot is off): the quad's nibble of each RT is the GL's
+/// mask limited to the channels the target has, and 0 for a GL_NONE slot.
+/// Mesa's st clear_with_quad sets the one mask on every RT (st_cb_clear.c:239)
+/// and v3d's emit_state closes the RTs without a colour buffer.
+fn masked_quad_nibbles(formats: &[GLenum], draw_buffers: &[GLenum], mask: [u8; 4]) {
+    let _g = rig();
+    let n = formats.len();
+    let _fb = Fb::new(formats);
+    let gl_mask: u32 = mask.iter().enumerate().map(|(i, b)| u32::from(*b) << i).sum();
+    let m = mark();
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDrawBuffers(draw_buffers.len() as GLsizei, draw_buffers.as_ptr());
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(BOX[0], BOX[1], BOX[2], BOX[3]);
+        glColorMask(mask[0], mask[1], mask[2], mask[3]);
+        glClearColor(0.9, 0.1, 0.7, 0.3);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glFinish();
+        glColorMask(1, 1, 1, 1);
+        glDisable(GL_SCISSOR_TEST);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "{formats:x?}: {:?}", logs());
+    let j = since(m);
+    let quad =
+        j.iter().flat_map(|s| s.quads.iter()).next().unwrap_or_else(|| panic!("{formats:x?}: no quad: {:?}", logs()));
+    let st = &quad.0;
+    assert_eq!(quad.2, 6, "{formats:x?}: a quad");
+    for rt in 0..n {
+        let want = if draw_buffers[rt] == GL_NONE { 0 } else { gl_mask & channel_bits(formats[rt]) };
+        let got = quad_nibble(st, rt);
+        assert_eq!(
+            got, want,
+            "{formats:x?} draw buffers {draw_buffers:x?} GL mask {gl_mask:#06b}: RT {rt} ({:#x}) COLOR_WRITE_MASKS \
+             nibble {got:#06b}, want {want:#06b}",
+            formats[rt]
+        );
+    }
+}
+
+const ON4: [GLenum; 4] = ALL4;
+
+/// Several RGBA8 targets: every RT's nibble is the GL's mask, for 2, 3 and 4
+/// targets and a scissor.
+#[test]
+fn masked_scissored_clear_of_rgba8_targets_gives_every_rt_the_gl_mask() {
+    masked_quad_nibbles(&[RGBA8, RGBA8], &ALL4[..2], [1, 0, 1, 1]);
+    masked_quad_nibbles(&[RGBA8, RGBA8, RGBA8], &ALL4[..3], [0, 1, 1, 0]);
+    masked_quad_nibbles(&[RGBA8; 4], &ON4, [1, 1, 0, 1]);
+}
+
+/// A GL_NONE draw buffer is closed (nibble 0) beside masked RGBA8 targets.
+#[test]
+fn masked_scissored_clear_closes_a_none_target() {
+    masked_quad_nibbles(&[RGBA8, RGBA8, RGBA8, RGBA8], &[ALL4[0], ALL4[1], GL_NONE, ALL4[3]], [1, 0, 1, 1]);
+    masked_quad_nibbles(&[RGBA8, RGBA8, RGBA8, RGBA8], &[ALL4[0], GL_NONE, ALL4[2], GL_NONE], [1, 1, 0, 1]);
+}
+
+/* The channel-limited rows. The quad's GlesDraw has no per-target channel
+ * data: `clear_quad_draw` takes `clear_color_mask` for every RT, and the GL
+ * core fills `target_color_mask` only for a draw (draw.rs `per_target_masks`,
+ * and only for R/RG integer and narrowed textures), never for a clear, and
+ * `GlesDrawTarget` has no alpha-bit count for RT 1..3. The fix therefore
+ * needs src/gl (and for GL_RGB8 the rgb-mask-fix item); these rows are the
+ * pins it turns on. */
+
+#[test]
+#[ignore = "defect: the quad's RT 2 (GL_RGB8) nibble is the GL mask with alpha, not limited to RGB (no per-RT data on a clear)"]
+fn masked_scissored_clear_rgba8_beside_rgb8_and_r8() {
+    masked_quad_nibbles(&[RGBA8, RGBA8, GL_RGB8, GL_R8], &ON4, [1, 0, 1, 1]);
+}
+
+#[test]
+#[ignore = "defect: the quad's RT 1 (GL_RG8) and RT 2 (GL_R8) nibbles are the GL mask, not limited to their channels"]
+fn masked_scissored_clear_rgba8_beside_rg8_and_r8() {
+    masked_quad_nibbles(&[RGBA8, GL_RG8, GL_R8, RGBA8], &ON4, [0, 1, 1, 1]);
+}
+
+#[test]
+#[ignore = "defect: the quad's RT 1 (GL_R8) nibble is the GL mask, not limited to R"]
+fn masked_scissored_clear_two_targets_rgba8_and_r8() {
+    masked_quad_nibbles(&[RGBA8, GL_R8], &ALL4[..2], [1, 1, 0, 1]);
+}
+
+#[test]
+#[ignore = "defect: the quad's RT 1 (GL_RG8) nibble is the GL mask, not limited to RG"]
+fn masked_scissored_clear_three_targets_with_rg8_at_rt1() {
+    masked_quad_nibbles(&[RGBA8, GL_RG8, RGBA8], &ALL4[..3], [0, 1, 1, 0]);
+}
