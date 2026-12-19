@@ -787,6 +787,16 @@ impl<'s> Fs<'s> {
                 }
                 out[0] = self.node16(Alu::Fmul, [x[0][0], x[1][0], u], 1, at)?;
             }
+            /* `exp` of the lanes of fp16 vector arithmetic (random.exponential
+             * .fragment.15's `exp(a)` of `vec4(int(c), .., int(b), ..)`): the
+             * `fmul` by log2(e) is fp16 pairs already; each lane's `fexp2` is
+             * its own widen, `FEXP.f32` and narrow, as a lone lane's
+             * ([`Fs::node`] of `Fexp2`, `transc_rows`) */
+            AluOp::Fexp2 if w > 1 && (0..w).all(|i| self.is_f16(x[0][i])) => {
+                for i in 0..w {
+                    out[i] = self.node(Alu::Fexp2, [x[0][i], u, u], at)?;
+                }
+            }
             _ => return Err(MaliError::FragCoordMediump),
         }
         for i in w..lanes {
