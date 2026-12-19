@@ -439,6 +439,14 @@
  *               grew (a geometry fault knob, CONFIG_GL_TEST_PVR_HWR); PASS needs
  *               exactly one recovery and every later kick complete. SKIP
  *               without the knob. Not in the set; by number
+ * 256 tar_elem30 does the TA reuse shaded vertices? (#29239) 108,500 small
+ *               triangles a frame into 704x504 by glDrawElements, each
+ *               vertex named by about 3 indices, a vertex shader of 30
+ *               output dwords; TA and 3D busy time a frame. All GPUs; a
+ *               measurement, PASS on four pixels. Not in the set; by number
+ * 257 tar_arr30 256 by glDrawArrays, every vertex its own
+ * 258 tar_elem4 256 with a vertex shader of gl_Position only
+ * 259 tar_arr4  257 with the vertex shader of 258
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -8733,6 +8741,7 @@ static const char *const case_names[] = {
 	 * case had not run. 63 was still missing when 65/66/67 were added. */
 	[63] = "matattr", [65] = "polyunit", [66] = "clearvp", [67] = "fbods", [68] = "armselect", [69] = "ioswap", [70] = "loopcarry", [71] = "deadloop", [72] = "intlit", [73] = "branchlane", [74] = "ifoutput", [75] = "immneg", [76] = "boolany", [77] = "transc", [78] = "matvary", [79] = "idiv", [80] = "matdyn", [81] = "branchquad", [82] = "fragcentre", [83] = "pointcoord", [84] = "fragcoord", [85] = "cubetail", [86] = "anyall", [87] = "databreak", [88] = "rsflip", [89] = "flatlast", [90] = "churn", [91] = "hdrblend", [97] = "varyings15", [98] = "uniloop", [100] = "idxtex", [101] = "cubebias", [102] = "maskclear", [103] = "maskdepth", [104] = "divloop", [105] = "pointcoordvary", [106] = "mrt3", [107] = "clearload", [108] = "uniidx", [109] = "texlinear", [110] = "psizvpm", [111] = "points", [112] = "affectand", [113] = "cubemap", [114] = "cubelod", [115] = "texcube", [116] = "uniidxe", [117] = "uniidxf", [118] = "texmip", [119] = "pbufup", [120] = "uniidxg", [121] = "uniidxh", [122] = "uniidxi", [123] = "zsapart", [124] = "binovf", [125] = "texsubfbo", [126] = "etcmip", [127] = "lines", [128] = "uniidxj", [129] = "vstexlod", [130] = "allfeat3", [131] = "allfeat1", [132] = "narrowla", [133] = "texcubemip", [134] = "texcubethin", [135] = "texnarrow", [136] = "psizmax", [137] = "psizmin", [138] = "deriv", [140] = "tfuprobe", [141] = "es3instdiv", [142] = "unibranch", [145] = "samplecov", [148] = "texbranch", [149] = "vsunits", [150] = "shprobe", [162] = "dskeep", [163] = "drawbuf0", [164] = "bufdel", [165] = "ctxclear", [166] = "fshprobe", [167] = "stcycle", [168] = "stlayers", [169] = "dstex", [171] = "viewwin", [172] = "swapzs", [173] = "splitzs", [174] = "fwccbloss", [175] = "refusehang", [176] = "mapbuf", [177] = "zonly", [178] = "heldfree", [179] = "retile", [180] = "teardown", [181] = "fusemad", [182] = "fsat", [183] = "unipad", [184] = "depchain", [185] = "kindcost", [186] = "fcsplit", [187] = "predarm", [188] = "predif", [189] = "mulone", [190] = "blendonce", [191] = "varyfma", [192] = "predlive", [193] = "offarm", [194] = "offarmn", [195] = "ifbranch", [196] = "occl", [197] = "vtxgrid", [198] = "a2cconst", [199] = "es3trunc", [200] = "intrt", [201] = "usamp", [202] = "blitconv", [203] = "tfcap", [204] = "srgb", [205] = "mappbo", [206] = "es3levels", [207] = "msaazs", [208] = "msaapre", [209] = "varyorder", [210] = "occlacc", [211] = "msaablend", [212] = "ifsel", [213] = "discloop", [214] = "splitkick", [215] = "shadowmap", [216] = "mipchains", [217] = "forcedpr", [218] = "shadowcmp", [219] = "kickpair", [220] = "lodtime", [221] = "instmix", [222] = "dtpu", [223] = "msaarbo", [224] = "negapi_texsubimage2d", [225] = "negapi_texsubimage3d", [226] = "negapi_uniformui", [227] = "negapi_uniformuiv", [228] = "negapi_readpix_fmt", [229] = "tf_deleted_output", [230] = "flat_lines", [231] = "flat_lines_wide", [232] = "flat_line_strip", [233] = "flat_line_strip_wide", [234] = "flat_line_loop", [235] = "flat_line_loop_wide", [236] = "flat_tri_strip", [237] = "flat_tri_fan", [238] = "drawrandom_packed", [239] = "drawrandom_intfloat", [240] = "drawrandom_intw", [241] = "es3_precision_int", [242] = "es3_precision_uint", [243] = "divmix", [244] = "w128tex", [245] = "mrt4", [246] = "tsprobe", [247] = "dlayout", [248] = "tearbars", [249] = "linewidth", [250] = "miplevels", [251] = "spillprobe",
 	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover",
+	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -24994,6 +25003,347 @@ static int case_forcedpr(void)
 }
 #endif
 
+/* ---- cases 256..259: does the TA reuse shaded vertices? (tar_*) -----------
+ *
+ * Issue #29239: on the AM62P the TA time of a map page grows with the
+ * number of indices, about 60 ns per line index. These four cases tell why.
+ * Each draws the same 108,500 small triangles a frame (5 draws of 21,700
+ * triangles, 325,500 vertex indices) into a 704x504 RGBA8 target, one
+ * colour, no blend, no depth. Each triangle covers 2 pixels, so the 3D work
+ * stays small and the TA dominates.
+ *
+ *   256 tar_elem30  glDrawElements (u16) over a strip-shaped triangle list:
+ *                   triangle t of a strip is (t, t+1, t+2), so each vertex
+ *                   is named by about 3 indices (21,762 distinct vertices a
+ *                   draw). The vertex shader writes gl_Position and 26
+ *                   varying floats: 30 output dwords.
+ *   257 tar_arr30   glDrawArrays of the same triangles, every vertex its
+ *                   own (65,100 vertices a draw), the same shader as 256.
+ *   258 tar_elem4   256 with a vertex shader that writes gl_Position only.
+ *   259 tar_arr4    257 with the vertex shader of 258.
+ *
+ * Reading: if the GPU reuses shaded vertices across indices, 256 takes less
+ * TA time than 257 (up to 3 times less). Equal TA time in 256 and 257 means
+ * no reuse: every index runs the vertex shader. 258 and 259 give the fixed
+ * TA cost per index with almost no vertex shader work. The varyings depend
+ * on the attributes and the fragment shader reads all of them (times a
+ * uniform 0), so a link step that drops unread or constant varyings keeps
+ * them.
+ *
+ * Each case draws one warm-up frame, then TAR_FRAMES frames, each ended by
+ * glFinish. Per frame it prints the GPU's TA and 3D busy time from the
+ * performance counters (as case 216; 0 on a GPU without them), and with
+ * CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF one HWPerf drain joined to the frame's
+ * kicks (the "pvr-hwperf lane=ta" line is the TA time). Then one summary
+ * line with the medians and the TA ns per index. PASS: no GL error and four
+ * pixels of the last frame (a covered pixel in the first and the last draw,
+ * a pixel between two strips, a pixel right of the strips). The times are
+ * a log only. All GPUs; not in the set; by number.
+ * ------------------------------------------------------------------------- */
+#define TAR_W       704
+#define TAR_H       504
+#define TAR_ROWS    31u                             /* strips a draw */
+#define TAR_ROWLEN  702u                            /* vertices a strip */
+#define TAR_RTRIS   (TAR_ROWLEN - 2u)               /* triangles a strip */
+#define TAR_TRIS    (TAR_ROWS * TAR_RTRIS)          /* 21,700 a draw */
+#define TAR_IDX     (TAR_TRIS * 3u)                 /* 65,100 a draw */
+#define TAR_VTX     (TAR_ROWS * TAR_ROWLEN)         /* 21,762 distinct a draw */
+#define TAR_DRAWS   5u
+#define TAR_FRAMES  8u
+#define TAR_ROW_DY  3u                              /* strip pitch, pixels */
+#define TAR_DRAW_DY 96u                             /* draw pitch, pixels */
+#define TAR_Y0      4u
+
+/* 12 bytes: a position in pixels and four bytes the varyings are made of */
+struct tar_vertex {
+	float pos[2];
+	uint8_t data[4];
+};
+
+/* one strip at a time: the unique form's 2,100 vertices, the indexed form's 2,100 indices */
+static struct tar_vertex tar_chunk[TAR_RTRIS * 3u];
+static uint16_t tar_index_chunk[TAR_RTRIS * 3u];
+
+/* vertex k of strip r; the same values in the indexed and the unique form */
+static void tar_vertex_set(struct tar_vertex *v, uint32_t r, uint32_t k)
+{
+	v->pos[0] = (float)(1u + k);
+	v->pos[1] = (float)(r * TAR_ROW_DY + (k & 1u) * 2u);
+	v->data[0] = (uint8_t)(k & 0xffu);
+	v->data[1] = (uint8_t)(r * 8u);
+	v->data[2] = (uint8_t)((k * 7u) & 0xffu);
+	v->data[3] = 255u;
+}
+
+/* 30 output dwords: gl_Position and six vec4 and one vec2 varyings, each
+ * made from the attributes. Every value stays in [0, 4], so the fragment
+ * shader's mediump sum stays finite and u_zero * s is 0 (a position in
+ * pixels times another overflowed fp16 and made u_zero * s NaN). */
+static const char *const tar_vs30_src =
+	"#version 100\n"
+	"attribute vec2 a_pos;\n"
+	"attribute vec4 a_data;\n"
+	"uniform vec2 u_offset;\n"
+	"uniform vec2 u_scale;\n"
+	"uniform vec4 u_k;\n"
+	"varying vec4 v_a;\n"
+	"varying vec4 v_b;\n"
+	"varying vec4 v_c;\n"
+	"varying vec4 v_d;\n"
+	"varying vec4 v_e;\n"
+	"varying vec4 v_f;\n"
+	"varying vec2 v_g;\n"
+	"void main() {\n"
+	"    vec2 q = (a_pos + u_offset) * u_scale;\n"
+	"    vec4 d = a_data * u_k;\n"
+	"    gl_Position = vec4(q - 1.0, 0.0, 1.0);\n"
+	"    v_a = vec4(q, d.xy);\n"
+	"    v_b = d * 0.5 + vec4(q.x, q.y, 1.0, 0.0) * u_k.w;\n"
+	"    v_c = vec4(d.zw, q.yx * u_k.z);\n"
+	"    v_d = d.wzyx + u_k;\n"
+	"    v_e = vec4(dot(d, u_k), q.x * q.y, d.x * q.y, d.y * q.x);\n"
+	"    v_f = d * 3.0 + q.xyxy;\n"
+	"    v_g = q * u_k.xy;\n"
+	"}\n";
+static const char *const tar_fs30_src =
+	"#version 100\n"
+	"precision mediump float;\n"
+	"uniform vec4 u_color;\n"
+	"uniform float u_zero;\n"
+	"varying vec4 v_a;\n"
+	"varying vec4 v_b;\n"
+	"varying vec4 v_c;\n"
+	"varying vec4 v_d;\n"
+	"varying vec4 v_e;\n"
+	"varying vec4 v_f;\n"
+	"varying vec2 v_g;\n"
+	"void main() {\n"
+	"    vec4 s = v_a + v_b + v_c + v_d + v_e + v_f + v_g.xyxy;\n"
+	"    gl_FragColor = u_color + u_zero * s;\n"
+	"}\n";
+/* 4 output dwords: gl_Position only; a_data stays read (times u_zero) so
+ * both programs fetch the same vertex bytes */
+static const char *const tar_vs4_src =
+	"#version 100\n"
+	"attribute vec2 a_pos;\n"
+	"attribute vec4 a_data;\n"
+	"uniform vec2 u_offset;\n"
+	"uniform vec2 u_scale;\n"
+	"uniform float u_zero;\n"
+	"void main() {\n"
+	"    vec2 p = a_pos + u_offset;\n"
+	"    gl_Position = vec4(p * u_scale - 1.0, u_zero * a_data.x, 1.0);\n"
+	"}\n";
+static const char *const tar_fs4_src =
+	"#version 100\n"
+	"precision mediump float;\n"
+	"uniform vec4 u_color;\n"
+	"void main() {\n"
+	"    gl_FragColor = u_color;\n"
+	"}\n";
+
+static uint32_t tar_median(uint32_t *v, uint32_t n)
+{
+	for (uint32_t i = 1; i < n; i++)
+		for (uint32_t j = i; j > 0 && v[j - 1] > v[j]; j--) {
+			const uint32_t t = v[j];
+
+			v[j] = v[j - 1];
+			v[j - 1] = t;
+		}
+	return v[n / 2u];
+}
+
+/* the vertex buffer (and for the indexed form the index buffer), one strip at a time */
+static void tar_upload(bool indexed, GLuint vbo, GLuint ibo)
+{
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((indexed ? TAR_VTX : TAR_IDX) * sizeof(struct tar_vertex)), NULL,
+		     GL_STATIC_DRAW);
+	if (indexed) {
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+		glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(TAR_IDX * sizeof(uint16_t)), NULL, GL_STATIC_DRAW);
+	}
+	for (uint32_t r = 0; r < TAR_ROWS; r++) {
+		if (indexed) {
+			const uint32_t base = r * TAR_ROWLEN;
+
+			for (uint32_t k = 0; k < TAR_ROWLEN; k++)
+				tar_vertex_set(&tar_chunk[k], r, k);
+			for (uint32_t t = 0; t < TAR_RTRIS; t++)
+				for (uint32_t i = 0; i < 3u; i++)
+					tar_index_chunk[t * 3u + i] = (uint16_t)(base + t + i);
+			glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(base * sizeof(struct tar_vertex)),
+					(GLsizeiptr)(TAR_ROWLEN * sizeof(struct tar_vertex)), tar_chunk);
+			glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)(r * TAR_RTRIS * 3u * sizeof(uint16_t)),
+					(GLsizeiptr)sizeof(tar_index_chunk), tar_index_chunk);
+		} else {
+			for (uint32_t t = 0; t < TAR_RTRIS; t++)
+				for (uint32_t i = 0; i < 3u; i++)
+					tar_vertex_set(&tar_chunk[t * 3u + i], r, t + i);
+			glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(r * TAR_RTRIS * 3u * sizeof(struct tar_vertex)),
+					(GLsizeiptr)sizeof(tar_chunk), tar_chunk);
+		}
+	}
+}
+
+static void tar_frame(GLint loc_offset, bool indexed)
+{
+	glClear(GL_COLOR_BUFFER_BIT);
+	for (uint32_t d = 0; d < TAR_DRAWS; d++) {
+		glUniform2f(loc_offset, 0.0f, (float)(TAR_Y0 + d * TAR_DRAW_DY));
+		if (indexed)
+			glDrawElements(GL_TRIANGLES, (GLsizei)TAR_IDX, GL_UNSIGNED_SHORT, (const void *)0);
+		else
+			glDrawArrays(GL_TRIANGLES, 0, (GLsizei)TAR_IDX);
+	}
+	glFinish();
+}
+
+static int case_tar_run(int gl_case, const char *name, bool indexed, bool wide)
+{
+	GLuint prog, tex = 0, fbo = 0, buf[2] = { 0, 0 };
+	GLint a_pos, a_data, loc_offset;
+	uint32_t ta[TAR_FRAMES], td[TAR_FRAMES], wall[TAR_FRAMES], pc0[7], pc1[7], seq0, seq1, px = 0;
+	bool ok = true;
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+	struct pvr_hwperf_clock hwperf_clk = { 0 };
+#endif
+
+	(void)gl_case; /* named only in the HWPerf markers */
+	free_all_objects();
+	prog = link_program(wide ? tar_vs30_src : tar_vs4_src, wide ? tar_fs30_src : tar_fs4_src);
+	/* check 1 */
+	if (!expect_u32("tar: program linked", prog ? 1u : 0u, 1u))
+		return -1;
+	a_pos = glGetAttribLocation(prog, "a_pos");
+	a_data = glGetAttribLocation(prog, "a_data");
+	loc_offset = glGetUniformLocation(prog, "u_offset");
+	glUseProgram(prog);
+	glUniform2f(glGetUniformLocation(prog, "u_scale"), 2.0f / (float)TAR_W, 2.0f / (float)TAR_H);
+	glUniform4f(glGetUniformLocation(prog, "u_color"), 0.0f, 1.0f, 0.0f, 1.0f);
+	glUniform1f(glGetUniformLocation(prog, "u_zero"), 0.0f);
+	if (wide)
+		glUniform4f(glGetUniformLocation(prog, "u_k"), 1.0f, 0.5f, 0.25f, 0.125f);
+
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TAR_W, TAR_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	/* check 2 */
+	if (!expect_u32("tar: framebuffer complete", glCheckFramebufferStatus(GL_FRAMEBUFFER),
+			GL_FRAMEBUFFER_COMPLETE)) {
+		ok = false;
+		goto out;
+	}
+	glGenBuffers(2, buf);
+	tar_upload(indexed, buf[0], buf[1]);
+	glVertexAttribPointer((GLuint)a_pos, 2, GL_FLOAT, GL_FALSE, sizeof(struct tar_vertex), (const void *)0);
+	glVertexAttribPointer((GLuint)a_data, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(struct tar_vertex),
+			      (const void *)offsetof(struct tar_vertex, data));
+	glEnableVertexAttribArray((GLuint)a_pos);
+	glEnableVertexAttribArray((GLuint)a_data);
+	glViewport(0, 0, TAR_W, TAR_H);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glDisable(GL_SCISSOR_TEST);
+	glClearColor(0, 0, 0, 1);
+	/* check 3 */
+	if (!expect_u32("tar: error after the setup", glGetError(), GL_NO_ERROR)) {
+		ok = false;
+		goto out;
+	}
+
+	/* the warm-up frame: the first use of the program and the buffers */
+	tar_frame(loc_offset, indexed);
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+	/* HWPerf (docs/notes/pvr-hwperf.md), as case 216: this drain only moves
+	 * the start mark; then one drain a frame, joined to its kicks */
+	pr_info("pvr-hwperf-case%d: begin\n", gl_case);
+	(void)pvr_fw_hwperf_drain();
+#endif
+	seq0 = gl_test_kicks_done();
+	for (uint32_t f = 0; f < TAR_FRAMES; f++) {
+		uint32_t t0;
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		pvr_fw_hwperf_clock(&hwperf_clk);
+#endif
+		gl_test_perf_read(pc0);
+		t0 = now_ms();
+		tar_frame(loc_offset, indexed);
+		wall[f] = now_ms() - t0;
+		gl_test_perf_read(pc1);
+		ta[f] = (pc1[0] - pc0[0]) / 800u;
+		td[f] = (pc1[1] - pc0[1]) / 800u;
+		pr_info("gl_test: %s frame %u: TA busy %u us, 3D busy %u us, TA|3D %u us, wall %u ms\n", name, f,
+			ta[f], td[f], (pc1[2] - pc0[2]) / 800u, wall[f]);
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		(void)pvr_fw_hwperf_drain_join(&hwperf_clk);
+#endif
+	}
+	seq1 = gl_test_kicks_done();
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+	pr_info("pvr-hwperf-case%d: end\n", gl_case);
+#endif
+	/* check 4 */
+	ok &= expect_u32("tar: error after the frames", glGetError(), GL_NO_ERROR);
+	{
+		const uint32_t ta_med = tar_median(ta, TAR_FRAMES), td_med = tar_median(td, TAR_FRAMES);
+		const uint32_t idx = TAR_IDX * TAR_DRAWS, vtx = (indexed ? TAR_VTX : TAR_IDX) * TAR_DRAWS;
+		/* hundredths of a ns */
+		const uint32_t ns_idx = (uint32_t)((uint64_t)ta_med * 100000u / idx);
+		const uint32_t ns_vtx = (uint32_t)((uint64_t)ta_med * 100000u / vtx);
+
+		pr_info("gl_test: %s: %s, %u output dwords, %u indices a frame (%u triangles, %u distinct "
+			"vertices, %u draws), %u frames, %u kicks: TA busy median %u us (%u.%02u ns an index, "
+			"%u.%02u ns a distinct vertex), 3D busy median %u us, wall median %u ms\n",
+			name, indexed ? "glDrawElements u16" : "glDrawArrays", wide ? 30u : 4u, idx, TAR_TRIS * TAR_DRAWS,
+			vtx, TAR_DRAWS, TAR_FRAMES, seq1 - seq0, ta_med, ns_idx / 100u, ns_idx % 100u, ns_vtx / 100u,
+			ns_vtx % 100u, td_med, tar_median(wall, TAR_FRAMES));
+	}
+
+	/* the last frame's picture (checks 5..8): GL window coordinates */
+	{
+		static const struct { uint32_t x, y, want; const char *what; } probe[4] = {
+			{ 352u, TAR_Y0 + 1u, 0xff00ff00u, "tar: first draw, strip 0" },
+			{ 352u, TAR_Y0 + 2u, 0xff000000u, "tar: between strips 0 and 1" },
+			{ 352u, TAR_Y0 + (TAR_DRAWS - 1u) * TAR_DRAW_DY + (TAR_ROWS - 1u) * TAR_ROW_DY + 1u, 0xff00ff00u,
+			  "tar: last draw, last strip" },
+			{ TAR_W - 1u, TAR_Y0 + 1u, 0xff000000u, "tar: right of the strips" },
+		};
+
+		for (int i = 0; i < 4; i++) {
+			glReadPixels((GLint)probe[i].x, (GLint)probe[i].y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &px);
+			ok &= expect_u32(probe[i].what, px, probe[i].want);
+		}
+	}
+out:
+	glDisableVertexAttribArray(a_pos >= 0 ? (GLuint)a_pos : 0u);
+	glDisableVertexAttribArray(a_data >= 0 ? (GLuint)a_data : 1u);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glDeleteBuffers(2, buf);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &tex);
+	glViewport(0, 0, TW, TH);
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	return ok ? 0 : -1;
+}
+
+static int case_tar_elem30(void) { return case_tar_run(256, "tar_elem30", true, true); }
+static int case_tar_arr30(void) { return case_tar_run(257, "tar_arr30", false, true); }
+static int case_tar_elem4(void) { return case_tar_run(258, "tar_elem4", true, false); }
+static int case_tar_arr4(void) { return case_tar_run(259, "tar_arr4", false, false); }
+
 /* ---- case 103: a colour-masked draw in front of an earlier one --------------
  *
  * A red quad (z 0.5), then a green one in front of it (z 0) drawn with
@@ -25158,6 +25508,10 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: an ES 2.0 library */
 		break;
 	case 176: rc = case_mapbuf(); break;
+	case 256: rc = case_tar_elem30(); break;
+	case 257: rc = case_tar_arr30(); break;
+	case 258: rc = case_tar_elem4(); break;
+	case 259: rc = case_tar_arr4(); break;
 	case 22: rc = case_vao(); break;
 	case 23: rc = case_winding(); break;
 	case 24: rc = case_compact(); break;
