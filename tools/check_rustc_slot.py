@@ -142,6 +142,25 @@ UNIT_MB = 128
 # `cargo build -p yakogl-tools` (the dev profile, opt-level 1), its largest
 # at 1,460 MB. The other classes the measurement covers peaked inside what
 # they book in the same run, and are left as they were.
+#
+# `archive` (the yakogl_capi crate) was measured again on main (2026-12-20,
+# a 64-thread host, rustc 1.99.1, the same rules), because the gate found
+# it over in two Zephyr image rows: 2,562 MB in ok3572_c gl_test and 2,587
+# MB in verdin_imx95 gl_test (pull request run 50534085435). The
+# measurement above had missed the Zephyr images' archives, now in the set:
+# the `cargo build` capi/yakogl_capi.cmake runs for each image
+# (aarch64-unknown-none, cortex-a53, release, osal-zephyr, shaderc-online,
+# no-shader-table). The Mali gl_test images' (ok3572_c, nanopc_t6,
+# verdin_imx95: gpu-mali, gl-test-runner) is the largest, at 2,556 MB; the
+# Mali glmark2 and triangle images' (report-es2 in place of the runner)
+# peaked at 2,473 MB. The AM62P and i.MX8MP gl_test images' (test-knobs,
+# gl-test-runner, with and without msaa-fbo) peaked at 1,477 MB at most,
+# the AM62P image without a compiler (precompiled-shaders) at 813 MB. The
+# three archives of the measurement above, built again (osal-baremetal for
+# aarch64-unknown-none, osal-linux for the host), peaked at 2,217 MB (Mali),
+# 1,196 MB (PowerVR) and 2,195 MB (the Mali with mali-shader-nir).
+# The other classes these builds reach peaked inside what they book, and
+# are left as they were.
 CLASSES = (
     # name                    kind            crate                  feature measured  books
     ("shaderc-mali-unit-test", "unit-test", "yakogl_shaderc_mali", "*", 2159, 2816),
@@ -154,7 +173,7 @@ CLASSES = (
     ("vivante-unit-test", "unit-test", "yakogl_vivante", "*", 539, 768),
     ("pvr-unit-test", "unit-test", "yakogl_pvr", "*", 513, 768),
     ("v3d-unit-test", "unit-test", "yakogl_v3d", "*", 512, 640),
-    ("archive", "crate", "yakogl_capi", "*", 1971, 2560),
+    ("archive", "crate", "yakogl_capi", "*", 2556, 3200),
     ("drivers", "*", "yakogl_drivers", "*", 1817, 2304),
     ("tools", "crate", "yakogl_tools", "*", 745, 1024),
     ("test-crate", "test-crate", "*", "*", 547, 768),
