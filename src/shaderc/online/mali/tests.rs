@@ -13465,3 +13465,34 @@ fn a_float_varying_set_on_one_side_of_an_if_keeps_its_lane() {
     let v = v.unwrap_or_else(|e| panic!("vs_constants refused: {e:?}"));
     assert_eq!(v.get(0, 0), Some(2.0f32.to_bits()), "{v:?}");
 }
+
+/// deqp_loops2_vs_ret_dynamic_loop_never
+/// (`return.return_in_dynamic_loop_never_vertex`, item `loopvertex`,
+/// tests/mali_deqp_vsloop5.rs): `for (i < ui_one) { if (false) return
+/// coords; coords = coords.wzyx; }` in an inlined function. The `if
+/// (false)` side, where the inlined call's result slot and its flag are
+/// stored, is dropped, so the loop carries `coords` and the counter only
+/// (nir/kept.rs `vs_visit_live`): Mesa's kept loop, 27 words, Mesa's 24
+/// and the cap's 3, the counter's moves one register up.
+#[test]
+fn deqp_loops2_vs_ret_dynamic_loop_never_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_ret_dynamic_loop_never.vert"),
+        td!("deqp_loops2_vs_ret_dynamic_loop_never.frag"),
+        td!("deqp_loops2_vs_ret_dynamic_loop_never.expect.json"),
+        &[
+            CapEdit::Fix(1, 0x0110c400000000c0), // IADD_IMM.i32 r4, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r4, 0x0, #0x0)
+            CapEdit::Add(2, 0x5110c500001000c0), // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
+            CapEdit::Fix(4, 0x0091c60000000040), // MOV.i32 r6, r0^ (Mesa: r5)
+            CapEdit::Fix(5, 0x0091c70000000041), // MOV.i32 r7, r1^ (Mesa: r6)
+            CapEdit::Add(9, 0x0110c5ffffffff45), // IADD_IMM.i32 r5, r5^, #0xFFFFFFFF
+            CapEdit::Add(10, 0x00f8c30480c0c005), // ICMP_OR.s32.lt.m1 r3, r5, 0x0, 0x0
+            CapEdit::Fix(11, 0x00f8c30280438b44), // ICMP_OR.s32.ge.m1 r3, r4^, u5.w1, r3^ (Mesa: .., 0x0)
+            CapEdit::Fix(14, 0x0091c20000000047), // MOV.i32 r2, r7^ (Mesa: r6^)
+            CapEdit::Fix(15, 0x0091c30000000046), // MOV.i32 r3, r6^ (Mesa: r5^)
+            CapEdit::Fix(16, 0x501fc017fffff2c0), // BRANCHZ.eq.reconverge 0x0, offset:-14 (Mesa: offset:-12)
+            CapEdit::Fix(18, 0x006146029a000002), // STORE.i32.estream.slot2 @r6, .. (Mesa: @r5)
+            CapEdit::Fix(22, 0x006147021a000044), // STORE.i32.estream.slot0 @r7, .. (Mesa: @r6)
+        ],
+    );
+}

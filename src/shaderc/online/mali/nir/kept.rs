@@ -96,7 +96,7 @@ pub(super) fn vs_kept_begin(
         }
     };
     if deep {
-        vs_visit(m, nodes, None, &mut store);
+        vs_visit_live(m, nodes, &mut store);
     } else {
         for nd in nodes {
             store(nd);
@@ -589,4 +589,26 @@ fn vs_ladder16(vs: &mut Nir<'_>, lanes: &[Val; 4], comps: usize) -> Result<Optio
         }
     }
     Ok(Some(out))
+}
+
+/// [`vs_visit`] without the side of an `if` whose condition folds
+/// ([`vs_const_cond`]) to the other one: the side [`vs_put_jnodes`] drops,
+/// whose stores the loop does not carry (deqp_loops2_vs_ret_dynamic_loop_never's
+/// `if (false) return coords;`, the inlined call's result slot and its
+/// flag stored there only).
+fn vs_visit_live(m: &Module<'_>, nodes: &[IrNode], f: &mut dyn FnMut(&IrNode)) {
+    for nd in nodes {
+        f(nd);
+        match *nd {
+            IrNode::If { cond, then_, else_ } => match vs_const_cond(m, cond) {
+                Some(t) => vs_visit_live(m, m.nodes_of(if t { then_ } else { else_ }), f),
+                None => {
+                    vs_visit_live(m, m.nodes_of(then_), f);
+                    vs_visit_live(m, m.nodes_of(else_), f);
+                }
+            },
+            IrNode::Loop { body, .. } => vs_visit_live(m, m.nodes_of(body), f),
+            _ => {}
+        }
+    }
 }
