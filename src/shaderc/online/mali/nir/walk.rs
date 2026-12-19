@@ -1050,9 +1050,16 @@ pub(super) fn walk<'s>(
             /* a mediump vector product or sum of a shader that halves a
              * mediump vector local's swizzled lanes again and again: fp16
              * on the narrowed pairs the chain started from, its constants
-             * folded ([`vs_vchain16`]) */
+             * folded ([`vs_vchain16`]); not the product an `exp2` reads,
+             * which is `exp`'s `x * log2 e`, made fp16 under its kernel
+             * ([`vs_kernel16`]: deqp_vskern16_exp beside its
+             * `color = color * 0.50`) */
             IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
                 if vs.chain16v
+                    && !m
+                        .instrs
+                        .iter()
+                        .any(|op| matches!(op, IrOp::Alu(AluOp::Fexp2, e) if e[0].val == ValueId(id.0)))
                     && kept_loop.is_none()
                     && outer_kept.is_none()
                     && width >= 2
@@ -1523,7 +1530,7 @@ pub(super) fn walk<'s>(
                             }
                             match held[l] {
                                 Val::Undef if vs_two_terms(&vs, x(2)).is_some() => {
-                                    return Err(MaliError::ArithConstant)
+                                    return Err(MaliError::ArithConstant);
                                 }
                                 Val::Undef => vs.alu(Alu::Fadd, x(2), x(0), Val::Undef)?,
                                 h => h,
@@ -2893,7 +2900,7 @@ pub(super) fn walk<'s>(
                 /* no attribute behind it, and no reference of its form
                  * (a phi of uniforms) */
                 Val::Lane(n, _) if !vs.reads_attribute(n) && !vs.reads_tex(n) && !vs.reads_indexed(n) => {
-                    return Err(MaliError::VaryingNotFromAttribute)
+                    return Err(MaliError::VaryingNotFromAttribute);
                 }
                 Val::Lane(..) => smooth = true,
                 Val::Pair(..) => return Err(MaliError::Defect(Defect::IrIndex)),

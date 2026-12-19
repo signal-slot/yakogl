@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The vertex chains of compares of `dEQP-GLES2.functional.uniform_api.
-//! random.{2,6,8,21,24,25,41,79,83,94}` (plan #494 item sf-vs-boolchain,
+//! random.{2,6,8,21,24,25,41,83,94}` (plan #494 item sf-vs-boolchain,
 //! design-smallfam's contract C-f3): `v_vtxOut *= compare_T(..)` of more
 //! than three factors, a vector's `==` among them, which nir/chain_step.rs
 //! `vs_chain_step` refused as `IntValue` ("an integer or boolean value").
@@ -12,6 +12,10 @@
 //! `ivec3 == ivec3(0)` stands before that `ieq`, as Mesa's two
 //! `nir_opt_move` runs leave it (nir/bool_chain.rs
 //! `vs_reduction_inot_first`).
+//!
+//! `random.79`'s vertex shader is `tests/mali_deqp_intval_i1.rs`'s
+//! (`deqp_ivtex_rand79`, the same text): past the node table it still stops
+//! at an integer or boolean value, which that test pins.
 //!
 //! The pairs `tools/mali/testdata/deqp_vsboolchain_rnd<n>` are verbatim
 //! from the dEQP-GLES2 programs of VK-GL-CTS 93bca018
@@ -27,8 +31,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The ten cases, by their number.
-const CASES: &[u32] = &[2, 6, 8, 21, 24, 25, 41, 79, 83, 94];
+/// The nine cases, by their number.
+const CASES: &[u32] = &[2, 6, 8, 21, 24, 25, 41, 83, 94];
 
 /// The refusal this item's cases had in the vertex chain (`IntValue`).
 const INT_VALUE: &str = "an integer or boolean value";
@@ -56,7 +60,7 @@ fn rnd2() {
     assert!(d.is_empty(), "rnd2 differs from its reference:\n{}", d.join("\n"));
 }
 
-/// No vertex shader of the ten is refused as `IntValue`: each compiles, or
+/// No vertex shader of the nine is refused as `IntValue`: each compiles, or
 /// is refused at a gap of another kind, which is printed with the case (a
 /// vertex node table's limit and the fragment stage's refusals are other
 /// items' work). Never a back-end defect or a panic.
