@@ -53,7 +53,10 @@
 #
 # Output (OUT, default $TMPDIR/deqp-host-measure-<commit>; TMPDIR else /tmp):
 #   cases.txt        the case list, in mustpass order
-#   board.tsv        case, the board's status and its refusal text (the slices)
+#   board.tsv        case, the board's status and its refusal text (the slices;
+#                    a slice with a cases.tsv and no refusals.tsv, as the
+#                    OK3572-C's, gives every not-pass case with the console's
+#                    detail text instead, and the script says so)
 #   c_NNN, c_NNN.qpa, c_NNN.out, c_NNN.r<k>.qpa  the chunks and their logs;
 #                    a back-end refusal has no info log: its line is the
 #                    "yakogl-mali-refusal:" one in c_NNN.out, and extract
@@ -483,15 +486,26 @@ run_cases() {
 	local s n
 	rm -rf "$out"
 	mkdir -p "$out"
+	local legacy=() casesonly=()
 	for s in "${slices[@]}"; do
-		[ -f "$s/refusals.tsv" ] && [ -f "$s/results.tsv" ] ||
-			{ echo "$me: $s is not a slice (no refusals.tsv and results.tsv)" >&2; exit 1; }
+		if [ -f "$s/refusals.tsv" ] && [ -f "$s/results.tsv" ]; then
+			legacy+=("$s")
+		elif [ -f "$s/cases.tsv" ]; then
+			# an OK3572-C slice (tools/cts/slices.py): no refusals.tsv; its
+			# not-pass cases are the lines of cases.tsv whose status is not Pass
+			casesonly+=("$s")
+			echo "$me: $s has no refusals.tsv; reading its not-pass cases from cases.tsv ($(awk -F'\t' '!/^#/ && $1 != "case" && $2 != "Pass"' "$s/cases.tsv" | wc -l) not-pass line(s))" >&2
+		else
+			echo "$me: $s is not a slice (no refusals.tsv and results.tsv, no cases.tsv)" >&2; exit 1
+		fi
 	done
 	# board.tsv: case, status, refusal text, for every case the board's own
 	# extractor refused: an info log with 'refused' or one of the library's
 	# link refusals, which lack that word (the rule of mali-deqp-run.sh's
 	# qpa_refusal; its LINK_REFUSAL forms, inlined here and as a pattern in
 	# the extract below).
+	: > "$out/board.tsv"
+	if [ "${#legacy[@]}" -gt 0 ]; then
 	awk -F'\t' -v OFS='\t' '
 		FNR == 1 {next}
 		FILENAME ~ /results\.tsv$/ {st[$1] = $2; next}
@@ -501,7 +515,15 @@ run_cases() {
 		index($2, "Valhall: a shader with more than 65535 uniform rows") ||
 		index($2, "not compiled by the in-process compiler") {ref[$1] = $2}
 		END {for (c in ref) print c, (c in st ? st[c] : "?"), ref[c]}' \
-		$(for s in "${slices[@]}"; do echo "$s/results.tsv" "$s/refusals.tsv"; done) | sort > "$out/board.tsv"
+		$(for s in "${legacy[@]}"; do echo "$s/results.tsv" "$s/refusals.tsv"; done) | sort > "$out/board.tsv"
+	fi
+
+	# cases.tsv slices: case, status, the console's detail text, for every case
+	# whose status is not Pass (comment lines and the header are skipped)
+	for s in "${casesonly[@]}"; do
+		awk -F'\t' -v OFS='\t' '/^#/ || $1 == "case" {next} $2 != "Pass" {print $1, $2, $4}' "$s/cases.tsv" >> "$out/board.tsv"
+	done
+	if [ "${#casesonly[@]}" -gt 0 ]; then sort -o "$out/board.tsv" "$out/board.tsv"; fi
 	# in mustpass order; --cases: that list as it is
 	if [ -n "$caselist" ]; then
 		[ -f "$caselist" ] || { echo "$me: no case list $caselist" >&2; exit 1; }
