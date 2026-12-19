@@ -387,6 +387,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     || int_pair16(f, x.src[s], y.src[s])
                     || frame16(f, x.src[s], y.src[s])
                     || (lit && one_op(f, a, b) && conv_pair16(f, x.src[s], y.src[s]))
+                    || (one_op(f, a, b) && straddle16(f, x.src[s], y.src[s]))
             }) || chunk(f, a, b)
                 || bool_select_pair(f, a, b)
                 || (phi_store(f, a)
@@ -789,6 +790,111 @@ fn varying_select(f: &Fs<'_>, v: Val) -> bool {
         NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [c, y, _] }
             if matches!(f.alu_of(c), Some((Alu::Icmp(_), _)))
                 && (f.input_lane(y).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS) || varying_select(f, y))))
+}
+
+/// `iand(fge(a, b), fge(a, c))`, the first compare one lane used once, is
+/// `fge(a, fmax(b, c))` (nir_opt_algebraic.py's `('iand',
+/// ('fge(is_used_once,nnan)', a, b), ('fge(nnan)', a, c))`), on the fp16
+/// lanes [`vectorize16`] paired: `all(lessThanEqual(diff, vec3(eps)))` of
+/// dEQP's `mat3` `isOk` is `iand(iand(z, y), x)` over the pair compare of x
+/// and y and z's compare alone, which folds twice into one compare of
+/// `fmax(fmax(z, y), x)` (deqp_irdef_mat3_vertex: `FMAX.v2f16 r1, r1^.h00,
+/// r0.h11`, `FMAX.v2f16 r0, r1^.h00, r0^.h00`, then `FCMP_OR.v2f16.ge.f1
+/// r0, u5.w0, r0^.h00, 0x0`). A `vec2` or `vec4` reduction reads only pair
+/// compares, each used twice: no lane is used once, nothing folds
+/// (deqp_varylink2_mat2: `FCMP_OR.v2f16.ge.m1`, then `LSHIFT_AND.v2i16`).
+pub(super) fn fold_fge_and16(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    /* lane `k` of operand `s` of compare `n`: a constant's half, or the
+     * lane a pair's swizzle names */
+    let lane = |f: &Fs<'_>, n: u16, s: usize, k: u8| -> Option<Val> {
+        let nd = f.nir.nodes[n as usize];
+        match (nd.width, nd.src[s]) {
+            (1, Val::Const(c)) => Some(Val::Const(c & 0xffff)),
+            (1, v @ Val::Lane(..)) => Some(v),
+            (2, Val::Const(c)) => Some(Val::Const(c >> (16 * u32::from(k)) & 0xffff)),
+            (2, Val::Pair(m, swz)) => {
+                let (lo, hi) = match swz {
+                    Swz::H01 => (0, 1),
+                    Swz::H10 => (1, 0),
+                    Swz::H00 => (0, 0),
+                    Swz::H11 => (1, 1),
+                    _ => return None,
+                };
+                Some(Val::Lane(m, if k == 0 { lo } else { hi }))
+            }
+            _ => None,
+        }
+    };
+    let fge = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, k) => {
+            let nd = f.nir.nodes[n as usize];
+            (nd.kind == Kind::Alu(Alu::Fcmp(Cmpf::Ge)) && nd.bits == 16 && k < nd.width).then_some((n, k))
+        }
+        _ => None,
+    };
+    let once = |f: &Fs<'_>, v: Val| {
+        fge(f, v).is_some_and(|(n, _)| {
+            f.nir.nodes[n as usize].width == 1
+                && f.nir.uses(n).count() == 1
+                && !f.nir.ifs[..f.nir.nifs].iter().any(|r| matches!(r.cond, Val::Lane(m, _) if m == n))
+        })
+    };
+    let mut k = 0;
+    while k < f.nir.len {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        k += 1;
+        if nd.kind != Kind::Alu(Alu::Iand) || nd.bits != 16 || nd.width != 1 {
+            continue;
+        }
+        let (p, q) = match (once(f, nd.src[0]), once(f, nd.src[1])) {
+            (true, _) => (nd.src[0], nd.src[1]),
+            (false, true) => (nd.src[1], nd.src[0]),
+            _ => continue,
+        };
+        let (Some((m, 0)), Some((o, j))) = (fge(f, p), fge(f, q)) else { continue };
+        let (Some(a), Some(b), Some(a2), Some(c)) =
+            (lane(f, m, 0, 0), lane(f, m, 1, 0), lane(f, o, 0, j), lane(f, o, 1, j))
+        else {
+            continue;
+        };
+        if a != a2 {
+            continue;
+        }
+        let max = NirNode { kind: Kind::Alu(Alu::Fmax), src: [b, c, Val::Undef], bits: 16, width: 1 };
+        let x = f.nir.insert_before(k - 1, max)?;
+        f.origin[x as usize] = f.origin[id as usize];
+        k += 1;
+        f.nir.nodes[id as usize] =
+            NirNode { kind: Kind::Alu(Alu::Fcmp(Cmpf::Ge)), src: [a, Val::Lane(x, 0), Val::Undef], bits: 16, width: 1 };
+    }
+    nir::dce(&mut f.nir, None);
+    Ok(())
+}
+
+/// `p` and `q` are the conversions ([`convert_inputs16`]) of an aligned
+/// pair of one varying's lanes, `i` and `i + 1` with `i` even, that the
+/// link's packing put in two conversions (a `mat3`'s column 1 at slot 0's
+/// w and slot 1's x): the GLSL front end's operation on the column is one
+/// vector operation, which `nir_lower_alu_width` cuts into the column's
+/// `vec2` of x and y and its z alone, before the link splits the loads
+/// by slot; the pair's operand is then the `vec2` of the two conversions'
+/// halves (deqp_irdef_mat3_vertex's `out0[1] - ref_out0[1]`: `V2F32_TO_V2F16
+/// r3, r4^, r5^` of slot 1's x and y, `MKVEC.v2i16 r1, r1^.h1, r3.h0`,
+/// then `FADD.v2f16 r1, r1^, u3.w0.neg`).
+fn straddle16(f: &Fs<'_>, p: Val, q: Val) -> bool {
+    let conv = |v: Val| match v {
+        Val::Lane(n, c) => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::F2f16), src, width, .. } => {
+                let s = if width == 2 { src[c as usize & 1] } else { src[0] };
+                f.input_lane(s).map(|(loc, k)| (n, loc, k))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    matches!((conv(p), conv(q)), (Some((n, v, i)), Some((m, w, j)))
+        if n != m && v == w && i % 2 == 0 && j == i + 1)
 }
 
 /// Mesa's packed dword of each struct-member word the chain of member
@@ -2212,6 +2318,8 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                         }
                     }
                 }
+            }
+            if merged == 0 && (c + 1 >= 4 || of[c].is_none() || of[c + 1].is_none()) {
                 return (c.is_multiple_of(2) && lanes & 3 << c == 3 << c).then_some(c + 1);
             }
             let (slot, l) = of[c]?;
