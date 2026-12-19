@@ -314,6 +314,7 @@ fn run<'s>(
         t.negneg();
         t.neg_products()?;
         t.neg_compares()?;
+        t.zero_product_compares();
         t.neg_zero_compares()?;
         t.sum_compares();
     }
@@ -2708,6 +2709,46 @@ impl Tree<'_, '_, '_> {
             self.count();
         }
         Ok(())
+    }
+
+    /// `fmul(nsz,nnan)(a, 0.0)` is `0.0` (nir_opt_algebraic.py:277) on a
+    /// product a compare reads: glsl_to_nir builds the arithmetic nsz and
+    /// nnan unless it stores to an invariant output (glsl_to_nir.cpp:1899),
+    /// so a product of a `+0.0` constant in every lane and a factor that
+    /// never folds (an input, a uniform, an operation on them) is the
+    /// literal `+0.0` before the compare's rules run, whatever the other
+    /// factor's sign. The fold of [`Tree::neg_zero_compares`] took it for a
+    /// zero of either sign and refused the compare
+    /// (`random.conditionals.combined.48`: `float(h) < float(false) * g`,
+    /// `g` a mediump uniform; Mesa folds the compare to `false` and drops
+    /// the `if`). The value is the constant for every reader, as in Mesa.
+    /// A `-0.0` factor is left alone: GLSL's `-0.0` is `fneg(0.0)`, and
+    /// `fmul(a, fneg(b))` is `fneg(fmul(a, b))` first, `-0.0`.
+    fn zero_product_compares(&mut self) {
+        if self.folds.is_empty() {
+            return;
+        }
+        self.fill_folds();
+        let mut any = false;
+        for i in 0..self.instrs.len() {
+            let IrOp::Alu(AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, s) = self.instrs[i] else { continue };
+            for x in &s[..2] {
+                let p = x.val.0 as usize;
+                let Some(&IrOp::Alu(AluOp::Fmul, [a, b, _])) = self.instrs.get(p) else { continue };
+                let w = usize::from(self.comps[p]).clamp(1, 4);
+                let (fa, fb) = (self.folded(a), self.folded(b));
+                let zero = |f: &[Lane; 4]| f[..w].iter().all(|l| *l == Lane::K(0));
+                let never = |f: &[Lane; 4]| f[..w].iter().all(|l| !l.maybe_const());
+                if ((zero(&fa) && never(&fb)) || (zero(&fb) && never(&fa))) && !self.invariant(x.val) {
+                    self.instrs[p] = IrOp::ConstF32([0; 4]);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            self.changed = true;
+            self.count();
+        }
     }
 
     /// The rules of nir_opt_algebraic.py on a compare with `-0.0`
