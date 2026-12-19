@@ -6,8 +6,10 @@
 //!
 //! A level of a layered texture holds every layer of it, and each layer is
 //! one plane's `align4(w) * align4(h) * 8` bytes, 4x4-tiled. Plane 1 starts
-//! half-way into the level, `layers` layer-planes after plane 0
-//! (`second_plane_offset`, etnaviv_resource.h:91-94); a level starts on a
+//! half-way into the level, after the level's layer-planes of plane 0
+//! (`second_plane_offset`, etnaviv_resource.h:91-94): a cube's six faces and
+//! an array's layers at every level, a volume's `max(depth >> l, 1)` slices
+//! (Mesa's `lvl->depth`; tests/es3_tex3d_wide128_gc.rs). A level starts on a
 //! 64-byte boundary. A cube, a 2D array and a 3D texture are the same stack
 //! of layers to the texture unit: SLICE is one layer-plane, and 3D_CONFIG's
 //! depth is the layer count for an array and a volume (a cube's six faces
@@ -56,7 +58,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
 use yakogl::vivante::texture::wide128_sampled;
-use yakogl::vivante::tiled_copy::{copy_bpp, second_plane_offset, tiled_layout};
+use yakogl::vivante::tiled_copy::{copy_bpp, second_plane_offset, tiled_layout, volume_tiled_layout};
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 
@@ -388,21 +390,26 @@ fn bind_of(class: u8, s: &Shape) -> GlesTextureBind {
 
 /// The copy of a layered 128-bit texture: a level starts on 64 bytes, holds
 /// every layer's plane 0 and then every layer's plane 1, and the next level
-/// starts after both. Plane 1 is `layers` layer-planes into the level.
+/// starts after both. Plane 1 is the level's layer-planes into the level: a
+/// volume's level holds its own depth (Mesa's setup_miptree).
 #[test]
 fn the_second_plane_follows_every_layer_of_the_first() {
     for s in SHAPES {
         for class in WIDE {
             let t = bind_of(class.1, s);
             assert_eq!(copy_bpp(&t), 8, "{}: a plane's texel", s.name);
-            let (off, total) = tiled_layout(s.w, s.h, s.layers, s.levels, 16);
+            let (off, total) = if s.kind == Kind::Volume {
+                volume_tiled_layout(s.w, s.h, s.layers, s.levels, 16)
+            } else {
+                tiled_layout(s.w, s.h, s.layers, s.levels, 16)
+            };
             let mut prev_end = 0usize;
             for l in 0..s.levels {
                 let (lw, lh) = level_dims(s.w, s.h, l);
                 let layer_plane = (align4(lw) * align4(lh) * 8) as usize;
                 assert_eq!(
                     second_plane_offset(&t, l),
-                    layer_plane * s.layers as usize,
+                    layer_plane * layers_at(s, l) as usize,
                     "{} {} level {l}",
                     s.name,
                     class.0
@@ -412,23 +419,23 @@ fn the_second_plane_follows_every_layer_of_the_first() {
                 /* both planes of every layer, and the next level after them */
                 prev_end = off[l as usize] + 2 * second_plane_offset(&t, l);
                 let end = if l + 1 < s.levels { off[l as usize + 1] } else { total };
-                assert!(end >= prev_end, "{} level {l}: two planes of {} layers fit", s.name, s.layers);
+                assert!(end >= prev_end, "{} level {l}: two planes of {} layers fit", s.name, layers_at(s, l));
             }
             assert_eq!(total, prev_end, "{}: the last level ends the copy", s.name);
         }
     }
 }
 
-/// The layer count is the same at every level (a level holds every layer, a
-/// volume's included: the copy reserves the level-0 depth at each level), and
-/// every level of these 4x4 textures is one 4x4 tile at most per layer.
+/// A cube's and an array's layer count is the same at every level; a
+/// volume's level holds `max(depth >> l, 1)` slices (Mesa's `lvl->depth`).
+/// Every level of these 4x4 textures is one 4x4 tile at most per layer.
 #[test]
 fn plane_one_of_each_level_is_layers_planes_in() {
-    for (s, plane0) in [(&CUBE, 6 * 128usize), (&ARRAY, 3 * 128), (&VOLUME, 4 * 128)] {
+    for (s, plane0) in [(&CUBE, [6 * 128usize; 3]), (&ARRAY, [3 * 128; 3]), (&VOLUME, [4 * 128, 2 * 128, 128])] {
         let t = bind_of(GLES_TEXFMT_RGBA32F, s);
         /* 4x4 texels * 8 bytes = 128 per layer-plane; 2x2 and 1x1 pad to one tile */
         for l in 0..3 {
-            assert_eq!(second_plane_offset(&t, l), plane0, "{}: level {l}", s.name);
+            assert_eq!(second_plane_offset(&t, l), plane0[l as usize], "{}: level {l}", s.name);
         }
     }
 }
@@ -627,14 +634,11 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, stream: &[(u32, u32)]) {
         let (lw, lh) = level_dims(s.w, s.h, l);
         let plane = align4(lw) * align4(lh) * 8;
         assert_eq!(a0 as usize % GC_TEXDESC_LOD_ALIGN, 0, "{what}: level {l}: 64-byte level");
-        assert_eq!(a1, a0 + plane * layers, "{what}: level {l}: plane 1 after all {layers} layers of plane 0");
+        let n = layers_at(s, l);
+        assert_eq!(a1, a0 + plane * n, "{what}: level {l}: plane 1 after all {n} layers of plane 0");
         if l + 1 < s.levels {
             let next = d0[texdesc_lod_addr(l + 1) as usize / 4];
-            assert!(
-                next >= a0 + 2 * plane * layers,
-                "{what}: level {l}: two planes of every layer before level {}",
-                l + 1
-            );
+            assert!(next >= a0 + 2 * plane * n, "{what}: level {l}: two planes of every layer before level {}", l + 1);
         }
         /* the first texel of each layer the level holds, in each plane */
         for k in 0..layers_at(s, l) {
