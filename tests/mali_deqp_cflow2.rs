@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 //!
 //! The CONTROL_FLOW shapes of the T6 GLES2 host refusals against their Mesa
 //! 26.2.1 references `tools/mali/testdata/deqp_cflow2_*` (plan #435, items
@@ -17,7 +18,11 @@
 //!   `fs.fragment` words and text. Here, through the GL entry points, each
 //!   pair compiles and its one difference from the reference is the
 //!   fragment program's word count, ours by the cap's words longer: the
-//!   vertex regions, the FAU words and the facts are Mesa's.
+//!   vertex regions, the FAU words and the facts are Mesa's. With the
+//!   shader NIR path in the product (feature `mali-shader-nir`, the second
+//!   gate row) that path compiles each of them to Mesa's words exactly: it
+//!   gives a kept loop no pass counter (plan #185 loop-cap) yet, so they
+//!   are pinned byte-equal there (issue #11251).
 //! - [`REFUSALS`]: the shapes still refused, each with the gap that
 //!   refused it when drawn; each is refused as a gap or compiles, and a move
 //!   is printed. [`compares`] holds their byte compares, `#[ignore]`d until
@@ -97,9 +102,16 @@ fn kept_shapes_differ_by_the_cap_alone() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(p) => {
                 let d = mali_ref::differences(&r, &p);
-                let want = format!("fs.fragment: {ours} words ours, {mesa} reference");
-                if d.len() != 1 || !d[0].starts_with(&want) {
-                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                if cfg!(feature = "mali-shader-nir") {
+                    /* the shader NIR path's kept loop: Mesa's words, no cap */
+                    if !d.is_empty() {
+                        moved.push(format!("{full}: expected Mesa's words, got:\n{}", d.join("\n")));
+                    }
+                } else {
+                    let want = format!("fs.fragment: {ours} words ours, {mesa} reference");
+                    if d.len() != 1 || !d[0].starts_with(&want) {
+                        moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                    }
                 }
             }
             Err(e) => moved.push(format!("{full}: refused again: {e}")),

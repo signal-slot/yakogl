@@ -58,7 +58,14 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the G310 shapes of `SNIR_EQUAL` are compiled by that
+//! path to Mesa's words exactly, the kept loops among them without the pass
+//! counter (plan #185 loop-cap) the vertex walk gives them: that path has
+//! none yet (issue #11251). `g310_shapes_pinned` pins them byte-equal there.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -176,6 +183,28 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
     ("do_dyn_nested_tricky_dataflow_2", "V5", Tip::Compiled { ours: 43, mesa: 37 }),
 ];
 
+/// The G310 shapes (without `deqp_vsloop_`) the shader NIR path
+/// (`mali-shader-nir`) compiles byte-equal: every `Tip::Compiled` one (kept
+/// loops, no pass counter on that path) and the `Tip::Refused` ones it
+/// takes (all but `ret_dynamic_loop_always`).
+const SNIR_EQUAL: &[&str] = &[
+    "do_con_conditional_body",
+    "fn_return_in_loop_if",
+    "for_dyn_infinite_with_unconditional_break_last",
+    "for_con_101_iterations",
+    "do_dyn_basic_mediump_float",
+    "for_dyn_double_continue",
+    "do_uni_double_continue",
+    "for_uni_infinite_with_conditional_break",
+    "do_dyn_infinite_with_conditional_break",
+    "wh_dyn_mixed_break_continue",
+    "do_uni_mixed_break_continue",
+    "do_uni_nested_sequence",
+    "wh_uni_nested_tricky_dataflow_1",
+    "for_dyn_nested_tricky_dataflow_1",
+    "do_dyn_nested_tricky_dataflow_2",
+];
+
 /// New references whose Mesa words (all three programs) are an earlier
 /// reference's: the loop type or the bound kind does not change Mesa's
 /// program, so the lowering that takes the earlier one takes these.
@@ -201,6 +230,15 @@ fn g310_shapes_pinned() {
         let full = format!("deqp_vsloop_{name}");
         let r = mali_ref::Reference::load(&full);
         let got = mali_ref::compile_pair(&r.vs, &r.fs);
+        if cfg!(feature = "mali-shader-nir") && SNIR_EQUAL.contains(&name) {
+            match got {
+                Ok(p) if mali_ref::differences(&r, &p).is_empty() => {}
+                Ok(p) => moved
+                    .push(format!("{full}: expected Mesa's words, got:\n{}", mali_ref::differences(&r, &p).join("\n"))),
+                Err(e) => moved.push(format!("{full}: expected Mesa's words, refused with: {e}")),
+            }
+            continue;
+        }
         match (tip, got) {
             /* a refused shape is a gap's: refused as one, or compiling (printed) */
             (Tip::Refused(t), Err(e)) if mali_ref::is_gap(&e) => {
