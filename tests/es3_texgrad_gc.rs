@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP): `textureGrad` on 2D and 2D array samplers
+//! GC7000UL (i.MX8MP): `textureGrad` on 2D, 2D array, 3D and cube samplers
 //! (`select/tex_grad.rs`, docs/notes/gc-texgrad.md).
 //!
 //! dEQP-GLES3 `shaders.texture_functions.texturegrad.*`
@@ -8,20 +8,25 @@
 //! (tools/cts/x2-gles3-families/gc-texfunc-grad.txt). The gradient family now
 //! lowers a 2D or 2D array `textureGrad` as Mesa's `nir_lower_tex`
 //! `lower_gradient` does: the level `log2(max(|dPdx * size|, |dPdy * size|))`
-//! from the base level's size, then the explicit-level look-up `textureLod`
-//! selects (`texldl`, the level in SRC1). Cube and 3D samplers stay refused by
-//! name.
+//! from the base level's size (three lanes on a 3D sampler), then the
+//! explicit-level look-up `textureLod` selects (`texldl`, the level in SRC1).
+//! A cube's gradients are first projected onto the major-axis face, as
+//! `lower_gradient_cube_map` does.
 //!
-//! This file holds: the dEQP-shaped fragment and vertex shaders of the 2D and
-//! 2D array forms (float, `isampler`, `usampler`) compile; each is one
-//! `texldl` with a `log` before it and no gradient instruction; the cube and 3D
-//! forms are refused with the family's shape refusal; and the dEQP programs
-//! compile and link through the GL core on the Vivante back end.
+//! This file holds: the dEQP-shaped fragment and vertex shaders of the 2D,
+//! 2D array, 3D and cube forms (float, `isampler`, `usampler`) compile; each
+//! is one `texldl` with a `log` before it and no gradient instruction (a 3D
+//! one after a `dp3`, a cube one after the face reorder's `select` and an
+//! `rcp`); the dEQP programs compile and link through the GL core on the
+//! Vivante back end; and, for 3D and cube, the level the compiled vertex
+//! shader hands `texldl` is run in the GC host interpreter (`tests/common`)
+//! and compared with the level worked out independently (ES 3.00's rho for
+//! 3D; the face coordinate's derivative, taken numerically, for a cube).
 //!
 //! Not held: the picture. The host's stand-in OSAL (as in tests/es3_shadow_gc.rs)
-//! takes the command stream but nothing executes the shader on the host, so the
-//! mip level the gradient picks is seen on the board only (the X2 rerun of the
-//! texturegrad cases).
+//! takes the command stream but nothing executes the texture engine on the
+//! host, so what the GC7000UL samples at that level is seen on the board only
+//! (the X2 rerun of the texturegrad cases).
 //!
 //! HOST-ONLY: what the compiler emits, decoded; never the GPU.
 //!
@@ -47,6 +52,8 @@ use yakogl::shaderc::online::backend::{forget_compiled, SHC_ONLINE};
 use yakogl::shaderc::online::vivante::decode::decode_instr;
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::{release_shader, ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+
+mod common;
 
 /// The compiler keeps its output in one arena that every compile resets:
 /// one compile, and the reads of its result, at a time.
@@ -99,11 +106,9 @@ const LOOK_2D_FS: &str = "textureGrad(u_sampler, v_texCoord.xy, v_gradX.xy, v_gr
 const LOOK_ARRAY_FS: &str = "textureGrad(u_sampler, v_texCoord.xyz, v_gradX.xy, v_gradY.xy)";
 const LOOK_2D_VS: &str = "textureGrad(u_sampler, a_in0.xy, a_in1.xy, a_in2.xy)";
 const LOOK_ARRAY_VS: &str = "textureGrad(u_sampler, a_in0.xyz, a_in1.xy, a_in2.xy)";
-
-/// The family's refusal of a cube or 3D sampler, as `select/tex_grad.rs`
-/// words it.
-const GRAD_SHAPE_NOT_SELECTED: &str =
-    "a GC7000 gradient look-up (textureGrad) on a cube or 3D sampler is not selected yet";
+/// The 3D and cube forms: a three-lane coordinate and three-lane gradients.
+const LOOK_3D_FS: &str = "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)";
+const LOOK_3D_VS: &str = "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)";
 
 /// Every 2D and 2D array form compiles to one `texldl` on unit 0, after the
 /// level's `log`, with no gradient instruction.
@@ -152,37 +157,228 @@ fn the_level_is_a_computed_temporary_in_src1() {
     release_shader(&sh);
 }
 
-/// Cube and 3D samplers stay refused, by the family's shape refusal.
+/// The 3D and cube forms, fragment and vertex, float and integer, as dEQP
+/// writes them: (name, stage, source, is a cube).
+fn cube_and_3d_cases() -> Vec<(String, u32, String, bool)> {
+    let mut cases = Vec::new();
+    for prefix in ["", "i", "u"] {
+        for (shape, cube) in [("sampler3D", false), ("samplerCube", true)] {
+            let s = format!("{prefix}{shape}");
+            cases.push((format!("{s} fragment"), SHC_STAGE_FRAGMENT, frag(&s, LOOK_3D_FS), cube));
+            cases.push((format!("{s} vertex"), SHC_STAGE_VERTEX, vert(&s, LOOK_3D_VS), cube));
+        }
+    }
+    cases
+}
+
+/// A 3D `textureGrad` is one `texldl` after the three-lane squared lengths
+/// (`dp3`) and the level's `log`; a cube one is one `texldl` after the
+/// major-axis reorder (`select`), the face coordinate's `rcp`, the projected
+/// gradients' `dp2` and the `log`. No gradient instruction in either.
 #[test]
-fn cube_and_3d_gradients_are_refused_by_name() {
+fn texture_grad_on_3d_and_cube_is_one_texldl_at_the_gradient_level() {
     let _g = one_at_a_time();
     forget_compiled();
-    let cases = [
-        (
-            "samplerCube fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("samplerCube", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        (
-            "sampler3D fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("sampler3D", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        (
-            "usampler3D fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("usampler3D", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        ("sampler3D vertex", SHC_STAGE_VERTEX, vert("sampler3D", "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)")),
-    ];
-    for (name, stage, src) in cases {
-        match try_compile(stage, &src) {
-            Ok(sh) => {
-                release_shader(&sh);
-                panic!("{name}: compiled; expected the refusal {GRAD_SHAPE_NOT_SELECTED:?}")
-            }
-            Err(log) => assert!(log.contains(GRAD_SHAPE_NOT_SELECTED), "{name}: refused otherwise: {log}"),
+    for (name, stage, src, cube) in cube_and_3d_cases() {
+        let sh = try_compile(stage, &src).unwrap_or_else(|log| panic!("{name}: does not compile: {log}\n{src}"));
+        let code = decoded(&sh);
+        let names: Vec<&str> = code.iter().map(|i| i.op().name).collect();
+        let tex: Vec<usize> = (0..code.len()).filter(|&i| names[i].starts_with("tex")).collect();
+        assert_eq!(tex.len(), 1, "{name}: one look-up: {names:?}");
+        let at = tex[0];
+        assert_eq!(names[at], "texldl", "{name}: the explicit-level look-up: {names:?}");
+        assert_eq!(code[at].get("TEX_ID"), Some(0), "{name}: the sampler's unit");
+        assert!(!names.contains(&"texldd"), "{name}: no gradient instruction: {names:?}");
+        let log = names[..at].iter().rposition(|n| *n == "log").unwrap_or_else(|| panic!("{name}: no log: {names:?}"));
+        let before = &names[..log];
+        if cube {
+            assert!(before.contains(&"select"), "{name}: the major-axis reorder: {names:?}");
+            assert!(before.contains(&"rcp"), "{name}: the face coordinate's 1 / Q.z: {names:?}");
+            assert!(before.contains(&"dp2"), "{name}: the face gradients' squared lengths: {names:?}");
+        } else {
+            assert!(before.contains(&"dp3"), "{name}: the three-lane squared lengths: {names:?}");
+            assert!(!before.contains(&"rcp"), "{name}: no face projection on a 3D sampler: {names:?}");
         }
+        release_shader(&sh);
+    }
+}
+
+/// On a cube the level is the face's, `0.5 * log2(...) - 1`: a `mad` with
+/// the -1 after the `log` feeds the look-up's SRC1, a computed temporary.
+#[test]
+fn the_cube_level_is_the_face_level_in_src1() {
+    let _g = one_at_a_time();
+    forget_compiled();
+    let sh = try_compile(SHC_STAGE_FRAGMENT, &frag("samplerCube", LOOK_3D_FS)).expect("compiles");
+    let code = decoded(&sh);
+    let names: Vec<&str> = code.iter().map(|i| i.op().name).collect();
+    let at = names.iter().position(|n| *n == "texldl").expect("texldl");
+    let log = names[..at].iter().rposition(|n| *n == "log").expect("log");
+    assert!(names[log..at].contains(&"mad"), "the halving and the -1 after the log: {names:?}");
+    let t = &code[at];
+    let f = |n: &str| t.get(n).unwrap_or_else(|| panic!("texldl has no {n}"));
+    const RGROUP_TEMP: u32 = 0;
+    assert_eq!(f("SRC1_RGROUP"), RGROUP_TEMP, "the level is computed");
+    assert_ne!((f("SRC1_RGROUP"), f("SRC1_REG")), (f("SRC0_RGROUP"), f("SRC0_REG")), "not the coordinate");
+    release_shader(&sh);
+}
+
+/* ---- the level's value, run in the GC host interpreter (tests/common) ---- */
+
+/// Compile `text` as a vertex shader through selection and allocation (as
+/// tests/gc_terrain_values.rs does), set the attributes named in `attrs` and
+/// the sampler's base size to `size`, run it up to its `texldl` in the
+/// `tests/common` interpreter and read the level that `texldl` takes in SRC1.
+fn level_in_src1(text: &str, size: [u32; 3], attrs: &[(&str, [f32; 4])]) -> f32 {
+    use yakogl::shaderc::online::arena::Arena;
+    use yakogl::shaderc::online::vivante::alloc::{self, Stage};
+    use yakogl::shaderc::online::vivante::isa::MAX_FIELDS;
+    use yakogl::shaderc::online::{lower, select, sema};
+    let _g = one_at_a_time();
+    let mut mem = vec![0u8; 8 << 20];
+    let a = Arena::new(&mut mem);
+    let text = a.alloc_str(text).expect("arena");
+    let l = lower::compile_to_ir(&a, sema::Stage::Vertex, text).expect("lowers");
+    let sel = select::select(&l.module, &a).expect("selects");
+    let mut code = sel.instrs.to_vec();
+    let mut back_edges = sel.back_edges.to_vec();
+    let dead = alloc::eliminate_dead(&Arena::new(&mut vec![0u8; 1 << 20]), &mut code, &mut back_edges).unwrap();
+    code.truncate(code.len() - dead);
+    alloc::sink_definitions(&Arena::new(&mut vec![0u8; 1 << 20]), &mut code).unwrap();
+    let removed = alloc::coalesce_copies(&Arena::new(&mut vec![0u8; 1 << 20]), &mut code).unwrap();
+    code.truncate(code.len() - removed);
+    let reserved: Vec<u8> = sel.io_out.iter().map(|io| io.reg).chain(sel.vs_pos_out_reg).collect();
+    let writes = |r: u8| code.iter().any(|s| matches!(s.dst, Some(alloc::SelDst::Fixed { reg, .. }) if reg == r));
+    let placeable: Vec<u8> = reserved.iter().copied().filter(|r| writes(*r)).collect();
+    let fixed: Vec<u8> = reserved.iter().copied().filter(|r| !writes(*r)).collect();
+    let mut out = vec![Instr { op: 0, vals: [0; MAX_FIELDS], dont_care: 0 }; code.len()];
+    let mut placed = [alloc::NOT_PLACED; alloc::MAX_TEMPS as usize];
+    alloc::allocate_and_build_placed(
+        &Arena::new(&mut vec![0u8; 1 << 20]),
+        &code,
+        &mut out,
+        Stage::Vertex,
+        fixed,
+        sel.io_in.iter().map(|io| io.reg),
+        &placeable,
+        &mut placed,
+    )
+    .expect("allocates");
+    let mut uniforms = vec![[0u32; 4]; sel.consts.len().div_ceil(4).max(1)];
+    for (i, c) in sel.consts.iter().enumerate() {
+        uniforms[i / 4][i % 4] = match c.contents {
+            yakogl::shaderc::SHC_VIV_CONST_LITERAL => c.data,
+            yakogl::shaderc::SHC_VIV_CONST_TEXTURE_WIDTH => size[0],
+            yakogl::shaderc::SHC_VIV_CONST_TEXTURE_HEIGHT => size[1],
+            yakogl::shaderc::SHC_VIV_CONST_TEXTURE_DEPTH => size[2],
+            /* u_scale and u_bias: after the look-up, not run. */
+            _ => 0,
+        };
+    }
+    let mut init = vec![[0u32; 4]; 128];
+    for io in sel.io_in {
+        if let Some((_, v)) = attrs.iter().find(|(n, _)| *n == io.name) {
+            init[io.reg as usize] = v.map(f32::to_bits);
+        }
+    }
+    let at = out.iter().position(|i| i.op().name == "texldl").expect("a texldl");
+    let s1 = out[at].src(1).expect("texldl has SRC1");
+    assert_eq!(s1.group, 0, "the level is a temporary");
+    match common::run_mem(&out[..at], &init, &uniforms, &[]) {
+        common::Run::Done { regs, .. } => f32::from_bits(regs[s1.reg as usize][usize::from(s1.swizzle[0] & 3)]),
+        common::Run::Unsupported(why) => panic!("the interpreter cannot run it: {why}"),
+    }
+}
+
+/// ES 3.00's level for a 3D sampler (section 3.8.10, rho the larger length):
+/// `log2(max(|dPdx * size|, |dPdy * size|))`.
+fn expected_3d(size: [u32; 3], dx: [f64; 3], dy: [f64; 3]) -> f64 {
+    let len = |d: [f64; 3]| (0..3).map(|i| (d[i] * f64::from(size[i])).powi(2)).sum::<f64>().sqrt();
+    len(dx).max(len(dy)).log2()
+}
+
+/// A cube's level from first principles, not from Mesa's algebra: the face
+/// coordinate (the two minor axes over the major one, in [-1, 1]) is
+/// differentiated numerically along each gradient, scaled by half the face
+/// size, and the larger length's log2 taken.
+fn expected_cube(face: u32, p: [f64; 3], dx: [f64; 3], dy: [f64; 3]) -> f64 {
+    let major = (0..3).fold(2, |m, i| if p[i].abs() > p[m].abs() { i } else { m });
+    let uv = |q: [f64; 3]| {
+        let minor: Vec<usize> = (0..3).filter(|i| *i != major).collect();
+        [q[minor[0]] / q[major], q[minor[1]] / q[major]]
+    };
+    const EPS: f64 = 1e-6;
+    let d = |g: [f64; 3]| {
+        let (a, b) = (uv(p), uv(core::array::from_fn(|i| p[i] + EPS * g[i])));
+        (((b[0] - a[0]) / EPS).powi(2) + ((b[1] - a[1]) / EPS).powi(2)).sqrt() * f64::from(face) / 2.0
+    };
+    d(dx).max(d(dy)).log2()
+}
+
+const CUBE_VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec4 a_in0;\nin highp vec3 a_in1;\n\
+                       in highp vec3 a_in2;\nout mediump vec4 v_color;\nuniform highp samplerCube u_sampler;\n\
+                       void main()\n{\n    gl_Position = a_position;\n    \
+                       v_color = textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2);\n}\n";
+const VOL_VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec4 a_in0;\nin highp vec3 a_in1;\n\
+                      in highp vec3 a_in2;\nout mediump vec4 v_color;\nuniform highp sampler3D u_sampler;\n\
+                      void main()\n{\n    gl_Position = a_position;\n    \
+                      v_color = textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2);\n}\n";
+
+fn v4(v: [f64; 3]) -> [f32; 4] {
+    [v[0] as f32, v[1] as f32, v[2] as f32, 1.0]
+}
+
+/// The cube's level, run: every major axis and sign, gradients along and
+/// across the face, against the face-coordinate derivative taken
+/// numerically. A wrong face, a wrong minor pair or a missing `- 1` is off
+/// by a level or more.
+#[test]
+fn the_cube_level_is_the_face_coordinate_s_level_when_run() {
+    let cases: [([f64; 3], [f64; 3], [f64; 3]); 8] = [
+        ([0.2, -0.3, 0.9], [0.01, 0.0, 0.0], [0.0, 0.02, 0.0]),
+        ([0.2, -0.3, -0.9], [0.0, 0.0, 0.05], [0.004, 0.003, 0.0]),
+        ([0.95, 0.1, -0.4], [0.0, 0.01, 0.0], [0.003, 0.0, 0.03]),
+        ([-0.7, 0.25, 0.3], [0.02, 0.01, -0.01], [0.0, -0.005, 0.0]),
+        ([0.1, 0.8, 0.5], [0.03, 0.0, 0.0], [0.0, 0.0, 0.002]),
+        ([-0.4, -1.2, 0.6], [0.0, 0.1, 0.0], [0.01, 0.0, -0.02]),
+        ([0.5, 0.5, 0.6], [0.001, 0.001, 0.0], [0.0, 0.0, 0.0005]),
+        ([3.0, -1.0, 2.0], [0.0, 0.06, 0.03], [0.0, 0.01, 0.09]),
+    ];
+    for face in [16u32, 64, 256] {
+        for (p, dx, dy) in cases {
+            let got = level_in_src1(
+                CUBE_VS,
+                [face, face, 1],
+                &[("a_in0", v4(p)), ("a_in1", v4(dx)), ("a_in2", v4(dy)), ("a_position", [0.0; 4])],
+            );
+            let want = expected_cube(face, p, dx, dy);
+            assert!(
+                (f64::from(got) - want).abs() < 1e-3,
+                "face {face}, P {p:?}, dPdx {dx:?}, dPdy {dy:?}: level {got}, expected {want}"
+            );
+        }
+    }
+}
+
+/// The 3D level, run: the depth counts, and a gradient along z alone picks
+/// the level the depth gives it.
+#[test]
+fn the_3d_level_uses_all_three_lanes_when_run() {
+    let size = [32u32, 16, 8];
+    let cases: [([f64; 3], [f64; 3]); 4] = [
+        ([0.1, 0.0, 0.0], [0.0, 0.1, 0.0]),
+        ([0.0, 0.0, 0.5], [0.0, 0.0, 0.0]),
+        ([0.01, 0.02, 0.25], [0.03, -0.01, 0.0]),
+        ([-0.004, 0.0, 0.001], [0.0, 0.002, -0.003]),
+    ];
+    for (dx, dy) in cases {
+        let got = level_in_src1(
+            VOL_VS,
+            size,
+            &[("a_in0", [0.5, 0.5, 0.5, 1.0]), ("a_in1", v4(dx)), ("a_in2", v4(dy)), ("a_position", [0.0; 4])],
+        );
+        let want = expected_3d(size, dx, dy);
+        assert!((f64::from(got) - want).abs() < 1e-3, "dPdx {dx:?}, dPdy {dy:?}: level {got}, expected {want}");
     }
 }
 
@@ -381,15 +577,18 @@ const PASS_VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec4
 const PASS_FS: &str = "#version 300 es\nlayout(location = 0) out mediump vec4 o_color;\nin mediump vec4 v_color;\n\
                        void main()\n{\n    o_color = v_color;\n}\n";
 
-/// The 2D and 2D array programs, fragment and vertex, compile and link
-/// through the GL core on the Vivante back end.
+/// The 2D, 2D array, 3D and cube programs, fragment and vertex, compile and
+/// link through the GL core on the Vivante back end.
 #[test]
 fn the_deqp_texturegrad_programs_compile_and_link_through_the_gl_core() {
     on_gc7000(|| {
         for prefix in ["", "i", "u"] {
-            for (sampler, fs_look, vs_look) in
-                [("sampler2D", LOOK_2D_FS, LOOK_2D_VS), ("sampler2DArray", LOOK_ARRAY_FS, LOOK_ARRAY_VS)]
-            {
+            for (sampler, fs_look, vs_look) in [
+                ("sampler2D", LOOK_2D_FS, LOOK_2D_VS),
+                ("sampler2DArray", LOOK_ARRAY_FS, LOOK_ARRAY_VS),
+                ("sampler3D", LOOK_3D_FS, LOOK_3D_VS),
+                ("samplerCube", LOOK_3D_FS, LOOK_3D_VS),
+            ] {
                 let sampler = format!("{prefix}{sampler}");
                 if let Err(log) = links(PASS_VS, &frag(&sampler, fs_look)) {
                     panic!("{sampler} fragment does not link: {log}");

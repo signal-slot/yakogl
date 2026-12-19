@@ -9,9 +9,9 @@
 //! (`select/tex_es3.rs`) hands a float, non-shadow, non-projective look-up
 //! with no offset and `TexLod::Grad` to the gradient family (the projective
 //! and offset gradient forms reach it through those families once they
-//! transform the coordinate). The family lowers the 2D and 2D array forms
-//! (tests/es3_texgrad_gc.rs holds what they emit); this file pins that the
-//! cube and 3D forms are still refused by the family's shape refusal.
+//! transform the coordinate). The family lowers every shape, 2D, 2D array,
+//! 3D and cube, to an explicit-level `texldl` (tests/es3_texgrad_gc.rs holds
+//! what they emit); this file pins that the dEQP cube and 3D forms reach it.
 //!
 //! Also pinned: an integer-result gradient (`isampler*`, `usampler*`) is the
 //! gradient family's too, since `vivante/int_tex.rs` gives it the float type.
@@ -77,29 +77,29 @@ fn vert(decl: &str, look: &str) -> String {
     )
 }
 
-/// Every case compiles to the refusal named `text`, in the log by name.
-fn refused(cases: &[(&str, u32, String)], text: &str) {
+/// Every case compiles to the gradient family's lowering: one `texldl` and
+/// no `texldd`.
+fn lowered(cases: &[(&str, u32, String)]) {
     for (name, stage, src) in cases {
         match compile(*stage, src) {
-            Ok(code) => panic!("{name}: compiled ({code:?}); expected the refusal {text:?}"),
-            Err(log) => assert!(log.contains(text), "{name}: refused, but not by this family: {log}\n{src}"),
+            Ok(code) => {
+                assert_eq!(code.iter().filter(|n| **n == "texldl").count(), 1, "{name}: one texldl: {code:?}");
+                assert!(!code.contains(&"texldd"), "{name}: no gradient instruction: {code:?}");
+            }
+            Err(log) => panic!("{name}: refused: {log}\n{src}"),
         }
     }
 }
 
-/// The family's refusal of a cube or 3D sampler, as `select/tex_grad.rs`
-/// words it.
-const GRAD_NOT_SELECTED: &str = "a GC7000 gradient look-up (textureGrad) on a cube or 3D sampler is not selected yet";
-
 /// textureGrad's cube and 3D forms, fragment and vertex, as dEQP writes them.
 #[test]
-fn the_cube_and_3d_gradient_forms_are_refused_by_the_gradient_family() {
+fn the_cube_and_3d_gradient_forms_are_lowered_by_the_gradient_family() {
     let cases = [
         ("texturegrad samplercube_float_fragment", SHC_STAGE_FRAGMENT, frag("uniform highp samplerCube u_sampler;\nin highp vec4 v_texCoord;\nin mediump vec3 v_gradX;\nin mediump vec3 v_gradY;", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)")),
         ("texturegrad sampler3d_float_fragment", SHC_STAGE_FRAGMENT, frag("uniform highp sampler3D u_sampler;\nin highp vec4 v_texCoord;\nin mediump vec3 v_gradX;\nin mediump vec3 v_gradY;", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)")),
         ("texturegrad sampler3d_float_vertex", SHC_STAGE_VERTEX, vert("uniform highp sampler3D u_sampler;\nin highp vec4 a_in0;\nin mediump vec3 a_in1;\nin mediump vec3 a_in2;", "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)")),
     ];
-    refused(&cases, GRAD_NOT_SELECTED);
+    lowered(&cases);
 }
 
 /// An integer-result gradient is the gradient family's as well: the GC7000's
@@ -111,5 +111,5 @@ fn an_integer_result_gradient_is_the_gradient_family_s() {
     let cases = [
         ("texturegrad usampler3d_fragment", SHC_STAGE_FRAGMENT, frag("uniform highp usampler3D u_sampler;\nin highp vec4 v_texCoord;\nin mediump vec3 v_gradX;\nin mediump vec3 v_gradY;", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)")),
     ];
-    refused(&cases, GRAD_NOT_SELECTED);
+    lowered(&cases);
 }
