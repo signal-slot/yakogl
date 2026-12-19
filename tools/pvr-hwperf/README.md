@@ -8,10 +8,23 @@ kick lane the task count, the total and mean GPU time and the total and mean
 kick-to-start time, in microseconds. Python 3, standard library only.
 
 ```
-tools/pvr-hwperf/decode.py [--core-mhz MHZ] console.log
+tools/pvr-hwperf/decode.py [--core-mhz MHZ] [--open-questions] console.log
 tools/pvr-hwperf/decode.py < console.log
 sh tools/pvr-hwperf/decode_selftest.sh    # self-test, exits 0 when it passes
 ```
+
+`--open-questions` adds a block after the tables that answers the two open
+questions of `docs/notes/am62p-slow-terrain.md` from one log, one verdict a
+question (details in `docs/notes/pvr-hwperf.md`, "Open questions from one
+log"):
+
+```
+Q1: <wait-for-previous|fw-held|mixed|insufficient data>: ...
+Q2: frame <n>: <cause1|cause2|insufficient data>: ...     (one per re-posted frame)
+```
+
+It needs the kick lines with `post_ns`, `start_ns` and `end_ns`, and the
+glmark2 per-frame markers for Q2. Without the option the output is unchanged.
 
 `--core-mhz` is the GPU core clock (default 800, `PVR_CORE_CLOCK_HZ`,
 `driver/src/pvr_fw_boot.c:283`). The microseconds are recomputed from the raw
@@ -189,7 +202,7 @@ neither prints a kick table. It checks a negative start-minus-prev-end, a
 `ufo_fail` that is not a number and a frame with no end marker on a short
 log of its own. `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
-aside), reads the log from stdin as well, checks `--core-mhz 720`, the busy
+aside; `expected-open.txt` is the same with `--open-questions`), reads the log from stdin as well, checks `--core-mhz 720`, the busy
 line and the `busy_cut` warning, and checks the exit status of a log with no
 drain. The gate runs it as a tools row
 (`tools/check_selftests.py`). The fixture and the expected table live under

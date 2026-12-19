@@ -952,3 +952,32 @@ drain ends with a `glmark2 frame:` line (the re-post count, kick lines, the
 largest post-to-start and S(N) - E(N-1), the `ufo_fail` sum), and the output
 ends with a list of the frames, one row each, and how many had a re-post.
 `tools/pvr-hwperf/README.md` gives the exact lines.
+
+### Open questions from one log (`--open-questions`)
+
+`decode.py --open-questions` prints the numbers behind the two open
+questions of `am62p-slow-terrain.md` and one verdict line each. It reads only
+the kick lines above, so it needs a log with `post_ns`, `start_ns` and
+`end_ns`, and for Q2 the glmark2 per-frame markers.
+
+**Q1, what the firmware does between a queued kick's post and its geometry
+start.** For every `ta` kick with `src=ref` whose post-to-start K is at least
+500 us and which has a `ta` kick before it in the same drain, the post on the
+drain's clock is `S - K`. Up to the previous kick's end E the kick waited for
+that kick (`min(max(E - (S - K), 0), K)`); the rest of K the lane was free
+and the firmware held the kick. A kick whose waiting is at least half of K is
+`wait-for-previous`, otherwise `fw-held`. `S - E` is printed beside them. The
+`Q1:` line is `wait-for-previous` or `fw-held` if every kick agrees, `mixed`
+if not, and `insufficient data` if no slow kick has a previous `ta` kick and
+the three fields (the first `ta` kick of a drain has none).
+
+**Q2, why the once-a-frame fence is met only after the re-post.** For each
+glmark2 frame with `reposts +N` the stalled kick is the `ta` or `3d` line with
+the longest post-to-start, if that is at least 10 ms. The line prints the
+`ta` and `3d` lines (post-to-start, start, end, `ufo_fail`) of that seq and of
+seq+1..seq+3. `cause2`, nothing started until the re-post: the stalled seq's
+geometry itself started 10 ms or more after its post. `cause1`, geometry ran
+but the fence was not signalled: the geometry started at once and the late
+line is the `3d` one. `insufficient data` if the frame's drain holds no
+stalled kick or the `ta` line lacks its start or end. The thresholds are the
+`SLOW_NS` and `STALL_NS` constants of `decode.py`, and the block names them.
