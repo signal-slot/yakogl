@@ -117,6 +117,22 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             }
         }
     }
+    /* two products of two `dot(v, v)` chains, each its own scalar IR
+     * instruction (no lane of a vector operation, which
+     * `nir_lower_alu_width` splits by position): `hash_alu_src` keys every
+     * source by its aligned pair (`swizzle[0] & ~(max_vec - 1)`,
+     * nir_opt_vectorize.c), so they share a varying's lanes of one aligned
+     * pair only (gm2_terrarith_6: `y * y` with `x * x`, `FMA.v2f16 r2,
+     * r0.h10, r0.h10, 0x0.neg`, and `z * z` with `w * w`; docs/notes/
+     * mali-fs-arith.md 5.3 rule 4) */
+    let dots = |u: u16, v: u16| {
+        let square = |n: u16| {
+            !f.is_vector_node(n)
+                && matches!(f.nir.nodes[n as usize].kind, Kind::Alu(Alu::Fmul))
+                && f.nir.nodes[n as usize].src[0] == f.nir.nodes[n as usize].src[1]
+        };
+        square(u) && square(v)
+    };
     let mut order = [0u16; MAX_NODES];
     let mut n = 0;
     for k in (0..f.nir.n).filter(|&k| candidate(k)) {
@@ -132,7 +148,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             let nu = f.nir.nodes[u as usize];
             mate[u as usize].is_none()
                 && nu.kind == nv.kind
-                && (0..op.arity()).all(|s| shared(u, v as u16, s, matches!(op, Alu::Fmin | Alu::Fmax) || in_and[u as usize] || in_and[v]))
+                && (0..op.arity()).all(|s| shared(u, v as u16, s, matches!(op, Alu::Fmin | Alu::Fmax) || in_and[u as usize] || in_and[v] || dots(u, v as u16)))
                 && (0..op.arity()).any(|s| nu.src[s] != nv.src[s])
                 /* two `min`s or `max`es on lanes of different conversions
                  * stay one lane each ([`split_minmax`]) */
