@@ -4,14 +4,55 @@
 
 use super::*;
 
+/// The dwords of the uniform row named `name` as a recorded draw hands
+/// them to stage `sh`'s code. A stage that reads its blocks in place
+/// (`shaderc::block_reads_in_place`: the PowerVR's online compiler and the
+/// GC7000, docs/notes/gc-ubo-const-limit.md §9) gets no block member in its
+/// array: each dword comes from the byte `ShcBlockMember::byte_of` names
+/// in the range bound to the member's block (`ubos`), 0 past the range, as
+/// its code reads it. Any other row comes from the stage's array (`flat`).
+/// So a check reads the same values on every GPU (as tests/es3_ubo.rs).
+#[cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
+#[cfg(not(feature = "report-es2"))]
+fn row_as_drawn(
+    sh: &crate::shaderc::ShcShader,
+    flat: &[u32],
+    ubos: &[crate::backend::GlesUbo],
+    name: &str,
+) -> std::vec::Vec<u32> {
+    let table = sh.uniform_table();
+    let ri = table.iter().position(|u| util::name_bytes(&u.name) == name.as_bytes()).expect("row");
+    let row = &table[ri];
+    let (at, n) = (usize::from(row.dword_off), usize::from(row.dwords));
+    if crate::shaderc::block_reads_in_place(sh).is_some() {
+        let t = crate::shaderc::uniform_blocks(sh);
+        assert_eq!(ubos.len(), t.blocks.len(), "a range for each block of the stage");
+        for (blk, u) in t.blocks.iter().zip(ubos) {
+            if let Some(m) = t.members_of(blk).iter().find(|m| usize::from(m.row) == ri) {
+                return (0..n as u32)
+                    .map(|rel| match m.byte_of(row.dwords, rel) {
+                        Some(b) if !u.cpu.is_null() && u64::from(b) + 4 <= u64::from(u.bytes) => {
+                            // SAFETY: inside the bound range, whose buffer
+                            // the test keeps alive.
+                            unsafe { (u.cpu as *const u8).add(b as usize).cast::<u32>().read_unaligned() }
+                        }
+                        _ => 0,
+                    })
+                    .collect();
+            }
+        }
+    }
+    flat[at..at + n].to_vec()
+}
+
 /// ES 3.0 uniform blocks end to end on the in-process compiler: the
 /// program's blocks and their members as the queries report them, the
 /// members hidden from glGetUniformLocation, and a draw filling each
 /// stage's block from the range bound to the block's binding point -- a
 /// row-major matrix transposed, an array element at its std140 stride.
 ///
-/// Revert check: drop the `fill_uniform_blocks` call in `draw` and the
-/// recorded blocks hold zeros.
+/// Revert check: drop the `fill_uniform_blocks` and `bind_uniform_blocks`
+/// calls in `draw` and the members read as zeros.
 #[cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
@@ -148,20 +189,25 @@ fn uniform_blocks_are_queried_bound_and_filled_at_draw() {
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = gl.draws().pop().expect("a draw");
         let prog = &gl.ctx().objs_ref().programs[obj_index(p)];
-        let row = |sh: &crate::shaderc::ShcShader, n: &str| {
-            let u = sh.uniform_table().iter().find(|u| util::name_bytes(&u.name) == n.as_bytes()).expect("row");
-            usize::from(u.dword_off)
+        let fs_ubos = &d.draw.fs_ubos[..usize::from(d.draw.num_fs_ubos)];
+        let vs_ubos = &d.draw.vs_ubos[..usize::from(d.draw.num_vs_ubos)];
+        let fsb = |n: &str| {
+            row_as_drawn(&prog.rfs, &d.fs_uniforms, fs_ubos, n).iter().map(|b| f32::from_bits(*b)).collect::<Vec<_>>()
         };
-        let fsb = |at: usize, n: usize| {
-            d.fs_uniforms[at..at + n].iter().map(|b| f32::from_bits(*b)).collect::<std::vec::Vec<_>>()
-        };
-        assert_eq!(fsb(row(&prog.rfs, "col.tint"), 4), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(fsb("col.tint"), [1.0, 2.0, 3.0, 4.0]);
         /* row-major rows (5, 6), (7, 8): columns (5, 7) and (6, 8) */
-        assert_eq!(fsb(row(&prog.rfs, "col.rm"), 4), [5.0, 7.0, 6.0, 8.0]);
-        assert_eq!(fsb(row(&prog.rfs, "col.f"), 2), [9.0, 10.0]);
-        assert_eq!(d.fs_uniforms[row(&prog.rfs, "col.on")], 1, "a bool is 0 / 1 in the block");
-        let at = row(&prog.rvs, "xf.mvp");
-        let vsb: std::vec::Vec<f32> = d.vs_uniforms[at..at + 16].iter().map(|b| f32::from_bits(*b)).collect();
+        assert_eq!(fsb("col.rm"), [5.0, 7.0, 6.0, 8.0]);
+        assert_eq!(fsb("col.f"), [9.0, 10.0]);
+        /* a bool is any non-zero word in the buffer; copied into the array
+         * it is 0 / 1, as glUniform*i writes it */
+        let on = row_as_drawn(&prog.rfs, &d.fs_uniforms, fs_ubos, "col.on")[0];
+        if crate::shaderc::block_reads_in_place(&prog.rfs).is_some() {
+            assert_eq!(on, 7, "read in place: the buffer's word");
+        } else {
+            assert_eq!(on, 1, "a bool is 0 / 1 in the block");
+        }
+        let vsb: Vec<f32> =
+            row_as_drawn(&prog.rvs, &d.vs_uniforms, vs_ubos, "xf.mvp").iter().map(|b| f32::from_bits(*b)).collect();
         assert_eq!(vsb, mvp);
     }
 }
@@ -492,14 +538,12 @@ fn an_array_of_blocks_shares_its_members() {
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = gl.draws().pop().expect("a draw");
         let prog = &gl.ctx().objs_ref().programs[obj_index(p)];
-        let row = |n: &str| {
-            let u = prog.rfs.uniform_table().iter().find(|u| util::name_bytes(&u.name) == n.as_bytes());
-            usize::from(u.expect("row").dword_off)
+        let fs_ubos = &d.draw.fs_ubos[..usize::from(d.draw.num_fs_ubos)];
+        let fsb = |n: &str| {
+            row_as_drawn(&prog.rfs, &d.fs_uniforms, fs_ubos, n).iter().map(|b| f32::from_bits(*b)).collect::<Vec<_>>()
         };
-        let fsb =
-            |at: usize, n: usize| d.fs_uniforms[at..at + n].iter().map(|b| f32::from_bits(*b)).collect::<Vec<_>>();
-        assert_eq!(fsb(row("pal[1].c"), 4), [10.0, 11.0, 12.0, 13.0]);
-        assert_eq!(fsb(row("pal[2].w"), 1), [24.0]);
+        assert_eq!(fsb("pal[1].c"), [10.0, 11.0, 12.0, 13.0]);
+        assert_eq!(fsb("pal[2].w"), [24.0]);
     }
 }
 
