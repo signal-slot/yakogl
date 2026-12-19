@@ -21,11 +21,13 @@ a west workspace that has this repository as its manifest
 ```sh
 west build -p always -b verdin_am62p/am62p54/a53 yakogl/examples/triangle
 west build -p always -b verdin_imx8mp/mimx8ml8/a53 yakogl/examples/triangle
+west build -p always -b armadillo_x2/mimx8ml8/a53 yakogl/examples/triangle
 west build -p always -b rpi_4b yakogl/examples/triangle
 ```
 
 The other examples build the same way, with their own directory in place of
-`triangle`.
+`triangle`. The Armadillo-X2 has the Verdin iMX8M Plus's SoC and GPU; its
+image is kexec'd out of Armadillo Base OS by `tools/board.sh x2 run`.
 
 The NanoPC-T6 (Mali; work in progress, the top `README.md`) builds
 `triangle` with `-b nanopc_t6`. Its image embeds the board's GPU firmware:
@@ -55,7 +57,9 @@ the board's own firmware file and never committed:
 What a board needs (its devicetree overlay and Kconfig fragment: the display
 path, the GPU memory, the watchdog) is in the board layer,
 `driver/zephyr/lib/board/<board>/app.overlay` and `app.conf`, the same for
-every example; `zephyr.cmake` applies them for the board `-b` names.
+every example; `zephyr.cmake` applies them for the board `-b` names. A second
+board of a layer has its own pair there: the Armadillo-X2's are
+`imx8mp/app_armadillo_x2.overlay` and `app_armadillo_x2.conf`.
 
 The image boots from the board's own boot loader: U-Boot on the Verdins,
 the firmware on the Pi 4 (`docs/standalone-boot.md`). An example draws its
