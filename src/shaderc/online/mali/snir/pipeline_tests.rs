@@ -1673,6 +1673,8 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
                     on[2] = true
                 }
                 IoSlot::Attrib(_) | IoSlot::Varying(_) => {}
+                /* from_ir/sysvals.rs */
+                IoSlot::FragCoord | IoSlot::FrontFacing | IoSlot::PointCoord if m.stage == SHC_STAGE_FRAGMENT => {}
                 _ => on[7] = true,
             },
             Op::Tex { .. } | Op::TexSize { .. } if super::scope::look_up_shape(op).is_some() => on[5] = true,
@@ -1738,9 +1740,6 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     }
     if m.uses_discard {
         on[1] = true;
-    }
-    if m.uses_front_facing {
-        on[7] = true;
     }
     if m.inlined_calls && m.user_calls.is_empty() {
         on[9] = true;

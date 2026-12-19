@@ -257,6 +257,7 @@ mod matrix;
 mod precision;
 mod reassoc;
 mod statements;
+mod sysvals;
 mod tex;
 mod uniform_index;
 mod uniforms;

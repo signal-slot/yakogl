@@ -7,7 +7,8 @@
 //! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
 //! no 16-bit form on panfrost), with no look-up other than the ones the
 //! translation builds ([`look_up_shape`]), in `if`s, loops with `break`
-//! and `continue`, and `discard` (from_ir/cf.rs), with no system value.
+//! and `continue`, and `discard` (from_ir/cf.rs), with no system value but
+//! gl_FragCoord, gl_FrontFacing and gl_PointCoord (from_ir/sysvals.rs).
 //! An invariant output is in the class (from_ir/invariant.rs: Mesa's
 //! `propagate_invariance` and `exact`). Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
@@ -155,9 +156,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             return out("a uniform whose precision the two records give apart");
         }
     }
-    if m.uses_front_facing {
-        return out("gl_FrontFacing");
-    }
     if m.reads_builtin_constant {
         return out("a built-in constant (Mesa reads a const variable of its driver's limit)");
     }
@@ -218,9 +216,8 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             }
             IoSlot::Attrib(_) if m.stage == SHC_STAGE_VERTEX => {}
             IoSlot::Varying(_) if m.stage == SHC_STAGE_FRAGMENT => {}
-            IoSlot::FragCoord => return out("gl_FragCoord"),
-            IoSlot::FrontFacing => return out("gl_FrontFacing"),
-            IoSlot::PointCoord => return out("gl_PointCoord"),
+            /* the system values (from_ir/sysvals.rs) */
+            IoSlot::FragCoord | IoSlot::FrontFacing | IoSlot::PointCoord if m.stage == SHC_STAGE_FRAGMENT => {}
             _ => return out("a system value input"),
         },
         Op::Tex { .. } | Op::TexSize { .. } => {

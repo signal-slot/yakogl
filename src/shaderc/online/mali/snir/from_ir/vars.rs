@@ -277,6 +277,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(v) = self.uniform_index_load(op)? {
             return Ok(v);
         }
+        /* gl_FragCoord, gl_FrontFacing, gl_PointCoord (sysvals.rs) */
+        if let Some(v) = self.sysval_load(op)? {
+            return Ok(v);
+        }
         match op {
             Op::LoadUniform { dword_off, comps } => {
                 let (u, at) =
