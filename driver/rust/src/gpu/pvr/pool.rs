@@ -57,6 +57,32 @@
 //! refused 32 MiB). Where the two differ, `pool/tests/replay.rs` replays
 //! glmark2's scenes on the AM62P's layout, both ways.
 //!
+//! # The SLC
+//!
+//! The pages of the PDS and USC heaps are mapped through the GPU's
+//! system-level cache (SLC, [`HEAP_L0`]), as Mesa's pvr maps its code and
+//! data sub-allocators (`pvr_bo.c`, `PVR_BO_ALLOC_FLAG_CPU_MAPPED` only;
+//! the srv winsys turns that into `GPU_CACHE_INCOHERENT`, and the DDK sets
+//! `SLC_BYPASS_CTRL_EN` only on memory that is not cached,
+//! `rgxmmuinit.c:1225-1229`). The GENERAL heap still bypasses it.
+//!
+//! The SLC is not coherent with the CPU: a CPU write goes to DRAM and does
+//! not touch a line the GPU holds. What keeps it right is the firmware: it
+//! flushes and invalidates the SLC at the end of every job (TA, 3D,
+//! transfer). The kernel's uAPI says so for this firmware
+//! (`include/uapi/drm/pvr_drm.h`, `DRM_PVR_BO_BYPASS_DEVICE_CACHE`: "the
+//! device flushes its memory caches after every job, so this is not
+//! normally required for coherency"), and neither Mesa nor the DDK sends an
+//! SLC command around a kick. So no line survives into the next job, and
+//! the rule for the CPU is the one it already keeps: it never writes a line
+//! that a job still in flight may read. Here every block is whole pages,
+//! a freed block is taken back only after the last kick that read it has
+//! completed (the OSAL's pending frees), and each kick records into its own
+//! frame set. Mesa needs one more rule because it sub-allocates inside a
+//! page: each sub-allocation starts on an SLC line (`pvr_bo_suballoc`,
+//! "align them to at least the size of the cache line"); a page-granular
+//! pool has no such case.
+//!
 //! # The table and the overflow chain
 //!
 //! Each heap has [`POOL_FREE_SLOTS`] table slots (the fast path). A free
@@ -84,13 +110,18 @@
 
 use super::fwif::{GENERAL_HEAP_BASE, PDSCODEDATA_HEAP_BASE, USCCODE_HEAP_BASE};
 use super::km::{km, YdPvrKm};
-use super::mem::{bo_alloc, bo_alloc_top, bo_rollback, bo_top_rollback, round_up, PvrGpuBo, L0_FLAGS_DATA, TOP_VA};
+use super::mem::{
+    bo_alloc, bo_alloc_top, bo_rollback, bo_top_rollback, round_up, PvrGpuBo, L0_FLAGS_CACHED, L0_FLAGS_DATA, TOP_VA,
+};
 use core::fmt;
 
 /// The heaps the pool serves, in `enum pvr_render_heap` order.
 pub const POOL_HEAPS: usize = 3;
 const HEAP_NAME: [&str; POOL_HEAPS] = ["general", "pds", "usc"];
 const HEAP_BASE: [u64; POOL_HEAPS] = [GENERAL_HEAP_BASE, PDSCODEDATA_HEAP_BASE, USCCODE_HEAP_BASE];
+/// The leaf flags each heap's pages are mapped with: the code heaps through
+/// the SLC, GENERAL around it (the module's "The SLC").
+pub const HEAP_L0: [u64; POOL_HEAPS] = [L0_FLAGS_DATA, L0_FLAGS_CACHED, L0_FLAGS_CACHED];
 
 /// Table slots per heap. The fast path, not a limit: past it, frees go on
 /// the overflow chain.
@@ -386,8 +417,8 @@ impl YdPvrPool {
         Some(PvrGpuBo { gpu: HEAP_BASE[heap] + u64::from(hb), cpu, heap_off: hb })
     }
 
-    /// `pvr_render_alloc`: a list first, the bump second (mapped with
-    /// [`L0_FLAGS_DATA`]); a large GENERAL request from the top region
+    /// `pvr_render_alloc`: a list first, the bump second (mapped with the
+    /// heap's [`HEAP_L0`]); a large GENERAL request from the top region
     /// instead, and a small one from the top region's ranges when the bump
     /// is out (the module's "top region", for the order). `None` for a bad
     /// heap or size, and when the pool is exhausted: the bump's own line,
@@ -401,7 +432,7 @@ impl YdPvrPool {
         let got = if large {
             let got = self.take(k, b, heap, msz, Region::Top).or_else(|| self.take(k, b, heap, msz, Region::Below));
             if got.is_none() {
-                let bo = bo_alloc_top(k, HEAP_BASE[heap], size);
+                let bo = bo_alloc_top(k, HEAP_BASE[heap], size, HEAP_L0[heap]);
                 if !bo.cpu.is_null() {
                     self.bumped[heap] += 1;
                     return Some(bo);
@@ -419,7 +450,7 @@ impl YdPvrPool {
             return Some(bo);
         }
         // SAFETY: the C side's cursor, valid for the call.
-        let bo = bo_alloc(k, HEAP_BASE[heap], unsafe { &mut *b[heap] }, size, L0_FLAGS_DATA);
+        let bo = bo_alloc(k, HEAP_BASE[heap], unsafe { &mut *b[heap] }, size, HEAP_L0[heap]);
         self.pool_hw = self.pool_hw.max(k.pool_next);
         if bo.cpu.is_null() {
             self.refused[heap] += 1;

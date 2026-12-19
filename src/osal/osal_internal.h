@@ -362,9 +362,13 @@ void osal_mem_line(char *buf, size_t n);
 uint32_t osal_v3d_bin_oom_jobs(void);
 
 /* ---- GPU-MMU L0 (leaf) PTE flags ------------------------------------ *
- * Mirrors pvr_fw_boot.c:1201-1207. Plain GL data/texture/vertex buffers use
- * SLC_BYPASS only (matches Mesa PVR_BO_ALLOC_FLAG_GPU_UNCACHED); PM_META_PROTECT
- * is reserved for PM freelist backing (not allocated through this GL path). */
+ * Mirrors pvr_fw_boot.c:1201-1207. The bare-metal OSAL maps every GL block
+ * with SLC_BYPASS (OSAL_L0_FLAGS_DATA). That is not what Mesa does: Mesa
+ * bypasses the SLC (PVR_BO_ALLOC_FLAG_GPU_UNCACHED) only for the firmware and
+ * render-target structures and caches code and data. The Zephyr PowerVR
+ * OSAL maps through the render pool, whose heaps have their own flags
+ * (driver/rust/src/gpu/pvr/pool.rs, "The SLC"). PM_META_PROTECT is reserved
+ * for PM freelist backing (not allocated through this GL path). */
 #define OSAL_L0_SLC_BYPASS       0x0000000000000008ULL
 #define OSAL_L0_PM_META_PROTECT  0x4000000000000000ULL
 #define OSAL_L0_FLAGS_DATA       OSAL_L0_SLC_BYPASS
