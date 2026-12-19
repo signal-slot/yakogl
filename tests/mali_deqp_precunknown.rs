@@ -21,7 +21,10 @@
 //! a `sin` of four lanes that are not one attribute's load), and after it
 //! at the vertex FMA arm. The two fragment arguments are a subtraction of
 //! two operands, which NIR's algebra may fold (fifth review B-G), so they
-//! stay `PrecisionUnknown`. Mesa builds them at fp16 with the constant
+//! stayed `PrecisionUnknown`; af76's, a difference of two mediump locals
+//! (16-bit storage), keeps its class since nc-prec-unknown
+//! (tests/mali_prec_unknown_rest.rs) and stops at the fragment Fsqrt of
+//! asin's expansion; tf51's reads `gl_FragColor` back and stays. Mesa builds them at fp16 with the constant
 //! lanes folded at fp16 (tf51: `FADD.v2f16`, `0xBC00BC00`), then
 //! `F16_TO_F32` into `asin`. [`PINS`] names each case's refusal. The step
 //! that lifts one drops its `#[ignore]` and its pin.
@@ -43,7 +46,10 @@ const PINS: &[(&str, &str)] = &[
     ("deqp_precunknown_av87", "arithmetic other than +, -, *"),
     /* a two-operand argument: still no class (lower.rs `varies_through`) */
     ("deqp_precunknown_tf51", "a value whose precision class the front end does not know"),
-    ("deqp_precunknown_af76", "a value whose precision class the front end does not know"),
+    /* a difference of two 16-bit locals keeps its class (lower.rs
+     * `rounded16`): the fragment Fsqrt of asin's expansion
+     * (nir_fs/instr_builtin.rs) */
+    ("deqp_precunknown_af76", "arithmetic other than +, -, *"),
 ];
 
 /// Every pin holds, and every reference on disk compiles or is refused as a
