@@ -46,7 +46,6 @@ const FS_WORDS: &[(&str, usize)] =
 /// a)` with `e.z == 0.0` and `c == -0.0` (`b` read only through a zero
 /// product), and the attributes `g`, `h` read only by dead writes of a global.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn attrnum_dead_global() {
     mali_ref::assert_matches("deqp_varydup_attrnum_dead_global");
 }
@@ -65,7 +64,6 @@ fn attrnum_dead_output() {
 /// e, 0.0) * vec4(d, c, b, a)` with `c == false` (a uniform times zero) and
 /// `a` read only through `0.0 * a`; `k`, `i` read only by overwritten writes.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn attrnum_uniform_zero() {
     mali_ref::assert_matches("deqp_varydup_attrnum_uniform_zero");
 }

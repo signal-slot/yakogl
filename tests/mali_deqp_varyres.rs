@@ -222,7 +222,6 @@ fn rnd_swz15() {
 
 /// `shaders.random.swizzle.fragment.36` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn rnd_swz36() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz36");
 }
@@ -285,7 +284,6 @@ fn st_mix_vec3() {
 
 /// `shaders.operator.common_functions.smoothstep.highp_float_vec2_fragment` (VR1c).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn st_smooth_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_smooth_vec2");
 }

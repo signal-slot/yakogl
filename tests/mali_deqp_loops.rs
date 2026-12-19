@@ -224,7 +224,6 @@ fn vs_idx_dyn() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs_idx_static() {
     mali_ref::assert_matches("deqp_loops_vs_idx_static");
 }

@@ -75,7 +75,6 @@ fn rnd31() {
 }
 
 #[test]
-#[ignore = "differs from its reference"]
 fn cond36() {
     mali_ref::assert_matches("deqp_varyload_cond36");
 }

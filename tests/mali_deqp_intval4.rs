@@ -136,14 +136,12 @@ fn not_eq_int_fs() {
 
 /// `selection.mediump_int_fragment`: `bool ? int : int`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn sel_int_fs() {
     mali_ref::assert_matches("deqp_intval4_sel_int_fs");
 }
 
 /// `selection.mediump_ivec2_fragment`: `bool ? ivec2 : ivec2`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn sel_ivec2_fs() {
     mali_ref::assert_matches("deqp_intval4_sel_ivec2_fs");
 }

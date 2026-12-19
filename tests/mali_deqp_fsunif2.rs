@@ -58,14 +58,12 @@ fn assert_matches_members(name: &str) {
 /// A struct of `mat4`, `mat2` and arrays of both; Mesa's FAU holds each
 /// leaf's words in member order (gl_ref.py set the members).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn struct_mat_array() {
     assert_matches_members("deqp_fsunif2_struct_mat_array");
 }
 
 /// The same members in nested structs.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn struct_mat_nested() {
     assert_matches_members("deqp_fsunif2_struct_mat_nested");
 }

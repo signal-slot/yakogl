@@ -203,7 +203,6 @@ fn constexpr_fcos_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn constexpr_fcos_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fcos_vs_highp");
 }
@@ -237,7 +236,6 @@ fn constexpr_fsin_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn constexpr_fsin_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fsin_vs_highp");
 }
@@ -249,7 +247,6 @@ fn indexing_dynamic_select_fs_none() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn isok_int_round_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_isok_int_round_fs_mediump");
 }
@@ -382,7 +379,6 @@ fn op_angle_tan_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_tan_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_angle_tan_vs_mediump");
 }
@@ -418,13 +414,11 @@ fn op_binary_div_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_binary_equal_vs_highp() {
     mali_ref::assert_matches("deqp_arith_op_binary_equal_vs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_binary_equal_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_equal_vs_mediump");
 }
@@ -456,13 +450,11 @@ fn op_binary_not_equal_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_binary_not_equal_vs_highp() {
     mali_ref::assert_matches("deqp_arith_op_binary_not_equal_vs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_binary_not_equal_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_not_equal_vs_mediump");
 }
@@ -609,7 +601,6 @@ fn op_common_mod_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_sign_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_common_sign_fs_highp");
 }
@@ -630,7 +621,6 @@ fn op_common_sign_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_smoothstep_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_common_smoothstep_fs_highp");
 }
@@ -647,7 +637,6 @@ fn op_exponential_exp2_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_exp2_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_exponential_exp2_fs_mediump");
 }
@@ -668,7 +657,6 @@ fn op_exponential_exp_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_exp_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_exponential_exp_vs_mediump");
 }
@@ -711,7 +699,6 @@ fn op_exponential_log_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_log_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_exponential_log_vs_mediump");
 }
@@ -760,7 +747,6 @@ fn op_geometric_faceforward_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_geometric_faceforward_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_geometric_faceforward_fs_mediump");
 }
@@ -790,7 +776,6 @@ fn op_geometric_refract_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_selection_select_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_selection_select_fs_highp");
 }
@@ -942,7 +927,6 @@ fn random_fsin_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_fsin_vs_none() {
     mali_ref::assert_matches("deqp_arith_random_fsin_vs_none");
 }
@@ -954,7 +938,6 @@ fn random_fsqrt_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_storeoutput_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_storeoutput_fs_mediump");
 }

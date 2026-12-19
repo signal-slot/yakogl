@@ -111,7 +111,6 @@ fn cfd_allfeat_fragment_40() {
 
 /// CF-D: `matrix.div.const_highp_mat4_mat4_fragment`, a constant colour.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfd_div_highp_mat4() {
     mali_ref::assert_matches("deqp_constres_cfd_div_highp_mat4");
 }
@@ -219,7 +218,6 @@ fn sf_mul_dynamic_mediump_mat2() {
 
 /// CR-4: the highp `matrix.mul.uniform_highp_mat3_float_fragment`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sf_mul_uniform_highp_mat3() {
     mali_ref::assert_matches("deqp_constres_sf_mul_uniform_highp_mat3");
 }

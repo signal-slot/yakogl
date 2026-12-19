@@ -342,7 +342,6 @@ fn mb_div_float_vec4() {
 /// production `Mk@MulB`; with the gate off 10 words against Mesa's 9. Shape
 /// MB, step FO2 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_inter_45() {
     assert_matches("mb_inter_45");
 }
@@ -422,7 +421,6 @@ fn ns_rnd_expr64() {
 /// mat3` of uniforms: production `Op@AddB`; with the gate off it stops at
 /// `MixedPrecision`. Shape OB, step FO4 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ob_matadd_highp_mat3() {
     assert_matches("ob_matadd_highp_mat3");
 }
@@ -484,7 +482,6 @@ fn two_rnd_tex112() {
 /// `exp2(v_in0.yzwx)`: the `Fexp2` pair's varying lanes are not one aligned
 /// pair. Shape X2, step FO9 (`nir_fs.rs:12579`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn x2_exp2_vec4() {
     assert_matches("x2_exp2_vec4");
 }

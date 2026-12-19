@@ -247,7 +247,6 @@ fn lk_uniform_struct() {
 
 /// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4` (LK+O): as `lk_uniform_struct_vec4`, the struct read in the fragment shader only: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair where Mesa narrows each alone. Refused since `9fa5bbe0`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn lk_uniform_struct_fragment_only_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_fragment_only_vec4");
 }
@@ -266,7 +265,6 @@ fn lk_uniform_struct_use_case_rip() {
 
 /// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (LK+O): LK, and the uniform-only varying form of the audit's `o_linkage_uniform_struct_vec4`: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair (`V2F32_TO_V2F16 r0, u2.w1, u2.w0`) where Mesa has `FADD.f32 r0.h0, u2.w0` and `FADD.f32 r1.h0, u2.w1`. Refused since `9fa5bbe0` until it draws Mesa's words.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn lk_uniform_struct_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_vec4");
 }

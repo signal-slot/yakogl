@@ -100,7 +100,6 @@ fn vs16ref_cmp_ne_mediump_vec3() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_eq_mediump_vec4() {
     mali_ref::assert_matches("deqp_vs16ref_eq_mediump_vec4");
 }
