@@ -200,6 +200,48 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
     if stage == SHC_STAGE_FRAGMENT {
         return Ok(0);
     }
+    let temps_max = vs_temps_ceiling(num_out);
+    if temps > temps_max {
+        return Err(AbiError::LoadBalancingTempsUnmeasured { num_out, temps, temps_max });
+    }
+    /* This part's specs, from the hwdb row named above. They are constants
+     * because this compiler targets this part; when a second Vivante part
+     * arrives they come from the identity the driver already reads. */
+    const VERTEX_OUTPUT_BUFFER_SIZE: u32 = 1024;
+    const VERTEX_CACHE_SIZE: u32 = 16;
+    const SHADER_CORE_COUNT: u32 = 2;
+
+    let half_out = num_out as u32 / 2 + 1;
+    /* The denominator goes non-positive once the outputs would need more
+     * buffer than the chip has. Unreachable for GL ES 2.0 (eight varyings
+     * against a limit near sixty), but a division by zero is not a thing to
+     * leave to reasoning. */
+    let Some(denom) = VERTEX_OUTPUT_BUFFER_SIZE.checked_sub(2 * half_out * VERTEX_CACHE_SIZE) else {
+        return Err(AbiError::LoadBalancingUnmeasured { num_out });
+    };
+    if denom == 0 {
+        return Err(AbiError::LoadBalancingUnmeasured { num_out });
+    }
+    /* Mesa writes this as `(20480 / denom + 9) / 10`, which is the same
+     * value; spelled as div_ceil here because that is what it means and
+     * because clippy is right that the idiom is the clearer one. */
+    let b = (20480 / denom).div_ceil(10);
+    let a = (b + 256 / (SHADER_CORE_COUNT * half_out)) / 2;
+    Ok(a.min(255) | (b.min(255) << 8) | (0x3f << 16) | (0x0f << 24))
+}
+
+/// Mesa's `num_out` for [`vs_load_balancing`] and [`vs_temps_ceiling`]: the
+/// output registers of a vertex shader's output list `out`, which are its
+/// rows (packed varyings share one).
+pub fn output_rows(out: &[ShcVivIo]) -> u8 {
+    crate::shaderc::viv_rows(out).count() as u8
+}
+
+/// The highest `temps` [`vs_load_balancing`] accepts for a vertex shader of
+/// `num_out` output rows: above it the compile is refused
+/// ([`AbiError::LoadBalancingTempsUnmeasured`]). Public so that a host report
+/// (`yakogl-precompile --describe`) prints the bound the compile applied.
+pub fn vs_temps_ceiling(num_out: u8) -> u16 {
     /* THE CEILING IS BACK, and the formula did not entitle me to remove it.
      *
      * I took `temps` not appearing in Mesa's expression as proof that the
@@ -240,7 +282,7 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
      * has probed them. They are not thereby safe, they are unprobed, and
      * 0|1's 21 may fall the same way. The next ladder should take a band
      * whose ceiling stands above anything it has been seen to draw. */
-    let temps_max: u16 = match num_out {
+    match num_out {
         0 | 1 => 21,
         2 | 3 => 26,
         /* Bands 4|5, 6|7, 8 and 9 are MEASURED TO DRAW up to 26 (issue
@@ -277,34 +319,7 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
          * most conservative one that was measured rather than let a band the
          * formula newly enables through unguarded. */
         _ => 16,
-    };
-    if temps > temps_max {
-        return Err(AbiError::LoadBalancingTempsUnmeasured { num_out, temps, temps_max });
     }
-    /* This part's specs, from the hwdb row named above. They are constants
-     * because this compiler targets this part; when a second Vivante part
-     * arrives they come from the identity the driver already reads. */
-    const VERTEX_OUTPUT_BUFFER_SIZE: u32 = 1024;
-    const VERTEX_CACHE_SIZE: u32 = 16;
-    const SHADER_CORE_COUNT: u32 = 2;
-
-    let half_out = num_out as u32 / 2 + 1;
-    /* The denominator goes non-positive once the outputs would need more
-     * buffer than the chip has. Unreachable for GL ES 2.0 (eight varyings
-     * against a limit near sixty), but a division by zero is not a thing to
-     * leave to reasoning. */
-    let Some(denom) = VERTEX_OUTPUT_BUFFER_SIZE.checked_sub(2 * half_out * VERTEX_CACHE_SIZE) else {
-        return Err(AbiError::LoadBalancingUnmeasured { num_out });
-    };
-    if denom == 0 {
-        return Err(AbiError::LoadBalancingUnmeasured { num_out });
-    }
-    /* Mesa writes this as `(20480 / denom + 9) / 10`, which is the same
-     * value; spelled as div_ceil here because that is what it means and
-     * because clippy is right that the idiom is the clearer one. */
-    let b = (20480 / denom).div_ceil(10);
-    let a = (b + 256 / (SHADER_CORE_COUNT * half_out)) / 2;
-    Ok(a.min(255) | (b.min(255) << 8) | (0x3f << 16) | (0x0f << 24))
 }
 
 /// Why a program could not be assembled into a `ShcShader`.
@@ -613,11 +628,7 @@ pub fn assemble_named<'a>(
         ps_depth_out_reg: p.ps_depth_out_reg.unwrap_or(SHC_VIV_NO_REG),
         /* Mesa's num_out is the vertex shader's output registers: its
          * varying rows, which packing makes fewer than its varyings */
-        vs_load_balancing: vs_load_balancing(
-            p.stage,
-            crate::shaderc::viv_rows(&out[..usize::from(num_out)]).count() as u8,
-            p.temps,
-        )?,
+        vs_load_balancing: vs_load_balancing(p.stage, output_rows(&out[..usize::from(num_out)]), p.temps)?,
         input_count_unk8: input_count_unk8(p.stage, num_in as usize),
         const_contents: if p.consts.is_empty() { core::ptr::null() } else { contents.as_ptr() },
         const_data: if p.consts.is_empty() { core::ptr::null() } else { data.as_ptr() },

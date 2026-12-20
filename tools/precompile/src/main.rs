@@ -47,6 +47,14 @@
 //!   committed file (src/pvr/internal.rs, src/vivante/internal.rs; `-o`
 //!   elsewhere, `--verify FILE` to compare; `internal`).
 //!
+//! * `--describe VS FS [-D NAME[=VALUE]]...` (GC7000 build only): instead
+//!   of a table, compile and link one program from two files and print what
+//!   a draw with it tells the hardware: each stage's instructions and
+//!   temporaries, the vertex shader's output rows and VS_LOAD_BALANCING,
+//!   and the varying rows and counts the draw programs (`describe`). `-D`
+//!   puts a `#define` after each source's `#version` line. Exit status 3:
+//!   the compiler refused the program (the last line says why, verbatim).
+//!
 //! A table holds no internal source (`internal/`, Mesa's GLSL 450;
 //! `internal/es/`, the twins `--internal` compiles): they are skipped, by
 //! count, in the report.
@@ -56,6 +64,8 @@ compile_error!("yakogl-precompile: enable exactly one GPU feature, gpu-powervr o
 #[cfg(all(feature = "gpu-powervr", feature = "gpu-vivante"))]
 compile_error!("yakogl-precompile: enable exactly one GPU feature, not both gpu-powervr and gpu-vivante");
 
+#[cfg(feature = "gpu-vivante")]
+mod describe;
 mod drive;
 mod internal;
 mod list;
@@ -93,11 +103,16 @@ struct Args {
     internal: bool,
     /// `-o` was given.
     output_given: bool,
+    /// `--describe VS FS`: the two files of one program.
+    describe: Option<(String, String)>,
+    /// `-D NAME[=VALUE]`, as `#define` lines, for `--describe`.
+    defines: Vec<String>,
 }
 
 const USAGE: &str = "usage: yakogl-precompile [--list LIST] [--refused-steps STEPS]
                          [--app NAME]... [-o OUT] [--verify TABLE] [--pin COUNTS]
-       yakogl-precompile --internal [--list LIST] [-o OUT] [--verify FILE]";
+       yakogl-precompile --internal [--list LIST] [-o OUT] [--verify FILE]
+       yakogl-precompile --describe VS FS [-D NAME[=VALUE]]...   (gpu-vivante build)";
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
     let es2 = if ES2 == 1 { "_es2" } else { "" };
@@ -110,6 +125,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         pin: None,
         internal: false,
         output_given: false,
+        describe: None,
+        defines: Vec::new(),
     };
     let mut it = argv.iter();
     while let Some(arg) = it.next() {
@@ -125,6 +142,12 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--internal" => a.internal = true,
             "--verify" => a.verify = Some(value()?),
             "--pin" => a.pin = Some(value()?),
+            "--describe" => {
+                let vs = value()?;
+                a.describe = Some((vs, value()?));
+            }
+            "-D" => a.defines.push(define_arg(&value()?)?),
+            d if d.starts_with("-D") => a.defines.push(define_arg(&d[2..])?),
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -133,6 +156,41 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         }
     }
     Ok(a)
+}
+
+/// `-D NAME[=VALUE]` as a `#define` line (`describe::define_line`).
+fn define_arg(arg: &str) -> Result<String, String> {
+    #[cfg(feature = "gpu-vivante")]
+    return describe::define_line(arg);
+    #[cfg(not(feature = "gpu-vivante"))]
+    Err(format!("-D {arg}: --describe is for the GC7000 (a gpu-vivante build)"))
+}
+
+/// `--describe VS FS`: the report on stdout; exit status 3 when the
+/// compiler refused the program.
+fn main_describe(a: &Args, vs: &str, fs: &str) -> Result<(), String> {
+    if a.internal || !a.apps.is_empty() || a.pin.is_some() || a.verify.is_some() || a.output_given {
+        return Err(format!("--describe takes no other mode or table option\n{USAGE}"));
+    }
+    #[cfg(feature = "gpu-vivante")]
+    {
+        let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
+        let (vs_text, fs_text) = (read(vs)?, read(fs)?);
+        let (text, accepted) = describe::describe(
+            &describe::with_defines(&vs_text, &a.defines),
+            &describe::with_defines(&fs_text, &a.defines),
+        );
+        print!("{text}");
+        if !accepted {
+            std::process::exit(describe::REFUSED);
+        }
+        Ok(())
+    }
+    #[cfg(not(feature = "gpu-vivante"))]
+    {
+        let _ = (vs, fs);
+        Err("--describe is for the GC7000: build with --features gpu-vivante".into())
+    }
 }
 
 /// Whether `log` is a refusal by design: desktop GLSL in every build, GLSL
@@ -750,7 +808,13 @@ fn main_internal(a: &Args) -> Result<(), String> {
 
 fn main_r(argv: &[String]) -> Result<(), String> {
     let a = parse_args(argv)?;
+    if !a.defines.is_empty() && a.describe.is_none() {
+        return Err(format!("-D is for --describe\n{USAGE}"));
+    }
     drive::lend()?;
+    if let Some((vs, fs)) = &a.describe {
+        return main_describe(&a, vs, fs);
+    }
     if a.internal {
         return main_internal(&a);
     }
@@ -916,6 +980,64 @@ mod tests {
         let branched = key_under(IfLowering::Branch);
         assert_ne!(branched, row.key);
         assert!(g.rows.iter().all(|r| r.key != branched), "a branching image's look-up misses every row");
+    }
+
+    /// `--describe VS FS` and its `-D` options, in both spellings.
+    #[test]
+    fn describe_takes_two_files_and_defines() {
+        let argv: Vec<String> =
+            ["--describe", "a.vert", "b.frag", "-D", "FOG", "-DN=3"].iter().map(|s| s.to_string()).collect();
+        let r = parse_args(&argv);
+        if cfg!(feature = "gpu-vivante") {
+            let a = r.expect("parses");
+            assert_eq!(a.describe, Some(("a.vert".to_string(), "b.frag".to_string())));
+            assert_eq!(a.defines, ["#define FOG 1", "#define N 3"]);
+        } else {
+            assert!(r.is_err(), "-D is refused in a PowerVR build");
+        }
+    }
+
+    /// The committed stand-in pair (tools/precompile/describe/, the map line
+    /// program of tests/gc_varying_rows.rs): the report prints the rows and
+    /// counts that test pins on the draw's own stream -- 7 packed rows, 8
+    /// output rows with position, 9 fragment temporaries, 28 components --
+    /// and Mesa's VS_LOAD_BALANCING for 7 rows.
+    #[cfg(feature = "gpu-vivante")]
+    #[test]
+    fn describe_prints_what_gc_varying_rows_pins() {
+        let _c = compiler();
+        let dir = format!("{}/tools/precompile/describe", repo());
+        let read = |f: &str| std::fs::read_to_string(format!("{dir}/{f}")).expect("the committed pair");
+        let (text, accepted) = describe::describe(&read("line.vert"), &read("line.frag"));
+        assert!(accepted, "{text}");
+        let rows = 7u32;
+        /* tests/gc_varying_rows.rs `load_balancing`, Mesa's word for the rows */
+        let half_out = rows / 2 + 1;
+        let b = (20480 / (1024 - 2 * half_out * 16)).div_ceil(10);
+        let a = (b + 256 / (2 * half_out)) / 2;
+        let lb = a.min(255) | (b.min(255) << 8) | (0x3f << 16) | (0x0f << 24);
+        for line in [
+            format!("vs: num_out {rows} (output rows; 14 varying outputs)"),
+            format!("vs: vs_load_balancing 0x{lb:08x}"),
+            "fs: inputs 14 in 7 rows (recompiled at link: no)".to_string(),
+            format!("link: varying rows {rows}"),
+            format!("link: VS_OUTPUT_COUNT {}", rows + 1),
+            format!("link: PA_VS_OUTPUT_COUNT {}", rows + 1),
+            format!("link: VS_HALTI5_OUTPUT_COUNT 0x{:08x}", (rows + 1) | ((rows + 1) * 0x10) << 8),
+            format!("link: PS_INPUT_COUNT {}", rows + 1),
+            "link: PS temp register count 9 (max(fs temps 9, rows 7 + 1))".to_string(),
+            format!("link: PA_ATTRIBUTE_ELEMENT_COUNT {rows}"),
+            "link: GL_VARYING_TOTAL_COMPONENTS 28 (27 components)".to_string(),
+        ] {
+            assert!(text.lines().any(|l| l == line), "no line {line:?} in\n{text}");
+        }
+        assert_eq!(text.lines().filter(|l| l.starts_with("row ")).count(), rows as usize, "{text}");
+        assert!(text.contains("v_opacity.x smooth, v_blur.y smooth"), "{text}");
+
+        /* a refusal is reported verbatim, and the program refused */
+        let (text, accepted) = describe::describe(&read("line.vert"), "void main() { gl_FragColor = vec4(1.0) }\n");
+        assert!(!accepted);
+        assert!(text.starts_with("refused: fs compile: "), "{text}");
     }
 
     /// The list every generator reads parses, and every directory under

@@ -23,9 +23,9 @@ use crate::backend::{
     GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D,
 };
 use crate::shaderc::{
-    ShcShader, ShcViv, SHC_RT_RGBA8, SHC_VIV_CONST_LITERAL, SHC_VIV_CONST_SAMPLER_LOD_MAX,
+    ShcShader, ShcViv, ShcVivRow, SHC_RT_RGBA8, SHC_VIV_CONST_LITERAL, SHC_VIV_CONST_SAMPLER_LOD_MAX,
     SHC_VIV_CONST_TEXRECT_SCALE_X, SHC_VIV_CONST_TEXRECT_SCALE_Y, SHC_VIV_CONST_TEXTURE_DEPTH,
-    SHC_VIV_CONST_TEXTURE_HEIGHT, SHC_VIV_CONST_TEXTURE_WIDTH, SHC_VIV_CONST_UNIFORM, SHC_VIV_NO_REG,
+    SHC_VIV_CONST_TEXTURE_HEIGHT, SHC_VIV_CONST_TEXTURE_WIDTH, SHC_VIV_CONST_UNIFORM, SHC_VIV_MAX_IO, SHC_VIV_NO_REG,
 };
 
 use super::cmd::GcCmd;
@@ -233,30 +233,155 @@ pub fn ps_target_words(gl: &GlesDraw, fs: &ShcViv) -> PsTargetWords {
     PsTargetWords { output_reg, control, control_ext, targets: hw.n }
 }
 
+/// The varying rows a linked program moves from the vertex stage to the
+/// fragment stage, and every map and count of them a draw programs
+/// (docs/notes/gc-varying-packing.md). It reads only the two linked shaders:
+/// [`emit_shader_state`] programs the hardware from it, and the host report
+/// (`yakogl-precompile --describe`) prints it, so the two cannot differ.
+#[derive(Clone, Copy)]
+pub struct VaryingLink {
+    /// The fragment shader's input rows, `rows[..varyings]`: each one input
+    /// register and one vertex output. A packed row holds several varyings,
+    /// a row of padding lanes it does not read.
+    pub rows: [ShcVivRow; GC_MAX_VARYINGS],
+    pub varyings: usize,
+    /// VS_OUTPUT: position, one vertex output register per row (0 for a row
+    /// the vertex shader does not write), then point size.
+    pub vs_output: [u32; GC_VS_HALTI5_OUTPUT_LEN],
+    /// Position, the rows, and point size when the shader writes it:
+    /// VS_OUTPUT_COUNT and PA_VS_OUTPUT_COUNT.
+    pub vs_output_count: u32,
+    /// Where the point size sits in the output stream, in components.
+    pub psize_component: u32,
+    /// {PA,PS}_VARYING_NUM_COMPONENTS: four bits per row.
+    pub num_components: [u32; 2],
+    /// GL_HALTI5_SHADER_ATTRIBUTES: four bits of interpolation per varying
+    /// component.
+    pub interp: [u32; SHC_VIV_MAX_IO * 4 / 8],
+    /// The components the rows hold.
+    pub total_components: usize,
+    /// GL_VARYING_COMPONENT_USE0..3.
+    pub component_use: [u32; 4],
+    /// SH_SPECIALS' PS_PCOORD_IN: the first component of gl_PointCoord, or
+    /// [`GC_SH_SPECIALS_NO_PCOORD`].
+    pub pcoord_in: u32,
+}
+
+impl VaryingLink {
+    /// The rows of the linked pair `vs`, `fs` (`fs` filled by `link()`).
+    pub fn of(vs: &ShcViv, fs: &ShcShader) -> Self {
+        let mut l = VaryingLink {
+            rows: [ShcVivRow { first: 0, end: 0, reg: 0, components: 0 }; GC_MAX_VARYINGS],
+            varyings: 0,
+            vs_output: [0; GC_VS_HALTI5_OUTPUT_LEN],
+            vs_output_count: 0,
+            psize_component: 0,
+            num_components: [0; 2],
+            /* four bits per varying COMPONENT: SHC_VIV_MAX_IO rows of four is 64
+             * components, 8 of GL_HALTI5_SHADER_ATTRIBUTES' 16 words. It was 4 words
+             * (32 components), and a program with nine vec4 varyings indexed past it
+             * and panicked in the draw. */
+            interp: [0; SHC_VIV_MAX_IO * 4 / 8],
+            total_components: 0,
+            component_use: [GC_VARYING_COMPONENT_USE_GENERIC; 4],
+            pcoord_in: GC_SH_SPECIALS_NO_PCOORD,
+        };
+        for r in crate::shaderc::viv_rows(fs.viv.inputs()).take(GC_MAX_VARYINGS) {
+            l.rows[l.varyings] = r;
+            l.varyings += 1;
+        }
+        /* the vertex shader's outputs: position, then one per fragment-shader
+         * varying row in the order the fragment shader reads them, then point
+         * size */
+        let mut out_index = 0usize;
+        map_set8(&mut l.vs_output, out_index, vs.vs_pos_out_reg);
+        out_index += 1;
+        /* What the rasteriser puts in each component: GENERIC everywhere but
+         * gl_PointCoord's two, which are the point coordinate (Mesa's etnaviv,
+         * etna_link_shader; etnaviv_emit.c writes all four words on every shader
+         * change). Written here only for a program that reads gl_PointCoord, and
+         * once more -- all GENERIC -- on the first draw after one: a component
+         * left marked would hand a later program's generic varying at that
+         * position the point coordinate instead. Every other draw leaves the
+         * registers alone, so a program without gl_PointCoord emits exactly the
+         * stream it did before the registers were known. Its first component's
+         * offset is what SH_SPECIALS' PS_PCOORD_IN names. */
+        for i in 0..l.varyings {
+            let row = l.rows[i];
+            let reg = fs.viv.vs_reg_of_in[row.first];
+            let pntc = is_point_coord_row(fs, row.first);
+
+            map_set8(&mut l.vs_output, out_index, if reg == SHC_VIV_NO_REG { 0 } else { reg });
+            out_index += 1;
+            map_set4(&mut l.num_components, i, row.components);
+            if pntc {
+                l.pcoord_in = l.total_components as u32;
+                map_set2(&mut l.component_use, l.total_components, GC_VARYING_COMPONENT_USE_POINTCOORD_X);
+                map_set2(&mut l.component_use, l.total_components + 1, GC_VARYING_COMPONENT_USE_POINTCOORD_Y);
+            }
+            /* each varying's own interpolation, lane by lane */
+            for e in &fs.viv.in_[row.first..row.end] {
+                for _ in 0..e.components {
+                    map_set4(&mut l.interp, l.total_components, e.interp);
+                    l.total_components += 1;
+                }
+            }
+        }
+        l.vs_output_count = 1 + l.varyings as u32;
+        /* Where the point size sits in the output stream, in components: after
+         * position and the varyings, so it is this count -- before the point size
+         * is counted in below. SH_SPECIALS wants that offset, while every other
+         * register wants the count including the point size, which is the one
+         * distinction Mesa draws between its VS_OUTPUT_COUNT and its
+         * VS_OUTPUT_COUNT_PSIZE. */
+        l.psize_component = l.vs_output_count * 4;
+        if vs.vs_pointsize_out_reg != SHC_VIV_NO_REG {
+            map_set8(&mut l.vs_output, out_index, vs.vs_pointsize_out_reg);
+            l.vs_output_count += 1;
+        }
+        l
+    }
+
+    /// VS_HALTI5_OUTPUT_COUNT.
+    pub fn vs_halti5_output_count(&self) -> u32 {
+        self.vs_output_count | ((self.vs_output_count * 0x10) << 8)
+    }
+
+    /// VS_HALTI5_UNK008A0.
+    pub fn vs_halti5_unk008a0(&self) -> u32 {
+        0x0001_000e | ((0x110 / self.vs_output_count.max(1)) << 20)
+    }
+
+    /// PS_INPUT_COUNT's count: position and the rows, and `ms_extra` (1 for
+    /// a 4x draw with gc_debug_msaa's etnaviv extras, else 0).
+    pub fn ps_input_count(&self, ms_extra: u32) -> u32 {
+        self.varyings as u32 + 1 + ms_extra
+    }
+
+    /// The fragment temporaries programmed (PS_TEMP_REGISTER_CONTROL's
+    /// count): the shader's own, and never fewer than its input registers
+    /// and one.
+    pub fn ps_temps(&self, fs_temps: u16, ms_extra: u32) -> u32 {
+        (fs_temps as u32 + ms_extra).max(self.varyings as u32 + 1 + ms_extra)
+    }
+
+    /// GL_VARYING_TOTAL_COMPONENTS: the components, rounded up to even.
+    pub fn varying_total_components(&self) -> u32 {
+        (self.total_components as u32 + 1) & !1
+    }
+}
+
+/// PA_ATTRIBUTE_ELEMENT_COUNT's count: the fragment shader's varying rows.
+pub fn pa_attribute_rows(fs: &ShcShader) -> u32 {
+    crate::shaderc::viv_rows(fs.viv.inputs()).count() as u32
+}
+
 /// Emit the per-stage shader state. Returns **false** when the draw must be
 /// refused -- today, only when a stage wants more temporaries than the part
 /// has ([`check_temp_limits`]).
 pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     let (vs, fs) = (&d.vs.viv, &d.fs.viv);
     let mut vs_input = [0u32; GC_VS_HALTI5_INPUT_LEN];
-    let mut vs_output = [0u32; GC_VS_HALTI5_OUTPUT_LEN];
-    let mut num_components = [0u32; 2];
-    /* four bits per varying COMPONENT: SHC_VIV_MAX_IO rows of four is 64
-     * components, 8 of GL_HALTI5_SHADER_ATTRIBUTES' 16 words. It was 4 words
-     * (32 components), and a program with nine vec4 varyings indexed past it
-     * and panicked in the draw. */
-    let mut interp = [0u32; crate::shaderc::SHC_VIV_MAX_IO * 4 / 8];
-    let mut total_components = 0usize;
-    /* the varying rows the fragment shader reads, each one input register
-     * and one vertex output (docs/notes/gc-varying-packing.md): a packed
-     * row holds several varyings, a row of padding lanes it does not read */
-    let mut rows = [crate::shaderc::ShcVivRow { first: 0, end: 0, reg: 0, components: 0 }; GC_MAX_VARYINGS];
-    let mut varyings = 0usize;
-    for r in crate::shaderc::viv_rows(fs.inputs()).take(GC_MAX_VARYINGS) {
-        rows[varyings] = r;
-        varyings += 1;
-    }
-    let mut out_index = 0usize;
 
     /* The hardware wants one input per vertex element, so a shader that
      * declares MORE inputs than the draw binds elements cannot be mapped --
@@ -318,56 +443,8 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     }
     c.state(GC_FE_HALTI5_ID_CONFIG, id_config);
 
-    /* the vertex shader's outputs: position, then one per fragment-shader
-     * varying in the order the fragment shader reads them, then point size */
-    map_set8(&mut vs_output, out_index, vs.vs_pos_out_reg);
-    out_index += 1;
-    /* What the rasteriser puts in each component: GENERIC everywhere but
-     * gl_PointCoord's two, which are the point coordinate (Mesa's etnaviv,
-     * etna_link_shader; etnaviv_emit.c writes all four words on every shader
-     * change). Written here only for a program that reads gl_PointCoord, and
-     * once more -- all GENERIC -- on the first draw after one: a component
-     * left marked would hand a later program's generic varying at that
-     * position the point coordinate instead. Every other draw leaves the
-     * registers alone, so a program without gl_PointCoord emits exactly the
-     * stream it did before the registers were known. Its first component's
-     * offset is what SH_SPECIALS' PS_PCOORD_IN names. */
-    let mut component_use = [GC_VARYING_COMPONENT_USE_GENERIC; 4];
-    let mut pcoord_in = GC_SH_SPECIALS_NO_PCOORD;
-    for (i, row) in rows[..varyings].iter().enumerate() {
-        let reg = fs.vs_reg_of_in[row.first];
-        let pntc = is_point_coord_row(d.fs, row.first);
-
-        map_set8(&mut vs_output, out_index, if reg == SHC_VIV_NO_REG { 0 } else { reg });
-        out_index += 1;
-        map_set4(&mut num_components, i, row.components);
-        if pntc {
-            pcoord_in = total_components as u32;
-            map_set2(&mut component_use, total_components, GC_VARYING_COMPONENT_USE_POINTCOORD_X);
-            map_set2(&mut component_use, total_components + 1, GC_VARYING_COMPONENT_USE_POINTCOORD_Y);
-        }
-        /* each varying's own interpolation, lane by lane */
-        for e in &fs.in_[row.first..row.end] {
-            for _ in 0..e.components {
-                map_set4(&mut interp, total_components, e.interp);
-                total_components += 1;
-            }
-        }
-    }
-    let mut vs_output_count = 1 + varyings as u32;
-    /* Where the point size sits in the output stream, in components: after
-     * position and the varyings, so it is this count -- before the point size
-     * is counted in below. SH_SPECIALS wants that offset, while every other
-     * register wants the count including the point size, which is the one
-     * distinction Mesa draws between its VS_OUTPUT_COUNT and its
-     * VS_OUTPUT_COUNT_PSIZE. */
-    let psize_component = vs_output_count * 4;
-    if vs.vs_pointsize_out_reg != SHC_VIV_NO_REG {
-        map_set8(&mut vs_output, out_index, vs.vs_pointsize_out_reg);
-        vs_output_count += 1;
-    }
-
-    c.state(GC_VS_OUTPUT_COUNT, vs_output_count);
+    let link = VaryingLink::of(vs, d.fs);
+    c.state(GC_VS_OUTPUT_COUNT, link.vs_output_count);
     c.state(
         GC_VS_INPUT_COUNT,
         vs_input_count_count(vs_input_count)
@@ -379,19 +456,19 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     /* A 4x draw with gc_debug_msaa's etnaviv extras: one more input and one
      * more temporary (etnaviv_shader.c, PS_*_MSAA). */
     let ms_extra = super::backend::msaa_extras(d.gl) as u32;
-    let fs_temps = (d.fs.temps as u32 + ms_extra).max(varyings as u32 + 1 + ms_extra);
+    let fs_temps = link.ps_temps(d.fs.temps, ms_extra);
     if !check_temp_limits(d, vs_temps, fs_temps) {
         return false;
     }
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
     c.state(GC_VS_LOAD_BALANCING, vs.vs_load_balancing);
-    c.state(GC_VS_HALTI5_OUTPUT_COUNT, vs_output_count | ((vs_output_count * 0x10) << 8));
-    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
+    c.state(GC_VS_HALTI5_OUTPUT_COUNT, link.vs_halti5_output_count());
+    c.state(GC_VS_HALTI5_UNK008A0, link.vs_halti5_unk008a0());
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
-    c.state_multi(vs_halti5_output(0), &vs_output);
+    c.state_multi(vs_halti5_output(0), &link.vs_output);
 
-    c.state_multi(pa_varying_num_components(0), &num_components);
-    c.state(GC_PA_VS_OUTPUT_COUNT, vs_output_count);
+    c.state_multi(pa_varying_num_components(0), &link.num_components);
+    c.state(GC_PA_VS_OUTPUT_COUNT, link.vs_output_count);
 
     /* the fragment stage: one input per varying plus position */
     let words = ps_target_words(d.gl, fs);
@@ -402,30 +479,34 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     }
     c.state(
         GC_PS_INPUT_COUNT,
-        ps_input_count_count(varyings as u32 + 1 + ms_extra)
+        ps_input_count_count(link.ps_input_count(ms_extra))
             | ps_input_count_unk8(fs.input_count_unk8 as u32)
             | ps_input_count_dual16(),
     );
     c.state(GC_PS_TEMP_REGISTER_CONTROL, temp_register_num(fs_temps));
     c.state(GC_PS_CONTROL, words.control);
     c.state(GC_PS_CONTROL_EXT, words.control_ext);
-    c.state_multi(ps_varying_num_components(0), &num_components);
+    c.state_multi(ps_varying_num_components(0), &link.num_components);
 
-    c.state(GC_GL_VARYING_TOTAL_COMPONENTS, (total_components as u32 + 1) & !1);
+    c.state(GC_GL_VARYING_TOTAL_COMPONENTS, link.varying_total_components());
     c.state(
         GC_GL_HALTI5_SH_SPECIALS,
         GC_SH_SPECIALS_BASE
-            | sh_specials_vs_psize_out(if vs.vs_pointsize_out_reg != SHC_VIV_NO_REG { psize_component } else { 0 })
-            | sh_specials_ps_pcoord_in(pcoord_in),
+            | sh_specials_vs_psize_out(if vs.vs_pointsize_out_reg != SHC_VIV_NO_REG {
+                link.psize_component
+            } else {
+                0
+            })
+            | sh_specials_ps_pcoord_in(link.pcoord_in),
     );
-    let marks = pcoord_in != GC_SH_SPECIALS_NO_PCOORD;
+    let marks = link.pcoord_in != GC_SH_SPECIALS_NO_PCOORD;
     if super::backend::component_use_needs_write(marks) {
-        c.state_multi(GC_GL_VARYING_COMPONENT_USE0, &component_use[..2]);
-        c.state(GC_GL_VARYING_COMPONENT_USE2, component_use[2]);
-        c.state(GC_GL_VARYING_COMPONENT_USE3, component_use[3]);
+        c.state_multi(GC_GL_VARYING_COMPONENT_USE0, &link.component_use[..2]);
+        c.state(GC_GL_VARYING_COMPONENT_USE2, link.component_use[2]);
+        c.state(GC_GL_VARYING_COMPONENT_USE3, link.component_use[3]);
     }
-    if total_components != 0 {
-        c.state_multi(gl_halti5_shader_attributes(0), &interp[..total_components.div_ceil(8)]);
+    if link.total_components != 0 {
+        c.state_multi(gl_halti5_shader_attributes(0), &link.interp[..link.total_components.div_ceil(8)]);
     }
     true
 }
