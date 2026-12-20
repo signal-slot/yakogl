@@ -948,8 +948,12 @@ pub enum Origin {
     /// of the matrix (Mesa 26.2.1 ast_to_hir.cpp `do_assignment`), which
     /// the IR stores column by column; `rhs` is the form the source gave
     /// its right-hand side. Not recorded for a column, element or member
-    /// written alone (`m[1] = v`, `s.m = a`).
-    Column { col: u8, rhs: MatRhs },
+    /// written alone (`m[1] = v`, `s.m = a`). `konst`: the store is the
+    /// initializer of a `const` matrix's declaration (`const mat2 k =
+    /// ...`), as [`Origin::Init`]'s and [`Origin::GlobalInit`]'s: GLSL
+    /// lowers such a variable's stores and reads to 16 bits when it is
+    /// mediump or lowp, while the front end stores it at 32.
+    Column { col: u8, rhs: MatRhs, konst: bool },
     /// This read of a variable (`LoadUniform`, `LoadInput`, `LoadLocal`)
     /// is the vector of `v[k]`, `k` a constant: GLSL's `vector_extract`
     /// (Mesa 26.2.1 lower_vector_derefs.cpp), which glsl_to_nir builds

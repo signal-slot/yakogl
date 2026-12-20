@@ -63,7 +63,7 @@ pub(super) fn global_constant(m: &Module<'_>, first: usize, cols: u8) -> Option<
 /// initializer), in the order of the declarations.
 fn globals<'m>(m: &'m Module<'_>) -> impl Iterator<Item = (MatLocal, usize)> + 'm {
     (0..m.instrs.len()).filter_map(move |i| {
-        let Some(Origin::Column { col: 0, rhs: crate::shaderc::online::ir::MatRhs::Constructor }) =
+        let Some(Origin::Column { col: 0, rhs: crate::shaderc::online::ir::MatRhs::Constructor, .. }) =
             m.origin_of(ValueId(i as u32))
         else {
             return None;
@@ -176,7 +176,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.mat_consts.push(self.arena, (ct, values)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         self.copy(tmp, ct, cols)?;
         self.end_statement()?;
-        self.copy(var, tmp, cols)?;
+        /* `f2fmp` of each column for a 16-bit global (a mediump or lowp
+         * `const`, statements.rs `half_const`; `lower_variables_visitor`,
+         * lower_precision.cpp:1160-1191), as `global_init` of a vector */
+        if self.var_bits(var) == 16 {
+            let dd = self.b.deref_var(var)?;
+            let sd = self.b.deref_var(tmp)?;
+            for j in 0..cols {
+                let s = self.array_imm(sd, j)?;
+                let d = self.array_imm(dd, j)?;
+                let v = self.load_deref(s, rows)?;
+                let v = self.convert_rhs(v, 16)?;
+                self.store_deref(d, v, rows, (1 << rows) - 1)?;
+            }
+        } else {
+            self.copy(var, tmp, cols)?;
+        }
         self.end_statement()?;
         /* the constants read so far are the global instructions' */
         self.wrapper_consts = self.consts.len();
@@ -189,11 +204,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn constant_matrix(&mut self, var: VarId, values: &[[u32; 4]; 4]) -> Result<(), PassError> {
         let ty = self.b.sh.var(var).ty;
         let (rows, cols) = (ty.vec, ty.cols);
+        /* a 16-bit global's is its fp16 value, as a vector's (vars.rs) */
+        let bits = if ty.base == BaseType::Float16 { 16 } else { 32 };
         let d = self.b.deref_var(var)?;
         for (j, col) in values.iter().enumerate().take(usize::from(cols)) {
             let c = self.array_imm(d, j as u8)?;
-            let v: [u64; 4] = col.map(u64::from);
-            let k = self.b.load_const(32, &v[..usize::from(rows)])?;
+            let mut v: [u64; 4] = col.map(u64::from);
+            if bits == 16 {
+                Self::half_constant(&mut v[..usize::from(rows)]);
+            }
+            let k = self.b.load_const(bits, &v[..usize::from(rows)])?;
             self.store_deref(c, k, rows, (1 << rows) - 1)?;
         }
         Ok(())
