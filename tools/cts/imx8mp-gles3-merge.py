@@ -53,6 +53,12 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            'hang', 'wdog1' or 'recover' word whose glob and one of the entry's globs match one another). The
            FAIL line names what is missing. --totals and --notpass print `# eNN: GPU recovered N times ...`
            for every such entry, so the figure stays honest.
+           An entry whose record is complete but ended short of its mustpass for a named, deterministic cause
+           (verdict=done_stopped, resets absent or 0, cases without a result) passes only when --causes declares
+           it in an `accepted-shortfall<TAB>eNN<TAB><family><TAB><sha8><TAB><reason; issue>` row whose sha8 is
+           the campaign commit (a row of another commit does not apply). --check prints `accepted shortfall: eNN
+           (<family>): ...` for it and the OK line names it. A declared entry without a record, with a clean
+           done (the row is stale) or with another verdict fails; so does a malformed declaration row.
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
            claims nothing when another input has a real row; with none it is a no-record entry.
 """
@@ -300,8 +306,11 @@ def read_rows(path, problems=None):
 
 
 class Merge:
-    def __init__(self, table, per, dirs, causes=()):
+    def __init__(self, table, per, dirs, causes=(), declared=None):
         self.table, self.per = table, per
+        self.declared_all = dict(declared or {})   # entry -> (family, sha8, reason) of accepted-shortfall rows
+        self.declared = {}     # the declarations of the campaign commit (set once the commits are read)
+        self.accepted = {}     # entry -> (family, verdict, rc, reason) of an accepted shortfall
         self.causes = list(causes)   # (cause id, glob) of the event ids of the cause map
         self.recoveries = {}   # entry -> (resets, cause ids, rc) of a done_with_resets entry with a counted reset
         self.problems = []
@@ -324,6 +333,8 @@ class Merge:
         for i, d in sorted(self.dash.items()):
             if i not in self.rec:      # no input has a real row: a no-record entry
                 self.rec[i] = dict(dir=d, tally=None, names=[], outside=0, crc=0, units=0)
+        if known:
+            self.declared = {i: v for i, v in self.declared_all.items() if same_commit(v[1], known[0])}
         self.check_verdicts()
         self.listed = {}
         for i in sorted(self.rec):
@@ -416,7 +427,44 @@ class Merge:
                 self.check_recovery(i, verdict, resets, rc, d)
                 continue
             if verdict != 'done' or resets not in ('absent', '0') or rc != '0':
+                if i in self.declared:
+                    self.check_shortfall(i, verdict, resets, rc, d)
+                    continue
                 self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done (%s)' % (i, verdict, resets, rc, d))
+            elif i in self.declared:
+                self.problems.append('e%d: accepted shortfall declared (%s) but the record is a clean done: the '
+                                     'accepted-shortfall row of the cause map is stale (%s)' % (i, self.declared[i][0], d))
+
+    def check_shortfall(self, i, verdict, resets, rc, d):
+        """A declared entry passes only as a complete record that stopped short: verdict=done_stopped, resets
+        absent or 0, and cases of its mustpass without a result."""
+        family, _, reason = self.declared[i]
+        missing = []
+        if verdict != SHORTFALL_VERDICT:
+            missing.append('verdict is not %s' % SHORTFALL_VERDICT)
+        if resets not in ('absent', '0'):
+            missing.append('resets is not 0')
+        c = self.counts(i)
+        if c is None or c[6] == 0:
+            missing.append('no case of the mustpass is without a result')
+        if missing:
+            self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done and not the accepted shortfall '
+                                 'declared (%s): %s (%s)' % (i, verdict, resets, rc, family, '; '.join(missing), d))
+            return
+        self.accepted[i] = (family, verdict, rc, reason)
+
+    def check_declared(self):
+        """--check without --partial: every declaration of the campaign commit names an entry with a record."""
+        for i in sorted(self.declared):
+            if self.counts(i) is None:
+                self.problems.append('e%d: accepted shortfall declared (%s) but no input has a record for it'
+                                     % (i, self.declared[i][0]))
+
+    def shortfall_notes(self, out, prefix='# '):
+        for i in sorted(self.accepted):
+            family, verdict, rc, reason = self.accepted[i]
+            out.write('%saccepted shortfall: e%d (%s): verdict=%s rc=%s, declared in the cause map: %s\n'
+                      % (prefix, i, family, verdict, rc, reason))
 
     def entry_causes(self, i):
         """The event cause ids of the map (a hang, wdog1 or recover word in the id) that fit entry i."""
@@ -523,6 +571,31 @@ class Merge:
 
 EVENT_WORDS = {'hang', 'wdog1', 'recover'}   # words of a cause id that mark an event (a GPU recovery, a reset)
 DONE_WITH_RESETS_RC = '4'                    # board.sh's rc for verdict=done_with_resets
+SHORTFALL_VERDICT = 'done_stopped'           # board.sh's verdict for a dEQP session that stopped before the end
+SHORTFALL_ID = 'accepted-shortfall'          # cause-map id of a declared shortfall row
+
+
+def load_shortfalls(path, problems):
+    """{entry: (family, sha8, reason)} of the accepted-shortfall rows of an imx8mp-gles3-causes.tsv
+    ('accepted-shortfall<TAB>eNN<TAB>family<TAB>sha8<TAB>reason'); a malformed row is a problem."""
+    out = {}
+    if not (path and os.path.isfile(path)):
+        return out
+    for n, l in enumerate(open(path, encoding='utf-8', errors='replace'), 1):
+        f = l.rstrip('\n').split('\t')
+        if l.startswith('#') or f[0] != SHORTFALL_ID:
+            continue
+        m = re.fullmatch(r'e(\d+)', f[1]) if len(f) > 1 else None
+        if len(f) != 5 or not m or not f[2] or not re.fullmatch(r'[0-9a-f]{8,40}', f[3]) or not f[4].strip():
+            problems.append('%s:%d: an %s row is %s<TAB>eNN<TAB>family<TAB>sha8<TAB>reason' % (
+                path, n, SHORTFALL_ID, SHORTFALL_ID))
+            continue
+        i = int(m.group(1))
+        if i in out:
+            problems.append('%s:%d: e%d is declared twice' % (path, n, i))
+            continue
+        out[i] = (f[2], f[3], f[4].strip())
+    return out
 
 
 def load_causes(path):
@@ -694,7 +767,8 @@ def run(argv, out=None):
     g.add_argument('--totals', action='store_true')
     g.add_argument('--check', action='store_true')
     ap.add_argument('--causes', default=os.path.join(HERE, 'imx8mp-gles3-causes.tsv'),
-                    help='--check: the cause map that lists the cause of a done_with_resets entry')
+                    help='--check: the cause map that lists the cause of a done_with_resets entry and the '
+                    'accepted-shortfall rows')
     ap.add_argument('--skip-noresult', action='store_true',
                     help='--notpass: leave out the e<i>:NoResult rows of entries without a usable record (interim views)')
     ap.add_argument('--partial', action='store_true', help='--check: allow entries no input has a record for')
@@ -709,7 +783,10 @@ def run(argv, out=None):
         return 2
     for l in msgs:
         print(l, file=sys.stderr)
-    m = Merge(table, entry_cases(table, a.mustpass), a.dirs, load_causes(a.causes))
+    decl_problems = []
+    declared = load_shortfalls(a.causes, decl_problems)
+    m = Merge(table, entry_cases(table, a.mustpass), a.dirs, load_causes(a.causes), declared)
+    m.problems[:0] = decl_problems
     shortfalls = []
     for i in range(len(table)):
         c = m.counts(i)
@@ -720,13 +797,21 @@ def run(argv, out=None):
         if missing and not a.partial:
             m.problems.append('no record: %d of %d entries (%s), %d mustpass cases' % (
                 len(missing), len(table), span(missing), sum(len(m.per[i]) for i in missing)))
+        if not a.partial:
+            m.check_declared()
         for p in m.problems:
             print('FAIL:', p)
         label = board_label([d for d, _ in m.commits], m.rec)
         if label:
             print(label)
         m.recovery_notes(sys.stdout)
-        print('checked %d inputs, %d entries with a record: %s' % (len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK'))
+        m.shortfall_notes(sys.stdout, prefix='')
+        acc = ''
+        if m.accepted:
+            acc = ' (%d accepted shortfall%s: %s)' % (len(m.accepted), '' if len(m.accepted) == 1 else 's', ', '.join(
+                'e%d %s' % (i, m.accepted[i][0]) for i in sorted(m.accepted)))
+        print('checked %d inputs, %d entries with a record: %s%s' % (
+            len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK', acc))
         for i, n, names in m.extras():
             print('info: e%d began %d case(s) above its %d mustpass (filter-only, counted complete, outside the '
                   'mustpass totals)%s' % (i, n, len(m.per[i]), ': ' + ', '.join(names) if names else ''))
@@ -742,6 +827,7 @@ def run(argv, out=None):
     else:
         do_totals(m, out)
     m.recovery_notes(out)
+    m.shortfall_notes(out)
     return 0
 
 
