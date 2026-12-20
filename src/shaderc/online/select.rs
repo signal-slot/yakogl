@@ -4148,7 +4148,10 @@ impl<'a> Sel<'a> {
             return self.branch_convert(cond, then_, else_);
         }
         /* The condition is computed before the `if`, in straight-line code, so
-         * it is resolved once here and read by every `select` below. */
+         * it is resolved once here and read by every `select` below. A `!c`
+         * or an `x != 0` is read through ([`Sel::select_condition`]); a
+         * negation swaps the two answers of each `select`. */
+        let (cond, swapped) = self.select_condition(cond);
         let cond = self.src(cond)?;
 
         /* Two scratch registers per slot, numbered rather than remembered:
@@ -4276,10 +4279,104 @@ impl<'a> Sel<'a> {
                 /* The false answer is the slot: whatever the else arm wrote,
                  * or -- with no else arm -- the value from before the `if`,
                  * which is still there because the then arm wrote elsewhere. */
-                self.lower_one(ir::AluOp::Bcsel, dst, &[cond, whole(then_val), whole(slot)])?;
+                let (t, f) = if swapped { (whole(slot), whole(then_val)) } else { (whole(then_val), whole(slot)) };
+                self.lower_one(ir::AluOp::Bcsel, dst, &[cond, t, f])?;
             }
         }
         Ok(())
+    }
+
+    /// What a `select.nz` can test in place of the boolean `cond`, and
+    /// whether its two answers swap.
+    ///
+    /// `select.nz` picks its first answer when its condition lane is not
+    /// zero, so it needs no boolean of its own:
+    /// - `!c` is `c` with the answers swapped (Mesa's `nir_opt_algebraic`:
+    ///   `bcsel(inot(a), b, c) -> bcsel(a, c, b)`);
+    /// - `x != 0` on an integer `x` is `x` itself, and `x == 0` is `x` with
+    ///   the answers swapped: the select tests all 32 bits against zero, as
+    ///   the compare did.
+    ///
+    /// A float compare is not read through: `-0.0 != 0.0` is false and its
+    /// bits are not zero. A read of a slot stored once before it, outside
+    /// any arm or loop, is read through to the stored value (an inlined
+    /// `bool` parameter: `if (!dd)`), but only to reach a `!` or a compare
+    /// below it: the stored value itself may live in the slot's register
+    /// alone (`retarget_last_to`). The answer is always an operand of an
+    /// operation, which `src` keeps valid for the rest of the body.
+    ///
+    /// The compare or `not` stays where something else reads it; where
+    /// nothing does, dead-code elimination removes it. Only the condition's
+    /// first lane is looked at: the selects splat it.
+    fn select_condition(&self, cond: ir::Src) -> (ir::Src, bool) {
+        let mut best = (cond, false);
+        let (mut cur, mut swapped) = best;
+        /* bounded: each step goes to an earlier definition */
+        for _ in 0..8 {
+            let lane = usize::from(cur.swizzle[0] & 3);
+            let at = |s: ir::Src| ir::Src { val: s.val, swizzle: [s.swizzle[lane]; 4] };
+            match self.m.def(cur.val) {
+                Some(ir::Op::LoadLocal { local, index: None, .. }) => match self.stored_once_before(*local, cur.val) {
+                    Some(v) => cur = at(v),
+                    None => break,
+                },
+                Some(ir::Op::Alu(ir::AluOp::Bnot, [x, ..])) => {
+                    cur = at(*x);
+                    swapped = !swapped;
+                    best = (cur, swapped);
+                }
+                Some(ir::Op::Alu(op @ (ir::AluOp::Ine | ir::AluOp::Ieq), [a, b, _])) => {
+                    let (a, b) = (at(*a), at(*b));
+                    cur = if self.int_zero(b) {
+                        a
+                    } else if self.int_zero(a) {
+                        b
+                    } else {
+                        break;
+                    };
+                    swapped ^= *op == ir::AluOp::Ieq;
+                    best = (cur, swapped);
+                }
+                _ => break,
+            }
+        }
+        best
+    }
+
+    /// Whether lane 0 of `s` is the integer 0: an int literal, a folded
+    /// constant, or a `false`.
+    fn int_zero(&self, s: ir::Src) -> bool {
+        let l = usize::from(s.swizzle[0] & 3);
+        match self.m.def(s.val) {
+            Some(ir::Op::ConstI32(v)) => v[l] == 0,
+            Some(ir::Op::ConstBool(v)) => !v[l],
+            _ => self.const_lane(s, 0) == Some(0),
+        }
+    }
+
+    /// The value the one whole store of `local` wrote, when that store comes
+    /// before the read `load` and no arm or loop touches the slot (so index
+    /// order is execution order, `local_is_stable_after`).
+    fn stored_once_before(&self, local: ir::LocalId, load: ir::ValueId) -> Option<ir::Src> {
+        if self.slot_under_control_flow(local) {
+            return None;
+        }
+        let mut found = None;
+        for (i, op) in self.m.instrs.iter().enumerate() {
+            match op {
+                ir::Op::StoreLocal { local: l, index: None, src, write_mask }
+                    if *l == local
+                        && *write_mask == build::WRITE_MASK_ALL
+                        && found.is_none()
+                        && (i as u32) < load.0 =>
+                {
+                    found = Some(*src);
+                }
+                ir::Op::StoreLocal { local: l, .. } if *l == local => return None,
+                _ => {}
+            }
+        }
+        found
     }
 
     /// Can this arm observe the slot's value from before the `if`?
