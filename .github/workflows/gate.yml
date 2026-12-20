@@ -481,16 +481,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: the distro packages deps.toml names, when the runner lacks one
         run: tools/setup-gate-host.sh --install-packages
-      - name: the dependency layout the gate needs (tools/cts/deps-env.sh)
-        # As job `check`'s environment step: the LLVM directories first,
-        # then build what the machine lacks, then refuse a layout with a
-        # missing entry, so a green job means a layout `check` accepts.
-        run: |
-          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          tools/cts/deps-env.sh --build-job
-          tools/cts/deps-env.sh --check
-      - name: the machine is warm for the next job (what the next job's warm check reads)
-        run: tools/env/gate-warm-check.sh
+      # The shared environment step (./.github/actions/gate-env): the
+      # job-built dependencies, then the layout check, so a green job means a
+      # layout `check` accepts; this job exports nothing, and its warm check
+      # comes last: it makes the machine warm for the next job.
+      - name: the gate environment (job-built dependencies, then the warm check; ./.github/actions/gate-env)
+        uses: ./.github/actions/gate-env
+        with:
+          export-env: 'false'
+          warm-check: after
 
   red-main:
     needs: check
