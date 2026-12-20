@@ -63,15 +63,14 @@ const LOWERED: &[&str] = &[
     "sqrt_exp2",
     /* `sqrt(d.yzwx)` of a varying */
     "sqrt_varying",
+    /* `tan(sin(a))`: Mesa's body of `tan` (`sin(x) / cos(x)`, the tan
+     * body of snir/builtins) */
+    "tan_sin",
 ];
 
 /// The references the path still refuses, without [`PREFIX`], and the
 /// start of the path's refusal.
-const STAYS_REFUSED: &[(&str, &str)] = &[
-    /* `tan(sin(a))`: Mesa's body of `tan` (`sin(x) / cos(x)`) is not
-     * built yet (item snir-tan) */
-    ("tan_sin", "glsl_to_nir: a call to tan "),
-];
+const STAYS_REFUSED: &[(&str, &str)] = &[];
 
 /// The compiler's scratch and record cache are process-wide; the harness
 /// runs tests on threads.
