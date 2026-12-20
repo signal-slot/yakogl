@@ -20,6 +20,8 @@
 #   DIR/lib/            libGLESv2.so.2 and libEGL.so.1, copied from --gles-lib
 #                       (tools/mali/panthor-gles/build.sh makes them; not here)
 #   DIR/build.txt       commit=<HEAD, 40 hex>, dirty=, cts=<CTS_COMMIT>,
+#                       [lib_features=<the library's features.txt, which
+#                       build.sh writes: report-es2, mali-shader-nir, ...>],
 #                       toolchain=, glibc_max=, glibcxx_max=, cxxabi_max=,
 #                       build_seconds=
 #
@@ -271,9 +273,13 @@ run cp "$MUSTPASS" "$part/mustpass"
 if [ -n "$gles_lib" ]; then
 	run mkdir -p "$part/lib"
 	run cp "$gles_lib/libGLESv2.so.2" "$gles_lib/libEGL.so.1" "$part/lib/"
+	if [ -f "$gles_lib/features.txt" ]; then
+		run cp "$gles_lib/features.txt" "$part/lib/"
+		lib_features=$(sed -n 's/^features=//p' "$gles_lib/features.txt" | head -1)
+	fi
 fi
 if [ "$dry" = 1 ]; then
-	echo "+ write $part/build.txt (commit=$commit dirty=$dirty cts=$CTS_COMMIT toolchain= glibc_max= glibcxx_max= cxxabi_max= build_seconds=)"
+	echo "+ write $part/build.txt (commit=$commit dirty=$dirty${lib_features:+ lib_features=$lib_features} cts=$CTS_COMMIT toolchain= glibc_max= glibcxx_max= cxxabi_max= build_seconds=)"
 else
 	{
 		echo "# tools/cts/mali-deqp-build.sh: deqp-gles2 for the NanoPC-T6's Armbian trixie"
@@ -283,6 +289,7 @@ else
 		else
 			echo "dirty=no"
 		fi
+		[ -z "${lib_features:-}" ] || echo "lib_features=$lib_features"
 		echo "cts=$CTS_COMMIT"
 		echo "cts_patch=cts-yakogl-target.patch sha256 $patch_sum"
 		echo "toolchain=$toolchain, Debian trixie MALI_DEQP_TOOLCHAIN (tools/cts/deps.toml)"

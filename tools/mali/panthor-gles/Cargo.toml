@@ -40,6 +40,10 @@ crate-type = ["cdylib", "rlib"]
 # it, `--no-default-features`, the pair reports ES 3.0.
 default = ["report-es2"]
 report-es2 = ["yakogl/report-es2"]
+# The shader NIR path (root crate's `mali-shader-nir`, issue #11251) compiles
+# the programs it takes; the rest go to the old walks. Off by default.
+# `build.sh --shader-nir` turns it on.
+mali-shader-nir = ["yakogl/mali-shader-nir"]
 
 [dependencies]
 libc = "0.2"

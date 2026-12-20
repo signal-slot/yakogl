@@ -82,7 +82,9 @@
 # The slice (the format mali-deqp-tally.py reads), everything redacted (no
 # host names, addresses, user names or serials):
 #   meta.txt     commit, session, rows, [reruns,] [replaces,] tree, boot_id_before, boot_id_after,
-#                kernel, lib, started, ended (key=value)
+#                kernel, lib, started, ended (key=value); lib is the two
+#                libraries' sha256 prefixes, then ,features=<list, + for space>
+#                when the build said which path the library has (build.sh)
 #   chunks.tsv   row label cases status seconds kmsg resets ssh_after
 #                boot_same exit_line; status done|crash|hang|fault|lost,
 #                "-" where a value is unknown (a row never run, a lost capture)
@@ -228,6 +230,8 @@ else
   stage=$MALI_STAGE_ROOT/$sha8
   lib_id=$(for l in libGLESv2.so.2 libEGL.so.1; do
     printf '%s:%s\n' "$l" "$(sha256sum < "$build/lib/$l" | cut -c1-12)"; done | paste -sd,)
+  lib_features=$(sed -n 's/^lib_features=//p' "$build/build.txt" | head -1)
+  [ -z "$lib_features" ] || lib_id="$lib_id,features=${lib_features// /+}"
   lib_id=$(sed -n 's/^lib=//p' "$build/build.txt" | head -1 | grep . || echo "$lib_id")
 fi
 tree_rel=$(realpath --relative-to="$REPO" "$tree")
