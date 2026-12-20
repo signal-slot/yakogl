@@ -98,6 +98,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(Origin::Column { .. }) = m.origin_of(v) {
             return self.matrix_store(v);
         }
+        /* `++m` or `--m` of a whole matrix (locals.rs) */
+        if matches!(op, Op::StoreLocal { .. }) && super::locals::step_at(m, i).is_some() {
+            return self.matrix_step(v);
+        }
         /* a global's initializer (statements.rs) */
         if let Some(Origin::GlobalInit { .. }) = m.origin_of(v) {
             return self.global_init(v);

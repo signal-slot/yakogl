@@ -36,7 +36,12 @@ mod mali_ref;
 use yakogl::shaderc::online::mali::snir::{product, scope, PassError};
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &["deqp_snloc_fs_arr_float_dyn"];
+const LOWERED: &[&str] = &[
+    "deqp_snloc_fs_arr_float_dyn",
+    /* `++m` of a whole matrix read as a value: `assignment_tmp = m + 1.0;
+     * m = assignment_tmp;` (locals.rs `MatStep`) */
+    "deqp_snloc_fs_mat2_preinc",
+];
 
 /// The product's gaps (the old walk's) of the programs it still refuses.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
@@ -52,10 +57,6 @@ const REFUSED: &[(&str, &str)] = &[
      * STORE/LOAD through thread_local_pointer; select.rs has no
      * load_scratch/store_scratch) */
     ("deqp_snloc_fs_arr_vec2_const", ARITH),
-    /* the path: glsl_to_nir, a matrix assignment the IR does not store
-     * whole (`++m` of a matrix: the front end's IncDec column stores are
-     * Origin::Plain, Mesa's assignment_tmp is not built, locals.rs) */
-    ("deqp_snloc_fs_mat2_preinc", FRAGCOLOR),
     /* the path: glsl_to_nir, a select of a run-time index that is not the
      * elements of one array at one place of a chain (aggregates.rs) */
     ("deqp_snloc_fs_mat4_sub_loop", FRAGCOLOR),
