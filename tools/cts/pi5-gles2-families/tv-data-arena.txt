@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# tv-data-arena: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, "Image comparison failed", 48 cases of image TV (texture.vertex.2d.
+# filtering 36, 2d.wrap 9, cube.filtering 2, cube.wrap 1; slice
+# 2026-12-20-pi5-gles2-05f6abcc-rows17-31). Cause: the 7.1 table refuses the
+# draw ("yakogl/v3d71: draw refused: the draw's arrays do not fit the job's
+# data arena", then "glDrawElements was not recorded (-12)"), so the frame
+# lacks the textured quad and the picture differs; no GL error reaches dEQP.
+# The console prints the refusal line once per run (first case), not per
+# case. Fix: draw71 job data arena sizing, plan #384.
+dEQP-GLES2.functional.texture.vertex.*	^Image comparison failed
