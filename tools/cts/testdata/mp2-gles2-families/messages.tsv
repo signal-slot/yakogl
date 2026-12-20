@@ -9,9 +9,12 @@ dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset	No
 dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds	qw-rasterization-line-interpolation
 dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest	Low-quality method used	qw-mipmap-generate-low-quality
 dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest	Low-quality method used	qw-mipmap-generate-low-quality
-dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube	Image comparison failed	lanez-texture-cube-coordinate
+dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube	Image comparison failed	alpha-texture-cube-specification
 dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4	Image comparison failed	lanez-texture-cube-coordinate
 dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d	Image comparison failed	unclassified
+dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_cube	Image comparison failed	alpha-texture-cube-specification
+dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha	Image comparison failed	alpha-texture-cube-specification
+dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_cube	Image comparison failed	lanez-texture-cube-coordinate
 dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest	Image comparison failed	alpha-mipmap-generate
 dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	Image comparison failed	alpha-mipmap-generate
 dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest	Image comparison failed	lanez-texture-colour-scale
@@ -22,6 +25,9 @@ dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16	Ima
 dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.77		lanez-fs-mul-mad
 dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat3_static_write_static_read_fragment		lanez-fs-dynamic-indexing
 dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment		lanez-fs-dynamic-indexing
+dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec3_zzz_fragment		lanez-fs-swizzle-ivec
+dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec4_wx_fragment		lanez-fs-swizzle-ivec
+dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_wzyx_fragment		lanez-fs-arithmetic
 dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_direct_write_direct_read_vertex		lanez-vs-arithmetic
 dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec4_vertex		lanez-vs-arithmetic
 dEQP-GLES2.functional.shaders.random.comparison_ops.vertex.7		lanez-vs-arithmetic

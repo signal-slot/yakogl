@@ -33,16 +33,21 @@
 #   qw-*          a QualityWarning (the case passes its tolerance with a warning), the same
 #                 names the X2 warns on.
 #
-#   lanez-texture-cube-coordinate  texture.specification's cube cases. Their fragment shader
+#   alpha-texture-cube-specification  texture.specification's cube cases of the alpha-only
+#       formats: a8, a16f and alpha (lane-z.md 6.7 class A; texgen-alpha-study, texture-nonz-study).
+#       a8 has no blue, so the cube coordinate's lane z (below) does not explain them; the one
+#       candidate is the per-boot alpha excess of lane-z.md 6.2, read beside the blue level by
+#       bootstate-alpha. The same group as alpha-mipmap-generate.
+#   lanez-texture-cube-coordinate  texture.specification's other cube cases. Their fragment shader
 #       (es2fTextureSpecificationTests.cpp TexCubeShader) builds the cube coordinate from
 #       v_coord*2.0-1.0 and +-1 literals: the compile writes the coordinate's z with a mad or
-#       mov into lane z before the texld, so the gain moves the look-up. Hence a8, l16f and the
-#       float formats fail too, while every 2d case of the same shards, whose shader is texld
+#       mov into lane z before the texld, so the gain moves the look-up. Hence l16f, la16f and the
+#       other float formats fail too, while every 2d case of the same shards, whose shader is texld
 #       alone, passes in the same boot (shard 120 of the 7abb37b1 shards115-137 slice). They
 #       passed in the P9 sweep (tools/cts/log/2026-11-mp2-gles2-p9, its boot level not
 #       recorded): a rerun with the boot level read decides.
 #   alpha-mipmap-generate  texture.mipmap.{2d,cube}.generate of the formats with a multi-bit
-#       alpha (a8, la88, rgba4444, rgba8888 2d; a8 cube). The formats without alpha (l8,
+#       alpha (a8, la88, rgba4444, rgba8888 2d; a8 cube; lane-z.md 6.7 class A, texgen-alpha-study). The formats without alpha (l8,
 #       rgb565, rgb888) and rgba5551 end in the X2's QualityWarning; a8 has no blue, so the
 #       lane-z gain does not explain them. P9 had them Pass or QualityWarning. Candidate: the
 #       per-boot alpha excess of lane-z.md 6.2 (gl_test 47, 141, 182), unmeasured per boot.
@@ -60,13 +65,23 @@
 #       from the GC7000UL one by literal placement only (struct.local.nested_struct_array and
 #       its dynamic_index variant compile byte-identically). tmp_array and vector_subscript
 #       cases flip between the 7abb37b1 and 2f540d98 runs of the same shards: per boot.
-#   lanez-vs-arithmetic  the vertex-stage cases: operator smoothstep, mod, log, refract,
+#   lanez-fs-swizzle-ivec  shaders.swizzles.vector_swizzles mediump ivec3 and ivec4 fragment
+#       cases. The lane shape is an ALU destination z or w on a fragment output: the mul of
+#       ivec(v_in0 * 1.0025) and its float-to-int convert write lane z or w (lane-z.md 6.7;
+#       ivec4-swizzle-diff: vivante-st and gpu-vivante differ only by the 1.0 constant's placement,
+#       the same in passing and failing cases, so no compiler fix is wanted). Not 'the output has
+#       a z lane': the ivec4 cases with a w-only result (w, wx, wwww and the a/q spellings) fail
+#       per boot, shard 110 failing them where shard 111 passes yyw, so lane w is judged beside
+#       lane z (mediump_ivec4_w against mediump_ivec4_x is the same code with another write mask).
+#   lanez-vs-arithmetic  the vertex-stage cases (all of them lane-z family 6.1, lane-z.md 6.7
+#       class V; the twins pre_increment_result shards 85/86 and vector_subscript vec4 shards
+#       47/48 fail in one boot and pass in the other with the same image): operator smoothstep, mod, log, refract,
 #       faceforward, sequence.side_effects, pre_increment_result, matrix.mul.dynamic,
 #       indexing.vector_subscript *_vertex, all vec3 or vec4 but pre_increment_result's
 #       mediump_vec2, so lane z of a vertex result reaches the colour; gl_test 47 and 182 show the
 #       same in the vertex stage (p9.md "Cause of the DK-only failures"). The compile differs
 #       from the GC7000UL one by literal placement only, and most failed in P9 under the
-#       GC7000UL compile too. The vertex-stage reach of the gain is not yet shown on the board.
+#       GC7000UL compile too. A rerun with the boot level read decides (the twins).
 #   lanez-fs-arithmetic  the remaining fragment shader cases (operator, random incl. combined
 #       and texture, swizzles, conversions, functions, constant_expressions, matrix, algorithm,
 #       builtin_variable.fragcoord_xyz): p9.md class (a), lane-z.md 6.1, 6.3 and 6.4. 6.3's
@@ -83,6 +98,7 @@ qw-rasterization-line-interpolation	dEQP-GLES2.functional.rasterization.interpol
 qw-mipmap-generate-low-quality	dEQP-GLES2.functional.texture.mipmap.*.generate.*	Low-quality method used
 #
 # ---- texture paths ----
+alpha-texture-cube-specification	dEQP-GLES2.functional.texture.specification.*.a8_cube,dEQP-GLES2.functional.texture.specification.*.a16f_cube,dEQP-GLES2.functional.texture.specification.*.cube_alpha
 lanez-texture-cube-coordinate	dEQP-GLES2.functional.texture.specification.*cube*
 alpha-mipmap-generate	dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_*,dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_*
 lanez-texture-colour-scale	dEQP-GLES2.functional.texture.filtering.*,dEQP-GLES2.functional.texture.size.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wrap.*,dEQP-GLES2.functional.texture.mipmap.*
@@ -91,5 +107,6 @@ lanez-fbo-colour-scale	dEQP-GLES2.functional.fbo.render.color.mix_*
 # ---- shader paths ----
 lanez-fs-mul-mad	dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.*
 lanez-fs-dynamic-indexing	dEQP-GLES2.functional.shaders.indexing.*_fragment,dEQP-GLES2.functional.shaders.struct.*nested_struct_array*_fragment
+lanez-fs-swizzle-ivec	dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec3_*_fragment,dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec4_*_fragment
 lanez-vs-arithmetic	dEQP-GLES2.functional.shaders.*_vertex,dEQP-GLES2.functional.shaders.random.*.vertex.*
 lanez-fs-arithmetic	dEQP-GLES2.functional.shaders.*_fragment,dEQP-GLES2.functional.shaders.random.*.fragment.*,dEQP-GLES2.functional.shaders.random.*.combined.*,dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
