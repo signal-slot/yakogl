@@ -131,7 +131,6 @@ fn smoothstep() {
 }
 
 #[test]
-#[ignore = "refused as a gap (C6: a mat4 varying's column sums divided by a float); checked by contract"]
 fn dynamic_mat4() {
     mali_ref::assert_matches(&name("c6_div_dynamic_mediump_mat4_float"));
 }

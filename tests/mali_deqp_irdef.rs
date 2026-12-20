@@ -137,7 +137,6 @@ fn mat4_preinc() {
 
 /// R1: `res = tmpValue--`, both summed into the colour (`matrix.post_decrement.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat4_postdec() {
     mali_ref::assert_matches("deqp_irdef_mat4_postdec");
 }

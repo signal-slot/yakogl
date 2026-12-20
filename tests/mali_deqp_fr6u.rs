@@ -67,7 +67,6 @@ fn struct_unif_nsa_dyn() {
 
 /// `random.trigonometric.fragment.70`: `sin` of a `gl_FragColor` of constants.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn trig_frag70() {
     mali_ref::assert_matches("deqp_fr6u_trig_frag70");
 }
