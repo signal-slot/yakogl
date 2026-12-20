@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #494 item snir-fne-order, not a dEQP file: both first-operand forms in one colour (-1.5 != a - b, c != a * 2.0), the pair of deqp_fne_comp_swapped.
