@@ -700,10 +700,33 @@ static uint32_t blend_enables(const struct v3d_job_state *st)
 	return st->rt_blend_own ? st->rt_blend_mask & 0xf : 0xf;
 }
 
+/* The RTs whose BLEND_CFG reads the destination alpha as 1 (rt_alpha_one_mask,
+ * within the RTs that blend) */
+static uint32_t alpha_one_rts(const struct v3d_job_state *st)
+{
+	return st->blend_enabled ? st->rt_alpha_one_mask & blend_enables(st) & 0xf : 0;
+}
+
+/* Mesa's dst_alpha_one factor map (v3dx_state.c, v3d_factor) */
+static uint32_t factor_alpha_one(uint32_t f)
+{
+	switch (f) {
+	case V3D_BLEND_FACTOR_DST_ALPHA:
+		return V3D_BLEND_FACTOR_ONE;
+	case V3D_BLEND_FACTOR_INV_DST_ALPHA:
+	case V3D_BLEND_FACTOR_SRC_ALPHA_SATURATE:
+		return V3D_BLEND_FACTOR_ZERO;
+	default:
+		return f;
+	}
+}
+
 /* BLEND_ENABLES and BLEND_CFG (v3dx_emit.c:525-568): the enables per RT
- * (blend_enables() above), and RT 0's one blend state, Mesa's single
+ * (blend_enables() above), and one BLEND_CFG over every RT (Mesa's single
  * emit_rt_blend with rt_mask (1 << max_rts) - 1: the RTs that blend share
- * the equation and the factors */
+ * the equation and the factors). With `rt_alpha_one_mask` the RTs without
+ * alpha get a BLEND_CFG of their own with the dst_alpha_one factors and the
+ * others one with the factors as given (v3dx_emit.c:533-563). */
 static void emit_blend(struct v3d_cl *bcl, const struct v3d_job_state *st)
 {
 	if (!st->blend_enabled) {
@@ -713,14 +736,20 @@ static void emit_blend(struct v3d_cl *bcl, const struct v3d_job_state *st)
 	v3d_cl_emit(bcl, BLEND_ENABLES, on) {
 		on.mask = blend_enables(st);
 	}
-	v3d_cl_emit(bcl, BLEND_CFG, b) {
-		b.render_target_mask = 0xf;
-		b.color_blend_mode = st->rgb_func;
-		b.color_blend_src_factor = st->rgb_src;
-		b.color_blend_dst_factor = st->rgb_dst;
-		b.alpha_blend_mode = st->alpha_func;
-		b.alpha_blend_src_factor = st->alpha_src;
-		b.alpha_blend_dst_factor = st->alpha_dst;
+	const uint32_t one = alpha_one_rts(st), rest = blend_enables(st) & ~one & 0xf;
+	for (int pass = 0; pass < 2; pass++) {
+		const bool a1 = pass == 1;
+		if (a1 ? !one : (one && !rest))
+			continue;
+		v3d_cl_emit(bcl, BLEND_CFG, b) {
+			b.render_target_mask = !one ? 0xf : a1 ? one : rest;
+			b.color_blend_mode = st->rgb_func;
+			b.color_blend_src_factor = a1 ? factor_alpha_one(st->rgb_src) : st->rgb_src;
+			b.color_blend_dst_factor = a1 ? factor_alpha_one(st->rgb_dst) : st->rgb_dst;
+			b.alpha_blend_mode = st->alpha_func;
+			b.alpha_blend_src_factor = a1 ? factor_alpha_one(st->alpha_src) : st->alpha_src;
+			b.alpha_blend_dst_factor = a1 ? factor_alpha_one(st->alpha_dst) : st->alpha_dst;
+		}
 	}
 }
 
@@ -783,9 +812,9 @@ static bool emit_state(struct v3d_job *j, const struct v3d_job_draw *d, struct p
 		return false;
 
 	const bool be = st->blend_enabled;
-	if (PACK(V3D_PACK_BLEND, be ? 2 : 1, (uint32_t)be | blend_enables(st) << 1, be ? st->rgb_func : 0, be ? st->rgb_src : 0,
+	if (PACK(V3D_PACK_BLEND, be ? 2 + (alpha_one_rts(st) != 0) : 1, (uint32_t)be | blend_enables(st) << 1, be ? st->rgb_func : 0, be ? st->rgb_src : 0,
 		 be ? st->rgb_dst : 0, be ? st->alpha_func : 0, be ? st->alpha_src : 0,
-		 be ? st->alpha_dst : 0))
+		 be ? st->alpha_dst : 0, alpha_one_rts(st)))
 		emit_blend(bcl, st);
 	/* COLOR_WRITE_MASKS (v3dx_emit.c:571-585): translate_colormask per RT,
 	 * a set bit disables the channel, RT n at bits 4n..4n+3; without

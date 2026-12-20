@@ -222,6 +222,15 @@ struct v3d_job_state {
 	 * the RTs share the blend equation and factors. */
 	bool rt_blend_own;
 	uint32_t rt_blend_mask;
+	/* BLEND_CFG's second state (v3dx_emit.c:533-563, `dst_alpha_one`): the
+	 * RTs of this mask (bit n: RT n, within the RTs that blend) have no
+	 * alpha, so the destination alpha reads 1 for them: their BLEND_CFG has
+	 * DST_ALPHA as ONE, INV_DST_ALPHA and SRC_ALPHA_SATURATE as ZERO. The
+	 * factors above are the other RTs' (the application's). 0 (zeroed: every
+	 * caller before this field): one BLEND_CFG over every RT with the factors
+	 * above, as before (a caller whose blending RTs all have no alpha maps the
+	 * factors itself). */
+	uint32_t rt_alpha_one_mask;
 };
 
 /* Primitive codes: Mesa's "Primitive" enum (V3D_PRIM_POINTS ..
