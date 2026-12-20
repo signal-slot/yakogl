@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of an item snir-fail-loops pair (plan #557, issue #11251): dEQP-GLES2.functional.shaders.loops.do_while_uniform_iterations.conditional_break_vertex (VK-GL-CTS 93bca01) as deqp_s3b_vsloop_dwexits_condbreak_uni has it, the vertex shader writing `v_color = res.rgb + vec3(float(i));` (tests/mali_s3b_vsloop_dwexits.rs a_counter_read_after_the_loop_is_not_merged).
