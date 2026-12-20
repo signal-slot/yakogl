@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+prefix	compared	identical	differ	skipped
+discard	3	3	0	0
+foldfs	5	5	0	0
+snbody	16	16	0	0
+sncf	10	10	0	0
+sndyn	12	12	0	0
+snir	24	24	0	0
+snir206	10	10	0	0
+snloc	12	12	0	0
