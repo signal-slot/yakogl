@@ -1239,6 +1239,86 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* a constant argument that is one IR value with another call's and with the body's literal 0.0 (the front end makes one constant of equal literals): each call's parameter is stored from the constant, the literal read as a constant (user_calls.rs `check_values`, `operands`) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform vec3 u; uniform vec3 w; varying vec4 v; float f(vec3 a, vec3 b) { return a == b ? 1.0 : 0.0; } void main() { float r = v.x; r *= f(u, vec3(0.0)); r *= f(w, vec3(0.0)); gl_FragColor = vec4(r); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x3   %0 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32x3   %1 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32     %2 = deref_var &v (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    16x4   %4 = f2fmp %3
+    16     %5 = mov %4.x
+    32     %6 = deref_var &u (uniform mediump f16vec3)
+    16x3   %7 = @load_deref (%6) (access=none)
+    32x3   %8 = f2f32 %7
+    32x3   %9 = mov %0 (0x0, 0x0, 0x0)
+    32    %10 = load_const (0x3f800000 = 1.000000)
+    32    %11 = load_const (0x00000000 = 0.000000)
+    32x3  %12 = mov %8
+    16x3  %13 = f2fmp %12
+    32x3  %14 = mov %9
+    16x3  %15 = f2fmp %14
+    1     %16 = ball_fequal3 %13, %15 // preserve:inf,nan
+                // succs: b1 b2
+    if %16 {
+        block b1:   // preds: b0
+        32    %17 = mov %10 (0x3f800000)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %18 = mov %11 (0x0)
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %19 = phi b1: %17, b2: %18
+    32    %20 = mov %19
+    32    %21 = mov %20
+    16    %22 = mov %5
+    32    %23 = mov %21
+    16    %24 = f2fmp %23
+    16    %25 = fmul %22, %24
+    32    %26 = deref_var &w (uniform mediump f16vec3)
+    16x3  %27 = @load_deref (%26) (access=none)
+    32x3  %28 = f2f32 %27
+    32x3  %29 = mov %1 (0x0, 0x0, 0x0)
+    32    %30 = load_const (0x3f800000 = 1.000000)
+    32    %31 = load_const (0x00000000 = 0.000000)
+    32x3  %32 = mov %28
+    16x3  %33 = f2fmp %32
+    32x3  %34 = mov %29
+    16x3  %35 = f2fmp %34
+    1     %36 = ball_fequal3 %33, %35 // preserve:inf,nan
+                // succs: b4 b5
+    if %36 {
+        block b4:   // preds: b3
+        32    %37 = mov %30 (0x3f800000)
+                    // succs: b6
+    } else {
+        block b5:   // preds: b3
+        32    %38 = mov %31 (0x0)
+                    // succs: b6
+    }
+    block b6:   // preds: b4 b5
+    32    %39 = phi b4: %37, b5: %38
+    32    %40 = mov %39
+    32    %41 = mov %40
+    16    %42 = mov %25
+    32    %43 = mov %41
+    16    %44 = f2fmp %43
+    16    %45 = fmul %42, %44
+    32    %46 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16    %47 = mov %45
+    16x4  %48 = mov %47.xxxx
+    32x4  %49 = f2f32 %48
+                @store_deref (%46, %49) (wrmask=xyzw, access=none)
+                // succs: b7
+    block b7:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
