@@ -292,7 +292,7 @@ fn run(d: &GlesDraw, p: &Program<'_>) -> Result<usize, fill71::Refusal> {
 }
 
 fn reading(vs: bool, cs: bool) -> Program<'static> {
-    let mut p = programs().0.clone();
+    let mut p = programs().0;
     (p.desc.vs.uses_iid, p.desc.cs.uses_iid) = (vs, cs);
     p
 }
