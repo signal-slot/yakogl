@@ -153,6 +153,7 @@ OFF(v3d_job_draw, index_type, 92);
 OFF(v3d_job_draw, index_offset, 104);
 SZ(v3d_job_clear, 132);
 OFF(v3d_job_clear, s_s8, 64);
+OFF(v3d_job_clear, force_alpha_rt, 65);
 OFF(v3d_job_clear, clear_rt, 68);
 OFF(v3d_job_clear, load_rt, 46);
 OFF(v3d_job_clear, rgba8_rt, 52);

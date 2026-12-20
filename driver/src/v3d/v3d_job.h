@@ -348,6 +348,11 @@ struct v3d_job_clear {
 	 * separate stencil of a Z32F_S8X24 zsbuf (v3dx_rcl.c:92-93 load, :139-140
 	 * store); false: D24S8. */
 	bool s_s8;
+	/* RT 1..3 (rt[n - 1]) whose format has no alpha: the colour load of that
+	 * target forces alpha 1 as RT 0's does with force_alpha_1 (Mesa sets it
+	 * per surface, util_format_has_alpha1, v3dx_rcl.c:99). Lives in the
+	 * padding after s_s8: the struct's size does not change. */
+	bool force_alpha_rt[3];
 	/* With the target `typed` (v3d_job_target): the clear colour of RT n as
 	 * the tile buffer holds it, packed per internal type the way
 	 * v3d_tlb_clear packs job->clear_color (v3dx_draw.c:1705-1760: 8I/8UI

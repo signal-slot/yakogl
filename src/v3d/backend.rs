@@ -770,6 +770,9 @@ struct Target {
     /// `t.stride`). Part of the job's identity.
     pitch: u32,
     no_alpha: bool,
+    /// RT 1..3 whose format has no alpha (`GlesDraw::target_alpha_bits_rt`):
+    /// their colour loads force alpha 1.
+    no_alpha_rt: [bool; 3],
     /// The target stores B,G,R,X (`GLES_SURF_XRGB8888`): loaded and stored
     /// with R and B swapped.
     bgr: bool,
@@ -819,6 +822,7 @@ impl Target {
         cut: false,
         pitch: 0,
         no_alpha: false,
+        no_alpha_rt: [false; 3],
         bgr: false,
         rgb565: false,
         format: GLES_SURF_RGBA8888,
@@ -1089,6 +1093,7 @@ impl Job {
             load_rt: [true; 3],
             rgba8_rt: [0; 3],
             s_s8: false,
+            force_alpha_rt: [false; 3],
             clear_rt: [[0; 4]; 4],
         },
         z_valid: false,
@@ -2830,7 +2835,7 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     if rc < 0 {
         return rc;
     }
-    let Target { gpu, w, h, pitch, no_alpha, bgr, rgb565, msaa, .. } = target;
+    let Target { gpu, w, h, pitch, no_alpha, no_alpha_rt, bgr, rgb565, msaa, .. } = target;
     /* a 4x target's colour samples, and its depth/stencil at 4x: Mesa's
      * multisampled layout (v3d_tex_layout_msaa), never lent to a
      * single-sampled target (zs_buf matches and lends by kind too) */
@@ -2975,6 +2980,9 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     j.clear.force_alpha_1 = no_alpha && !gles_surf_is_integer(target.format);
     /* an XRGB8888 target's bytes are B,G,R,X: the TLB swaps at load and store */
     j.clear.r_b_swap = bgr;
+    for n in 0..3 {
+        j.clear.force_alpha_rt[n] = no_alpha_rt[n] && !gles_surf_is_integer(target.rt_format[n]);
+    }
     (j.z_valid, j.s_valid) = (true, true);
     j.zs = zs;
     j.ss = ss;
@@ -7135,6 +7143,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         cut: (fw, fh) != (d.target_w, d.target_h),
         pitch: crate::backend::draw_pitch(d),
         no_alpha: d.target_alpha_bits == 0,
+        no_alpha_rt: std::array::from_fn(|i| i + 1 < d.num_targets as usize && d.target_alpha_bits_rt[i + 1] == 0),
         bgr: d.target_format == GLES_SURF_XRGB8888,
         rgb565: d.target_format == GLES_SURF_RGB565,
         format: d.target_format,
