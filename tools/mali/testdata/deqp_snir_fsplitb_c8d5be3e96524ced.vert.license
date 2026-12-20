@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of a program of dEQP-GLES2 case dEQP-GLES2.functional.shaders.operator.common_functions.min.lowp_vec3_float_vertex (VK-GL-CTS 93bca01, NOTICE 5), from the DEQP_ES2_PROGRAMS harvest (tools/cts/deps.toml); plan #494 item snir-pin-fsplit-b (tests/mali_snir_fsplit_b.rs).

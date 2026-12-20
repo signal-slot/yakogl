@@ -1,0 +1,19 @@
+attribute highp vec4 a_position;
+attribute lowp vec4 a_in0;
+attribute lowp vec4 a_in1;
+varying mediump vec4 v_color;
+
+void main()
+{
+    gl_Position = a_position;
+	lowp vec3 in0 = a_in0.zxy;
+	lowp vec3 in1 = a_in1.yzx;
+	lowp vec3 res = vec3(0.0);
+
+	res = min(in0, in1);
+
+	mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
+	color.xyz = res;
+	color = color * 0.50 + 0.50;
+    v_color = color;
+}
