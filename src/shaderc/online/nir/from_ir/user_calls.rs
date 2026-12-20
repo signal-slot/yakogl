@@ -730,12 +730,18 @@ fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], Pass
             let CallParam::Value { src, .. } = *p else { continue };
             let v = src.val.0;
             let own = (c.start..c.body).contains(&v);
+            /* a constant argument: the front end makes one constant of
+             * equal literals, so another call's (or the caller's) literal
+             * can be the value; GLSL copies the constant into the call's
+             * `param` at its store, and glsl_to_nir reads each literal
+             * through a `const_temp` of its own (mod.rs `Tx::value`) */
+            let constant = is_constant(m, src.val);
             let outer = calls.iter().any(|o| {
                 o.body <= c.start
                     && c.end <= o.tail
                     && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == src.val))
             });
-            if !own && !outer {
+            if !own && !outer && !constant {
                 return Err(shape("a call's argument the IR shares with a value made before the call"));
             }
             let twice =
@@ -760,6 +766,11 @@ fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], Pass
         }
     }
     Ok(owner)
+}
+
+/// `v` is a constant of the IR (a float, an int or a bool one).
+fn is_constant(m: &Module<'_>, v: ValueId) -> bool {
+    matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
 }
 
 /// The place of the call `c`'s nodes: the list that holds them and, in
@@ -1225,6 +1236,12 @@ impl<'a> Emit<'_, 'a> {
 
     /// The `param` local of the call `k`'s parameter `j` (a value one)
     /// and its argument and type.
+    /// The call `k`'s parameter `j` is a value parameter whose argument is
+    /// a constant ([`check_values`]).
+    fn constant_param(&self, k: u32, j: u8) -> bool {
+        self.param(k, j).is_some_and(|(_, src, _)| is_constant(self.m, src.val))
+    }
+
     fn param(&self, k: u32, j: u8) -> Option<(u32, Src, IrType)> {
         let p = self.plans.get(k as usize).copied().flatten()?;
         let c = self.calls.get(k as usize)?;
@@ -1429,6 +1446,16 @@ impl<'a> Emit<'_, 'a> {
         for (key, s) in keys.iter_mut().zip(srcs) {
             if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
                 *key = self.param_of(s.val.0);
+            }
+            /* a constant argument is one value with every equal literal
+             * (the front end makes one constant of equal literals): a
+             * read of it with no parameter's read ready is the literal's */
+            if let Some((k, j)) = *key {
+                if self.constant_param(k, j)
+                    && !self.ready.as_slice().iter().any(|r| r.0 == k && r.1 == j && r.2 != u32::MAX)
+                {
+                    *key = None;
+                }
             }
         }
         for (i, s) in srcs.iter().enumerate().take(8) {
