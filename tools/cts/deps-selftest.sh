@@ -157,6 +157,18 @@ absent "--present leaves out V3D_SHC without its build" "V3D_SHC=" "$out"
 mkdir -p "$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom" && : > "$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
 out=$("$ENV_SH" --present 2>&1)
 check "--present prints V3D_SHC, the binary, once it is built" "V3D_SHC=$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc" "$out"
+check "--present prints MESA_V3D_TREE beside V3D_SHC when the binary's build-v3d is there" "MESA_V3D_TREE=$L/mesa-v3d/mesa-26.2.1" "$out"
+rm -rf "$L/mesa-v3d"
+out=$("$ENV_SH" 2>&1)
+check "the plain mode prints V3D_SHC without a tree" "V3D_SHC=" "$out"
+absent "the plain mode leaves out MESA_V3D_TREE without a tree" "MESA_V3D_TREE=" "$out"
+mkdir -p "$L/mesa-v3d/mesa-26.2.1/src/broadcom"
+out=$("$ENV_SH" 2>&1)
+absent "the plain mode leaves out MESA_V3D_TREE for a tree without build-v3d" "MESA_V3D_TREE=" "$out"
+mkdir -p "$L/mesa-v3d/mesa-26.2.1/build-v3d"
+out=$("$ENV_SH" 2>&1)
+check "the plain mode prints MESA_V3D_TREE, the source root, once build-v3d exists" "MESA_V3D_TREE=$L/mesa-v3d/mesa-26.2.1" "$out"
+rm -rf "$L/mesa-v3d"
 rm -rf "$L/mesa-v3d"
 out=$(python3 -I - "$HERE/deps.toml" "$HERE/../.." <<'PY' 2>&1
 import sys, tomllib
