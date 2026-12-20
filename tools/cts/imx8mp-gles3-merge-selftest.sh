@@ -168,7 +168,7 @@ CO="$FX/cases-only-slice"
 out=$(python3 "$MERGE" --table "$FX/table.txt" --mustpass "$FX/mustpass.txt" --notpass "$CO" 2>&1)
 case $out in *'e0:NotSupported dEQP-GLES3.a.1'*) expect "(g) a cases-only slice: --notpass names its NotSupported case" 0 ;; *) expect "(f) a cases-only slice: --notpass names its NotSupported case" 1; echo "$out" ;; esac
 case $out in *'e0:Fail dEQP-GLES3.a.3'*) expect "(g) a cases-only slice: --notpass names its Fail case" 0 ;; *) expect "(f) a cases-only slice: --notpass names its Fail case" 1 ;; esac
-case $out in *'e0:Pass '*) expect "(g) a cases-only slice: no Pass case is listed" 1 ;; *) expect "(f) a cases-only slice: no Pass case is listed" 0 ;; esac
+case $out in *'e0:Pass '*) expect "(g) a cases-only slice: no Pass case is listed" 1 ;; *) expect "(g) a cases-only slice: no Pass case is listed" 0 ;; esac
 
 echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
