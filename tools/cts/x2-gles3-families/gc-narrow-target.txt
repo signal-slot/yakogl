@@ -5,30 +5,18 @@
 # issue: none yet
 # Fixed: the r8 and rg8 patterns are fixed by 1d1ac5387 and e81fa4a89 on origin/main (an R8/RG8 colour target keeps 0 in the green and blue it lacks; GL_R8/GL_RG8 textures held in 1 and 2 bytes a texel; host test gc_narrow_target); the rgb8 and rgb565 patterns are not fixed (no commit reaches RGB565; the host test only pins the RGB8 word); awaits an X2 rerun
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
-dEQP-GLES3.functional.fbo.color.blend.r8_src_over
-dEQP-GLES3.functional.fbo.color.blend.rg8_src_over
-dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over
-dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8
 dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r8_depth_stencil_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg8_depth_stencil_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb565_depth_stencil_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb8_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_stencil_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_stencil_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_rbo_depth24_stencil8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r8
-dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r8
 dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg8
 dEQP-GLES3.functional.fragment_out.basic.fixed.r8_highp_float
