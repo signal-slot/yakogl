@@ -402,6 +402,13 @@ pub struct V3dJobState {
     pub rt_blend_own: bool,
     /// With `rt_blend_own`: the RTs that blend, bit n RT n.
     pub rt_blend_mask: u32,
+    /// RTs whose destination alpha reads 1 (an alpha-less format, Mesa's
+    /// `dst_alpha_one` per RT, v3dx_emit.c:533-563), bit n RT n. With a
+    /// non-zero mask the factors above are the GL ones for the other RTs and
+    /// the driver writes a second BLEND_CFG for these RTs with DST_ALPHA ->
+    /// ONE, INV_DST_ALPHA -> ZERO, SRC_ALPHA_SATURATE -> ZERO; zero: one
+    /// BLEND_CFG over every RT, as before.
+    pub rt_dst_alpha_one: u32,
 }
 
 /// `struct v3d_job_draw_layout`: where one draw's uniform streams went (GPU
@@ -941,7 +948,7 @@ const _: () = assert!(offset_of!(V3dJobTarget, uif_only) == 117);
 const _: () = assert!(offset_of!(V3dJobTarget, uif_load) == 118);
 const _: () = assert!(offset_of!(V3dJobTarget, rt_format) == 120);
 const _: () = assert!(size_of::<V3dJobStencilFace>() == 28);
-const _: () = assert!(size_of::<V3dJobState>() == 204);
+const _: () = assert!(size_of::<V3dJobState>() == 208);
 const _: () = assert!(offset_of!(V3dJobState, scissor) == 24);
 const _: () = assert!(offset_of!(V3dJobState, scissor_maxy) == 40);
 const _: () = assert!(offset_of!(V3dJobState, front_ccw) == 44);
@@ -964,6 +971,7 @@ const _: () = assert!(offset_of!(V3dJobState, rt_colormask_own) == 188);
 const _: () = assert!(offset_of!(V3dJobState, rt_colormask) == 192);
 const _: () = assert!(offset_of!(V3dJobState, rt_blend_own) == 196);
 const _: () = assert!(offset_of!(V3dJobState, rt_blend_mask) == 200);
+const _: () = assert!(offset_of!(V3dJobState, rt_dst_alpha_one) == 204);
 const _: () = assert!(size_of::<V3dWpos>() == 8);
 const _: () = assert!(size_of::<V3dJobDraw>() == 152);
 const _: () = assert!(offset_of!(V3dJobDraw, instances) == 144);

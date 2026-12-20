@@ -736,7 +736,17 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
             return Err("a blend factor reading the destination alpha with target 0 not blending (its alpha \
                         width is target 0's, not the blended targets')");
         }
-        let dst_alpha_one = rt0_blends && d.target_alpha_bits == 0;
+        /* Per RT (Mesa's dst_alpha_one, v3dx_emit.c:533-563): the blended
+         * RTs with no alpha. All of them: the one BLEND_CFG carries the
+         * substituted factors. Only some: the GL factors stay and the driver
+         * writes a second BLEND_CFG for `rt_dst_alpha_one`. */
+        let blended: Vec<usize> = (0..GLES_MAX_TARGETS).filter(|&k| rt_blendable(d, k)).collect();
+        let alpha_less = blended.iter().filter(|&&k| d.target_alpha_bits_rt[k] == 0).fold(0u32, |m, &k| m | 1 << k);
+        let all_alpha_less = alpha_less != 0 && alpha_less.count_ones() as usize == blended.len();
+        let dst_alpha_one = (rt0_blends && d.target_alpha_bits == 0 && blended.len() < 2) || all_alpha_less;
+        if !all_alpha_less && blended.len() >= 2 {
+            st.rt_dst_alpha_one = alpha_less;
+        }
         let f = |x: u8| blend_factor(x as u32, dst_alpha_one).ok_or("an unknown blend factor");
         if d.blend_eq_rgb as u32 > SHC_BLEND_MAX || d.blend_eq_alpha as u32 > SHC_BLEND_MAX {
             return Err("an unknown blend equation");

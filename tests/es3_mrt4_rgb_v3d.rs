@@ -622,9 +622,18 @@ fn rt_write_mask(s: &Seen, rt: usize) -> u32 {
 /// job state holds one BLEND_CFG for every RT today, so this is that one;
 /// Mesa's second BLEND_CFG for the alpha-less RTs (v3dx_emit.c:533-563) is
 /// what the fix adds, and this is where it is read.
-fn rt_blend_factors(s: &Seen, _rt: usize) -> (u32, u32) {
+fn rt_blend_factors(s: &Seen, rt: usize) -> (u32, u32) {
     let j = s.job.as_ref().expect("the V3D takes the draw");
-    (j.rgb_src, j.rgb_dst)
+    let one = |f: u32| match f {
+        V3D_BLEND_FACTOR_DST_ALPHA => V3D_BLEND_FACTOR_ONE,
+        V3D_BLEND_FACTOR_INV_DST_ALPHA => V3D_BLEND_FACTOR_ZERO,
+        f => f,
+    };
+    if j.rt_dst_alpha_one >> rt & 1 != 0 {
+        (one(j.rgb_src), one(j.rgb_dst))
+    } else {
+        (j.rgb_src, j.rgb_dst)
+    }
 }
 
 /// The "Force alpha 1" of the real job builder's load of RT `rt` (RT 0's
@@ -789,7 +798,6 @@ fn rt3_write_mask_disables_alpha() {
 }
 
 #[test]
-#[ignore = "defect: DST_ALPHA on a blend with an alpha-less RT 3 keeps DST_ALPHA (one BLEND_CFG, RT 0's alpha bits decide)"]
 fn rt3_dst_alpha_blend_uses_one() {
     pin_blend(3);
 }
@@ -807,7 +815,6 @@ fn rt1_write_mask_disables_alpha() {
 }
 
 #[test]
-#[ignore = "defect: DST_ALPHA on a blend with an alpha-less RT 1 keeps DST_ALPHA (one BLEND_CFG, RT 0's alpha bits decide)"]
 fn rt1_dst_alpha_blend_uses_one() {
     pin_blend(1);
 }
