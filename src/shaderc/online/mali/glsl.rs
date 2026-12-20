@@ -76,7 +76,7 @@
 use super::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
+    AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
     SWIZZLE_IDENTITY,
 };
 use crate::shaderc::online::mesa_fold;
@@ -122,6 +122,11 @@ struct Tree<'m, 'a, 'f> {
     /// A uniform of this name is stored at 16 bits (nir.rs
     /// `fp16_uniform`'s test: mediump or lowp).
     fp16: &'f dyn Fn(&str) -> bool,
+    /// The local is glsl_to_nir's `param` or `return_tmp` of an expanded
+    /// call (the shader NIR's entry, [`passes_nir`]): a store to it is the
+    /// call's argument or the callee's `return` value, an rvalue of the
+    /// `ir_call` or of the `ir_return` in GLSL.
+    call_var: &'f dyn Fn(LocalId) -> bool,
     /// [`Tree::reassociate_constant`] folds the two constants it brings
     /// together; false for the shader NIR's entry ([`passes_nir`]), whose
     /// constant folding is NIR's own, at Mesa's time.
@@ -225,7 +230,7 @@ pub(super) fn passes<'s>(
     fp16: &dyn Fn(&str) -> bool,
     scratch: &Arena<'s>,
 ) -> Result<Option<Rewritten<'s>>, MaliError> {
-    run(m, highp_fragment, fp16, scratch, true)
+    run(m, highp_fragment, fp16, &|_| false, scratch, true)
 }
 
 /// The entry of the shader NIR (docs/notes/mali-shader-nir.md, section
@@ -233,15 +238,19 @@ pub(super) fn passes<'s>(
 /// and `reassociate_constant` without its fold. The NIR rules [`passes`]
 /// runs ahead of their time ([`ilt_trees`], `negneg`, the three rules on
 /// a negated constant, the compares of a sum) are left to the shader NIR's
-/// own `nir_opt_algebraic` and `nir_opt_constant_folding`.
+/// own `nir_opt_algebraic` and `nir_opt_constant_folding`. `call_var`:
+/// the local is glsl_to_nir's `param` or `return_tmp` of a call the module
+/// has expanded (snir/from_ir/user_calls.rs), whose store is the call's
+/// argument or the callee's `return` value.
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 pub(super) fn passes_nir<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
     fp16: &dyn Fn(&str) -> bool,
+    call_var: &dyn Fn(LocalId) -> bool,
     scratch: &Arena<'s>,
 ) -> Result<Option<Rewritten<'s>>, MaliError> {
-    run(m, highp_fragment, fp16, scratch, false)
+    run(m, highp_fragment, fp16, call_var, scratch, false)
 }
 
 /// [`passes`] (`walks`) or [`passes_nir`].
@@ -249,6 +258,7 @@ fn run<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
     fp16: &dyn Fn(&str) -> bool,
+    call_var: &dyn Fn(LocalId) -> bool,
     scratch: &Arena<'s>,
     walks: bool,
 ) -> Result<Option<Rewritten<'s>>, MaliError> {
@@ -308,6 +318,7 @@ fn run<'s>(
         varying,
         prec,
         fp16,
+        call_var,
         fold: walks,
         returns: trees.is_none() && m.has_prec(),
     };
@@ -1766,6 +1777,12 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// The store `u` is to an expanded call's `param` or `return_tmp`
+    /// ([`Tree::call_var`]).
+    fn call_rvalue(&self, u: u32) -> bool {
+        matches!(self.op(ValueId(u)), Some(IrOp::StoreLocal { local, .. }) if (self.call_var)(local))
+    }
+
     /// The value `v` is a `return`'s of an inlined function
     /// ([`Module::returns`]): Mesa's passes see it in the function, an
     /// `ir_return`'s rvalue, which the rebalance visitor handles
@@ -1847,6 +1864,11 @@ impl Tree<'_, '_, '_> {
                 Use::Many => true,
                 /* a return's value, or a value grafted into one */
                 _ if self.returned(v) || self.returned(self.graft_site(v)) => true,
+                /* an expanded call's argument stored in its `param`, or
+                 * the callee's return value in its `return_tmp`: an
+                 * rvalue of the `ir_call` (as a value of several uses
+                 * above) or of the `ir_return` in GLSL */
+                Use::Store(u) if self.call_rvalue(u) => true,
                 _ => !self.whole_rhs(self.graft_site(v)),
             };
             self.visit(v, handled, 0)?;
