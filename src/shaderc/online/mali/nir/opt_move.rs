@@ -188,7 +188,256 @@ pub(super) fn vs_move_postprocess(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Resu
         vs_compare(nd.kind)
             && ((nd.bits == 32 && vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 32)) || vs_scalar16(vs, id))
             && !vs_by_cap(vs, id)
-    })
+    })?;
+    let mut k = 0;
+    while k < vs.len {
+        let top = vs.order[k];
+        k += 1;
+        vs_move_bvec_chain(vs, top);
+    }
+    Ok(())
+}
+
+/// An item of [`vs_move_bvec_chain`]'s model: a node, or one lane of a
+/// 16-bit compare pair (`HALF`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ChainItem {
+    id: u16,
+    lane: u8,
+}
+
+const WHOLE: u8 = u8::MAX;
+
+/// The postprocess `nir_opt_move` run over a `bvecN == bvecN` /
+/// `bvecN != bvecN` of two 16-bit float compares whose last merge is `top`
+/// (`ball_iequal` / `bany_inequal`, cut last lane first by
+/// `lower_reduction`, nir_lower_alu_width.c:96-126: `ieq` of lane n-1, of
+/// lane n-2, their `iand`, `ieq` of lane n-3, its `iand`, ...).
+///
+/// At that run each side's compare is cut into two-lane chunks
+/// (nir_lower_alu_width.c:393-432): a chunk whose two lanes read one
+/// aligned source pair stays one 16-bit pair, any other is two scalar
+/// compares (`alu_is_swizzled_in_bounds`), which `nir_opt_vectorize` joins
+/// only after this run, where the earlier of the two stood
+/// (nir_opt_vectorize.c:560, after `alu1`). The walk's pairs do not
+/// record that: they are made by source pair already. So the run is
+/// modelled on the items Mesa has, in its order (the first side's chunks,
+/// the second's, then the chain), each pair put back where its earliest
+/// item ends. deqp_vs16ref_bcmp_eq_bvec4 (Mesa 26.2.1's NIR with
+/// `NIR_DEBUG=print_vs`): `a_in0.wzyx`'s chunks are the pairs of `zw` and
+/// `xy`, `a_in1.yzwx`'s are four scalars; after the run and the vectorize
+/// the order is `a_in1.zw`, `a_in0.xy`, `ieq` of lane 2, `a_in1.xy`, `ieq`
+/// of lane 3, `iand`, `a_in0.zw`, ..., from which the compile's run
+/// ([`move_all`]) gives `FCMP_OR.v2f16` of `a_in1.xy` before `a_in0.xy`'s.
+/// A chain whose nodes are read from outside it, or whose sources stand
+/// among its nodes, is left as it is.
+fn vs_move_bvec_chain(vs: &mut Nir<'_>, top: u16) {
+    let merge = |vs: &Nir<'_>, id: u16, op: Kind| {
+        let nd = vs.nodes[id as usize];
+        nd.kind == op && nd.bits == 16 && nd.width == 1
+    };
+    let op = vs.nodes[top as usize].kind;
+    if !matches!(op, Kind::Alu(Alu::Iand | Alu::Ior)) || !merge(vs, top, op) {
+        return;
+    }
+    if vs.uses(top).any(|(u, _)| merge(vs, u, op)) {
+        return;
+    }
+    /* lanes[k]: the compare of lane k; merges[0] is `top`, the last */
+    let mut lanes = [0u16; 4];
+    let mut merges = [0u16; 3];
+    let (mut n, mut nm) = (0usize, 0usize);
+    let mut cur = top;
+    loop {
+        if nm == merges.len() || n + 2 > lanes.len() {
+            return;
+        }
+        merges[nm] = cur;
+        nm += 1;
+        let nd = vs.nodes[cur as usize];
+        let (Val::Lane(a, 0), Val::Lane(b, 0)) = (nd.src[0], nd.src[1]) else { return };
+        lanes[n] = b;
+        n += 1;
+        if merge(vs, a, op) {
+            cur = a;
+        } else {
+            lanes[n] = a;
+            n += 1;
+            break;
+        }
+    }
+    let lanes = &lanes[..n];
+    let merges = &merges[..nm];
+    let block = vs.block[top as usize];
+    /* each merge but the last is read once, by the next */
+    if merges[1..].iter().any(|&m| vs.uses(m).count() != 1) {
+        return;
+    }
+    let fcmp16 = |vs: &Nir<'_>, v: Val| match v {
+        Val::Lane(p, h) => {
+            let nd = vs.nodes[p as usize];
+            matches!(nd.kind, Kind::Alu(Alu::Fcmp(_))) && nd.bits == 16 && h < nd.width
+        }
+        _ => false,
+    };
+    for &e in lanes {
+        let nd = vs.nodes[e as usize];
+        if !matches!(nd.kind, Kind::Alu(Alu::Icmp(Cmpf::Eq | Cmpf::Ne)))
+            || nd.bits != 16
+            || nd.width != 1
+            || vs.uses(e).count() != 1
+            || !fcmp16(vs, nd.src[0])
+            || !fcmp16(vs, nd.src[1])
+        {
+            return;
+        }
+    }
+    let half = |s: usize, k: usize| match vs.nodes[lanes[k] as usize].src[s] {
+        Val::Lane(p, h) => ChainItem { id: p, lane: h },
+        _ => ChainItem { id: u16::MAX, lane: 0 },
+    };
+    /* every lane of every compare is read once, by the chain */
+    let mut halves = [ChainItem { id: 0, lane: 0 }; 8];
+    for s in 0..2 {
+        for k in 0..n {
+            let h = half(s, k);
+            if halves[..s * n + k].contains(&h) {
+                return;
+            }
+            halves[s * n + k] = h;
+        }
+    }
+    for h in &halves[..2 * n] {
+        if vs.uses(h.id).any(|(u, _)| !lanes.contains(&u)) {
+            return;
+        }
+    }
+    /* Mesa's items in its order: each side's chunks, then the chain */
+    let mut items = [ChainItem { id: 0, lane: 0 }; 16];
+    let mut m = 0;
+    for s in 0..2 {
+        let mut c = 0;
+        while c < n {
+            let (a, b) = (half(s, c), if c + 1 < n { Some(half(s, c + 1)) } else { None });
+            match b {
+                Some(b) if b.id == a.id => {
+                    items[m] = ChainItem { id: a.id, lane: WHOLE };
+                    m += 1;
+                }
+                Some(b) => {
+                    items[m] = a;
+                    items[m + 1] = b;
+                    m += 2;
+                }
+                None => {
+                    items[m] = a;
+                    m += 1;
+                }
+            }
+            c += 2;
+        }
+    }
+    items[m] = ChainItem { id: lanes[n - 1], lane: WHOLE };
+    m += 1;
+    for k in (0..n - 1).rev() {
+        items[m] = ChainItem { id: lanes[k], lane: WHOLE };
+        items[m + 1] = ChainItem { id: merges[k.min(n - 2)], lane: WHOLE };
+        m += 2;
+    }
+    let items = &items[..m];
+    /* the items an item's value is read by */
+    let reads = |user: ChainItem, it: ChainItem| -> bool {
+        if user.lane != WHOLE {
+            return false;
+        }
+        let nd = vs.nodes[user.id as usize];
+        nd.src[..nd.arity()].iter().any(|v| match *v {
+            Val::Lane(p, h) => p == it.id && (it.lane == WHOLE || it.lane == h),
+            _ => false,
+        })
+    };
+    let movable = |it: ChainItem| !merges.contains(&it.id);
+    /* `nir_opt_move_block` ([`move_before_users_by`]) over the items */
+    let mut seq = [0u8; 16];
+    for (i, s) in seq[..m].iter_mut().enumerate() {
+        *s = i as u8;
+    }
+    let mut index = [0u32; 16];
+    let mut next = 1u32;
+    let mut pos = m;
+    while pos > 0 {
+        pos -= 1;
+        let it = seq[pos] as usize;
+        index[it] = next;
+        next += 1;
+        if !movable(items[it]) {
+            continue;
+        }
+        let mut first: Option<usize> = None;
+        for at in pos + 1..m {
+            let u = seq[at] as usize;
+            if reads(items[u], items[it]) && first.is_none_or(|f| index[u] > index[seq[f] as usize]) {
+                first = Some(at);
+            }
+        }
+        let Some(mut f) = first else { continue };
+        let fi = index[seq[f] as usize];
+        while f > 0 && index[seq[f - 1] as usize] == fi && seq[f - 1] as usize != it {
+            f -= 1;
+        }
+        if f > 0 && seq[f - 1] as usize == it {
+            continue;
+        }
+        seq.copy_within(pos + 1..f, pos);
+        seq[f - 1] = it as u8;
+        index[it] = fi;
+    }
+    /* each pair where its first item ends (`nir_opt_vectorize`) */
+    let mut placed = [0u16; 16];
+    let mut np = 0;
+    for &s in &seq[..m] {
+        let id = items[s as usize].id;
+        if !placed[..np].contains(&id) {
+            placed[np] = id;
+            np += 1;
+        }
+    }
+    let placed = &placed[..np];
+    /* the slots the chain's nodes hold, one block, nothing between them
+     * reading them and nothing they read standing after the first */
+    let pos_of = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    let mut lo = usize::MAX;
+    let mut hi = 0;
+    for &id in placed {
+        let Some(p) = pos_of(vs, id) else { return };
+        if vs.block[id as usize] != block {
+            return;
+        }
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
+    for p in lo..=hi {
+        let id = vs.order[p];
+        if placed.contains(&id) {
+            let nd = vs.nodes[id as usize];
+            let late = nd.src[..nd.arity()].iter().any(|v| match *v {
+                Val::Lane(x, _) | Val::Pair(x, _) => !placed.contains(&x) && pos_of(vs, x).is_none_or(|q| q >= lo),
+                _ => false,
+            });
+            if late {
+                return;
+            }
+        } else if placed.iter().any(|&r| vs.uses(r).any(|(u, _)| u == id)) {
+            return;
+        }
+    }
+    let mut j = 0;
+    for p in lo..=hi {
+        if placed.contains(&vs.order[p]) {
+            vs.order[p] = placed[j];
+            j += 1;
+        }
+    }
 }
 
 /// Node `id` is a 16-bit float compare that stays one lane, read only by
@@ -203,9 +452,8 @@ pub(super) fn vs_move_postprocess(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Resu
 /// then `r1` of `a_in1.x`, then `LSHIFT_XOR.v2i16`).
 ///
 /// A compare made a pair is not one: the pairs of a `bvecN ==` chain stand
-/// where the run left their scalar halves, lane by lane, which these pairs
-/// do not record (deqp_vs16ref_bcmp_eq_bvec4 and bcmp_ne_bvec4 differ
-/// there: Mesa has `a_in1.xy`'s pair before `a_in0.xy`'s).
+/// where the run left Mesa's chunks and scalar halves, which
+/// [`vs_move_bvec_chain`] models.
 fn vs_scalar16(vs: &Nir<'_>, id: u16) -> bool {
     let nd = vs.nodes[id as usize];
     matches!(nd.kind, Kind::Alu(Alu::Fcmp(_)))
