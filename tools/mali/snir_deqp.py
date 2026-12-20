@@ -6,7 +6,8 @@ dEQP-GLES2 programs, program by program and case by case (issue #25298).
 HOST-ONLY: no board.
 
     python3 -I tools/mali/snir_deqp.py <out> [--programs DIR] [--deqp-run RUN]
-        [--mesa-cache DIR | --no-mesa] [--slice DIR]... [--mustpass FILE] [--jobs N]
+        [--mesa-cache DIR | --no-mesa] [--slice DIR]... [--mustpass FILE]
+        [--cases-tsv DIR|FILE [--all-rows] [--list]] [--jobs N]
 
 The programs (both read, joined by their text):
 
@@ -57,6 +58,14 @@ with results.tsv) for the cases that do not pass on the board. Each case is
   iii  the old path refuses a program of it and the new path does not
        give Mesa's words for every such program: the reasons, all of them
   iv   no program data for the case
+
+--cases-tsv DIR|FILE  takes the case list from a board slice instead of
+the mustpass list: DIR is a tools/cts/log/<slice> directory (its cases.tsv,
+else its results.tsv), FILE a cases.tsv (tools/cts/log/README.md). Only the
+rows whose status is not Pass are taken; --all-rows takes every row. The
+board column of the output comes from those rows. --list prints the case
+names it would take, one per line, and exits (no programs, no cargo).
+--slice and --mustpass keep working as before.
 
 Output, in <out> (nothing is written in the tree): programs.tsv (one row per
 program), cases.tsv (one row per case), summary.md (the tables; also
@@ -161,6 +170,26 @@ def board_status(slices):
                 c = line.rstrip("\n").split("\t")
                 if len(c) >= 2:
                     out[c[0]] = c[1]
+    return out
+
+
+def slice_rows(path):
+    """[(case, status)] of a slice directory (cases.tsv, else results.tsv) or a tsv file."""
+    if os.path.isdir(path):
+        for n in ("cases.tsv", "results.tsv"):
+            if os.path.exists(os.path.join(path, n)):
+                path = os.path.join(path, n)
+                break
+        else:
+            raise SystemExit("snir_deqp: %s has no cases.tsv or results.tsv" % path)
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            c = line.rstrip("\n").split("\t")
+            if len(c) >= 2 and c[0] != "case":
+                out.append((c[0], c[1]))
     return out
 
 
@@ -488,17 +517,32 @@ def usable_cache(d):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("out")
+    ap.add_argument("out", nargs="?")
     ap.add_argument("--programs")
     ap.add_argument("--deqp-run")
     ap.add_argument("--mesa-cache")
     ap.add_argument("--no-mesa", action="store_true", help="run without Mesa references (every program is nomesa)")
     ap.add_argument("--slice", action="append", default=[])
     ap.add_argument("--mustpass", default=os.path.join(ROOT, "tools", "cts", "gles2-mustpass.txt"))
+    ap.add_argument("--cases-tsv", metavar="DIR|FILE",
+                    help="case list from a board slice directory or cases.tsv (not-pass rows only)")
+    ap.add_argument("--all-rows", action="store_true", help="with --cases-tsv: every row, passes too")
+    ap.add_argument("--list", action="store_true", help="with --cases-tsv: print the case names and exit")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     a = ap.parse_args(argv)
     if a.no_mesa and a.mesa_cache:
         ap.error("--no-mesa and --mesa-cache exclude each other")
+    if (a.all_rows or a.list) and not a.cases_tsv:
+        ap.error("--all-rows and --list need --cases-tsv")
+    if not a.out and not a.list:
+        ap.error("the following arguments are required: out")
+    given = None
+    if a.cases_tsv:
+        given = [(c, st) for c, st in slice_rows(a.cases_tsv) if a.all_rows or st != "Pass"]
+        if a.list:
+            for c, _ in given:
+                print(c)
+            return 0
     a.programs = resolve(a.programs, "DEQP_ES2_PROGRAMS")
     if not a.programs and not a.deqp_run:
         ap.error("no programs: --programs, DEQP_ES2_PROGRAMS, deps-env.sh or --deqp-run")
@@ -518,9 +562,14 @@ def main(argv=None):
         corpus.host_run(a.deqp_run)
     if a.programs:
         corpus.harvest(a.programs)
-    with open(a.mustpass, encoding="utf-8") as f:
-        mustpass = [l.strip() for l in f if l.strip()]
+    if given is not None:
+        mustpass = [c for c, _ in given]
+    else:
+        with open(a.mustpass, encoding="utf-8") as f:
+            mustpass = [l.strip() for l in f if l.strip()]
     status = board_status(a.slice)
+    if given is not None:
+        status.update(dict(given))
     exe = test_binary()
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="snir_deqp.", dir=out) as tmp:
