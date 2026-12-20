@@ -24,6 +24,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -68,7 +69,8 @@ fn capped(mut r: Reference, edits: &[CapEdit]) -> Reference {
 
 fn assert_capped(r: Reference, edits: &[CapEdit]) {
     let name = r.name.clone();
-    let r = capped(r, edits);
+    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+    let r = if cfg!(feature = "mali-shader-nir") { r } else { capped(r, edits) };
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name} (with the loop cap):\n{}", d.join("\n"));
