@@ -247,7 +247,15 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
      * and panicked in the draw. */
     let mut interp = [0u32; crate::shaderc::SHC_VIV_MAX_IO * 4 / 8];
     let mut total_components = 0usize;
-    let varyings = (fs.num_in as usize).min(GC_MAX_VARYINGS);
+    /* the varying rows the fragment shader reads, each one input register
+     * and one vertex output (docs/notes/gc-varying-packing.md): a packed
+     * row holds several varyings, a row of padding lanes it does not read */
+    let mut rows = [crate::shaderc::ShcVivRow { first: 0, end: 0, reg: 0, components: 0 }; GC_MAX_VARYINGS];
+    let mut varyings = 0usize;
+    for r in crate::shaderc::viv_rows(fs.inputs()).take(GC_MAX_VARYINGS) {
+        rows[varyings] = r;
+        varyings += 1;
+    }
     let mut out_index = 0usize;
 
     /* The hardware wants one input per vertex element, so a shader that
@@ -326,21 +334,24 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
      * offset is what SH_SPECIALS' PS_PCOORD_IN names. */
     let mut component_use = [GC_VARYING_COMPONENT_USE_GENERIC; 4];
     let mut pcoord_in = GC_SH_SPECIALS_NO_PCOORD;
-    for i in 0..varyings {
-        let reg = fs.vs_reg_of_in[i];
-        let pntc = is_point_coord_row(d.fs, i);
+    for (i, row) in rows[..varyings].iter().enumerate() {
+        let reg = fs.vs_reg_of_in[row.first];
+        let pntc = is_point_coord_row(d.fs, row.first);
 
         map_set8(&mut vs_output, out_index, if reg == SHC_VIV_NO_REG { 0 } else { reg });
         out_index += 1;
-        map_set4(&mut num_components, i, fs.in_[i].components);
+        map_set4(&mut num_components, i, row.components);
         if pntc {
             pcoord_in = total_components as u32;
             map_set2(&mut component_use, total_components, GC_VARYING_COMPONENT_USE_POINTCOORD_X);
             map_set2(&mut component_use, total_components + 1, GC_VARYING_COMPONENT_USE_POINTCOORD_Y);
         }
-        for _ in 0..fs.in_[i].components {
-            map_set4(&mut interp, total_components, fs.in_[i].interp);
-            total_components += 1;
+        /* each varying's own interpolation, lane by lane */
+        for e in &fs.in_[row.first..row.end] {
+            for _ in 0..e.components {
+                map_set4(&mut interp, total_components, e.interp);
+                total_components += 1;
+            }
         }
     }
     let mut vs_output_count = 1 + varyings as u32;

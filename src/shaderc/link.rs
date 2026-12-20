@@ -194,56 +194,79 @@ pub fn by_register(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who
      * and as components against the component limits (ES 3.0 2.12.8).
      * Nothing past the link may be the first to see an out-of-range
      * program: the ninth vec4 varying once panicked in the draw (6719382). */
-    let used = &fs.viv.in_[..(fs.viv.num_in as usize).min(SHC_VIV_MAX_IO)];
-    let components: usize = used.iter().map(|i| i.components as usize).sum();
+    /* a copy: the loop below writes `vs_reg_of_in` beside it */
+    let list = fs.viv.in_;
+    let used = &list[..usize::from(fs.viv.num_in).min(SHC_VIV_MAX_IO)];
+    /* Rows, as the machine moves them: a packed row of several varyings is
+     * one (docs/notes/gc-varying-packing.md). Components count the
+     * varyings' own, not a row's padding. */
+    let rows = crate::shaderc::viv_rows(used).count();
+    let components: usize = used.iter().filter(|i| !i.is_pad()).map(|i| i.components as usize).sum();
     let max_vectors = crate::gl::context::MAX_VARYING_VECTORS;
-    if used.len() > max_vectors || components > max_vectors * 4 {
+    if rows > max_vectors || components > max_vectors * 4 {
         let _ = write!(
             log,
-            "{who}: {} varyings, {components} components, exceed GL_MAX_VARYING_VECTORS {max_vectors} / GL_MAX_VARYING_COMPONENTS {}",
-            used.len(),
+            "{who}: {rows} varying rows, {components} components, exceed GL_MAX_VARYING_VECTORS {max_vectors} / GL_MAX_VARYING_COMPONENTS {}",
             max_vectors * 4
         );
         return -EINVAL;
     }
 
-    for i in 0..(fs.viv.num_in as usize).min(SHC_VIV_MAX_IO) {
-        let in_ = fs.viv.in_[i];
-        let in_name = super::viv_in_name(fs, i);
-        /* gl_PointCoord's row has no vertex output: the rasteriser makes it
-         * (Mesa's etnaviv gives it VS register 0, which the driver does for
-         * NO_REG). A `gl_` name is no user varying, so this is only ever that
-         * row. It is counted in the limits above, as GLSL ES 1.00 Appendix A
-         * 7 counts a referenced gl_PointCoord. */
-        if in_name == SHC_VIV_POINT_COORD.as_bytes() {
-            fs.viv.vs_reg_of_in[i] = SHC_VIV_NO_REG;
-            continue;
-        }
-        let out = (0..outs.len())
-            .find(|&j| {
+    for row in crate::shaderc::viv_rows(used) {
+        /* the vertex output register that feeds the row: every varying of
+         * the row must come from it, at the lanes the row gives it */
+        let mut row_reg = None;
+        for i in row.first..row.end {
+            let in_ = used[i];
+            if in_.is_pad() {
+                continue;
+            }
+            let in_name = super::viv_in_name(fs, i);
+            /* gl_PointCoord's row has no vertex output: the rasteriser makes it
+             * (Mesa's etnaviv gives it VS register 0, which the driver does for
+             * NO_REG). A `gl_` name is no user varying, so this is only ever that
+             * row. It is counted in the limits above, as GLSL ES 1.00 Appendix A
+             * 7 counts a referenced gl_PointCoord. */
+            if in_name == SHC_VIV_POINT_COORD.as_bytes() {
+                continue;
+            }
+            let out = (0..outs.len()).find(|&j| {
                 let out_name = super::viv_out_name(vs, j);
                 if !in_name.is_empty() && !out_name.is_empty() {
                     in_name == out_name
                 } else {
                     in_.slot == outs[j].slot
                 }
-            })
-            .map(|j| &outs[j]);
-        let reg = out.map_or(SHC_VIV_NO_REG, |o| o.reg);
-        if out.is_none_or(|o| o.components < in_.components) {
-            let _ = write!(
-                log,
-                "{who}: fragment varying {i} '{}{}",
-                Bytes(in_name),
-                if out.is_some() {
-                    "' is narrower in the vertex shader"
-                } else {
-                    "' is not written by the vertex shader"
-                }
-            );
-            return -EINVAL;
+            });
+            let Some(j) = out.filter(|&j| outs[j].components >= in_.components) else {
+                let _ = write!(
+                    log,
+                    "{who}: fragment varying {i} '{}{}",
+                    Bytes(in_name),
+                    if out.is_some() {
+                        "' is narrower in the vertex shader"
+                    } else {
+                        "' is not written by the vertex shader"
+                    }
+                );
+                return -EINVAL;
+            };
+            let (vs_lane, fs_lane) = (crate::shaderc::viv_lane(outs, j), crate::shaderc::viv_lane(used, i));
+            if vs_lane != fs_lane || row_reg.is_some_and(|r| r != outs[j].reg) {
+                let _ = write!(
+                    log,
+                    "{who}: fragment varying '{}' is in lane {fs_lane} of its input row, but the vertex shader \
+                     writes it in lane {vs_lane} of register {} (the varying rows of the two stages differ)",
+                    Bytes(in_name),
+                    outs[j].reg
+                );
+                return -EINVAL;
+            }
+            row_reg = Some(outs[j].reg);
         }
-        fs.viv.vs_reg_of_in[i] = reg;
+        for i in row.first..row.end {
+            fs.viv.vs_reg_of_in[i] = row_reg.unwrap_or(SHC_VIV_NO_REG);
+        }
     }
     0
 }

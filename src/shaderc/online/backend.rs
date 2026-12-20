@@ -41,6 +41,7 @@ use super::store;
 #[cfg(feature = "gpu-vivante")]
 use super::vivante::wide128;
 use crate::shaderc::sha256::sha256;
+use crate::shaderc::viv_rows::VivRows;
 use crate::shaderc::{
     IfLowering, LodKey, ShcBackend, ShcShader, UniKey, VtxKey, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, UNI_KEY_WORDS,
 };
@@ -499,6 +500,10 @@ struct Facts<'a> {
     /// The program a stage was compiled for by the Mali's shader NIR path
     /// (`Compiled::snir`).
     snir: SnirPartner,
+    /// The GC7000's varying rows a fragment shader is compiled with at the
+    /// link ([`crate::shaderc::viv_rows`]); read back from the record's
+    /// input list, so it needs no field of its own.
+    viv_rows: VivRows,
 }
 
 impl Facts<'_> {
@@ -515,6 +520,7 @@ impl Facts<'_> {
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
             snir: SnirPartner::NONE,
+            viv_rows: VivRows::NONE,
         }
     }
 
@@ -530,8 +536,20 @@ impl Facts<'_> {
             fs_reads: rec.fs_reads,
             consts: rec.consts,
             snir: rec.snir,
+            viv_rows: rec.viv_rows,
         }
     }
+}
+
+/// The varying rows a fragment shader's record was compiled with (GC7000,
+/// [`VivRows::of_fragment`]); NONE for every other record and GPU.
+fn viv_rows_of(stage: u32, sh: &ShcShader) -> VivRows {
+    #[cfg(feature = "gpu-vivante")]
+    if stage == SHC_STAGE_FRAGMENT {
+        return VivRows::of_fragment(&sh.viv);
+    }
+    let _ = (stage, sh);
+    VivRows::NONE
 }
 
 /// The program a stage was compiled for by the Mali's shader NIR path
@@ -1100,6 +1118,7 @@ pub struct Base {
     fs_reads: FsReads<'static>,
     pub consts: LinkConsts,
     snir: SnirPartner,
+    viv_rows: VivRows,
 }
 
 impl Base {
@@ -1126,6 +1145,7 @@ impl Base {
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
             snir: SnirPartner::NONE,
+            viv_rows: r.viv_rows,
         }
     }
 
@@ -1150,6 +1170,7 @@ impl Base {
             fs_reads: r.fs_reads,
             consts: r.consts,
             snir: r.snir,
+            viv_rows: viv_rows_of(r.stage, &r.shader),
         }
     }
 
@@ -1558,6 +1579,10 @@ fn record_key(
         }
         sha
     };
+    /* a fragment shader compiled with the vertex shader's varying rows
+     * (GC7000): chained only when it has them, as the precompiled table's
+     * variants chain them (`record_key::chain_viv_rows`) */
+    let sha = crate::shaderc::record_key::chain_viv_rows(sha, &facts.viv_rows);
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
@@ -1608,7 +1633,7 @@ fn compile_and_publish_keyed(
     let glsl = source.text;
     let names = zero.names();
     /* the switches the code generator reads, put back after the compile */
-    struct Restore(bool, LodKey, IfLowering, VtxKey, UniKey);
+    struct Restore(bool, LodKey, IfLowering, VtxKey, UniKey, VivRows);
     impl Drop for Restore {
         fn drop(&mut self) {
             crate::shaderc::set_fs_w_constant(self.0);
@@ -1616,6 +1641,7 @@ fn compile_and_publish_keyed(
             crate::shaderc::set_compile_if_lowering(self.2);
             crate::shaderc::set_compile_vtx_key(self.3);
             crate::shaderc::set_compile_uni_key(self.4);
+            crate::shaderc::set_compile_viv_rows(self.5);
         }
     }
     let _restore = Restore(
@@ -1624,6 +1650,7 @@ fn compile_and_publish_keyed(
         crate::shaderc::set_compile_if_lowering(facts.if_lowering),
         crate::shaderc::set_compile_vtx_key(facts.vtx_key),
         crate::shaderc::set_compile_uni_key(facts.uni_key),
+        crate::shaderc::set_compile_viv_rows(if stage == SHC_STAGE_FRAGMENT { facts.viv_rows } else { VivRows::NONE }),
     );
     /* the constant register budget the selection reads, put back too */
     struct RestoreRegs(u16);
@@ -2414,7 +2441,14 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         let consts = if zero.n == 0 { link_consts_of(vsrc, fsrc) } else { None }.unwrap_or(LinkConsts::NONE);
         #[cfg(not(feature = "gpu-mali"))]
         let consts = LinkConsts::NONE;
-        let rc = link_substituted(fr, &zero, affine, consts, fs, log);
+        /* The GC7000's varying rows: the fragment shader reads its varyings
+         * in the rows and lanes the vertex shader writes them in
+         * (docs/notes/gc-varying-packing.md). */
+        #[cfg(feature = "gpu-vivante")]
+        let viv_rows = VivRows::of_link(vs, &fs_copy);
+        #[cfg(not(feature = "gpu-vivante"))]
+        let viv_rows = VivRows::NONE;
+        let rc = link_substituted(fr, &zero, affine, consts, viv_rows, fs, log);
         if rc != 0 {
             return rc;
         }
@@ -2549,12 +2583,13 @@ fn link_substituted(
     zero: &ZeroList,
     w_constant: bool,
     consts: LinkConsts,
+    viv_rows: VivRows,
     fs: &mut ShcShader,
     log: &mut CStrWriter,
 ) -> i32 {
     /* a sampler-state variant stays one (`Compiled::lod_key`) */
-    let facts = Facts { w_constant, consts, ..Facts::of(fr) };
-    if zero.n == 0 && !w_constant && consts.is_none() {
+    let facts = Facts { w_constant, consts, viv_rows, ..Facts::of(fr) };
+    if zero.n == 0 && !w_constant && consts.is_none() && viv_rows == fr.viv_rows {
         return 0;
     }
     match compile_and_publish_linked(
@@ -2759,6 +2794,7 @@ pub fn v3d_rt_variant(
         fs_reads: FsReads::NONE,
         consts: LinkConsts::NONE,
         snir: SnirPartner::NONE,
+        viv_rows: VivRows::NONE,
     };
     let mut fs = match variant_of(SHC_STAGE_FRAGMENT, &pr, 0, None, facts, &mut log) {
         Ok(sh) => sh,
@@ -3653,6 +3689,7 @@ pub unsafe extern "C" fn online_sampler_variant(
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
             snir: SnirPartner::NONE,
+            viv_rows: VivRows::NONE,
         };
         return match variant_of(SHC_STAGE_FRAGMENT, &base, 0, None, facts, &mut log) {
             Ok(sh) => {

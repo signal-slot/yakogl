@@ -695,6 +695,48 @@ pub const SHC_VIV_NO_REG: u8 = 0xff;
 pub const SHC_VIV_POINT_COORD: &str = "gl_PointCoord";
 pub const SHC_VIV_MAX_IO: usize = 16;
 
+/// `ShcVivIo::slot` of a padding entry in a fragment shader's input list:
+/// lanes of a packed varying row that the fragment shader does not read
+/// (docs/notes/gc-varying-packing.md). Its name is empty and no vertex
+/// output pairs with it; it only moves the lanes of the entries after it in
+/// the same row. Never a varying slot (those count from 32).
+pub const SHC_VIV_PAD_SLOT: u8 = 0xfe;
+
+/// One varying row of a GC7000 io list (docs/notes/gc-varying-packing.md):
+/// the entries `first..end` share register `reg`, and each takes the lanes
+/// after the entries before it in the row, from lane 0. A row of one entry
+/// is the layout every varying had before rows were packed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ShcVivRow {
+    pub first: usize,
+    pub end: usize,
+    pub reg: u8,
+    /// The lanes the row's entries take, 1..4.
+    pub components: u8,
+}
+
+/// The rows of an io list: the runs of entries with one register
+/// ([`ShcVivRow`]).
+pub fn viv_rows(list: &[ShcVivIo]) -> impl Iterator<Item = ShcVivRow> + '_ {
+    let mut i = 0;
+    core::iter::from_fn(move || {
+        let first = i;
+        let reg = list.get(first)?.reg;
+        let mut components = 0u8;
+        while i < list.len() && list[i].reg == reg {
+            components = components.saturating_add(list[i].components);
+            i += 1;
+        }
+        Some(ShcVivRow { first, end: i, reg, components })
+    })
+}
+
+/// The first lane of entry `i` of an io list in its row ([`ShcVivRow`]).
+pub fn viv_lane(list: &[ShcVivIo], i: usize) -> u8 {
+    let reg = list[i].reg;
+    list[..i].iter().rev().take_while(|e| e.reg == reg).map(|e| e.components).sum()
+}
+
 /// The GC7000's vertex attribute locations: its front end's vertex elements
 /// (`vivante::state::GC_MAX_VERTEX_ELEMENTS`), each writing one whole vec4
 /// input register; a matrix takes one a column. A vertex shader declaring
@@ -719,6 +761,11 @@ pub struct ShcVivIo {
 
 impl ShcVivIo {
     pub const ZERO: ShcVivIo = ShcVivIo { reg: 0, slot: 0, components: 0, interp: 0, name: [0; 32] };
+
+    /// A padding entry of a packed fragment input row ([`SHC_VIV_PAD_SLOT`]).
+    pub fn is_pad(&self) -> bool {
+        self.slot == SHC_VIV_PAD_SLOT && self.name[0] == 0
+    }
 
     /// The register's GLSL name, up to its NUL.
     pub fn name(&self) -> &[c_char] {
@@ -782,6 +829,16 @@ impl ShcViv {
         const_data: core::ptr::null(),
         const_count: 0,
     };
+
+    /// The input list's entries (`in_[..num_in]`).
+    pub fn inputs(&self) -> &[ShcVivIo] {
+        &self.in_[..usize::from(self.num_in).min(SHC_VIV_MAX_IO)]
+    }
+
+    /// The output list's entries (`out[..num_out]`).
+    pub fn outputs(&self) -> &[ShcVivIo] {
+        &self.out[..usize::from(self.num_out).min(SHC_VIV_MAX_IO)]
+    }
 
     /// Where each dword of the constant register file comes from.
     pub fn const_contents(&self) -> &[ShcVivConst] {
