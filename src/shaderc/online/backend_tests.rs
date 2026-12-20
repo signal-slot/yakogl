@@ -2318,6 +2318,18 @@ mod mali {
         }
     }
 
+    /// Whether the shader NIR path (feature `mali-shader-nir`,
+    /// snir/product.rs) compiled the program of the linked records `v` and
+    /// `f`: both carry its key (`MaliShader::program`). Such a program is
+    /// Mesa's words as a whole; the old path's link (a constant lane folded
+    /// into a fragment record compiled again, the shader object's record
+    /// kept) does not take part, so a test of that link checks its words
+    /// alone.
+    fn by_shader_nir(v: &ShcShader, f: &ShcShader) -> bool {
+        let program = |sh| crate::shaderc::online::mali::MaliShader::of(sh).map_or(0, |r| r.program);
+        cfg!(feature = "mali-shader-nir") && program(v) != 0 && program(v) == program(f)
+    }
+
     /// A program's words without the zero padding: `[from, to)` of its
     /// 64-bit instructions.
     fn mali_words(sh: &ShcShader, from: usize, to: Option<usize>) -> Vec<u64> {
@@ -2382,8 +2394,10 @@ mod mali {
             ),
         ] {
             let (v, f, object) = link_through_the_entry_points(vs, fs);
-            assert!(!core::ptr::eq(f.priv_, object.priv_), "the link replaced the fragment shader");
-            assert!(!base_of(&f).expect("a record").consts.is_none(), "compiled with the lanes");
+            if !by_shader_nir(&v, &f) {
+                assert!(!core::ptr::eq(f.priv_, object.priv_), "the link replaced the fragment shader");
+                assert!(!base_of(&f).expect("a record").consts.is_none(), "compiled with the lanes");
+            }
             assert_mali_program(&v, &f, json);
             for sh in [&v, &f, &object] {
                 release(sh);
@@ -2401,8 +2415,10 @@ mod mali {
             include_str!("../../../tools/mali/testdata/tri_varying.vert"),
             include_str!("../../../tools/mali/testdata/tri_varying.frag"),
         );
-        assert!(core::ptr::eq(f.priv_, object.priv_), "the link kept the fragment shader");
-        assert!(base_of(&f).expect("a record").consts.is_none());
+        if !by_shader_nir(&v, &f) {
+            assert!(core::ptr::eq(f.priv_, object.priv_), "the link kept the fragment shader");
+            assert!(base_of(&f).expect("a record").consts.is_none());
+        }
         let json = include_str!("../../../tools/mali/testdata/tri_varying.expect.json");
         assert_eq!(mali_words(&f, 0, None), mali_ref_words(json, "fs.fragment"), "fs.fragment");
         for sh in [&v, &f, &object] {
@@ -2425,7 +2441,11 @@ mod mali {
         let (vb, fb, ob) = link_through_the_entry_points(&other, fs);
         let (ra, rb) = (base_of(&fa).expect("a record"), base_of(&fb).expect("a record"));
         assert_ne!(ra.sha, rb.sha, "the record keys differ");
-        assert_ne!(ra.consts, rb.consts);
+        /* the shader NIR path holds the constant in the program's words,
+         * not as lanes of the record */
+        if !by_shader_nir(&va, &fa) || !by_shader_nir(&vb, &fb) {
+            assert_ne!(ra.consts, rb.consts);
+        }
         assert!(!core::ptr::eq(fa.priv_, fb.priv_), "two records");
         assert_ne!(mali_words(&fa, 0, None), mali_words(&fb, 0, None), "each holds its own constant");
         let (vc, fc, oc) = link_through_the_entry_points(vs, fs);
@@ -2461,8 +2481,10 @@ mod mali {
         let _serial = test_lock();
         let (name, vs, fs, json) = names_pair!("swap");
         let (v, f, object) = link_through_the_entry_points(vs, fs);
-        assert!(!core::ptr::eq(f.priv_, object.priv_), "{name}: the link replaced the fragment shader");
-        assert!(!base_of(&f).expect("a record").consts.is_none(), "{name}: compiled with the lanes");
+        if !by_shader_nir(&v, &f) {
+            assert!(!core::ptr::eq(f.priv_, object.priv_), "{name}: the link replaced the fragment shader");
+            assert!(!base_of(&f).expect("a record").consts.is_none(), "{name}: compiled with the lanes");
+        }
         assert_mali_program(&v, &f, json);
         for sh in [&v, &f, &object] {
             release(sh);
@@ -2482,8 +2504,10 @@ mod mali {
         for (name, vs, fs, json) in [names_pair!("subset"), names_pair!("undeclared"), names_pair!("undeclared_mixed")]
         {
             let (v, f, object) = link_through_the_entry_points(vs, fs);
-            assert!(core::ptr::eq(f.priv_, object.priv_), "{name}: the link kept the fragment shader");
-            assert!(base_of(&f).expect("a record").consts.is_none(), "{name}: no lane");
+            if !by_shader_nir(&v, &f) {
+                assert!(core::ptr::eq(f.priv_, object.priv_), "{name}: the link kept the fragment shader");
+                assert!(base_of(&f).expect("a record").consts.is_none(), "{name}: no lane");
+            }
             assert_mali_program(&v, &f, json);
             for sh in [&v, &f, &object] {
                 release(sh);
