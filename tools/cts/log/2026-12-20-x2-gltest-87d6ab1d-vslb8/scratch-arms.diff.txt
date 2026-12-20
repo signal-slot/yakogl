@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# scratch-arms.diff.txt: the scratch commit the arm images were built from, on top of 87d6ab1d (git diff 87d6ab1d9 a50e42001); never for main
+diff --git a/driver/samples/zephyr/gl_test/Kconfig b/driver/samples/zephyr/gl_test/Kconfig
+index d6fe972ec..b2f303973 100644
+--- a/driver/samples/zephyr/gl_test/Kconfig
++++ b/driver/samples/zephyr/gl_test/Kconfig
+@@ -548,6 +548,20 @@ config GC_GL_TEST_MSAA
+ 	  has measured it (RESULTS.md at 275bb1519, "GC7000 4x MSAA via the
+ 	  resolve engine").
+ 
++config GC_GL_TEST_VSLB_K
++	int "Issue #30197 ladder arm K (scratch, never on main; 0 = case 97 as it is)"
++	default 0
++	help
++	  Case 97 draws ladder_rederive gen(K, GC_GL_TEST_VSLB_OUTS) instead.
++
++config GC_GL_TEST_VSLB_OUTS
++	int "Issue #30197 ladder arm: the number of vec4 varyings (scratch)"
++	default 8
++
++config GC_GL_TEST_VSLB_TEMPS
++	int "Issue #30197 ladder arm: the temps the host measured for this arm (scratch, printed only)"
++	default 0
++
+ config GC_GL_TEST_MRT4
+ 	bool "Answer 4 draw buffers and colour attachments (a measurement, off in products)"
+ 	select YAKOGL_TEST_KNOBS
+diff --git a/driver/tools/pvrlab/gl_test.c b/driver/tools/pvrlab/gl_test.c
+index 727e54e7f..7f5cccd2b 100644
+--- a/driver/tools/pvrlab/gl_test.c
++++ b/driver/tools/pvrlab/gl_test.c
+@@ -23506,8 +23506,67 @@ static int case_srgb(void)
+  * that reports fewer than fifteen (the PowerVR's 8 until usc-backend's
+  * measurement raises it).
+  * ------------------------------------------------------------------------- */
++#if defined(CONFIG_GC_GL_TEST_VSLB_K) && CONFIG_GC_GL_TEST_VSLB_K > 0
++#include <stdarg.h>
++#include "gl_test_vslb.inc"
++/* Issue #30197 ladder arm (scratch, never on main): case 97 runs this
++ * instead. Draws the VSLB_OUTS-varying shader of gl_test_vslb.inc with
++ * k = CONFIG_GC_GL_TEST_VSLB_K; the host temps are passed in to print. */
++static int case_vslb(void)
++{
++	static const float pos[6][4] = {
++		{ -1.0f, -1.0f, 0.0f, 1.0f }, { 1.0f, -1.0f, 0.0f, 1.0f }, { -1.0f, 1.0f, 0.0f, 1.0f },
++		{  1.0f, -1.0f, 0.0f, 1.0f }, { 1.0f,  1.0f, 0.0f, 1.0f }, { -1.0f, 1.0f, 0.0f, 1.0f },
++	};
++	static const struct { int x, y; } at[4] = { { 4, 4 }, { TW - 5, 4 }, { TW / 2, TH / 2 }, { 4, TH - 5 } };
++	const int k = CONFIG_GC_GL_TEST_VSLB_K;
++	GLuint prog;
++	bool ok = true;
++
++	pr_info("gl_test:   vslb: arm n%d_k%d, num_out %d, host temps %d\n", VSLB_OUTS, k, VSLB_OUTS,
++		CONFIG_GC_GL_TEST_VSLB_TEMPS);
++	if (vslb_build(k))
++		return -1;
++	prog = link_program(vslb_vs, vslb_fs);
++	if (!prog)
++		return -1;
++	glUseProgram(prog);
++	upload_vbo(pos, sizeof(pos));
++	{
++		GLint loc = glGetAttribLocation(prog, "a_position");
++
++		if (loc < 0)
++			return -1;
++		glVertexAttribPointer((GLuint)loc, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void *)0);
++		glEnableVertexAttribArray((GLuint)loc);
++	}
++	glDisable(GL_BLEND);
++	glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
++	glClear(GL_COLOR_BUFFER_BIT);
++	pr_info("gl_test:   vslb: drawing k=%d\n", k);
++	glDrawArrays(GL_TRIANGLES, 0, 6);
++	glFinish();
++	pr_info("gl_test:   vslb: draw k=%d returned\n", k);
++	if (!check_gl_error("vslb"))
++		return -1;
++	read_topdown();
++	for (int i = 0; i < 4; i++) {
++		uint32_t px = s_px[at[i].y * TW + at[i].x];
++
++		if ((px & 0xff) == 0xff && (px & 0xff00) == 0)
++			pr_info("gl_test:   vslb: (%d, %d) = 0x%08x, the first wrong varying is v%u\n", at[i].x, at[i].y,
++				px, ((((px >> 16) & 0xff) * 16 + 127) / 255) - 1);
++		ok &= expect_px("vslb: every varying arrives", at[i].x, at[i].y, 0xff00ff00, 2);
++	}
++	return ok ? 0 : -1;
++}
++#endif
++
+ static int case_varyings15(void)
+ {
++#if defined(CONFIG_GC_GL_TEST_VSLB_K) && CONFIG_GC_GL_TEST_VSLB_K > 0
++	return case_vslb();
++#endif
+ 	static const float pos[6][4] = {
+ 		{ -1.0f, -1.0f, 0.0f, 1.0f }, { 1.0f, -1.0f, 0.0f, 1.0f }, { -1.0f, 1.0f, 0.0f, 1.0f },
+ 		{  1.0f, -1.0f, 0.0f, 1.0f }, { 1.0f,  1.0f, 0.0f, 1.0f }, { -1.0f, 1.0f, 0.0f, 1.0f },
+diff --git a/driver/tools/pvrlab/gl_test_vslb.inc b/driver/tools/pvrlab/gl_test_vslb.inc
+new file mode 100644
+index 000000000..74e3d401e
+--- /dev/null
++++ b/driver/tools/pvrlab/gl_test_vslb.inc
+@@ -0,0 +1,68 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
++/* Issue #30197 ladder arm (scratch, never on main). The vertex shader is
++ * tests/ladder_rederive.rs gen(k, N, false), the generator of the band
++ * 2|3 and 12|13 rungs, with N = CONFIG_GC_GL_TEST_VSLB_OUTS vec4 varyings:
++ * a chain of k values, each reading the one before, consumed by a
++ * left-associated subtraction in reverse, so all k are live at once. The
++ * fragment shader checks v_j == v0 * (j + 1) for every j: green when all
++ * arrive, else red with blue = (first wrong index + 1) / 16. */
++#define VSLB_OUTS CONFIG_GC_GL_TEST_VSLB_OUTS
++
++static char vslb_vs[8192];
++static char vslb_fs[4096];
++
++static int vslb_cat(char *buf, int len, int cap, const char *fmt, ...)
++{
++	va_list ap;
++	int n;
++
++	if (len < 0 || len >= cap)
++		return -1;
++	va_start(ap, fmt);
++	n = vsnprintf(buf + len, (size_t)(cap - len), fmt, ap);
++	va_end(ap);
++	if (n < 0 || n >= cap - len)
++		return -1;
++	return len + n;
++}
++
++static int vslb_build(int k)
++{
++	int n = 0;
++
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "attribute vec4 a_position;\n");
++	for (int j = 0; j < VSLB_OUTS; j++)
++		n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "varying vec4 v%d;\n", j);
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "void main() {\n  vec4 p = a_position;\n");
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  vec4 t0 = p * 1.000 + vec4(0.125);\n");
++	for (int i = 1; i < k; i++) {
++		float c = 1.0f + (float)i * 0.01f;
++		float d = 0.125f + (float)i * 0.007f;
++
++		n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  vec4 t%d = p * %.3f + t%d * %.3f;\n", i, (double)c,
++			     i - 1, (double)d);
++	}
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  vec4 s = t%d;\n", k - 1);
++	for (int i = k - 2; i >= 0; i--)
++		n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  s = s - t%d;\n", i);
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  gl_Position = a_position;\n");
++	for (int j = 0; j < VSLB_OUTS; j++)
++		n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "  v%d = (s * %d.0);\n", j, j + 1);
++	n = vslb_cat(vslb_vs, n, sizeof(vslb_vs), "}\n");
++	if (n < 0)
++		return -1;
++
++	n = 0;
++	n = vslb_cat(vslb_fs, n, sizeof(vslb_fs), "precision highp float;\n");
++	for (int j = 0; j < VSLB_OUTS; j++)
++		n = vslb_cat(vslb_fs, n, sizeof(vslb_fs), "varying vec4 v%d;\n", j);
++	n = vslb_cat(vslb_fs, n, sizeof(vslb_fs), "void main() {\n  float bad = 0.0;\n");
++	for (int j = VSLB_OUTS - 1; j >= 1; j--)
++		n = vslb_cat(vslb_fs, n, sizeof(vslb_fs),
++			     "  if (any(greaterThan(abs(v%d - v0 * %d.0), vec4(0.01) * (vec4(1.0) + abs(v0 * %d.0))))) bad = %d.0;\n",
++			     j, j + 1, j + 1, j + 1);
++	n = vslb_cat(vslb_fs, n, sizeof(vslb_fs),
++		     "  gl_FragColor = bad == 0.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, bad / 16.0, 1.0);\n}\n");
++	return n < 0 ? -1 : 0;
++}
+diff --git a/src/shaderc/online/abi.rs b/src/shaderc/online/abi.rs
+index de47c0852..9b4216016 100644
+--- a/src/shaderc/online/abi.rs
++++ b/src/shaderc/online/abi.rs
+@@ -242,9 +242,8 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
+     let temps_max: u16 = match num_out {
+         0 | 1 => 21,
+         2 | 3 => 26,
+-        4 | 5 => 16,
+-        6 | 7 => 16,
+-        9 => 18,
++        /* SCRATCH, never on main: issue #30197 ladder arms, bands 4..9 opened to 40. */
++        4..=9 => 40,
+         /* Band 12|13 is MEASURED TO DRAW up to 27 (issue #29830): ladder
+          * arms with num_out 13 drew at temps 18, 20, 22, 23, 24, 26 and 27
+          * on the Armadillo-X2, and 23, 26 and 27 drew three times each. A
