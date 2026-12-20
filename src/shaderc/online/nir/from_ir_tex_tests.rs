@@ -509,6 +509,60 @@ impl main {
 }
 ",
     },
+    /* a look-up and a uniform of the block in one stage: the sampler is no
+     * parameter of the block (st/mesa's `add_uniform_to_shader` gives an
+     * opaque uniform no storage), so where Mesa declares it among the
+     * uniforms moves no word; Mesa's last dump: after nir_inline_functions
+     * (deref_texture_src removed as gl_nir_inline_functions does) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform highp sampler2D s; varying vec4 v; uniform vec4 u; void main() { gl_FragColor = texture2D(s, v.xy) * u; }",
+        partner: "attribute vec4 a_pos; varying vec4 v; void main() { gl_Position = a_pos; v = vec4(0.0); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &s (uniform highp sampler2D)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x2   %5 = mov %4.xy
+    32x4   %6 = (float32)tex %1 (texture_deref), %1 (sampler_deref), %5 (coord), 2D
+    32     %7 = deref_var &u (uniform highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32x4   %9 = fmul %6, %8
+                @store_deref (%0, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* the vertex form: texture2DLod whose level is a uniform of the block;
+     * Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform highp sampler2D s; uniform float u; varying vec4 v; void main() { gl_Position = a; v = texture2DLod(s, a.xy, u); }",
+        partner: "precision highp float; varying vec4 v; void main() { gl_FragColor = v; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &v (shader_out highp vec4)
+    32     %4 = deref_var &s (uniform highp sampler2D)
+    32     %5 = deref_var &a (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32x2   %7 = mov %6.xy
+    32     %8 = deref_var &u (uniform highp float)
+    32     %9 = @load_deref (%8) (access=none)
+    32x4  %10 = (float32)txl %4 (texture_deref), %4 (sampler_deref), %7 (coord), %9 (lod), 2D
+                @store_deref (%3, %10) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The look-ups are Mesa's NIR before `nir_lower_vars_to_ssa`, line for
@@ -535,25 +589,10 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
              void main() {{ {body} }}"
         )
     };
-    let vs = |body: &str| {
-        format!(
-            "attribute vec4 a; uniform highp sampler2D s; uniform float u; varying vec4 v; void main() {{ {body} }}"
-        )
-    };
     #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     let es3 = "#version 300 es\nprecision highp float; uniform highp sampler2DShadow s; in vec2 v; out vec4 o; \
                void main() { o = vec4(texture(s, vec3(v, 0.5))); }";
     let cases: &[(u32, String, &str)] = &[
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("uniform vec4 u;", "gl_FragColor = texture2D(s, v.xy) * u;"),
-            "a look-up and a uniform of the block",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = a; v = texture2DLod(s, a.xy, u);"),
-            "a look-up and a uniform of the block",
-        ),
         (
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = texture2D(t, v.xy) + texture2D(s, v.zw);"),
