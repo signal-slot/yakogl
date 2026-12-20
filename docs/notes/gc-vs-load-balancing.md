@@ -117,3 +117,32 @@ The tests: `abi.rs`
 `tests/es3_vs_outputs_gc.rs`
 `thirteen_outputs_at_the_pressure_the_board_drew_compile_and_link` (the arm
 sources at temps 23 and 27 compile and link).
+
+## 6. Bands 4|5, 6|7, 8 and 9 measured on the board: 26
+
+Issue #30197: a map's symbol program (8 outputs, temps 20) was refused. Band
+8 had no ceiling of its own and took the default 16; 4|5 and 6|7 stood at 16
+and 9 at 18, the highest temps a shipped blob carried, never probed. The four
+bands were then measured on the Armadillo-X2 with the ladder of section 5,
+the record slice `tools/cts/log/2026-12-20-x2-gltest-87d6ab1d-vslb8/`.
+
+- The arm is `tests/ladder_rederive.rs` `gen(k, N, false)` with N vec4
+  varyings: N = 8 for band 8, 7 for 6|7, 5 for 4|5 and 9 for band 9. Its
+  temps are k + 1 in every one of these bands.
+- Every arm drew, and each fragment shader saw all N varyings right: temps
+  17, 19, 20, 21, 22, 24 and 26 in each band, 26 three times in each. None
+  wedged.
+- Arms above 26 were not run: 27 is the lowest count ever seen to wedge
+  (band 2|3), WDOG1 expiring on a hung image has never been seen on the X2,
+  and the board has no remote power control.
+
+So bands 4..9 take 26, the highest count seen to draw. It is not a known
+limit. Band 2|3 keeps 26 (27 wedged there), 12|13 keeps 27, and 0|1 (21),
+10|11 and 14..16 (18) keep theirs: they were not probed by these arms.
+
+The tests: `abi.rs`
+`bands_four_to_nine_admit_every_rung_that_drew_and_nothing_above`, and
+`tests/es3_vs_outputs_gc.rs`
+`four_to_nine_outputs_at_the_pressure_the_board_drew_compile_and_link` (the
+arm sources at temps 26 for 5, 7, 8 and 9 outputs, and the 8-output arm at
+temps 20, compile and link).
