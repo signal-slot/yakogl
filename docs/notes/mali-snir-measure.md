@@ -151,6 +151,13 @@ program that kills its test process is `REFUSED` with the signal, and the
 rest of its share runs in a fresh process. `--jobs` (default 8) is the number
 of shares run at once.
 
+A kept loop's pass counter is the back end's one deliberate deviation from
+Mesa (docs/notes/mali-loop-board-failures.md). On the shader NIR path a
+program that differs is compiled again without the counter, and when that
+program is the reference's the row is `EQUAL` with the detail `but for the
+loop cap`; the digest stays the product's. The old walks cannot leave the
+counter out, so their kept loops are `DIFFER`.
+
 `compare` reads the two TSVs (`tools/mali/route_cells.py`) and applies the
 landing rules: rule 1, a program main compiles equal to Mesa is refused or
 different on the tip; rule 2, a program main refuses compiles on the tip with

@@ -60,9 +60,10 @@
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) the G310 shapes of `SNIR_EQUAL` are compiled by that
-//! path to Mesa's words exactly, the kept loops among them without the pass
-//! counter (plan #185 loop-cap) the vertex walk gives them: that path has
-//! none yet (issue #11251). `g310_shapes_pinned` pins them byte-equal there.
+//! path to Mesa's words, the kept loops among them with the pass counter
+//! of every kept loop of this back end (`snir/loop_cap.rs`, plan #185
+//! loop-cap). `g310_shapes_pinned` pins them there as Mesa's but for the
+//! counter (`mali_ref::differences_but_cap`).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -184,8 +185,8 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
 ];
 
 /// The G310 shapes (without `deqp_vsloop_`) the shader NIR path
-/// (`mali-shader-nir`) compiles byte-equal: every `Tip::Compiled` one (kept
-/// loops, no pass counter on that path) and the `Tip::Refused` ones it
+/// (`mali-shader-nir`) compiles to Mesa's words but for the loop cap's:
+/// every `Tip::Compiled` one (kept loops) and the `Tip::Refused` ones it
 /// takes (all but `ret_dynamic_loop_always`).
 const SNIR_EQUAL: &[&str] = &[
     "do_con_conditional_body",
@@ -232,9 +233,11 @@ fn g310_shapes_pinned() {
         let got = mali_ref::compile_pair(&r.vs, &r.fs);
         if cfg!(feature = "mali-shader-nir") && SNIR_EQUAL.contains(&name) {
             match got {
-                Ok(p) if mali_ref::differences(&r, &p).is_empty() => {}
-                Ok(p) => moved
-                    .push(format!("{full}: expected Mesa's words, got:\n{}", mali_ref::differences(&r, &p).join("\n"))),
+                Ok(p) if mali_ref::differences_but_cap(&r, &p).is_empty() => {}
+                Ok(p) => moved.push(format!(
+                    "{full}: expected Mesa's words but for the loop cap's, got:\n{}",
+                    mali_ref::differences(&r, &p).join("\n")
+                )),
                 Err(e) => moved.push(format!("{full}: expected Mesa's words, refused with: {e}")),
             }
             continue;
