@@ -130,7 +130,10 @@ pub(super) fn named_locals(
 /// GLSL grafts after it inlined the built-ins (lower_builtins.cpp, then
 /// do_common_optimization): a read inside a built-in's argument counts
 /// once for each copy the body makes ([`reads_of`]), and a call's
-/// expansion and arguments are made inside the call, not marked.
+/// expansion and arguments are made inside the call, not marked: a local
+/// read once inside an argument has its store marked alone, and the read
+/// is made the grafted read where the body reads its copy (call.rs
+/// `Tx::remake`).
 ///
 /// `steps` is the walk with the basic blocks' edges (cf.rs `cf::steps`):
 /// the store and the read must be in one block, the read possibly the
@@ -206,8 +209,8 @@ pub(super) fn grafts(
          * GLSL grafts the right-hand side into the `ir_texture`'s operand
          * (opt_tree_grafting.cpp `visit_enter(ir_texture *)`), which the
          * look-up makes again where it reads it ([`Tx::remake`]); the read
-         * stays the argument's ([`Chain::Arg`]). A body's parameter is
-         * not built */
+         * stays the argument's ([`Chain::Arg`]) */
+        let mut tex_arg = false;
         let in_look_up = match chain[r] {
             /* a projective form's coordinate is read twice, for the
              * coordinate and the projector (tex.rs) */
@@ -218,14 +221,22 @@ pub(super) fn grafts(
                     }
                     _ => true,
                 };
-                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })) && !(proj && k == 0)
+                tex_arg = matches!(m.instrs.get(call as usize), Some(Op::Tex { .. }));
+                tex_arg && !(proj && k == 0)
             }
             _ => false,
         };
         let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
-        if matches!(chain[r], Chain::Arg { .. }) && !in_look_up {
+        if tex_arg && !in_look_up {
             return Err(arg_refusal());
         }
+        /* any other read inside a built-in's argument: GLSL inlined the
+         * body before (lower_builtins.cpp:53-65), the parameter's read is a
+         * copy of the argument (opt_function_inlining.cpp:229-247), and the
+         * right-hand side goes to that copy; the read stays the argument's
+         * (made where the body reads it, Tx::remake, which makes it the
+         * grafted read). [`reads_of`] counted the copies: one. */
+        let in_arg = matches!(chain[r], Chain::Arg { .. }) && !tex_arg;
         let (Some(ps), Some(pr)) = (at(s), at(r)) else {
             if in_look_up {
                 return Err(arg_refusal());
@@ -337,7 +348,7 @@ pub(super) fn grafts(
             }
             chain[i] = Chain::Graft(r as u32);
         }
-        if in_look_up {
+        if in_look_up || in_arg {
             chain[s] = Chain::GraftStore;
             continue;
         }
