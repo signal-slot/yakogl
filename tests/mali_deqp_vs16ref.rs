@@ -116,8 +116,10 @@ fn vs16ref_ne_mediump_float() {
     mali_ref::assert_matches("deqp_vs16ref_ne_mediump_float");
 }
 
+/// Byte-equal: `inot` of the 16-bit compare is the inverted compare
+/// (`FCMP_OR.v2f16.ge.m1`, nir_opt_algebraic.py:738), the `float()` the
+/// plain `CSEL` (nir/cmp16.rs `vs_inot_cmp`).
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_not_bool() {
     mali_ref::assert_matches("deqp_vs16ref_not_bool");
 }
@@ -171,7 +173,7 @@ fn vs16ref_xor_bool() {
 
 /// References that compile at the tip, to other words than Mesa's (the
 /// varying region differs).
-const DIFFERS: &[&str] = &["deqp_vs16ref_not_bool", "deqp_vs16ref_xor_bool"];
+const DIFFERS: &[&str] = &["deqp_vs16ref_xor_bool"];
 
 /// The references that compile byte-equal (their tests run): plan #387
 /// intval-vs16 step vs16-1, the mediump compares of an attribute against a
@@ -203,6 +205,9 @@ const MATCHED: &[&str] = &[
     "deqp_vs16ref_lt_lowp_float",
     "deqp_vs16ref_lt_mediump_float",
     "deqp_vs16ref_ne_mediump_float",
+    /* `!` of a mediump compare: the inverted compare (nir/cmp16.rs
+     * `vs_inot_cmp`) */
+    "deqp_vs16ref_not_bool",
 ];
 
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
