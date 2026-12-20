@@ -381,7 +381,15 @@ fn translate<'r, 'a>(
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     aggregates::holders(m)?;
-    statements::lone_medium_reads(m)?;
+    /* a lone dereference GLSL reads at 32 bits (statements.rs) */
+    let relaxed;
+    let m = match statements::lone_medium_reads(m, arena)? {
+        Some(prec) => {
+            relaxed = Module { prec, ..*m };
+            &relaxed
+        }
+        None => m,
+    };
     /* GLSL's constant expressions of the source's values (glsl_const.rs):
      * a constant `if` condition, the constant initializers */
     let k = glsl_const::evaluate(m, arena)?;
