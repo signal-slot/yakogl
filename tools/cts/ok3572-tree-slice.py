@@ -36,6 +36,15 @@ shows them as Unnamed. No Lost status is invented.
 
 Exit 0: slice written and checked. 1: a row unusable, or the checks failed.
 2: usage error or an unreadable directory.
+Which image ran: each RECORDS_DIR's image-variant.txt (written by
+`ok3572-deqp-images.sh --run` from the images' .config): variant=snir is the
+image built with MALI_SHADER_NIR=1 (CONFIG_YAKOGL_MALI_SHADER_NIR=y). The slice
+then gets variant=snir, its scope says so, and SLICEDIR must be named
+...-ok3572-gles2-<part>-<sha8>-snir (the default image's name is unchanged), so
+`slices.py state --board ok3572 --set gles2 --variant snir` selects it and the
+default state does not. A directory without the file (records from before the
+switch) or with variant= is the default image. Records of two variants given
+together: exit 2.
 Self-test: tools/cts/ok3572-tree-selftest.sh.
 """
 import argparse
@@ -79,8 +88,13 @@ def main(argv):
         die("--date needs YYYY-MM-DD")
     if not re.fullmatch(r"[A-Za-z0-9]+", a.part):
         die("--part is one word")
+    variants = {d: T6.image_variant(d) for d in a.records}
+    if len(set(variants.values())) > 1:
+        die("the records are of different images (image-variant.txt): %s; one slice holds one variant"
+            % ", ".join("%s variant=%s" % (d, v) for d, v in variants.items()))
+    variant = next(iter(variants.values()))
     name = os.path.basename(os.path.normpath(a.out))
-    want = "%s-ok3572-gles2-%s-%s" % (a.date, a.part, a.commit[:8])
+    want = "%s-ok3572-gles2-%s-%s" % (a.date, a.part, a.commit[:8]) + ("-" + variant if variant else "")
     if name != want:
         die("--out must be a directory named %s (tools/cts/log/README.md), not %s" % (want, name))
     for d in a.records:
@@ -118,9 +132,10 @@ def main(argv):
     with open(os.path.join(a.out, "slice.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(T6.LICENCE + [
             "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
-            "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases",
-            "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)"
-            % " ".join(taken)]) + "\n")
+            "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
+            + (["variant=" + variant] if variant else []) + [
+            "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
+            % (" ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode
