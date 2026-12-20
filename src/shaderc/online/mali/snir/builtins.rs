@@ -101,6 +101,7 @@ macro_rules! bodies {
 }
 
 bodies! {
+    atan => Atan,
     clamp => Clamp,
     cross => Cross,
     exp => Exp,
@@ -112,6 +113,7 @@ bodies! {
     reflect => Reflect,
     smoothstep => Smoothstep,
     step => Step,
+    tan => Tan,
 }
 
 /// The refusal of an overload no file here takes.
@@ -172,6 +174,10 @@ pub(super) trait Site {
         comps: u8,
         lane: impl FnMut(&mut Self, u8) -> Result<Val, PassError>,
     ) -> Result<VarId, PassError>;
+    /// A `load_const` of one component of `bits` bits whose value is `v`
+    /// (`nir_imm_intN_t`, `nir_imm_floatN_t`): a constant glsl_to_nir's
+    /// builder makes, not an `ir_constant`.
+    fn load_const(&mut self, bits: u8, v: u64) -> Result<Val, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
