@@ -35,7 +35,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_discard_dynloop
 //! ```
 //!
+//! With the shader NIR path (feature `mali-shader-nir`) `never` has no loop
+//! left, as in Mesa's reference (`deqp_discard_dynloop_never`, byte-equal),
+//! and `dynamic`'s opcodes are Mesa's once the cap's are left out.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -47,10 +52,12 @@ use yakogl::shaderc::online::mali::isa;
 const CASES: &[(&str, bool)] =
     &[("always", true), ("dynamic", true), ("never", false), ("texture", true), ("uniform", true)];
 
-/// The cases with a Mesa reference, and its name.
+/// The cases with a Mesa reference, and its name. `never`'s is its own
+/// fixture (Mesa folds the loop away), pinned in [`discard_in_loop`].
 const REFERENCES: &[(&str, &str)] = &[
     ("always", "deqp_loops2_fs_disc_always"),
     ("dynamic", "deqp_loops2_fs_disc_dynamic"),
+    ("never", "deqp_discard_dynloop_never"),
     ("texture", "deqp_loops2_fs_disc_texture"),
     ("uniform", "deqp_loops2_fs_disc_dyn"),
 ];
@@ -169,6 +176,12 @@ fn vertex_matches() {
 #[test]
 fn discard_in_loop() {
     for (name, discards) in CASES {
+        if cfg!(feature = "mali-shader-nir") && *name == "never" {
+            /* no loop, as Mesa's: the whole pair is its reference's words */
+            let d = mali_ref::differences(&reference(name), &compile(name));
+            assert!(d.is_empty(), "{name}: {d:#?}");
+            continue;
+        }
         let t = text(&compile(name).fs.code);
         let back = t.iter().position(|x| x.starts_with("BRANCHZ") && x.contains("offset:-"));
         let back = back.unwrap_or_else(|| panic!("{name}: no back edge in {t:#?}"));
@@ -193,6 +206,7 @@ fn cap_equal_pinned() {
         let theirs = text(&reference_fragment(name));
         let a: Vec<&str> = without_cap(&ours).into_iter().map(opcode).collect();
         let b: Vec<&str> = theirs.iter().map(|t| opcode(t)).filter(|&o| o != "NOP").collect();
-        assert_eq!(a == b, *equal, "{name}: ours {a:?}\nMesa's {b:?}");
+        let equal = *equal || (cfg!(feature = "mali-shader-nir") && *name == "dynamic");
+        assert_eq!(a == b, equal, "{name}: ours {a:?}\nMesa's {b:?}");
     }
 }
