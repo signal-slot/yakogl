@@ -519,6 +519,43 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
             let d = if w == 1 { x[1][0] * x[0][0] } else { dot_f(&x[1], &x[0], w) };
             Ok(each(&|a| a[0] - 2.0 * (d * a[1])))
         }
+        /* a float's `abs(p0 - p1)`; a vector's `p = p0 - p1`, then
+         * `sqrt(dot(p, p))` (builtin_functions.cpp:7132-7147) */
+        ("distance", 2) => {
+            let d = match m.def(v) {
+                Some(&Op::Alu(AluOp::Fsqrt, [d, ..])) => dot_width(m, d.val),
+                _ => None,
+            };
+            let mut p = [0f32; 4];
+            for c in 0..4 {
+                p[c] = x[0][c] - x[1][c];
+            }
+            r[0] = match d {
+                Some(1) => p[0].abs(),
+                Some(n) => fmath::sqrt(dot_f(&p, &p, n)),
+                None => return Err("a constant call to distance of no known width"),
+            };
+            Ok(r)
+        }
+        /* `dot(Nref, I) < 0.0 ? N : -N` (:7203-7214), a float's dot a
+         * multiplication (ir_builder.cpp:200-208) */
+        ("faceforward", 3) => {
+            let d = if w == 1 { x[2][0] * x[1][0] } else { dot_f(&x[2], &x[1], w) };
+            Ok(each(&|a| if d < 0.0 { a[0] } else { -a[0] }))
+        }
+        /* `k = 1.0 - eta * (eta * (1.0 - n_dot_i * n_dot_i))`, then `0.0`
+         * when `k < 0.0`, else `eta * I - (eta * n_dot_i + sqrt(k)) * N`
+         * (:7230-7256) */
+        ("refract", 3) => {
+            let eta = x[2][0];
+            let nd = if w == 1 { x[1][0] * x[0][0] } else { dot_f(&x[1], &x[0], w) };
+            let k = 1.0 - eta * (eta * (1.0 - nd * nd));
+            if k < 0.0 {
+                return Ok(r);
+            }
+            let q = eta * nd + fmath::sqrt(k);
+            Ok(each(&|a| eta * a[0] - q * a[1]))
+        }
         /* the host's libm (ir_expression_operation.py:455-458, :568-572,
          * :725, :752; libglsl's object calls the float functions): glibc
          * 2.44's own, bit for bit (fold_libm.rs, which

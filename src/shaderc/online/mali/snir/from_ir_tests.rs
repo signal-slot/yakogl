@@ -2442,9 +2442,8 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a value read in one lane into several",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(degrees(2.0));"), "a constant call to degrees (Mesa evaluates it"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a.x));"), "a call to length of a float"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * normalize(a.x);"), "a call to normalize of a float"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(reflect(a.x, u.x));"), "a call to reflect of floats"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(reflect(a.x * u.y, u.x));"), "a call to reflect of floats whose I"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(distance(a.xy, vec2(0.5)));"), "a call to distance, faceforward"),
         (SHC_STAGE_VERTEX, vs("gl_Position = 2.0 * normalize(a * u);"), "a call to normalize of a product"),
         (
             SHC_STAGE_VERTEX,
