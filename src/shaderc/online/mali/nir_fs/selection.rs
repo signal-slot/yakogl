@@ -92,6 +92,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         };
     }
     fo_fmab::lanes_apart(f, &mut pr)?;
+    let negated_pair = negated_pairs(&mut pr);
     f.npairs = pr.n;
     /* the column sums of two varyings ([`vector_mates`]): their loads and
      * the vertex stage are not Mesa's yet, the operand text as before */
@@ -198,6 +199,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let lane_minus_mk =
         pr.nodes[..pr.n].iter().filter(|n| lane_first(n)).all(|n| matches!(*n, P::Op(_, [_, y, _]) if neg_mk(y)));
     let admitted = if negated_mk { admitted | prod(Form::Mk, Place::NegSrc) } else { admitted };
+    /* the negated `vec2` of a lane and a constant [`negated_pairs`] made */
+    let admitted = if negated_pair { admitted | prod(Form::Mk, Place::NegSrc) } else { admitted };
     /* the `vec2` of two lanes [`vector_mates`] took apart, first in a sum
      * (the next sum keeps its own pair over them: deqp_irdef_mat4_preinc's
      * `MKVEC.v2i16 r0, r2^.h0, r0^.h0`, then `FADD.v2f16 r0, r0^, r5^`);
@@ -2311,6 +2314,64 @@ fn zero_kept_products(f: &Fs<'_>, pr: &Pairs) -> u128 {
     } else {
         0
     }
+}
+
+/// The sum of a constant pair and a sum used once whose second operand
+/// is a lane of a vector `fneg` beside a constant half: `l - vec4(k, 2.0,
+/// ..) + i`, whose `vec2(-k, -2.0)` the front end holds with the constant
+/// lane's negation folded ([`Leaf::Lane`] over a one-lane `fneg`). Mesa
+/// moves the constant into the inner sum (`fadd(fadd(a, b), #c)` ->
+/// `fadd(fadd(a, c), b)`, nir_opt_algebraic.py:2400, on the vector
+/// `fneg` of the `vec4`, not a constant) and splits the `fneg` of the
+/// `vec4` into its pairs, the negation a source modifier of the outer sum
+/// (deqp_fsopform_two_rnd_tex112: `MKVEC.v2i16 r3, r0.h0, u2.w0.h0` of
+/// `(k, 2.0)`, `FADD_IMM.v2f16 r1, r1^, #0xB4004600`, then `FADD.v2f16
+/// r1, r1^, r3^.neg`). The pair is rewritten to that: the lane's node the
+/// `vec2` of the lane and the constant's sign put back, the `vec2`'s node
+/// its `fneg`, the inner sum `a + c` and the outer `(a + c) + fneg(..)`.
+/// Only where each node is read once, by the next one up. Whether a pair
+/// was rewritten.
+fn negated_pairs(pr: &mut Pairs) -> bool {
+    let mut any = false;
+    let readers = |pr: &Pairs, x: u8| {
+        pr.nodes[..pr.n]
+            .iter()
+            .filter(|n| match **n {
+                P::Op(op, s) => s[..op.arity()].contains(&x),
+                P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, .. } | Leaf::Part { x: y, .. }) => y == x,
+                P::Leaf(Leaf::Pack { x: a, y: b }) => a == x || b == x,
+                P::Leaf(_) => false,
+            })
+            .count()
+    };
+    for i in 0..pr.n {
+        let P::Op(Alu::Fadd, [t, c, _]) = pr.nodes[i] else { continue };
+        let P::Op(Alu::Fadd, [a, l, _]) = pr.nodes[t as usize] else { continue };
+        let P::Leaf(Leaf::Lane { x, half, first: false }) = pr.nodes[l as usize] else { continue };
+        let P::Op(Alu::Fneg, [y, ..]) = pr.nodes[x as usize] else { continue };
+        let konst = |z: u8| matches!(pr.nodes[z as usize], P::Leaf(Leaf::Const(_)));
+        let lane = matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { .. } | Leaf::Splat { .. }));
+        if !konst(c)
+            || konst(a)
+            || !lane
+            || !pr.scalar[x as usize]
+            || pr.scalar[i]
+            || pr.scalar[t as usize]
+            || x >= l
+            || readers(pr, t) != 1
+            || readers(pr, l) != 1
+            || readers(pr, x) != 1
+        {
+            continue;
+        }
+        pr.nodes[x as usize] = P::Leaf(Leaf::Lane { x: y, half: half ^ 0x8000, first: false });
+        pr.scalar[x as usize] = false;
+        pr.nodes[l as usize] = P::Op(Alu::Fneg, [x, 0, 0]);
+        pr.nodes[t as usize] = P::Op(Alu::Fadd, [a, c, 0]);
+        pr.nodes[i] = P::Op(Alu::Fadd, [t, l, 0]);
+        any = true;
+    }
+    any
 }
 
 /// fsopform2 (deqp_fsopform2_mk_adda): the colour of a `mat4` post-step,
