@@ -167,6 +167,96 @@ pub fn pending_clear() -> &'static mut PendingClear {
  * object stays small. */
 const PROG_MAX_FS_VARIANTS: usize = 4;
 
+/// A variant slot type whose all-zero bytes are an empty slot, so that
+/// [`VarSlots`] may hand out a `util::calloc` block as slots.
+///
+/// # Safety
+/// Every field of the type must be valid when all-zero.
+unsafe trait ZeroSlot {}
+
+/// The variants of one kind of one program, `N` slots in one heap block
+/// (issue #30166). The block is taken at the first draw that needs a
+/// variant of this kind, not kept in the draw path's static: a `ShcShader`
+/// by value per slot, times every program of every context, was 31 MB of
+/// RAM that most programs never use. A program that never needs one holds
+/// a null pointer.
+///
+/// It reads as a slice: empty before the block is taken, all `N` slots
+/// after, so a look-up on a program without a block finds nothing. A slot
+/// is indexed only after [`VarSlots::take`] gave the block. The block goes
+/// with the program ([`invalidate_program_in`]: glDeleteProgram, a relink,
+/// and the share group's last holder letting go), after its slots were
+/// emptied. All-zero (null) is valid, as `ProgGpu` requires.
+struct VarSlots<T: ZeroSlot, const N: usize>(*mut [T; N]);
+
+/// Variant blocks taken and not yet given back, for the host tests: a
+/// program that never needs a variant takes none, and a deleted program
+/// leaves none.
+static LIVE_VAR_SLOTS: AtomicU32 = AtomicU32::new(0);
+
+/// A program's variant block could not be allocated (logged once).
+static VAR_SLOTS_OOM_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// The blend, sampler-state and 128-bit plane variant blocks programs hold
+/// now ([`VarSlots`]).
+#[cfg(test)]
+fn live_shader_variant_blocks() -> u32 {
+    LIVE_VAR_SLOTS.load(Ordering::Relaxed)
+}
+
+impl<T: ZeroSlot, const N: usize> VarSlots<T, N> {
+    /// The block, allocated now if the program has none; `None` when the
+    /// heap is out (the caller then does what it does for a variant it
+    /// cannot have).
+    fn take(&mut self) -> Option<&mut [T; N]> {
+        if self.0.is_null() {
+            // SAFETY: calloc has no preconditions; all-zero slots are empty
+            // (`ZeroSlot`), and calloc's alignment suits any of them.
+            let b = unsafe { util::calloc(1, core::mem::size_of::<[T; N]>()) } as *mut [T; N];
+            if b.is_null() {
+                if !VAR_SLOTS_OOM_LOGGED.swap(true, Ordering::Relaxed) {
+                    glog!("yakogl: out of heap for a program's shader variant slots");
+                }
+                return None;
+            }
+            LIVE_VAR_SLOTS.fetch_add(1, Ordering::Relaxed);
+            self.0 = b;
+        }
+        // SAFETY: the block allocated above or before, owned by this
+        // program's `ProgGpu` alone (single-threaded by contract).
+        unsafe { self.0.as_mut() }
+    }
+
+    /// Give the block back. The caller emptied every slot first (their
+    /// uploads freed, their shaders released); the program has no slot of
+    /// this kind afterwards.
+    fn free_block(&mut self) {
+        if self.0.is_null() {
+            return;
+        }
+        // SAFETY: the block `take` allocated with util::calloc, freed once
+        // (the pointer is cleared below).
+        unsafe { util::free(self.0 as *mut c_void) };
+        self.0 = core::ptr::null_mut();
+        LIVE_VAR_SLOTS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl<T: ZeroSlot, const N: usize> core::ops::Deref for VarSlots<T, N> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        // SAFETY: null, or the block `take` allocated (see `take`).
+        unsafe { self.0.as_ref() }.map_or(&[], |b| &b[..])
+    }
+}
+
+impl<T: ZeroSlot, const N: usize> core::ops::DerefMut for VarSlots<T, N> {
+    fn deref_mut(&mut self) -> &mut [T] {
+        // SAFETY: as in `deref`.
+        unsafe { self.0.as_mut() }.map_or(&mut [], |b| &mut b[..])
+    }
+}
+
 /// A fragment-shader variant compiled for one blend state (blending is lowered
 /// into the FS on this GPU); its USC is uploaded once and reused.
 struct ProgFsVariant {
@@ -184,6 +274,9 @@ struct ProgFsVariant {
     usc: OsalGpuMem,
 }
 
+// SAFETY: every field of ProgFsVariant is valid when all-zero.
+unsafe impl ZeroSlot for ProgFsVariant {}
+
 struct ProgGpu {
     valid: bool,
     vs_usc: OsalGpuMem,
@@ -191,7 +284,8 @@ struct ProgGpu {
     uniforms: OsalGpuMem,
     /// The frame that last read `uniforms` (see [`staging_reserve`]).
     uniforms_kick: u32,
-    fs_var: [ProgFsVariant; PROG_MAX_FS_VARIANTS],
+    /// The blend variants of the program ([`fs_variant_for`]).
+    fs_var: VarSlots<ProgFsVariant, PROG_MAX_FS_VARIANTS>,
     /// Draws that asked for a blend variant: the variants' age.
     fs_clock: u32,
     /// Which texture bindings' filter state each stage's code depends on
@@ -205,7 +299,7 @@ struct ProgGpu {
     /// every link: most programs never draw with a partial sample mask.
     kill_sense: u8,
     /// The sampler-state variants of the program ([`lod_variant_for`]).
-    lod_var: [ProgLodVariant; PROG_MAX_LOD_VARIANTS],
+    lod_var: VarSlots<ProgLodVariant, PROG_MAX_LOD_VARIANTS>,
     /// Draws that asked for a variant: the variants' age.
     lod_clock: u32,
     /// The vertex-input variants of the program, on the heap from its
@@ -225,7 +319,7 @@ struct ProgGpu {
     w128_sense_known: bool,
     /// The 128-bit plane-join variants of the program ([`w128_variant_for`]).
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
-    w128_var: [ProgW128Variant; PROG_MAX_W128_VARIANTS],
+    w128_var: VarSlots<ProgW128Variant, PROG_MAX_W128_VARIANTS>,
     /// Draws that asked for a plane variant: the variants' age.
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_clock: u32,
@@ -283,6 +377,10 @@ struct ProgW128Variant {
     fs_usc: OsalGpuMem,
 }
 
+// SAFETY: every field of ProgW128Variant is valid when all-zero.
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+unsafe impl ZeroSlot for ProgW128Variant {}
+
 /// Sampler-state variants a program keeps beside its own two shaders, per
 /// share group: a draw whose key has none takes the least recently used
 /// slot. Two cover a program drawn with a mipmapped and a plain texture in
@@ -309,6 +407,9 @@ struct ProgLodVariant {
     vs_usc: OsalGpuMem,
     fs_usc: OsalGpuMem,
 }
+
+// SAFETY: every field of ProgLodVariant is valid when all-zero.
+unsafe impl ZeroSlot for ProgLodVariant {}
 
 /// Vertex-input variants (issue #29188): only the PowerVR's fetch takes raw
 /// words for the vertex shader to decode.
@@ -402,10 +503,10 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
         for m in [&pg.vs_usc, &pg.fs_usc, &pg.uniforms] {
             progs.add(m);
         }
-        for v in &pg.fs_var {
+        for v in pg.fs_var.iter() {
             progs.add(&v.usc);
         }
-        for v in &pg.lod_var {
+        for v in pg.lod_var.iter() {
             progs.add(&v.vs_usc);
             progs.add(&v.fs_usc);
         }
@@ -414,7 +515,7 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
         #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
         pg.uni.tally(&mut progs);
         #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
-        for v in &pg.w128_var {
+        for v in pg.w128_var.iter() {
             progs.add(&v.vs_usc);
             progs.add(&v.fs_usc);
         }
@@ -1818,16 +1919,21 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
         }
         shaderc::release_shader(&v.sh);
     }
-    for i in 0..PROG_MAX_LOD_VARIANTS {
+    pg.fs_var.free_block();
+    for i in 0..pg.lod_var.len() {
         free_lod_variant(pg, i);
     }
+    pg.lod_var.free_block();
     #[cfg(feature = "gpu-powervr")]
     pg.vtx.free();
     #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
     pg.uni.free();
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
-    for v in pg.w128_var.iter_mut() {
-        free_w128_variant(v);
+    {
+        for v in pg.w128_var.iter_mut() {
+            free_w128_variant(v);
+        }
+        pg.w128_var.free_block();
     }
     // SAFETY: every field of ProgGpu is valid when all-zero.
     unsafe { core::ptr::write_bytes(pg as *mut ProgGpu, 0, 1) };
@@ -1907,6 +2013,12 @@ fn fs_variant_for(
     if let Some(i) = pg.fs_var.iter().position(|v| v.blend_key == key && v.lod_key == lod_key) {
         pg.fs_var[i].stamp = now;
         return if pg.fs_var[i].missing { Err("no fragment shader variant for its blend key") } else { Ok(Some(i)) };
+    }
+    /* The program's first blend variant takes its slots. No heap is not a
+     * property of the blend state: nothing is remembered, so a later draw
+     * tries again. This draw is refused, as for no room for its USC. */
+    if pg.fs_var.take().is_none() {
+        return Err("out of memory for its blend key's fragment shader variant");
     }
     /* A free slot, or the least recently used one. Its USC goes back through
      * the OSAL's deferred free, which holds it until the frames that may
@@ -2277,6 +2389,9 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [sha
         pg.lod_var[i].stamp = now;
         return (!pg.lod_var[i].missing).then_some(i);
     }
+    /* the program's first variant takes its slots; with no heap the draw
+     * takes the program's own shaders, and a later draw tries again */
+    pg.lod_var.take()?;
     let slot = pg.lod_var.iter().position(|v| !v.used).unwrap_or_else(|| {
         (0..PROG_MAX_LOD_VARIANTS).max_by_key(|&i| now.wrapping_sub(pg.lod_var[i].stamp)).unwrap_or(0)
     });
@@ -2699,6 +2814,12 @@ fn w128_variant_for(
     if let Some(i) = pg.w128_var.iter().position(|v| v.used && v.planes == planes && v.rt == rt && v.lod == lod) {
         pg.w128_var[i].stamp = now;
         return if pg.w128_var[i].missing { Err("no 128-bit plane variant of its shaders") } else { Ok(i) };
+    }
+    /* the program's first plane variant takes its slots; with no heap this
+     * draw is refused, as for no shader memory, and a later draw tries
+     * again */
+    if pg.w128_var.take().is_none() {
+        return Err("out of memory for its 128-bit plane variant");
     }
     let slot = pg.w128_var.iter().position(|v| !v.used).unwrap_or_else(|| {
         pg.w128_evicted = pg.w128_evicted.wrapping_add(1);
@@ -6586,6 +6707,14 @@ pub(crate) fn reset_for_tests(also_programs: bool) {
         st.draw_fail_reported = 0;
         st.index_reported = 0;
         if also_programs {
+            /* The mock OSAL freed the slots' uploads with the guard: give
+             * the variant blocks back without touching what they hold. */
+            for pg in st.pg.iter_mut().flat_map(|g| g.iter_mut()) {
+                pg.fs_var.free_block();
+                pg.lod_var.free_block();
+                #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+                pg.w128_var.free_block();
+            }
             // every field of ProgGpu is valid when all-zero
             core::ptr::write_bytes(&mut st.pg as *mut [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS], 0, 1);
         }
