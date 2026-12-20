@@ -1367,9 +1367,43 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false, break_block: None };
     emit_body(p, &mut cx, sh)?;
+    numbered_attributes(&mut cx.rec, sh)?;
     /* the look-ups' descriptors, which `emit_tex` notes in either stage */
     let FsRecord { textures, samplers, cube_textures, .. } = cx.fs;
     Ok(VsRecord { textures, samplers, cube_textures, ..cx.rec })
+}
+
+/// The records of the attributes the link numbered whose load is gone by
+/// selection: a location Mesa numbers takes its vertex element and its
+/// Attribute descriptor even when a later fold removes its only load
+/// (docs/notes/mali-builtin-inputs.md, "Attribute records";
+/// tools/mali/testdata/vsattr_latefold's `d`, the second of three
+/// descriptors in Mesa's draw). st/mesa makes vertex element `i` from the
+/// `i`-th location in `inputs_read` (st_atom_array.cpp), which is the
+/// numbering `nir_unlower_io_to_vars` leaves as each input variable's
+/// `driver_location`; those variables stay in the shader to selection, one
+/// per location. A location a load already listed keeps its entry.
+fn numbered_attributes(rec: &mut VsRecord, sh: &Shader) -> R<()> {
+    for k in 0..sh.num_vars() {
+        let v = sh.var(super::VarId(k));
+        if v.mode != super::mode::SHADER_IN {
+            continue;
+        }
+        let Some(loc) = u8::try_from(v.location).ok().and_then(|l| l.checked_sub(VERT_ATTRIB_GENERIC0)) else {
+            return refuse("an input variable of a fixed-function attribute");
+        };
+        let Ok(record) = u8::try_from(v.driver_location) else {
+            return refuse("an input variable past the attribute records");
+        };
+        if usize::from(record) >= MAX_ATTRIBUTES {
+            return refuse("an input variable past the attribute records");
+        }
+        if !rec.attributes[..rec.nattr].iter().any(|a| a.0 == loc) {
+            *rec.attributes.get_mut(rec.nattr).map_or(refuse("more attribute records than kept"), Ok)? = (loc, record);
+            rec.nattr += 1;
+        }
+    }
+    Ok(())
 }
 
 /// The record of a fragment shader, from its NIR at selection
