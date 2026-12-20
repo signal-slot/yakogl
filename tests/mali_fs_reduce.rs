@@ -18,10 +18,11 @@
 //!   beside an `if` on an ivec4 `!=`.
 //! - `bs_0`: fragment_ops.interaction.basic_shader.0, `const bool a =
 //!   float(0.0) != float(0.0)`.
-//! - `cond_fragment_81`, `cond_fragment_86`, `bs_36`: their constant
-//!   lanes fold too; the `if` behind them (a run-time vector `!=` mask
-//!   joining fp16 lanes) is the walk's (`nir_fs/walk_if.rs`), refused as
-//!   a gap and checked by the contract.
+//! - `bs_36`: byte-equal too.
+//! - `cond_fragment_81`, `cond_fragment_86`: their constant lanes fold
+//!   too; the `if` behind them (a run-time vector `!=` mask joining fp16
+//!   lanes) is the walk's (`nir_fs/walk_if.rs`), refused as a gap and
+//!   checked by the contract.
 //! - `uu2_ne`, `uu3_ne`, `uu4_ne`: written by hand, `if (u != w)` of two
 //!   mediump uniform vecN. Mesa compares the halves at fp16
 //!   (`FCMP_OR.v2f16.ne.m1`, the second pair chained into the first's
@@ -40,7 +41,8 @@ mod mali_ref;
 
 /// The references the lowering made byte-equal, without the
 /// `deqp_fs_reduce_` prefix.
-const LOWERED: &[&str] = &["cond_fragment_64", "cond_combined_64", "cond_fragment_35", "cond_combined_35", "bs_0"];
+const LOWERED: &[&str] =
+    &["cond_fragment_64", "cond_combined_64", "cond_fragment_35", "cond_combined_35", "bs_0", "bs_36"];
 
 #[test]
 fn cond_fragment_64() {
@@ -65,6 +67,11 @@ fn cond_combined_35() {
 #[test]
 fn bs_0() {
     mali_ref::assert_matches("deqp_fs_reduce_bs_0");
+}
+
+#[test]
+fn bs_36() {
+    mali_ref::assert_matches("deqp_fs_reduce_bs_36");
 }
 
 #[test]

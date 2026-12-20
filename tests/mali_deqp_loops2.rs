@@ -122,7 +122,6 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_conditional_body", true),
     ("fs_for_uni_function_call_inout", true),
     ("fs_for_uni_single_iteration", true),
-    ("fs_idx_mat4_sd", false),
     /* plan #377 lower-loopundef: a mediump vector written or read at the
      * kept loop's counter (fp16 selects on its 32-bit masks, the undefined
      * lanes zero); `direct_w` is compared with its `CapEdit`s in
@@ -229,17 +228,16 @@ const COMPILED: &[(&str, bool)] = &[
 /// counter under a run-time bound (`fs_idx_*`), which Mesa unrolls by the
 /// array's length with a guard per pass and one pass past the end
 /// (nir_fs.rs `read_trips`; docs/notes/mali-deqp-loops.md section 15). No
-/// loop is left, so no cap. `fs_idx_mat4_sd` of that shape is in
-/// [`COMPILED`] (`false`): its swizzled vector products (`coords.yzwx *
-/// 0.5`) pair other lanes than Mesa's. `fs_idx_uni_float` is that shape
-/// over a mediump uniform float array (plan #377 `lower-uniarr-dynloop`,
-/// nir_fs.rs `uniform_read_by_counter`; docs/notes/mali-deqp-uniarray.md
+/// loop is left, so no cap. `fs_idx_mat4_sd` is of that shape too.
+/// `fs_idx_uni_float` is that shape over a mediump uniform float array
+/// (plan #377 `lower-uniarr-dynloop`, nir_fs.rs `uniform_read_by_counter`; docs/notes/mali-deqp-uniarray.md
 /// section 15): the pass past the end reads the fp16 NaN, as a local's.
 /// `fs_idx_uni_vec4` is it over a `vec4` array (plan #377
 /// `lower-uniarr-dynloop-vec`, section 17): its last two passes and the
 /// one past the end flatten by Mesa's count of vector operations
 /// (nir_fs.rs `Fs::uni_vec16`), its phis paired (`pair_phis16`).
 const MATCHED: &[&str] = &[
+    "fs_idx_mat4_sd",
     "fs_idx_tmp_float_dldl",
     "fs_idx_tmp_vec4_sd",
     "fs_idx_uni_float",
@@ -269,6 +267,7 @@ const MATCHED: &[&str] = &[
      * highp `value *= 1.9` products built as written, none folded or
      * fused, beside the mediump varying (nir.rs `Nir::exact_medium`) */
     "vs_inv_highp_1",
+    "vs_idx_tmp_vec4_dd",
     "vs_ret_infinite",
     "vs_ret_static",
     "vs_ret_static_loop_always",
