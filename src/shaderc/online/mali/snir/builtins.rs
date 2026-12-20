@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, smoothstep, pow, cross and clamp)
+//    reflect, mix, step, smoothstep, pow, cross and clamp)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
 // Upstream-License: MIT
@@ -88,6 +88,10 @@ pub(super) enum Body {
     /// `exp(x)`: GLSL's `ir_unop_exp`, glsl_to_nir's
     /// `nir_fexp2(nir_fmul_imm(x, M_LOG2E))` (glsl_to_nir.cpp:2177).
     Exp,
+    /// `step(edge, x)`: a temporary `t` of x's type, each lane its own
+    /// assignment `t.i = b2f(x.i >= edge.i)` (`edge` whole when a float),
+    /// then `t` (builtin_functions.cpp:6758-6801).
+    Step,
 }
 
 /// What [`plan`] reads of one argument.
@@ -138,6 +142,7 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
         ("pow", [x, y]) if x.width == width && y.width == width => Body::Pow,
         ("log", [x]) if x.width == width => Body::Log,
         ("exp", [x]) if x.width == width => Body::Exp,
+        ("step", [edge, x]) if x.width == width && gen(edge) => Body::Step,
         ("cross", [a, b]) if width == 3 && a.width == 3 && b.width == 3 => {
             if a.product || b.product {
                 return Err("a call to cross of a product (GLSL's do_rebalance_tree reads through the body's \
@@ -205,6 +210,14 @@ pub(super) trait Site {
     /// its own before the caller's statement (ir_factory::make_temp,
     /// ir_builder.cpp:38-46: an `ir_var_temporary`, no precision).
     fn temp(&mut self, comps: u8, rhs: impl FnOnce(&mut Self) -> Result<Val, PassError>) -> Result<VarId, PassError>;
+    /// A `compiler_temp` of `comps` lanes, each lane assigned `lane(i)` (a
+    /// float) in a statement of its own (`assign(t, rhs, 1 << i)`), in
+    /// lane order, before the caller's statement.
+    fn temp_lanes(
+        &mut self,
+        comps: u8,
+        lane: impl FnMut(&mut Self, u8) -> Result<Val, PassError>,
+    ) -> Result<VarId, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
@@ -244,7 +257,7 @@ const MINMAX: u8 = fp::PRESERVE_NAN | fp::PRESERVE_INF;
 
 /// Build `body` at `s`: the call's value, of `width` lanes.
 pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
-    if body != Body::Smoothstep {
+    if !matches!(body, Body::Smoothstep | Body::Step) {
         s.expression();
     }
     match body {
@@ -312,6 +325,22 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
             let hi = s.param(2)?;
             op(s, NirOp::Fmin, MINMAX, &[m, hi])
+        }
+        Body::Step => {
+            /* `t` is of x's type, the call's; `gequal(swizzle(x, i, 1),
+             * edge)` reads x first. A lowered body's `b2f` is of its
+             * float16 type (lower_precision) */
+            let b2f = if s.lowered() { NirOp::B2f16 } else { NirOp::B2f32 };
+            let t = s.temp_lanes(width, |s, i| {
+                let x = s.param(1)?;
+                let x = if width == 1 { x } else { s.swizzle(x, &[i])? };
+                let e = s.param(0)?;
+                let e = if e.width == 1 { e } else { s.swizzle(e, &[i])? };
+                let c = op(s, NirOp::Fge, 0, &[x, e])?;
+                op(s, b2f, 0, &[c])
+            })?;
+            s.expression();
+            s.read(t)
         }
         Body::Smoothstep => {
             /* `t` is of x's type, the call's */

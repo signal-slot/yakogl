@@ -447,3 +447,58 @@ uvScale.y - vUv.y, -time)`: the pair of a varying's lane and a uniform
 minus a varying's lane as an operand is refused as `ColourForm` (the
 smallest form: `vec2 c = vec2(x.x, u.y - x.y); gl_FragColor = vec4(c *
 c, 0.0, 1.0);`). Rules 5 and 7 of 5.3 stay behind it.
+
+### 5.10 `step` and its `min` / `max` on the shader NIR path (terrain-1637-finish, rule 5)
+
+Rule 5 of 5.3 was planned in the old walk's pair graph
+(`nir_fs/vectorise.rs`, the `min`/`max` arm). The owner's rule of
+2026-12-20 keeps new shapes out of the old walks (`nir.rs`, `nir/`,
+`nir_fs.rs`, `nir_fs/`), so the same class is lowered on the shader NIR
+path instead (`snir/`, feature `mali-shader-nir`, issue #11251). There the
+`min` and `max` need no rule: Mesa's own passes make them. What the path
+lacked was the body of the `step` under them. `snir/builtins.rs`
+(`Body::Step`) builds it as builtin_functions.cpp `_step` (:6758-6801)
+does: a `compiler_temp` of x's type (16-bit in a lowered body), each lane
+its own assignment `t.i = b2f(x.i >= edge.i)` in lane order (the float
+edge read whole), each assignment's value spread over the temporary's width
+as glsl_to_nir spreads a write-masked right-hand side, then a read of `t`.
+`from_ir/call.rs` places the assignments before the caller's statement
+(`Site::temp_lanes`) and lists `step` among the bodies it builds.
+
+The test is `tests/mali_gm2_terrain_minmax.rs`. Byte-equal on the path, in
+the product too: gm2_terrarith_4 (the listing in 5.2) and _5 (the negated
+`step` read as a mask), and three new references drawn on Mesa 26.2.1's
+drm-shim (`tools/mali/deqp_ref.sh --instrument shim`, `.nir.sha` by
+`tools/mali/nir_refs.sh`):
+
+| Reference | Form |
+|---|---|
+| gm2_terrarith_11 | 1637's corners of a computed fp16 `fract`: `step(f.yzx, f.xyz)`, `min` and `max` with the complement's `zxy`, read as a `vec3` |
+| gm2_terrarith_12 | the same, with only the `.z` lanes of `min` and `max` read beside constants (`x.w + vec4(0.0, lo.z, hi.z, 1.0)`) |
+| gm2_terrarith_13 | a float edge against a vector (`step(0.5, v)`) and a float `step` |
+
+On the old walks all five keep their refusals, which are gaps. Every
+committed reference whose source calls `step` gives the same verdict as
+before or becomes byte-equal on the path; none compiles to other words.
+
+**terrain fs 1637 is not `ok` yet.** The corpus test's build has no
+`mali-shader-nir`, and on the path 1637 stops before its `step`. Walking it
+with local variants (glmark2 text, never committed), each variant changed
+only to get past one refusal, the path meets these in order:
+
+1. `glsl_const`: "a constructor's argument whose own origin the table lost
+   (a division)", `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)`. GLSL folds
+   the constant constructor whole (ast_function.cpp); the origin table
+   lost the division. This is the next cause, pinned by the test.
+2. `glsl_const`: "a folded constant read through a swizzle" (`C.yyy`,
+   `D.wyz`).
+3. `glsl_to_nir`: `mod`'s body is not built (S10c). 1637 calls it in
+   `permute` (highp parameter) and on `i`.
+4. `nir_lower_const_arrays_to_uniforms`: "more than 256 variables", the
+   guard of `pipeline/guards_vars.rs`. It comes from the inlined octaves'
+   temporaries and is a limit of a table, not a shape.
+
+Nothing past 4 was measured. The old walk's own list of what 1637 needs
+there (study-1637-rest: the coord pair, the swizzled product sum, the
+highp helper in the pair graph, the 255-node pair graph) belongs to the
+old walks and is left as it is.
