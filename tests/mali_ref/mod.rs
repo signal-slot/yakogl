@@ -890,13 +890,17 @@ pub fn differences_members_but_cap(r: &Reference, pair: &Pair, members_set: bool
 /// with 0, and one more word where the test's compare cannot take the
 /// counter's as its third source (a float test, a merged terminator).
 pub fn assert_capped(name: &str, loops: usize) {
-    assert!(cfg!(feature = "mali-shader-nir"), "{name}: the old walks have no switch for the loop cap");
     let r = Reference::load(name);
+    /* the program without the counters; there is none without the shader
+     * NIR path, whose switch it is (route_without_loop_cap) */
+    let plain = route_without_loop_cap(&r.vs, &r.fs)
+        .unwrap_or_else(|| panic!("{name}: the old walks have no switch for the loop cap"))
+        .program
+        .unwrap_or_else(|e| panic!("{name}: the pair without the loop cap is refused: {e:?}"));
     let pair = compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     assert!(!differences(&r, &pair).is_empty(), "{name}: byte-equal to its reference: no loop cap in it");
     let d = differences_but_cap(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference by more than the loop cap:\n{}", d.join("\n"));
-    let plain = route_without_loop_cap(&r.vs, &r.fs).and_then(|u| u.program.ok()).expect("compiled above");
     let more = (pair.vs.code.len() + pair.fs.code.len()) - (plain.vs.code.len() + plain.fs.code.len());
     let words = |p: &Pair| p.vs.code.iter().chain(&p.fs.code).filter(|&&w| w != 0).count();
     let more_words = words(&pair) - words(&plain);
