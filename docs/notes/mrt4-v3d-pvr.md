@@ -811,11 +811,16 @@ four-target slice in the tree,
 `tools/cts/log/2026-12-15-reterminal-gltest-7819eb3e-mrt4knob/` (gl_test case
 245 with the V3D knob, at `7819eb3e`, before the fix of §6.1), records
 `gl_test.245.mrt4` as Fail. It is not a pass, and it ends at the
-attachment-slot refusal as well. At the time of writing the tree holds no
-four-target dEQP-GLES3 slice
+attachment-slot refusal as well. A second judging, after the §6.1 fix and the
+no-slot fix, still found no four-target dEQP-GLES3 slice
 (`tools/cts/log/*-reterminal-gles3-*-mrt4knob-a` / `-b`) and no case 245 slice
-at a commit that contains `a1ac89ecf`, so `tools/cts/mrt4-verdict.py` has
+at a commit that contains those fixes, so `tools/cts/mrt4-verdict.py` had
 nothing to judge: **the reTerminal does not yet back V3D answering 4 draw
-targets.** The flip waits for those slices; the reason is missing evidence,
-not a defect found on the board. The slices, once merged, are to be named
-here.
+targets, and `DRAW_TARGETS` for V3D stays 3.** This is not a NO-FLIP: the board
+has shown no defect that would forbid four targets, the evidence is missing.
+Case 245 cannot pass on V3D before the no-slot refusal is gone (its part 5
+pair (a) hits it). The flip waits for the three post-fix slices (case 245
+`mrt4knob`, gles3 `mrt4knob-a` and `-b`), judged against the knob-free
+baseline `2026-12-11-reterminal-gles3-84bc7a3e-rows00-15` and its siblings;
+the slices, once merged, are to be named here with the verdict, and each
+remaining failure with its cause.
