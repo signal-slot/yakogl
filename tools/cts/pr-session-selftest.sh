@@ -77,12 +77,12 @@ done
 # line (a -D wins over -DEXTRA_CONF_FILE in Zephyr) -- must equal what the
 # fragment declares, and no -D for the cap may be passed outside a fragment.
 effective() {
-    local line w=$3 frag=$2 sym d v
+    local line w=$3 frag=$2 sym d v pre=CONFIG_YAKOGL_DRV_GPU_PVR
     line=$(grep -E 'west build .* -d [^ ]*/gltest ' <<< "$1")
     [ -n "$line" ] || { fail "$w: no west line"; return; }
     for sym in FL_PROBE_MAX_PAGES FL_PROBE_NO_RESERVE; do
-        d=$(sed -n "s/^CONFIG_YAKOGL_DRV_GPU_PVR_$sym=//p" "$frag" | tail -1)
-        v=$(grep -oE -- "-DCONFIG_YAKOGL_DRV_GPU_PVR_$sym=[^ )]*" <<< "$line" | tail -1)
+        d=$(sed -n "s/^${pre}_$sym=//p" "$frag" | tail -1)
+        v=$(grep -oE -- "-D${pre}_$sym=[^ )]*" <<< "$line" | tail -1)
         v=${v#*=}
         [ -n "$v" ] || v=$d
         [ "$v" = "$d" ] || fail "$w: $sym builds as '$v', the fragment declares '$d'"
