@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL vertex shaders with 10..16 outputs compile and link.
+//! GC7000UL vertex shaders with 4..16 outputs compile and link.
+//!
+//! Bands 4..9 and 12|13 also have ceilings measured on the board with ladder
+//! arms (issues #29830 and #30197); the last two tests compile those arms.
 //!
 //! dEQP-GLES3 `transform_feedback.array.*.{mat3,mat4}*` and
 //! `random_full_array_capture.*` (rule files
@@ -170,13 +173,14 @@ fn the_words_for_ten_to_sixteen_outputs() {
     }
 }
 
-/// The ladder arm of issue #29830: tests/ladder_rederive.rs's shape (a chain
-/// of `k` values consumed in reverse, all live at once) with 13 vec4
-/// varyings. The X2 board ran exactly this source with k 17..26.
-fn ladder_arm_pair(k: usize) -> (String, String) {
+/// The ladder arm of issues #29830 and #30197: tests/ladder_rederive.rs's
+/// shape (a chain of `k` values consumed in reverse, all live at once) with
+/// `n` vec4 varyings. The X2 board ran this vertex shader with n 13 and k
+/// 17..26 (#29830), and with n 5, 7, 8 and 9 and k 16..25 (#30197).
+fn ladder_arm_pair(n: usize, k: usize) -> (String, String) {
     let mut vs = String::from("attribute vec4 a_position;\n");
     let mut fs = String::from("precision highp float;\n");
-    for j in 0..13 {
+    for j in 0..n {
         vs += &format!("varying vec4 v{j};\n");
         fs += &format!("varying vec4 v{j};\n");
     }
@@ -192,7 +196,7 @@ fn ladder_arm_pair(k: usize) -> (String, String) {
     }
     vs += "  gl_Position = a_position;\n";
     fs += "void main() {\n  vec4 r = vec4(0.0);\n";
-    for j in 0..13 {
+    for j in 0..n {
         vs += &format!("  v{j} = (s * {}.0);\n", j + 1);
         fs += &format!("  r += v{j};\n");
     }
@@ -210,7 +214,7 @@ fn ladder_arm_pair(k: usize) -> (String, String) {
 #[test]
 fn thirteen_outputs_at_the_pressure_the_board_drew_compile_and_link() {
     for k in [22usize, 26] {
-        let (vs, fs) = ladder_arm_pair(k);
+        let (vs, fs) = ladder_arm_pair(13, k);
         let (num_out, temps, word) = build(&vs, &fs).unwrap_or_else(|e| panic!("k {k}: {e}"));
         assert_eq!(num_out, 13);
         assert_eq!(word, mesa_word(13));
@@ -220,4 +224,32 @@ fn thirteen_outputs_at_the_pressure_the_board_drew_compile_and_link() {
          * named by the temps they had, not by k. */
         assert!((19..=27).contains(&temps), "k {k}: temps {temps}");
     }
+}
+
+/// Vertex shaders with 4..9 outputs above their bands' old ceilings compile
+/// and link. Issue #30197: a map's symbol program (8 outputs, temps 20) was
+/// refused as `LoadBalancingTempsUnmeasured { num_out: 8, temps: 20,
+/// temps_max: 16 }`; band 8 had no ceiling of its own and took the default.
+/// The board drew bands 4|5, 6|7, 8 and 9 up to temps 26
+/// (docs/notes/gc-vs-load-balancing.md section 6): these are the arm sources
+/// at 26 for each band's count that ran, and the 8-output arm at 20, the
+/// symbol program's count.
+#[test]
+fn four_to_nine_outputs_at_the_pressure_the_board_drew_compile_and_link() {
+    /* (outputs, k, the band's old ceiling) */
+    for (n, k, old) in [(5usize, 25usize, 16u16), (7, 25, 16), (8, 25, 16), (9, 25, 18), (8, 19, 16)] {
+        let (vs, fs) = ladder_arm_pair(n, k);
+        let (num_out, temps, word) = build(&vs, &fs).unwrap_or_else(|e| panic!("{n} outputs, k {k}: {e}"));
+        assert_eq!(num_out as usize, n);
+        assert_eq!(word, mesa_word(n as u32));
+        /* The test is about the ceiling, so the arm must land above the
+         * band's old one and at most at the measured 26. If the allocator
+         * gets better and this falls, raise k: the board's arms were named
+         * by the temps they had (k + 1), not by k. */
+        assert!(temps > old && temps <= 26, "{n} outputs, k {k}: temps {temps}");
+    }
+    /* The symbol program's count itself: 8 outputs at temps 20. */
+    let (vs, fs) = ladder_arm_pair(8, 19);
+    let (_, temps, _) = build(&vs, &fs).unwrap_or_else(|e| panic!("8 outputs, k 19: {e}"));
+    assert_eq!(temps, 20, "the 8-output arm at k 19 is the temps-20 shader this test is about");
 }

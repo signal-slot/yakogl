@@ -232,19 +232,28 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
      * DRAW, not the highest a shipped blob happens to carry.
      *
      * Band 12|13 was probed the same way (issue #29830) and drew at every
-     * rung up to 27, so its bound is 27 by the same criterion.
+     * rung up to 27, so its bound is 27 by the same criterion. Bands 4|5,
+     * 6|7, 8 and 9 were probed next (issue #30197) and drew at every rung up
+     * to 26, the highest any arm was allowed to try, so they take 26.
      *
      * The other bands still rest on the falsified criterion, because no arm
      * has probed them. They are not thereby safe, they are unprobed, and
-     * 0|1's 21 and the three 16s may fall the same way. The next ladder should
-     * take a band whose ceiling stands above anything it has been seen to
-     * draw. */
+     * 0|1's 21 may fall the same way. The next ladder should take a band
+     * whose ceiling stands above anything it has been seen to draw. */
     let temps_max: u16 = match num_out {
         0 | 1 => 21,
         2 | 3 => 26,
-        4 | 5 => 16,
-        6 | 7 => 16,
-        9 => 18,
+        /* Bands 4|5, 6|7, 8 and 9 are MEASURED TO DRAW up to 26 (issue
+         * #30197): ladder arms with num_out 5, 7, 8 and 9 drew at temps 17,
+         * 19, 20, 21, 22, 24 and 26 on the Armadillo-X2, and 26 drew three
+         * times in each band; every varying arrived. No arm wedged, so 26 is
+         * the highest count seen to draw, not a limit: arms above it were not
+         * run, because 27 is the lowest count ever seen to wedge (band 2|3).
+         * Band 8 had no ceiling of its own before and took the default 16,
+         * which refused a map's symbol program (8 outputs, temps 20).
+         * 4|5 and 6|7 were 16 and 9 was 18, the highest temps a shipped blob
+         * carried. (docs/notes/gc-vs-load-balancing.md section 6). */
+        4..=9 => 26,
         /* Band 12|13 is MEASURED TO DRAW up to 27 (issue #29830): ladder
          * arms with num_out 13 drew at temps 18, 20, 22, 23, 24, 26 and 27
          * on the Armadillo-X2, and 23, 26 and 27 drew three times each. A
@@ -259,9 +268,9 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
          * flat 16 is fewer registers than such a shader needs to hold its
          * outputs and position (15 outputs: 17), so it refused every
          * dEQP-GLES3 transform_feedback shader with 15 outputs, whatever it
-         * did. They take the ceiling of band 9, the nearest band a blob
-         * measured: 18 holds 16 outputs, position and a working register.
-         * Unprobed, like 4..9: the band 12|13 arms are not evidence for
+         * did. They took the ceiling band 9 had then, from the shipped
+         * blobs: 18 holds 16 outputs, position and a working register.
+         * Unprobed: the arms of bands 4..9 and 12|13 are not evidence for
          * another output count. */
         10 | 11 | 14..=16 => 18,
         /* No blob measured this band, so there is no ceiling for it. Take the
@@ -1240,6 +1249,51 @@ mod tests {
                 vs_load_balancing(SHC_STAGE_VERTEX, num_out, 19).is_err(),
                 "num_out {num_out} is not band 12|13 and was not probed"
             );
+        }
+    }
+
+    /// Bands 4|5, 6|7, 8 and 9, against the arms that measured them (issue
+    /// #30197, the X2 record slice named in
+    /// docs/notes/gc-vs-load-balancing.md section 6).
+    ///
+    /// Every rung drew in each band: temps 17, 19, 20, 21, 22, 24 and 26 with
+    /// num_out 5, 7, 8 and 9. So every one of them must compile in both
+    /// counts of each band, and the bound is the highest, 26. 27 stays
+    /// refused: no arm ran there, and 27 wedged band 2|3. 20 with 8 outputs
+    /// is the map symbol program's count that the default 16 refused.
+    ///
+    /// The neighbours keep theirs: 2|3 its measured 26 (27 wedged there),
+    /// 10|11 the unprobed 18, and 0|1 the shipped blobs' 21.
+    #[test]
+    fn bands_four_to_nine_admit_every_rung_that_drew_and_nothing_above() {
+        for num_out in 4u8..=9 {
+            for temps in [17u16, 19, 20, 21, 22, 24, 26] {
+                assert!(
+                    vs_load_balancing(SHC_STAGE_VERTEX, num_out, temps).is_ok(),
+                    "num_out {num_out}, temps {temps} drew on the board and must not be refused"
+                );
+            }
+            assert_eq!(
+                vs_load_balancing(SHC_STAGE_VERTEX, num_out, 27),
+                Err(AbiError::LoadBalancingTempsUnmeasured { num_out, temps: 27, temps_max: 26 }),
+                "num_out {num_out}: no arm ran at 27"
+            );
+        }
+        assert!(vs_load_balancing(SHC_STAGE_VERTEX, 8, 20).is_ok(), "the map symbol program");
+        for num_out in [2u8, 3] {
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 26).is_ok());
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 27).is_err());
+        }
+        for num_out in [10u8, 11] {
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 18).is_ok());
+            assert!(
+                vs_load_balancing(SHC_STAGE_VERTEX, num_out, 19).is_err(),
+                "num_out {num_out} is not in bands 4..9 and was not probed"
+            );
+        }
+        for num_out in [0u8, 1] {
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 21).is_ok());
+            assert!(vs_load_balancing(SHC_STAGE_VERTEX, num_out, 22).is_err(), "num_out {num_out} was not probed");
         }
     }
 
