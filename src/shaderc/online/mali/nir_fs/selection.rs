@@ -1139,6 +1139,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 .chain(proj.into_iter().flatten())
                 .any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
             || coord_loads.contains(&Some(k as u8))
+            /* (an operation's fp32 word of the load, beside the colour's own
+             * lane of it, [`wide_colour_lanes`]; one an int uniform's
+             * product reads alone is loaded at that product, below) */
+            || (0..pr.n).any(|i| {
+                live[i]
+                    && matches!(pr.nodes[i], P::Leaf(Leaf::Word { k: j, .. }) if j as usize == k)
+                    && (0..pr.n).any(|u| {
+                        live[u]
+                            && matches!(pr.nodes[u], P::Op(a, s) if s[..a.arity().min(3)].contains(&(i as u8)))
+                            && int_word_product(&pr, u as u8).is_none()
+                    })
+            })
     };
     for (k, v) in f.varyings[..f.nvar].iter().enumerate() {
         let at_store = conv_order.at_store[..conv_order.n].iter().any(|s| s.0 as usize == k);
@@ -2009,6 +2021,17 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     if s[..o.arity()].iter().any(|&y| pending(y)) {
                         return Err(MaliError::FsOperandForm);
                     }
+                }
+                /* an int uniform's product with a load's word whose load
+                 * stands nowhere else (`raw_read`, above): `nir_opt_move`
+                 * sinks the load to the product, after the `i2f32` before it
+                 * (deqp_defects_irindex_cmp19: `S32_TO_F32`, then
+                 * `LD_VAR_BUF_IMM` and `FMA.f32`) */
+                if let Some(k) = int_word_product(&pr, x).filter(|&k| lv.raw[k as usize][0].is_none()) {
+                    let i = int_word_i2f(p, &pr, x, &mut rows)?;
+                    load(p, f, k as usize, &mut lv)?;
+                    int_word_finish(p, &pr, x, i, &lv, &mut val, &mut rows)?;
+                    continue;
                 }
                 op(p, &pr, x, &lv, &mut val, &mut rows)?
             }
