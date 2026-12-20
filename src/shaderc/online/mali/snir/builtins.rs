@@ -112,6 +112,7 @@ bodies! {
     reflect => Reflect,
     smoothstep => Smoothstep,
     step => Step,
+    tan => Tan,
 }
 
 /// The refusal of an overload no file here takes.
