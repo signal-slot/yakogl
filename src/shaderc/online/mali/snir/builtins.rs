@@ -83,11 +83,11 @@ macro_rules! bodies {
             Err(NO_OVERLOAD)
         }
 
-        /// How many times the body reads parameter `k` (each read a copy of the
-        /// argument's expression).
-        pub(super) fn reads(body: Body, k: usize) -> u8 {
+        /// How many times the body of a call of `width` lanes reads
+        /// parameter `k` (each read a copy of the argument's expression).
+        pub(super) fn reads(body: Body, k: usize, width: u8) -> u8 {
             match body {
-                $(Body::$V(kind) => $m::reads(kind, k),)*
+                $(Body::$V(kind) => $m::reads(kind, k, width),)*
             }
         }
 

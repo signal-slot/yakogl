@@ -69,20 +69,6 @@ macro_rules! pinned {
     };
 }
 
-/// One test per case left: refused, and the refusal says the text.
-macro_rules! refused {
-    ($($(#[$doc:meta])* $test:ident => $name:literal, $text:expr;)*) => {
-        $(
-            $(#[$doc])*
-            #[test]
-            fn $test() {
-                let r = mali_ref::Reference::load($name);
-                mali_ref::assert_refused(&r.vs, &r.fs, $text);
-            }
-        )*
-    };
-}
-
 /// One test per case the old walks refuse with the text and the shader
 /// NIR path (`mali-shader-nir`) compiles byte-equal to its reference.
 macro_rules! snir_equal {
@@ -126,15 +112,14 @@ pinned! {
     degrees_vec3_mp => "deqp_regdeg_degrees_mediump_vec3_fs";
 }
 
-refused! {
+snir_equal! {
     /// `common_functions.mix.highp_vec3_fragment`: the gate takes it, the
-    /// highp `mix` then stops at the mixed-precision refusal.
+    /// highp `mix` then stops at the mixed-precision refusal; on the
+    /// shader NIR path its locals graft into mix's body
+    /// (tests/mali_snir_graft_swzk.rs).
     mix_vec3_hp => "deqp_c1_fofmab_mix_vec3_hp", MIXED_PRECISION;
     /// `common_functions.mix.highp_vec3_float_fragment`.
     mix_vec3_float_hp => "deqp_varyres_st_mix_vec3", MIXED_PRECISION;
-}
-
-snir_equal! {
     /// `geometric.reflect.highp_vec3_fragment`.
     reflect_vec3_hp => "deqp_arith_op_geometric_reflect_fs_highp", MIXED_PRECISION;
     /// `shaders.random.basic_expression.fragment.51`: a lane beside a

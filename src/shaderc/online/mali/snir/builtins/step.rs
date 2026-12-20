@@ -26,9 +26,11 @@ pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'sta
     }
 }
 
-/// How many times the body reads parameter `k`.
-pub(super) fn reads(_: Kind, _k: usize) -> u8 {
-    1
+/// How many times the body of a call of `width` lanes reads parameter
+/// `k`: both once for each lane (`_step`, builtin_functions.cpp
+/// :6758-6801, [`build`]).
+pub(super) fn reads(_: Kind, _k: usize, width: u8) -> u8 {
+    width.max(1)
 }
 
 /// Build the body at `s`: the call's value.

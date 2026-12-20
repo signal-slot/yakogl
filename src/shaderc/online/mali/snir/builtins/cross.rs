@@ -31,7 +31,7 @@ pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'sta
 }
 
 /// How many times the body reads parameter `k`.
-pub(super) fn reads(_: Kind, _k: usize) -> u8 {
+pub(super) fn reads(_: Kind, _k: usize, _width: u8) -> u8 {
     2
 }
 

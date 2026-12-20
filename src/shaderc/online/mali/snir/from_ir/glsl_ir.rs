@@ -222,8 +222,15 @@ pub(super) fn grafts(
             }
             _ => false,
         };
+        /* a read once inside a built-in's argument: the inlined body reads
+         * the argument's dereference (should_replace_variable,
+         * opt_function_inlining.cpp), which the graft then replaces by the
+         * right-hand side, made where the body reads the parameter
+         * (call.rs `Tx::remake`) */
+        let in_body = matches!(chain[r], Chain::Arg { call, .. } if calls.iter().any(|c| c.r == call));
+        let in_arg = in_body || in_look_up;
         let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
-        if matches!(chain[r], Chain::Arg { .. }) && !in_look_up {
+        if matches!(chain[r], Chain::Arg { .. }) && !in_arg {
             return Err(arg_refusal());
         }
         let (Some(ps), Some(pr)) = (at(s), at(r)) else {
@@ -337,7 +344,9 @@ pub(super) fn grafts(
             }
             chain[i] = Chain::Graft(r as u32);
         }
-        if in_look_up {
+        if in_arg {
+            /* the read stays the argument's ([`Chain::Arg`]): remake
+             * finds the store by its local */
             chain[s] = Chain::GraftStore;
             continue;
         }
@@ -358,7 +367,7 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
     let mut v = i;
     while let Chain::Arg { call, k } = chain[v] {
         let Some(c) = calls.iter().find(|c| c.r == call) else { break };
-        n *= u32::from(builtins::reads(c.body, usize::from(k)));
+        n *= u32::from(builtins::reads(c.body, usize::from(k), c.width));
         v = call as usize;
     }
     n
