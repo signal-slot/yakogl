@@ -334,6 +334,11 @@ fn the_pairs_and_the_refusals() {
          * acosf, atanf or atan2f: glibc's values (fold_libm.rs) */
         ("void main() { if (acos(0.5) > 1.0) gl_FragColor = v; else gl_FragColor = w; }", v_only),
         ("void main() { if (atan(1.0) < 0.7) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        /* sin(1.0) is no exact case of fold_float: only the port folds it,
+         * and a product with `mali-shader-nir` carries the same port
+         * (varying_use.rs `libm`, #26444) */
+        ("void main() { if (sin(1.0) > 0.84) gl_FragColor = v; else gl_FragColor = w; }", v_only),
+        ("void main() { if (sin(1.0) < 0.84) gl_FragColor = v; else gl_FragColor = w; }", w_only),
         ("void main() { if (atan(1.0, -1.0) > 2.0) gl_FragColor = v; else gl_FragColor = w; }", v_only),
         ("void main() { if (atan(-1.0, -1.0) > -2.0) gl_FragColor = v; else gl_FragColor = w; }", w_only),
         /* an if with nothing in it goes, its condition with it */

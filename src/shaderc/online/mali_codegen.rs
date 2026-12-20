@@ -893,7 +893,7 @@ pub type StageResult<'s> = Result<(ShcShader, Blocks<'s>), CompileError>;
 /// The C library functions Mesa folds a built-in of constants with, as
 /// glibc 2.44 computes them (`mali::snir::fold_libm`): the link's scan of
 /// the tree reads them (`varying_use`), where the shader NIR is built.
-#[cfg(feature = "host-test")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 pub struct FoldLibm {
     pub expf: fn(f32) -> f32,
     pub logf: fn(f32) -> f32,
@@ -994,7 +994,7 @@ pub struct MaliCodegen {
     #[cfg(feature = "mali-shader-nir")]
     pub awaits_program: fn(&ShcShader) -> Option<MaliError>,
     /// The C library of the constant folds.
-    #[cfg(feature = "host-test")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     pub libm: FoldLibm,
 }
 

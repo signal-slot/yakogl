@@ -28,7 +28,7 @@ pub static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     compile_program_stage,
     #[cfg(feature = "mali-shader-nir")]
     awaits_program,
-    #[cfg(feature = "host-test")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     libm: {
         use super::snir::fold_libm as c;
         crate::shaderc::online::mali_codegen::FoldLibm {
