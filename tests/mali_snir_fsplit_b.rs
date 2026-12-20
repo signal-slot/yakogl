@@ -90,7 +90,7 @@ const LOWERED: &[&str] = &[
     "deqp_snir_fsplitb_ef4ab9fe7e15826f",
     "deqp_snir_fsplitb_f43c3e3e41d1d04b",
     "deqp_snir_fsplitb_fb9207a8d94019db",
-    "deqp_snir_fsplitb_ff25a0e5fcce7369"
+    "deqp_snir_fsplitb_ff25a0e5fcce7369",
 ];
 
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
