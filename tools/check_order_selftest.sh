@@ -37,9 +37,13 @@ top=$PWD
 . tools/selftest_checks.sh
 checks_sites check has hasnt
 fails=0
+# check <status> <what>: the status of the command written just before it;
+# anything but 0 fails.
 check() {
+  local status=$1
+  shift
   checks_ran
-  if [ "$2" -eq 0 ]; then echo "ok: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi
+  if [ "$status" -eq 0 ]; then echo "ok: $*"; else echo "FAIL: $*"; fails=$((fails + 1)); fi
 }
 # has <what> <ERE> <text> / hasnt <what> <ERE> <text>: a line of the text matches (not)
 has() {
@@ -47,7 +51,8 @@ has() {
   local rc
   grep -qE -- "$2" <<<"$3"
   rc=$?
-  check "$1" "$rc"
+  (exit "$rc")
+  check $? "$1"
   # The whole text: the line a check looks for can be anywhere in it (the
   # alone run's order line comes first), and the probe's logs go with $tmp.
   [ "$rc" -eq 0 ] || printf '%s\n' "$3" | sed 's/^/    /'
@@ -55,7 +60,7 @@ has() {
 hasnt() {
   checks_ran
   ! grep -qE -- "$2" <<<"$3"
-  check "$1" $?
+  check $? "$1"
 }
 mkdir -p build/check || exit 2
 tmp=$(mktemp -d build/check/order-selftest.XXXXXX) || exit 2
@@ -210,13 +215,15 @@ for budget in 128 4096; do
   runs=$(printf '%s\n' "$out" | sed -nE 's/^order  holds_memory \(test\): ([0-9]+) runs passed.*/\1/p')
   spans=$(grep -c . "$tmp/spans.$budget")
   # the row's own run, then each order run once
-  check "holds_memory, budget $budget MB: every run ran ($spans spans for ${runs:-no} order runs)" \
-    $((!(${runs:-0} > 0 && spans == ${runs:-0} + 1)))
+  ((${runs:-0} > 0 && spans == ${runs:-0} + 1))
+  check $? "holds_memory, budget $budget MB: every run ran ($spans spans for ${runs:-no} order runs)"
   most=$(overlap "$tmp/spans.$budget")
   if [ "$budget" = 128 ]; then
-    check "holds_memory, budget 128 MB: one run at a time ($most at most)" $((most != 1))
+    ((most == 1))
+    check $? "holds_memory, budget 128 MB: one run at a time ($most at most)"
   else
-    check "holds_memory, budget 4096 MB (control): runs overlap ($most at most)" $((most < 2))
+    ((most >= 2))
+    check $? "holds_memory, budget 4096 MB (control): runs overlap ($most at most)"
   fi
 done
 out=$(YAKOGL_CHECK_MEM_BUDGET_MB=128 probe_row after_another --order-cargo-test "after_another")
@@ -234,7 +241,9 @@ hasnt "after_another: alone in a process every test passes" 'FAILED alone in a p
 # The printed command is the reproduction: the same order fails again.
 repro=$(printf '%s\n' "$out" | sed -nE 's/^order  after_another \(test\): FAILED in one thread, shuffle seed [0-9]+: \((.*)\), log .*/\1/p' | head -1)
 [ -n "$repro" ] && (eval "$repro") > "$tmp/repro.log" 2>&1
-check "after_another: the printed one-thread command fails again" $((!$?))
+repro_rc=$?
+((repro_rc != 0))
+check $? "after_another: the printed one-thread command fails again"
 has "after_another: the same test fails in the reproduction" 'test a_starts_from_zero \.\.\. FAILED' "$(cat "$tmp/repro.log")"
 
 out=$(probe_row needs_another --order-cargo-test "needs_another")
