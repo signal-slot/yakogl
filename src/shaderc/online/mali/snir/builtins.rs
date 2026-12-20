@@ -103,16 +103,23 @@ macro_rules! bodies {
 bodies! {
     clamp => Clamp,
     cross => Cross,
+    distance => Distance,
     exp => Exp,
+    faceforward => Faceforward,
     length => Length,
     log => Log,
     mix => Mix,
     normalize => Normalize,
     pow => Pow,
     reflect => Reflect,
+    refract => Refract,
     smoothstep => Smoothstep,
     step => Step,
 }
+
+/// The built-ins whose vector arguments are as wide as their dot product,
+/// not as their float result (length's and distance's).
+pub(super) const DOT_WIDE: &[&str] = &[distance::NAME, length::NAME];
 
 /// The refusal of an overload no file here takes.
 const NO_OVERLOAD: &str = "a call to a built-in of an overload whose Mesa body is not translated";
@@ -172,6 +179,24 @@ pub(super) trait Site {
         comps: u8,
         lane: impl FnMut(&mut Self, u8) -> Result<Val, PassError>,
     ) -> Result<VarId, PassError>;
+    /// A float constant of `comps` lanes, each `x` (`ir_constant::zero`
+    /// of a vector type): a `const_temp` read here.
+    fn imm_vec(&mut self, x: f32, comps: u8) -> Result<Val, PassError>;
+    /// The call's return variable `name` (`<callee>_retval`, an
+    /// `ir_var_temporary` of `comps` lanes, ast_function.cpp:667-687)
+    /// assigned in an `if` of its own before the caller's statement: the
+    /// body's `if_tree(cond, ret(a), ret(b))` after
+    /// `replace_return_with_assignment` (opt_function_inlining.cpp:51-69).
+    /// The condition is evaluated right before the `if`
+    /// (glsl_to_nir.cpp:801-808), each branch is one assignment.
+    fn branch(
+        &mut self,
+        name: &'static str,
+        comps: u8,
+        cond: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+        then_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+        else_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+    ) -> Result<VarId, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
@@ -179,6 +204,11 @@ pub(super) trait Site {
     /// The body is `lower_precision`'s lowered copy (from_ir/precision.rs):
     /// its values are 16-bit.
     fn lowered(&self) -> bool;
+    /// The GLSL width of argument `k` (1 for a float).
+    fn arg_width(&self, k: usize) -> u8;
+    /// `v`, a parameter's read, is a precision conversion of the
+    /// argument (`f2fmp` or `f2f32`, precision.rs).
+    fn converted(&self, v: Val) -> bool;
 }
 
 /// An operation of glsl_to_nir: its width the widest operand's, a float
@@ -200,6 +230,8 @@ fn op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, Pass
 
 fn dot<S: Site>(s: &mut S, a: Val, b: Val) -> Result<Val, PassError> {
     let o = match a.width {
+        /* ir_builder's dot of floats (ir_builder.cpp:200-208) */
+        1 => NirOp::Fmul,
         2 => NirOp::Fdot2,
         3 => NirOp::Fdot3,
         _ => NirOp::Fdot4,
@@ -208,3 +240,14 @@ fn dot<S: Site>(s: &mut S, a: Val, b: Val) -> Result<Val, PassError> {
 }
 
 const MINMAX: u8 = fp::PRESERVE_NAN | fp::PRESERVE_INF;
+
+/// A refusal of the translation (from_ir's pass) while a body is built.
+fn refused(what: &'static str) -> PassError {
+    PassError::Refused { pass: super::from_ir::PASS, shape: what }
+}
+
+/// The refusal of a call to distance, faceforward or refract with a
+/// constant argument: GLSL's constant folding and reassociate_constant run
+/// into the body with it, which the bodies here do not model.
+const KONST_ARG: &str =
+    "a call to distance, faceforward or refract with a constant argument (GLSL's constant folding runs into the body)";

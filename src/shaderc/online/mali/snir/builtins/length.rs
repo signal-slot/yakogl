@@ -6,9 +6,10 @@
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. NOTICE lists this file from the Upstream lines above.
-//! `sqrt(dot(x, x))` of a vector (builtin_functions.cpp:7121-7129).
+//! `sqrt(dot(x, x))` (builtin_functions.cpp:7121-7129), the dot of a float
+//! a multiplication (ir_builder.cpp:200-208).
 
-use super::{dot, op, Arg, NirOp, PassError, Site, Val};
+use super::{dot, op, Arg, NirOp, PassError, Site, Val, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "length";
 
@@ -19,8 +20,8 @@ pub(in super::super) struct Kind;
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
     match args {
-        [x] if (2..=4).contains(&x.width) && width == 1 => Ok(Kind),
-        _ => Err("a call to length of a float (Mesa's body is sqrt(x * x), not translated yet)"),
+        [x] if (1..=4).contains(&x.width) && width == 1 => Ok(Kind),
+        _ => Err(NO_OVERLOAD),
     }
 }
 
