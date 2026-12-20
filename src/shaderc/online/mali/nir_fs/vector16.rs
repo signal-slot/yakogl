@@ -389,6 +389,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     || (lit && one_op(f, a, b) && conv_pair16(f, x.src[s], y.src[s]))
                     || (one_op(f, a, b) && straddle16(f, x.src[s], y.src[s]))
             }) || chunk(f, a, b)
+                || lane_const16(f, a, b)
                 || bool_select_pair(f, a, b)
                 || (phi_store(f, a)
                     && phi_store(f, b)
@@ -492,6 +493,30 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                             id
                         }
                     };
+                    Val::Pair(id, Swz::H01)
+                }
+                /* a lane beside a constant of a [`lane_const16`] pair: their
+                 * `vec2`, the constant's fp16 half, right before the pair
+                 * (`U16_TO_U32 r5, r1.h0` of `vec2(z, 0.0)`) */
+                (p, q)
+                    if matches!((p, q), (Val::Lane(..), Val::Const(_)) | (Val::Const(_), Val::Lane(..)))
+                        && lane_const16(f, a, b) =>
+                {
+                    let h = |v: Val| match v {
+                        Val::Const(c) => half(c).map(Val::Const),
+                        v => Ok(v),
+                    };
+                    let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [h(p)?, h(q)?, Val::Undef], bits: 16, width: 2 };
+                    let pos = f.nir.order[..f.nir.len]
+                        .iter()
+                        .position(|&o| o as usize == a)
+                        .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let id = f.nir.insert_before(pos, v)?;
+                    f.origin[id as usize] = f.origin[a];
+                    f.pass[id as usize] = f.pass[a];
+                    if pos < k {
+                        k += 1;
+                    }
                     Val::Pair(id, Swz::H01)
                 }
                 /* the masks of a [`phi_store`] pair, or two narrowed
@@ -895,6 +920,46 @@ fn straddle16(f: &Fs<'_>, p: Val, q: Val) -> bool {
     };
     matches!((conv(p), conv(q)), (Some((n, v, i)), Some((m, w, j)))
         if n != m && v == w && i % 2 == 0 && j == i + 1)
+}
+
+/// One-lane nodes `a` and `b` are lanes `2k` and `2k + 1` of one IR vector
+/// operation, the same operation, and an operand is a lane on one side and a
+/// constant on the other (every other operand pairs as [`vectorize16`]'s
+/// `same` pairs it): `nir_lower_alu_width` cuts the vector operation into
+/// its `vec2`s whatever the lanes of a source are (bifrost_nir.c:107), so
+/// the operand is the `vec2` of the lane and the constant, which no
+/// algebraic rule folds lane by lane (dEQP's `mat3_to_mat4` `isOk`:
+/// `mat4(in0)[0] - ref_out0[0]` is `vec4(in0[0], 0.0)` minus a column,
+/// whose `.zw` is `U16_TO_U32 r5, r1.h0` of `vec2(z, 0.0)`, then
+/// `FADD.v2f16 r5, r5^, u2.w1.neg`).
+fn lane_const16(f: &Fs<'_>, a: usize, b: usize) -> bool {
+    let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
+    let Kind::Alu(op) = x.kind else { return false };
+    let o = f.origin[a];
+    if x.kind != y.kind || o != f.origin[b] || f.pass[a] != f.pass[b] {
+        return false;
+    }
+    let Some(lanes) = f.ir_vals.get(o as usize) else { return false };
+    if f.ir_comps.get(o as usize).is_none_or(|&c| c < 2) {
+        return false;
+    }
+    let at = |n: usize| lanes.iter().position(|&v| v == Val::Lane(n as u16, 0));
+    let (Some(i), Some(j)) = (at(a), at(b)) else { return false };
+    if i % 2 != 0 || j != i + 1 {
+        return false;
+    }
+    let mut mixed = false;
+    let paired = (0..op.arity()).all(|s| {
+        let (p, q) = (x.src[s], y.src[s]);
+        match (p, q) {
+            (Val::Lane(..), Val::Const(_)) | (Val::Const(_), Val::Lane(..)) => {
+                mixed = true;
+                lane_key(f, p).is_some() && lane_key(f, q).is_some()
+            }
+            _ => lane_key(f, p).is_some() && lane_key(f, p) == lane_key(f, q) || straddle16(f, p, q),
+        }
+    });
+    paired && mixed
 }
 
 /// Mesa's packed dword of each struct-member word the chain of member
