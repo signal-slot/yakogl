@@ -1088,3 +1088,14 @@ fn matrix_shapes_outside_the_rules_are_refused_by_name() {
         }
     }
 }
+
+/// The locals refused by name (from_ir/locals.rs).
+#[test]
+fn locals_outside_the_rules_are_refused_by_name() {
+    use super::from_ir_tests::{refused, vs};
+    refused(
+        SHC_STAGE_VERTEX,
+        &vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"),
+        "a matrix constructor",
+    );
+}

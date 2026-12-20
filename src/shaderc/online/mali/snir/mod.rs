@@ -81,11 +81,17 @@ pub mod from_ir;
 #[cfg(test)]
 mod from_ir_aggregates_tests;
 #[cfg(test)]
+mod from_ir_alu_tests;
+#[cfg(test)]
+mod from_ir_builtin_call_tests;
+#[cfg(test)]
 mod from_ir_builtinconst_tests;
 #[cfg(test)]
 mod from_ir_call_tests;
 #[cfg(test)]
 mod from_ir_cf_tests;
+#[cfg(test)]
+mod from_ir_glsl_ir_tests;
 #[cfg(test)]
 mod from_ir_int_bool_tests;
 #[cfg(test)]
@@ -109,6 +115,8 @@ mod from_ir_tex_tests;
 #[cfg(test)]
 mod from_ir_uniforms_tests;
 pub mod glsl_const;
+#[cfg(test)]
+mod glsl_const_tests;
 pub mod intrinsics;
 pub mod io_fs;
 #[cfg(test)]

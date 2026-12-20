@@ -59,3 +59,15 @@ pub(super) fn build<S: Site>(s: &mut S, kind: Kind, _width: u8) -> Result<Val, P
     let r = op(s, NirOp::Frsq, 0, &[d])?;
     op(s, NirOp::Fmul, 0, &[x, r])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::from_ir_tests::{refused, vs};
+    use crate::shaderc::SHC_STAGE_VERTEX;
+
+    /// The overloads and arguments refused by name.
+    #[test]
+    fn shapes_outside_the_rules_are_refused_by_name() {
+        refused(SHC_STAGE_VERTEX, &vs("gl_Position = 2.0 * normalize(a * u);"), "a call to normalize of a product");
+    }
+}
