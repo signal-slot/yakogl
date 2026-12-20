@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader of a shape pair written for plan #494 item snir-invtrig (tests/mali_snir_invtrig.rs): acos of a varying in a highp fragment shader, the body Mesa 26.2.1 makes with nir_acos.

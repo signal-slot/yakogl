@@ -2435,7 +2435,7 @@ fn glsl_const_folds_the_inverse_trigonometric_calls_with_glibc_s_bits() {
 fn shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| format!("attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() {{ {body} }}");
     let cases: &[(u32, String, &str)] = &[
-        (SHC_STAGE_VERTEX, vs("gl_Position = acos(a);"), "a call to acos"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = radians(a);"), "a call to radians"),
         (
             SHC_STAGE_VERTEX,
             vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"),
