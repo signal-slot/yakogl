@@ -173,7 +173,13 @@ pub(super) fn vs_fmul16_input(
     let u = Val::Undef;
     let wd = vs_width16(w, s, 2, width);
     let Val::Const(c) = lane(w, s[k], 0) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    /* `fmul(a, -1.0)` is `fneg(a)` (nir_opt_algebraic.py:296, no bit
+     * size), as on an fp32 lane: deqp_constprod_litfirst_array_vs's `f *
+     * vec4(in0)` of `f = -1.0` is Mesa's `FADD.v2f16 r0, r0^.neg, 0x0.neg`
+     * per pair */
+    let neg = c == F32_MINUS_ONE;
     let c = Val::Const(half(c)?);
+    let (op, c) = if neg { (Alu::Fneg, u) } else { (Alu::Fmul, c) };
     /* the narrowings first, where the local's assignment stands: both
      * lanes of an aligned pair of the load read here, or a pair narrowed
      * before (deqp_vscprod_inv_loop0_mediump's `a_input.xyz * 0.1` after
@@ -206,9 +212,9 @@ pub(super) fn vs_fmul16_input(
     for (i, o) in out.iter_mut().enumerate().take(wd) {
         let Val::Lane(f, h) = x[i] else { return Err(MaliError::Defect(Defect::IrIndex)) };
         *o = if whole[i] {
-            Val::Lane(vs_node16w(vs, Alu::Fmul, [Val::Lane(f, 0), c, u], 2)?, h)
+            Val::Lane(vs_node16w(vs, op, [Val::Lane(f, 0), c, u], 2)?, h)
         } else {
-            Val::Lane(vs_node16w(vs, Alu::Fmul, [x[i], c, u], 1)?, 0)
+            Val::Lane(vs_node16w(vs, op, [x[i], c, u], 1)?, 0)
         };
     }
     Ok(())
