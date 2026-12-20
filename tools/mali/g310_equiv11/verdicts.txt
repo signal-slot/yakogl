@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+IDENTICAL deqp_snir_comb71_cmp_frag14
+IDENTICAL deqp_snir_comb71_cond_comb54
+IDENTICAL deqp_snir_comb71_cond_comb71
+IDENTICAL deqp_snir_comb71_cond_frag71
+IDENTICAL deqp_snir_comb71_expr_comb71
+5 identical, 0 differ, 0 skipped
