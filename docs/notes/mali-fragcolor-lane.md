@@ -441,3 +441,33 @@ lane read twice.
   against its z and w, the product the colour's last `ffma` fuses (Mesa
   `fmul((1.0, 0.2), ..)` then `ffma((0.5, 1.0), .., ..)`; next-ideas-1aca's
   cause 3), and the final `MOV` before `BLEND`.
+
+### 5.8 1aca compiles and links (ideas-1aca-finish)
+
+- **No refusal is left.** With pair-graph-u16 on main (the pair graph's
+  nodes are `PairId`, up to 1024), nothing refuses 1aca: glmark2's own
+  program 51b2+1aca compiles and links through glCompileShader's and
+  glLinkProgram's steps, and its corpus verdict is `ok`. The last cause
+  was the node limit; ideas-1aca-finish needed no further compiler change.
+  `tests/mali_gm2_ideas_finish.rs` pins it: the reference texts
+  gm2_ideas_3 and gm2_ideaslane_5 always, glmark2's own texts when the
+  corpus is there. The host draw of the lit lamp
+  (`tests/mali_glmark2_ideas_draw.rs`, `real_lamp_lit`) passes when run
+  with `--include-ignored`; its `#[ignore]` is now stale.
+- **Words, not a refusal.** gm2_ideas_3 is 208 words against Mesa's 209.
+  Rows 0 to 188 are Mesa's. After them the colour's tail is in another
+  order, the values the same:
+  - one specular `FMA` (`FMA.v2f16 r3, r5^.h00, u6.w0, r3^.h00`) is
+    emitted before the last lamp's two `FMA` and their `MKVEC`; Mesa
+    emits those first, then both specular `FMA`;
+  - the three colour terms are summed in another order, so the `MOV` of
+    a constant word and the registers after it differ;
+  - the colour's last word: Mesa multiplies one term by its constant
+    word from the FAU (`FMA r0, u8.w1, r0^, 0x0.neg`) and fuses the
+    product by the inline `0x38000000.h11` into the last `FMA`; we do
+    the reverse. The colour is the same sum; its last fp16 bit may round
+    differently.
+  These are the emit order of the fragment walk's selection (`nir_fs/`),
+  a fidelity change, not a refusal; they stay for a separate item. The
+  `reflect` form's early `v_dir` load (5.7, gm2_ideasmates_1/_2) and the
+  x, y and z node read for z (gm2_ideasmates_3) are also left.
