@@ -1504,13 +1504,14 @@ type Libm = fn(f32, f32) -> f32;
 /// :457-458, sinf, cosf :568-569, atanf, acosf, asinf :570-572, powf :725,
 /// atan2f :752; `tan` is `sin(x) / cos(x)`), as glibc 2.44's function. The
 /// Mali back end carries the exact port (`mali::snir::fold_libm`, built
-/// where `mali::snir` is, the only reader of this scan, and reached through
-/// the code generator's table); elsewhere, none:
+/// where `mali::snir` is, the only reader of this scan: `host-test` and a
+/// product with `mali-shader-nir`, alike; reached through the code
+/// generator's table); elsewhere, none:
 /// [`Scan::eval_builtin`] falls back to `fold_float`'s exact cases.
 /// Elsewhere includes this crate's own unit tests, which hold no code
 /// generator (`mali_codegen::codegen`): the scan's values with the port are
 /// pinned where the port is, by the code generator's tests.
-#[cfg(all(feature = "gpu-mali", feature = "host-test", not(test)))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test)))]
 fn libm(name: &str, arity: usize) -> Option<Libm> {
     fn c() -> &'static super::mali_codegen::FoldLibm {
         &super::mali_codegen::codegen().libm
@@ -1535,7 +1536,7 @@ fn libm(name: &str, arity: usize) -> Option<Libm> {
     })
 }
 
-#[cfg(not(all(feature = "gpu-mali", feature = "host-test", not(test))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test))))]
 fn libm(_: &str, _: usize) -> Option<Libm> {
     None
 }
