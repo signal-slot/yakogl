@@ -162,7 +162,10 @@ pub(super) trait Site {
     /// read here (glsl_to_nir.cpp:2833-2847).
     fn imm(&mut self, x: f32) -> Result<Val, PassError>;
     /// glsl_to_nir's own constant (`nir_fmul_imm`'s, nir_builder.h): a
-    /// `load_const` of `x` at the bit size of `like`, made here.
+    /// `load_const` of `x` at the bit size of `like`, made here. Unlike
+    /// [`Site::imm`] it is not a GLSL constant: no `const_temp`, no deref
+    /// read, always one lane; the bit size follows `like` (a half when
+    /// `like` is one), not the type of the body.
     fn nir_imm(&mut self, x: f64, like: Val) -> Result<Val, PassError>;
     /// The operation `op` of `comps` lanes over `srcs`, read as given.
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError>;
