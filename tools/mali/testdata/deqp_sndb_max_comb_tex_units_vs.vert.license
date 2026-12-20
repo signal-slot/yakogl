@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_vertex (VK-GL-CTS 93bca01, NOTICE 5) as dEQP-GLES2 writes it, verbatim from the DEQP_ES2_PROGRAMS harvest da11eb6b (tools/cts/deps.toml; program 6c23ce8ae1dd1cf5; HOST-ONLY; plan #435 item sndiff-b-refs, shader NIR difference group vs.varying). The program compares gl_MaxCombinedTextureImageUnits with the value the harvest wrote (32); Mesa's panfrost draw gives gl_MaxCombinedTextureImageUnits its own value (96), so Mesa's words keep the IADD_IMM of 32 and compare with that value: they hold Mesa's limit, not ours.
