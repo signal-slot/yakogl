@@ -2079,16 +2079,37 @@ pub fn compile_linked_blocks<'s>(
     let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
     #[cfg(feature = "mali-shader-nir")]
     if let Err(CompileError::BackEnd(super::codegen::BackEndError::Mali(e))) = r {
-        if blend_key == 0 && zero.is_empty() {
+        if blend_key == 0 && zero.is_empty() && !shader_nir_held_off() {
             // SAFETY: nothing the refused compile made is referred to any
             // more: the refusal is a value.
             unsafe { scratch.reset_to(mark) };
             if snir::product::owns_alone(stage, glsl, scratch) {
-                return awaiting_record(stage, glsl, e, scratch, keep);
+                // SAFETY: as above; the classifier's verdict is a value too,
+                // and the record is made from a fresh lowering in the
+                // scratch it used (a long stage would not fit beside it).
+                unsafe { scratch.reset_to(mark) };
+                if let Ok(rec) = awaiting_record(stage, glsl, e, scratch, keep) {
+                    return Ok(rec);
+                }
+                /* a stage the record cannot hold (more varyings than its
+                 * 16 rows, which the old path refused as VaryingLocation):
+                 * that refusal stands, not the record's Defect */
+                // SAFETY: as above, the failed record is a value.
+                unsafe { scratch.reset_to(mark) };
             }
         }
     }
     r
+}
+
+/// Whether a test holds the route to the old path alone (tests.rs
+/// `OldPathAlone`): never in the product.
+#[cfg(feature = "mali-shader-nir")]
+fn shader_nir_held_off() -> bool {
+    #[cfg(test)]
+    return tests::old_path_alone();
+    #[cfg(not(test))]
+    false
 }
 
 /// The record of a stage alone that the old path refused with `e` and the
@@ -2130,6 +2151,9 @@ pub fn compile_program_stage<'s>(
     scratch: &'s Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), snir::PassError> {
+    if shader_nir_held_off() {
+        return Err(snir::PassError::Refused { pass: "the tests", shape: "the old path alone (OldPathAlone)" });
+    }
     let p = snir::product::compile_program(src, scratch)?;
     let mut sc = if stage == SHC_STAGE_VERTEX { p.vs } else { p.fs };
     sc.info.program = program;

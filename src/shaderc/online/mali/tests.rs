@@ -199,12 +199,22 @@ impl Info {
 /// [`compile_linked`] returns; this is for a test of one stage (a gap, a
 /// stage-alone pan_shc reference, the corpus verdicts), and its name says
 /// so at every call.
+///
+/// With the shader NIR path in the product (feature `mali-shader-nir`) a
+/// stage the old path refuses and that path may own compiles to a record
+/// that awaits the program ([`Info::awaits_program`], the verdict left to
+/// glLinkProgram): that is the old path's refusal here, as a stage alone
+/// has no program.
 pub(super) fn compile_alone(stage: u32, src: &str) -> Result<Stage, CompileError> {
     let _k = store::test_keep();
-    store::with_scratch(|s| {
+    let st = store::with_scratch(|s| {
         codegen::compile_linked_blocks(stage, src.as_bytes(), 0, &[], s, store::keep()).map(|(sh, _)| stage_of(&sh))
     })
-    .expect("the scratch arena is free")
+    .expect("the scratch arena is free")?;
+    match st.info.awaits_program {
+        Some(e) => Err(CompileError::BackEnd(codegen::BackEndError::Mali(e))),
+        None => Ok(st),
+    }
 }
 
 /// A compiled record as the tests read it (its arrays copied out of keep).
@@ -349,7 +359,15 @@ pub(super) enum CapEdit {
 
 /// Region `r` with the cap's `edits` applied ([`CapEdit`]). An added word
 /// must be one of the cap's forms.
-fn capped(mut r: Region, edits: &[CapEdit]) -> Region {
+///
+/// A program of the shader NIR path (feature `mali-shader-nir`, a record
+/// whose [`Info::program`] is set) has no pass counter in a kept loop (that
+/// path has none yet, issue #11251): its words are compared with Mesa's as
+/// drawn, the edits left out.
+fn capped(mut r: Region, s: &Stage, edits: &[CapEdit]) -> Region {
+    if s.info.program != 0 {
+        return r;
+    }
     for &e in edits {
         match e {
             CapEdit::Add(at, w) => {
@@ -515,7 +533,7 @@ fn check_fs_stage_capped(f: &Stage, vs: &str, fs: &str, json: &str, vp: Viewport
 /// [`check_fs_stage_capped`] with the uniform words of the reference's
 /// draw given by `uv` (a dword of the stage's uniforms to its fp32 bits).
 fn check_fs_stage_with(f: &Stage, json: &str, vp: Viewport, edits: &[CapEdit], uv: &dyn Fn(u16) -> u32) {
-    let rf = capped(region(json, "fs.fragment").expect("fs.fragment"), edits);
+    let rf = capped(region(json, "fs.fragment").expect("fs.fragment"), f, edits);
     assert_words("fs.fragment", &trim(&f.code), &rf.words);
     assert_facts("fs.fragment", &rf, f.info.work_reg_count, f.info.preload, &f.info.fau, vp, uv);
     /* the padding: up to the next 128 bytes past 16 more */
@@ -573,7 +591,7 @@ fn check_vs_stage_capped(v: &Stage, json: &str, vp: Viewport, edits: &[CapEdit],
     let rp = region(json, "vs.position").expect("vs.position");
     assert_words("vs.position", &pos, &rp.words);
     assert_facts("vs.position", &rp, v.info.work_reg_count, v.info.preload, &v.info.fau, vp, uv_v);
-    let rv = capped(region(json, "vs.varying").expect("vs.varying"), edits);
+    let rv = capped(region(json, "vs.varying").expect("vs.varying"), v, edits);
     assert_words("vs.varying", &var, &rv.words);
     let sec = v.info.secondary.expect("a varying program");
     assert_facts("vs.varying", &rv, sec.work_reg_count, sec.preload, &v.info.fau, vp, uv_v);
@@ -622,8 +640,15 @@ fn check_linked_capped(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) -> (St
     let (v, f) = compile_linked(vs, fs);
     check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
     check_fs_stage_capped(&f, vs, fs, json, VIEWPORT_64X64, edits);
+    /* a program of the shader NIR path (feature `mali-shader-nir`) numbers
+     * the varyings of both records in its one layout, which the link pairs
+     * as they are (link.rs `pair`) */
+    let one_layout = v.info.program != 0 && v.info.program == f.info.program;
     for s in &f.info.varyings {
-        let at = s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name"));
+        let at = match one_layout {
+            true => s.varying,
+            false => s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name")),
+        };
         assert!(
             v.info.varyings.iter().any(|x| x.varying == at && x.offset == s.offset && x.mask == s.mask),
             "{s:?} (vertex location {at:?}) in {:?}",
@@ -705,6 +730,14 @@ fn a_pair_in_another_order_is_byte_equal_to_mesa_26_2_1() {
     const FWD: &str = include_str!("../../../../tools/mali/testdata/varyorder.frag");
     const REV: &str = include_str!("../../../../tools/mali/testdata/varyorder_rev.frag");
     const JSON: &str = include_str!("../../../../tools/mali/testdata/varyorder_rev.expect.json");
+    /* the shader NIR path (feature `mali-shader-nir`) takes both pairs
+     * whole, its one varying layout in both stages: Mesa's words */
+    if cfg!(feature = "mali-shader-nir") {
+        check_program(VS, FWD, JSON);
+        check_linked(VS, REV, JSON);
+    }
+    /* the old path's link of the other order (link.rs `VaryingOrder`) */
+    let _old = OldPathAlone::hold();
     /* the vertex shader's order: the stage alone is Mesa's */
     check_program(VS, FWD, JSON);
     let (v, f) = compile_linked(VS, REV);
@@ -1784,8 +1817,11 @@ const FORM_AT_LINK_FS: &str =
 /// compiles alone, its record marked (`MaliShader::forms_at_link`), and the
 /// link refuses it with the gate's own refusal beside a vertex shader that
 /// stores no constant lane, where the program's graph is the shader's own.
+/// That is the old path's route ([`OldPathAlone`]): the shader NIR path
+/// takes the program whole.
 #[test]
 fn an_operand_form_refusal_waits_for_the_link() {
+    let _old = OldPathAlone::hold();
     let alone = compile_alone(SHC_STAGE_FRAGMENT, FORM_AT_LINK_FS).expect("compiles alone");
     assert!(alone.info.forms_at_link);
     let plain = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v; }";
@@ -2002,13 +2038,52 @@ pub(super) fn injected_refusal(stage: u32) -> Option<MaliError> {
     injected()[(stage == SHC_STAGE_FRAGMENT) as usize].pop_front().flatten()
 }
 
+/// While set, the product's route is the old path alone: with the shader
+/// NIR path in the product (feature `mali-shader-nir`) neither a stage
+/// alone nor a program is that path's (mod.rs `shader_nir_held_off`). Set
+/// by [`OldPathAlone`] only.
+static OLD_PATH_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a test holds the route to the old path ([`OLD_PATH_ALONE`]).
+#[cfg(feature = "mali-shader-nir")]
+pub(super) fn old_path_alone() -> bool {
+    OLD_PATH_ALONE.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// The route is the old path alone while this lives ([`OLD_PATH_ALONE`]),
+/// under `store::test_lock` as [`InjectedRefusals`]. A test of the old
+/// path's own route (a refusal it keeps for the link, a gap it reaches
+/// there) holds one: with `mali-shader-nir` the shader NIR path would take
+/// the program and that route would not run. Without the feature it
+/// changes nothing.
+struct OldPathAlone {
+    _serial: store::Serial,
+}
+
+impl OldPathAlone {
+    fn hold() -> Self {
+        let _serial = store::test_lock();
+        OLD_PATH_ALONE.store(true, std::sync::atomic::Ordering::SeqCst);
+        Self { _serial }
+    }
+}
+
+impl Drop for OldPathAlone {
+    fn drop(&mut self) {
+        /* before the lock: the fields drop after this body */
+        OLD_PATH_ALONE.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// The compiles refuse as [`INJECTED`] says while this lives, under
 /// `store::test_lock` (every compile of the tests takes it, so no other
 /// test's compile meets the refusals); the queues are emptied on drop. A
 /// test of what follows a refusal (a retry, the link's answer to a record)
 /// holds one, so that whether the back end lowers its shader's shape does
-/// not move its verdict.
+/// not move its verdict. The refusals are the old path's, so the route is
+/// that path alone meanwhile ([`OldPathAlone`]).
 struct InjectedRefusals {
+    _old: OldPathAlone,
     _serial: store::Serial,
 }
 
@@ -2016,7 +2091,7 @@ impl InjectedRefusals {
     fn hold(vertex: &[Option<MaliError>], fragment: &[Option<MaliError>]) -> Self {
         let _serial = store::test_lock();
         *injected() = [vertex.iter().copied().collect(), fragment.iter().copied().collect()];
-        Self { _serial }
+        Self { _old: OldPathAlone::hold(), _serial }
     }
 
     /// The entries no compile has taken, per stage.
@@ -6155,7 +6230,7 @@ fn check_stages_capped(name: &str, v: &Stage, f: &Stage, json: &str, vs_values: 
             assert_eq!(secondary_offset(json), None, "{name}: secondary_offset");
         }
     }
-    let rf = capped(region(json, "fs.fragment").expect("fs.fragment"), edits);
+    let rf = capped(region(json, "fs.fragment").expect("fs.fragment"), f, edits);
     assert_words(&format!("{name} fs.fragment"), &trim(&f.code), &rf.words);
     assert_facts(&format!("{name} fs.fragment"), &rf, f.info.work_reg_count, f.info.preload, &f.info.fau, vp, &|_| 0);
     assert_eq!(f.code.len(), padded_words(rf.words.len()), "{name}: the padding");
@@ -6572,6 +6647,8 @@ fn fill_color_s_stroke_term_is_moved_into_the_vertex_shader() {
     use super::motion::{self, Moved, Node};
     let fs_src = td!("fvg_fill_color_nodiscard_noscissor.frag");
     let vs_src = td!("fvg_fill_color_nodiscard_noscissor.vert");
+    /* the old path's motion record (the shader NIR path keeps none) */
+    let _old = OldPathAlone::hold();
     let f = compile_alone(SHC_STAGE_FRAGMENT, fs_src).expect("compiles");
     assert_eq!(f.info.moved.len(), 1);
     let m = f.info.moved[0];
@@ -6634,6 +6711,9 @@ fn a_sum_of_two_lanes_is_moved_once_by_pan_shc() {
     use super::motion::Node;
     use super::nir::Alu;
     let (vs, fs, json) = (td!("s4_motion_sum.vert"), td!("s4_motion_sum.frag"), td!("pan_shc-out/s4_motion_sum.json"));
+    /* the old path's motion (the shader NIR path moves nothing into a
+     * record: its program's layout is its own) */
+    let _old = OldPathAlone::hold();
     let f = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("the fragment shader compiles");
     assert_eq!(f.info.moved.len(), 1, "{:?}", f.info.moved);
     let m = f.info.moved[0];
@@ -7380,6 +7460,24 @@ fn case_199_fragment_trunc_is_byte_equal_to_mesa_26_2_1() {
 fn the_motion_guard_pair_is_byte_equal_to_mesa_26_2_1() {
     use super::motion::Node;
     use super::nir::Alu;
+    /* the shader NIR path (feature `mali-shader-nir`) takes both programs
+     * whole: Mesa's words, no motion record */
+    if cfg!(feature = "mali-shader-nir") {
+        let (vs, fs, json) = (
+            td!("motion_guard_conv_fneg.vert"),
+            td!("motion_guard_conv_fneg.frag"),
+            td!("motion_guard_conv_fneg.expect.json"),
+        );
+        check_linked_for("motion_guard_conv_fneg", vs, fs, json);
+        let (vs, fs, json) = (
+            td!("motion_guard_interp_mul.vert"),
+            td!("motion_guard_interp_mul.frag"),
+            td!("motion_guard_interp_mul.expect.json"),
+        );
+        check_linked_for("motion_guard_interp_mul", vs, fs, json);
+    }
+    /* the old path's motion */
+    let _old = OldPathAlone::hold();
     let (vs, fs, json) = (
         td!("motion_guard_conv_fneg.vert"),
         td!("motion_guard_conv_fneg.frag"),
@@ -8409,6 +8507,7 @@ fn builtin_45_is_mesa_26_2_1_with_the_loop_cap() {
     let f = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("the fragment shader compiles");
     let rf = capped(
         region(json, "fs.fragment").expect("fs.fragment"),
+        &f,
         &[
             CapEdit::Fix(4, 0x0110c400000000c0), // IADD_IMM.i32 r4, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r4, 0x0, #0x0)
             CapEdit::Add(5, 0x5110c500001000c0), // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
@@ -11601,6 +11700,28 @@ fn other_63_matattr_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(after(json, "attribute_buffers").expect("a buffer table").matches("\"size\"").count(), ours.len());
 }
 
+/// The attribute records of vertex stage `v` against Mesa's draw `json`:
+/// numbered in location order, and as many Attribute descriptors as Mesa's
+/// (the frame builder builds one per record up to the highest,
+/// src/mali/backend.rs `vertex_attributes`). The old path lists every
+/// record, so they are 0, 1, ... A program of the shader NIR path (feature
+/// `mali-shader-nir`) lists the records its loads read: a record Mesa
+/// numbers whose load a late fold removed (`vsattr_latefold*`) is a gap
+/// below the highest, which the frame builder fills as Mesa's descriptor.
+fn assert_attribute_records(name: &str, v: &Stage, json: &str) {
+    let mut records = v.info.attributes.clone();
+    records.sort_unstable();
+    let recs: Vec<u8> = records.iter().map(|&(_, rec)| rec).collect();
+    if v.info.program == 0 {
+        let want: Vec<u8> = (0..records.len() as u8).collect();
+        assert_eq!(recs, want, "{name}: records by location");
+    } else {
+        assert!(recs.windows(2).all(|w| w[0] < w[1]), "{name}: records by location: {recs:?}");
+    }
+    let descriptors = recs.last().map_or(0, |&r| usize::from(r) + 1);
+    assert_eq!(descriptors, attribute_records(json).len(), "{name}: Mesa's Attribute descriptors");
+}
+
 /// The attribute index of a vertex shader's loads is Mesa's
 /// (docs/notes/mali-builtin-inputs.md, "Attribute records"): the
 /// locations a load reads where Mesa numbers them (`nir_recompute_io_bases`,
@@ -11647,11 +11768,7 @@ fn vertex_attribute_indices_count_the_locations_mesa_numbers() {
             failed.push(format!("{name}: not the shim's words"));
             continue;
         };
-        let mut records = v.info.attributes.clone();
-        records.sort_unstable();
-        let want: Vec<u8> = (0..records.len() as u8).collect();
-        assert_eq!(records.iter().map(|&(_, rec)| rec).collect::<Vec<_>>(), want, "{name}: records by location");
-        assert_eq!(records.len(), attribute_records(json).len(), "{name}: Mesa's Attribute descriptors");
+        assert_attribute_records(name, &v, json);
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
@@ -11735,11 +11852,7 @@ fn a_late_fold_is_refused_only_where_the_attribute_numbering_depends_on_it() {
             panic!("{name}: alone: refused, {e:?}");
         }
         let v = linked(vs, fs).unwrap_or_else(|e| panic!("{name}: refused, {e:?}"));
-        let mut records = v.info.attributes.clone();
-        records.sort_unstable();
-        let want: Vec<u8> = (0..records.len() as u8).collect();
-        assert_eq!(records.iter().map(|&(_, rec)| rec).collect::<Vec<_>>(), want, "{name}: records by location");
-        assert_eq!(records.len(), attribute_records(json).len(), "{name}: Mesa's Attribute descriptors");
+        assert_attribute_records(name, &v, json);
     }
 }
 
@@ -11972,6 +12085,13 @@ fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
         assert!(alu_at(&ir, half.val).is_some_and(|(a, _)| a == AluOp::Fadd), "rebalanced: {ir:?}");
     }
     let (name, vs, fs, json) = pair!("prec_rebal_local16");
+    /* the shader NIR path (feature `mali-shader-nir`) takes the program and
+     * builds the sums at 16 bits, as Mesa: byte-equal there */
+    if cfg!(feature = "mali-shader-nir") {
+        check_program(vs, fs, json);
+    }
+    /* the vertex walk's own words */
+    let _old = OldPathAlone::hold();
     let Err(e) = std::panic::catch_unwind(|| check_program(vs, fs, json)) else {
         panic!("{name}: byte-equal now; move it to the test above")
     };
@@ -13426,6 +13546,9 @@ fn a_varying_read_only_by_a_moved_expression_loses_its_store_and_one_with_anothe
              void main()\n{{\n    float res = v_in0.z + v_in1.x;\n    gl_FragColor = {colour};\n}}\n"
         )
     };
+    /* the old path's link of a moved expression (the shader NIR path's
+     * program is Mesa's link as a whole: deqp_mixprec3_hp2_sum) */
+    let _old = OldPathAlone::hold();
     let stored = |colour: &str| {
         let (v, f) = link_stages(VS, &fs(colour)).unwrap_or_else(|r| panic!("{colour}: refused: {r:?}"));
         /* the sum moved: the fragment shader loads `v_in0`'s `.z` lane alone */
