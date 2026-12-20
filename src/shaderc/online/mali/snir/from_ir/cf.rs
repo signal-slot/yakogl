@@ -278,6 +278,20 @@ fn first_value(l: &L<'_>) -> Option<u32> {
     }
 }
 
+/// The greatest value under an item; None for an item of no value.
+fn last_value(l: &L<'_>) -> Option<u32> {
+    let max = |x: &[L<'_>]| x.iter().filter_map(last_value).max();
+    match *l {
+        L::Instr(i) => Some(i),
+        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+            [max(then_), max(else_)].into_iter().flatten().max()
+        }
+        L::Loop { body, cont, .. } => [max(body), max(cont)].into_iter().flatten().max(),
+        L::Call { list, .. } => max(list),
+        L::Break | L::Continue | L::Return | L::SetFlag(_) => None,
+    }
+}
+
 /// [`group_calls`] of a list inside the body `within` (all: `(0, MAX)`).
 fn group_list<'a>(
     list: &'a [L<'a>],
@@ -302,7 +316,14 @@ fn group_list<'a>(
     let mut out = AVec::new();
     let mut i = 0;
     while i < list.len() {
-        if let Some((k, b)) = first_value(&list[i]).and_then(body_of) {
+        /* an `if` or loop that holds values past the body is the
+         * caller's, the call inside one of its branches (the right
+         * operand of an `||` or `&&`, ast_to_hir.cpp:1664-1730): its
+         * branches are grouped below */
+        let past = |b: super::user_calls::Body| {
+            !matches!(list[i], L::Instr(_)) && last_value(&list[i]).is_some_and(|v| v >= b.tail)
+        };
+        if let Some((k, b)) = first_value(&list[i]).and_then(body_of).filter(|&(_, b)| !past(b)) {
             /* to the last item of the body; the items of no value between */
             let mut j = i;
             for (x, l) in list.iter().enumerate().skip(i + 1) {

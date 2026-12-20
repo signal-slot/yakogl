@@ -396,7 +396,7 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
 /// that is no constant ([`Chain::CtorFirst`]).
 pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
     for (l, d) in m.locals.iter().enumerate() {
-        if !d.name.is_empty() {
+        if !d.name.is_empty() || stored_in_two_lists(m, l) {
             continue;
         }
         later_lanes(m, chain, l);
@@ -436,6 +436,39 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
             _ => Chain::CtorFirst(l as u32),
         };
     }
+}
+
+/// The temporary `l` is stored in more than one statement list: the front
+/// end's slot of a `?:` or a short circuit with a side effect (lower.rs
+/// `Expr::Select`, `short_circuit`), each operand stored in its branch,
+/// as ast_to_hir's `conditional_tmp`, `or_tmp` and `and_tmp`
+/// (ast_to_hir.cpp:1664-1730, :1985-2010). A constructor's temporary is
+/// stored in the one list of its statement.
+fn stored_in_two_lists(m: &Module<'_>, l: usize) -> bool {
+    fn walk(m: &Module<'_>, nodes: &[Node], l: usize, depth: u32, next: &mut u32, seen: &mut Option<u32>) -> bool {
+        let me = *next;
+        *next += 1;
+        for n in nodes {
+            let two = match *n {
+                Node::Instr(i) => {
+                    let store = matches!(m.instr(i), Some(&Op::StoreLocal { local, .. }) if local.0 as usize == l);
+                    store && *seen.get_or_insert(me) != me
+                }
+                Node::If { then_, else_, .. } => {
+                    depth >= 64
+                        || walk(m, m.nodes_of(then_), l, depth + 1, next, seen)
+                        || walk(m, m.nodes_of(else_), l, depth + 1, next, seen)
+                }
+                Node::Loop { body, .. } => depth >= 64 || walk(m, m.nodes_of(body), l, depth + 1, next, seen),
+                Node::Break | Node::Continue | Node::Return => false,
+            };
+            if two {
+                return true;
+            }
+        }
+        false
+    }
+    walk(m, m.nodes_of(m.body), l, 0, &mut 0, &mut None)
 }
 
 /// The lane stores of the constructor temporary `l` that GLSL makes after
