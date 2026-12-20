@@ -53,7 +53,15 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_rebalance
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) every reference of [`MATCHED`] is byte-equal as well.
+//! `param_arg_fs` is so because GLSL's passes on that path
+//! (glsl.rs `passes_nir`) take the argument's store to the expanded call's
+//! `param` (snir/from_ir/user_calls.rs) as the `ir_call` rvalue it is in
+//! GLSL, and balance it.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
