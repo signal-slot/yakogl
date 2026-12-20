@@ -8891,6 +8891,11 @@ impl<'a> Lower<'_, 'a> {
                 self.bind(l, global)?;
                 self.store_columns(l, &cols, out)?;
                 self.mark_columns(n, Some(e));
+                /* a `const` matrix's initializer, as a vector's
+                 * ([`ir::Origin::Init`]) */
+                if storage == StorageQualifier::Const {
+                    self.mark_const_columns(n);
+                }
                 return Ok(());
             }
             let src = self.value(e, comps, out)?;
@@ -10188,7 +10193,21 @@ impl<'a> Lower<'_, 'a> {
         };
         let end = self.instrs.len() as u32;
         for j in 0..n {
-            self.set_origin(ValueId(end - u32::from(n) + u32::from(j)), ir::Origin::Column { col: j, rhs: kind });
+            self.set_origin(
+                ValueId(end - u32::from(n) + u32::from(j)),
+                ir::Origin::Column { col: j, rhs: kind, konst: false },
+            );
+        }
+    }
+
+    /// Mark the last `n` column stores ([`Self::mark_columns`]) as the
+    /// initializer of a `const` matrix (`konst` of [`ir::Origin::Column`]).
+    fn mark_const_columns(&mut self, n: u8) {
+        let end = self.instrs.len();
+        for i in end - usize::from(n)..end {
+            if let Some(ir::Origin::Column { konst, .. }) = self.origin.as_mut_slice().get_mut(i) {
+                *konst = true;
+            }
         }
     }
 

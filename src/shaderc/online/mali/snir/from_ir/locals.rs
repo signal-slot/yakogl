@@ -549,7 +549,7 @@ fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
 /// is not one of the forms built (the file's head).
 pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
-        let Some(Origin::Column { col: 0, rhs }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let Some(Origin::Column { col: 0, rhs, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
         lhs_of(m, first, n)?;
         match rhs {
@@ -975,7 +975,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// others'.
     pub(super) fn matrix_store(&mut self, v: ValueId) -> Result<(), PassError> {
         let m = self.m;
-        let Some(Origin::Column { col, rhs }) = m.origin_of(v) else { return Err(shape("a matrix assignment")) };
+        let Some(Origin::Column { col, rhs, .. }) = m.origin_of(v) else { return Err(shape("a matrix assignment")) };
         if col != 0 {
             return Ok(());
         }

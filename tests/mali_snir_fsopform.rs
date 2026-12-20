@@ -7,7 +7,8 @@
 //! docs/notes/mali-shader-nir.md). The programs are the references in
 //! tools/mali/testdata/<name>.expect.json, Mesa 26.2.1's words.
 //!
-//! Two steps of the path make `mk_mulb` and `const_negsrc` Mesa's words:
+//! Three steps of the path make `mk_mulb`, `const_negsrc` and
+//! `splat_negsrc` Mesa's words:
 //!
 //! - a matrix output's copy at the end of the shader is split by column as
 //!   an array's (snir/io_vs.rs `lower_outputs_to_temporaries`:
@@ -18,7 +19,12 @@
 //!   `reassociation`) no longer refuses a literal plus a sum of two
 //!   literals (`float(4.5) + float(-0.0) + float(-4.5)` of `const_negsrc`):
 //!   the walk stops at a sum of two constants and moves nothing, in GLSL
-//!   and in mali/glsl.rs alike.
+//!   and in mali/glsl.rs alike;
+//! - a `const` matrix's initializer is marked `const` like a vector's
+//!   (lower.rs `declare_var`, `Origin::Column { konst }`), so a mediump or
+//!   lowp one is stored at 16 bits (statements.rs `half_const`, its
+//!   constant and its copy at fp16 in mat_ctor.rs): `const lowp mat2 in0`
+//!   of `splat_negsrc`.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
@@ -60,6 +66,10 @@ const LOWERED: &[&str] = &[
     /* `c * (d + K)` with a dead sum of three literals: the guard of
      * reassociate_constant leaves a sum of two literals alone */
     "deqp_fsopform2_const_negsrc",
+    /* `in0 - v_coords` of a `const lowp mat2` global: the front end marks
+     * the matrix's initializer `const` (`Origin::Column { konst }`), so
+     * the global is stored at 16 bits */
+    "deqp_fsopform2_splat_negsrc",
 ];
 
 /// The programs the path refuses and the product compiles byte-equal on
@@ -71,18 +81,9 @@ const OLD_WALK: &[&str] = &[
     "deqp_fsopform2_mk_adda",
 ];
 
-/// What every `MaliError::FsOperandForm` refusal says.
-const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
-
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: glsl_to_nir, a mediump or lowp local stored at full width
-     * (`const lowp mat2 in0`: the front end marks no matrix initializer a
-     * `const` one, lower.rs `declare_var`, so statements.rs `half_const`
-     * does not see it) */
-    ("deqp_fsopform2_splat_negsrc", OPERAND_FORM),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
