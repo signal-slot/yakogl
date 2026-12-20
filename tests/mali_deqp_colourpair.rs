@@ -35,13 +35,15 @@
 //! sum and 0.0 and a constant then a uniform's component as words of the
 //! colour (`rnd_fs_uniform_tz_ck`), and a mixed constructor's constant
 //! lanes across two 16-bit pairs, each its own lane's rule
-//! (`rnd_fs_zk_tree`). `rnd_fs_ck_madd` compiles to Mesa's operations and
-//! values since then, with other words ([`FS_DIFFERS`]): Mesa makes the
-//! product's two constant pairs with `IADD_IMM`, we push them to the FAU.
+//! (`rnd_fs_zk_tree`). `rnd_fs_ck_madd` compiled to Mesa's operations and
+//! values since then, with other words; it is byte-equal since the product's
+//! two constant pairs, words of a mediump `vec4` constant read beside the
+//! uniform, stay moves as Mesa's `bi_opt_copy_prop` leaves them
+//! (`IADD_IMM.i32 r1, 0x0, #0x3C003400`, `#0xC000BC00`; nir_fs
+//! `move_wide_constants`), not FAU words.
 //!
 //! `contract` checks every `deqp_colourpair_*` reference on disk
-//! (`mali_ref::assert_contract`): each of [`DIFFERS`] and [`FS_DIFFERS`]
-//! keeps compiling, and every other one compiles or is refused as a gap,
+//! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling, and every other one compiles or is refused as a gap,
 //! never a back-end defect or a panic. `differs_in_the_vertex_program_alone`
 //! keeps the fragment programs of [`DIFFERS`] Mesa's.
 //!
@@ -66,15 +68,6 @@ mod mali_ref;
 /// family's vertex side). Their constant colour lanes are stored as Mesa
 /// stores them, and their fragment programs are Mesa's.
 const DIFFERS: &[&str] = &["deqp_colourpair_ck_lane_mediump", "deqp_colourpair_rnd_vs_mediump_kept"];
-
-/// The references that compile with other words than Mesa's in the
-/// fragment program, the same operations on the same values:
-/// `rnd_fs_ck_madd`'s products by the constant pairs `(0.25, 1.0)` and
-/// `(-1.0, -2.0)`, which Mesa makes with `IADD_IMM.i32 r1, 0x0,
-/// #0x3C003400` and `#0xC000BC00` (the FAU holds the colour's `-3.0` and
-/// `-1.5` alone) and we push to the FAU (`MOV.i32 r1, u3.w0`). Why Mesa
-/// does not push them is not established (docs/notes/mali-deqp-colourpair.md).
-const FS_DIFFERS: &[&str] = &["deqp_colourpair_rnd_fs_ck_madd"];
 
 /// Byte-compares `fs.fragment` of a reference, leaving the vertex regions
 /// out: the vertex program of a `rnd_fs_*` reference is a plain attribute
@@ -127,7 +120,6 @@ fn rnd_fs_ck_lz() {
 }
 
 #[test]
-#[ignore = "differs: Mesa makes the product's constant pairs with IADD_IMM, we push them to the FAU"]
 fn rnd_fs_ck_madd() {
     assert_fs_matches("deqp_colourpair_rnd_fs_ck_madd");
 }
@@ -195,8 +187,7 @@ fn rnd_vs_zk_lz() {
 /// The contract of every `deqp_colourpair_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    let differs: Vec<&str> = DIFFERS.iter().chain(FS_DIFFERS).copied().collect();
-    mali_ref::assert_contract("deqp_colourpair_", &[], &differs);
+    mali_ref::assert_contract("deqp_colourpair_", &[], DIFFERS);
 }
 
 /// Each of [`DIFFERS`] differs from Mesa's in the vertex program alone: its

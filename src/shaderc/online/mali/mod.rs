@@ -1671,6 +1671,9 @@ fn compile_stage<'s>(
             return Err(MaliError::MixedPrecision);
         }
         marks.note(Table::UboRows, ubo.rows());
+        /* the words of a wide fp16 constant read beside a uniform stay
+         * moves, as `bi_opt_copy_prop` leaves them */
+        nir_fs::move_wide_constants(&mut p, &f, m)?;
         let c = finish(&mut p, &mut layout, true, &ubo, scratch, out, marks)?;
         sc.info.preload = c.preload;
         sc.info.work_reg_count = c.work_reg_count;
