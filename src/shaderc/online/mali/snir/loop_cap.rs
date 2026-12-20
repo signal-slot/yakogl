@@ -27,6 +27,14 @@
 //!                   if (ior %test, %stop) break
 //! ```
 //!
+//! The counter's words are the old walks' (the `CapEdit` lists of the
+//! crate's tests hold for both paths): the limit a counted loop's count of
+//! head entries, the step and its compare placed as the old walks place
+//! them ([`cap_loop`]), the `ior` 32-bit, a 16-bit test read as its low
+//! half (`LSHIFT_OR.i32 .., rt^.h0, 0x0.b00, rs^`). Where the old walks'
+//! words differ from Mesa's past the counter, the rest stays Mesa's here
+//! (tests.rs notes those programs).
+//!
 //! The test is the loop's first `if (c) break;` at the body's level with
 //! nothing but the `break` on its then side: every pass that reaches the
 //! end of the body went through it. Where Mesa merged several exits into
@@ -34,7 +42,7 @@
 //! from more than the block before the loop and the body's end, is refused
 //! by name, never left without a counter.
 //!
-//! The limit is the loop's own count of tests when the test is `i OP
+//! The limit is the loop's own count of head entries when the test is `i OP
 //! constant` on a counter stepped by a constant from a constant
 //! ([`counted`]), so the counter never ends a loop the program bounds
 //! itself (a constant `for` Mesa keeps because it is too long to unroll);
@@ -42,7 +50,7 @@
 
 use super::super::select as old_select;
 use super::opcodes::NirOp;
-use super::{BlockId, Builder, CfId, CfKind, CfList, Cursor, DefId, InstrId, JumpKind, Kind, PassError, Shader};
+use super::{BlockId, Builder, CfId, CfKind, CfList, Cursor, DefId, InstrId, JumpKind, Kind, PassError, Shader, Stage};
 use crate::shaderc::online::loop_count::EXACT_PASSES_MAX;
 
 const PASS: &str = "loop_cap";
@@ -176,8 +184,12 @@ fn stepped(sh: &Shader, phi: DefId, header: BlockId, pre: BlockId) -> Option<(u3
     Some((init?, step, float))
 }
 
-/// How many times the loop's test `cond` (true: leave) is evaluated, the
-/// time it leaves included, when the program fixes that: `cond` compares a
+/// How many times the loop's head is entered, the time it leaves included,
+/// when the program fixes that: the times its test `cond` (true: leave) is
+/// evaluated, and one more when the test reads the step (Mesa made a
+/// do-while of a `for`, its first test known true and gone), which is the
+/// old walks' count of the GLSL head test (`loop_cap_limit`,
+/// `loop_count::constant_loop_entries`: `#0x66` for 101 passes). `cond` compares a
 /// counter of the loop ([`stepped`]), or its step, with a constant. The
 /// count is simulated, in i32 with every step checked for overflow or in
 /// f32 on whole numbers of at most 2^24, as the shared rule of the other
@@ -232,7 +244,7 @@ fn counted(sh: &Shader, cond: DefId, header: BlockId, pre: BlockId) -> Option<u3
                 _ => return None,
             };
             if leave {
-                return Some(passes);
+                return Some(passes + u32::from(after_step));
             }
             x += c;
         }
@@ -256,7 +268,7 @@ fn counted(sh: &Shader, cond: DefId, header: BlockId, pre: BlockId) -> Option<u3
             _ => return None,
         };
         if leave {
-            return Some(passes);
+            return Some(passes + u32::from(after_step));
         }
         x = x.checked_add(c)?;
     }
@@ -289,14 +301,24 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
     if nif.is_none() {
         return refuse("a loop without an `if (c) break;` at its body's level");
     }
-    let CfKind::If { cond, .. } = sh.cf(nif).kind else { return refuse("a node that is no if") };
+    let CfKind::If { cond, else_list, .. } = sh.cf(nif).kind else { return refuse("a node that is no if") };
     let test = sh.src_def(cond);
     let bits = sh.def(test).bits;
+    /* an 8-bit test takes the compare narrowed; a 16-bit one is OR-ed at
+     * 32 bits, read as its low half (the old walks' `op32(Ior, ..)`:
+     * `LSHIFT_OR.i32 .., rt^.h0, 0x0.b00, rs^`, select.rs
+     * `alu_src_index`). That `ior` of a 16-bit and a 32-bit source is no
+     * valid NIR; this pass runs after the last one, and only the selection
+     * reads it */
     let narrow = match bits {
-        32 => None,
-        16 => Some(NirOp::I2i16),
+        32 | 16 => None,
         8 => Some(NirOp::I2i8),
         _ => return refuse("a loop test of another size than 8, 16 or 32 bits"),
+    };
+    let wide = |sh: &mut Shader, d: DefId| {
+        if bits == 16 {
+            sh.def_mut(d).bits = 32;
+        }
     };
     /* the first test's mask: Mesa makes one terminator of a loop's exits,
      * `ior(c2, c1)` with the later condition first
@@ -330,13 +352,32 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
     let phi = sh.phi_create(1, 32)?;
     sh.instr_insert(at, phi)?;
     let count = sh.instr(phi).def;
-    /* the step, its compare and the `ior` right after the test they join
-     * (the place the old walks give them), or at the end of the block
-     * before the `if` when the test is a phi or stands in another block */
+    /* the step and its compare where the old walks give them. A
+     * terminator Mesa merged at the body's end (a do-while's `if (c1)
+     * break;` and its tail test, nir_fs/walk_nodes.rs `tail_after_break`):
+     * before the terminator's `ior`s, after every exit's compare. Else in
+     * a vertex shader before the test's compare (nir/, the counter at the
+     * head), in a fragment shader after it, before its first reader
+     * (sched.rs `schedule_capped`). At the end of the block before the
+     * `if` when the test is a phi or stands in another block */
     let before = sh.cf_tree_last(sh.cf(nif).prev);
     let first_instr = sh.def_instr(first);
     let in_place = sh.instr(first_instr).block == before && !matches!(sh.instr(first_instr).kind, Kind::Phi);
-    let at = if in_place { Cursor::AfterInstr(first_instr) } else { Cursor::AfterBlock(before) };
+    let empty = |sh: &Shader, l: CfList| one_block(sh, l).is_some_and(|b| sh.block_first_instr(b).is_none());
+    /* the terminator ends the pass: nothing after it but the copies into
+     * the header's vector phis (no step, no store) */
+    let copies = |sh: &Shader, b: BlockId| {
+        sh.block_instrs(b).all(|i| {
+            matches!(sh.instr(i).kind, Kind::Alu { op: NirOp::Vec2 | NirOp::Vec3 | NirOp::Vec4 | NirOp::Mov, .. })
+        })
+    };
+    let tail = sh.cf(nif).next == body.last && empty(sh, else_list) && copies(sh, sh.cf_tree_first(body.last));
+    let at = match (in_place, merged != 0 && tail, sh.stage) {
+        (false, ..) => Cursor::AfterBlock(before),
+        (true, true, _) => Cursor::BeforeInstr(later[merged - 1].1),
+        (true, false, Stage::Vertex) => Cursor::BeforeInstr(first_instr),
+        (true, false, _) => Cursor::AfterInstr(first_instr),
+    };
     let mut b = Builder::at(sh, at);
     let minus_one = b.imm(32, 0xffff_ffff)?;
     let next = b.alu(NirOp::Iadd, &[count.into(), minus_one.into()])?;
@@ -349,8 +390,15 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
         Some(op) => b.alu(op, &[stop.into()])?,
         None => stop,
     };
+    /* the `ior` right after the test's compare (in a vertex shader the
+     * step and its compare stand before it) */
+    let head_first = matches!(at, Cursor::BeforeInstr(i) if i == first_instr);
+    if head_first {
+        b.cursor = Cursor::AfterInstr(first_instr);
+    }
     let mut either = b.alu(NirOp::Ior, &[first.into(), stop_n.into()])?;
-    /* the terminator's own `ior`s again on the new mask: each in the old
+    wide(b.sh, either);
+    /* the terminator's own `ior`s again on the new mask, each in the old
      * one's place when the first test stands in this block (they read it,
      * so they stand after it here), else after the counter's words */
     for &(c, old) in later[..merged].iter().rev() {
@@ -358,6 +406,7 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
             b.cursor = Cursor::BeforeInstr(old);
         }
         either = b.alu(NirOp::Ior, &[c.into(), either.into()])?;
+        wide(b.sh, either);
     }
     sh.src_rewrite(cond, either);
     for &(_, old) in &later[..merged] {
