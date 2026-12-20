@@ -170,7 +170,6 @@ fn op_degrees_vec2() {
 /// A random expression with a dead chain of negated literals
 /// (`random.basic_expression.fragment.75`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_basic_fs75() {
     mali_ref::assert_matches("deqp_cfold3_rnd_basic_fs75");
 }

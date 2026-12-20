@@ -475,25 +475,21 @@ fn op_binary_sub_assign_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_binary_sub_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_sub_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_bool_all_vs_none() {
     mali_ref::assert_matches("deqp_arith_op_bool_all_vs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_bool_any_vs_none() {
     mali_ref::assert_matches("deqp_arith_op_bool_any_vs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_abs_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_abs_fs_mediump");
 }
@@ -589,7 +585,6 @@ fn op_common_min_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_mix_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_mix_fs_mediump");
 }
@@ -762,7 +757,6 @@ fn op_geometric_reflect_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_geometric_reflect_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_geometric_reflect_fs_mediump");
 }
@@ -800,7 +794,6 @@ fn op_unary_incdec_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_unary_unary_minus_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_unary_unary_minus_fs_mediump");
 }
@@ -917,7 +910,6 @@ fn random_frcp_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_frsq_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_frsq_fs_mediump");
 }

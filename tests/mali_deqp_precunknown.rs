@@ -63,7 +63,6 @@ fn pins_and_contract() {
 
 /// `asin(sin(d))` of a mediump uniform vec4 into a mediump varying.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
 fn trigonometric_vertex_23() {
     mali_ref::assert_matches("deqp_precunknown_tv23");
 }

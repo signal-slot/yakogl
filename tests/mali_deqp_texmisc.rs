@@ -161,7 +161,6 @@ fn texmisc_fcm_int_bool_to_vec2() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_int_to_mat2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_to_mat2");
 }

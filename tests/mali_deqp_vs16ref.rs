@@ -36,7 +36,6 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_ball_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_ball_bvec3");
 }
@@ -48,7 +47,6 @@ fn vs16ref_ball_bvec4() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bany_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_bany_bvec3");
 }

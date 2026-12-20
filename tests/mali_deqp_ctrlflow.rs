@@ -226,7 +226,6 @@ fn ctrlflow_fs_struct_select() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ctrlflow_fs_vec_cond() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_vec_cond");
 }
