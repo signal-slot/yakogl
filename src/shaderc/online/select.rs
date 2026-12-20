@@ -657,6 +657,21 @@ struct Sel<'a> {
     /// [`SelectOptions::s20_literals`]: a wide-mask integer literal may be
     /// an s20 immediate. False reads every one from the constant file.
     s20_literals: bool,
+    /// The `load`s of 16 bytes from memory already emitted in the region
+    /// being selected, for [`Sel::chunk_load`] to share. An entry made in an
+    /// arm or a loop body goes when that region ends ([`Sel::region`]): an
+    /// entry left is one whose `load` ran on every path to here.
+    chunk_loads: AVec<'a, ChunkLoad>,
+}
+
+/// One `load` [`Sel::chunk_load`] emitted: from the address in the
+/// `SHC_VIV_CONST_UBO_ADDR` slot whose datum is `addr`, at byte `byte`,
+/// into `got`.
+#[derive(Clone, Copy)]
+struct ChunkLoad {
+    addr: u32,
+    byte: u32,
+    got: VReg,
 }
 
 /// `Sel::reg_of` entry of a register left out of the constant file.
@@ -1956,37 +1971,74 @@ impl<'a> Sel<'a> {
         Ok(SelSrc::Physical(p))
     }
 
-    /// A uniform read from a register that is not in the constant file:
+    /// The 16 bytes at byte `byte` of the address in the
+    /// `SHC_VIV_CONST_UBO_ADDR` slot whose datum is `addr`, in a virtual
+    /// register:
     ///
-    ///   mov      t.x, byte_offset
-    ///   load.u32 v, t.x, u[ubo_addr]
+    ///   mov      t.x, byte
+    ///   load.u32 v, t.x, u[addr]
     ///
     /// `RGROUP_IMMED` is not a `load` operand, so the offset goes through a
-    /// temporary. The lanes past `comps` repeat the last, as a narrower
-    /// uniform's read does.
-    fn block_read(&mut self, id: ir::InstrId, dword_off: u16, comps: u8) -> Result<(), SelectError> {
+    /// temporary.
+    ///
+    /// The same `load` already emitted earlier in this region, or in a
+    /// region around it, is used again instead (`chunk_loads`), as Mesa's
+    /// `nir_opt_cse` keeps one `load_ubo` of a place. Nothing a shader does
+    /// writes the memory a `load` here reads, so two reads of one place give
+    /// the same value. Before this, each read of a member was its own `mov`
+    /// and `load`: the line-shaped fragment shader of
+    /// `tests/gc_ubo_load_share.rs` loaded 5 places 17 times, a `load` of
+    /// memory for every fragment each time.
+    fn chunk_load(&mut self, addr: u32, byte: u32) -> Result<VReg, SelectError> {
+        if let Some(c) = self.chunk_loads.as_slice().iter().find(|c| c.addr == addr && c.byte == byte) {
+            return Ok(c.got);
+        }
         let load = build::op_id("load").ok_or(SelectError::Unsupported("the machine has no `load`"))?;
         let off = VReg(self.next_vreg);
         let got = VReg(self.next_vreg + 1);
         self.next_vreg += 2;
-        let imm = build::Src::imm_s20(i32::from(dword_off) * 4)
+        let imm = i32::try_from(byte)
+            .ok()
+            .and_then(|b| build::Src::imm_s20(b).ok())
             .map(SelSrc::Physical)
-            .map_err(|_| SelectError::Unsupported("a block offset too large for an immediate"))?;
+            .ok_or(SelectError::Unsupported("a block offset too large for an immediate"))?;
         self.emit(
             SelInstr::new(self.mov, OpType::S32)
                 .dst(SelDst::Virtual { v: off, write_mask: 0x1 })
                 .operand(MOV_OPERAND, imm),
         )?;
-        let (ubo_reg, ubo_lane) = self.ubo_addr_reg(ARRAY_ADDR)?;
+        let (ubo_reg, ubo_lane) = self.ubo_addr_reg(addr)?;
         let mut base = build::Src::reg(build::RGROUP_UNIFORM_0, ubo_reg);
         base.swizzle = [ubo_lane; 4];
-        let x = SelSrc::Virtual { v: off, swizzle: [0; 4], neg: false, abs: false };
         self.emit(
             SelInstr::new(load, OpType::U32)
                 .dst(SelDst::Virtual { v: got, write_mask: build::WRITE_MASK_ALL })
-                .operand(0, x)
+                .operand(0, SelSrc::Virtual { v: off, swizzle: [0; 4], neg: false, abs: false })
                 .operand(1, SelSrc::Physical(base)),
         )?;
+        self.chunk_loads.push(self.arena, ChunkLoad { addr, byte, got })?;
+        Ok(got)
+    }
+
+    /// Select the nodes of `r`, an arm of an `if` or a loop's body: a
+    /// region that may not run, or may run again. The `load`s first emitted
+    /// in it are not shared past its end ([`Sel::chunk_load`]): after it,
+    /// on a path that skipped it, their registers hold nothing.
+    fn region(&mut self, r: ir::Range) -> Result<(), SelectError> {
+        let mark = self.chunk_loads.len();
+        let done = self.nodes(r);
+        while self.chunk_loads.len() > mark {
+            self.chunk_loads.pop();
+        }
+        done
+    }
+
+    /// A uniform read from a register that is not in the constant file: a
+    /// `load` from the stage array's copy at the read's byte
+    /// ([`Sel::chunk_load`]) and a `mov` of its lanes. The lanes past
+    /// `comps` repeat the last, as a narrower uniform's read does.
+    fn block_read(&mut self, id: ir::InstrId, dword_off: u16, comps: u8) -> Result<(), SelectError> {
+        let got = self.chunk_load(ARRAY_ADDR, u32::from(dword_off) * 4)?;
         let lane = comps.saturating_sub(1).min(3);
         self.emit(
             SelInstr::new(self.mov, OpType::F32)
@@ -2005,7 +2057,8 @@ impl<'a> Sel<'a> {
 
     /// A read of `comps` dwords of a uniform-block member at flat dword
     /// `dword_off`: `load`s from the range bound to its block, at the bytes
-    /// the member's std140 layout names ([`UboRows::block_bytes`]):
+    /// the member's std140 layout names ([`UboRows::block_bytes`]), shared
+    /// with the other reads of the same chunk ([`Sel::chunk_load`]):
     ///
     ///   mov      t.x, chunk_byte
     ///   load.u32 v, t.x, u[block_addr]
@@ -2021,12 +2074,8 @@ impl<'a> Sel<'a> {
     /// or all four. The lanes past `comps` repeat the last, as a narrower
     /// uniform's read does.
     fn member_read(&mut self, id: ir::InstrId, dword_off: u16, comps: u8) -> Result<(), SelectError> {
-        let load = build::op_id("load").ok_or(SelectError::Unsupported("the machine has no `load`"))?;
         let n = usize::from(comps.clamp(1, 4));
         let at = self.rows.block_bytes(u32::from(dword_off), n as u32).map_err(refused)?;
-        let (ubo_reg, ubo_lane) = self.ubo_addr_reg(u32::from(at.block) + 1)?;
-        let mut base = build::Src::reg(build::RGROUP_UNIFORM_0, ubo_reg);
-        base.swizzle = [ubo_lane; 4];
         /* destination lane l reads read lane min(l, n - 1) */
         let src_of = |l: usize| at.lane[l.min(n - 1)];
         let mut chunks = [0u32; 4];
@@ -2040,23 +2089,7 @@ impl<'a> Sel<'a> {
         }
         let dst = VReg(id.0);
         for (j, &chunk) in chunks[..count].iter().enumerate() {
-            let off = VReg(self.next_vreg);
-            let got = VReg(self.next_vreg + 1);
-            self.next_vreg += 2;
-            let imm = build::Src::imm_s20(chunk as i32)
-                .map(SelSrc::Physical)
-                .map_err(|_| SelectError::Unsupported("a block offset too large for an immediate"))?;
-            self.emit(
-                SelInstr::new(self.mov, OpType::S32)
-                    .dst(SelDst::Virtual { v: off, write_mask: 0x1 })
-                    .operand(MOV_OPERAND, imm),
-            )?;
-            self.emit(
-                SelInstr::new(load, OpType::U32)
-                    .dst(SelDst::Virtual { v: got, write_mask: build::WRITE_MASK_ALL })
-                    .operand(0, SelSrc::Virtual { v: off, swizzle: [0; 4], neg: false, abs: false })
-                    .operand(1, SelSrc::Physical(base)),
-            )?;
+            let got = self.chunk_load(u32::from(at.block) + 1, chunk)?;
             /* The first chunk writes every lane (a lane of another chunk
              * takes this chunk's first, and is written again below), so the
              * value never has a lane nothing wrote. */
@@ -3787,7 +3820,7 @@ impl<'a> Sel<'a> {
         self.emit(test.operand(0, cond_src).target(0))?;
         let at_test = self.instrs.len() - 1;
 
-        self.nodes(then_)?;
+        self.region(then_)?;
 
         let at_jump = if else_.len == 0 {
             None
@@ -3802,7 +3835,7 @@ impl<'a> Sel<'a> {
         let else_starts = self.instrs.len();
         self.patch_target(at_test, else_starts)?;
 
-        self.nodes(else_)?;
+        self.region(else_)?;
 
         if let Some(j) = at_jump {
             let ends = self.instrs.len();
@@ -3932,7 +3965,7 @@ impl<'a> Sel<'a> {
         self.breaks.push(self.arena, at_leave)?;
 
         self.loop_tops.push(self.arena, top)?;
-        let r = self.nodes(body);
+        let r = self.region(body);
         self.loop_tops.pop();
         r?;
 
@@ -4141,13 +4174,13 @@ impl<'a> Sel<'a> {
                 rank += 1;
             }
         }
-        self.nodes(then_)?;
+        self.region(then_)?;
         for l in 0..n_locals {
             self.locals_in[l as usize] = Self::local_home(self.m, l);
         }
 
         if !no_else {
-            self.nodes(else_)?;
+            self.region(else_)?;
         }
 
         /* The condition is ONE lane, and every lane of every select must be
@@ -5817,6 +5850,7 @@ fn select_pass<'a>(
         first_literal: 0,
         f20_literals: opts.f20_literals,
         s20_literals: opts.s20_literals,
+        chunk_loads: AVec::new(),
     };
     s.uniform_block(spill)?;
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing

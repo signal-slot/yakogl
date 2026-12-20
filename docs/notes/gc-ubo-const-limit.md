@@ -385,6 +385,13 @@ with member rows (§8), the member lanes are now unused.
   `clamp(index) * step` to the chunk's byte. `step` comes from
   `UboRows::strided` and must be a multiple of 16, with the lanes in one
   chunk; anything else is refused at compile.
+- **One `load` of a place** (issue #30215). The `load` of a chunk at a
+  constant byte is shared by every later read of the same chunk
+  (`select.rs` `chunk_load`), as Mesa's `nir_opt_cse` keeps one `load_ubo`
+  of a place. A `load` first made in an `if` arm or a loop body is not
+  shared after that region (`Sel::region`): a path that skipped it never
+  wrote its register. The default rows spilled past the file
+  (`block_read`) share the same way. A run-time index is not shared.
 - **Record.** For a stage with blocks, `ShcShader::uniform_sh_dwords` holds
   how much of the flat array the code reads from dword 0 (default rows
   only, no member row; `codegen::array_dwords`).
