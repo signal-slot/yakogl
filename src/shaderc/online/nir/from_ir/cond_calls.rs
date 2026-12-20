@@ -9,42 +9,31 @@
 //! variable's read itself (opt_tree_grafting.cpp:243-253), so
 //! glsl_to_nir makes the statements first, in the order of the calls, then
 //! the condition's other values at the `if` (glsl_to_nir.cpp:801-808).
-//! cf.rs `calls_in_conds` refuses every call inside a condition's
-//! expression. For a condition whose calls the translation makes before
-//! each of its other values, in their order (operands first, as
-//! glsl_to_nir visits the expression, and in the IR's order), the values
-//! are Mesa's after `nir_lower_vars_to_ssa` when lower_precision lowers
-//! the condition and its calls as one tree (each `_retval` statement then
-//! lowered as its call is), and [`cleared`] takes those calls out of the
-//! refusal. glmark2's cel fs has one: `dot(V, N) <
-//! mix(t.x, t.y, maxNdotL)`.
+//! cf.rs `Tx::cond_retval` builds one call's `<name>_retval` statement,
+//! and cf.rs `mark_condition` refuses two or more calls in one condition
+//! (the order of their statements is not built). For a condition whose
+//! calls the translation makes before each of its other values, in their
+//! order (operands first, as glsl_to_nir visits the expression, and in
+//! the IR's order), the values are Mesa's after `nir_lower_vars_to_ssa`
+//! when lower_precision lowers the condition and its calls as one tree
+//! (each `_retval` statement then lowered as its call is), and
+//! [`in_place`] names those calls: cf.rs `cond_marks` marks them values
+//! of the expression, made where they are. glmark2's cel fs has one:
+//! `dot(V, N) < mix(t.x, t.y, maxNdotL)`.
 //!
-//! Only a float operation's call is taken (cf.rs `Tx::cond_retval` of
-//! snir-s1-bcd builds the `_retval` of those; with it, this is a no-op).
+//! Only a float operation's call is taken.
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::cf::{select, Cond, L};
 use super::*;
 
-/// `marks` (cf.rs `cond_marks`) with the calls [`retval_calls`] takes
-/// cleared, for cf.rs `calls_in_conds`.
-pub(super) fn cleared<'a>(
-    m: &Module<'_>,
-    tree: &[L<'_>],
-    marks: &[u8],
-    arena: &Arena<'a>,
-) -> Result<&'a [u8], PassError> {
-    let out = arena.alloc_filled(marks.len(), 0u8).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-    out.copy_from_slice(marks);
+/// The calls [`retval_calls`] takes, for cf.rs `cond_marks`: the first `n`
+/// of the array.
+pub(super) fn in_place(m: &Module<'_>, tree: &[L<'_>]) -> ([u32; 32], usize) {
     let mut taken = [u32::MAX; 32];
     let mut nt = 0;
     retval_calls(m, tree, &mut taken, &mut nt, 0);
-    for &c in &taken[..nt] {
-        if let Some(k) = out.get_mut(c as usize) {
-            *k = 0;
-        }
-    }
-    Ok(out)
+    (taken, nt)
 }
 
 /// The calls of each `if`'s own condition (`Cond::Ir`; no `?:`, `&&` or
