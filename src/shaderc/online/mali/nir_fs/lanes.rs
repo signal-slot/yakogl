@@ -250,6 +250,11 @@ pub(super) fn cube_wide_lane(f: &Fs<'_>, v: Val, int_ok: bool) -> bool {
         }
         let Val::Lane(n, _) = v else { return false };
         let nd = f.nir.nodes[n as usize];
+        /* a negated varying lane as an operand, the row's `.neg`
+         * (deqp_tc5_rnd_135's `vec3(-2, -5.25, m) - l`) */
+        if let (Kind::Alu(Alu::Fneg), 32, true) = (nd.kind, nd.bits, depth > 0) {
+            return matches!(cube_scalar_lane(f, nd.src[0]), Some(ScalarLane::Input(..)));
+        }
         matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul))
             && nd.bits == 32
             && depth < 4
@@ -272,6 +277,7 @@ pub(super) fn cube_wide_reads(f: &Fs<'_>, v: Val, out: &mut [(u8, u8); 8], n: us
                 let n = cube_wide_reads(f, a, out, n);
                 cube_wide_reads(f, b, out, n)
             }
+            Some((Alu::Fneg, [a, ..])) => cube_wide_reads(f, a, out, n),
             _ => n,
         },
     }
@@ -890,6 +896,12 @@ pub(super) fn wide_rows(
                 let a = wide_rows(p, f, lv, rows, truncs, a)?;
                 let b = wide_rows(p, f, lv, rows, truncs, b)?;
                 Ok(Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, &[a, b])?))
+            }
+            /* a negated varying lane: the load's word, negated in the row
+             * that reads it ([`cube_wide_lane`]) */
+            Some((Alu::Fneg, [a, ..])) if matches!(cube_scalar_lane(f, a), Some(ScalarLane::Input(..))) => {
+                let a = wide_rows(p, f, lv, rows, truncs, a)?;
+                Ok(Src { neg: !a.neg, ..a })
             }
             _ => Err(MaliError::TexCoord),
         },
