@@ -7,7 +7,7 @@
 //! src/shaderc/online/mali/snir/, issue #11251,
 //! docs/notes/mali-shader-nir.md).
 //!
-//! The path takes `asin` as glsl_to_nir does (snir/builtins.rs
+//! The path takes `asin` as glsl_to_nir does (snir/builtins/asin.rs,
 //! `Body::Asin`: GLSL's `ir_unop_asin`, made with `nir_asin`'s
 //! `build_asin(x, true)`, nir_builtin_builder.c:184-237; a mediump one
 //! through `f2f32` and `f2f16`).
