@@ -43,15 +43,14 @@ const LOWERED: &[&str] = &[
     "pair_lo_unread",
     "sqrt_op_value",
     "val16_abs_fold",
+    /* plan #336 diff-row7: the `mat3` varying's loads and conversions all
+     * at the global's copy `out0 = mat3(in0)` (nir_fs/vector16.rs
+     * `convert_inputs16`, `Fs::var_to_global`) */
+    "load_mat3",
 ];
 
 /// The references that compile with other words than Mesa's.
-/// `load_mat3` since plan #402's fix-irindex: the second compacted load of
-/// the `mat3` varying stands before the two-lane conversion that reads it
-/// (nir_fs.rs `move_loads`); Mesa converts each load's lanes apart
-/// (`V2F32_TO_V2F16 r1, r2^, r3^`, ours `FADD.f32 r1.h0, r2^, 0x0.neg`
-/// first: 34 `fs.fragment` words, Mesa's 30).
-const DIFFERS: &[&str] = &["load_mat3"];
+const DIFFERS: &[&str] = &[];
 
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
@@ -61,7 +60,6 @@ fn b2f16_pair() {
 }
 
 #[test]
-#[ignore = "differs: the mat3 varying's loads stand before their reader now (nir_fs.rs move_loads), Mesa converts each load's lanes apart"]
 fn load_mat3() {
     mali_ref::assert_matches("deqp_irindex_load_mat3");
 }

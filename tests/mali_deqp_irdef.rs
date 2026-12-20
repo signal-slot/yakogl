@@ -59,15 +59,17 @@ const LOWERED: &[&str] = &[
      * of an `fmax` tree (nir_fs/vector16.rs `straddle16`, `fold_fge_and16`) */
     "mat3_combine",
     "mat3_vertex",
+    /* R2 since plan #336 diff-row7: the loads and conversions of a `mat3`
+     * varying stand where GLSL reads it, all at a global's copy
+     * (`out0 = var`), each slot pair at its first read through a
+     * parameter (`func(in0)`) (nir_fs/vector16.rs `convert_inputs16`,
+     * `Fs::var_to_global`) */
+    "mat3_datatypes",
+    "mat3_linkage",
 ];
 
-/// The references that compile with other words than Mesa's (hazards). R2
-/// since plan #402's fix-irindex: the second compact `mat3` load stands
-/// before the two-lane conversion that reads it (nir_fs.rs `move_loads`);
-/// Mesa converts each load's lanes apart. Of these two the conversions are
-/// Mesa's since fsdiff-other, the place of the loads and conversions is not
-/// (Mesa converts the copied local's or the parameter's slots first).
-const DIFFERS: &[&str] = &["mat3_datatypes", "mat3_linkage"];
+/// The references that compile with other words than Mesa's (hazards).
+const DIFFERS: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -103,7 +105,6 @@ fn mat3_combine() {
 /// R2: `out0 = var` of a `varying mat3`, no default int precision
 /// (`linkage.varying_type_mat3`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_linkage() {
     mali_ref::assert_matches("deqp_irdef_mat3_linkage");
 }
@@ -111,7 +112,6 @@ fn mat3_linkage() {
 /// R2: the sum of a `varying mat3`'s nine lanes through a function
 /// (`functions.datatypes.float_mat3_fragment`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_datatypes() {
     mali_ref::assert_matches("deqp_irdef_mat3_datatypes");
 }

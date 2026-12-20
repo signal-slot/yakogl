@@ -2270,9 +2270,13 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
         let mut at = f.origin[n];
         /* in the order right after the load, lane by lane: a node's place
          * among those of one key is its place in the order; a matrix
-         * column's right before its first fp16 reader, at its key */
+         * column's right before its first fp16 reader, at its key, unless
+         * a global took the column whole ([`Fs::var_to_global`]: Mesa's
+         * loads and `f2f16`s all stand at that copy, deqp_irdef_mat3_linkage) */
         let mut after = f.nir.order[..f.nir.len].iter().position(|&x| x as usize == n).ok_or(defect)? + 1;
-        if matrix & 1u32.checked_shl(u32::from(loc)).unwrap_or(0) != 0 {
+        let to_global = f.var_to_global & 1u32.checked_shl(u32::from(loc)).unwrap_or(0) != 0;
+        let column_pairs = !to_global && matrix & 1u32.checked_shl(u32::from(loc)).unwrap_or(0) != 0;
+        if column_pairs {
             let reads_n = |id: u16| {
                 let nd = f.nir.nodes[id as usize];
                 matches!(nd.kind, Kind::Alu(op) if nd.bits == 16
@@ -2362,6 +2366,32 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                 (None, None) => ([Val::Lane(n as u16, c as u8), Val::Undef, Val::Undef], 1),
             };
             let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width };
+            /* a matrix column no global took ([`Fs::var_to_global`]): each
+             * conversion right before the first operation that reads its
+             * lanes (with the nodes of that operation's IR instruction),
+             * GLSL's `f2fmp` of each read that `nir_opt_vectorize` paired
+             * (deqp_irdef_mat3_datatypes' `a[0][0] + a[0][1] + a[0][2]`:
+             * `V2F32_TO_V2F16` of x and y, their `FADD.v2f16`, then that of
+             * z and w before the sum reads z) */
+            if column_pairs {
+                let lane_of_pair = |s: Val| match s {
+                    Val::Lane(x, l) => x as usize == n && (l as usize == c || pair == Some(l as usize)),
+                    _ => false,
+                };
+                let reads = |id: u16| {
+                    let nd = f.nir.nodes[id as usize];
+                    matches!(nd.kind, Kind::Alu(op) if nd.bits == 16 && op != Alu::F2f16
+                        && nd.src[..op.arity()].iter().any(|&s| lane_of_pair(s)))
+                };
+                if let Some(mut k) = (after..f.nir.len).find(|&k| reads(f.nir.order[k])) {
+                    let origin = |k: usize| f.origin[f.nir.order[k] as usize];
+                    while k > after && origin(k - 1) == origin(k) {
+                        k -= 1;
+                    }
+                    after = k;
+                    at = origin(k);
+                }
+            }
             let id = match f.nir.nodes[..f.nir.n].iter().position(|x| *x == nd) {
                 Some(i) => i as u16,
                 None => {
