@@ -1,0 +1,4 @@
+Fixtures of tools/check_reads_selftest.sh, the c35b3702 case: a tree with
+docs/es3-cts-failures.md and its two readers, a reads record that names them
+(record.json) and one that lost the self-test's read of the document
+(record-dropped.json). @COMMIT@ is the tree's commit, filled in by the test.
