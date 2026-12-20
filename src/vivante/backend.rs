@@ -2170,10 +2170,7 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
      * vertex), the one case behind it. */
     c.state(GC_PA_SYSTEM_MODE, GC_PA_SYSTEM_MODE_HALF_PIXEL_CENTER | GC_PA_SYSTEM_MODE_PROVOKING_VERTEX_LAST);
 
-    c.state(
-        GC_PA_ATTRIBUTE_ELEMENT_COUNT,
-        pa_attribute_element_count_count(crate::shaderc::viv_rows(d.fs.viv.inputs()).count() as u32),
-    );
+    c.state(GC_PA_ATTRIBUTE_ELEMENT_COUNT, pa_attribute_element_count_count(super::shader::pa_attribute_rows(d.fs)));
 
     let shade = if !d.is_clear && flat_shade_model(d.fs) {
         GC_PA_CONFIG_SHADE_MODEL_FLAT

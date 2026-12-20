@@ -105,6 +105,19 @@ cargo run -p yakogl-precompile --features gpu-vivante,report-es2 -- ...
 | `--verify TABLE` | | TABLE must be the regeneration, and each of its rows what the compiler makes for that row alone in a fresh cache |
 | `--pin COUNTS` | | each source's row count must be the run's file in the directory COUNTS (`tests/fixtures/precompile_counts/<gpu>[_es2]-<app>.txt`, one line per source), byte for byte; `PRECOMPILE_PIN_WRITE=1` writes it |
 
+`--describe VS FS [-D NAME[=VALUE]]...` (a `gpu-vivante` build) makes no table:
+it compiles and links one program from two files, as the GL does, and prints
+what a draw with it tells the GC7000 -- each stage's instructions and
+temporaries, the vertex shader's output rows and `VS_LOAD_BALANCING`, and the
+varying rows and counts the draw programs, row by row. It is for an
+application's shaders that cannot be committed. `-D` puts a `#define` after
+each source's `#version` line. Exit status 3 means the compiler refused the
+program; the last line gives its message as it is.
+
+```sh
+cargo run -q -p yakogl-precompile --features gpu-vivante -- --describe app.vert app.frag [-D NAME[=VALUE]]...
+```
+
 The GPU is a feature, exactly one (`gpu-powervr`, `gpu-vivante`), and
 `report-es2` builds the compiler of an image that reports ES 2.0. The table is a
 `ShcPrecompiledRow` array with the columns our rows need beside it: the record key
