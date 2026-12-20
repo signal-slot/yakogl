@@ -30,6 +30,11 @@
 //!   that is a matrix expression flattened before
 //!   ([`Tx::flatten`]). A product of two matrices is `do_mul_mat_mat`
 //!   (:136-165).
+//! - `++m` and `--m` of a whole matrix local, which the front end steps
+//!   column by column, is GLSL's one assignment `m = m + 1.0`, and
+//!   `assignment_tmp = m + 1.0; m = assignment_tmp;` when its value is
+//!   read ([`MatStep`], [`Tx::matrix_step`]); `m++` read as a value (its
+//!   `_post_incdec_tmp`) and a column stepped alone are not built.
 //! - `v[k]` of a variable's read (the front end's [`Origin::Element`]) is
 //!   GLSL's `vector_extract`, the `ilt`/`bcsel` tree glsl_to_nir makes of
 //!   an index read from its `const_temp` ([`Tx::vector_extract`]); `v.x`
@@ -61,7 +66,7 @@ use super::glsl_ir::through;
 use super::vars::{float_type, uniform_at, HIGHP, VERT_ATTRIB_GENERIC0};
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
-use crate::shaderc::online::ir::{self, MatRhs};
+use crate::shaderc::online::ir::{self, GlslPrecision, MatRhs};
 
 /// A local that is column `col` of a matrix local of `cols` columns whose
 /// column 0 is local `base`.
@@ -103,6 +108,11 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
         if local.0 as usize != l {
             continue;
         }
+        /* `++m` and `--m` store each column of the matrix the
+         * assignments name ([`step_at`]) */
+        if step_at(m, i).is_some() {
+            continue;
+        }
         let Some(Origin::Column { col, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
         let (_, cols) = assignment_of(m, i)?;
         let x = MatLocal { base: l.checked_sub(usize::from(col))?, col, cols };
@@ -117,6 +127,96 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
         return None;
     }
     Some(x)
+}
+
+/// A step by one of a whole matrix local (`++m`, `--m`), which the front
+/// end makes column by column (lower.rs `step_by_one`): for each column
+/// `j`, at `first + 3 * j`, the column's read, its [`Origin::IncDec`]
+/// `fadd` of the one step every column adds, and the column's store.
+/// GLSL steps the matrix in one assignment, `m = m + 1.0` (ast_to_hir.cpp
+/// :2018-2033, `constant_one_for_inc_dec` a scalar one), with an
+/// `assignment_tmp` when the value is read ([`step_value`],
+/// [`Tx::matrix_step`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct MatStep {
+    /// The read of column 0.
+    first: usize,
+    /// The local of column 0.
+    base: usize,
+    cols: u8,
+}
+
+/// The triple of a column's step whose store is instruction `i`: (the
+/// local, the step's source). `None` for any other instruction.
+fn step_triple(m: &Module<'_>, i: usize) -> Option<(usize, Src)> {
+    let Op::StoreLocal { local, index: None, src, write_mask } = *m.instrs.get(i)? else { return None };
+    let l = local.0 as usize;
+    let comps = m.locals.get(l)?.ty.comps;
+    let full = (1u8 << comps) - 1;
+    if m.origin_of(ValueId(i as u32)) != Some(Origin::Plain)
+        || write_mask & full != full
+        || src.val.0 as usize + 1 != i
+        || src.swizzle != [0, 1, 2, 3]
+        || m.origin_of(src.val) != Some(Origin::IncDec)
+    {
+        return None;
+    }
+    let Op::Alu(AluOp::Fadd, [x, one, _]) = *m.def(src.val)? else { return None };
+    let read = matches!(*m.def(x.val)?, Op::LoadLocal { local: r, index: None, .. } if r == local);
+    (read && x.val.0 as usize + 2 == i && x.swizzle == [0, 1, 2, 3]).then_some((l, one))
+}
+
+/// The step of a whole matrix ([`MatStep`]) one of whose column stores is
+/// instruction `i`; `None` for any other instruction, a column stepped
+/// alone (`m[1]++`) among them: its run of triples is not every column
+/// of one declaration, one after another, of one step.
+pub(super) fn step_at(m: &Module<'_>, i: usize) -> Option<MatStep> {
+    let (l, one) = step_triple(m, i)?;
+    let d = m.locals.get(l)?;
+    if d.name.is_empty() || d.array_len != 1 {
+        return None;
+    }
+    let same = |k: usize| m.locals.get(k).is_some_and(|e| core::ptr::eq(e.name, d.name) && e.ty == d.ty);
+    let (mut base, mut at) = (l, i);
+    while base > 0 && same(base - 1) {
+        at = at.checked_sub(3)?;
+        if step_triple(m, at) != Some((base - 1, one)) {
+            return None;
+        }
+        base -= 1;
+    }
+    let mut cols = (l - base + 1) as u8;
+    let mut end = i;
+    while same(base + usize::from(cols)) {
+        end += 3;
+        if step_triple(m, end) != Some((base + usize::from(cols), one)) {
+            return None;
+        }
+        cols += 1;
+    }
+    (2..=4).contains(&cols).then_some(MatStep { first: at - 2, base, cols })
+}
+
+/// The step `++m` whose value the assignment whose column stores start at
+/// `first` (`n` of them) stores: its columns are the reads of the
+/// matrix's columns right after the step's last store, GLSL's read of the
+/// step's `assignment_tmp` (ast_to_hir.cpp `do_assignment`). `None` for
+/// any other assignment (`m++`'s value is read before the step).
+fn step_value(m: &Module<'_>, first: usize, n: u8) -> Option<MatStep> {
+    let r0 = store_src(m, first).ok()?.val.0 as usize;
+    let step = step_at(m, r0.checked_sub(1)?)?;
+    if step.cols != n || step.first + 3 * usize::from(n) != r0 {
+        return None;
+    }
+    for j in 0..usize::from(n) {
+        let s = store_src(m, first + j).ok()?;
+        let read = matches!(*m.def(s.val)?, Op::LoadLocal { local, index: None, .. }
+            if local.0 as usize == step.base + j);
+        if s.val.0 as usize != r0 + j || !read || s.swizzle != [0, 1, 2, 3] {
+            return None;
+        }
+    }
+    Some(step)
 }
 
 /// Whether the locals named as local `l` is are one matrix local
@@ -209,6 +309,13 @@ fn column_op(m: &Module<'_>, v: ValueId) -> Result<(NirOp, u8, [Src; 2], usize),
     let (op, ctrl, mut srcs, n) = match (a, m.origin_of(v)) {
         (AluOp::Fadd, Some(Origin::Plain)) => (NirOp::Fadd, 0, [s[0], s[1]], 2),
         (AluOp::Fadd, Some(Origin::Sub)) => (NirOp::Fsub, 0, [s[0], through(m, s[1])], 2),
+        /* `++m` and `--m`: GLSL's add or sub of a scalar one ([`MatStep`]) */
+        (AluOp::Fadd, Some(Origin::IncDec)) => {
+            let neg = matches!(m.def(s[1].val), Some(Op::Alu(AluOp::Fneg, _)));
+            let one = if neg { through(m, s[1]) } else { s[1] };
+            let one = Src { val: one.val, swizzle: [one.swizzle[0]; 4] };
+            (if neg { NirOp::Fsub } else { NirOp::Fadd }, 0, [s[0], one], 2)
+        }
         (AluOp::Fmul, Some(Origin::Div { literal: None })) => (NirOp::Fdiv, 0, [s[0], through(m, s[1])], 2),
         (AluOp::Fmul, Some(Origin::Div { literal: Some(k) })) => {
             let d = *m.origin_args.get(k as usize).ok_or(shape("a division whose literal is not kept"))?;
@@ -549,9 +656,32 @@ fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
 /// is not one of the forms built (the file's head).
 pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
+        /* `++m`, `--m` (a step's column 0's store): `m = m + 1.0` */
+        if let Some(x) = step_at(m, i).filter(|x| x.first + 2 == i) {
+            if !is_matrix_local(m, x.base) {
+                return Err(shape("a matrix stepped by one that is no matrix local"));
+            }
+            let mut roots = [ValueId(0); 4];
+            for (j, r) in roots.iter_mut().enumerate().take(usize::from(x.cols)) {
+                *r = ValueId((x.first + 3 * j + 1) as u32);
+            }
+            mark_expression(m, uses, chain, &roots[..usize::from(x.cols)])?;
+            continue;
+        }
         let Some(Origin::Column { col: 0, rhs, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
         lhs_of(m, first, n)?;
+        /* the value of `++m`: a copy of the step's assignment_tmp */
+        if let (MatRhs::Expression, Some(_)) = (rhs, step_value(m, first, n)) {
+            for j in 0..usize::from(n) {
+                let v = store_src(m, first + j)?.val;
+                if uses.get(v.0 as usize) != Some(&1) || chain[v.0 as usize] != Chain::No {
+                    return Err(shape("a matrix's column read for something else too"));
+                }
+                chain[v.0 as usize] = Chain::Inner;
+            }
+            continue;
+        }
         match rhs {
             /* a global's initializer of constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
@@ -994,6 +1124,24 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Lhs::Output(k) => self.matrix_output_var(k)?,
         };
         let want = self.var_bits(dst);
+        /* the value of `++m`: its assignment_tmp ([`Tx::matrix_step`]) */
+        if let (MatRhs::Expression, Some(x)) = (rhs, step_value(m, first, n)) {
+            let tmp = self.flat[x.first + 2];
+            if tmp.is_none() {
+                return Err(shape("a matrix step's value whose step is not made first"));
+            }
+            let src = match (self.var_bits(tmp), want) {
+                (16, 32) => {
+                    return Err(shape(
+                        "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
+                    ))
+                }
+                (32, 16) => self.convert_matrix(tmp, n, 16)?,
+                _ => tmp,
+            };
+            self.copy(dst, src, n)?;
+            return self.end_statement();
+        }
         match rhs {
             MatRhs::Variable => {
                 let (x, _) = variable_of(m, first, n)?;
@@ -1023,6 +1171,57 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
+        self.end_statement()
+    }
+
+    /// A store of a step by one of a whole matrix local ([`MatStep`]): the
+    /// whole step at its column 0's store, nothing at the others'. GLSL's
+    /// `m = m + 1.0`, flattened as any matrix expression ([`Tx::flatten`]);
+    /// when the step's value is read ([`step_value`]), `assignment_tmp =
+    /// m + 1.0; m = assignment_tmp;` (`do_assignment` with an r-value,
+    /// ast_to_hir.cpp:1083-1092), the temporary's precision as
+    /// `find_lowerable_rvalues` gives a compiler temporary of a lowered
+    /// tree (lower_precision.cpp:593-606), kept for the read.
+    pub(super) fn matrix_step(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let x = step_at(m, v.0 as usize).ok_or(shape("a matrix step"))?;
+        if x.first + 2 != v.0 as usize {
+            return Ok(());
+        }
+        if self.b.sh.block_last_instr(self.start) != self.last_store {
+            return Err(shape("a matrix assignment after a value of a later statement"));
+        }
+        let n = x.cols;
+        let mut roots = [ValueId(0); 4];
+        for (j, r) in roots.iter_mut().enumerate().take(usize::from(n)) {
+            *r = ValueId((x.first + 3 * j + 1) as u32);
+        }
+        let l = matrix_local(m, x.base).ok_or(shape("a matrix local"))?;
+        let dst = self.matrix_local_var(l)?;
+        let want = self.var_bits(dst);
+        let t = self.flatten(&roots[..usize::from(n)])?;
+        let read = (0..m.instrs.len()).any(|i| {
+            matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, rhs: MatRhs::Expression, .. }))
+                && step_value(m, i, n) == Some(x)
+        });
+        let t = if read {
+            let half = self.var_bits(t) == 16;
+            let tmp = self.var(mode::FUNCTION_TEMP, self.b.sh.var(t).ty.vec, n, 0, 0, -1, "assignment_tmp")?;
+            let var = self.b.sh.var_mut(tmp);
+            if half {
+                var.ty.base = BaseType::Float16;
+                var.precision = GlslPrecision::Medium as u8;
+            } else {
+                var.precision = GlslPrecision::High as u8;
+            }
+            self.copy(tmp, t, n)?;
+            self.flat[v.0 as usize] = tmp;
+            tmp
+        } else {
+            t
+        };
+        let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
+        self.copy(dst, t, n)?;
         self.end_statement()
     }
 
