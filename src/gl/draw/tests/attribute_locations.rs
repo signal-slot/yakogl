@@ -718,7 +718,7 @@ fn a_program_looks_its_depth_range_rows_up_once_a_link() {
     assert_ne!(fs_rows[0], SHC_UNIFORM_NO_BLOCK, "the fragment shader reads gl_DepthRange.near: {fs_rows:?}");
     let value = |u: &[u32], row: u16| f32::from_bits(u[usize::from(row)]);
 
-    let scans = || DEPTH_ROW_SCANS.load(Ordering::Relaxed);
+    let scans = || DEPTH_ROW_SCANS.with(|n| n.get());
     let n0 = scans();
     // SAFETY: plain GL call.
     unsafe { crate::gl::state::glDepthRangef(0.25, 0.75) };
