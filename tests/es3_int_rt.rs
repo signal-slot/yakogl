@@ -426,9 +426,11 @@ mod es3 {
     /// The R and RG classes are held widened to four channels (`es3_formats`),
     /// a store that is not the layout of their surface: the PowerVR and the
     /// V3D draw them as the four-channel surface of the store
-    /// (tests/es3_pvr_fbo_int_rg.rs, tests/es3_v3d_fbo_int_rg.rs); the GC7000
-    /// stores each of them in its own class, which `integer_texture_surface`
-    /// has a row for (tests/gc_rg_int_attachment.rs).
+    /// (tests/es3_pvr_fbo_int_rg.rs, tests/es3_v3d_fbo_int_rg.rs). The GC7000
+    /// stores every R and RG class packed in its own class (the narrow ones
+    /// since gc-narrow-flip, the 32-bit ones in RC17) and draws the texture in
+    /// place (`integer_texture_surface` has their rows,
+    /// tests/gc_rg_int_attachment.rs).
     #[test]
     #[cfg_attr(
         feature = "gpu-mali",
