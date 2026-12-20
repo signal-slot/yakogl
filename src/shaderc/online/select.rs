@@ -2513,6 +2513,112 @@ impl<'a> Sel<'a> {
         self.emit(SelInstr::new(mul, OpType::F32).dst(dst).operand(0, splat(pair, 0)).operand(1, splat(pair, 1)))
     }
 
+    /// An integer multiply, divide or unsigned remainder by a constant power
+    /// of two, as shifts and masks. `false` when `op` is not one.
+    ///
+    /// The generic sequences are per lane: an `Idiv` is `iabs` twice, Mesa's
+    /// exact unsigned divide (about 60 instructions, [`builtins::idiv`]) and
+    /// a sign fix-up for EACH lane, and an `Imul` is one `imullo0` per lane,
+    /// because `imullo0` computes lane x only. A shift or a mask is one
+    /// vec4 instruction for all lanes. MapLibre's `unpack_float`
+    /// (`int(v) / 256`), run four times by `unpack_mix_color`, made 264 of
+    /// the 350 instructions of its line vertex shader.
+    ///
+    /// The results are bit for bit those of the generic forms:
+    /// * `a * 2^k` (either operand) keeps the low 32 bits, `a << k`;
+    /// * `a / 2^k` unsigned is `a >> k`, and `a % 2^k` is `a & (2^k - 1)`;
+    /// * `a / 2^k` signed truncates toward zero (GLSL ES 3.00 5.9), which
+    ///   an arithmetic shift does only for `a >= 0`, so a negative `a` is
+    ///   first biased by `2^k - 1`: `(a + ((a >> 31) >>> (32 - k))) >> k`
+    ///   (`>>` arithmetic, `>>>` logical). The bias cannot overflow, and
+    ///   INT_MIN / 2^k is exact.
+    ///
+    /// Signed `%` keeps the generic form: its sign rule is Mesa's choice.
+    /// The forms are the ones `<<` (`lshift.s32`), `>>` (`rshift.s32`,
+    /// `rshift.u32`), `&` (`and.s32`) and `+` (`add.s32`) already select.
+    fn pow2_int(
+        &mut self,
+        op: ir::AluOp,
+        srcs: &[ir::Src; 3],
+        sel: &[Option<SelSrc>; 3],
+        dst: SelDst,
+    ) -> Result<bool, SelectError> {
+        use ir::AluOp::{Idiv, Imul, Udiv, Umod};
+        /* The power k of `s` when every lane it reads holds the same bits
+         * 2^k, as a literal or folded (`const_of`; `src` hands those bits to
+         * the operation unchanged), 1 <= k <= max (k = 0 is a copy). */
+        let pow = |s: ir::Src, max: u32| -> Option<u32> {
+            let c = match self.m.def(s.val) {
+                Some(ir::Op::ConstI32(v)) => v.map(|x| x as u32),
+                _ => self.const_of.get(s.val.0 as usize).copied().flatten()?,
+            };
+            one_value(s.swizzle.map(|l| c[usize::from(l & 3)]))
+                .filter(|v| v.is_power_of_two())
+                .map(u32::trailing_zeros)
+                .filter(|k| (1..=max).contains(k))
+        };
+        let (a, k) = match op {
+            Imul => match (pow(srcs[1], 31), pow(srcs[0], 31)) {
+                (Some(k), _) => (sel[0], k),
+                (None, Some(k)) => (sel[1], k),
+                _ => return Ok(false),
+            },
+            Udiv | Umod => match pow(srcs[1], 31) {
+                Some(k) => (sel[0], k),
+                None => return Ok(false),
+            },
+            Idiv => match pow(srcs[1], 30) {
+                Some(k) => (sel[0], k),
+                None => return Ok(false),
+            },
+            _ => return Ok(false),
+        };
+        let a = a.ok_or(SelectError::Unsupported("an integer operation with no operand"))?;
+        let op_of = |name: &'static str| {
+            build::op_id(name).ok_or(SelectError::Unsupported("the instruction set lacks a shift"))
+        };
+        let (lshift, rshift, and, add) = (op_of("lshift")?, op_of("rshift")?, op_of("and")?, op_of("add")?);
+        let int = |me: &mut Self, v: u32| me.int_literal_src([v; 4], ir::SWIZZLE_IDENTITY);
+        let fresh = |me: &mut Self| {
+            let v = VReg(me.next_vreg);
+            me.next_vreg += 1;
+            (
+                v,
+                SelDst::Virtual { v, write_mask: build::WRITE_MASK_ALL },
+                SelSrc::Virtual { v, swizzle: ir::SWIZZLE_IDENTITY, neg: false, abs: false },
+            )
+        };
+        match op {
+            Imul => {
+                let s = int(self, k)?;
+                self.emit(SelInstr::new(lshift, OpType::S32).dst(dst).operand(0, a).operand(1, s))?;
+            }
+            Udiv => {
+                let s = int(self, k)?;
+                self.emit(SelInstr::new(rshift, OpType::U32).dst(dst).operand(0, a).operand(1, s))?;
+            }
+            Umod => {
+                let m = int(self, (1u32 << k) - 1)?;
+                self.emit(SelInstr::new(and, OpType::S32).dst(dst).operand(0, a).operand(1, m))?;
+            }
+            _ => {
+                /* Idiv: sign = a >> 31; bias = sign >>> (32 - k);
+                 * dst = (a + bias) >> k. */
+                let (_, d_sign, sign) = fresh(self);
+                let s31 = int(self, 31)?;
+                self.emit(SelInstr::new(rshift, OpType::S32).dst(d_sign).operand(0, a).operand(1, s31))?;
+                let (_, d_bias, bias) = fresh(self);
+                let sk = int(self, 32 - k)?;
+                self.emit(SelInstr::new(rshift, OpType::U32).dst(d_bias).operand(0, sign).operand(1, sk))?;
+                let (_, d_sum, sum) = fresh(self);
+                self.emit(SelInstr::new(add, OpType::S32).dst(d_sum).operand(0, a).operand(1, bias))?;
+                let s = int(self, k)?;
+                self.emit(SelInstr::new(rshift, OpType::S32).dst(dst).operand(0, sum).operand(1, s))?;
+            }
+        }
+        Ok(true)
+    }
+
     fn emit(&mut self, i: SelInstr) -> Result<(), SelectError> {
         let next = core::cell::Cell::new(self.next_vreg);
         let r = push_one_constant_register(&mut self.instrs, self.arena, &next, self.mov, i);
@@ -2603,6 +2709,10 @@ impl<'a> Sel<'a> {
          * `instrs[i]` produces `ValueId(i)`, and `src` turns a use of it into
          * `VReg(i)`. One numbering, so no map. */
         let dst = SelDst::Virtual { v: VReg(id.0), write_mask: build::WRITE_MASK_ALL };
+
+        if self.pow2_int(op, srcs, &sel, dst)? {
+            return Ok(());
+        }
 
         if let Some(name) = builtins::native(op, ty) {
             let opid = build::op_id(name).ok_or(SelectError::Unsupported(
