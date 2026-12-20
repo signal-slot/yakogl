@@ -665,6 +665,9 @@ pub struct V3dJobClear {
     /// for 32 bpp, two words for 64, four for 128); `rgba8` and `rgba8_rt`
     /// are not read then (v3d_job.h).
     pub clear_rt: [[u32; 4]; 4],
+    /// Render targets 1..3 whose format has no alpha: their colour load
+    /// reads alpha as 1 (`force_alpha_1` is RT 0's; Mesa's v3dx_rcl.c:99).
+    pub force_alpha_1_rt: [bool; 3],
 }
 
 /// `V3D_PACK_GROUPS` and `V3D_PACK_KEY_MAX` (v3d_job.h "Packet skip").
@@ -999,7 +1002,8 @@ const _: () = assert!(offset_of!(V3dJobDraw, prim) == 76);
 const _: () = assert!(offset_of!(V3dJobDraw, indexed) == 88);
 const _: () = assert!(offset_of!(V3dJobDraw, index_type) == 92);
 const _: () = assert!(offset_of!(V3dJobDraw, index_offset) == 104);
-const _: () = assert!(size_of::<V3dJobClear>() == 132);
+const _: () = assert!(size_of::<V3dJobClear>() == 136);
+const _: () = assert!(offset_of!(V3dJobClear, force_alpha_1_rt) == 132);
 const _: () = assert!(offset_of!(V3dJobClear, s_s8) == 64);
 const _: () = assert!(offset_of!(V3dJobClear, clear_rt) == 68);
 const _: () = assert!(offset_of!(V3dJobClear, load_rt) == 46);

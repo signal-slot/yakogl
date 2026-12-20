@@ -630,16 +630,27 @@ fn rt_blend_factors(s: &Seen, _rt: usize) -> (u32, u32) {
 /// The "Force alpha 1" of the real job builder's load of RT `rt` (RT 0's
 /// from `V3dJobClear::force_alpha_1`, which the back end sets from RT 0's alpha
 /// bits), for a job that loads all four RTs and whose alpha-less RT is `rt`.
-/// `force` is what the back end hands the builder for that RT: today a single
-/// bool, true here (the format of `rt` has no alpha).
+/// The back end hands the builder `force_alpha_1_rt[rt - 1]` for RT 1..3 from
+/// `GlesDraw::target_alpha_bits_rt`; here it is set for `rt` alone.
 fn rt_load_force_alpha(rt: usize) -> u64 {
-    let mut c = V3dJobClear { z: 1.0, force_alpha_1: true, ..Default::default() };
+    let mut c = V3dJobClear { z: 1.0, force_alpha_1: rt == 0, ..Default::default() };
+    if rt > 0 {
+        c.force_alpha_1_rt[rt - 1] = true;
+    }
     c.load_rt0 = true;
     c.load_rt = [true, true, true];
     let l = build(&target(), &c).expect("the job builder takes four RGBA8 RTs");
     let ld: Vec<&Dec> =
         l.tile_named("Load Tile Buffer General").into_iter().filter(|d| d.get("Buffer to Load") == rt as u64).collect();
     assert_eq!(ld.len(), 1, "one load of RT {rt} (v3dx_rcl.c:198-212)");
+    for other in (0..4).filter(|&o| o != rt) {
+        let l: Vec<&Dec> = l
+            .tile_named("Load Tile Buffer General")
+            .into_iter()
+            .filter(|d| d.get("Buffer to Load") == other as u64)
+            .collect();
+        assert_eq!(l[0].get("Force alpha 1"), 0, "RT {other} is not alpha-less");
+    }
     ld[0].get("Force alpha 1")
 }
 
@@ -795,7 +806,6 @@ fn rt3_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 3's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt3_load_forces_alpha_1() {
     pin_load(3);
 }
@@ -813,7 +823,6 @@ fn rt1_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 1's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt1_load_forces_alpha_1() {
     pin_load(1);
 }

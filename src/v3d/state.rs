@@ -118,6 +118,8 @@ pub fn draw_buffer_order(d: &GlesDraw) -> Option<GlesDraw> {
     if d.clear_target_mask != 0 && d.clear_target_mask != 0x80 {
         r.clear_target_mask = d.clear_target_mask << s;
     }
+    r.target_alpha_bits_rt = [8; GLES_MAX_TARGETS];
+    r.target_alpha_bits_rt[s..s + n].copy_from_slice(&d.target_alpha_bits_rt[..n]);
     r.target_color_mask = [0; GLES_MAX_TARGETS];
     r.target_color_mask[s..s + n].copy_from_slice(&d.target_color_mask[..n]);
     Some(r)

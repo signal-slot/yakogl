@@ -356,6 +356,11 @@ struct v3d_job_clear {
 	 * two for 64, four for 128 (CLEAR_COLORS PART1, PART2 and PART3,
 	 * v3dx_rcl.c:833-860). rgba8 and rgba8_rt are not read then. */
 	uint32_t clear_rt[4][4];
+	/* Render targets 1..3 whose format has no alpha (GL_RGB8, GL_RGB565 as
+	 * RGBA8): their colour load reads alpha as 1, as force_alpha_1 does for
+	 * RT 0 (Mesa sets "Force alpha 1" per surface, v3dx_rcl.c:99). Ignored
+	 * past the target's rts and on a 4x load. */
+	bool force_alpha_1_rt[3];
 };
 
 /*
