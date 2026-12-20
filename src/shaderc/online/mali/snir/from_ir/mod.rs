@@ -398,7 +398,7 @@ fn translate<'r, 'a>(
     tex::look_ups(m, uses, chain, call_list, arena, &mut looks)?;
     let looks: &'a [LookUp] = looks.into_slice();
     operators(m, uses, absorbed)?;
-    int_bool::int_bool(m, uses, absorbed)?;
+    int_bool::int_bool(m, uses, chain, absorbed)?;
     cf::steps_by_one(m, uses, absorbed)?;
     named_locals(m, chain, user.roles)?;
     locals::matrices(m, uses, chain)?;
