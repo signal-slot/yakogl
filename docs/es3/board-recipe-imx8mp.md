@@ -318,6 +318,15 @@ What the three slices measured, against what this section expected:
 
 ### Capturing the console
 
+**The Armadillo-X2 (the campaign's board).** The X2 sessions use the console resource (`x2-console`), which
+delivers the image's `deqp:` lines. The tool holds the console's one connection, so it is the only client: the
+session keeps its replies as one continuous capture from before the first jump to Linux's login prompt after
+the last entry, and `tools/cts/x2-console-split.py` cuts it into each run's `console.txt` at the jump lines
+(procedure, steps 4-6 of "Running on the Armadillo-X2: the one-commit campaign sessions"). `BOARD_UART` stays
+unset for `board.sh`. The console names every case and every GPU recovery; the SNVS record stays the authority
+for the counts, and the console is checked against it before a slice is written. The silent-console text below
+is the Verdin board's, whose resource gave no text.
+
 The Mallow carrier has an A53 console: Verdin UART_3 (i.MX8MP UART3, Linux `ttymxc2`), reached through a
 serial bridge or a local device whose address comes from the environment (`BOARD_UART`; it is never written
 into a file or a commit). **Sessions run with `BOARD_UART` unset.** The farm's console resource gave no output in
@@ -422,6 +431,17 @@ Armadillo-X2 (measured on the Armadillo-X2, boot `kexec-dev`, so the line says `
 ```
 board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
 ```
+
+On the X2 a campaign slice quotes the lines of `board.sh x2 tally`, recomputed after the console split. Two
+entries ended differently from `rc=0 verdict=done` and show the other shapes (a recovered GPU reset, and a
+dEQP session that stopped itself):
+
+```
+board.sh x2 e117 rc=4 verdict=done_with_resets boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=27 record=594b083a,001200ab,00000000 back_after=111s (kexec-dev: a development run, never a row)
+board.sh x2 e105 rc=4 verdict=done_stopped boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08e2,000f0081,00010000 back_after=149s (kexec-dev: a development run, never a row)
+```
+
+Both are results, not failures of the run; `rc=4` marks that the entry needs its README note (step 7).
 
 Every entry of a healthy slice prints this shape with `rc=0 verdict=done resets=absent`; each README quotes
 its rows verbatim, and a `9bc82915` slice keeps the page boots in `verdicts.txt`. A name page prints the same line with
@@ -1377,11 +1397,22 @@ README of an earlier X2 slice does. What the first X2 slice measured for the nex
 ### Running on the Armadillo-X2: the one-commit campaign sessions (c00 onward)
 
 The Verdin i.MX8MP is away (off the farm since 2026-11-16, no return date), so every session of this campaign is
-measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL), and each record and README says so. One campaign
-commit serves all sessions; the slices are `tools/cts/log/<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB` (`-rowsAA` for
+measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL; the targets are `x2` for the board and `x2-console`
+for its serial console, leased together, one client at a time), and each record and README says so. One campaign
+commit serves all sessions: it is a commit of origin/main, declared in one line of
+`tools/cts/imx8mp-gles3-campaign.txt`, and stage 1 and the 133-row table image are built from a worktree of that
+commit once and kept, so every slice names the same image. A slice of any other commit is the record of another
+run, not an input of the campaign; the slices are `tools/cts/log/<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB` (`-rowsAA` for
 one row; one slice per session; the READMEs of `2026-12-11-imx8mp-gles3-x2-5b091df8-rows01-13` and its successors
 quote what ran). `<sha8>` is the campaign commit, a parameter of the procedure: take it from the campaign
-declaration, never from a document's count. Later
+declaration, never from a document's count. **Where the slice boundaries
+lie.** A slice is the entries one session ran, cut at entry boundaries so that the session's predicted board time
+(the per-entry times of the earlier slices, `tools/cts/imx8mp-gles3-times.py`) stays inside the session's wall of
+75-120 minutes. The entries whose group is expected to hang the GPU or reach the watchdog (the fragment_ops
+entries 13-15) form a slice of their own, so a stop costs only that session. An entry that takes a session's
+time by itself (entry 26) is a one-row slice. An entry whose run ended `rc=5` is run again alone
+and is its own slice (step 7). The next session starts at the first entry no slice holds, so the slices cover
+every entry of the table exactly once and never overlap. Later
 sessions only add a slice; none re-measures an earlier one. This section is the procedure those sessions used; the
 `9bc82915` section above is the campaign's X2 run. Names only below: `BOARD_HOST` comes from the board resource's
 environment and `BOARD_UART` from the console resource's; never write their values into a file.
@@ -1484,6 +1515,24 @@ environment and `BOARD_UART` from the console resource's; never write their valu
    table generator as "Rerunning a hung entry..." and the stop rule above say, as its own slice; a slow entry is
    given its own session wall (`timeout` per call, 1200 s for ordinary entries). The session goes on after a
    hang that the image recovers from, and stops after a board that does not come back.
+
+   *GPU resets that the image recovers from.* An entry whose cases make the GC7000UL miss a fence ends each such
+   case with `E: === GC7000 stall dump: fence timeout ===` and `E: recover: GPU reset and re-initialised`, and
+   the image goes on; the entry ends by its own SoC reset like any other. On the X2 the session's `board.sh`
+   line says `resets=unread` (it holds no console, step 6), so it does not stop on them. The tally, recomputed
+   from the split consoles, counts the recoveries and prints `rc=4 verdict=done_with_resets`; that line is the
+   entry's record, and the README names each such entry with its recovery count and the cases that carried
+   them. Entries 117, 118 and 121 (`transform_feedback`, cause `gc-xfb-recover-14-outputs`) ended this way and
+   are accepted by `imx8mp-gles3-merge.py --check` because their resets are read and their cause is listed in
+   `tools/cts/imx8mp-gles3-causes.tsv`; an unlisted reset is refused.
+
+   *A deterministic shortfall is declared, not rerun.* Entry 105 ended `rc=4 verdict=done_stopped`: the GC pool
+   ran out of memory on a cube texture upload, dEQP stopped the session after a ResourceError, and the cases
+   after it never began (the record is complete, `complete=0`). The slice that holds it also ran it a second
+   time as a check, and the rerun ended the same way. A rerun at the same commit cannot give another result, so
+   the entry is not run again for a better one; its shortfall is accepted through a row declared for its cause
+   in `tools/cts/imx8mp-gles3-causes.tsv`, and the fix is
+   an issue of its own, not a re-run.
 8. **The verdict lines as they were printed.** The README's "Verdict lines" section opens with the sentence
    "Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh's
    words, rows here by the owner's decision of 2026-11-27)", then one line per entry, as `board.sh x2 tally`
