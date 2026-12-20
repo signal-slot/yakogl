@@ -191,6 +191,42 @@ has "plan: git grep -- '*.rs' is reached by a changed .rs file" "want O" "$out"
 out=$(plan "A" HEAD docs/a.md)
 hasnt "plan: a row whose definition changed since the record runs, its record does not answer" "valid A" "$out"
 
+# c35b3702 (plan #374): it added a table to docs/es3-cts-failures.md; a
+# self-test that read the document was not reached by the diff, its own gate
+# passed and main stayed red 15 h. A diff of that one path must reach every
+# row that reads the document, and a record that lost a reader's read of it
+# must be seen as a reach that failed. Fixtures: tools/testdata/check_reads/c35b3702.
+fx=$top/tools/testdata/check_reads/c35b3702
+ctree=$tmp/c35b3702
+cp -r "$fx/tree" "$ctree"
+git -C "$ctree" init -q && git -C "$ctree" add . && git -C "$ctree" -c user.name=t -c user.email=t@t commit -qm t
+check "c35b3702: the fixture tree is committed" $?
+ccommit=$(git -C "$ctree" rev-parse HEAD)
+sed "s/@COMMIT@/$ccommit/" "$fx/record.json" > "$tmp/c35-full.json"
+sed "s/@COMMIT@/$ccommit/" "$fx/record-dropped.json" > "$tmp/c35-dropped.json"
+: > "$tmp/c35-stale"
+# c35_wants <record>: the rows a diff of docs/es3-cts-failures.md alone reaches
+c35_wants() {
+  (cd "$ctree" && python3 -I "$top/tools/check_reads.py" plan "$1" "$tmp/c35-stale" HEAD docs/es3-cts-failures.md)
+}
+# c35_reach <record>: fails when a row that reads the document is not reached
+# (the readers are those the fixture tree's scripts stand for)
+c35_reach() {
+  local out
+  out=$(c35_wants "$1") || return 2
+  grep -qxF "want tools    check-gles3-failures-doc-selftest" <<<"$out" &&
+    grep -qxF "want tools    check-gles3-failures-doc" <<<"$out"
+}
+out=$(c35_wants "$tmp/c35-full.json")
+has "c35b3702: a diff of docs/es3-cts-failures.md alone reaches the self-test that reads it" \
+  "want tools    check-gles3-failures-doc-selftest" "$out"
+has "c35b3702: and the row that checks the document" "want tools    check-gles3-failures-doc" "$out"
+hasnt "c35b3702: not a row that reads neither" "want tools    unrelated" "$out"
+c35_reach "$tmp/c35-full.json"
+check "c35b3702: the reach of every reader of the document holds" $?
+c35_reach "$tmp/c35-dropped.json"
+check "c35b3702: a reader left out of the selection fails the reach" $((!$?))
+
 # Rule 1: a test row is reached by what its binaries read, not by the test tree.
 out=$(plan "" HEAD data/two.txt)
 hasnt "plan: a test row is not reached by a file its binaries did not read" "want K" "$out"
