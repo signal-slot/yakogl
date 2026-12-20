@@ -153,8 +153,10 @@ gate=$(cat "$gy")
 hasnt "gate.yml: no GATE_STEP_BUILDS list" "GATE_STEP_BUILDS" "$gate"
 grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own names" "$(grep -n 'deps-env\.sh --build ' "$gy")" ||
   ok "gate.yml: no --build with its own names"
-[ "$(grep -c 'tools/cts/deps-env\.sh --build-job$' "$gy")" -ge 2 ] &&
-  ok "gate.yml: check and image build the marked entries" || bad "gate.yml: wanted --build-job in check and image"
+[ "$(grep -c 'tools/cts/deps-env\.sh --build-job$' "$here/../../.github/actions/gate-env/action.yml")" -eq 1 ] &&
+  [ "$(grep -c 'uses: \./\.github/actions/gate-env$' "$here/../../.github/workflows/gate.yml")" -ge 2 ] &&
+  ok "gate.yml: check and image build the marked entries through the one action" ||
+  bad "gate.yml: check and image must both use the action, which holds --build-job"
 grep -Eq 'tools/env/gate-warm-check\.sh( --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
   ! grep -Eq 'gate-warm-check\.sh [^-]' "$gy" &&
   ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
