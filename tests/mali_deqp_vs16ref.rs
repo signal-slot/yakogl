@@ -65,7 +65,6 @@ fn vs16ref_bcmp_eq_bvec3() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bcmp_eq_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_eq_bvec4");
 }
@@ -76,7 +75,6 @@ fn vs16ref_bcmp_ne_bvec3() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bcmp_ne_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_ne_bvec4");
 }
@@ -211,6 +209,12 @@ const MATCHED: &[&str] = &[
      * postprocess `nir_opt_move` moves as Mesa does (nir/opt_move.rs
      * `vs_scalar16`) */
     "deqp_vs16ref_xor_bool",
+    /* plan #336 vs-bvec4-order: the `bvec4 ==` / `!=` chain of two mediump
+     * compares, whose pairs and scalar halves the postprocess
+     * `nir_opt_move` moves as Mesa does (nir/opt_move.rs
+     * `vs_move_bvec_chain`) */
+    "deqp_vs16ref_bcmp_eq_bvec4",
+    "deqp_vs16ref_bcmp_ne_bvec4",
 ];
 
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
