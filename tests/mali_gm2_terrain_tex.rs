@@ -125,7 +125,38 @@ fn the_family_keeps_its_contract() {
 /// [`forms_without_a_reference_stay_refused`]).
 const RCP_VARYING: &str = "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / v_n.x, 0.0));";
 
-/// Forms beside these that no reference draws stay refused: a step's
+/// The forms of [`forms_without_a_reference_stay_refused`] that the
+/// shader NIR path takes since a look-up beside a read of the uniform
+/// block translates there (snir from_ir/tex.rs `look_ups`, plan #494
+/// snir-s1-bcd), each with its Mesa reference: a step's uniform lane the
+/// colour reads too, a coordinate that is a product by a uniform alone or
+/// by one lane of a uniform twice, and one lane of a varying the colour
+/// reads beside the look-ups.
+const SNIR_FORMS: &[(&str, &str)] = &[
+    (
+        "gm2snir_terrtex_rcp_uniform_read",
+        "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / u.x, 0.0)) * u.x;",
+    ),
+    ("gm2snir_terrtex_uniform_product", "vec2 st = u * v_uv; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);"),
+    ("gm2snir_terrtex_scalar_affine", "vec2 st = s * v_uv + w; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);"),
+    (
+        "gm2snir_terrtex_varying_lane",
+        "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * v_n.x;",
+    ),
+];
+
+/// Two lanes of a varying the colour reads beside the look-ups, in a
+/// constructor with constants (gm2snir_terrtex_varying_pair): the shader
+/// NIR path compiles it, not to Mesa's words. Its first differing word is
+/// fs.fragment [2]: the path converts `v_n.xy` (`V2F32_TO_V2F16 r1, r2^,
+/// r3^`) before the coordinate's `FMA.v2f16 r0, u2.w0, r0^, u2.w1`, Mesa
+/// after it, and the two look-ups then come in the other order.
+const VARYING_PAIR: &str =
+    "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * vec4(v_n.xy, 1.0, 1.0);";
+
+/// Forms beside these that no `gm2_terrtex_` reference draws stay refused
+/// on the old walks (the shader NIR path takes them, each against a
+/// `gm2snir_terrtex_` reference: the tests below): a step's
 /// uniform lane the colour reads too, a reciprocal step of a varying's
 /// lane, a coordinate that is a product by a uniform alone or by one lane
 /// of a uniform twice, and one lane or two of a varying the colour reads
@@ -134,18 +165,12 @@ const RCP_VARYING: &str = "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let _one = one_at_a_time();
-    let bodies = [
-        "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / u.x, 0.0)) * u.x;",
-        RCP_VARYING,
-        "vec2 st = u * v_uv; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);",
-        "vec2 st = s * v_uv + w; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);",
-        "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * v_n.x;",
-        "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * vec4(v_n.xy, 1.0, 1.0);",
-    ];
+    let mut bodies = vec![RCP_VARYING, VARYING_PAIR];
+    bodies.extend(SNIR_FORMS.iter().map(|&(_, b)| b));
     for b in bodies {
-        /* the shader NIR path takes the reciprocal step of a varying's
-         * lane, byte-equal to its reference (the test below) */
-        if cfg!(feature = "mali-shader-nir") && b == RCP_VARYING {
+        /* the shader NIR path takes these forms, each byte-equal to its
+         * reference (the tests below) */
+        if cfg!(feature = "mali-shader-nir") {
             continue;
         }
         let fs = format!("{HEAD} {b} }}");
@@ -166,4 +191,34 @@ fn a_reciprocal_step_of_a_varying_lane_matches_mesa_on_the_shader_nir_path() {
     let r = mali_ref::Reference::load("gm2snir_terrtex_rcp_varying");
     assert_eq!(r.fs.trim(), format!("{HEAD} {RCP_VARYING} }}"), "the reference is the form's pair");
     mali_ref::assert_matches("gm2snir_terrtex_rcp_varying");
+}
+
+/// The forms of [`SNIR_FORMS`] on the shader NIR path: each pair
+/// byte-equal to its Mesa reference. The old walks refuse them (the test
+/// above).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn the_forms_beside_a_uniform_read_match_mesa_on_the_shader_nir_path() {
+    let _one = one_at_a_time();
+    for &(name, b) in SNIR_FORMS {
+        let r = mali_ref::Reference::load(name);
+        assert_eq!(r.fs.trim(), format!("{HEAD} {b} }}"), "{name}: the reference is the form's pair");
+        mali_ref::assert_matches(name);
+    }
+}
+
+/// [`VARYING_PAIR`] on the shader NIR path: it compiles, and its words
+/// still differ from its reference (the first at fs.fragment [2]). When
+/// they are Mesa's, the form moves to [`SNIR_FORMS`].
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn two_lanes_of_a_varying_beside_the_look_ups_compile_on_the_shader_nir_path() {
+    let _one = one_at_a_time();
+    let name = "gm2snir_terrtex_varying_pair";
+    let r = mali_ref::Reference::load(name);
+    assert_eq!(r.fs.trim(), format!("{HEAD} {VARYING_PAIR} }}"), "{name}: the reference is the form's pair");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences(&r, &pair);
+    assert!(!d.is_empty(), "{name}: the words are Mesa's now; move the form to SNIR_FORMS");
+    println!("{name}:\n{}", d.join("\n"));
 }
