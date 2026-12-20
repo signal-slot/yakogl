@@ -244,6 +244,25 @@ pages of a row, so an entry with more fails than that is named by counts only.
 | `uniform_api`, `transform_feedback` | `gc-default-uniform-overflow` (`uniform_api.random` default-block uniforms plus literals past the 320 constant registers; host fix landed, awaits an X2 rerun) and `gc-literal-unused-lanes` (literal packing left unused lanes empty; fixed by dfce5988, awaits an X2 rerun); `gc-vs-outputs-14` (vertex shaders with 14 or more outputs give wrong results, suspected `abi.rs` `vs_load_balancing`) and `gc-xfb-varying-packing` (`random_full_array_capture` refused with `LoadBalancingTempsUnmeasured`), board-only |
 | `fbo.completeness` | `gl-fbo-float-unsized-renderable` (an unsized `GL_RED`/`GL_RG` float texture taken as colour-renderable, 'checked as complete, expected incomplete'; shared GL core rule) |
 
+Families of campaign rows89-133 (`texture.units`, `texture.vertex`,
+`texture.wrap`), all measured on the Armadillo-X2 (same SoC and GPU as the
+Verdin i.MX8MP):
+
+- `gc-astc-wrap-absent`: `texture.wrap.astc_*` cases end NotSupported
+  ("ASTC not supported") for the cause of `gc-astc-ext-absent`: the GL
+  advertises neither `GL_KHR_texture_compression_astc_ldr` nor `_hdr` (no ASTC
+  decoder on the GC7000UL). Dispositions: an absent optional extension, not a
+  defect, no issue; whether stage 4 accepts it is for the cause table.
+- `gc-units-cube-mixed`: `texture.units.all_units` cube and mixed cases end
+  Fail "Image comparison failed" (many cube maps in one draw, the shape of
+  `gc-units-cube-residual`); not reproduced on the host, cause not yet
+  explained; issue to be filed.
+- `gc-pool-oom-cube4`: `texture.units.all_units.only_cube.4` uploads cube map
+  data until the GPU memory pool is full (`GL_OUT_OF_MEMORY`, ResourceError);
+  dEQP stops the entry, so the `texture.vertex.2d` filtering and wrap cases
+  behind it in the same table entry have no result (NoResult); issue to be
+  filed.
+
 Two things the table shows. First, the families the host predicted are the
 ones that go through GL API answers or the compiler's refusals: the integer
 and 16F render targets, RC8, RC14, the missing extensions and the
