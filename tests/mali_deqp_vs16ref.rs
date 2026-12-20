@@ -166,14 +166,13 @@ fn vs16ref_uapi_struct_int_ivec4() {
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_xor_bool() {
     mali_ref::assert_matches("deqp_vs16ref_xor_bool");
 }
 
 /// References that compile at the tip, to other words than Mesa's (the
 /// varying region differs).
-const DIFFERS: &[&str] = &["deqp_vs16ref_xor_bool"];
+const DIFFERS: &[&str] = &[];
 
 /// The references that compile byte-equal (their tests run): plan #387
 /// intval-vs16 step vs16-1, the mediump compares of an attribute against a
@@ -208,6 +207,10 @@ const MATCHED: &[&str] = &[
     /* `!` of a mediump compare: the inverted compare (nir/cmp16.rs
      * `vs_inot_cmp`) */
     "deqp_vs16ref_not_bool",
+    /* plan #336 diff-row10: `^^` of two mediump compares, which the
+     * postprocess `nir_opt_move` moves as Mesa does (nir/opt_move.rs
+     * `vs_scalar16`) */
+    "deqp_vs16ref_xor_bool",
 ];
 
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
