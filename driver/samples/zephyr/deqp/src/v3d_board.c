@@ -351,9 +351,15 @@ static const char case_filter[] = CONFIG_DEQP_CASE;
 static char line[512];
 static size_t line_len;
 static printk_hook_fn_t fbcon_out, uart_out; /* uart_out: the hook before fbcon's */
-enum tap_mode { TAP_RUN, TAP_RECORD, TAP_FROZEN };
+/* TAP_CLOSED: the closing record is out (take_closing); nothing more goes
+ * to the UART */
+enum tap_mode { TAP_RUN, TAP_RECORD, TAP_FROZEN, TAP_CLOSED };
 static volatile enum tap_mode mode = TAP_RUN;
 static atomic_t record_taken;
+/* incomplete_taken: the record printed was the photo deadline's INCOMPLETE
+ * one; closing_due: the lifetime's end came, the closing record is taken at
+ * the next line's end; closing_taken: it is out */
+static atomic_t incomplete_taken, closing_due, closing_taken;
 /* The record's screen rows, counted as fbcon moves to a new one (a newline,
  * or a character past the last column): for a block whose length the
  * record does not know, the OSAL's job record. */
@@ -660,6 +666,8 @@ static void take_line(void)
 /* Set by the photo deadline: the next line's end takes the record. */
 static atomic_t deadline_due;
 static void deadline_record(void);
+static void take_closing(const char *why);
+#define CLOSING_LIFETIME "the lifetime ran out: the watchdog resets the SoC, later cases have no line"
 
 /* Every printk character: to the UART, to the screen, and a line at a time
  * to the tally.
@@ -672,13 +680,17 @@ static void deadline_record(void);
  * photo deadline used to stop its case lines here, and the cases after the
  * record had no result in the slice (S1 of
  * tools/cts/log/2026-12-15-reterminal-gles2-59697b9e and
- * 2026-12-16-reterminal-gles2-2bdda075). */
+ * 2026-12-16-reterminal-gles2-2bdda075). After the closing record
+ * (take_closing) nothing more goes out: it is the run's last line. */
 static int tap(int c)
 {
+	if (mode == TAP_CLOSED)
+		return c;
 	if (uart_out)
 		uart_out(c);
 	switch (mode) {
 	case TAP_FROZEN:
+	case TAP_CLOSED: /* (returned above) */
 		break; /* the tally, not the screen */
 	case TAP_RECORD:
 		/* fbcon's rule (driver/zephyr/lib/board/rpi4/fbcon.c out()): 8-pixel glyphs, as ROWS */
@@ -698,8 +710,13 @@ static int tap(int c)
 	}
 	if (c != '\n' && c != '\r')
 		line[line_len++] = (char)c;
-	if (mode == TAP_FROZEN)
+	if (mode == TAP_FROZEN) {
+		/* the lifetime's end: the closing record at a line's end, as the
+		 * deadline's record below */
+		if (c == '\n' && atomic_get(&closing_due) && !k_is_in_isr())
+			take_closing(CLOSING_LIFETIME);
 		return c;
+	}
 	int ret = fbcon_out(c);
 
 	/* At a line's end, in the thread that printed it: the record then
@@ -817,6 +834,8 @@ static void take_reason(const char *s)
 
 static int stdout_tap(int c)
 {
+	if (mode == TAP_CLOSED)
+		return c;
 	if (uart_out)
 		uart_out(c);
 	if (c == '\n' || out_len == sizeof(out_line) - 1) {
@@ -1107,22 +1126,50 @@ static void print_record(const char *ending)
 	       t.n_cases - n_of('P') - n_of('F') - n_of('R') - n_of('N'));
 }
 
-/* Clear the screen, print the record, freeze. Once, whoever comes first. */
-static void take_record(const char *ending)
+/* Clear the screen, print the record, freeze. Once, whoever comes first.
+ * Returns whether this call printed it. */
+static bool take_record(const char *ending)
 {
 	if (!atomic_cas(&record_taken, 0, 1) || !have_screen)
-		return;
+		return false;
 	mode = TAP_RECORD;
 	rec_col = 0; /* fbcon_attach starts at the top left */
 	fbcon_attach(fb.cpu, fb.width, fb.pitch, fb.height, 1);
 	__printk_hook_install(tap);
 	print_record(ending);
 	mode = TAP_FROZEN;
+	return true;
 }
 
 static void deadline_record(void)
 {
-	take_record("INCOMPLETE (the photo deadline came first)");
+	if (take_record("INCOMPLETE (the photo deadline came first)"))
+		atomic_set(&incomplete_taken, 1);
+}
+
+/* The closing record, after an INCOMPLETE one. The INCOMPLETE record is not
+ * the run's last line: the run goes on and its result and case lines still
+ * go to the UART (tap()). The capture (tools/board/pi4.sh, reterminal.sh and
+ * pi5.sh) ends on a line, and ended on the INCOMPLETE record, so the cases
+ * after it had no result in the slice (S1 of a default reTerminal run after
+ * 276419551). This line is the run's last in that route, whichever way it
+ * ends: when dEQP ends (pvr_sample_finish, after "deqp: summary:") or at the
+ * lifetime's end, when the watchdog stops being fed and resets the SoC
+ * within its period. It is printed once, at a line's end, and nothing goes
+ * to the UART after it, so no line comes after the capture's end:
+ *
+ *   v3d_deqp: build <id> INCOMPLETE END (<why>): N cases, P p F f R r N n other o
+ *
+ * with the counts of every case with a result. A run whose record was DONE
+ * or STOPPED ends on that record and prints no closing one. */
+static void take_closing(const char *why)
+{
+	if (!atomic_get(&incomplete_taken) || !atomic_cas(&closing_taken, 0, 1))
+		return;
+	printk("v3d_deqp: build %s INCOMPLETE END (%s): %u cases, P %u F %u R %u N %u other %u\n",
+	       V3D_BUILD, why, t.n_cases, n_of('P'), n_of('F'), n_of('R'), n_of('N'),
+	       t.n_cases - n_of('P') - n_of('F') - n_of('R') - n_of('N'));
+	mode = TAP_CLOSED;
 }
 
 /* A run that printed no line end this long after the deadline (a hung job,
@@ -1140,6 +1187,27 @@ static void photo_deadline_late(struct k_work *w)
 
 static K_WORK_DELAYABLE_DEFINE(deadline_late_work, photo_deadline_late);
 
+/* The lifetime's end (the watchdog's feeding stops, rpi_wdog.c): the closing
+ * record at the next line's end (tap()), or from the work queue when no line
+ * ends within DEADLINE_LINE_WAIT_MS, before the reset (at least 7 s: the
+ * watchdog's 10 s period less the feeder's 3 s). */
+static void closing_late(struct k_work *w)
+{
+	ARG_UNUSED(w);
+	take_closing(CLOSING_LIFETIME);
+}
+
+static K_WORK_DELAYABLE_DEFINE(closing_late_work, closing_late);
+
+static void lifetime_end(struct k_work *w)
+{
+	ARG_UNUSED(w);
+	atomic_set(&closing_due, 1);
+	k_work_schedule(&closing_late_work, K_MSEC(DEADLINE_LINE_WAIT_MS));
+}
+
+static K_WORK_DELAYABLE_DEFINE(lifetime_work, lifetime_end);
+
 /* The deadline itself: the record is taken at the end of the next line
  * (tap()), by the thread that prints it, not from the work queue in the
  * middle of a line. From here the record cut the case line of case #2874
@@ -1149,12 +1217,13 @@ static void photo_deadline(struct k_work *w)
 	ARG_UNUSED(w);
 	atomic_set(&deadline_due, 1);
 	k_work_schedule(&deadline_late_work, K_MSEC(DEADLINE_LINE_WAIT_MS));
+	k_work_schedule(&lifetime_work, K_TIMEOUT_ABS_MS((int64_t)CONFIG_V3D_DEQP_LIFETIME_S * 1000));
 }
 
 static K_WORK_DELAYABLE_DEFINE(deadline_work, photo_deadline);
 
-/* The deqp main's last call (rc: 0 all passed, -1 not, -2 dEQP threw). */
-int pvr_sample_finish(int rc)
+/* The run's end: its record, or after an INCOMPLETE one the closing record. */
+static void finish_record(int rc)
 {
 	/* dEQP ends a session early after a fatal result (a ResourceError, such
 	 * as a glGetError() of GL_OUT_OF_MEMORY: tcuTestSessionExecutor.cpp:384),
@@ -1171,6 +1240,13 @@ int pvr_sample_finish(int rc)
 		    rc == -2         ? "DONE, dEQP threw" :
 		    stopped          ? "STOPPED EARLY by dEQP (complete=0; later cases never began)" :
 				       "DONE");
+	take_closing("dEQP ended after the record");
+}
+
+/* The deqp main's last call (rc: 0 all passed, -1 not, -2 dEQP threw). */
+int pvr_sample_finish(int rc)
+{
+	finish_record(rc);
 	for (;;)
 		k_sleep(K_FOREVER); /* the watchdog ends the image */
 	return rc;

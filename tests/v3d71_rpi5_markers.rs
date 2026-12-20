@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The start and end lines the Pi 5 images print (gl_test's `v3d_gl_test
-//! RECORD end`, deqp's `v3d_deqp: build <id> DONE|INCOMPLETE|STOPPED`) against
+//! RECORD end`, deqp's `v3d_deqp: build <id> DONE|STOPPED|INCOMPLETE END`) against
 //! `tools/board.sh pi5`'s `END_RE_DEFAULT` (`board.sh pi5 facts`): if either side is renamed, the
 //! board run would no longer end on the image's own end and would sit until
 //! its bound.
@@ -61,13 +61,14 @@ fn gl_test_end_line_is_a_pi5_end() {
 #[test]
 fn deqp_end_line_is_a_pi5_end() {
     let alts = end_alternatives();
-    assert!(alts.iter().any(|a| a == "v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)"), "{alts:?}");
+    assert!(alts.iter().any(|a| a == "v3d_deqp: build [^ ]+ (DONE|STOPPED|INCOMPLETE END)"), "{alts:?}");
     // the summary line is "v3d_deqp: build %s %s: ..." with %s the ending
     assert!(DEQP_C.contains("\"v3d_deqp: build %s %s: %u cases"), "deqp summary line");
     assert!(DEQP_C.contains("printk(\"v3d_deqp: build %s\\n\", V3D_BUILD)"), "deqp start line");
     for word in ["\"DONE", "\"INCOMPLETE", "\"STOPPED"] {
         assert!(DEQP_C.contains(word), "deqp ending {word}");
     }
+    assert!(DEQP_C.contains("\"v3d_deqp: build %s INCOMPLETE END (%s): %u cases"), "deqp closing record");
 }
 
 #[test]

@@ -100,10 +100,15 @@ fn board_prints_build_line_and_end_format() {
     }
     // the consumers
     let end_re = board_fact("pi5", "END_RE_DEFAULT");
-    for word in ["DONE", "INCOMPLETE", "STOPPED"] {
+    for word in ["DONE", "STOPPED", "INCOMPLETE END (dEQP ended after the record)"] {
         let line = format!("v3d_deqp: build abc1234 {word}: 1 cases, P 1 F 0 R 0 N 0 other 0");
         assert!(ere_matches(&end_re, &line), "pi5 END_RE_DEFAULT {end_re:?} does not end on {line:?}");
     }
+    // the INCOMPLETE record is not the run's last line: case lines follow it
+    // until the closing 'INCOMPLETE END' record (take_closing)
+    assert!(V3D_BOARD_C.contains("\"v3d_deqp: build %s INCOMPLETE END (%s): %u cases"), "closing record");
+    let line = "v3d_deqp: build abc1234 INCOMPLETE (the photo deadline came first): 1 cases, P 1 F 0 R 0 N 0 other 0";
+    assert!(!ere_matches(&end_re, line), "pi5 END_RE_DEFAULT {end_re:?} ends on the INCOMPLETE record {line:?}");
     assert!(
         TALLY_PY.contains(r"^v3d_deqp: build \S+ DONE[^:]*: (\d+) cases, P (\d+) F (\d+) R (\d+) N (\d+) other (\d+)")
     );
