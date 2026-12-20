@@ -18,7 +18,12 @@ pub(super) enum Rule {
     Zero,
 }
 
-/// A fragment shader built on the graph.
+/// A fragment shader built on the graph. Its tables of [`MAX_LOCALS`]
+/// entries, its uniform block and its other tables past a few hundred
+/// bytes are in the scratch arena, not in the struct: an `Fs` moves by
+/// value out of [`walk`] and through the frames of a compile, and with
+/// them inline (19 KiB) each move was a copy in a frame on the deepest
+/// path (tests/mali_locals.rs bounds the stack of a compile).
 pub struct Fs<'s> {
     pub nir: Nir<'s>,
     /// The shader's float precision: a highp one's arithmetic is fp32.
@@ -239,12 +244,12 @@ pub struct Fs<'s> {
     pub nubo: usize,
     /// A highp shader's uniform block ([`select_highp`]'s): where Mesa's
     /// loads are, which [`uniform_vector`] vectorises by.
-    pub(super) ubo: UboLayout,
+    pub(super) ubo: &'s mut UboLayout,
     /// The `b2f` nodes the walk made of a product of compare selects
     /// ([`Fs::cmp_product`]), with the leaves a chain folded on so far
     /// (Undef for a product of two leaves or of two products) and the
     /// mask of the product the chain started from.
-    pub(super) cmp_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
+    pub(super) cmp_chain: &'s mut [(Val, Val, Val); MAX_CMP_CHAIN],
     pub(super) ncmp_chain: usize,
     /// Each such product's level: 1 a product of compares (`compare_vec4`'s),
     /// 2 a product of those (`compare_mat4`'s).
@@ -263,7 +268,7 @@ pub struct Fs<'s> {
     /// (a mask), so that the product's leaves in source order are its
     /// factors' ([`Fs::bool_product`]; three words an entry, not the
     /// leaves themselves, to keep `Fs` small on the stack, mali_locals).
-    pub(super) bool_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
+    pub(super) bool_chain: &'s mut [(Val, Val, Val); MAX_CMP_CHAIN],
     pub(super) nbool_chain: usize,
     /// The products of dEQP's uniform check that mix 16-bit compare masks
     /// with 32-bit booleans ([`Fs::mix_product`]): the node the product is
@@ -282,7 +287,7 @@ pub struct Fs<'s> {
     /// packed dword of each and the vector it is a lane of
     /// ([`member_words`]): (front-end dword, Mesa's, the front-end dword of
     /// the vector's first lane).
-    pub packed: [(u16, u16, u16); MAX_PACKED],
+    pub packed: &'s mut [(u16, u16, u16); MAX_PACKED],
     pub npacked: u8,
     pub prods: u128,
     /// The texture look-ups the shader makes, in the walk's order (an
@@ -293,7 +298,7 @@ pub struct Fs<'s> {
     /// look-up returns fp32 lanes (`.32`; measured:
     /// fvg_texture_copy_unclipped.expect.json's `TEX_SINGLE.slot1.skip
     /// .reserved.32.2d.computed @r0:r1:r2:r3`).
-    pub(super) look_ups: [TexLookup; MAX_LOOK_UPS],
+    pub(super) look_ups: &'s mut [TexLookup; MAX_LOOK_UPS],
     pub(super) nlook: usize,
     /// The size queries the shader makes, in the walk's order
     /// ([`Fs::tex_size`]).
@@ -323,7 +328,7 @@ pub struct Fs<'s> {
     /// phis the phi builder then inserts each at its block's start
     /// (nir_phi_builder.c:274-296), so a join's phis stand in the reverse
     /// of this order ([`walk_if`]).
-    pub(super) rank: [u32; MAX_LOCALS],
+    pub(super) rank: &'s mut [u32; MAX_LOCALS],
     pub(super) colour_rank: u32,
     pub(super) next_rank: u32,
     /// The `demote_if`s the walk made ([`Fs::discard`]): the program's
@@ -367,7 +372,7 @@ pub struct Fs<'s> {
     pub(super) ptop: usize,
     /// Each local's place in `nir_lower_vars_to_ssa`'s registration
     /// ([`nir::registration_order`]): the order of a loop header's phis.
-    pub(super) reg: [u16; MAX_LOCALS],
+    pub(super) reg: &'s [u16; MAX_LOCALS],
     /// The module's [`grafted_locals`], made once before the walk and in the
     /// scratch arena: its search keeps a stack of [`MAX_VALUES`] entries,
     /// which [`kept_local`] would otherwise put on top of the walk's

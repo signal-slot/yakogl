@@ -21,14 +21,17 @@ pub(super) const VS_PAIR: u8 = 0x80;
 /// With [`VS_PAIR`]: the phi is one 16-bit half, a vec3's lone lane `c`.
 pub(super) const VS_LONE: u8 = 0x40;
 
-/// A vertex loop Mesa keeps ([`vs_kept_begin`]).
-#[derive(Clone, Copy)]
-pub(super) struct KeptLoop {
+/// A vertex loop Mesa keeps ([`vs_kept_begin`]). Its two tables of
+/// [`MAX_LOCALS`] entries are in the scratch arena, not in the struct: the
+/// vertex walk holds two of these (`kept_loop`, `outer_kept`) and moves
+/// them by value, and inline tables (19 KiB a loop) were a copy each in
+/// the walk's frame (tests/mali_locals.rs bounds the stack of a compile).
+pub(super) struct KeptLoop<'s> {
     pub(super) lp: u8,
     pub(super) pre: u8,
     pub(super) header: u8,
     /// The header's phis: (node, local, lane).
-    pub(super) phis: [(u16, u16, u8); MAX_LOCALS],
+    pub(super) phis: &'s mut [(u16, u16, u8); MAX_LOCALS],
     pub(super) nphi: usize,
     /// The pass counter's phi and its next value, set by the head test
     /// ([`vs_kept_head`]).
@@ -37,7 +40,7 @@ pub(super) struct KeptLoop {
     /// The head test's `break` block and the locals there, which the
     /// exit takes.
     pub(super) brk: u8,
-    pub(super) brk_locals: [[Val; 4]; MAX_LOCALS],
+    pub(super) brk_locals: &'s mut [[Val; 4]; MAX_LOCALS],
     /// The nodes of the loop start here ([`vs_kept_end`]).
     pub(super) first: usize,
     /// Per local carried as 16-bit pairs ([`VS_PAIR`]), at most
@@ -68,13 +71,14 @@ pub(super) const VS_PAIR_LOCALS: usize = 4;
 /// walk's frame, which every statement of the shader is walked under
 /// (tests/mali_locals.rs bounds the stack of a compile).
 #[inline(never)]
-pub(super) fn vs_kept_begin(
+pub(super) fn vs_kept_begin<'s>(
     vs: &mut Nir<'_>,
+    scratch: &Arena<'s>,
     m: &Module<'_>,
     body: ir::Range,
     locals: &mut [[Val; 4]; MAX_LOCALS],
     deep: bool,
-    kept: &mut Option<KeptLoop>,
+    kept: &mut Option<KeptLoop<'s>>,
 ) -> Result<(), MaliError> {
     if vs.nloops >= MAX_LOOPS || vs.nifs >= MAX_IFS {
         return Err(MaliError::BlockTableFull);
@@ -241,16 +245,19 @@ pub(super) fn vs_kept_begin(
         }
     }
     order[..nl].sort_unstable();
+    let oom = |_| MaliError::OutOfScratch;
+    let phis = scratch.alloc_filled(MAX_LOCALS, (0u16, 0u16, 0u8)).map_err(oom)?;
+    let brk_locals = scratch.alloc_copy(&locals[..]).map_err(oom)?;
     let s = kept.insert(KeptLoop {
         lp,
         pre,
         header,
-        phis: [(0, 0, 0); MAX_LOCALS],
+        phis: phis.try_into().map_err(|_| MaliError::Defect(Defect::IrIndex))?,
         nphi: 0,
         cap_phi: 0,
         next: Val::Undef,
         brk: 0,
-        brk_locals: *locals,
+        brk_locals: brk_locals.try_into().map_err(|_| MaliError::Defect(Defect::IrIndex))?,
         first: vs.n,
         pair_at: [(0, 0); VS_PAIR_LOCALS],
         npair: 0,

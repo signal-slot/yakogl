@@ -195,7 +195,7 @@ pub(super) fn vs_dwexits_kept(
 /// that follows it) and both sides end in the bottom test, that test is a
 /// second exit, taken out of the frame here and returned for
 /// [`vs_dwexits_exit`] once the selects stand.
-pub(super) fn vs_dwexits_take(s: &KeptLoop, j: &mut Kj<'_>) -> Option<Val> {
+pub(super) fn vs_dwexits_take(s: &KeptLoop<'_>, j: &mut Kj<'_>) -> Option<Val> {
     if s.next == Val::Undef {
         return None;
     }
@@ -223,7 +223,7 @@ pub(super) const DW_ROW: usize = Kj::SPARE + 1;
 /// The pass counter's test stays on the first exit.
 pub(super) fn vs_dwexits_exit(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     j: &mut Kj<'_>,
     mask: Val,
     locals: &[[Val; 4]; MAX_LOCALS],
@@ -276,7 +276,7 @@ pub(super) fn vs_dwexits_join(
     m: &Module<'_>,
     steps: &[Step],
     end: usize,
-    s: &KeptLoop,
+    s: &KeptLoop<'_>,
     j: &Kj<'_>,
     locals: &mut [[Val; 4]; MAX_LOCALS],
 ) -> Result<(), MaliError> {

@@ -338,6 +338,12 @@ fn hp_read_keys(f: &mut Fs<'_>, m: &Module<'_>) {
     }
 }
 
+/// A table of `N` entries `v` in the scratch arena ([`Fs`]'s tables).
+fn table<'s, T: Copy, const N: usize>(scratch: &Arena<'s>, v: T) -> Result<&'s mut [T; N], MaliError> {
+    let t = scratch.alloc_filled(N, v).map_err(|_| MaliError::OutOfScratch)?;
+    t.try_into().map_err(|_| MaliError::OutOfScratch)
+}
+
 pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Result<Fs<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
         return Err(MaliError::TooManyValues);
@@ -429,24 +435,24 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         compacted: false,
         alpha: None,
         ubo_idx: [0; MAX_UBO_READS],
-        ubo: UboLayout::NONE,
+        ubo: &mut scratch.alloc_filled(1, UboLayout::NONE).map_err(oom)?[0],
         nubo: 0,
-        cmp_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
+        cmp_chain: table(scratch, (Val::Undef, Val::Undef, Val::Undef))?,
         ncmp_chain: 0,
         cmp_level: [0; MAX_CMP_CHAIN],
         sel_chain: [(Val::Undef, [Val::Undef; MAX_SEL_LEAVES], 0); MAX_SEL_CHAIN],
         nsel_chain: 0,
         link_one: false,
-        bool_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
+        bool_chain: table(scratch, (Val::Undef, Val::Undef, Val::Undef))?,
         nbool_chain: 0,
         mix_chain: [(Val::Undef, Val::Undef, [Val::Undef; MAX_MIX_LEAVES], 0); MAX_MIX_CHAIN],
         mix_at: [[0; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
         nmix_chain: 0,
         bool_words_apart: false,
-        packed: [(0, 0, 0); MAX_PACKED],
+        packed: table(scratch, (0, 0, 0))?,
         npacked: 0,
         prods: 0,
-        look_ups: [TexLookup::NONE; MAX_LOOK_UPS],
+        look_ups: table(scratch, TexLookup::NONE)?,
         nlook: 0,
         sizes: [SizeQuery::NONE; MAX_SIZE_QUERIES],
         nsizes: 0,
@@ -456,7 +462,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         frag_zw: None,
         frag16: None,
         fc_copy: false,
-        rank: [u32::MAX; MAX_LOCALS],
+        rank: table(scratch, u32::MAX)?,
         colour_rank: u32::MAX,
         next_rank: 0,
         discards: 0,
@@ -470,7 +476,11 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nl: m.locals.len(),
         pool: scratch.alloc_filled((MAX_BREAKS + POOL_IF_TABLES) * m.locals.len(), [Val::Undef; 4]).map_err(oom)?,
         ptop: MAX_BREAKS,
-        reg: nir::registration_order(m),
+        reg: {
+            let t = table(scratch, 0u16)?;
+            *t = nir::registration_order(m);
+            t
+        },
         grafted: {
             let g = grafted_locals(m, m.instrs.len().min(MAX_VALUES), false);
             let t = scratch.alloc_filled(MAX_LOCALS, None).map_err(oom)?;

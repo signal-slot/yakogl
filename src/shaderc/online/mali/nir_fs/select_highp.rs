@@ -13,7 +13,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     let oom = |_| MaliError::OutOfScratch;
     let defect = MaliError::Defect(Defect::IrIndex);
     dot_forms(f)?;
-    f.ubo = *ubo;
+    *f.ubo = *ubo;
     let lit = multi16(f) && lit_taps(f);
     if lit {
         lit_lanes16(f)?;
