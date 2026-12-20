@@ -31,7 +31,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_fobasic
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) `.80` compiles byte-equal to its reference; the old
+//! walks alone still refuse it.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -93,6 +98,10 @@ fn bs6() {
 /// r1, r1^, r1^, 0x0.neg`). Making it Mesa's is the link's work.
 #[test]
 fn bs80() {
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches("deqp_c1_fobasic_bs80");
+        return;
+    }
     let r = mali_ref::Reference::load("deqp_c1_fobasic_bs80");
     mali_ref::assert_refused(&r.vs, &r.fs, OPERAND_FORM);
 }

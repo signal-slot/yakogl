@@ -35,7 +35,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_fomods
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the three programs of `refused!` compile byte-equal to
+//! their references; the old walks alone still refuse them.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -62,6 +67,11 @@ macro_rules! refused {
             $(#[$doc])*
             #[test]
             fn $test() {
+                if cfg!(feature = "mali-shader-nir") {
+                    let _ = $text;
+                    mali_ref::assert_matches($name);
+                    return;
+                }
                 let r = mali_ref::Reference::load($name);
                 mali_ref::assert_refused(&r.vs, &r.fs, $text);
             }
