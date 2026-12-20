@@ -44,6 +44,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -364,6 +365,12 @@ fn vs_wh_con_101_iterations_is_its_uniform_twin() {
     );
     let apart: Vec<(u64, u64)> =
         c.vs.code.iter().zip(&u.vs.code).filter(|(x, y)| x != y).map(|(&x, &y)| (x, y)).collect();
+    if cfg!(feature = "mali-shader-nir") {
+        /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+        assert!(apart.is_empty(), "{}", mali_ref::word_diff("vs", &c.vs.code, &u.vs.code).unwrap_or_default());
+        assert!(mali_ref::differences(&con, &c).is_empty(), "{:?}", mali_ref::differences(&con, &c));
+        return;
+    }
     assert_eq!(
         apart,
         [(0x5110_c300_0000_66c0, 0x5110_c300_0010_00c0)],
@@ -393,6 +400,12 @@ fn fs_wh_con_101_iterations_is_its_uniform_twin() {
     );
     let apart: Vec<(u64, u64)> =
         c.fs.code.iter().zip(&u.fs.code).filter(|(x, y)| x != y).map(|(&x, &y)| (x, y)).collect();
+    if cfg!(feature = "mali-shader-nir") {
+        /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+        assert!(apart.is_empty(), "{}", mali_ref::word_diff("fs", &c.fs.code, &u.fs.code).unwrap_or_default());
+        assert!(mali_ref::differences(&con, &c).is_empty(), "{:?}", mali_ref::differences(&con, &c));
+        return;
+    }
     assert_eq!(
         apart,
         [(0x5110_c300_0000_66c0, 0x5110_c300_0010_00c0)],
@@ -495,6 +508,8 @@ fn assert_counter_capped(name: &str, edits: &[CounterEdit]) {
     }
     let list: Vec<String> = words.iter().map(|w| format!("\n    \"{w:016x}\"")).collect();
     r.json = format!("{}{}\n   {}", &r.json[..start], list.join(","), &r.json[end..]);
+    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+    let r = if cfg!(feature = "mali-shader-nir") { mali_ref::Reference::load(name) } else { r };
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name} (with the loop cap):\n{}", d.join("\n"));
@@ -681,9 +696,16 @@ fn kept_jumps_pinned() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(p) => {
                 let d = mali_ref::differences(&r, &p);
-                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
-                if d.len() != 1 || !d[0].starts_with(&want) {
-                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                if cfg!(feature = "mali-shader-nir") {
+                    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+                    if !d.is_empty() {
+                        moved.push(format!("{full}: expected Mesa's words, got:\n{}", d.join("\n")));
+                    }
+                } else {
+                    let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                    if d.len() != 1 || !d[0].starts_with(&want) {
+                        moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                    }
                 }
             }
             Err(e) => moved.push(format!("{full}: refused again: {e}")),

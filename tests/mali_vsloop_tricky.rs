@@ -34,6 +34,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -96,7 +97,12 @@ fn assert_capped_ref(r: mali_ref::Reference, edits: &[CapEdit]) {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     let adds = edits.iter().filter(|e| matches!(e, CapEdit::Add(..))).count();
     assert_eq!(adds % 3, 0, "{name}: the cap is 3 words per kept loop");
-    let r = mali_ref::Reference { json: capped_json(&r.json, edits), ..r };
+    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
+    let r = if cfg!(feature = "mali-shader-nir") {
+        r
+    } else {
+        mali_ref::Reference { json: capped_json(&r.json, edits), ..r }
+    };
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from Mesa's words with the cap's:\n{}", d.join("\n"));
 }
