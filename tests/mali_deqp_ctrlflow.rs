@@ -83,12 +83,12 @@
 //! `fs_ivec_eq_comb23` and `fs_ivec_ne_comb12` were drawn for it from the
 //! dEQP-GLES2 program index (`tools/cts/deqp-es2-programs.sh`, VK-GL-CTS
 //! 93bca01) with `tools/mali/deqp_ref.sh --instrument shim`.
-//! `fs_ivec_eq_comb23` is byte-equal; `fs_ivec_ne_comb12` compiles with
-//! other words ([`DIFFERS`]): its `FMA.v2f16` reads a uniform and two
-//! words of an fp16 `vec4` constant, which Mesa keeps as `IADD_IMM.i32`
-//! moves (`bi_opt_copy_prop.c:90` propagates no constant into an
-//! instruction that reads the FAU), where the selection pushes them to the
-//! FAU and moves them from there.
+//! `fs_ivec_eq_comb23` is byte-equal. So is `fs_ivec_ne_comb12`, whose
+//! `FMA.v2f16` reads a uniform and two words of an fp16 `vec4` constant,
+//! which Mesa keeps as `IADD_IMM.i32` moves (`bi_opt_copy_prop.c:90`
+//! propagates no constant into an instruction that reads the FAU): nir_fs
+//! `move_wide_constants` keeps them as moves too, the addend's words before
+//! the product's as Mesa's NIR orders their `load_const`s.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_ctrlflow
@@ -182,10 +182,9 @@ fn ctrlflow_fs_ivec_eq_comb23() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_ivec_eq_comb23");
 }
 
-/// `ivec2 !=` of an `ivec2` uniform: compiles, its constants moved from
-/// the FAU where Mesa has `IADD_IMM.i32` ([`DIFFERS`]).
+/// `ivec2 !=` of an `ivec2` uniform: the fp16 `vec4` constants' words
+/// moved with `IADD_IMM.i32` beside the uniform, as Mesa's.
 #[test]
-#[ignore = "compiles with other words (the fp16 constant vector's moves); checked by contract"]
 fn ctrlflow_fs_ivec_ne_comb12() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_ivec_ne_comb12");
 }
@@ -316,14 +315,13 @@ const MATCHED: &[&str] = &[
      * 32 bits on the integer mask */
     "deqp_ctrlflow_fs_ivec_eq_comb23",
     "deqp_ctrlflow_fs_frontfacing",
+    /* fs-fau-copyprop: the words of the fp16 `vec4` constants beside the
+     * uniform stay moves (nir_fs `move_wide_constants`) */
+    "deqp_ctrlflow_fs_ivec_ne_comb12",
 ];
-
-/// The references that compile with other words than Mesa's: the
-/// constant moves of `fs_ivec_ne_comb12` (see the module's text).
-const DIFFERS: &[&str] = &["deqp_ctrlflow_fs_ivec_ne_comb12"];
 
 /// The contract of every `deqp_ctrlflow_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_ctrlflow_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_ctrlflow_", MATCHED, &[]);
 }

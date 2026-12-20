@@ -146,6 +146,7 @@ mod walk;
 mod walk_if;
 mod walk_loop;
 mod walk_nodes;
+mod wide_const;
 mod words;
 
 pub use self::admitted::*;
@@ -195,4 +196,5 @@ pub use self::walk::*;
 use self::walk_if::*;
 pub(super) use self::walk_loop::*;
 use self::walk_nodes::*;
+pub use self::wide_const::move_wide_constants;
 pub use self::words::*;
