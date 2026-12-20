@@ -103,12 +103,17 @@ fn assert_capped(name: &str, edits: &[CapEdit]) {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     let adds = edits.iter().filter(|e| matches!(e, CapEdit::Add(..))).count();
     assert_eq!(adds, 4, "{name}: the cap of one kept loop with jumps is 4 words");
-    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
-    let r = if cfg!(feature = "mali-shader-nir") {
-        r
-    } else {
-        mali_ref::Reference { json: capped_json(&r.json, edits), ..r }
-    };
+    if cfg!(feature = "mali-shader-nir") {
+        /* the shader NIR path's counter (`snir/loop_cap.rs`) stands at
+         * the loop's first exit at the body's level, where the old walks'
+         * stands at the first exit of the source: the same words in
+         * another order, or one word fewer where the exit's compare takes
+         * the counter's as its third source. Mesa's words but for the
+         * counter's, one kept loop */
+        mali_ref::assert_capped(name, 1);
+        return;
+    }
+    let r = mali_ref::Reference { json: capped_json(&r.json, edits), ..r };
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from Mesa's words with the cap's:\n{}", d.join("\n"));
 }
@@ -227,8 +232,8 @@ fn mixed_dyn_is_mesa_26_2_1_with_the_loop_cap() {
 /// between them: a counter read after the loop keeps them apart (Mesa
 /// then has a phi after the loop, `opt_loop_merge_terminators` gives up),
 /// which the walk still refuses rather than merging. The shader NIR path
-/// (feature `mali-shader-nir`) compiles it to Mesa's words,
-/// `deqp_s3b_vsloop_dwexits_ctrafter_uni` (drawn for plan #557 item
+/// (feature `mali-shader-nir`) compiles it to Mesa's words with the loop
+/// cap's, `deqp_s3b_vsloop_dwexits_ctrafter_uni` (drawn for plan #557 item
 /// snir-fail-loops, issue #11251).
 #[test]
 fn a_counter_read_after_the_loop_is_not_merged() {
@@ -238,7 +243,7 @@ fn a_counter_read_after_the_loop_is_not_merged() {
     let drawn = mali_ref::Reference::load("deqp_s3b_vsloop_dwexits_ctrafter_uni");
     assert_eq!((&drawn.vs, &drawn.fs), (&vs, &r.fs), "the drawn reference's sources");
     if cfg!(feature = "mali-shader-nir") {
-        mali_ref::assert_matches("deqp_s3b_vsloop_dwexits_ctrafter_uni");
+        mali_ref::assert_capped("deqp_s3b_vsloop_dwexits_ctrafter_uni", 1);
         return;
     }
     mali_ref::assert_gap_or_compiles(&vs, &r.fs, "a loop in a vertex shader");
@@ -248,9 +253,9 @@ fn a_counter_read_after_the_loop_is_not_merged() {
 /// The exits' phis have a reference for the carried fp16 pairs alone: the
 /// same loop over a highp `res` (32-bit lanes, no pairs) is still refused
 /// as a gap rather than given words no reference draws. The shader NIR
-/// path (feature `mali-shader-nir`) compiles it to Mesa's words,
-/// `deqp_s3b_vsloop_dwexits_highp_mixed_uni` (drawn for plan #557 item
-/// snir-fail-loops, issue #11251).
+/// path (feature `mali-shader-nir`) compiles it to Mesa's words with the
+/// loop cap's, `deqp_s3b_vsloop_dwexits_highp_mixed_uni` (drawn for plan
+/// #557 item snir-fail-loops, issue #11251).
 #[test]
 fn a_highp_mixed_loop_is_a_gap() {
     let r = mali_ref::Reference::load("deqp_s3b_vsloop_dwexits_mixed_uni");
@@ -259,7 +264,7 @@ fn a_highp_mixed_loop_is_a_gap() {
     let drawn = mali_ref::Reference::load("deqp_s3b_vsloop_dwexits_highp_mixed_uni");
     assert_eq!((&drawn.vs, &drawn.fs), (&vs, &r.fs), "the drawn reference's sources");
     if cfg!(feature = "mali-shader-nir") {
-        mali_ref::assert_matches("deqp_s3b_vsloop_dwexits_highp_mixed_uni");
+        mali_ref::assert_capped("deqp_s3b_vsloop_dwexits_highp_mixed_uni", 1);
         return;
     }
     mali_ref::assert_gap_or_compiles(&vs, &r.fs, "a loop in a vertex shader");

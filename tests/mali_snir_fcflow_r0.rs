@@ -9,7 +9,8 @@
 //! `tools/mali/testdata/deqp_snir_fcflow_<program id>.*` (the harvest's
 //! program id; Mesa 26.2.1's words drawn by tools/mali/deqp_ref.sh), and the
 //! path, reached through `snir::product::compile_program`, must give those
-//! words byte for byte. The FAU words are the product's record's, made after
+//! words byte for byte, a kept loop's pass counter left out (the product
+//! adds it, `snir/loop_cap.rs`; Mesa has none). The FAU words are the product's record's, made after
 //! the path, so they are not compared here (as tests/mali_snir_returns.rs).
 //! This pins what the path does; it moves no class of snir/scope.rs.
 //!
@@ -22,7 +23,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::{loop_cap, product, PassError};
 /// Each program, with the case that names it in the harvest and whether the old path
 /// compiles it today.
 const PROGRAMS: &[&str] = &[
@@ -297,8 +298,21 @@ fn each_program_is_mesa_s_words_on_the_path() {
         let r = mali_ref::Reference::load(name);
         match program(&r.vs, &r.fs) {
             Ok(pair) => {
-                let d: Vec<String> =
-                    mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
+                let diff = |pair: &mali_ref::Pair| -> Vec<String> {
+                    mali_ref::differences(&r, pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
+                };
+                let mut d = diff(&pair);
+                if !d.is_empty() {
+                    /* a kept loop's pass counter (snir/loop_cap.rs), this
+                     * back end's one deliberate deviation from Mesa
+                     * (docs/notes/mali-loop-board-failures.md): the
+                     * program without it must be Mesa's */
+                    if let Ok(plain) = loop_cap::without(|| program(&r.vs, &r.fs)) {
+                        if diff(&plain).is_empty() {
+                            d.clear();
+                        }
+                    }
+                }
                 if !d.is_empty() {
                     bad.push(format!("{name}:\n  {}", d.join("\n  ")));
                 }

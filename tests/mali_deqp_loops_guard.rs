@@ -103,8 +103,6 @@ fn capped(mut r: Reference, edits: &[CapEdit]) -> Reference {
 /// Reference `name` compiles to its words with the cap's `edits`.
 fn assert_capped(name: &str, edits: &[CapEdit]) {
     let r = capped(Reference::load(name), edits);
-    /* the shader NIR path's kept loop: Mesa's words, no cap (issue #11251) */
-    let r = if cfg!(feature = "mali-shader-nir") { Reference::load(name) } else { r };
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name} (with the loop cap):\n{}", d.join("\n"));

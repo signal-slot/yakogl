@@ -384,7 +384,9 @@ fn run<'a>(
                 .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the vertex shader" })?;
             let ubo = select::ubo_layout(&m.module, &vsh)?;
             let mut p = prog(a)?;
+            let caps = super::loop_cap::lower_loop_cap(&mut vsh)?;
             let rec = select::vs_variant(&mut p, &mut vsh, a)?;
+            cap_values(&mut p, &vsh, &caps)?;
             let samplers = stage_samplers(&vsh, &bindings, &vm, rec.textures, rec.samplers, rec.cube_textures)?;
             /* a build that reports ES 2.0 reads a vertex shader's cube as
              * the 2D array of its faces (mod.rs `vertex_cubes_as_layers`,
@@ -417,7 +419,9 @@ fn run<'a>(
                 .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
             let ubo = select::ubo_layout(&m.module, &fsh)?;
             let mut p = prog(a)?;
+            let caps = super::loop_cap::lower_loop_cap(&mut fsh)?;
             let rec = select::fs_variant(&mut p, &mut fsh, &linked.info, a)?;
+            cap_values(&mut p, &fsh, &caps)?;
             let samplers = stage_samplers(&fsh, &linked.samplers, &fm, rec.textures, rec.samplers, rec.cube_textures)?;
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
             memory_loads(&p)?;
@@ -433,6 +437,21 @@ fn run<'a>(
             })
         }
     }
+}
+
+/// The kept loops' pass counters ([`super::loop_cap`], a DELIBERATE
+/// deviation from Mesa) named to the back end's schedulers, which place
+/// Mesa's instructions as if the counters' were not there (bir.rs
+/// `Prog::cap`, `Prog::cap_words`), as the old walks name theirs. The
+/// selection numbered the defs (`nir_index_ssa_defs`), and a BIR value is
+/// its def's index.
+fn cap_values(p: &mut crate::shaderc::online::mali::bir::Prog<'_>, sh: &Shader, caps: &super::loop_cap::Caps) -> R<()> {
+    for &d in caps.defs() {
+        let v = u16::try_from(sh.def(d).index).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
+        p.cap.set(v);
+        p.cap_words.set(v);
+    }
+    Ok(())
 }
 
 /// A program that loads uniforms from memory (`LD_PKA`) needs the block's

@@ -54,7 +54,10 @@
 //! path (the vertex shader's constant lanes through `vs_constants` /
 //! `compile_fs_for_vs`, private functions) and the loop-cap edits
 //! (`CapEdit`): a reference whose result depends on them is compared by
-//! the unit tests in `src/shaderc/online/mali/tests.rs`, not here. This
+//! the unit tests in `src/shaderc/online/mali/tests.rs`, not here. On the
+//! shader NIR path a kept loop's pass counter, the back end's one
+//! deliberate deviation from Mesa, is left out of the compare
+//! ([`differences_but_cap`]). This
 //! module runs the link the GL core runs (`src/gl/program.rs`).
 #![allow(dead_code)]
 use core::ffi::c_char;
@@ -285,11 +288,36 @@ pub struct Route {
 /// The program of `vs_src` and `fs_src` through the back end's entry
 /// points in the GL core's order ([`compile_pair`]), keeping each step.
 pub fn route(vs_src: &str, fs_src: &str) -> Route {
+    route_one(vs_src, fs_src, true)
+}
+
+/// [`route`] with the kept loops' pass counter left out, on the shader NIR
+/// path (feature `mali-shader-nir`; None without it: the old walks have no
+/// such switch). The counter is this back end's one deliberate deviation
+/// from Mesa (docs/notes/mali-loop-board-failures.md), so this is the
+/// program whose words are Mesa's. No record of it stays in the back end's
+/// cache.
+pub fn route_without_loop_cap(vs_src: &str, fs_src: &str) -> Option<Route> {
+    cfg!(feature = "mali-shader-nir").then(|| route_one(vs_src, fs_src, false))
+}
+
+fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
     /* the compiler's scratch arena and record cache are process-wide, and
      * the test harness runs tests on threads: one pair at a time */
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
+    #[cfg(feature = "mali-shader-nir")]
+    if !cap {
+        let r = yakogl::shaderc::online::mali::snir::loop_cap::without(|| route_steps(vs_src, fs_src));
+        yakogl::shaderc::online::backend::forget_compiled();
+        return r;
+    }
+    let _ = cap;
+    route_steps(vs_src, fs_src)
+}
+
+fn route_steps(vs_src: &str, fs_src: &str) -> Route {
     let v = compile_rc(SHC_STAGE_VERTEX, vs_src);
     let f = compile_rc(SHC_STAGE_FRAGMENT, fs_src);
     let own = |r: &Result<ShcShader, (i32, String)>| r.as_ref().map(|_| ()).map_err(Clone::clone);
@@ -830,8 +858,57 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
     d
 }
 
+/// [`differences`], with the one deliberate deviation taken out: where the
+/// product's program differs and the shader NIR path compiled it (feature
+/// `mali-shader-nir`), the pair is compiled again without the kept loops'
+/// pass counter ([`route_without_loop_cap`]), and when that program has no
+/// difference the result is empty: the program is Mesa's but for the
+/// counter. Any other program keeps its differences. The counter's own
+/// words are pinned where a test lists them (`CapEdit`, for example
+/// `tests/mali_fs_lone16_phi.rs`); [`assert_capped`] pins their number.
+pub fn differences_but_cap(r: &Reference, pair: &Pair) -> Vec<String> {
+    differences_members_but_cap(r, pair, STRUCT_VALUES.contains(&r.name.as_str()))
+}
+
+/// [`differences_but_cap`] with [`differences_members`]'s `members_set`.
+pub fn differences_members_but_cap(r: &Reference, pair: &Pair, members_set: bool) -> Vec<String> {
+    let d = differences_members(r, pair, members_set);
+    if d.is_empty() {
+        return d;
+    }
+    match route_without_loop_cap(&r.vs, &r.fs).map(|u| u.program) {
+        Some(Ok(plain)) if differences_members(r, &plain, members_set).is_empty() => Vec::new(),
+        _ => d,
+    }
+}
+
+/// The reference's pair is Mesa's but for the pass counters of `loops`
+/// kept loops, on the shader NIR path: the product's program differs from
+/// the reference, the program without the counters does not
+/// ([`differences_but_cap`]), and the product's is longer by the counters'
+/// words: per loop its start before the loop, its step and its compare
+/// with 0, and one more word where the test's compare cannot take the
+/// counter's as its third source (a float test, a merged terminator).
+pub fn assert_capped(name: &str, loops: usize) {
+    assert!(cfg!(feature = "mali-shader-nir"), "{name}: the old walks have no switch for the loop cap");
+    let r = Reference::load(name);
+    let pair = compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(!differences(&r, &pair).is_empty(), "{name}: byte-equal to its reference: no loop cap in it");
+    let d = differences_but_cap(&r, &pair);
+    assert!(d.is_empty(), "{name}: differs from its reference by more than the loop cap:\n{}", d.join("\n"));
+    let plain = route_without_loop_cap(&r.vs, &r.fs).and_then(|u| u.program.ok()).expect("compiled above");
+    let more = (pair.vs.code.len() + pair.fs.code.len()) - (plain.vs.code.len() + plain.fs.code.len());
+    let words = |p: &Pair| p.vs.code.iter().chain(&p.fs.code).filter(|&&w| w != 0).count();
+    let more_words = words(&pair) - words(&plain);
+    assert!(
+        (3 * loops..=4 * loops).contains(&more_words),
+        "{name}: {more_words} words more than without the loop cap ({more} with the padding), {loops} kept loop(s)"
+    );
+}
+
 /// The reference's pair compiles and is byte-equal to its expect.json in
-/// every region; the panic text lists each difference.
+/// every region, the kept loops' pass counter left out
+/// ([`differences_but_cap`]); the panic text lists each difference.
 pub fn assert_matches(name: &str) {
     assert_matches_ref(&Reference::load(name));
 }
@@ -845,7 +922,7 @@ pub fn assert_matches_unset(name: &str) {
 fn assert_matches_ref(r: &Reference) {
     let name = &r.name;
     let pair = compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = differences(r, &pair);
+    let d = differences_but_cap(r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -938,10 +1015,10 @@ pub fn is_gap(refusal: &str) -> bool {
 pub type Outcome = Result<Vec<String>, String>;
 
 /// The [`Outcome`] of a reference loaded with [`Reference::load`] and
-/// compared by [`differences`].
+/// compared by [`differences_but_cap`].
 pub fn outcome(name: &str) -> Outcome {
     let r = Reference::load(name);
-    compile_pair(&r.vs, &r.fs).map(|pair| differences(&r, &pair))
+    compile_pair(&r.vs, &r.fs).map(|pair| differences_but_cap(&r, &pair))
 }
 
 /// The contract of every reference `tools/mali/testdata/<prefix>*`, with
@@ -1085,7 +1162,10 @@ pub struct Measure {
 }
 
 /// Program `vs`, `fs` on the route ([`route`]) against the reference
-/// `json` (None: no reference) under `rule`.
+/// `json` (None: no reference) under `rule`. A program that is the
+/// reference's but for the kept loops' pass counter
+/// ([`differences_but_cap`]; the shader NIR path) is EQUAL, its detail
+/// `but for the loop cap`.
 pub fn measure(vs: &str, fs: &str, json: Option<&str>, rule: Rule) -> Measure {
     let r = route(vs, fs);
     let refused = |step: Step, rc: i32, log: &str| format!("{} ({rc}): {log}", step.name());
@@ -1128,46 +1208,61 @@ pub fn measure(vs: &str, fs: &str, json: Option<&str>, rule: Rule) -> Measure {
         json: json.to_string(),
         uniform_values,
     };
-    let diff = |uniform_values| {
-        let r = reference(uniform_values);
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| differences_members(&r, &pair, true)))
-            .map_err(|e| panic_line(&*e))
-    };
-    let first = diff(true);
-    let second = if rule == Rule::Either { Some(diff(false)) } else { None };
-    let stage = |me: &str| -> StageVerdict {
-        let of = |d: &Result<Vec<String>, String>| -> Result<Vec<String>, String> {
-            d.clone().map(|v| v.into_iter().filter(|x| stage_of_difference(x) == me).collect())
+    let verdicts = |pair: &Pair| -> (StageVerdict, StageVerdict) {
+        let diff = |uniform_values| {
+            let r = reference(uniform_values);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| differences_members(&r, pair, true)))
+                .map_err(|e| panic_line(&*e))
         };
-        let a = of(&first);
-        if matches!(&a, Ok(v) if v.is_empty()) {
-            return StageVerdict::Equal;
-        }
-        if let Some(b) = second.as_ref().map(of) {
-            if matches!(&b, Ok(v) if v.is_empty()) {
+        let first = diff(true);
+        let second = if rule == Rule::Either { Some(diff(false)) } else { None };
+        let stage = |me: &str| -> StageVerdict {
+            let of = |d: &Result<Vec<String>, String>| -> Result<Vec<String>, String> {
+                d.clone().map(|v| v.into_iter().filter(|x| stage_of_difference(x) == me).collect())
+            };
+            let a = of(&first);
+            if matches!(&a, Ok(v) if v.is_empty()) {
                 return StageVerdict::Equal;
             }
-        }
-        match a {
-            Ok(v) => {
-                /* the first word diff of the stage when there is one (a
-                 * region's FAU table is the stage's, so a varying
-                 * program's other words show as the position region's
-                 * FAU first): its count line, and the index of the first
-                 * word that differs (`*[ i]`) */
-                let first = v.iter().find(|d| d.lines().next().is_some_and(|l| l.contains(" words ours, ")));
-                let mut lines = first.unwrap_or(&v[0]).lines();
-                let head = lines.next().unwrap_or("").to_string();
-                match lines.find(|l| l.starts_with('*')).and_then(|l| l.split(']').next()) {
-                    Some(at) => StageVerdict::Differ(format!("{head}, first at word {}", at[2..].trim())),
-                    None => StageVerdict::Differ(head),
+            if let Some(b) = second.as_ref().map(of) {
+                if matches!(&b, Ok(v) if v.is_empty()) {
+                    return StageVerdict::Equal;
                 }
             }
-            Err(e) => StageVerdict::Error(e),
-        }
+            match a {
+                Ok(v) => {
+                    /* the first word diff of the stage when there is one (a
+                     * region's FAU table is the stage's, so a varying
+                     * program's other words show as the position region's
+                     * FAU first): its count line, and the index of the first
+                     * word that differs (`*[ i]`) */
+                    let first = v.iter().find(|d| d.lines().next().is_some_and(|l| l.contains(" words ours, ")));
+                    let mut lines = first.unwrap_or(&v[0]).lines();
+                    let head = lines.next().unwrap_or("").to_string();
+                    match lines.find(|l| l.starts_with('*')).and_then(|l| l.split(']').next()) {
+                        Some(at) => StageVerdict::Differ(format!("{head}, first at word {}", at[2..].trim())),
+                        None => StageVerdict::Differ(head),
+                    }
+                }
+                Err(e) => StageVerdict::Error(e),
+            }
+        };
+        (stage("vs"), stage("fs"))
     };
-    let (v, f) = (stage("vs"), stage("fs"));
+    let (mut v, mut f) = verdicts(&pair);
+    /* the kept loops' pass counter is the one deliberate deviation from
+     * Mesa: a program that differs is compared again without it
+     * ([`differences_but_cap`]'s rule); the digest stays the product's */
+    let mut capped = false;
+    if !matches!((&v, &f), (StageVerdict::Equal, StageVerdict::Equal)) {
+        if let Some(Ok(plain)) = route_without_loop_cap(vs, fs).map(|u| u.program) {
+            if matches!(verdicts(&plain), (StageVerdict::Equal, StageVerdict::Equal)) {
+                (v, f, capped) = (StageVerdict::Equal, StageVerdict::Equal, true);
+            }
+        }
+    }
     let (verdict, detail) = match (&v, &f) {
+        (StageVerdict::Equal, StageVerdict::Equal) if capped => ("EQUAL", "but for the loop cap".to_string()),
         (StageVerdict::Equal, StageVerdict::Equal) => ("EQUAL", "-".to_string()),
         (StageVerdict::Equal, d) => ("DIFFER", format!("fs: {}", d.fields().1)),
         (d, _) => ("DIFFER", format!("vs: {}", d.fields().1)),
