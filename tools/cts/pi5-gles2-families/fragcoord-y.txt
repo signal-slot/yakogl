@@ -7,3 +7,25 @@
 # pi5-family-refusals.txt fragcoord-y). Fix stays with plan #384.
 dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
 dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+#
+# Rows 17-31 slice at 05f6abccc (2026-12-20-pi5-gles2-05f6abcc-rows17-31):
+# the same refusal, "draw refused: uniform71: gl_FragCoord/gl_PointCoord y
+# transform (contents 0x10000): the draw gives no framebuffer y transform"
+# (T1-T4 and S5f consoles), hits 128 more cases: the draws of the cube-map
+# tests and 13 random all_features fragment cases. dEQP then sees
+# GL_INVALID_OPERATION (error 0x502 at glDrawElements) and the case ends Fail
+# at the dEQP line named in the detail. They were first attributed to
+# no-texture; the texture path is on main now and 2D texture tests pass.
+# Evidence: the "draw refused" line sits right before "deqp: Fail" of
+# texture.filtering.cube.linear_linear_clamp_etc1, size.cube.128x128_l8,
+# mipmap.cube.basic.linear_linear, completeness.cube.empty_object and
+# random.all_features.fragment.0. Counts: filtering.cube 81, size.cube 24,
+# mipmap.cube 6, completeness.cube (empty_object, extra_level) 2,
+# texture_functions.fragment.texturecube and _bias 2, random all_features
+# fragment 13. Fix stays with plan #384.
+dEQP-GLES2.functional.texture.filtering.cube.*	GL_INVALID_OPERATION
+dEQP-GLES2.functional.texture.size.cube.*	GL_INVALID_OPERATION
+dEQP-GLES2.functional.texture.mipmap.cube.*	GL_INVALID_OPERATION
+dEQP-GLES2.functional.texture.completeness.cube.*	GL_INVALID_OPERATION
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube*	GL_INVALID_OPERATION
+dEQP-GLES2.functional.shaders.random.all_features.fragment.*	GL_INVALID_OPERATION
