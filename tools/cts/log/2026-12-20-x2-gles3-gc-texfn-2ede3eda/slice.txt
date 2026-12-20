@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-20-x2-gles3-gc-texfn-2ede3eda: dEQP-GLES3 entries 51 and 85-90 (shaders.texture_functions, texture.shadow) at 2ede3eda, measured on the Armadillo-X2 standing in for the Verdin i.MX8MP (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3-gc
+commit=2ede3eda107ac6357bf72e61a4bdc7824d00f4e2
+date=2026-12-20
+result=cases
+listed=all
+scope=rows 52 and 86-91 of tools/cts/imx8mp-gles3-tree.txt (entry 51: shaders.texture_functions, shaders.uniform_block, state_query.boolean, state_query.buffer_object, state_query.fbo; entries 85-90: texture.shadow), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit 2ede3eda107ac6357bf72e61a4bdc7824d00f4e2
