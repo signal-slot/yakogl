@@ -680,6 +680,15 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                     val[id] = Some(Src::ssa(transc_rows(p, &mut rows, op, x, k, true)?).swz(Swz::H00));
                     continue;
                 }
+                /* any other fp16 `sin`, `cos`, `log2`, `exp2` or `pow`:
+                 * Mesa widens it (`bi_lower_bit_size`), no reference draws
+                 * one on this route (all_features.fragment.55's
+                 * `sqrt(sin(vec4(b, b, 1, a)))` beside a flattened `if`,
+                 * tests/mali_deqp_fs55.rs); it had no row ([`emit::emit`]'s
+                 * `Defect(IrIndex)`) */
+                if is_transc(op) && nd.bits == 16 {
+                    return Err(MaliError::Arithmetic);
+                }
                 /* the `vec2` of an fp16 look-up's two texels is its word
                  * ([`Fs::vec16`]): no instruction, the readers take it whole */
                 if let (Alu::Vec2, 16, 2, [Val::Const(a), Val::Const(b), _]) = (op, nd.bits, nd.width, nd.src) {
