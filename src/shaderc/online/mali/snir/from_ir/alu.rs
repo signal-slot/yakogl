@@ -57,6 +57,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(());
                 }
             }
+            /* inside a later graft's right-hand side: made with it, at
+             * that local's read (below) */
+            Chain::GraftRead(_) if self.nested[i] != NOT_NESTED => return Ok(()),
             Chain::GraftRead(s) => {
                 if matches!(self.m.splat_of(v), Some(Splat::Chain { .. })) {
                     return Err(shape("a grafted local read through a swizzle of a swizzle (not built)"));
@@ -68,6 +71,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 for k in 0..i {
                     if self.chain[k] == Chain::Graft(v.0) {
                         self.chain[k] = Chain::No;
+                        self.instr(ValueId(k as u32))?;
+                    } else if self.nested[k] == v.0 {
+                        self.nested[k] = NOT_NESTED;
                         self.instr(ValueId(k as u32))?;
                     }
                 }
