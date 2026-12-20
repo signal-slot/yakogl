@@ -9,6 +9,10 @@
 //! the elements of an array together, `nir_fs/layout.rs` ranks only the
 //! samplers that are read. The pairs are verbatim from the program set of
 //! `tools/cts/deqp-es2-programs.sh` (`tools/mali/testdata/deqp_shapes/fsarr_*`);
+//! Since the element numbering (plan #494 fix-tex-arrayelem, carried by
+//! plan #435 item fsarr-lower: `nir_fs/instr_tex.rs` `sampler_desc_index`)
+//! the four pass the look-up and are refused at the compare harness's
+//! `gl_FragColor` lane (`ColourForm`, cause CF1), pinned as [`COLOUR_LANE`].
 //! every reference was drawn with `tools/mali/deqp_ref.sh --instrument shim`
 //! (Mesa 26.2.1's G610 drm-shim, each struct-member sampler its own unit).
 //! `tests/mali_ref` does the compare.
@@ -37,14 +41,14 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arrstruct_both", TEXT_ARRAY),
-    ("init_arrstruct_both", TEXT_ARRAY),
-    ("init_arrstruct_frag", TEXT_ARRAY),
-    ("unused_both", TEXT_ARRAY),
+    ("arrstruct_both", COLOUR_LANE),
+    ("init_arrstruct_both", COLOUR_LANE),
+    ("init_arrstruct_frag", COLOUR_LANE),
+    ("unused_both", COLOUR_LANE),
 ];
 
-const TEXT_ARRAY: &str =
-    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
+const COLOUR_LANE: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// Per reference: the region, one line of Mesa's disassembly that decides
 /// the form and how often it stands there.
