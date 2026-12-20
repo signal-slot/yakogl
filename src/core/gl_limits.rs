@@ -124,11 +124,24 @@ pub fn max_draw_buffers() -> usize {
 /// gl_PointSize link and draw with 15 read; a 17th is refused when the
 /// vertex shader compiles (src/shaderc/online/powervr/assemble.rs
 /// `vertex_output_writes`). The 60 it used to report was a software choice,
-/// not a hardware limit (tests/es3_pvr_vout64.rs). The GC7000UL stays at 60
-/// until its 16-output vertex compile is measured (tests/es3_gc_vout64.rs).
-#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
+/// not a hardware limit (tests/es3_pvr_vout64.rs).
+///
+/// GC7000UL: 64 as well. Position is not an `out[]` row, and a vertex shader
+/// has up to `SHC_VIV_MAX_IO` (16) of them: sixteen vec4 outputs compile
+/// (abi.rs `vs_load_balancing` bands 10..16, docs/notes/gc-vs-load-balancing.md)
+/// and the draw programs VS_OUTPUT_COUNT for position and the outputs the
+/// fragment shader reads (at most 15, MAX_VARYING_VECTORS); a seventeenth is
+/// refused at compile (abi.rs `io_list`, `AbiError::TooManyIo`). Mesa's
+/// etnaviv answers `max_vs_outputs * 4` with varyings at most
+/// `max_vs_outputs - 1` (Mesa 26.2.1 etnaviv_screen.c:181, :963-968). The
+/// 60 it reported was MAX_VARYING_VECTORS * 4, a software choice
+/// (tests/es3_gc_vout64.rs, tests/gc_rc10_limits.rs).
+#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"), not(feature = "report-es2")))]
 pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = 64;
-#[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
+#[cfg(not(all(
+    any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"),
+    not(feature = "report-es2")
+)))]
 pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
 pub const MAX_FRAGMENT_INPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
 /// GL_MIN/MAX_PROGRAM_TEXEL_OFFSET, ES 3.0's minimum range: the values the
