@@ -717,7 +717,8 @@ look at the Actions page.
    rows (a gap is not a pass); a `FAIL` line inside a failed row's output
    (a self-test's own check.sh) is not a row. With no row in the log (the
    job failed before check.sh), it names the run's failed steps. It finds
-   the last green run of `gate.yml` on main and lists the commits from that
+   the last green run on main of the workflow that is running (`gate.yml` here)
+   and lists the commits from that
    run's commit to the failing one.
 3. If an issue labelled `nightly-red` is open, it comments on it with the
    run URL, the rows and the commits. Otherwise it opens one titled `main
@@ -1322,7 +1323,9 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
 - **Red.** A failed run calls `tools/ci/red_main_issue.py` in a job of its
   own, as the nightly does (section above): an issue labelled `nightly-red`,
   or a comment on the open one. The script's "last green run" is looked up in
-  `gate.yml` only (`WORKFLOW` in it); a main-watch green is not seen there.
+  the workflow that is running (`--workflow`, by default the file named in
+  `GITHUB_WORKFLOW_REF`; `gate.yml` only when that is unset), so a main-watch
+  red is measured from main-watch's own last green, not the nightly's.
 - **Cost per day.** At most 3 runs. A run's rows are what main changed
   since the nightly reaches. Not measured yet.
 - Left alone: `gate.yml`'s pull-request path and every timeout.
