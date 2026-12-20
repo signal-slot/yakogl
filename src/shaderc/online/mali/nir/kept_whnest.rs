@@ -23,7 +23,7 @@ use super::*;
 /// deqp_loops2_vs_wh_{uni,dyn}_nested_sequence and the do-while
 /// `nested_tricky_dataflow_2` pair deqp_loopvs_do_uni_* and
 /// deqp_vsloop_do_dyn_*; tests/mali_s3b_vsloop_whnest.rs).
-pub(super) fn vs_whnest_split_refused(vs: &Nir<'_>, s: &KeptLoop, nested: bool) -> Result<(), MaliError> {
+pub(super) fn vs_whnest_split_refused(vs: &Nir<'_>, s: &KeptLoop<'_>, nested: bool) -> Result<(), MaliError> {
     let stepped = (s.first..vs.n).any(|j| {
         vs.block[j] == s.header
             && matches!(vs.nodes[j], NirNode { kind: Kind::Alu(Alu::Iadd), src: [Val::Lane(p, 0), Val::Const(_), _], .. }

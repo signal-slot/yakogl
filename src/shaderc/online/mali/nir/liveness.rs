@@ -38,7 +38,7 @@ use super::*;
 /// passes only the jump-free kept loop.
 pub(super) fn vs_split_alu_of_phi(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     latch: u8,
     locals: &mut [[Val; 4]; MAX_LOCALS],
     nested: bool,

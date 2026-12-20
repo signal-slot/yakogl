@@ -139,12 +139,12 @@ pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
      * `if`s dead (`nir_opt_dead_cf`; the position program of
      * deqp_res_runtime_index_vec2_dyn_vs) */
     if vs.nloops == 0 && vs.live_ifs().next().is_some() {
-        let saved = vs.ifs;
+        let saved = *vs.ifs;
         for r in vs.ifs[..vs.nifs].iter_mut() {
             r.live = false;
         }
         dce(vs, Some(out));
-        vs.ifs = saved;
+        *vs.ifs = saved;
         let needed = vs.live_ifs().any(|r| {
             vs.order[..vs.len].iter().any(|&id| {
                 let b = vs.block[id as usize];
@@ -156,7 +156,7 @@ pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
                 r.live = false;
             }
             dce(vs, Some(out));
-            vs.ifs = saved;
+            *vs.ifs = saved;
             return Ok(false);
         }
         dce(vs, Some(out));
@@ -166,12 +166,12 @@ pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
         dce(vs, Some(out));
         return Ok(false);
     }
-    let saved = vs.ifs;
+    let saved = *vs.ifs;
     for r in vs.ifs[..vs.nifs].iter_mut() {
         r.live = false;
     }
     dce(vs, Some(out));
-    vs.ifs = saved;
+    *vs.ifs = saved;
     let mut kept = 0;
     for r in &vs.loops[..vs.nloops] {
         let inside = |b: u8| b >= r.header && b <= r.latch;
