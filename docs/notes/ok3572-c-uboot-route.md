@@ -111,7 +111,16 @@ waits and gives its verdict as before, and its helper only follows the
 file (`ok3572_uboot_console.py follow`). The session agent does the two
 things that need the console, through the server's tools:
 
-- The stop, in one message: `serial_expect` for U-Boot proper's banner
+- The stop is one step: `python3 -I tools/ok3572_uboot_console.py
+  stop-step` prints it as a JSON list of the server's calls (`serial_expect`
+  and `serial_write` with their text). The agent issues the whole list in
+  one message, in order, and reads nothing in between: the wait for the
+  banner and the keys are then one request, with no agent round trip
+  between U-Boot's line and the first key (the runs that failed at 02d37ba7
+  and in S1b-02d37ba7 sent the keys in a second message). The step is
+  `tools/ok3572_stopkey_selftest.py`'s subject: it replays a recorded
+  console with a slow feeder and fails when the keys come after the
+  autoboot line. What the step holds: `serial_expect` for U-Boot proper's banner
   (`\nU-Boot v5 (`), three `serial_write` calls of four spaces (no line
   ending), `serial_expect` for `Loading Environment`, six `serial_write`
   calls of two spaces. The server runs the calls one after the other, but
