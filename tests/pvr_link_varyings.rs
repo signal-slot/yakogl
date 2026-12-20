@@ -604,3 +604,30 @@ fn a_program_that_captures_varyings_keeps_the_shaders_own_record() {
     assert_eq!(p.vs.vs_output_size, 13, "every varying");
     assert_wired(&p);
 }
+
+/// gl_test 262 `voutedge` (driver/tools/pvrlab/gl_test_voutedge.inc): a C
+/// string literal of that file, its pieces joined and `\n` unescaped.
+fn voutedge_source(name: &str) -> String {
+    let inc = include_str!("../driver/tools/pvrlab/gl_test_voutedge.inc");
+    let decl = format!("static const char {name}[] =");
+    let start = inc.find(&decl).unwrap_or_else(|| panic!("{name} in gl_test_voutedge.inc")) + decl.len();
+    let body = &inc[start..start + inc[start..].find("\";").expect("the declaration ends") + 1];
+    body.split('"').skip(1).step_by(2).collect::<String>().replace("\\n", "\n")
+}
+
+/// The board case of the band edge draws the same mesh with two programs
+/// whose program vertex shaders must be 22 and 23 output dwords (Mesa's
+/// table: 12 and 8 instances per vertex task): every varying read, none a
+/// constant, so the link keeps them all.
+#[test]
+fn voutedge_programs_are_22_and_23_dwords() {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    yakogl::shaderc::online::backend::forget_compiled();
+    let mut seen = Vec::new();
+    for (vs, fs) in [("voutedge_vs22", "voutedge_fs22"), ("voutedge_vs23", "voutedge_fs23")] {
+        let p = link(&voutedge_source(vs), &voutedge_source(fs));
+        assert_wired(&p);
+        seen.push((p.own_vs.vs_output_size, p.vs.vs_output_size, instances_per_task(p.vs.vs_output_size)));
+    }
+    assert_eq!(seen, [(22, 22, 12), (23, 23, 8)]);
+}
