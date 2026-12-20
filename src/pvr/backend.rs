@@ -8051,10 +8051,7 @@ fn draw_is_well_formed(d: &GlesDraw) -> bool {
     /* staged indices must cover the indices the GPU reads (the core stages
      * index_count * index_size bytes; a wrapped product is caught here too) */
     let isz = index_bytes_per(d);
-    if !d.index_cpu.is_null() && d.index_bytes != 0 && ((d.index_bytes / isz) as u64) < d.index_count as u64 {
-        return false;
-    }
-    true
+    d.index_cpu.is_null() || d.index_bytes == 0 || ((d.index_bytes / isz) as u64) >= d.index_count as u64
 }
 
 /// Bytes per index of an indexed draw: 4 for the u32 indices the GL core

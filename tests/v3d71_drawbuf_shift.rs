@@ -381,8 +381,8 @@ fn check_layout(list: &[Option<u32>]) {
     assert_eq!(job.draws.len(), 2, "{list:?}: the clear quad and the draw");
     assert!(job.draws[0].is_clear && !job.draws[1].is_clear, "{list:?}");
     assert_eq!(job.clear.color, [[0; 4]; V3D_JOB71_MAX_RTS], "{list:?}: no TLB clear colour");
-    for n in rts..V3D_JOB71_MAX_RTS {
-        assert_eq!(job.target.rt[n].address, 0, "{list:?}: no RT {n}");
+    for (n, rt) in job.target.rt.iter().enumerate().skip(rts) {
+        assert_eq!(rt.address, 0, "{list:?}: no RT {n}");
     }
 }
 
