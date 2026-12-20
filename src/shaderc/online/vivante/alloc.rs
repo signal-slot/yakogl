@@ -890,7 +890,8 @@ pub fn allocate_and_build_placed(
     placeable: &[u8],
     placed: &mut Placed,
 ) -> Result<Allocated, AllocError> {
-    allocate(scratch, sel, Out::Instrs(out), stage, reserved, Some(inputs), Some((&placeable_set(placeable)?, placed)))
+    let want = placeable_set(placeable)?;
+    allocate(scratch, sel, Out::Instrs(out), stage, reserved, Some(inputs), Some((&want, placed, None)))
 }
 
 /// [`allocate_and_build_placed`], writing each instruction's four encoded
@@ -913,7 +914,31 @@ pub fn allocate_and_encode_placed(
     placeable: &[u8],
     placed: &mut Placed,
 ) -> Result<Allocated, AllocError> {
-    allocate(scratch, sel, Out::Words(words), stage, reserved, Some(inputs), Some((&placeable_set(placeable)?, placed)))
+    allocate_and_encode_placed_preferring(scratch, sel, words, stage, reserved, inputs, placeable, placed, None)
+}
+
+/// [`allocate_and_encode_placed`], and `prefer = Some((sel_reg, reg))`
+/// makes the placeable output selection wrote to `sel_reg` try register
+/// `reg` before any other. Only the order of the candidates changes, so the
+/// fit test decides as for any register: when `reg` is busy over the
+/// output's range the output goes where it would have gone. With `None` the
+/// program is the one [`allocate_and_encode_placed`] gives. The caller is
+/// `codegen`, for the fragment colour under the colour-output knob
+/// (`vivante::knob_colorout_t1`, a test knob, off by default).
+#[allow(clippy::too_many_arguments)]
+pub fn allocate_and_encode_placed_preferring(
+    scratch: &Arena<'_>,
+    sel: &[SelInstr],
+    words: &mut [u32],
+    stage: Stage,
+    reserved: impl IntoIterator<Item = u8>,
+    inputs: impl IntoIterator<Item = u8>,
+    placeable: &[u8],
+    placed: &mut Placed,
+    prefer: Option<(u8, u8)>,
+) -> Result<Allocated, AllocError> {
+    let want = placeable_set(placeable)?;
+    allocate(scratch, sel, Out::Words(words), stage, reserved, Some(inputs), Some((&want, placed, prefer)))
 }
 
 fn placeable_set(placeable: &[u8]) -> Result<[bool; MAX_TEMPS as usize], AllocError> {
@@ -924,7 +949,9 @@ fn placeable_set(placeable: &[u8]) -> Result<[bool; MAX_TEMPS as usize], AllocEr
     Ok(want)
 }
 
-type Placement<'p> = (&'p [bool; MAX_TEMPS as usize], &'p mut Placed);
+/// The placeable outputs, where they ended up, and an output register to
+/// try first (`(selection's register, preferred register)`).
+type Placement<'p> = (&'p [bool; MAX_TEMPS as usize], &'p mut Placed, Option<(u8, u8)>);
 
 /// Where the allocator puts the program: built instructions, or their
 /// encoding, four dwords apiece.
@@ -945,8 +972,10 @@ fn allocate<I: IntoIterator<Item = u8>>(
     let interval_inputs = inputs.is_some();
     let mut placeable = [false; MAX_TEMPS as usize];
     let mut placed_out: Option<&mut Placed> = None;
-    if let Some((want, placed)) = placement {
+    let mut out_prefer: Option<(u8, u8)> = None;
+    if let Some((want, placed, prefer)) = placement {
         placeable = *want;
+        out_prefer = prefer;
         placed.fill(NOT_PLACED);
         placed_out = Some(placed);
     }
@@ -1666,6 +1695,14 @@ fn allocate<I: IntoIterator<Item = u8>>(
         }
         .filter(|&sv| moved[sv] == NOT_MOVED && phys[sv] != u16::MAX && !reserved[phys[sv] as usize])
         .map(|sv| phys[sv] as usize);
+        /* The caller's register for one output (the colour-output knob):
+         * first, ahead of a dying copy source. */
+        let prefer = match out_prefer {
+            Some((sel_reg, reg)) if lane.is_none() && pseudo_of(sel_reg) == Some(v as u32) => {
+                Some(reg as usize).filter(|&r| r < MAX_TEMPS as usize)
+            }
+            _ => prefer,
+        };
         let mut placed = None;
         'regs: for reg in prefer.into_iter().chain(0..MAX_TEMPS as usize) {
             if reserved[reg] {

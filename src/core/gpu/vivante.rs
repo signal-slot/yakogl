@@ -14,6 +14,9 @@ use crate::shaderc::ShcShader;
 /// The STM32MP257F part's PPU flop-reset job (galcore's), a pure builder
 /// the back end and the driver crate can both compile.
 pub mod flop_reset;
+/// Whether a fragment shader's colour output tries `t1` first (a test
+/// knob, off by default).
+pub mod knob_colorout_t1;
 /// Which float literals an instruction source may hold (the test knob over
 /// [`READS_LANE_Z_LITERALS`]).
 pub mod knobs_lane_z;
