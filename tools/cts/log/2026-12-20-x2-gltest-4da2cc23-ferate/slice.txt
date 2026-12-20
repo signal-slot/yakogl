@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-20-x2-gltest-4da2cc23-ferate: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=4da2cc23e4b158495d19f1c599f376abf1caf3ca
+date=2026-12-20
+result=none
+variant=ferate
+scope=gl_test case 261 ferate (the GC7000UL front end's cost per index, zero-area triangles, 300000 u16 indices an arm), three images on top of main: base, base plus a scratch one-stream-per-buffer vertex input (scratch-grouping.diff.txt), base with per-draw CPU step times; SEL=0, measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)
