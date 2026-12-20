@@ -170,8 +170,8 @@ fn vs_compare(k: Kind) -> bool {
 /// them, so the compare stands first (dEQP-GLES2
 /// attribute_location.bind_aliasing.cond_float,
 /// deqp_misc3_bind_hp_cond_float: `FCMP_OR.f32.ne.m1`, then `LD_ATTR_IMM`,
-/// then `CSEL.u32.eq`). Only the 32-bit compares take part
-/// here. The uniform loads do not: the walk's vectors are already cut
+/// then `CSEL.u32.eq`). Only the 32-bit compares and the one-lane 16-bit
+/// ones of [`vs_scalar16`] take part here. The uniform loads do not: the walk's vectors are already cut
 /// into lanes, so a uniform's first user here is not the one the run met
 /// in Mesa's vector NIR, and one run of them gives Mesa's order
 /// (sel_u_attr_fma: `b`'s `LD_ATTR_IMM` before `a`'s). The 16-bit pairs
@@ -186,10 +186,36 @@ pub(super) fn vs_move_postprocess(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Resu
     move_before_users_by(vs, scratch, &|vs, id| {
         let nd = vs.nodes[id as usize];
         vs_compare(nd.kind)
-            && nd.bits == 32
-            && vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 32)
+            && ((nd.bits == 32 && vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 32)) || vs_scalar16(vs, id))
             && !vs_by_cap(vs, id)
     })
+}
+
+/// Node `id` is a 16-bit float compare that stays one lane, read only by
+/// one-lane 16-bit operations: `nir_opt_vectorize` pairs neither it nor
+/// its readers, so the postprocess run moves it as it is, right before its
+/// first user, as it moves a 32-bit one. Two such compares that share that
+/// user swap at this run and swap back at [`move_all`]'s, so they keep the
+/// source's order (deqp_vs16ref_xor_bool's `in0 ^^ in1`, Mesa 26.2.1's NIR
+/// with `NIR_DEBUG=print_vs`: after the postprocess `nir_opt_move` the
+/// `flt` of `a_in1.x` stands before the one of `a_in0.z`, after the
+/// compile's run behind it again; `FCMP_OR.v2f16.lt.m1 r0` of `a_in0.z`,
+/// then `r1` of `a_in1.x`, then `LSHIFT_XOR.v2i16`).
+///
+/// A compare made a pair is not one: the pairs of a `bvecN ==` chain stand
+/// where the run left their scalar halves, lane by lane, which these pairs
+/// do not record (deqp_vs16ref_bcmp_eq_bvec4 and bcmp_ne_bvec4 differ
+/// there: Mesa has `a_in1.xy`'s pair before `a_in0.xy`'s).
+fn vs_scalar16(vs: &Nir<'_>, id: u16) -> bool {
+    let nd = vs.nodes[id as usize];
+    matches!(nd.kind, Kind::Alu(Alu::Fcmp(_)))
+        && nd.bits == 16
+        && nd.width == 1
+        && vs.uses(id).next().is_some()
+        && vs.uses(id).all(|(u, _)| {
+            let r = vs.nodes[u as usize];
+            matches!(r.kind, Kind::Alu(_)) && r.bits == 16 && r.width == 1
+        })
 }
 
 /// Node `id` is a kept loop's pass-counter node ([`Nir::cap_nodes`],
