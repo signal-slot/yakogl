@@ -1979,6 +1979,17 @@ pub(super) fn walk<'s>(
                 .uses(id)
                 .all(|(u, _)| matches!(vs.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, .. }))
     })?;
+    /* and the `i2i32` a `float(b)` reads (`bcsel_pan`, `CSEL.u32.eq`) right
+     * before that select, lane by lane (deqp_boolpix_bw_swz_bvec2_grg_vs:
+     * `S16_TO_S32 r1, r0.h1`, its `CSEL`, then `S16_TO_S32 r0, r0^.h0` and
+     * its `CSEL`) */
+    move_before_users_by(&mut vs, scratch, &|vs, id| {
+        matches!(vs.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::I2i32), src: [Val::Lane(k, _), ..], .. }
+            if matches!(vs.nodes[k as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, .. }))
+            && vs.uses(id).all(|(u, _)| {
+                matches!(vs.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::B2f | Alu::Bcsel), bits: 32, .. })
+            })
+    })?;
     let _ = joined;
     /* one `nir_opt_move` run with `move_all` (bifrost_nir.c:375-381): the
      * loads (`nir_move_load_input`, `nir_move_load_ubo`), the compares

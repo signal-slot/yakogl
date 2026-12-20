@@ -67,6 +67,11 @@ const LOWERED: &[&str] = &[
     "bw_conv_float_to_bvec4_vs",
     "bw_swz_bvec2_grg_vs",
     "bw_swz_bvec4_wzyx_vs",
+    /* plan #336 vsdiff-other: a `bvecN` constructor's mediump argument
+     * (precision.rs), the one-lane shrink (nir/cmp16.rs `shrink_cmp16`) */
+    "bw_fn_global_in_bool_vs",
+    "bw_fn_user_func_arg_bool_types_vs",
+    "bw_swz_bvec2_r_vs",
 ];
 
 /// The references that compile with other words or facts than Mesa's.
@@ -75,11 +80,8 @@ const DIFFERS: &[&str] = &[
     "bw_conv_bvec4_to_bool_vs",
     "bw_conv_vec2_bvec2_to_bvec4_vs",
     "bw_fn_bool_bvec3_fs",
-    "bw_fn_global_in_bool_vs",
     "bw_fn_in_bool_vs",
     "bw_fn_out_bool_fs",
-    "bw_fn_user_func_arg_bool_types_vs",
-    "bw_swz_bvec2_r_vs",
     "d1_conv_bvec3_float_to_ivec4_fs",
 ];
 
@@ -159,9 +161,8 @@ fn bw_fn_bool_bvec3_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_bool_bvec3_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.functions.array_arguments.global_in_bool_vertex` (BW+V1): fragment equal; the vertex `bvec` of the array at fp32 (`FCMP_OR.f32.ne.m1`).
+/// `dEQP-GLES2.functional.shaders.functions.array_arguments.global_in_bool_vertex` (BW+V1): byte-equal; the vertex `bvec4(a_in0)` is a mediump tree (precision.rs, the `bvecN` constructor's `f2b`), compared at fp16 in `V2F32_TO_V2F16` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_global_in_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_global_in_bool_vs");
 }
@@ -180,9 +181,8 @@ fn bw_fn_out_bool_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_out_bool_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex` (BW+V1): fragment equal; the vertex `bool()` at fp32.
+/// `dEQP-GLES2.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex` (BW+V1): byte-equal; the vertex `bool()` at fp16 and `!` of it the inverted compare (`FCMP_OR.v2f16.eq.m1`, nir/cmp16.rs `vs_inot_cmp`).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_user_func_arg_bool_types_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_user_func_arg_bool_types_vs");
 }
@@ -193,9 +193,8 @@ fn bw_swz_bvec2_grg_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_swz_bvec2_grg_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_r_vertex` (BW+VL): fragment equal; the vertex shader loads only the lane it reads (`LD_ATTR_IMM.f32`) where Mesa loads the whole `vec2`.
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_r_vertex` (BW+VL): byte-equal; the vertex `bvec2(a_in0).r` is the compare of the one lane read (`FADD.f32 r0.h0`, `FCMP_OR.v2f16 .h00`), the load the whole `vec2` (nir/cmp16.rs `shrink_cmp16`).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn bw_swz_bvec2_r_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_swz_bvec2_r_vs");
 }

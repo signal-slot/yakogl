@@ -1252,7 +1252,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                     arg(self, x);
                 }
             }
-            Expr::Call { args, .. } => {
+            Expr::Call { name, args } => {
                 let ids: &'a [ExprId] = &self.ast.expr_ids[args.indices()];
                 if kind == Kind::Op {
                     /* a conversion or a swizzle of the one argument: joined */
@@ -1261,8 +1261,28 @@ impl<'x, 'a> Scan<'x, 'a> {
                         self.mark(x, lowered, f);
                     }
                 } else {
+                    /* a `bvecN` constructor's float argument is its
+                     * `convert_component` (ast_function.cpp:2418), an
+                     * `f2b` assigned to `vec_ctor`: that tree is lowered
+                     * when the argument is Medium (a bool can be lowered,
+                     * :167), and the argument is joined to it, as a
+                     * scalar constructor's (deqp_boolpix_bw_swz_bvec2_r_vs:
+                     * `bvec2(a_in0)` of a mediump `vec2` is `FADD.f32
+                     * r0.h0` then `FCMP_OR.v2f16.ne.m1`) */
+                    let ctor = matches!(ty, BaseType::BVec(_))
+                        && sema::constructor_type(name, self.ast.es3).is_some()
+                        && !self.structs.as_slice().iter().any(|s| s.0 == name);
                     for &x in ids {
-                        arg(self, x);
+                        let f2b = ctor
+                            && !folded
+                            && !self.folds(x)
+                            && matches!(self.ty(x), BaseType::Float | BaseType::Vec(_))
+                            && self.class(x) == Prec::Medium;
+                        if f2b {
+                            self.mark(x, true, false);
+                        } else {
+                            arg(self, x);
+                        }
                     }
                 }
             }
