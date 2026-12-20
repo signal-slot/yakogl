@@ -1376,7 +1376,9 @@ fn what_glue71_does_not_carry_is_refused_by_name() {
     named(refused(&|d| d.target_gpu = 1 << 32), 2);
     named(refused(&|d| d.num_textures = 1), 3);
     named(refused(&|d| d.alpha_to_coverage = true), 4);
-    named(refused(&|d| d.targets[0].out_shift = 1), 5);
+    // a list past four render targets (GL_NONE slots and written ones) is
+    // malformed; one starting with GL_NONE draws (tests/v3d71_drawbuf_shift.rs)
+    named(refused(&|d| d.targets[0].out_shift = 4), 5);
     named(refused(&|d| d.index_count2 = 3), 6);
     named(refused(&|d| d.instance_id = 2), 7);
     let z = [0.0f32; 4];

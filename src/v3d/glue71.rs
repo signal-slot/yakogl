@@ -71,8 +71,11 @@
 //!   when no colour target of the frame has alpha; a frame that mixes them
 //!   keeps the GL factors and draw71 writes Mesa's two `BLEND_CFG`;
 //! * `color_write` false writes no channel: state.rs `job_state`;
-//! * the refusals of alpha-to-coverage and of a draw list starting past
-//!   attachment 0: state.rs `unsupported`.
+//! * the refusal of alpha-to-coverage: state.rs `unsupported`;
+//! * a draw buffer list starting with GL_NONE in draw-buffer order (RT `n`
+//!   is draw buffer `n`, the GL_NONE slots without a buffer): state.rs
+//!   `draw_buffer_order`, as [`draw_buffers`]; only a list past four render
+//!   targets is refused (malformed).
 //!
 //! The viewport transform and the scissor box are not duplicated: the
 //! GlesDraw's viewport and scissor go into [`draw71::DrawState`] as GL
@@ -151,7 +154,8 @@ const REF_NO_TARGET: &str = "V3D 7.1: a draw with no colour target and no depth/
 const REF_ADDRESS: &str = "V3D 7.1: a buffer outside the V3D's 32-bit address space";
 const REF_TEXTURES: &str = "V3D 7.1: a draw sampling textures (the 7.1 texture state is not glued yet)";
 const REF_ALPHA_TO_COVERAGE: &str = "V3D 7.1: alpha-to-coverage is not implemented";
-const REF_OUT_SHIFT: &str = "V3D 7.1: draw buffer 0 is GL_NONE while a later draw buffer is written";
+const REF_OUT_SHIFT: &str =
+    "V3D 7.1: a draw buffer list past four render targets (its leading GL_NONE slots and the written ones)";
 const REF_SECOND_INDICES: &str = "V3D 7.1: a draw with a second index list";
 const REF_INSTANCE_ID: &str = "V3D 7.1: an instance drawn on its own (gl_InstanceID given by the GL core)";
 const REF_DEPTH_TEXELS: &str = "V3D 7.1: depth texels the CPU wrote are not seeded into the depth buffer yet";
@@ -234,6 +238,18 @@ fn addr32(a: u64) -> Result<u32, Refusal> {
     u32::try_from(a).map_err(|_| refuse(REF_ADDRESS))
 }
 
+/// The draw buffer layout of `d`: `(s, n)`, RT `0..s` the GL_NONE draw
+/// buffers the list starts with (`targets[0].out_shift`) and RT `s + k`
+/// written target `k` of `n`, so RT `L` is draw buffer `L` and takes
+/// fragment output `L` (state.rs `draw_buffer_order`, the 4.2 table's
+/// rule, here in place). `None`: a list past the job's render targets,
+/// malformed (the GL core never lists more than [`GLES_MAX_TARGETS`]).
+pub fn draw_buffers(d: &GlesDraw) -> Option<(usize, usize)> {
+    let s = d.targets[0].out_shift as usize;
+    let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+    (s + n <= GLES_MAX_TARGETS.min(ffi71::V3D_JOB71_MAX_RTS)).then_some((s, n))
+}
+
 /// The framebuffer of `d`. `ds` is where the table keeps `d.ds_id`'s
 /// depth/stencil; it is read only when the draw has one (`ds_persist`).
 pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {
@@ -247,7 +263,7 @@ pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {
         ds: None,
     };
     if d.target_gpu != 0 {
-        let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+        let (s, n) = draw_buffers(d).ok_or_else(|| refuse(REF_OUT_SHIFT))?;
         for k in 0..n {
             /* targets[0] mirrors target_*; the frame target's own fields
              * carry its alpha bits and pitch */
@@ -258,7 +274,7 @@ pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {
                 (t.gpu, t.w, t.h, t.format, 8, t.w.wrapping_add(1) & !1)
             };
             let gl = gl_format(surf, alpha)?;
-            f.colors[k] = fill71::ColorBuffer {
+            f.colors[s + k] = fill71::ColorBuffer {
                 gl_format: gl,
                 address: addr32(gpu)?,
                 memory_format: ffi71::V3D_MEMORY_FORMAT_RASTER,
@@ -268,7 +284,13 @@ pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {
                 (f.width, f.height) = (f.width.min(w), f.height.min(h));
             }
         }
-        f.n = n;
+        /* the GL_NONE draw buffers: configured, no buffer (Mesa's unused RT,
+         * v3dx_rcl.c:783-799; v3d_job71.c writes it for address 0, fill71
+         * neither loads nor stores it). The first written attachment's
+         * format keeps the slot's row a valid one. */
+        let none = fill71::ColorBuffer { address: 0, height_in_ub_or_stride: 0, ..f.colors[s] };
+        f.colors[..s].fill(none);
+        f.n = s + n;
     }
     if d.ds_persist {
         let (depth, stencil) = (d.depth_id != 0, d.stencil_id != 0);
@@ -300,13 +322,16 @@ pub fn clear(d: &GlesDraw) -> Option<fill71::ClearReq> {
     if !(d.do_clear || d.do_clear_depth || d.do_clear_stencil) {
         return None;
     }
-    let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
-    let every = ((1u32 << n) - 1) as u8;
+    /* bit k of clear_target_mask is written target k, RT s + k; a list past
+     * the targets is frame()'s refusal */
+    let (s, n) = draw_buffers(d).unwrap_or((0, 0));
+    let every = (((1u32 << n) - 1) << s) as u8;
+    let listed = (u32::from(d.clear_target_mask) << s) as u8;
     /* 0 is "not given" for each of the three masks (src/core/backend.rs) */
     let stencil_mask = if d.clear_stencil_write_mask != 0 { d.clear_stencil_write_mask } else { d.stencil_write_mask };
     Some(fill71::ClearReq {
         color: d.do_clear.then_some(d.clear_rgba),
-        draw_buffers: if d.clear_target_mask == 0 { every } else { d.clear_target_mask & every },
+        draw_buffers: if d.clear_target_mask == 0 { every } else { listed & every },
         color_mask: if d.clear_color_mask == 0 { 0xf } else { d.clear_color_mask & 0xf },
         depth: d.do_clear_depth.then_some(d.clear_depth),
         depth_mask: true,
@@ -343,7 +368,7 @@ fn refusal_of(d: &GlesDraw, textured: bool) -> Option<Refusal> {
     if d.alpha_to_coverage {
         return Some(refuse(REF_ALPHA_TO_COVERAGE));
     }
-    if d.targets[0].out_shift != 0 {
+    if draw_buffers(d).is_none() {
         return Some(refuse(REF_OUT_SHIFT));
     }
     if d.index_count2 != 0 {
@@ -462,9 +487,12 @@ pub fn draw_state(d: &GlesDraw, fr: &Frame71) -> Result<draw71::DrawState, Refus
     } else {
         None
     };
+    /* target_color_mask[k] is written target k, RT s + k; the GL_NONE
+     * slots have no buffer and take the one mask */
+    let s = draw_buffers(d).map_or(0, |(s, _)| s);
     for (k, t) in st.targets.iter_mut().enumerate() {
-        t.color_mask = if d.per_target_mask && d.color_write && k < n {
-            d.target_color_mask[k.min(GLES_MAX_TARGETS - 1)] & 0xf
+        t.color_mask = if d.per_target_mask && d.color_write && k >= s && k < n {
+            d.target_color_mask[(k - s).min(GLES_MAX_TARGETS - 1)] & 0xf
         } else {
             mask
         };
