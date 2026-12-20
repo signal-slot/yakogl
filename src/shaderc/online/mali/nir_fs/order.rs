@@ -321,7 +321,10 @@ pub(super) fn smoothstep_quotient(m: &Module<'_>, num: ir::ValueId, rcp: ir::Val
 /// deqp_fcfp16_int_to_vec3, _vcomb_int_ivec2_int_vec4, _ivec4_to_vec2:
 /// `fabs`, `ffma` of `eps * abs(b) + eps`, then `a - b`); where the bytes
 /// have `a - b` first, the pre-RA scheduler put it there (sched.rs). A
-/// vector `Flt` keeps its order: taking it too moved deqp_fsint_step_*.
+/// vector `Flt` keeps its order: taking it too moved deqp_fsint_step_*. A
+/// vector `Ilt`/`Ile` takes the trees' order: `greaterThan(in0, in1)` of
+/// `mediump ivec2 in0 = ivec2(v_in0.wy)` is `ilt(in1, in0)`, `in1`'s load
+/// and `F32_TO_S32`s first (deqp_audit_l1_op_greaterthan_mediump_ivec2_fs).
 /// So is `clamp(x, lo, hi)`, the inlined `min(max(x, lo), hi)` whose
 /// parameters are grafted into the body: the front end reads every
 /// argument before the `fmax`, glsl_to_nir visits `max`'s tree before
@@ -381,7 +384,8 @@ pub(super) fn swapped_compares(
             continue;
         }
         if keys[v] == u32::MAX
-            || (!matches!(op, AluOp::Fmin | AluOp::Fmul | AluOp::Fle) && m.comps_of(ir::ValueId(v as u32)) != 1)
+            || (!matches!(op, AluOp::Fmin | AluOp::Fmul | AluOp::Fle | AluOp::Ilt | AluOp::Ile)
+                && m.comps_of(ir::ValueId(v as u32)) != 1)
         {
             continue;
         }

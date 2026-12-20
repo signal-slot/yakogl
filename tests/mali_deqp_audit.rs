@@ -106,6 +106,10 @@ const LOWERED: &[&str] = &[
     "v1_swz_mediump_bvec2_grg_vs",
     "v1_uniform_info_float_both",
     "v1_uniform_initial_float_vs",
+    /* plan #336 fs-swapcmp-order: a vector integer compare's grafted
+     * operand trees in NIR's source order, `ilt(in1, in0)`'s `in1` first
+     * (nir_fs/order.rs `swapped_compares`) */
+    "l1_op_greaterthan_mediump_ivec2_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -118,7 +122,6 @@ const DIFFERS: &[&str] = &[
     "f1_swz_mediump_vec3_rb_fs",
     "f1_swz_mediump_vec3_sp_fs",
     "f1_swz_mediump_vec4_wwwy_fs",
-    "l1_op_greaterthan_mediump_ivec2_fs",
     "o_fragdata_valid_dynamic_index",
     "r1_idx_vec2_static_loop_write_component_read_fs",
     "s1_matrix_add_dynamic_lowp_mat2_vs",
@@ -353,7 +356,6 @@ fn l1_op_mul_highp_int_ivec2_fs() {
 /// `dEQP-GLES2.functional.shaders.operator.int_compare.greaterThan.mediump_ivec2_fragment` (cause L1): the varying load order (Mesa loads `0x10` first).
 /// Rebuilt from es2fShaderOperatorTests.cpp `ShaderOperatorCase`.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l1_op_greaterthan_mediump_ivec2_fs() {
     mali_ref::assert_matches("deqp_audit_l1_op_greaterthan_mediump_ivec2_fs");
 }
