@@ -411,7 +411,7 @@ fn translate<'r, 'a>(
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     user_calls::returned_builtins(m, user.roles)?;
-    mat_ctor::global_constants(m, chain)?;
+    mat_ctor::global_constants(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects, user.roles)?;
     reassoc::integer_trees(m, uses, chain, k)?;
@@ -452,6 +452,8 @@ fn translate<'r, 'a>(
             inits.push(arena, (local.0, b)).map_err(oom)?;
         }
     }
+    /* and the matrix locals' (mat_ctor.rs) */
+    mat_ctor::local_initializers(source, k, chain, arena, &mut inits)?;
     inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
     let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
     let globals = statements::global_initializers(m, arena)?;

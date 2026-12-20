@@ -182,6 +182,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &e in order.as_slice() {
             if e & LOCAL != 0 {
                 let l = e & !LOCAL;
+                /* a matrix local's, column by column (mat_ctor.rs) */
+                if self.matrix_local_initializer(l)? {
+                    continue;
+                }
                 let Some(&(_, b)) = self.inits.iter().find(|x| x.0 == l) else { continue };
                 let var = self.local_var(l as usize)?;
                 let comps = self.b.sh.var(var).ty.vec;
