@@ -36,3 +36,6 @@ pub(super) const CUBE_FACE_SHIFT: u32 = 29;
 /// 1.0 in fp16: `nir_lower_point_size`'s minimum (bifrost_nir.c passes
 /// 1.0 and no maximum).
 pub(super) const F16_ONE: u32 = 0x3c00;
+/// 2.0 in fp16: bifrost_nir_algebraic.py's late `fmul(a, 2.0)` on a
+/// mediump product ([`late_rules`]).
+pub(super) const F16_TWO: u32 = 0x4000;

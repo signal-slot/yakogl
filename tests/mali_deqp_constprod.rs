@@ -82,17 +82,15 @@ const LOWERED: &[&str] = &[
     /* plan #336 diff-row3: `atan(y, x)` of attribute lanes
      * (nir/opt_move.rs `move_all`, nir_atan2's order) */
     "fma_trig_atan2_vs",
+    /* plan #336 diff-row8: `f * vec4(..)` of the mediump array's lanes and
+     * `f = -1.0` is `fneg` per fp16 pair (nir/ops16.rs `vs_fmul16_input`,
+     * nir_opt_algebraic.py's `fmul(a, -1.0)`) */
+    "litfirst_array_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
-/// ignored byte-compare test.
-const DIFFERS: &[&str] = &[
-    /* its product is dead (`a[3] = -3.0 * a[1]` in the copied-in array of
-     * which `func` returns `a[0]`); the words differ by the mediump global
-     * array's lanes, which Mesa narrows to fp16 and ours keep at fp32: the
-     * pair without the product compiles to the same words */
-    "litfirst_array_vs",
-];
+/// ignored byte-compare test. None since diff-row8.
+const DIFFERS: &[&str] = &[];
 
 #[test]
 fn alg_constmat_fs() {
@@ -220,7 +218,6 @@ fn foldcall_reflect_fs() {
 }
 
 #[test]
-#[ignore = "differs: functions.array_arguments.global_in_float_vertex"]
 fn litfirst_array_vs() {
     mali_ref::assert_matches("deqp_constprod_litfirst_array_vs");
 }

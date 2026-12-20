@@ -16,12 +16,19 @@ use super::*;
 
 /// `bifrost_nir_lower_algebraic_late` (bifrost_nir_algebraic.py:31), after
 /// the fusion (nir_opt_algebraic_late, bifrost_nir.c:338-358): a product
-/// with 2.0 left is `fadd(a, a)`.
+/// with 2.0 left is `fadd(a, a)`. The rule has no bit size, so a mediump
+/// product does the same: a 16-bit node's constant is its half, both lanes
+/// of a pair 2.0 when the pair is one half (deqp_fcr4_q_comp_const_mp's
+/// `a_coords * 2.0`: Mesa's `FADD.v2f16 r0, r0^, r0^`).
 pub(in super::super) fn late_rules(vs: &mut Nir<'_>) {
     for k in 0..vs.len {
         let x = vs.order[k] as usize;
         let nd = vs.nodes[x];
-        let two = nd.src[..2].iter().position(|v| *v == Val::Const(F32_TWO));
+        let two = match nd.bits {
+            16 => Val::Const(F16_TWO),
+            _ => Val::Const(F32_TWO),
+        };
+        let two = nd.src[..2].iter().position(|v| *v == two);
         if let (Kind::Alu(Alu::Fmul), Some(k)) = (nd.kind, two) {
             let a = nd.src[1 - k];
             vs.nodes[x] = NirNode { kind: Kind::Alu(Alu::Fadd), src: [a, a, Val::Undef], ..nd };
