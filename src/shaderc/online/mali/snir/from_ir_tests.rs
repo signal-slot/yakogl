@@ -2473,7 +2473,9 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),
         (
             SHC_STAGE_VERTEX,
-            vs("gl_Position = (a * 2.0) * -3.0;"),
+            /* mediump: glsl_const.rs `reassociated` takes a highp
+             * operation only */
+            vs("mediump vec4 m = a; gl_Position = (m * 2.0) * -3.0;"),
             "a constant expression that is no literal in a sum or product with a constant",
         ),
         (
@@ -2536,6 +2538,17 @@ fn shapes_outside_the_rules_are_refused_by_name() {
                 assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
             }
             other => panic!("{src}: {other:?}, not a refusal for {want:?}"),
+        }
+    }
+    /* a highp `-3.0` (a negation of a literal) moves as GLSL moves it
+     * (glsl_const.rs `reassociated`), and the swap is then refused where a
+     * literal `3.0`'s is: a vector product made one of two scalars
+     * (glsl.rs `reassociate_constant`) */
+    for k in ["-3.0", "3.0"] {
+        let src = vs(&format!("gl_Position = (a * 2.0) * {k};"));
+        match nir_text(SHC_STAGE_VERTEX, &src, None) {
+            Err(PassError::Mali(crate::shaderc::online::mali::MaliError::ArithConstant)) => {}
+            other => panic!("{src}: {other:?}, not the swap's ArithConstant"),
         }
     }
     /* a module without the origin table: the product's front end */

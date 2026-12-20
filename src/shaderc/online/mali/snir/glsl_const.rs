@@ -61,7 +61,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::fmath;
-use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Splat, Src, ValueId};
+use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Prec, Splat, Src, ValueId};
 
 use super::super::MaliError;
 use super::fold_libm;
@@ -1176,12 +1176,19 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
             [false, true] => 1,
             _ => continue,
         };
-        /* the chain of `a` below the other operand, a constant expression
-         * that is no literal in it */
-        let mut hidden = !literal(s[at].val);
+        /* the chain of `a` below the other operand: a constant expression
+         * that is no literal in it, or any constant in it when this
+         * operand is a constant expression that is no literal. A chain
+         * with no constant moves nothing in GLSL either
+         * (`reassociate_constant` returns false at its leaves,
+         * opt_algebraic.cpp:204-216) and nothing in glsl::passes_nir,
+         * which takes no such operand for a constant
+         * (random.all_features.vertex.55's `(.. * z) * aa.agbr * ab`) */
+        let outer_literal = literal(s[at].val);
         if !tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
             continue;
         }
+        let mut hidden = false;
         let mut stack = [ValueId(0); 64];
         stack[0] = s[1 - at].val;
         let mut sp = 1;
@@ -1193,10 +1200,13 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
             }
             for x in &t[..2] {
                 if konst(x.val) {
-                    hidden |= !literal(x.val);
+                    hidden |= !literal(x.val) || !outer_literal;
                 } else if sp < stack.len() {
                     stack[sp] = x.val;
                     sp += 1;
+                } else {
+                    /* a chain deeper than the walk looks */
+                    hidden |= !outer_literal;
                 }
             }
         }
@@ -1208,4 +1218,108 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
         }
     }
     Ok(())
+}
+
+/// The module with each constant expression that GLSL's
+/// `reassociate_constant` (opt_algebraic.cpp:175-216, :266-283) moves
+/// down a tree as a constant and that is no literal made the literal of
+/// its value; `None`: no such operand. `k` is [`evaluate_grafted`]'s.
+///
+/// `handle_expression` takes an operand for a constant by its
+/// `constant_expression_value` (:256-262), so `(7.625 + d) + -3.5 *
+/// log2(4.0)` swaps `-3.5 * 2.0` with `7.625`: `(7.625 + -3.5 * 2.0) + d`,
+/// which nir_opt_constant_folding makes `0.625 + d`
+/// (random.all_features.vertex.55). `glsl::passes_nir` moves a literal
+/// only ([`reassociation`] refuses the rest), so the operand is its value
+/// before that pass: the same swap, and the same constant once NIR has
+/// folded the pair. Taken only where that holds bit for bit:
+///
+/// - a highp `fadd` or `fmul` of the source (`Origin::Plain`) with one
+///   constant operand, the other a tree of the same operation in which
+///   GLSL's walk meets a literal first (the operand's partner after the
+///   swap; a constant expression there stays refused);
+/// - the operand is read by this operation alone and is a tree of
+///   literals, `fadd`, `fmul` and `fneg` of one width: NIR folds each of
+///   them in fp32 as [`evaluate`] does, rounding each step.
+pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
+    let n = m.instrs.len();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let tree = |v: ValueId| match m.def(v) {
+        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), s)) if m.origin_of(v) == Some(Origin::Plain) => Some((a, s)),
+        _ => None,
+    };
+    let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
+    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    /* the operand GLSL's walk swaps with, from `v` down: operands[0]
+     * before operands[1], a node of two constants moving nothing */
+    fn meets(
+        tree: &dyn Fn(ValueId) -> Option<(AluOp, [Src; 3])>,
+        konst: &dyn Fn(ValueId) -> bool,
+        a: AluOp,
+        v: ValueId,
+        depth: u32,
+    ) -> Option<ValueId> {
+        let (b, t) = tree(v)?;
+        if b != a || depth > 64 {
+            return None;
+        }
+        match (konst(t[0].val), konst(t[1].val)) {
+            (true, true) => None,
+            (true, false) => Some(t[0].val),
+            (false, true) => Some(t[1].val),
+            (false, false) => {
+                meets(tree, konst, a, t[0].val, depth + 1).or_else(|| meets(tree, konst, a, t[1].val, depth + 1))
+            }
+        }
+    }
+    /* a tree of literals, `fadd`, `fmul` and `fneg` of `w` lanes */
+    fn exact(m: &Module<'_>, v: ValueId, w: usize, depth: u32) -> bool {
+        match m.def(v) {
+            Some(Op::ConstF32(_)) => true,
+            Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s)) if depth < 16 && width(m, v) == w => {
+                let n = if a == AluOp::Fneg { 1 } else { 2 };
+                s[..n].iter().all(|x| exact(m, x.val, w, depth + 1))
+            }
+            _ => false,
+        }
+    }
+    let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
+    for op in m.instrs {
+        op.for_each_src(|s| {
+            if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                *u = u.saturating_add(1);
+            }
+        });
+    }
+    let mut to = None::<&mut [Op]>;
+    for i in 0..n {
+        let v = ValueId(i as u32);
+        let Some((a, s)) = tree(v) else { continue };
+        if m.prec_of(v) != Prec::High {
+            continue;
+        }
+        let at = match (konst(s[0].val), konst(s[1].val)) {
+            (true, false) => 0,
+            (false, true) => 1,
+            _ => continue,
+        };
+        let c = s[at].val;
+        if literal(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
+            continue;
+        }
+        if !meets(&tree, &konst, a, s[1 - at].val, 0).is_some_and(literal) {
+            continue;
+        }
+        let Some(b) = k[c.0 as usize].needed()? else { continue };
+        if to.is_none() {
+            to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
+        }
+        if let Some(instrs) = to.as_deref_mut() {
+            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
+        }
+    }
+    let Some(instrs) = to else { return Ok(None) };
+    let origin = arena.alloc_copy(m.origin).map_err(oom)?;
+    dead(m, instrs, origin, arena)?;
+    Ok(Some(Module { instrs, origin, ..*m }))
 }

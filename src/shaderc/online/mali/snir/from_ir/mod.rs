@@ -337,6 +337,9 @@ pub fn shader_of<'r, 'a>(
     let m = folded.as_ref().unwrap_or(m);
     /* before the GLSL passes, which read the table too */
     origins(m)?;
+    /* a constant expression reassociate_constant moves, its value */
+    let moved = glsl_const::reassociated(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
+    let m = moved.as_ref().unwrap_or(m);
     glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     /* a store to a call's `param` or `return_tmp` is the call's argument
