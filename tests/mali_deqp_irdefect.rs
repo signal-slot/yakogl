@@ -19,9 +19,9 @@
 //!
 //! Mesa keeps that product fp32 (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^,
 //! r0^, 0x0.neg`, then the narrowing), a form the fp16 pair route has no
-//! lowering for. The site now refuses it by name as a gap; `cmp19`'s
-//! byte-compare stays ignored until that fp32 product is lowered, and
-//! `basic77` is byte-equal ([`MATCHED`]). `contract` checks every
+//! lowering for. The site refused it by name as a gap until that fp32
+//! product was lowered; `cmp19` and `basic77` are byte-equal now
+//! ([`MATCHED`]). `contract` checks every
 //! `deqp_defects_irindex_*` reference on disk (`mali_ref::assert_contract`):
 //! each of [`MATCHED`] stays byte-equal and every other one compiles or is
 //! refused as a gap, never a back-end defect or a panic.
@@ -41,8 +41,9 @@ mod mali_ref;
 
 /// The references byte-equal now: `basic77` since its constant float
 /// `if`-conditions fold before the walks (issue #11309, cfdead.rs through
-/// `nir::fold_f32`).
-const MATCHED: &[&str] = &["basic77"];
+/// `nir::fold_f32`); `cmp19` since its load stands at the product, after
+/// the `i2f32`, and `d.w` is converted at the store (plan #336 diff-row9).
+const MATCHED: &[&str] = &["basic77", "cmp19"];
 
 /// The fragment shader of `shaders.random.scalar_conversion.fragment.19`
 /// and `.combined.19` as dEQP-GLES2 (VK-GL-CTS 93bca01) writes it, verbatim
@@ -96,7 +97,6 @@ void main()
 "#;
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn irindex_cmp19() {
     mali_ref::assert_matches("deqp_defects_irindex_cmp19");
 }
