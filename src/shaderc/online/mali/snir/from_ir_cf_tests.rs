@@ -1117,3 +1117,29 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         }
     }
 }
+
+/// The increments, constant conditions, breaks and returns refused by name
+/// (from_ir/cf.rs).
+#[test]
+fn values_and_returns_outside_the_rules_are_refused_by_name() {
+    use super::from_ir_tests::{refused, vs};
+    /* a lane's post-increment read as a value (from_ir/cf.rs) */
+    refused(SHC_STAGE_VERTEX, &vs("vec4 t = a * u; gl_Position = vec4(t.x++);"), "an increment or decrement");
+    /* a loop whose body ends in a break (from_ir/cf.rs) */
+    refused(
+        SHC_STAGE_VERTEX,
+        &vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; break; }"),
+        "a loop whose body ends in a break",
+    );
+    /* int and bool values and ?: are built (from_ir_int_bool_tests.rs,
+     * from_ir_cf_tests.rs); a ?: of a constant condition is not */
+    refused(SHC_STAGE_VERTEX, &vs("gl_Position = a * (true ? u.y : u.z);"), "a ?: of a constant condition");
+    /* a return the front end flags (one in a branch where it
+     * stood is taken: tests/mali_snir_returns.rs) */
+    refused(
+        SHC_STAGE_FRAGMENT,
+        "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) { if (v.y > 0.5) \
+                 return; gl_FragColor *= 0.5; } }",
+        "control flow",
+    );
+}

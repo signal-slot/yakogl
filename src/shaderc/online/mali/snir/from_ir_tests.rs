@@ -2429,125 +2429,27 @@ fn glsl_const_folds_the_inverse_trigonometric_calls_with_glibc_s_bits() {
     assert_eq!(got, [0x3e9c_00ad, 0x3fa2_0faf, 0x3f9f_e0bb, 0x402b_6374]);
 }
 
-/// A shape outside the class or outside the translation's rules is a
+/// A vertex shader of `body` for a refusal case: an attribute `a`, the
+/// uniforms `u` and `u_m`.
+pub(super) fn vs(body: &str) -> String {
+    format!("attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() {{ {body} }}")
+}
+
+/// The translation refuses `src` with a shape that names `want`. A file's
+/// refusals are checked in that file's tests.
+pub(super) fn refused(stage: u32, src: &str, want: &str) {
+    match nir_text(stage, src, None) {
+        Err(PassError::Refused { shape: what, .. }) => {
+            assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
+        }
+        other => panic!("{src}: {other:?}, not a refusal for {want:?}"),
+    }
+}
+
+/// A module without the origin table, the product's front end, is a
 /// refusal by name.
 #[test]
-fn shapes_outside_the_rules_are_refused_by_name() {
-    let vs = |body: &str| format!("attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() {{ {body} }}");
-    let cases: &[(u32, String, &str)] = &[
-        (SHC_STAGE_VERTEX, vs("gl_Position = radians(a);"), "a call to radians"),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"),
-            "a value read in one lane into several",
-        ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(degrees(2.0));"), "a constant call to degrees (Mesa evaluates it"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(reflect(a.x * u.y, u.x));"), "a call to reflect of floats whose I"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(distance(a.xy, vec2(0.5)));"), "a call to distance, faceforward"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = 2.0 * normalize(a * u);"), "a call to normalize of a product"),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(reflect(a.xyz, vec3(0.0, 0.0, 1.0)), 1.0);"),
-            "a call to reflect whose N is a product or a constant",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(reflect(a.xyz, u.xyz * a.w), 1.0);"),
-            "a call to reflect whose N is a product or a constant",
-        ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(cross(a.xyz * u.x, u.xyz), 1.0);"), "a call to cross of a product"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, u.x);"), "a call to clamp with constant bounds other"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max"),
-        /* a projective coordinate read once (pow's argument is grafted,
-         * tests/mali_snir_glcel.rs) */
-        (
-            SHC_STAGE_FRAGMENT,
-            "precision highp float; uniform sampler2D s; void main() { vec4 c = gl_FragCoord * 2.0; \
-             gl_FragColor = texture2DProj(s, c); }"
-                .into(),
-            "a local read once, inside a built-in's argument",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"),
-            "a built-in's argument with a shared value",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
-            "a variable read once for several users",
-        ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * radians(0.5);"), "a constant call to radians (Mesa evaluates it"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * mix(1.0, 2.0, 0.5);"), "a constant call to mix (Mesa evaluates it"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = (a * 2.0) * -3.0;"),
-            "a constant expression that is no literal in a sum or product with a constant",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("const float k = 2.0; gl_Position = (a * 2.0) * k;"),
-            "a constant expression that is no literal in a sum or product with a constant",
-        ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 2.0);"), "a call to clamp with constant bounds other"),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = min(max(a, 0.0), 0.5);"),
-            "a min of a max with constants that GLSL's opt_algebraic makes sat(min(x, b))",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = min(max(a, -1.0), 2.0);"),
-            "a min of a max with constants no saturate rule",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("vec4 t = max(a, 0.0); gl_Position = min(t, 1.0);"),
-            "a min of a max with constants through a grafted local",
-        ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree"),
-        /* a lane's post-increment read as a value (from_ir/cf.rs) */
-        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; gl_Position = vec4(t.x++);"), "an increment or decrement"),
-        (
-            SHC_STAGE_VERTEX,
-            vs("vec4 t = a * u; float x = t.x; gl_Position = vec4(x, (t = u).y, 0.0, 1.0);"),
-            "a right-hand side the IR computes ahead of a store to a local it reads",
-        ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(mat3(vec3(u.x, a.y, 0.0), u.xyz, a.xyz) * vec3(0.5), 1.0);"),
-            "a matrix product the translation does not build",
-        ),
-        /* a loop whose body ends in a break (from_ir/cf.rs) */
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; break; }"),
-            "a loop whose body ends in a break",
-        ),
-        (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
-        /* int and bool values and ?: are built (from_ir_int_bool_tests.rs,
-         * from_ir_cf_tests.rs); a ?: of a constant condition is not */
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * (true ? u.y : u.z);"), "a ?: of a constant condition"),
-        (
-            SHC_STAGE_FRAGMENT,
-            /* a return the front end flags (one in a branch where it
-             * stood is taken: tests/mali_snir_returns.rs) */
-            "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) { if (v.y > 0.5) \
-             return; gl_FragColor *= 0.5; } }"
-                .into(),
-            "control flow",
-        ),
-    ];
-    for (stage, src, want) in cases {
-        match nir_text(*stage, src, None) {
-            Err(PassError::Refused { shape: what, .. }) => {
-                assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
-            }
-            other => panic!("{src}: {other:?}, not a refusal for {want:?}"),
-        }
-    }
-    /* a module without the origin table: the product's front end */
+fn a_module_without_the_origin_table_is_refused_by_name() {
     let src = "attribute vec4 a; void main() { gl_Position = a; }";
     let _k = store::test_keep();
     let refused = store::with_scratch(|s| {
