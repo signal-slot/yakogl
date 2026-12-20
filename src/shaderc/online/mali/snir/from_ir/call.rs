@@ -44,7 +44,7 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads).
-const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp"];
+const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp"];
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
@@ -466,6 +466,14 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let var = t.const_temp(base, &value)?;
         let d = t.b.deref_var(var)?;
         Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, 1)?), width: 1 })
+    }
+
+    fn nir_imm(&mut self, x: f64, like: builtins::Val) -> Result<builtins::Val, PassError> {
+        let b = &mut self.t.b;
+        let bits = b.sh.def(like.src.def).bits;
+        /* nir_imm_floatN_t: the double as a float, then as a half */
+        let def = super::super::io_vs::imm_float_n(b, x as f32, bits)?;
+        Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
     }
 
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError> {
