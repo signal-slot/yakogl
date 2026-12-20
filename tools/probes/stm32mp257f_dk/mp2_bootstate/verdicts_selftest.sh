@@ -83,7 +83,8 @@ draws() {
   frame texel-bare $4
 }
 
-tail_lines() { # <level> [counter]
+tail_lines() { # <level> [counter] [alpha-got] [alpha-level]
+  echo "bootstate: texel alpha scaled 0x${3:-80} want 0x80 level=${4:-none}"
   echo "bootstate: gpu-counter ${2:-800} (MHz; 800.000 MHz: total 65535000 cycles, idle 0, in 3276800 ticks)"
   echo "bootstate: verdict level=$1 found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=22222222"
   echo "mp2_bootstate: PASS: readings complete"
@@ -116,12 +117,12 @@ low4096="0 4096 0 0"
 # high: the x1.875 level on three draws, the bare texel exact.
 { head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines high; } >"$tmp/high.log"
 expect high "$tmp/high.log" 0 \
-  '^mp2_bootstate: boot result=pass level=high found=800000 set=800000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=22222222$'
+  '^mp2_bootstate: boot result=pass level=high found=800000 set=800000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=22222222 alpha=0x80/0x80/none$'
 checks=$((checks + 1))
 if grep -q '^mp2_bootstate: !' "$tmp/out"; then fail "high: a reason line on a good log"; fi
 
 sed 's/$/\r/' "$tmp/high.log" >"$tmp/high-crlf.log"
-expect high-crlf "$tmp/high-crlf.log" 0 'result=pass level=high .* regs=22222222$'
+expect high-crlf "$tmp/high-crlf.log" 0 'result=pass level=high .* regs=22222222 alpha=0x80/0x80/none$'
 
 sed 's/^/[00:00:01.234] /' "$tmp/high.log" >"$tmp/high-prefix.log"
 expect high-prefix "$tmp/high-prefix.log" 0 'result=pass level=high .* customer=0x15 '
@@ -142,6 +143,16 @@ expect mixed "$tmp/mixed.log" 0 'result=pass level=other '
 { head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines low; } >"$tmp/mismatch.log"
 expect mismatch "$tmp/mismatch.log" 3 'result=fail level=low ' \
   '^mp2_bootstate: ! verdict level=low but the frames.* counts give high$'
+
+# alpha: an excess beside the blue level, and a level word that disagrees.
+{ head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines high 800 99 excess; } >"$tmp/alpha.log"
+expect alpha "$tmp/alpha.log" 0 'result=pass level=high .* alpha=0x99/0x80/excess$'
+{ head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines high 800 99 none; } >"$tmp/alpha-bad.log"
+expect alpha-bad "$tmp/alpha-bad.log" 3 'result=fail ' \
+  '^mp2_bootstate: ! alpha level=none but 0x99 against want 0x80 gives excess$'
+# an older log without the alpha line: n/a.
+{ head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines high | grep -v 'texel alpha'; } >"$tmp/noalpha.log"
+expect noalpha "$tmp/noalpha.log" 0 'result=pass level=high .* alpha=n/a$'
 
 # fail: a step failed; the probe still prints its verdict and ends.
 {
