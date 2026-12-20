@@ -2458,6 +2458,15 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(cross(a.xyz * u.x, u.xyz), 1.0);"), "a call to cross of a product"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, u.x);"), "a call to clamp with constant bounds other"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max"),
+        /* a projective coordinate read once (pow's argument is grafted,
+         * tests/mali_snir_glcel.rs) */
+        (
+            SHC_STAGE_FRAGMENT,
+            "precision highp float; uniform sampler2D s; void main() { vec4 c = gl_FragCoord * 2.0; \
+             gl_FragColor = texture2DProj(s, c); }"
+                .into(),
+            "a local read once, inside a built-in's argument",
+        ),
         (
             SHC_STAGE_VERTEX,
             vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"),
