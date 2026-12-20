@@ -32,6 +32,12 @@ pub(super) fn vectorise(
     if let Some(v) = exp2_pair::word(f, pr, a, b, pair, ubo)? {
         return Ok(v);
     }
+    /* a matrix colour pair Mesa draws of computed halves: a vector times
+     * a matrix varying, a matrix product's column sums, a constant
+     * matrix's column sums (plan #494 fix-s3b-cf6m, [`cf6m_pairs`]) */
+    if let Some(v) = cf6m_pairs::columns(f, pr, a, b, pair, ubo)? {
+        return Ok(v);
+    }
     /* a varying's lane, then an fp32 `exp2` lane ([`Leaf::Exp32`]), as a
      * colour word: each narrowed alone, the word packed after ATEST
      * (deqp_fexp2w32_exp_int_lane: `FADD.f32 r1.h0` of the lane, `FADD.f32
