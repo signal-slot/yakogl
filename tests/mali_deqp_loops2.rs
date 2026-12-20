@@ -290,6 +290,8 @@ const MATCHED: &[&str] = &[
     "fs_do_dyn_only_continue",
     "fs_for_uni_empty_body",
     "fs_scope_while",
+    /* matched-pin-b1: already byte-equal at the tip, not pinned before */
+    "vs_idx_tmp_vec4_dd",
 ];
 
 /// The vertex loops `lower-vsloop` takes whose words differ from Mesa's

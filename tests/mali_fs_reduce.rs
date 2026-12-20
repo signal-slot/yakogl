@@ -40,7 +40,8 @@ mod mali_ref;
 
 /// The references the lowering made byte-equal, without the
 /// `deqp_fs_reduce_` prefix.
-const LOWERED: &[&str] = &["cond_fragment_64", "cond_combined_64", "cond_fragment_35", "cond_combined_35", "bs_0"];
+const LOWERED: &[&str] =
+    &["cond_fragment_64", "cond_combined_64", "cond_fragment_35", "cond_combined_35", "bs_0", "bs_36"];
 
 #[test]
 fn cond_fragment_64() {
@@ -65,6 +66,11 @@ fn cond_combined_35() {
 #[test]
 fn bs_0() {
     mali_ref::assert_matches("deqp_fs_reduce_bs_0");
+}
+
+#[test]
+fn bs_36() {
+    mali_ref::assert_matches("deqp_fs_reduce_bs_36");
 }
 
 #[test]
