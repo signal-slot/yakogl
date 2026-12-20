@@ -897,6 +897,28 @@ fn blend_enables_names_rt3() {
     assert_eq!(cfg[0].get("Alpha blend src factor"), V3D_BLEND_FACTOR_ONE as u64);
 }
 
+/// RT 1 and 3 blend with no alpha (`rt_dst_alpha_one`): two BLEND_CFG, the
+/// RTs with alpha keep DST_ALPHA, the alpha-less ones read it as ONE
+/// (INV_DST_ALPHA as ZERO), Mesa's dst_alpha_one (v3dx_emit.c:533-563).
+#[test]
+fn alpha_less_rts_get_their_own_blend_cfg() {
+    let st = V3dJobState {
+        rgb_src: V3D_BLEND_FACTOR_DST_ALPHA,
+        rgb_dst: V3D_BLEND_FACTOR_INV_DST_ALPHA,
+        rt_dst_alpha_one: 0b1010,
+        ..blend_state(true)
+    };
+    let bcl = draw_bcl(&st);
+    let cfg: Vec<&Dec> = bcl.iter().filter(|d| d.name == "Blend Cfg").collect();
+    assert_eq!(cfg.len(), 2, "one BLEND_CFG per group of RTs");
+    assert_eq!(cfg[0].get("Render Target Mask"), 0b0101, "RT 0 and 2 have alpha");
+    assert_eq!(cfg[0].get("Color blend src factor"), V3D_BLEND_FACTOR_DST_ALPHA as u64);
+    assert_eq!(cfg[0].get("Color blend dst factor"), V3D_BLEND_FACTOR_INV_DST_ALPHA as u64);
+    assert_eq!(cfg[1].get("Render Target Mask"), 0b1010, "RT 1 and 3 have none");
+    assert_eq!(cfg[1].get("Color blend src factor"), V3D_BLEND_FACTOR_ONE as u64);
+    assert_eq!(cfg[1].get("Color blend dst factor"), V3D_BLEND_FACTOR_ZERO as u64);
+}
+
 /// Without blending, BLEND_ENABLES is 0 and there is no BLEND_CFG
 /// (v3dx_emit.c:564-567).
 #[test]

@@ -222,6 +222,13 @@ struct v3d_job_state {
 	 * the RTs share the blend equation and factors. */
 	bool rt_blend_own;
 	uint32_t rt_blend_mask;
+	/* The RTs (bit n: RT n) that blend and have no alpha channel
+	 * (GL_RGB8, GL_RGB565 and the like): their alpha reads 1, so
+	 * BLEND_CFG gives them Mesa's dst_alpha_one factors (DST_ALPHA as ONE,
+	 * INV_DST_ALPHA as ZERO, SRC_ALPHA_SATURATE as ZERO) in a BLEND_CFG of
+	 * their own (v3dx_emit.c:533-563); `rgb_*` and `alpha_*` are the
+	 * factors of the RTs with alpha. 0: every RT has alpha, one BLEND_CFG. */
+	uint32_t rt_dst_alpha_one;
 };
 
 /* Primitive codes: Mesa's "Primitive" enum (V3D_PRIM_POINTS ..

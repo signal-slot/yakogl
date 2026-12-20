@@ -736,8 +736,7 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
             return Err("a blend factor reading the destination alpha with target 0 not blending (its alpha \
                         width is target 0's, not the blended targets')");
         }
-        let dst_alpha_one = rt0_blends && d.target_alpha_bits == 0;
-        let f = |x: u8| blend_factor(x as u32, dst_alpha_one).ok_or("an unknown blend factor");
+        let f = |x: u8| blend_factor(x as u32, false).ok_or("an unknown blend factor");
         if d.blend_eq_rgb as u32 > SHC_BLEND_MAX || d.blend_eq_alpha as u32 > SHC_BLEND_MAX {
             return Err("an unknown blend equation");
         }
@@ -750,6 +749,13 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
         st.alpha_func = d.blend_eq_alpha as u32;
         st.alpha_src = f(d.blend_src_alpha)?;
         st.alpha_dst = f(d.blend_dst_alpha)?;
+        /* The factors above are those of an RT with alpha. An RT that
+         * blends and has no alpha reads it as 1 (Mesa's dst_alpha_one):
+         * the driver gives those RTs a BLEND_CFG of their own. Target 0's
+         * width is `target_alpha_bits`, RT 1..3's `target_alpha_bits_rt`. */
+        st.rt_dst_alpha_one = (0..GLES_MAX_TARGETS)
+            .filter(|&k| rt_blendable(d, k) && d.target_alpha_bits_rt[k] == 0)
+            .fold(0, |a, k| a | 1 << k);
     }
     st.colormask = if d.color_write { (d.color_mask & 0xf) as u32 } else { 0 };
     let app_mask = st.colormask;
