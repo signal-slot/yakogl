@@ -46,7 +46,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_fbuiltinpair
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) `gm2_terrarith_5` compiles byte-equal to its reference;
+//! the old walks alone still refuse it.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -147,6 +152,10 @@ fn references_compile_or_are_gaps() {
 #[test]
 fn an_unswizzled_floor_keeps_its_refusal() {
     let r = mali_ref::Reference::load("gm2_terrarith_5");
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches("gm2_terrarith_5");
+        return;
+    }
     let e = mali_ref::compile_pair(&r.vs, &r.fs).err().expect("gm2_terrarith_5 is refused");
     assert!(mali_ref::is_gap(&e), "{e}");
 }
