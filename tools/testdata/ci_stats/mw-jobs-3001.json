@@ -1,0 +1,59 @@
+{
+ "total_count": 1,
+ "jobs": [
+  {
+   "id": 4001,
+   "run_id": 3001,
+   "name": "check",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-01T05:00:00Z",
+   "completed_at": "2026-12-01T05:00:30Z",
+   "runner_name": "ci-vm-01",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Rows at once, from the cores",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run set -e",
+     "conclusion": "success"
+    },
+    {
+     "name": "a git configuration of this run's own",
+     "conclusion": "skipped",
+     "started_at": null,
+     "completed_at": null
+    },
+    {
+     "name": "Run actions/checkout@v4",
+     "conclusion": "skipped",
+     "started_at": null,
+     "completed_at": null
+    },
+    {
+     "name": "the whole-tree checks (python3 and git only, tools/ci/whole_tree.sh)",
+     "conclusion": "skipped",
+     "started_at": null,
+     "completed_at": null
+    },
+    {
+     "name": "the gate environment (warm check, then the job-built dependencies; ./.github/actions/gate-env)",
+     "conclusion": "skipped",
+     "started_at": null,
+     "completed_at": null
+    },
+    {
+     "name": "tools/check.sh, the rows main's change since the nightly reaches",
+     "conclusion": "skipped",
+     "started_at": null,
+     "completed_at": null
+    }
+   ]
+  }
+ ]
+}
