@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-20-x2-gles3-gc-2b96aa4b-verdicts: dEQP-GLES3 entries 6, 7, 8, 20, 21, 23, 43, 52 and 128 at 2b96aa4b, the board verdicts of seven host-fixed GC7000UL families, measured on the Armadillo-X2 standing in for the Verdin i.MX8MP (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3-gc
+commit=2b96aa4b1c19782e2ed38cb811996f128ad3ee3e
+date=2026-12-20
+result=cases
+listed=all
+scope=rows 7, 8, 9, 21, 22, 24, 44, 53 and 129 of tools/cts/imx8mp-gles3-tree.txt (entry 6: fbo.color, fbo.completeness.attachment_combinations, fbo.completeness.layer; 7: fbo.completeness.renderable.renderbuffer; 8: fbo.completeness.renderable.texture, samples, size, fbo.depth, fbo.invalidate; 20: fragment_out.basic.int, fragment_out.basic.uint, fragment_out.random, implementation_limits; 21: instanced; 23: multisample, negative_api, occlusion_query, pbo, polygon_offset, prerequisite; 43: shaders.operator.unary_operator, shaders.precision; 52: state_query.floats, indexed, integers, integers64, internal_format, rbo, sampler, shader, string; 128: uniform_api.info_query, uniform_api.random), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit 2b96aa4b1c19782e2ed38cb811996f128ad3ee3e
