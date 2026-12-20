@@ -345,6 +345,86 @@ any state that a warm reset keeps. Fix: a forwarded reset tool, as the serial
 console has, then a rerun of the session with power-cycled boots once 6.5 is
 fixed.
 
+### 6.7 Lane shape and stage of the dEQP-GLES2 failures
+
+This section sorts the DK-only dEQP-GLES2 Fail cases (the cases the X2 passes)
+by pipeline stage and by the output lanes the result depends on, to show which
+of them 6.1 can explain and which it cannot. It carries no counts; the
+families of `tools/cts/mp2-gles2-families.txt` and the slices hold the figures.
+Lane z is the third lane of the colour the case reads back: 6.1 gives it a
+gain chosen per GPU power-on, on one fixed half of the pixels. The dEQP shader
+tests pad a result narrower than vec4 with constants (`vec2` as
+`vec4(r, 0.0, 1.0)`, `vec3` as `vec4(r, 1.0)`), so a result narrower than three
+lanes has a constant z and only a constant, not an ALU product, reaches lane z.
+
+**Class V: vertex stage (all of it belongs to 6.1).** The cases named
+`*_vertex`: `operator` smoothstep, mod, log, refract, faceforward,
+`sequence.side_effects`, `unary_operator.pre_increment_result`,
+`matrix.mul.dynamic_*_vec4_mat4`, `indexing.vector_subscript` vec3/vec4. Their
+results are vec3 or vec4, so lane z of a vertex result is an ALU product that
+the varying carries to the colour. Tests of this class on the board:
+- The per-boot twins `pre_increment_result` (shards 85 and 86) and
+  `vector_subscript` vec4 (shards 47 and 48) fail in one boot and pass in the
+  other with the same image. A failure that follows the boot and not the
+  code is 6.1's signature, and they separate the vertex stage from any
+  compile difference.
+- `pre_increment_result.mediump_vec2_vertex` has no ALU lane z (constant 0);
+  it is in the twin shard and fails or passes with the boot, so it reads the
+  gain through the constant lane (class C below), not through a product.
+
+**Class F-z: fragment stage, lane z is an ALU product or a texture
+result scaled by one.** Fits 6.1 (blue gain):
+- `texture.filtering`, `.size`, `.mipmap`, `.format`, `.wrap`: the
+  TextureRenderer's `u_colorScale.z` product on every colour format but a8.
+- `fbo.render.color.mix_*` (same product on a rendered texture).
+- `texture.specification` 2D cases and the cube cases that are not in class A.
+  The cube shader builds the coordinate's z with a mad or mov, so the gain
+  moves the look-up and the float formats (`l16f` and the like) fail
+  too (the rule file's `lanez-texture-cube-coordinate`).
+- `fragment_ops.interaction.basic_shader` (a mul or mad writes z or w).
+- `shaders.operator`, `functions`, `matrix`, `conversions`,
+  `constant_expressions`, `algorithm`, `random` and `builtin_variable`
+  results of vec3 or vec4 (or mat3/mat4 read as vec3/vec4), and
+  `shaders.indexing.*` and `struct.*nested_struct_array*` fragment cases of
+  those types.
+- `shaders.swizzles` ivec3 cases: the source lane z (`b`, `z`, `p`) is in
+  every one of them, which is why all are in the failure set.
+
+**Class C: fragment stage, lane z is a constant.** `float`, `int`, `bool`,
+`vec2`, `ivec2`, `bvec2` results of `operator`, `functions`, `conversions`,
+`constant_expressions` and `indexing` (`vec2_component_write_*`). Their padded
+or literal z reaches the colour through the literal read of 6.1 (the f20
+immediate of lane z); the lane-z knob's three arms read the same pixels within
+a boot, so this is the same cause on constants, not a second one. It would be
+refuted by a class-C case that fails on a boot where a class-F-z case passes.
+
+**Class A: alpha and coordinate group (not 6.1's blue gain).** Blue does not
+explain these, and a8 has no blue at all:
+- `texture.mipmap.{2d,cube}.generate` of formats with a multi-bit alpha: a8,
+  la88, rgba4444, rgba8888 in 2d, and a8 in cube. The formats without alpha
+  (l8, rgb565, rgb888) do not fail.
+- `texture.specification` cube cases of the alpha formats: `a8`, `a16f`,
+  `alpha` (and `la88`, `luminance_alpha`, which carry alpha too) in
+  `basic_teximage2d`, `basic_texsubimage2d`, `texsubimage2d_empty_tex`,
+  `basic_copyteximage2d` and `basic_copytexsubimage2d`.
+  The per-boot alpha excess of 6.2 is the one candidate, unmeasured per
+  boot; bootstate-alpha's reading is the test.
+
+Everything else in texture, fbo and fragment_ops fits class F-z or C
+(blue or constant lane z); no texture, fbo or fragment_ops failure outside
+class A is left without a 6.1 reading.
+
+**Cannot be explained by 6.1 today (open):**
+- Class A above, until the alpha excess is read beside the blue level.
+- The mediump ivec4 swizzle fragment cases whose result has no z lane
+  (`mediump_ivec4_w`, `_wx`, `_wwww`, and the same with `a`, `q` source
+  letters: `a`, `ab`, `ar`, `qp`, `qs`, `wz`, `www`, `aaaa`). The integer
+  result is read back through its lanes without a z product, so a blue gain
+  has nothing to act on. They are studied separately (ivec4-swizzle-study,
+  ivec4-swizzle-diff): do not file them under 6.1.
+- A class-V or F-z failure that survives a boot read as low is not shown
+  to be 6.1 either; the boot level has to be read per shard (6.4).
+
 ## 7. Stale wording
 
 Searched `docs/`, `README.md` and `ROADMAP.md` for "pending Q11": no file
