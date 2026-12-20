@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The GC7000UL's (i.MX8MP) vertex output: the 15-vector case ES 3.0 asks of
-//! GL_MAX_VARYING_VECTORS today, and the 64-component case it asks of
-//! GL_MAX_VERTEX_OUTPUT_COMPONENTS (reported 60, MAX_VARYING_VECTORS * 4 in
-//! gl/context.rs).
+//! GL_MAX_VARYING_VECTORS, and the 64-component case it asks of
+//! GL_MAX_VERTEX_OUTPUT_COMPONENTS (core/gl_limits.rs; tests/gc_rc10_limits.rs
+//! holds the queries).
 //!
 //! Live half: a `#version 300 es` program of fifteen vec4 varyings (three of
 //! them flat) beside gl_Position links and draws through the GL and the real
@@ -24,15 +24,14 @@
 //! pixel read back. That checks the compiler's registers and the two
 //! programs' agreement, not the rasteriser's iterators (a board's).
 //!
-//! Ignored half: GL_MAX_VERTEX_OUTPUT_COMPONENTS is 64 and a vertex shader
-//! writing 64 output components -- fifteen vec4, one vec3 and gl_PointSize,
-//! gl_Position not counted -- links and draws. Plan #359's gc-vout64-study
-//! found 64 reachable (position is not an `out[]` row, so position plus
-//! fifteen varyings, or sixteen hardware varyings); only the cap is 60.
+//! 64-component half: GL_MAX_VERTEX_OUTPUT_COMPONENTS is 64 and a vertex
+//! shader writing 64 output components -- fifteen vec4, one vec3 and
+//! gl_PointSize, gl_Position not counted -- links and draws. Plan #359's
+//! gc-vout64-study found 64 reachable (position is not an `out[]` row, so
+//! position plus fifteen varyings, or sixteen hardware varyings).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_gc_vout64
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_gc_vout64 -- --ignored
 //! ```
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 
@@ -600,12 +599,10 @@ fn fifteen_vec4_varyings_read_by_one_fragment_shader() {
 /// gl_PointSize; gl_Position besides) links and draws, the fragment shader
 /// reading fourteen vec4 and the vec3 (59 of GL_MAX_FRAGMENT_INPUT_COMPONENTS'
 /// 60). The study (plan #359 gc-vout64-study) found nothing in the hardware
-/// against it: position is not an `out[]` row. Past the 60, the vertex
-/// shader is refused today at compile time, before the link: `Abi(
-/// LoadBalancingTempsUnmeasured { num_out: 16, temps: 18, temps_max: 16 })`,
-/// so the raise also needs a VS_LOAD_BALANCING entry for sixteen outputs.
+/// against it: position is not an `out[]` row, and sixteen outputs compile
+/// since abi.rs `vs_load_balancing` took bands 10..16
+/// (docs/notes/gc-vs-load-balancing.md).
 #[test]
-#[ignore = "needs the GC raise to MAX_VERTEX_OUTPUT_COMPONENTS 64"]
 fn sixty_four_vertex_output_components_link_and_draw() {
     let _g = context();
     assert_eq!(geti(GL_MAX_VERTEX_OUTPUT_COMPONENTS), 64, "ES 3.0 table 6.31 asks 64");
