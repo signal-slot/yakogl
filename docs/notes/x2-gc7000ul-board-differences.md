@@ -228,8 +228,7 @@ the console-read records
 `tools/cts/log/2026-12-14-x2-gles2-08a5b215/`) hold these names as dEQP
 QualityWarnings with the message above, while the triangles and loops Pass;
 the count-table-era records
-(`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34/`,
-`tools/cts/log/2026-11-imx8mp-gles3-x2-05769bf2-rows17-34/`) list the same
+(earlier slices of entries 17-34, since removed from the tree) list the same
 names among the entry's fails. The tree does not establish whether dEQP's
 verdict word or the status read moved between the two record forms; under
 either reading the names stay out of Pass, and dEQP's own wording counts a

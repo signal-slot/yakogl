@@ -218,10 +218,12 @@ back end then programmed the float-converting element types
 `int`/`ivec2`/`uint`/`uvec2`/`uvec3`, buffer, full width). The same holds for
 the integer rows of `vertex_arrays.*`.
 
-**Board evidence.** The i.MX8MP ran entry 3 (`dEQP-GLES3.functional.draw.*`)
-at 9bc82915; the record is
-`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/results.tsv`, decoded
-against the generator of VK-GL-CTS 93bca01. Its Fails are exactly the cases
+**Board evidence.** An earlier i.MX8MP record (entry 3,
+`dEQP-GLES3.functional.draw.*`, at 9bc82915; its slice directory has since
+left the tree) was decoded against the generator of VK-GL-CTS 93bca01. The
+5b091df8 campaign slice
+`tools/cts/log/2026-12-11-imx8mp-gles3-x2-5b091df8-rows01-13/` covers the same
+entry. The Fails of the earlier record are exactly the cases
 above, so the pass/fail split follows the D1 shape (integer byte/short array
 in a buffer). The arrays the GL core converted (client arrays, an array
 narrower than its input) pass.
