@@ -388,6 +388,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     || frame16(f, x.src[s], y.src[s])
                     || (lit && one_op(f, a, b) && conv_pair16(f, x.src[s], y.src[s]))
                     || (one_op(f, a, b) && straddle16(f, x.src[s], y.src[s]))
+                    || (one_op(f, a, b) && beside_pair16(f, x.src[s], y.src[s]))
             }) || chunk(f, a, b)
                 || lane_const16(f, a, b)
                 || bool_select_pair(f, a, b)
@@ -960,6 +961,31 @@ fn lane_const16(f: &Fs<'_>, a: usize, b: usize) -> bool {
         }
     });
     paired && mixed
+}
+
+/// `p` and `q` are lanes of two fp16 conversions, one of them the
+/// conversion of two loads the link packed into one slot
+/// ([`convert_inputs16`]'s `beside`): the same operand of a vector
+/// operation's two lanes, which NIR keeps one operation of two lanes over
+/// the `vec2` of the two (`nir_lower_alu_width` leaves a 16-bit `vec2`,
+/// `bi_vectorize_filter`). Measured: deqp_audit_f1_conv_vec3_float_to_mat2
+/// _fs's column 1, `vec2(in0.z, in1)` of `in1` at x and `in0` at y..w:
+/// `MKVEC.v2i16 r0, r1^.h1, r0^.h1`, then `FADD.v2f16 r0, r0^, u2.w1.neg`;
+/// deqp_fsopform_bm_conv_float_int_vec2's `vec2(in0, in1)` of the packed
+/// `in0` and an int's float: `MKVEC.v2i16 r0, r0^.h1, r1^.h0`.
+fn beside_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
+    let conv = |v: Val| match v {
+        Val::Lane(n, _) => {
+            matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, .. }).then_some(n)
+        }
+        _ => None,
+    };
+    let beside = |n: u16| {
+        matches!(f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::F2f16), width: 2, src: [x @ Val::Lane(a, _), y @ Val::Lane(b, _), _], .. }
+                if a != b && f.input_lane(x).is_some() && f.input_lane(y).is_some())
+    };
+    matches!((conv(p), conv(q)), (Some(n), Some(m)) if n != m && (beside(n) || beside(m)))
 }
 
 /// Mesa's packed dword of each struct-member word the chain of member
@@ -2410,7 +2436,13 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
              * link packed into the same slot (dEQP's scalar varyings
              * `v_in0`, `v_in1`: one `.v2` load, `V2F32_TO_V2F16 r0, r0^,
              * r1^`, deqp_fsintres_vcomb_int_bool_bvec2): the two are one
-             * conversion, the slot's even lane low */
+             * conversion. Each load's `f2fmp` stands right after it and
+             * `nir_opt_vectorize` keeps the first one's lane low, whichever
+             * lane of the slot that is (deqp_fsopform_bm_conv_float_int_vec2:
+             * `v_in1`, the slot's y, loaded first for `int(v_in1 * 1.0025)`,
+             * `V2F32_TO_V2F16 r0, r1^, r0^`; deqp_audit_f1_conv_vec3_float
+             * _to_mat2_fs: `in0` at y..w read before `in1` at x, the same) */
+            let place = |x: usize| f.nir.order[..f.nir.len].iter().position(|&o| o as usize == x);
             let beside = if pair.is_none() && merged == 0 {
                 of[c].and_then(|(slot, l)| {
                     (0..f.nir.n).filter(|&m| m != n && read[m] != 0).find_map(|m| {
@@ -2419,7 +2451,7 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                         let d = (0..4).find(|&d| read[m] & 1 << d != 0 && om[d] == Some((slot, l ^ 1)))?;
                         let taken = ext[..next].iter().any(|x| x.0 == m && x.1 == d as u8)
                             || places[..nplaces].iter().any(|x| x.1 == m);
-                        (!taken).then_some((m, d as u8, l % 2 == 0))
+                        (!taken).then_some((m, d as u8, place(n)? < place(m)?))
                     })
                 })
             } else {
