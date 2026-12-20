@@ -51,8 +51,15 @@
 mod mali_ref;
 
 /// The references that are byte-equal: each has a plain test below.
-const MATCHED: &[&str] =
-    &["c7_div_uniform_lowp_mat3", "c7_div_uniform_mediump_mat3", "c8_bexpr_fragment_16", "c8_bexpr_vertex_16"];
+const MATCHED: &[&str] = &[
+    "c7_div_uniform_lowp_mat3",
+    "c7_div_uniform_mediump_mat3",
+    "c8_bexpr_fragment_16",
+    "c8_bexpr_vertex_16",
+    // byte-equal at this tip (plan #336 unignore-apply-2, the defect audit
+    // at 788fb13be), listed so the contract asserts it
+    "c7_div_const_mediump_mat3",
+];
 
 /// The references that compile with other words than Mesa's, each for a
 /// cause outside C7 and C8 (the table above).
@@ -89,7 +96,6 @@ fn bexpr_combined_16_fragment() {
 }
 
 #[test]
-#[ignore = "refused as a gap (a constant matrix's divided column sum, left to a follow-up); checked by contract"]
 fn const_mat3() {
     mali_ref::assert_matches("deqp_halfswap_rest_c7_div_const_mediump_mat3");
 }

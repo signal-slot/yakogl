@@ -66,6 +66,9 @@ const LOWERED: &[&str] = &[
      * `Fs::var_to_global`) */
     "mat3_datatypes",
     "mat3_linkage",
+    /* byte-equal at this tip (plan #336 unignore-apply-2, the defect audit
+     * at 788fb13be); listed so the contract asserts it */
+    "mat4_postdec",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -137,7 +140,6 @@ fn mat4_preinc() {
 
 /// R1: `res = tmpValue--`, both summed into the colour (`matrix.post_decrement.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat4_postdec() {
     mali_ref::assert_matches("deqp_irdef_mat4_postdec");
 }

@@ -32,8 +32,9 @@ mod mali_ref;
 
 /// The references that are byte-equal, without the `deqp_fr6u_` prefix.
 /// `cond_frag70` compiles byte-equal at 758a4bb0a (`random.conditionals.fragment.70`:
-/// Mesa folds every int and the `if`, 7 words).
-const LOWERED: &[&str] = &["cond_frag70"];
+/// Mesa folds every int and the `if`, 7 words). `trig_frag70` is byte-equal
+/// at this tip (plan #336 unignore-apply-2, the defect audit at 788fb13be).
+const LOWERED: &[&str] = &["cond_frag70", "trig_frag70"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -67,7 +68,6 @@ fn struct_unif_nsa_dyn() {
 
 /// `random.trigonometric.fragment.70`: `sin` of a `gl_FragColor` of constants.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn trig_frag70() {
     mali_ref::assert_matches("deqp_fr6u_trig_frag70");
 }

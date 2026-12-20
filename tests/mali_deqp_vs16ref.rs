@@ -36,7 +36,6 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_ball_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_ball_bvec3");
 }
@@ -48,7 +47,6 @@ fn vs16ref_ball_bvec4() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bany_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_bany_bvec3");
 }
@@ -208,6 +206,11 @@ const MATCHED: &[&str] = &[
     /* `!` of a mediump compare: the inverted compare (nir/cmp16.rs
      * `vs_inot_cmp`) */
     "deqp_vs16ref_not_bool",
+    /* plan #336 unignore-apply-2: `all` / `any` of a `bvec3` are byte-equal
+     * at this tip (the defect audit at 788fb13be); listed so the contract
+     * asserts them */
+    "deqp_vs16ref_ball_bvec3",
+    "deqp_vs16ref_bany_bvec3",
 ];
 
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).

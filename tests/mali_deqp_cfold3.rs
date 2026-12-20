@@ -57,6 +57,11 @@ const LOWERED: &[&str] = &[
      * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
      * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
     "mat_sub_const_mat3",
+    /* past the negated-literal chain (glsl.rs `Tree::neg_chain`) and the
+     * link's varying offsets, byte-equal at this tip (plan #336
+     * unignore-apply-2, the defect audit at 788fb13be); listed so the
+     * contract asserts it */
+    "rnd_basic_fs75",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -68,13 +73,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_tmp_vec3_dyn_dyn", TEXT_CPROD),
     ("idx_varying_vec3_dyn_static", TEXT_CPROD),
     ("idx_vecsub_vec3_direct", TEXT_CPROD),
-    /* past the negated-literal chain (glsl.rs `Tree::neg_chain`), the
-     * link's varying offsets */
-    ("rnd_basic_fs75", TEXT_VARYING_OFFSETS),
 ];
-
-const TEXT_VARYING_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('h')";
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 
@@ -170,7 +169,6 @@ fn op_degrees_vec2() {
 /// A random expression with a dead chain of negated literals
 /// (`random.basic_expression.fragment.75`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_basic_fs75() {
     mali_ref::assert_matches("deqp_cfold3_rnd_basic_fs75");
 }
