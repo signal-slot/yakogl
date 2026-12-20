@@ -44,7 +44,7 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads).
-const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp"];
+const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "tan"];
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:

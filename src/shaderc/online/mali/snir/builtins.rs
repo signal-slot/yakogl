@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, smoothstep, pow, cross and clamp)
+//    reflect, mix, smoothstep, pow, cross, clamp and tan)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
 // Upstream-License: MIT
@@ -81,6 +81,9 @@ pub(super) enum Body {
     /// `clamp(x, minVal, maxVal)` of bounds that are no constants:
     /// `min(max(x, minVal), maxVal)`.
     ClampMinMax,
+    /// `sin(theta) / cos(theta)` (builtin_functions.cpp:6511-6519), each a
+    /// copy of the argument; glsl_to_nir's `fdiv` of `fsin` and `fcos`.
+    Tan,
 }
 
 /// What [`plan`] reads of one argument.
@@ -151,6 +154,7 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
                 }
             }
         }
+        ("tan", [x]) if x.width == width => Body::Tan,
         _ => return Err("a call to a built-in of an overload whose Mesa body is not translated"),
     };
     Ok(body)
@@ -162,6 +166,7 @@ pub(super) fn reads(body: Body, k: usize) -> u8 {
     match (body, k) {
         (Body::Normalize, _) => 3,
         (Body::Length | Body::Reflect | Body::Cross, _) => 2,
+        (Body::Tan, _) => 2,
         (Body::Smoothstep, 0) => 2,
         (Body::ClampSat, 1 | 2) => 0,
         _ => 1,
@@ -288,6 +293,13 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
             let hi = s.param(2)?;
             op(s, NirOp::Fmin, MINMAX, &[m, hi])
+        }
+        Body::Tan => {
+            let x = s.param(0)?;
+            let sin = op(s, NirOp::Fsin, 0, &[x])?;
+            let x = s.param(0)?;
+            let cos = op(s, NirOp::Fcos, 0, &[x])?;
+            op(s, NirOp::Fdiv, 0, &[sin, cos])
         }
         Body::Smoothstep => {
             /* `t` is of x's type, the call's */
