@@ -392,6 +392,12 @@ struct gc_render_perf {
 	uint32_t mc_ra;
 };
 void gc_render_perf(struct gc_render_perf *out);
+/* MC_PROFILE_FE_READ now: the front-end signal gc_render_perf_select() put
+ * in MC_PROFILE_CONFIG0 bits 7:0 (etnaviv perfmon's FE domain: vertex
+ * cache misses and look-ups, vertices out, stalls), free-running 32-bit.
+ * Kept out of struct gc_render_perf, which an application may declare by
+ * itself (examples/slint). */
+uint32_t gc_render_perf_fe(void);
 /* Write MC_PROFILE_CONFIG0 and CONFIG1 (hw/state_hi.xml.h field values). */
 void gc_render_perf_select(uint32_t config0, uint32_t config1);
 

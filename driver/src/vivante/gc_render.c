@@ -638,6 +638,11 @@ void gc_render_perf(struct gc_render_perf *out)
 	out->mc_ra = gc_rd(g, VIVS_MC_PROFILE_RA_READ);
 }
 
+uint32_t gc_render_perf_fe(void)
+{
+	return gc_rd(gc_dev_get(), VIVS_MC_PROFILE_FE_READ);
+}
+
 void gc_render_perf_select(uint32_t config0, uint32_t config1)
 {
 	struct gc_dev *g = gc_dev_get();
