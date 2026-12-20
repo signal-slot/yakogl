@@ -170,7 +170,17 @@ fn compare_modules(
         let mut io: Vec<(IoSlot, [u32; 4])> = Vec::new();
         let mut regs = vec![[0u32; 4]; 128];
         let base = |n: &str| n.split('[').next().unwrap_or(n).to_string();
-        for i in sel.io_in.iter() {
+        for (n, i) in sel.io_in.iter().enumerate() {
+            /* A padding entry of a packed row stands for lanes the shader
+             * does not read (docs/notes/gc-varying-packing.md). */
+            if i.slot == yakogl::shaderc::SHC_VIV_PAD_SLOT {
+                continue;
+            }
+            /* A varying that shares its row takes the lanes after the
+             * entries before it in that row. */
+            let shared = sel.io_in.iter().filter(|o| o.reg == i.reg).count() > 1;
+            let lane: usize =
+                sel.io_in[..n].iter().rev().take_while(|e| e.reg == i.reg).map(|e| e.components as usize).sum();
             /* A matrix attribute is ONE row at its first column's register and
              * location; its columns follow in both (GL_FLOAT_MAT2..4). A matrix
              * VARYING arrives already split into one row per column (`m`,
@@ -189,7 +199,13 @@ fn compare_modules(
                 let v: [u32; 4] = core::array::from_fn(|_| rng.float().to_bits());
                 let loc = i.slot + c;
                 io.push((if is_fs { IoSlot::Varying(loc) } else { IoSlot::Attrib(loc) }, v));
-                regs[(i.reg + c) as usize] = v;
+                if shared {
+                    for k in 0..(i.components as usize).min(4 - lane.min(4)) {
+                        regs[i.reg as usize][lane + k] = v[k];
+                    }
+                } else {
+                    regs[(i.reg + c) as usize] = v;
+                }
             }
         }
         /* Declared inputs selection dropped as unused still exist for the IR:
@@ -279,28 +295,32 @@ fn compare_modules(
             return Some(Verdict::Agree);
         }
 
-        /* Every output the IR stored, against the register it was placed in. */
-        let mut rows: Vec<(IoSlot, u8, u8)> = Vec::new();
-        for o in sel.io_out.iter() {
-            rows.push((IoSlot::Varying(o.slot), place(o.reg), (1u8 << o.components.min(4)) - 1));
+        /* Every output the IR stored, against the register it was placed in.
+         * A varying that shares its row (docs/notes/gc-varying-packing.md)
+         * takes the lanes after the ones listed before it in that row. */
+        let mut rows: Vec<(IoSlot, u8, u8, usize)> = Vec::new();
+        for (k, o) in sel.io_out.iter().enumerate() {
+            let lane = sel.io_out[..k].iter().rev().take_while(|e| e.reg == o.reg).map(|e| e.components as usize).sum();
+            rows.push((IoSlot::Varying(o.slot), place(o.reg), (1u8 << o.components.min(4)) - 1, lane));
         }
         if let Some(r) = sel.vs_pos_out_reg {
-            rows.push((IoSlot::Position, place(r), 0xf));
+            rows.push((IoSlot::Position, place(r), 0xf, 0));
         }
         if let Some(r) = sel.vs_pointsize_out_reg {
-            rows.push((IoSlot::PointSize, place(r), 0x1));
+            rows.push((IoSlot::PointSize, place(r), 0x1, 0));
         }
         if let Some(r) = sel.ps_color_out_reg {
-            rows.push((IoSlot::FragColor(0), place(r), 0xf));
+            rows.push((IoSlot::FragColor(0), place(r), 0xf, 0));
         }
-        for (slot, reg, lanes) in rows {
+        for (slot, reg, lanes, lane) in rows {
             let Some(mut w) = want.output(slot) else { continue };
             /* The back end clamps gl_PointSize to the reported range, which the
              * IR does not model (select.rs, POINT_SIZE_MIN/MAX). */
             if slot == IoSlot::PointSize {
                 w[0] = f32::from_bits(w[0]).clamp(select::POINT_SIZE_MIN, select::POINT_SIZE_MAX).to_bits();
             }
-            let g = regs_out[reg as usize];
+            let r = regs_out[reg as usize];
+            let g: [u32; 4] = core::array::from_fn(|l| r[(lane + l).min(3)]);
             for l in 0..4 {
                 if lanes & (1 << l) != 0 && !close(w[l], g[l]) {
                     return Some(Verdict::Differ(format!(

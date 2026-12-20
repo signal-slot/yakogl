@@ -164,8 +164,9 @@ struct Compiled {
     code: Vec<Instr>,
     contents: Vec<u8>,
     data: Vec<u32>,
-    /// Input registers by name.
-    inputs: BTreeMap<String, u8>,
+    /// Each varying's register and first lane: a varying may share its
+    /// register (docs/notes/gc-varying-packing.md).
+    inputs: BTreeMap<String, (u8, u8)>,
     /// Default uniform rows: name to dword offset in the stage array.
     rows: BTreeMap<String, u16>,
     color_out: u8,
@@ -194,7 +195,12 @@ fn compile(src: &str) -> Compiled {
             .collect(),
         contents: sh.viv.const_contents().to_vec(),
         data: sh.viv.const_data().to_vec(),
-        inputs: sh.viv.in_[..sh.viv.num_in as usize].iter().map(|io| (text_of(io.name()), io.reg)).collect(),
+        inputs: (0..sh.viv.inputs().len())
+            .map(|k| {
+                let io = &sh.viv.inputs()[k];
+                (text_of(io.name()), (io.reg, yakogl::shaderc::viv_lane(sh.viv.inputs(), k)))
+            })
+            .collect(),
         rows: uniforms.iter().map(|u| (text_of(&u.name), u.dword_off)).collect(),
         color_out: sh.viv.ps_color_out_reg,
     }
@@ -242,9 +248,12 @@ fn run(
     }
     let mut init = vec![[SENTINEL; 4]; 64];
     for (name, v) in inputs {
-        let r = *sh.inputs.get(*name).unwrap_or_else(|| panic!("no input {name}: {:?}", sh.inputs));
-        for (l, x) in v.iter().enumerate() {
-            init[usize::from(r)][l] = x.to_bits();
+        let (r, lane) = *sh.inputs.get(*name).unwrap_or_else(|| panic!("no input {name}: {:?}", sh.inputs));
+        let shared = sh.inputs.values().filter(|(g, _)| *g == r).count() > 1;
+        /* a varying of its own register fills it whole, as before; one
+         * that shares its register only its own lanes */
+        for (l, x) in v.iter().enumerate().take(if shared { 4 - usize::from(lane) } else { 4 }) {
+            init[usize::from(r)][usize::from(lane) + l] = x.to_bits();
         }
     }
     match run_mem(&sh.code, &init, &file, &[(BLOCK_BASE, &block)]) {

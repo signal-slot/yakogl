@@ -49,6 +49,10 @@ mod tex_grad;
 mod tex_offset;
 mod tex_proj;
 mod tex_shadow;
+/* where each varying is in its row (docs/notes/gc-varying-packing.md) */
+mod varying_rows;
+#[cfg(feature = "host-test")]
+pub use varying_rows::set_varying_packing;
 
 /* The interface-A types are `vivante::alloc`'s, not this file's.
  *
@@ -571,6 +575,15 @@ struct Sel<'a> {
     /// instruction (`select_blocks`), which orders it ahead of any depth
     /// write whatever the shader's control flow.
     fragcoord_copy: Option<VReg>,
+    /// Where each varying location is in its row ([`varying_rows`]): the
+    /// vertex shader's outputs, packed, or the fragment shader's inputs at
+    /// the rows the link planned or, compiled alone, packed by the same
+    /// rule. Empty when no row is shared: every varying keeps a row of its
+    /// own (`used_varying_index`).
+    places: &'a [varying_rows::Place],
+    /// The fragment shader's varying rows when `places` is not empty; 0
+    /// otherwise.
+    plan_rows: usize,
     /// `mov`, resolved once rather than by name per instruction. The name is
     /// the key and the mnemonic is not unique (`branch_unary` and
     /// `branch_binary` both print `branch`), so an `OpId` cannot be ambiguous
@@ -977,6 +990,7 @@ impl<'a> Sel<'a> {
     fn input_reg(&self, slot: ir::IoSlot) -> Result<u8, SelectError> {
         match slot {
             ir::IoSlot::Attrib(loc) => Ok(loc),
+            ir::IoSlot::Varying(loc) if !self.places.is_empty() => self.place(loc).map(|p| p.reg),
             ir::IoSlot::Varying(loc) => {
                 let idx = self
                     .used_varying_index(self.m.inputs, loc, true)
@@ -1350,9 +1364,47 @@ impl<'a> Sel<'a> {
     /// instead refused every matrix varying ("a varying written that the
     /// module does not declare" -- dEQP's matrix, conversions, functions and
     /// linkage groups, about 250 case-sides).
+    /// Where varying location `loc` is in its row ([`Sel::places`]).
+    fn place(&self, loc: u8) -> Result<varying_rows::Place, SelectError> {
+        match self.places.get(usize::from(loc)) {
+            Some(&p) if p != varying_rows::NO_PLACE => Ok(p),
+            _ => Err(SelectError::Unsupported("a varying that has no place in the varying rows")),
+        }
+    }
+
+    /// The components of the varying declared at location `loc` in `decls`
+    /// (a matrix column's, for a column).
+    fn varying_width(&self, decls: &[ir::IoDecl<'a>], loc: u8) -> u8 {
+        decls
+            .iter()
+            .filter(|d| d.kind == ir::IoKind::Varying)
+            .find(|d| (d.location..d.location.saturating_add(varying_columns(decls, d))).contains(&loc))
+            .map_or(4, |d| d.components)
+    }
+
+    /// The swizzle that reads `swizzle` of input `slot` from its register:
+    /// shifted to the varying's lanes when it shares a row
+    /// ([`varying_rows`]). A component past the varying's width (a vec2
+    /// read through `.xyzw`) reads its last one, never a neighbour's lane
+    /// out of the register.
+    fn input_lanes(&self, slot: ir::IoSlot, swizzle: [u8; 4]) -> [u8; 4] {
+        let ir::IoSlot::Varying(loc) = slot else { return swizzle };
+        let Some(&p) = self.places.get(usize::from(loc)).filter(|p| **p != varying_rows::NO_PLACE) else {
+            return swizzle;
+        };
+        if p.lane == 0 && !p.shared {
+            return swizzle;
+        }
+        let last = self.varying_width(self.m.inputs, loc).max(1) - 1;
+        swizzle.map(|c| p.lane + (c & 3).min(last))
+    }
+
     /// The fragment input register `gl_PointCoord` arrives in: the one after
     /// every varying row the shader reads (see `input_reg`).
     fn pntc_reg(&self) -> Result<u8, SelectError> {
+        if self.plan_rows != 0 {
+            return Ok((self.plan_rows + 1) as u8);
+        }
         let rows: usize = self
             .m
             .inputs
@@ -1787,6 +1839,7 @@ impl<'a> Sel<'a> {
              * four render targets (Mesa's max_render_targets for HALTI2+). */
             ir::IoSlot::FragColor(n) if n < MAX_COLOUR_OUTPUTS => Ok(self.fs_color_reg().saturating_add(n)),
             ir::IoSlot::FragColor(_) => Err(SelectError::Unsupported("a colour output past the fourth draw buffer")),
+            ir::IoSlot::Varying(loc) if !self.places.is_empty() => self.place(loc).map(|p| p.reg),
             ir::IoSlot::Varying(loc) => {
                 /* A vertex output feeding the fragment stage. Its number is
                  * the compiler's, and `link()` pairs the stages by name, so
@@ -2266,7 +2319,7 @@ impl<'a> Sel<'a> {
             }
             ir::Op::LoadInput { slot, .. } => {
                 let reg = self.input_reg(slot)?;
-                Ok(SelSrc::Input { reg, swizzle: s.swizzle, neg: false, abs: false })
+                Ok(SelSrc::Input { reg, swizzle: self.input_lanes(slot, s.swizzle), neg: false, abs: false })
             }
             /* In `const_of`, so taken above; kept so the match stays total
              * over the literals. */
@@ -3245,6 +3298,28 @@ impl<'a> Sel<'a> {
             }
             ir::Op::StoreOutput { slot, src } => {
                 let s = self.src(src)?;
+                /* A varying that shares its row, or sits past lane x: a
+                 * `mov` into its own lanes alone, so the other varyings of
+                 * the row stay as they are ([`varying_rows`]). None of the
+                 * shortcuts below: each writes the whole register. */
+                if let ir::IoSlot::Varying(loc) = slot {
+                    if let Some(&p) = self.places.get(usize::from(loc)).filter(|p| **p != varying_rows::NO_PLACE) {
+                        if p.shared || p.lane != 0 {
+                            let width = self.varying_width(self.m.outputs, loc).clamp(1, 4);
+                            let mut outer = [0u8; 4];
+                            for i in 0..width {
+                                outer[usize::from(p.lane + i)] = i;
+                            }
+                            let write_mask = ((1u8 << width) - 1) << p.lane;
+                            note_site(|v| v.store_output += 1);
+                            return self.emit(
+                                SelInstr::new(self.mov, OpType::F32)
+                                    .dst(SelDst::Fixed { reg: p.reg, write_mask })
+                                    .operand(MOV_OPERAND, compose(s, outer)),
+                            );
+                        }
+                    }
+                }
                 /* The fragment colour goes wherever it already is, when it is
                  * already somewhere: `gl_FragColor = v_col` gives the colour
                  * that varying's own register (ps_color_out_reg 1) and emits
@@ -5854,6 +5929,8 @@ fn select_pass<'a>(
         colour_regs: [None; MAX_COLOUR_OUTPUTS as usize],
         writes_depth: false,
         fragcoord_copy: None,
+        places: &[],
+        plan_rows: 0,
         back_edges: AVec::new(),
         breaks: AVec::new(),
         loop_tops: AVec::new(),
@@ -5868,6 +5945,33 @@ fn select_pass<'a>(
         chunk_loads: AVec::new(),
     };
     s.uniform_block(spill)?;
+    if m.stage == SHC_STAGE_VERTEX {
+        let used = |d: &ir::IoDecl<'_>| s.decl_is_used(d, false);
+        s.places = varying_rows::pack_outputs(arena, m.outputs, used, |d| varying_columns(m.outputs, d))?;
+    } else {
+        let plan = crate::shaderc::compile_viv_rows();
+        if !plan.is_none() {
+            s.places = varying_rows::plan_inputs(arena, &plan)?;
+            s.plan_rows = plan.rows();
+        } else {
+            /* Compiled alone: the varyings it reads, packed by the vertex
+             * shader's rule. With the same varyings declared in the same
+             * order (the usual program) that is the vertex shader's layout,
+             * and the link keeps this record as it is. Nothing shared: the
+             * row-per-varying layout, through the code below as before. */
+            let used = |d: &ir::IoDecl<'_>| s.decl_is_used(d, true);
+            let places = varying_rows::pack_outputs(arena, m.inputs, used, |d| varying_columns(m.inputs, d))?;
+            if places.iter().any(|p| p.shared) {
+                s.plan_rows = places
+                    .iter()
+                    .filter(|p| **p != varying_rows::NO_PLACE)
+                    .map(|p| usize::from(p.reg))
+                    .max()
+                    .unwrap_or(0);
+                s.places = places;
+            }
+        }
+    }
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing
      * both reads gl_FragCoord from a copy made here, before any instruction
      * can have written the depth, so `gl_FragDepth = x; ... gl_FragCoord.z`
@@ -5990,6 +6094,13 @@ fn select_pass<'a>(
         Ok(v.into_slice())
     };
     let io_in = io_of(m.inputs, false)?;
+    /* A fragment shader with packed rows lists its varyings row by row,
+     * with padding for the lanes it does not read ([`varying_rows`]). */
+    let io_in = if m.stage == SHC_STAGE_FRAGMENT && s.plan_rows != 0 {
+        varying_rows::in_row_order(arena, io_in, s.places, Some(s.plan_rows))?
+    } else {
+        io_in
+    };
     /* Attributes the link bound to one location (glBindAttribLocation
      * aliasing, `compile_vs_linked` -> `with_attrib_map`) read that
      * location's one input register, which one vertex element feeds: the
@@ -5999,6 +6110,10 @@ fn select_pass<'a>(
      * already, so nothing changes. */
     let io_in = if m.stage == SHC_STAGE_VERTEX { one_row_per_location(arena, io_in)? } else { io_in };
     let mut io_out = io_of(m.outputs, true)?;
+    /* the vertex shader's varyings row by row, each row's in lane order */
+    if m.stage == SHC_STAGE_VERTEX {
+        io_out = varying_rows::in_row_order(arena, io_out, s.places, None)?;
+    }
     /* A fragment shader writing more than the first colour lists every colour
      * it writes as an output row, by location: the driver programs one
      * render target per row (PS_OUTPUT_REG byte n), and the rows are what

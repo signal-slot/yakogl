@@ -327,6 +327,9 @@ pub struct RowView {
     pub if_lowering: crate::shaderc::IfLowering,
     pub attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     pub blocks: crate::shaderc::ShcBlocks,
+    /// The GC7000 varying rows a fragment row was compiled with at a link
+    /// (read back from its input list, `VivRows::of_fragment`).
+    pub viv_rows: crate::shaderc::viv_rows::VivRows,
 }
 
 /// The row behind `sh`: `None` for a shader that is not a row.
@@ -354,6 +357,14 @@ fn row_view(i: usize) -> Option<RowView> {
         if_lowering: crate::shaderc::IfLowering::from_u32(table::SHC_PRECOMPILED_IF_LOWERING[i]),
         attrib_map: table::SHC_PRECOMPILED_ATTRIB_MAP[i],
         blocks: row.reflection.blocks,
+        #[cfg(feature = "gpu-vivante")]
+        viv_rows: if row.stage == SHC_STAGE_FRAGMENT {
+            crate::shaderc::viv_rows::VivRows::of_fragment(&row.viv)
+        } else {
+            crate::shaderc::viv_rows::VivRows::NONE
+        },
+        #[cfg(not(feature = "gpu-vivante"))]
+        viv_rows: crate::shaderc::viv_rows::VivRows::NONE,
     })
 }
 
@@ -615,7 +626,12 @@ mod alone {
         };
         let lod_key = lod.unwrap_or(r.lod_key);
         let map = if lod.is_some() { r.attrib_map } else { None };
-        let key = record_key(r.source, None, map, r.w_constant, lod_key, r.if_lowering, None, None);
+        /* a fragment row the link compiled with the varying rows: its
+         * variants were compiled with them too */
+        let key = crate::shaderc::record_key::chain_viv_rows(
+            record_key(r.source, None, map, r.w_constant, lod_key, r.if_lowering, None, None),
+            &r.viv_rows,
+        );
         match find(&key, r.stage, blend_key) {
             Some(v) => {
                 // SAFETY: out is non-null (the callers check) and points at the caller's shc_shader.

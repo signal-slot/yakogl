@@ -1659,16 +1659,42 @@ fn allocate<I: IntoIterator<Item = u8>>(
          * register onto itself, which `drop_identity_movs` deletes. Only the
          * order of the candidates changes, so the fit test below decides as
          * it does for any register (loops included). */
-        let prefer = if lane.is_none() && born_whole {
+        /* A placeable output born by such a copy into some of its lanes (a
+         * packed varying row, select/varying_rows.rs: `mov row.xyz, a`, the
+         * row's other varyings written after) may take the dying source's
+         * register too. The copy reads nothing but its source, so nothing
+         * else in that register is live at it; the row's other lanes hold
+         * nothing until their own writes. Only that register is tried from
+         * the copy on; every other one from before it, as for any value. */
+        let partial_output = lane.is_none()
+            && !born_whole
+            && sel
+                .get(r.first)
+                .is_some_and(|s| matches!(s.dst, Some(SelDst::Fixed { reg, .. }) if pseudo_of(reg) == Some(v as u32)));
+        let prefer = if lane.is_none() && (born_whole || partial_output) {
             sel.get(r.first).and_then(|s| copy_source_dying_here(s, r.first, v, ranges, &pseudo_of))
         } else {
             None
         }
         .filter(|&sv| moved[sv] == NOT_MOVED && phys[sv] != u16::MAX && !reserved[phys[sv] as usize])
-        .map(|sv| phys[sv] as usize);
+        .map(|sv| phys[sv] as usize)
+        /* or, for that output, an input register the copy reads last: an
+         * attribute copied into a packed row */
+        .or_else(|| {
+            let s = sel.get(r.first).filter(|_| partial_output)?;
+            let reg = copied_input(s)?;
+            (!reserved[reg] && busy[reg].iter().all(|&b| b == r.first as i32)).then_some(reg)
+        });
         let mut placed = None;
         'regs: for reg in prefer.into_iter().chain(0..MAX_TEMPS as usize) {
             if reserved[reg] {
+                continue;
+            }
+            if partial_output && Some(reg) == prefer {
+                if (0..4).all(|c| r.comps & (1 << c) == 0 || busy[reg][c] <= r.first as i32) {
+                    placed = Some((reg, r.comps));
+                    break;
+                }
                 continue;
             }
             if let Some(o) = lane {
@@ -1748,13 +1774,15 @@ fn lanes_needed(sel: &[SelInstr], need: &mut [u8]) {
 /// some path counts as written; it cannot miss a read of a lane written on
 /// none.
 ///
-/// `inputs` gives each input register the lanes its io row declares (a vec2
-/// attribute or varying defines x and y): a read past them is a read of the
-/// vertex fetch's or the interpolator's padding, the same class. An input
-/// register not listed (gl_FragCoord in t0) is taken as whole. `outputs`
-/// likewise gives each output register the lanes anything downstream reads
-/// (a vec2 varying two, the point size one): a store through a full write
-/// mask needs only those, so its padding lanes need nothing.
+/// `inputs` gives each input register the mask of lanes its io rows define
+/// (a vec2 attribute or varying x and y; a packed varying row the lanes of
+/// the varyings in it, docs/notes/gc-varying-packing.md): a read past them
+/// is a read of the vertex fetch's or the interpolator's padding, the same
+/// class. An input register not listed (gl_FragCoord in t0) is taken as
+/// whole. `outputs` likewise gives each output register the mask of lanes
+/// anything downstream reads (a vec2 varying two, the point size one): a
+/// store through a full write mask needs only those, so its padding lanes
+/// need nothing.
 #[cfg(any(test, feature = "host-test"))]
 pub fn undefined_lane_reads(
     sel: &[SelInstr],
@@ -1785,7 +1813,7 @@ pub fn undefined_lane_reads(
     let eff_of = |s: &SelInstr, need: &[u8]| match s.dst {
         Some(SelDst::Virtual { v, write_mask }) => write_mask & need.get(v.0 as usize).copied().unwrap_or(0xf),
         Some(SelDst::Fixed { reg, write_mask }) => {
-            write_mask & outputs.iter().find(|(r, _)| *r == reg).map_or(0xf, |(_, c)| (1u8 << (*c).min(4)) - 1)
+            write_mask & outputs.iter().find(|(r, _)| *r == reg).map_or(0xf, |&(_, lanes)| lanes)
         }
         _ => 0xf,
     };
@@ -1833,7 +1861,7 @@ pub fn undefined_lane_reads(
                     None => continue,
                 },
                 Some(SelSrc::Input { reg, swizzle, .. }) => {
-                    let lanes = inputs.iter().find(|(r, _)| *r == reg).map_or(0xf, |(_, c)| (1u8 << (*c).min(4)) - 1);
+                    let lanes = inputs.iter().find(|(r, _)| *r == reg).map_or(0xf, |&(_, lanes)| lanes);
                     (lanes, swizzle)
                 }
                 _ => continue,
@@ -2308,6 +2336,18 @@ fn copy_source_dying_here(
     let sv = sv.0 as usize;
     let identity = (0..4).all(|c| write_mask & (1 << c) == 0 || swizzle[c] as usize == c);
     (sv != v && identity && ranges.get(sv).is_some_and(|r| r.used && r.last == i)).then_some(sv)
+}
+
+/// The input register `s` copies unchanged: a `mov` with no guard,
+/// saturate or modifier from an input register through the identity
+/// swizzle on its write mask.
+fn copied_input(s: &SelInstr) -> Option<usize> {
+    if !s.op.is_mov() || !matches!(s.cond, None | Some(Cond::True)) || s.saturate || s.target.is_some() {
+        return None;
+    }
+    let Some(SelDst::Fixed { write_mask, .. }) = s.dst else { return None };
+    let Some(SelSrc::Input { reg, swizzle, neg: false, abs: false }) = s.srcs[2] else { return None };
+    (0..4).all(|c| write_mask & (1 << c) == 0 || swizzle[c] as usize == c).then_some(reg as usize)
 }
 
 /// Widen every range to cover each point where its value is live, for a

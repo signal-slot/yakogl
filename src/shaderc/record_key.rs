@@ -110,3 +110,23 @@ pub fn record_key_of(
     }
     sha
 }
+
+/// `sha` with a fragment shader's GC7000 varying rows chained
+/// ([`crate::shaderc::viv_rows::VivRows`]): `sha` itself without them, so
+/// every other record keeps its key. One function for the online back end
+/// and the precompiled table's variants, which must agree.
+pub fn chain_viv_rows(sha: [u8; 32], rows: &crate::shaderc::viv_rows::VivRows) -> [u8; 32] {
+    if rows.is_none() {
+        return sha;
+    }
+    let mut bytes = [0u8; 1 + 2 * crate::shaderc::viv_rows::MAX_PLACES];
+    let n = rows.key_bytes(&mut bytes);
+    let mut sha = sha;
+    for extra in [&b"viv-rows"[..], &bytes[..n]] {
+        let mut both = [0u8; 64];
+        both[..32].copy_from_slice(&sha);
+        both[32..].copy_from_slice(&sha256(extra));
+        sha = sha256(&both);
+    }
+    sha
+}

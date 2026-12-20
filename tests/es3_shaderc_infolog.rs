@@ -1202,6 +1202,10 @@ mod gl_api {
             ("Usc(TooManyFragmentVaryings)", true),
             #[cfg(feature = "gpu-vivante")]
             ("Select(TooManyIo { got: ", true),
+            /* more than 16 varyings in the record's io list, whose rows
+             * (packed, docs/notes/gc-varying-packing.md) would fit */
+            #[cfg(feature = "gpu-vivante")]
+            ("Abi(TooManyIo { got: ", true),
             #[cfg(feature = "gpu-vivante")]
             ("Abi(LoadBalancingTempsUnmeasured {", false),
             #[cfg(feature = "gpu-v3d")]

@@ -373,6 +373,8 @@ pub enum AbiError {
     /// `VS_OUTPUT` map from `fs.vs_reg_of_in[i]` in that order, so a gap, or a
     /// varying at register 0, shifts every one of them in the stream.
     VaryingRegisters { index: usize, reg: u8, expected: u8 },
+    /// A varying row whose entries take more than four lanes.
+    VaryingRowOverfull { reg: u8 },
     /// A vertex shader with no `gl_Position`. `VS_OUTPUT` is built with
     /// position first; without one the map is meaningless.
     NoPositionOutput,
@@ -444,7 +446,12 @@ fn io_list<'a>(
          * numbering, which counts from a different base per kind. Converted
          * here rather than in selection so that `ShcAttrib::location` keeps
          * the GL location `glGetAttribLocation` must return. */
-        dst.slot = base.saturating_add(s.slot);
+        /* a padding entry of a packed row keeps its marker */
+        dst.slot = if s.name.is_empty() && s.slot == crate::shaderc::SHC_VIV_PAD_SLOT {
+            s.slot
+        } else {
+            base.saturating_add(s.slot)
+        };
         dst.components = s.components;
         dst.interp = s.interp;
         names.put(kind, i, &mut dst.name, s.name);
@@ -517,10 +524,22 @@ pub fn assemble_named<'a>(
     }
     every_branch_goes_forward(p.code, p.back_edges)?;
     if p.stage == SHC_STAGE_FRAGMENT {
+        /* Row by row from register 1: an entry is in the row of the entry
+         * before it or in the next one (docs/notes/gc-varying-packing.md),
+         * and a row holds four lanes at most. */
+        let mut lanes = 0u8;
         for (i, io) in p.io_in.iter().enumerate() {
-            let expected = (i + 1) as u8;
-            if io.reg != expected {
+            let prev = if i == 0 { 0 } else { p.io_in[i - 1].reg };
+            let expected = prev + 1;
+            if io.reg == prev && i != 0 {
+                lanes += io.components;
+            } else if io.reg == expected {
+                lanes = io.components;
+            } else {
                 return Err(AbiError::VaryingRegisters { index: i, reg: io.reg, expected });
+            }
+            if lanes > 4 {
+                return Err(AbiError::VaryingRowOverfull { reg: io.reg });
             }
         }
     }
@@ -592,7 +611,13 @@ pub fn assemble_named<'a>(
         vs_id_in_reg: p.vs_id_in_reg.unwrap_or(SHC_VIV_NO_REG),
         ps_color_out_reg: p.ps_color_out_reg.unwrap_or(SHC_VIV_NO_REG),
         ps_depth_out_reg: p.ps_depth_out_reg.unwrap_or(SHC_VIV_NO_REG),
-        vs_load_balancing: vs_load_balancing(p.stage, num_out, p.temps)?,
+        /* Mesa's num_out is the vertex shader's output registers: its
+         * varying rows, which packing makes fewer than its varyings */
+        vs_load_balancing: vs_load_balancing(
+            p.stage,
+            crate::shaderc::viv_rows(&out[..usize::from(num_out)]).count() as u8,
+            p.temps,
+        )?,
         input_count_unk8: input_count_unk8(p.stage, num_in as usize),
         const_contents: if p.consts.is_empty() { core::ptr::null() } else { contents.as_ptr() },
         const_data: if p.consts.is_empty() { core::ptr::null() } else { data.as_ptr() },
