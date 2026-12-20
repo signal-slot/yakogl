@@ -131,7 +131,6 @@ times are wall seconds of the whole command.
 | 24 | CONTRIBUTING, the gate | `tools/check.sh --quick` (warm) | **1** | 852.2 |
 | 25 | CONTRIBUTING, the gate | `YAKOGL_CHECK_PLAN=1 tools/check.sh --quick` | 1 (the plan holds the gap row) | 0.6 |
 | 26 | CONTRIBUTING, the gate | `tools/check.sh --local origin/main` | 0 | 6.2 |
-| 27 | CONTRIBUTING, the gate | `tools/check_scope_selftest.sh` | 0 | 28.9 |
 | 28 | CONTRIBUTING, firmware | `tools/cts/deps-env.sh --build MALI_CSFFW` | 0 (`present`) | 0.1 |
 | 29 | CONTRIBUTING, fixed text | `tools/cts/deps-env.sh --check` | 0 | 0.2 |
 | 30 | CONTRIBUTING, fixed text | `export $(tools/cts/deps-env.sh); tools/check.sh --quick` | 0 | 1010.1 |
@@ -208,8 +207,7 @@ produced no result.
 - Steps 4 and 5 are the host: no `aarch64-none-elf-gcc` and no newlib sysroot
   on this worker. Not a wording fault of README.md.
 - Not run: the CMake cross build (needs a toolchain file of the reader's own),
-  Zephyr, the host harness, `tools/check.sh --local`,
-  `tools/check_scope_selftest.sh`.
+  Zephyr, the host harness, `tools/check.sh --local`.
 
 #### 2026-11-10: fresh clone of `8a5da05e`, Arm GNU toolchain on `PATH` (partial: 1 failed, 1 gap)
 
@@ -266,7 +264,7 @@ names README mentions.
   (only the placeholders and the versioned LLVM names substituted). Every README and
   CONTRIBUTING.md step except step 19 and the `--quick` rows exits 0; no wording fault found.
 - Not run: the CMake cross build with a toolchain file, Zephyr, the host harness,
-  `tools/check.sh --local`, `tools/check_scope_selftest.sh`.
+  `tools/check.sh --local`.
 
 #### 2026-11-10: fresh clone of `c73c0664`, `--quick` with lz4 (partial: 1 failed)
 
