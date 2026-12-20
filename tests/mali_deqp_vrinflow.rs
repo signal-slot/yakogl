@@ -28,8 +28,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const LOWERED: &[&str] = &["basic18", "sconv0", "step_vec3"];
-const DIFFERS: &[&str] = &["basic30", "cmp0", "cond75", "swz27"];
+const LOWERED: &[&str] = &["basic18", "basic30", "sconv0", "step_vec3"];
+const DIFFERS: &[&str] = &["cmp0", "cond75", "swz27"];
 
 /// The words of each reference's `fs.fragment` region.
 const FS_WORDS: &[(&str, usize)] = &[
@@ -51,9 +51,10 @@ fn basic18() {
     mali_ref::assert_matches("deqp_vrinflow_basic18");
 }
 
-/// `shaders.random.basic_expression.combined.30`.
+/// `shaders.random.basic_expression.combined.30`: `a`'s lane converted
+/// before `d`'s pair, both before the product (`gl_FragColor = d;` copied
+/// into the next statement's read, after the constructor's `a`).
 #[test]
-#[ignore = "compiles, differs"]
 fn basic30() {
     mali_ref::assert_matches("deqp_vrinflow_basic30");
 }
