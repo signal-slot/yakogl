@@ -434,7 +434,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            self.chain[i] = Chain::No;
+            self.chain[i] = arg_graft(m, self.chain, w).map_or(Chain::No, Chain::GraftRead);
             self.vals[i] = Val::NONE;
             self.first[i] = InstrId::NONE;
             let r = self.instr(ValueId(w));
@@ -443,6 +443,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         Ok(())
     }
+}
+
+/// The store whose right-hand side GLSL grafts into the argument's read
+/// `w` of a local (glsl_ir.rs `grafts`: the local's one store, marked
+/// [`Chain::GraftStore`], read once, here), or None.
+fn arg_graft(m: &Module<'_>, chain: &[Chain], w: u32) -> Option<u32> {
+    let Some(&Op::LoadLocal { local, .. }) = m.def(ValueId(w)) else { return None };
+    let s = m.instrs.iter().position(|op| matches!(*op, Op::StoreLocal { local: l, .. } if l == local))?;
+    (chain[s] == Chain::GraftStore).then_some(s as u32)
 }
 
 /// A call's body being built ([`Tx::call`]): builtins.rs reads the

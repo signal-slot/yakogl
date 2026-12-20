@@ -130,7 +130,10 @@ pub(super) fn named_locals(
 /// GLSL grafts after it inlined the built-ins (lower_builtins.cpp, then
 /// do_common_optimization): a read inside a built-in's argument counts
 /// once for each copy the body makes ([`reads_of`]), and a call's
-/// expansion and arguments are made inside the call, not marked.
+/// expansion and arguments are made inside the call, not marked: a local
+/// read once inside an argument has its store marked alone, and the read
+/// is made the grafted read where the body reads its copy (call.rs
+/// `Tx::remake`).
 ///
 /// `steps` is the walk with the basic blocks' edges (cf.rs `cf::steps`):
 /// the store and the read must be in one block, the read possibly the
@@ -202,9 +205,13 @@ pub(super) fn grafts(
         if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
-        if matches!(chain[r], Chain::Arg { .. }) {
-            return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
-        }
+        /* a read inside a built-in's argument: GLSL inlined the body
+         * before (lower_builtins.cpp:53-65), the parameter's read is a copy
+         * of the argument (opt_function_inlining.cpp:229-247), and the
+         * right-hand side goes to that copy; the read stays the argument's
+         * (made where the body reads it, Tx::remake, which makes it the
+         * grafted read). [`reads_of`] counted the copies: one. */
+        let in_arg = matches!(chain[r], Chain::Arg { .. });
         let (Some(ps), Some(pr)) = (at(s), at(r)) else { continue };
         if pr < ps {
             continue;
@@ -301,6 +308,10 @@ pub(super) fn grafts(
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
             chain[i] = Chain::Graft(r as u32);
+        }
+        if in_arg {
+            chain[s] = Chain::GraftStore;
+            continue;
         }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));
