@@ -52,8 +52,9 @@ const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: a built-in's call inside an if's condition (GLSL keeps
-     * its _retval variable), a refusal site of its own */
+    /* the path: two built-ins' calls inside one if's condition (the
+     * order of their _retval statements; Mesa makes both `exp`s before
+     * the `log2`) */
     ("deqp_snsd_allf_fs66", ARITH),
 ];
 

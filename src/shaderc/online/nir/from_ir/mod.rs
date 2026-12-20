@@ -426,7 +426,7 @@ fn translate<'r, 'a>(
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
-    cf::calls_in_conds(m, cond_calls::cleared(m, tree, conds, arena)?, uses, call_list)?;
+    cf::calls_in_conds(m, conds)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     user_calls::returned_builtins(m, user.roles)?;

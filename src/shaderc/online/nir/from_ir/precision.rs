@@ -347,9 +347,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The statement `name = def` (`f2f32(def)` when `widen`) of a
     /// temporary of no precision where the current statement starts,
     /// `def`'s instructions (from `first`) moved into it, and the
-    /// temporary's read where `def` was ([`Tx::lowerp`]; a built-in's
-    /// `<name>_retval` in an `if`'s condition, cf.rs
-    /// [`Tx::cond_retval`]).
+    /// temporary's read where `def` was ([`Tx::lowerp`]).
     pub(super) fn hoist(
         &mut self,
         first: InstrId,
