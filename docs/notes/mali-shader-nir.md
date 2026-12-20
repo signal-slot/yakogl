@@ -817,6 +817,70 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
    selected and finished as today (`mod.rs:1436-1460`). `no_psiz_copy`
    (`mod.rs:947`) stays as it is.
 
+### 6.3 Interfaces that later lowerings use
+
+Three facts of the translation (`snir/builtins.rs`, `snir/from_ir/call.rs`,
+`snir/rows.rs`, `emit.rs`) decided results of the lowerings of built-in
+bodies and of mediump arithmetic. They were stated only in commit messages.
+
+**The translation constant against GLSL's constant.** A built-in's body is
+built through the trait `Site` (`builtins.rs`), which has two ways to make a
+float constant, and they are not interchangeable:
+
+- `Site::imm` is GLSL's `ir_constant` (`IMM_FP`, builtin_functions.cpp). In
+  glsl_to_nir an `ir_constant` that is not an operand of an `ir_expression`
+  directly is copied into a `const_temp` variable and read back with
+  `load_deref` (glsl_to_nir.cpp, the constant visit). It is a temporary, so
+  the NIR holds a store, a load and a variable that later passes remove.
+- `Site::nir_imm` is `nir_imm_floatN_t` of nir_builder.h: a `load_const`
+  made by the translation itself, at the bit size of a given value (`like`):
+  the double is rounded to a float and then, for a 16-bit value, to a half.
+  glsl_to_nir uses it where Mesa's own C code builds the constant (the
+  `nir_fmul_imm` family, the log/exp scale factors), never for a constant
+  of the GLSL text.
+
+Pick by who made the constant in Mesa: a constant of the GLSL source or of a
+built-in's `ir_` body reads through a temporary (`imm`); a constant that
+glsl_to_nir's C code adds reads as a `load_const` (`nir_imm`). The wrong one
+changes instruction order and sometimes the words, even when the value is
+equal. The two are to be one helper with a flag for where the constant
+comes from.
+
+**Rows per width.** `snir/rows.rs` maps a NIR opcode, its bit size and its
+width (and a conversion's source bit size) to the `Row` that `emit.rs`
+makes. The row's text is in `emit::ROWS` (rows of the old walks) or
+`emit::NIR_ROWS` (rows only this selection makes). An opcode with no entry
+is refused by its name at `bi_emit_alu`; no near row is used. After
+`nir_lower_alu_width`, a mediump vec3 or vec4 is a 16-bit pair, so an
+operation may have a row for the one-lane width and none for the pair. Then
+the refusal says only that a row is missing, not that Mesa's selection is
+unknown: if `bifrost_compile.c` has the case for that width and `emit.rs`
+already makes the row (as for `fceil` of two 16-bit lanes, which is
+`FROUND.v2f16.rtp`), the fix is one entry of the other width in `rows.rs`,
+beside the first. Check `ROWS` and `NIR_ROWS` for the row before writing a
+new one.
+
+**Copies of the argument when a built-in is inlined.** When GLSL inlines a
+function, opt_function_inlining.cpp replaces each read of a parameter with a
+copy of the argument's whole expression (the clone at `:229-247`; for a
+built-in the parameter is not a variable at all). A body that reads its
+parameter twice therefore builds the argument twice, in the order of the
+reads. The translation does the same: `Site::param` makes the copy at each
+read, and `Tx::remake` makes again the values of the argument expression
+through `Tx::instr`. This is valid only if the argument's values have no
+other user: the check in `call.rs` (the walk over an argument's tree with
+`uses[..] != 1`) refuses "a built-in's argument with a shared value", since
+a value read elsewhere would be made once in Mesa's GLSL (a local, grafted
+or not) but twice here. Constants are exempt (they are cloned freely). A
+lowering of a body that reads its parameter more than once (`tan`, `asin`,
+`refract`, `faceforward` and the like) must expect that refusal for an
+argument held in a local read elsewhere; the way out is Mesa's own: do the
+tree grafting first (`do_tree_grafting`, which moves a local written whole
+and read once into the expression), not a relaxed check. Look-ups are the
+one case done so far: a local read once in a non-projective look-up's
+coordinate is grafted, and a projective coordinate, which the body reads
+twice, is not.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
