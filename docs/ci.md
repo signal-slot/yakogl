@@ -1326,3 +1326,29 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
 - **Cost per day.** At most 3 runs. A run's rows are what main changed
   since the nightly reaches. Not measured yet.
 - Left alone: `gate.yml`'s pull-request path and every timeout.
+
+## 8. Where each skipped row still runs
+
+A pull request's gate (`gate.yml`, `tools/check.sh --no-clippy --changed
+<merge base>`) leaves some rows out. Each kind, and the run that still runs
+it. No run's count or id is written here; the mechanisms are named.
+
+| Skipped on a pull request | Why | Still runs in |
+|---|---|---|
+| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since the newest reads record reaches, and every row when there is no record |
+| A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` run, which takes the record's commit as its base, and the nightly, which makes the next record |
+| A `clippy` row | the pull request passes `--no-clippy` (section 3.1a); counted as "clippy rows left to the nightly", not as a `--changed` skip | the nightly full run only: `main-watch.yml` passes `--no-clippy` too |
+| A test target of a whole-suite row left out by `@same-ran` or `--leave` (section 6.1, 6.4) | the same target is built and run once by another row of the same run | every such row in the nightly (`YAKOGL_CHECK_EMPTY_TARGETS=prove` runs them all in every row); `main-watch.yml` does not use the prove mode |
+| Integration test targets outside the ones a `tests/`-only diff reaches | `tools/check_tests_reach.py` | the nightly, and `main-watch.yml` when it reaches the row through other paths |
+| A row or test binary whose key passed on main (`skip <row> (passed on main <commit>)`) | the cache, section 3.2 | it was run on main when the record was written; a changed input changes the key, so the row runs on the pull request itself |
+| A diff of only rows (`check.rows` files or row definitions in `tools/check.sh`) | runs the rows it added or changed, the rows whose program reads `tools/check.sh`, and rows that read the changed files; other rows are not reached | the nightly and `main-watch.yml`; an engine change in the same diff runs every row on the pull request |
+
+Three things are not skips of this table: a row that is a `gap` or fails is
+red, not skipped; a row the record has no entry for runs on the pull
+request (section 3.1); a diff that changes the engine part of `tools/check.sh`
+or adds a path `.gitignore` ignores runs every row.
+
+What `main-watch.yml` does not run: the clippy rows, the prove mode, and any
+row when main's tip already has a successful `gate.yml` or `main-watch.yml`
+run (section 7). Those are the nightly's alone, so the nightly stays the
+backstop for the whole.
