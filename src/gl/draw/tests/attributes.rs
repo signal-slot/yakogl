@@ -150,6 +150,37 @@ fn narrow_float_vbo_array_is_converted_not_fetched_in_place() {
     assert_eq!(f32s(&d.attrib_data[0]), [1.0, 2.0, 0.0, 1.0, 3.0, 4.0, 0.0, 1.0, 5.0, 6.0, 0.0, 1.0]);
 }
 
+/// On a backend whose fetch fills the components an array lacks
+/// (`GLES_ATTRIBF_NARROW`, the GC7000) the same narrow array is fetched in
+/// place with its own two components: nothing converted, no vertex range.
+/// An integer array (glVertexAttribIPointer) narrower than its input is
+/// still widened here, with the integer 1 in `w`.
+#[test]
+fn narrow_vbo_array_is_fetched_in_place_where_the_fetch_fills_the_rest() {
+    let gl = Gl::new(16, 16);
+    gl.backend_like_gc7000();
+    basic(&gl);
+    let xy: [f32; 6] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let vbo = buffer_with(GL_ARRAY_BUFFER, dword_bytes(&xy));
+    let gpu = gl.ctx().buffer_record(vbo).unwrap().mem.gpu;
+    // SAFETY: plain GL calls; the pointer is a buffer offset.
+    unsafe { glVertexAttribPointer(0, 2, GL_FLOAT, 0, 0, core::ptr::null()) };
+    let d = draw_tri(&gl);
+    let a = d.draw.attribs[0];
+    assert_eq!((a.buffer_gpu, a.components, a.format, a.stride), (gpu, 2, GLES_ATTRIBF_FLOAT32, 8));
+    assert!(d.attrib_data[0].is_empty(), "nothing converted");
+
+    let ints: [i32; 6] = [1, 2, 3, 4, 5, 6];
+    let ivbo = buffer_with(GL_ARRAY_BUFFER, dword_bytes(&ints));
+    // SAFETY: plain GL calls; the pointer is a buffer offset.
+    unsafe { glVertexAttribIPointer(0, 2, GL_INT, 0, core::ptr::null()) };
+    let d = draw_tri(&gl);
+    assert_ne!(d.draw.attribs[0].buffer_gpu, gl.ctx().buffer_record(ivbo).unwrap().mem.gpu, "converted");
+    assert_eq!(d.draw.attribs[0].components, 4);
+    let rows: Vec<u32> = d.attrib_data[0].chunks(4).map(|w| u32::from_le_bytes(w.try_into().unwrap())).collect();
+    assert_eq!(rows, [1, 2, 0, 1, 3, 4, 0, 1, 5, 6, 0, 1], "w is the integer 1");
+}
+
 /// No vertex element is fetched past the memory behind it. A record that
 /// claims more components than an element can hold -- etna_shc's
 /// 16-component mat4 before per-column expansion -- is refused with

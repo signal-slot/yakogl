@@ -77,6 +77,19 @@ pub const GLES_ATTRIBF_COUNT: usize = 10;
  * buffer array it would otherwise convert, when the program's variant can
  * be had. Outside the source formats' bits (`GLES_ATTRIBF_COUNT`). */
 pub const GLES_ATTRIBF_RAW: GlesAttribFormat = 16;
+/* Not a source format either: the fetch fills the components a
+ * glVertexAttribPointer array lacks with GL's (0, 0, 0, 1) (ES 2.0.25 2.7,
+ * ES 3.0 2.8) when the element names fewer than its shader input reads. A
+ * backend sets this bit in `native_attrib_formats` when its vertex element
+ * takes the array's own component count and the fetch supplies the rest:
+ * the GL core then hands it an array of a native format narrower than its
+ * input in place, with the array's components, instead of widening the
+ * vertex range on the CPU. Never for a glVertexAttribIPointer array: the
+ * `w` of an integer input is the integer 1, which no backend claims to
+ * fill (the GL core converts those, docs/notes/es3-draw-random.md class B).
+ * The GC7000 sets it, as Mesa programs the element's NUM from the source
+ * format and nothing else (etnaviv_state.c, the vertex elements). */
+pub const GLES_ATTRIBF_NARROW: GlesAttribFormat = 17;
 
 /// `GLES_ATTRIBF_BIT(f)`: the bit of one format in `native_attrib_formats`.
 pub const fn gles_attribf_bit(f: GlesAttribFormat) -> u32 {

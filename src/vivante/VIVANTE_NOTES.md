@@ -97,7 +97,11 @@ Files:
   `NFE_VERTEX_STREAMS_*`, one stream per attribute. Byte, short and fixed
   arrays are fetched in their own format: the backend advertises them in
   `yakogl_backend.native_attrib_formats`, and the GL core stops converting
-  them to float32. Instanced arrays use the stream divisor.
+  them to float32. An array narrower than its shader input (a packed
+  colour, two floats into a `vec4`) is fetched in place too: the element's
+  NUM is the array's own count and the front end fills the rest with
+  (0, 0, 0, 1), as Mesa relies on (`GLES_ATTRIBF_NARROW`; integer arrays
+  excepted). Instanced arrays use the stream divisor.
 - **Index buffers.** `FE_INDEX_STREAM_BASE_ADDR`/`CONTROL`, with the width
   taken from `gles_draw.index_size` (u8, u16 and u32 all encode).
 - **Shaders.** The two stages' code is fetched from memory through the

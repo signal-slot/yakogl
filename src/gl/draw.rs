@@ -1428,14 +1428,27 @@ fn attrib_format_is_native(fmt: GlesAttribFormat) -> bool {
 /// Does the draw fetch array `ga` (with a buffer bound) in place for a
 /// vertex shader input of `input_components` components? Its element has
 /// the layout the fetch reads, the backend's fetch reads its format, and it
-/// is at least as wide as the input. Then nothing of it is converted on the
-/// CPU, so the draw needs no vertex range for it. build_common fetches such
-/// an array in place, and draw_elements uses the same test to leave the
-/// element buffer unread.
+/// is at least as wide as the input -- or narrower, on a backend whose fetch
+/// fills the missing components with (0, 0, 0, 1) itself
+/// ([`attrib_narrow_fetched`]). Then nothing of it is converted on the CPU,
+/// so the draw needs no vertex range for it. build_common fetches such an
+/// array in place, and draw_elements uses the same test to leave the element
+/// buffer unread.
 fn attrib_fetched_in_place(ga: &GlVertexAttrib, input_components: u8) -> bool {
     attrib_in_place_layout(ga)
         && attrib_format_is_native(map_attrib_format(ga.type_, ga.integer))
-        && ga.size as u32 >= u32::from(input_components)
+        && (ga.size as u32 >= u32::from(input_components) || attrib_narrow_fetched(ga))
+}
+
+/// May array `ga`, narrower than its input, be fetched in place with its own
+/// component count? Only where the backend's fetch fills the rest with GL's
+/// (0, 0, 0, 1) (`GLES_ATTRIBF_NARROW`, the GC7000), and never for a
+/// glVertexAttribIPointer array, whose `w` is the integer 1: the GL core
+/// widens that one (`attrib_row`). A vector map's packed colour (two floats
+/// into a vec4) is such an array; converting it read the whole vertex range
+/// on the CPU at every draw, and with it every index of the element buffer.
+fn attrib_narrow_fetched(ga: &GlVertexAttrib) -> bool {
+    !ga.integer && backend::native_attrib_formats() & gles_attribf_bit(GLES_ATTRIBF_NARROW) != 0
 }
 
 fn attrib_elem_bytes(ga: &GlVertexAttrib) -> u32 {
@@ -5315,8 +5328,10 @@ fn build_common(
             /* a format the backend's vertex fetch reads, in a VBO, at least
              * as wide as the input: fetched in place (only the input's
              * components, so a wider array never spills into the next
-             * input's registers) */
-            pa.components = sa.components;
+             * input's registers). A narrower one (attrib_narrow_fetched)
+             * names its own components, and the fetch fills the rest of the
+             * input with (0, 0, 0, 1). */
+            pa.components = sa.components.min(comps);
             pa.format = src_fmt;
             pa.normalized = (ga.normalized != 0) as u8;
             pa.stride = attrib_stride(&ga);
@@ -5330,7 +5345,7 @@ fn build_common(
              * element of a tightly packed byte or short array by up to twelve
              * bytes -- a legal draw refused with GL_INVALID_OPERATION, which
              * is exactly the case that commit set out to support. */
-            let elem = sa.components as u64 * attrib_type_size(ga.type_) as u64;
+            let elem = pa.components as u64 * attrib_type_size(ga.type_) as u64;
             let offset = (ga.offset as u64).checked_add(a_first as u64 * pa.stride as u64);
             match (array_end(elem), offset.and_then(|o| u32::try_from(o).ok())) {
                 (Some(end), Some(offset)) if a_count != 0 && end <= vb.size as u64 => pa.offset = offset,
@@ -6210,7 +6225,8 @@ fn draw_elements(
     /* The vertex range (0..max_index) must be known whenever an attribute
      * is converted at draw time -- client-side arrays, formats the
      * backend's fetch does not read, or an array narrower than its input
-     * (a vec2 position feeding a vec4) -- because the conversion produces
+     * (a vec2 position feeding a vec4) where the fetch does not fill the
+     * missing components itself -- because the conversion produces
      * exactly that many vertices. Only a draw whose buffer arrays are all
      * read in place can use the index buffer without reading it: arrays the
      * fetch reads as they lie, as wide as their inputs
