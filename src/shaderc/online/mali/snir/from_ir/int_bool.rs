@@ -203,8 +203,16 @@ fn bool_uniform(m: &Module<'_>, s: Src) -> bool {
 /// The pass of the int and bool values before the walk: the refusals of
 /// the module doc, and the compares a `Ball` or `Bany` reduces, which are
 /// that reduction's operation (marked `absorbed`: not made, the reduction
-/// reads their operands).
-pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
+/// reads their operands). A reduction GLSL drops ([`Chain::Dead`]:
+/// an expression statement's `==`, one in a branch an `if` of a constant
+/// condition does not take, statements.rs `dropped`) is never made, nor
+/// its compare: it needs no compare of its own.
+pub(super) fn int_bool(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[super::Chain],
+    absorbed: &mut [bool],
+) -> Result<(), PassError> {
     use AluOp::*;
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
@@ -227,6 +235,7 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
                 Imod | Ishl | Ishr | Udiv | Umod | Ushr | Ult | Ule | Imin | Imax | Umin | Umax | Inot | U2f | F2u,
                 _,
             ) => return Err(shape("an ES 3.00 integer operation (not built)")),
+            Op::Alu(Ball | Bany, _) if chain.get(i) == Some(&super::Chain::Dead) => {}
             Op::Alu(Ball | Bany, s) => {
                 let c = s[0].val;
                 let want = if matches!(op, Op::Alu(Ball, _)) { [Feq, Ieq] } else { [Fne, Ine] };
