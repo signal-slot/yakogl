@@ -27,6 +27,15 @@ the prompt ends in "go" or "reset".
         tools/console_unescape.py while the farm's serial server holds the
         bridge's one client; it also types the one-shot's lines through
         that server). Until killed. Exit 4: FILE cannot be read.
+    ok3572_uboot_console.py stop-step
+        File mode's stop, as the one request the session agent sends to the
+        farm's serial server: a JSON list of calls ("serial_expect" with
+        "text", "serial_write" with "text"), to be issued in order in ONE
+        message, nothing between them (no reading of replies, no thinking).
+        It waits for U-Boot proper's banner, writes STOP_STEP_EARLY spaces
+        at once, waits for "Loading Environment" and writes STOP_STEP_LATE
+        spaces. The step is the whole stop: a wait and a write split over
+        two messages sent the keys after the autoboot check.
     ok3572_uboot_console.py probe HOST:PORT|DEVICE
         Opens the console once. 0: free. 3: unreachable. 4: "busy".
         5: accepted and closed at once.
@@ -148,6 +157,9 @@ MENU_EXIT = b"0"        # Forlinx's menu: "0" exits to the console
 MENU_REBOOT = b"1"      # and "1" reboots
 ENV_LINE = b"Loading Environment"
 HIT_LINE = b"Hit key to stop autoboot"
+BANNER_LINE = b"\nU-Boot v5 ("   # U-Boot proper's banner: the keys go from here on
+STOP_STEP_EARLY = 3     # spaces written at once after the banner
+STOP_STEP_LATE = 6      # spaces written at once after ENV_LINE
 KEY_PERIOD = 0.05
 KEY_BOUND = 15.0        # no "Hit key" this long after the first key: go on to the quiet wait
 WAIT_START_BOUND = 240.0
@@ -290,6 +302,18 @@ class _Tty:
 
     def close(self):
         os.close(self.fd)
+
+
+def stop_step():
+    """The file-mode stop as one list of serial-server calls, run in one request.
+
+    The wait for the banner and every key write are in the same list, so
+    no agent round trip lies between the line waited for and the keys.
+    """
+    return ([{"call": "serial_expect", "text": BANNER_LINE.decode()}]
+            + [{"call": "serial_write", "text": STOP_KEY.decode() * 4}] * STOP_STEP_EARLY
+            + [{"call": "serial_expect", "text": ENV_LINE.decode()}]
+            + [{"call": "serial_write", "text": STOP_KEY.decode() * 2}] * STOP_STEP_LATE)
 
 
 def _is_device(addr):
@@ -1564,6 +1588,10 @@ def main(argv):
         return 0 if v == "answered" else 1
     if cmd == "reads" and len(args) == 4:
         return reads(*args)
+    if cmd == "stop-step" and not args:
+        import json
+        print(json.dumps(stop_step()))
+        return 0
     if cmd == "probe" and len(args) == 1:
         return probe(args[0])
     if cmd == "capture" and len(args) == 3:
