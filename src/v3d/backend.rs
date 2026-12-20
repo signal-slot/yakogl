@@ -797,6 +797,9 @@ struct Target {
     /// RT 1..3's surface formats (`GLES_SURF_*`; RGBA8888 for a GL_NONE
     /// slot and past `rts`).
     rt_format: [u8; 3],
+    /// RT 1..3's formats have no alpha (`GlesDraw::target_alpha_bits_rt`):
+    /// each one's colour load forces alpha to 1 (v3dx_rcl.c:99, per surface).
+    no_alpha_rt: [bool; 3],
     /// 4x multisampled (the draw's `samples` 4: a 4x EGL surface, or a 4x
     /// framebuffer object): part of the job's identity, one job is either 4x
     /// or not.
@@ -828,6 +831,7 @@ impl Target {
         rt: [0; 3],
         rt_w: [0; 3],
         rt_format: [GLES_SURF_RGBA8888; 3],
+        no_alpha_rt: [false; 3],
         msaa: false,
         ms_ids: [0; 4],
         ms_gens: [0; 4],
@@ -1090,6 +1094,7 @@ impl Job {
             rgba8_rt: [0; 3],
             s_s8: false,
             clear_rt: [[0; 4]; 4],
+            force_alpha_1_rt: [false; 3],
         },
         z_valid: false,
         s_valid: false,
@@ -2973,6 +2978,10 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
      * integer format is; an R32I or R32UI tile buffer pixel has no alpha
      * word to force. */
     j.clear.force_alpha_1 = no_alpha && !gles_surf_is_integer(target.format);
+    /* and each further RT by its own format */
+    for k in 0..3 {
+        j.clear.force_alpha_1_rt[k] = target.no_alpha_rt[k] && !gles_surf_is_integer(target.rt_format[k]);
+    }
     /* an XRGB8888 target's bytes are B,G,R,X: the TLB swaps at load and store */
     j.clear.r_b_swap = bgr;
     (j.z_valid, j.s_valid) = (true, true);
@@ -7144,6 +7153,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         rt,
         rt_w,
         rt_format,
+        no_alpha_rt: core::array::from_fn(|i| i + 1 < usize::from(rts) && d.target_alpha_bits_rt[i + 1] == 0),
         msaa: d.samples == 4,
         /* at 4x only: a single-sampled job keeps its identity by address,
          * as before (the GL core's own draws carry no ids) */

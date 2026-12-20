@@ -633,7 +633,10 @@ fn rt_blend_factors(s: &Seen, _rt: usize) -> (u32, u32) {
 /// `force` is what the back end hands the builder for that RT: today a single
 /// bool, true here (the format of `rt` has no alpha).
 fn rt_load_force_alpha(rt: usize) -> u64 {
-    let mut c = V3dJobClear { z: 1.0, force_alpha_1: true, ..Default::default() };
+    let mut c = V3dJobClear { z: 1.0, force_alpha_1: rt == 0, ..Default::default() };
+    if rt > 0 {
+        c.force_alpha_1_rt[rt - 1] = true;
+    }
     c.load_rt0 = true;
     c.load_rt = [true, true, true];
     let l = build(&target(), &c).expect("the job builder takes four RGBA8 RTs");
@@ -795,7 +798,6 @@ fn rt3_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 3's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt3_load_forces_alpha_1() {
     pin_load(3);
 }
@@ -813,7 +815,6 @@ fn rt1_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 1's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt1_load_forces_alpha_1() {
     pin_load(1);
 }

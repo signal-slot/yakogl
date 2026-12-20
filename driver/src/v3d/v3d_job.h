@@ -356,6 +356,12 @@ struct v3d_job_clear {
 	 * two for 64, four for 128 (CLEAR_COLORS PART1, PART2 and PART3,
 	 * v3dx_rcl.c:833-860). rgba8 and rgba8_rt are not read then. */
 	uint32_t clear_rt[4][4];
+	/* RT n + 1's format has no alpha (GL_RGB8, GL_RGB565 stored as RGBA8):
+	 * its colour load reads alpha as 1, as force_alpha_1 does for RT 0
+	 * (Mesa's per-surface util_format_has_alpha1, v3dx_rcl.c:99). Only the
+	 * raster load of an unsampled RT takes it: the 4x loads keep the
+	 * samples the tile buffer wrote. */
+	bool force_alpha_1_rt[3];
 };
 
 /*
