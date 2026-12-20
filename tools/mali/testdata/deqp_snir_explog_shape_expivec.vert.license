@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The vertex shader of a shape pair written for plan #494 item snir-explog (tests/mali_snir_explog.rs): exp of a mediump vec4 of int and bool conversions of varyings, the last colour of dEQP-GLES2.functional.shaders.random.exponential.fragment.15 (whose program stops first at a swizzle of a swizzle), drawn by Mesa 26.2.1 with tools/mali/deqp_ref.sh.
