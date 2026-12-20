@@ -60,6 +60,9 @@ const MATCHED: &[&str] = &[
     "c2_minus_lowp_vec4",
     "c6_div_lowp_vec4_float",
     "c6_div_mediump_vec4_float",
+    // byte-equal at this tip (plan #336 unignore-apply-2, the defect audit
+    // at 788fb13be), listed so the contract asserts it
+    "c6_div_dynamic_mediump_mat4_float",
 ];
 
 /// The reference that compiles with other words than Mesa's (the constant
@@ -131,7 +134,6 @@ fn smoothstep() {
 }
 
 #[test]
-#[ignore = "refused as a gap (C6: a mat4 varying's column sums divided by a float); checked by contract"]
 fn dynamic_mat4() {
     mali_ref::assert_matches(&name("c6_div_dynamic_mediump_mat4_float"));
 }

@@ -76,6 +76,11 @@ const LOWERED: &[&str] = &[
     /* plan #336 diff-row9: the second load sunk past the first pass's sum
      * to its first reader, as Mesa's `nir_opt_move` */
     "var_vec2_sloop",
+    /* plan #336 unignore-apply-2: byte-equal at this tip (the defect audit
+     * at 788fb13be); listed so the contract asserts them */
+    "var_float_dyn",
+    "var_vec2_dyn",
+    "var_vec3_dyn",
 ];
 
 /// The references byte-equal when the compare sets the struct members'
@@ -366,7 +371,6 @@ fn var_float_dloop() {
 
 /// `indexing.varying_array.float_dynamic_write_dynamic_read`: a `float` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_float_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_dyn");
 }
@@ -392,7 +396,6 @@ fn var_vec2_dloop() {
 
 /// `indexing.varying_array.vec2_dynamic_write_dynamic_read`: a `vec2` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_vec2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_dyn");
 }
@@ -418,7 +421,6 @@ fn var_vec3_dloop() {
 
 /// `indexing.varying_array.vec3_dynamic_write_dynamic_read`: a `vec3` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_vec3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_dyn");
 }
