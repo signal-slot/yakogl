@@ -101,6 +101,7 @@ macro_rules! bodies {
 }
 
 bodies! {
+    acos => Acos,
     asin => Asin,
     clamp => Clamp,
     cross => Cross,
