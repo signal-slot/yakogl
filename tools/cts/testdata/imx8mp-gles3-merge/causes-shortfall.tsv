@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# cause map fixture of imx8mp-gles3-merge-selftest.sh: entry 1 (dEQP-GLES3.b.*) declared an accepted shortfall at the
+# synthetic campaign commit c29a5ffe; the row for entry 2 is of another commit and does not apply there.
+accepted-shortfall	e1	gc-fixture-family	c29a5ffe	fixture: dEQP stopped after a ResourceError; issue: to be filed
+accepted-shortfall	e2	gc-other-family	0123abcd	fixture: a row of another campaign commit

@@ -4,6 +4,7 @@
 # imx8mp-gles3-merge-selftest.sh - the synthetic-record selftest of imx8mp-gles3-merge.py (its --selftest):
 # disjoint slices, board-form slices with '-' rows (M1), missing entries and --partial (M2), clean and
 # non-clean README verdict lines (M3), Armadillo-X2 three-word rows with begun and noresult "-" (w3 not stored).
+# (f): an accepted-shortfall row of the cause map, honoured only at its commit, for an entry with a record that stopped short.
 # Then the CLI cases for Armadillo-X2 slice directory names (x2-<sha8>) and mixes with Verdin 9bc82915 slices.
 # Records are written under $TMPDIR (never /tmp) and removed.
 #
@@ -120,6 +121,47 @@ CS="$FX/console-slice"
 out=$(python3 "$MERGE" --table "$FX/table.txt" --mustpass "$FX/mustpass.txt" --totals "$CS" 2>&1)
 if grep -Eq '^e0 +4 +6 +3 +1 +0 +0 +0$' <<<"$out"; then expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 0
 else expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 1; echo "$out"; fi
+
+# (f) accepted shortfall: a done_stopped entry 1 that began 1 of its 2 cases (one Fail, one without a result) passes only
+# when the cause map declares it at the campaign commit; the OK line names it. sslice NAME: entries 0 1 2 with entry 1 short.
+mkdir -p "$L/short"
+sslice() {
+    slice "$L/short/$1" "$COMMIT" x2 0 1 2
+    sed -i "s/^\(board.sh x2 e01 \)rc=0 verdict=done /\1rc=4 verdict=done_stopped /" "$L/short/$1/README.md"
+    sed -i "s/^1\tdEQP-GLES3.b.\*\t2\t1\t1\t/1\tdEQP-GLES3.b.*\t1\t0\t1\t/" "$L/short/$1/results.tsv"
+}
+sslice s
+out=$(merge --causes "$FX/causes-none.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
+expect "(f) undeclared shortfall: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'e1: verdict=done_stopped resets=0 rc=4 is not a clean done'*) expect "(f) undeclared: the FAIL line names e1" 0 ;; *) expect "(f) undeclared: the FAIL line names e1" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes-shortfall.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
+expect "(f) declared shortfall with a record: --check exits 0" $rc
+case $out in *'accepted shortfall: e1 (gc-fixture-family)'*'issue: to be filed'*) expect "(f) declared: --check names the accepted shortfall" 0 ;; *) expect "(f) declared: --check names the accepted shortfall" 1; echo "$out" ;; esac
+case $out in *'entries with a record: OK (1 accepted shortfall: e1 gc-fixture-family)'*) expect "(f) declared: the OK line names it" 0 ;; *) expect "(f) declared: the OK line names it" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes-shortfall.tsv" --totals "$L/short/s" 2>/dev/null)
+case $out in *'# accepted shortfall: e1 (gc-fixture-family)'*) expect "(f) --totals prints the accepted shortfall" 0 ;; *) expect "(f) --totals prints the accepted shortfall" 1 ;; esac
+mkdir -p "$L/short/norec"; slice "$L/short/norec/a" "$COMMIT" x2 0; slice "$L/short/norec/b" "$COMMIT" x2 2
+out=$(merge --causes "$FX/causes-shortfall.tsv" --check "$L"/short/norec/*/ 2>/dev/null); rc=$?
+expect "(f) declared entry without a record: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'e1: accepted shortfall declared (gc-fixture-family) but no input has a record'*) expect "(f) no record: the FAIL line names the declaration" 0 ;; *) expect "(f) no record: the FAIL line names the declaration" 1; echo "$out" ;; esac
+slice "$L/short/clean" "$COMMIT" x2 0 1 2
+out=$(merge --causes "$FX/causes-shortfall.tsv" --check "$L/short/clean" 2>/dev/null); rc=$?
+expect "(f) declared entry with a clean done (stale row): --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'e1: accepted shortfall declared'*'stale'*) expect "(f) stale: the FAIL line says the row is stale" 0 ;; *) expect "(f) stale: the FAIL line says the row is stale" 1; echo "$out" ;; esac
+sslice rs; sed -i "s/^\(board.sh x2 e01 .*\) resets=0 /\1 resets=3 /" "$L/short/rs/README.md"
+out=$(merge --causes "$FX/causes-shortfall.tsv" --check "$L/short/rs" 2>/dev/null); rc=$?
+expect "(f) declared entry with resets: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'not the accepted shortfall declared (gc-fixture-family): resets is not 0'*) expect "(f) resets: the FAIL line names them" 0 ;; *) expect "(f) resets: the FAIL line names them" 1; echo "$out" ;; esac
+slice "$L/short/other" "$COMMIT" x2 0 1 2
+sed -i "s/^\(board.sh x2 e02 \)rc=0 verdict=done /\1rc=4 verdict=done_stopped /" "$L/short/other/README.md"
+sed -i "s/^2\tdEQP-GLES3.c.\*\t1\t1\t0\t/2\tdEQP-GLES3.c.*\t0\t0\t0\t/" "$L/short/other/results.tsv"
+out=$(merge --causes "$FX/causes-shortfall.tsv" --check "$L/short/other" 2>/dev/null); rc=$?
+expect "(f) a declaration of another commit does not apply: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'e2: verdict=done_stopped resets=0 rc=4 is not a clean done'*) expect "(f) another commit: e2 stays undeclared" 0 ;; *) expect "(f) another commit: e2 stays undeclared" 1; echo "$out" ;; esac
+printf 'accepted-shortfall\te1\tgc-fixture-family\n' > "$ROOT/causes-bad.tsv"
+out=$(merge --causes "$ROOT/causes-bad.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
+expect "(f) a malformed declaration row: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'an accepted-shortfall row is'*) expect "(f) malformed: the FAIL line names the row shape" 0 ;; *) expect "(f) malformed: the FAIL line names the row shape" 1; echo "$out" ;; esac
 
 echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
