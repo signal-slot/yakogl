@@ -1425,6 +1425,19 @@ fn attrib_format_is_native(fmt: GlesAttribFormat) -> bool {
     fmt == GLES_ATTRIBF_FLOAT32 || backend::native_attrib_formats() & gles_attribf_bit(fmt) != 0
 }
 
+/// Does the draw fetch array `ga` (with a buffer bound) in place for a
+/// vertex shader input of `input_components` components? Its element has
+/// the layout the fetch reads, the backend's fetch reads its format, and it
+/// is at least as wide as the input. Then nothing of it is converted on the
+/// CPU, so the draw needs no vertex range for it. build_common fetches such
+/// an array in place, and draw_elements uses the same test to leave the
+/// element buffer unread.
+fn attrib_fetched_in_place(ga: &GlVertexAttrib, input_components: u8) -> bool {
+    attrib_in_place_layout(ga)
+        && attrib_format_is_native(map_attrib_format(ga.type_, ga.integer))
+        && ga.size as u32 >= u32::from(input_components)
+}
+
 fn attrib_elem_bytes(ga: &GlVertexAttrib) -> u32 {
     if is_packed_type(ga.type_) {
         4
@@ -5298,10 +5311,7 @@ fn build_common(
                 continue;
             }
         }
-        if let Some(vb) = vb
-            .as_deref_mut()
-            .filter(|_| attrib_in_place_layout(&ga) && attrib_format_is_native(src_fmt) && comps >= sa.components)
-        {
+        if let Some(vb) = vb.as_deref_mut().filter(|_| attrib_fetched_in_place(&ga, sa.components)) {
             /* a format the backend's vertex fetch reads, in a VBO, at least
              * as wide as the input: fetched in place (only the input's
              * components, so a wider array never spills into the next
@@ -6198,14 +6208,19 @@ fn draw_elements(
     let mut need_range = c.primitive_restart;
 
     /* The vertex range (0..max_index) must be known whenever an attribute
-     * is converted at draw time -- client-side arrays, packed formats
-     * (normalised bytes), or an array narrower than its input (a vec2
-     * position feeding a vec4) -- because the conversion produces exactly
-     * that many vertices. Only a draw whose buffer arrays are all read in
-     * place can use the index buffer without reading it: float arrays as
-     * wide as their inputs, and the arrays the draw's vertex shader decodes
-     * from raw words (`draw_vtx_key`), when its variant can be had
-     * (build_common applies the same tests and finds the same variant). */
+     * is converted at draw time -- client-side arrays, formats the
+     * backend's fetch does not read, or an array narrower than its input
+     * (a vec2 position feeding a vec4) -- because the conversion produces
+     * exactly that many vertices. Only a draw whose buffer arrays are all
+     * read in place can use the index buffer without reading it: arrays the
+     * fetch reads as they lie, as wide as their inputs
+     * (`attrib_fetched_in_place`: float32 everywhere, and the 8/16-bit
+     * formats on the GC7000), and the arrays the draw's vertex shader
+     * decodes from raw words (`draw_vtx_key`), when its variant can be had
+     * (build_common applies the same tests and finds the same variant).
+     * Reading the indices is a CPU pass over all of them at every draw,
+     * from a mapping that is non-cacheable on the GC7000 boards
+     * (zephyr_gc.c), so it costs time in proportion to the index count. */
     /* the key goes on to build_common, which would work out the same */
     let vtx_key = {
         let p = &c.objs_ref().programs[obj_index(handle)];
@@ -6221,8 +6236,8 @@ fn draw_elements(
                 continue;
             }
             let ga = &c.attribs[app];
-            let float_in_place = ga.buffer != 0 && ga.type_ == GL_FLOAT && (ga.size as u32) >= sa.components as u32;
-            if !float_in_place && vtx_key.at(sa.location).is_none() {
+            let in_place = ga.buffer != 0 && attrib_fetched_in_place(ga, sa.components);
+            if !in_place && vtx_key.at(sa.location).is_none() {
                 need_range = true;
             }
         }

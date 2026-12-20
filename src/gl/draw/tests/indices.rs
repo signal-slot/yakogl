@@ -450,6 +450,55 @@ fn u16_element_buffer_is_staged_when_the_vertex_range_is_needed() {
     assert_eq!(f32s(&d.attrib_data[0]), TRI);
 }
 
+/// A u16 element buffer with 16- and 8-bit vertex arrays (a vector map's
+/// SHORT positions and UNSIGNED_BYTE data) on a backend whose fetch reads
+/// those formats (the GC7000): the arrays are fetched in place, so the draw
+/// needs no vertex range, and the indices are read in place too. No CPU
+/// pass over them, no staged copy. Until 2026-12-20 only float32 arrays
+/// counted as fetched in place here, so every such draw read all its
+/// indices on the CPU from the buffer's non-cacheable mapping, a cost in
+/// proportion to the index count. On a backend that converts those
+/// formats on the CPU the indices are still read, for the vertex range.
+#[test]
+fn u16_indices_stay_in_place_when_short_and_byte_arrays_are_fetched_in_place() {
+    for (gc7000, ty, normalized) in
+        [(true, GL_SHORT, 0), (true, GL_UNSIGNED_BYTE, 1), (true, GL_BYTE, 0), (false, GL_SHORT, 0)]
+    {
+        let gl = Gl::new(16, 16);
+        if gc7000 {
+            gl.backend_like_gc7000();
+        }
+        basic(&gl);
+        let idx: [u16; 6] = [0, 1, 2, 2, 1, 0];
+        let vb = buffer_with(GL_ARRAY_BUFFER, &[1u8; 48]);
+        let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
+        let (vgpu, igpu) = (gl.ctx().buffer_record(vb).unwrap().mem.gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu);
+        gl.cache_ops();
+        // SAFETY: plain GL calls; the pointers are buffer offsets.
+        unsafe {
+            glVertexAttribPointer(0, 4, ty, normalized, 0, core::ptr::null());
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, core::ptr::null());
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR, "0x{ty:x}");
+        /* the CPU's read of the element buffer: its range made visible */
+        let read = gl.cache_ops().contains(&CacheOp::Invd { gpu: igpu, off: 0, len: 12 });
+        let d = one(&gl);
+        if gc7000 {
+            assert_eq!(d.draw.attribs[0].buffer_gpu, vgpu, "0x{ty:x}: the array is fetched in place");
+            assert_eq!(d.draw.attribs[0].format, map_attrib_format(ty, false));
+            assert_eq!(d.draw.index_buf_gpu, igpu, "0x{ty:x}: the indices are read in place");
+            assert!(d.draw.index_cpu.is_null() && d.draw.index_bytes == 0, "0x{ty:x}: not staged");
+            assert!(d.index_data.is_empty(), "0x{ty:x}: no index copied");
+            assert!(!read, "0x{ty:x}: the CPU does not read the indices");
+        } else {
+            assert_ne!(d.draw.attribs[0].buffer_gpu, vgpu, "converted on the CPU");
+            assert_ne!(d.draw.index_buf_gpu, igpu, "the indices are read for the vertex range");
+            assert_eq!(u16s(&d.index_data), idx);
+            assert!(read, "the CPU reads the indices");
+        }
+    }
+}
+
 #[test]
 fn small_indices_pointer_without_an_element_buffer_is_reported() {
     let gl = Gl::new(16, 16);
