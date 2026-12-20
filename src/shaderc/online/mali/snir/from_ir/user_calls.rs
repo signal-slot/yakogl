@@ -331,12 +331,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
          * (find_lowerable_rvalues_visitor::visit_leave(ir_call)), lowered
          * (lower_variables_visitor::visit(ir_variable)) */
         let low = c.ret.is_some() && c.ret_prec == Prec::Medium && c.ret_ty.scalar == ScalarType::F32;
-        /* a lowered `_retval` of a call made in a branch (a `?:` of a
-         * call, made an `if` with its side effects): its read and the
-         * branch's phi are not built */
-        if low && list != m.body {
-            return Err(shape("a call of a mediump result inside a branch (its 16-bit _retval; not built)"));
-        }
+        /* a call made in a branch (a `?:` or a short circuit of a call,
+         * an `if` with its side effects, lower.rs) is the same `lowerp`
+         * and `<name>_retval` in that branch (glsl_ir.rs
+         * `stored_in_two_lists` keeps the branch's slot its own) */
         /* the front end's result slot is the call's `return_tmp`; its
          * read at the body's end is no instruction of Mesa's (the call
          * reads it at its end) */

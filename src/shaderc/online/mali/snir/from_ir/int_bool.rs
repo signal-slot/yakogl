@@ -236,6 +236,10 @@ pub(super) fn int_bool(
                 _,
             ) => return Err(shape("an ES 3.00 integer operation (not built)")),
             Op::Alu(Ball | Bany, _) if chain.get(i) == Some(&super::Chain::Dead) => {}
+            /* an expression statement of a vector == or != (`e != f;`):
+             * GLSL's dead code removes it, so [`super::statements::dropped`]
+             * left no reader of it or of its compare; nothing is made */
+            Op::Alu(Ball | Bany, _) if uses.get(i) == Some(&0) => {}
             Op::Alu(Ball | Bany, s) => {
                 let c = s[0].val;
                 let want = if matches!(op, Op::Alu(Ball, _)) { [Feq, Ieq] } else { [Fne, Ine] };

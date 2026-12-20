@@ -447,11 +447,16 @@ pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
 /// A read of a one-lane mediump or lowp float variable stored at 32 bits
 /// that the precision table puts in a 16-bit tree no 16-bit operation or
 /// 16-bit variable reads (`float(b)` of a mediump `b`: the front end's scan takes the
-/// constructor for an operation) is refused by name: ast_function.cpp
-/// makes no operation of a constructor of one scalar of its own type, and
-/// a lone dereference is not lowered (lower_precision.cpp:837-843). A
-/// one-lane variable has no swizzle in ES, which would be lowered.
-pub(super) fn lone_medium_reads(m: &Module<'_>) -> Result<(), PassError> {
+/// constructor for an operation): ast_function.cpp makes no operation of
+/// a constructor of one scalar of its own type, and a lone dereference is
+/// not lowered (lower_precision.cpp:837-843). A one-lane variable has no
+/// swizzle in ES, which would be lowered. When each reader of such a read
+/// is a 32-bit operation or a store (`g = float(g);` of a mediump output),
+/// the read is GLSL's 32-bit dereference: the returned table is `m`'s
+/// with it High (None when there is none). A read of another reader (a
+/// look-up's argument) is refused by name.
+pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<&'a [Prec]>, PassError> {
+    let mut high: Option<&'a mut [Prec]> = None;
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
         let one = match *op {
@@ -471,10 +476,12 @@ pub(super) fn lone_medium_reads(m: &Module<'_>) -> Result<(), PassError> {
         }
         let mut sixteen = false;
         let mut read = false;
+        let mut plain = true;
         for (r, op) in m.instrs.iter().enumerate() {
             let mut reads = false;
             op.for_each_src(|s| reads |= s.val == v);
             read |= reads;
+            plain &= !reads || matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. });
             sixteen |= reads
                 && match *op {
                     Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
@@ -494,14 +501,24 @@ pub(super) fn lone_medium_reads(m: &Module<'_>) -> Result<(), PassError> {
         }
         /* a read nothing reads is made by nobody (an array varying's
          * element the front end reads beside the one read) */
-        if read && !sixteen {
+        if read && !sixteen && !plain {
             return Err(shape(
                 "a mediump variable of one lane read alone at 32 bits (float(b): GLSL's lone dereference, which \
                  lower_precision does not lower; the precision table has it in a tree)",
             ));
         }
+        if read && !sixteen {
+            let t = match high.take() {
+                Some(t) => t,
+                None => arena.alloc_copy(m.prec).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?,
+            };
+            if let Some(p) = t.get_mut(i) {
+                *p = Prec::High;
+            }
+            high = Some(t);
+        }
     }
-    Ok(())
+    Ok(high.map(|t| &*t))
 }
 
 /// The read `v` of a mediump or lowp float variable stored at 32 bits is
