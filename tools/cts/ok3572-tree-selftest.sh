@@ -330,6 +330,78 @@ python3 -I "$SL" --part S9p --commit "$C" --date 2026-12-14 --out "$sdp" "$pst" 
 chk "the slice writer takes the pstore row P1 (its results from image-console.txt), leaves the lost rows P2 and P3 out" \
 	'[ $rc = 1 ] && grep -q "P1 <- .*-P1-.*(done, 2 results)" "$W/sp.out" && [ -f "$sdp/P1.console.txt" ] && [ ! -e "$sdp/P2.console.txt" ] && grep -q "functional.p1.two" "$sdp/P1.console.txt" && ! grep -q "Booting Linux" "$sdp/P1.console.txt"'
 
+# 12. MALI_SHADER_NIR=1: the image kind of a build, --run's image-variant.txt, the slice's variant=snir
+# (the builder is a fake that writes <img-dir>/<LABEL>/zephyr/.config; FAKE_LOSE_NIR=1 drops the switch)
+cat > "$W/builder.sh" <<'FAKEEOF'
+#!/bin/bash
+# fake deqp-tree-images.sh ok3572_c [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
+shift
+dry=0 pos=()
+for a in "$@"; do case "$a" in --dry-run) dry=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
+labs=$(sed -n 's/^# image \(.*\):$/\1/p' "${pos[0]}")
+if [ "$dry" = 1 ]; then for l in $labs; do echo "$l conf=-"; done; exit 0; fi
+for l in $labs; do
+	mkdir -p "${pos[1]}/$l/zephyr"
+	echo "image $l" > "${pos[1]}/$l/zephyr/zephyr.bin"
+	{ echo CONFIG_FOO=y; [ "${MALI_SHADER_NIR:-0}" = 1 ] && [ -z "${FAKE_LOSE_NIR:-}" ] && echo CONFIG_YAKOGL_MALI_SHADER_NIR=y; } > "${pos[1]}/$l/zephyr/.config"
+	echo "$l rc=0 sha256=x build=none" > "${pos[1]}/$l.built"
+done
+FAKEEOF
+chmod +x "$W/builder.sh"
+export OK3572_DEQP_BUILDER=$W/builder.sh
+T2=$W/tree2.txt
+for l in N1 N2; do printf '# image %s:\ndEQP-GLES2.functional.%s.*\n' "$l" "${l,,}"; done > "$T2"
+e=$(MALI_SHADER_NIR=2 bash "$S" --dry-run "$T2" "$W/imgn" 2>&1); rc=$?
+chk "MALI_SHADER_NIR=2: exit 2, named" '[ $rc = 2 ] && grep -q "MALI_SHADER_NIR=.2." <<<"$e"'
+e=$(MALI_SHADER_NIR=yes bash "$S" --run --dry-run "$T2" "$W/imgn" 2>&1); rc=$?
+chk "MALI_SHADER_NIR=yes with --run: exit 2" '[ $rc = 2 ]'
+bash "$S" "$T2" "$W/imgd" > "$W/b0.out" 2>&1; rc=$?
+chk "default build: exit 0, no shader NIR line, no switch in the .config" '[ $rc = 0 ] && ! grep -q SHADER_NIR "$W/b0.out" && ! grep -q SHADER_NIR "$W/imgd/N1/zephyr/.config"'
+MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgs" > "$W/b1.out" 2>&1; rc=$?
+chk "MALI_SHADER_NIR=1 build: exit 0, the .config says =y, the line says so" '[ $rc = 0 ] && grep -qx CONFIG_YAKOGL_MALI_SHADER_NIR=y "$W/imgs/N2/zephyr/.config" && grep -q "images have CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$W/b1.out"'
+e=$(MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgd" 2>&1); rc=$?
+chk "a directory built the default way refused for the shader NIR build: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+e=$(bash "$S" "$T2" "$W/imgs" 2>&1); rc=$?
+chk "a shader NIR directory refused for the default build: exit 2" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+e=$(MALI_SHADER_NIR=1 bash "$S" --dry-run "$T2" "$W/imgd" 2>&1); rc=$?
+chk "the dry run refuses the mixed directory too: exit 2" '[ $rc = 2 ]'
+e=$(FAKE_LOSE_NIR=1 MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgl" 2>&1); rc=$?
+chk "a build that lost the switch is not built: exit 1, rc=wrong_nir in .built" '[ $rc = 1 ] && grep -q "counted as not built" <<<"$e" && grep -q "rc=wrong_nir" "$W/imgl/N1.built"'
+d=$(MALI_SHADER_NIR=1 bash "$S" --dry-run "$T2" "$W/imgnew" 2>&1); rc=$?
+chk "--dry-run with the switch names the conf and writes nothing" '[ $rc = 0 ] && grep -q "mali-shader-nir.conf" <<<"$d" && [ ! -e "$W/imgnew" ]'
+chk "--help documents MALI_SHADER_NIR=1 and image-variant.txt" 'bash "$S" --help | grep -q "MALI_SHADER_NIR=1" && bash "$S" --help | grep -q "image-variant.txt"'
+
+# --run writes image-variant.txt from the images' .config
+for l in N1 N2; do cp "$W/con/R1" "$W/con/$l"; done
+: > "$FAKE_LOG"
+BOARD_UART=h:1 bash "$S" --run "$T2" "$W/imgs" "$W/recs" > "$W/rs.out" 2>&1; rc=$?
+chk "--run on the shader NIR images: image-variant.txt says variant=snir and =y, the line says which image" \
+	'[ $rc = 0 ] && grep -qx variant=snir "$W/recs/image-variant.txt" && grep -qx CONFIG_YAKOGL_MALI_SHADER_NIR=y "$W/recs/image-variant.txt" && grep -q "image: CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$W/rs.out"'
+BOARD_UART=h:1 bash "$S" --run "$T2" "$W/imgd" "$W/recd" > "$W/rd.out" 2>&1; rc=$?
+chk "--run on the default images: variant= empty and =n" '[ $rc = 0 ] && grep -qx "variant=" "$W/recd/image-variant.txt" && grep -qx CONFIG_YAKOGL_MALI_SHADER_NIR=n "$W/recd/image-variant.txt"'
+e=$(BOARD_UART=h:1 bash "$S" --run "$T2" "$W/imgd" "$W/recs" 2>&1); rc=$?
+chk "--run into a record directory of the other kind: exit 2" '[ $rc = 2 ] && grep -q "never share a record directory" <<<"$e"'
+mkdir -p "$W/imgx/N1/zephyr" "$W/imgx/N2/zephyr"; echo CONFIG_YAKOGL_MALI_SHADER_NIR=y > "$W/imgx/N1/zephyr/.config"; echo CONFIG_FOO=y > "$W/imgx/N2/zephyr/.config"
+e=$(BOARD_UART=h:1 bash "$S" --run --dry-run "$T2" "$W/imgx" "$W/recx" 2>&1); rc=$?
+chk "--run on a directory of both kinds: exit 2" '[ $rc = 2 ] && grep -q "both kinds" <<<"$e"'
+
+# the slice of the shader NIR records: variant=snir, named ...-snir, selected by --variant snir only
+sds=$W/log4/2026-12-20-ok3572-gles2-S1n-${C:0:8}-snir
+python3 -I "$SL" --part S1n --commit "$C" --date 2026-12-20 --out "$sds" "$W/recs" > "$W/ss.out" 2> "$W/ss.err"; rc=$?
+chk "the shader NIR slice is written: variant=snir in slice.txt, the scope says the config" \
+	'[ $rc = 0 ] && grep -qx variant=snir "$sds/slice.txt" && grep -q "^scope=.*CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$sds/slice.txt"'
+python3 -I "$HERE/slices.py" check "$sds" > /dev/null 2>&1; rc=$?
+chk "slices.py check passes on the shader NIR slice" '[ $rc = 0 ]'
+e=$(python3 -I "$SL" --part S1n --commit "$C" --date 2026-12-20 --out "$W/log4/2026-12-20-ok3572-gles2-S1n-${C:0:8}" "$W/recs" 2>&1); rc=$?
+chk "a shader NIR slice without the -snir name: exit 2" '[ $rc = 2 ] && grep -q "must be a directory named" <<<"$e"'
+sdd=$W/log4/2026-12-20-ok3572-gles2-S1d-${C:0:8}
+python3 -I "$SL" --part S1d --commit "$C" --date 2026-12-20 --out "$sdd" "$W/recd" > /dev/null 2>&1; rc=$?
+chk "the default records give a default slice: no variant key, default name" '[ $rc = 0 ] && ! grep -q "^variant=" "$sdd/slice.txt"'
+e=$(python3 -I "$SL" --part S1m --commit "$C" --date 2026-12-20 --out "$W/log4/mix" "$W/recs" "$W/recd" 2>&1); rc=$?
+chk "records of two variants together: exit 2" '[ $rc = 2 ] && grep -q "different images" <<<"$e"'
+chk "slices.py state: --variant snir selects the shader NIR slice, the default variant (--variant "") does not" \
+	'python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant snir 2>&1 | grep -q "variant=snir" && ! python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant "" 2>&1 | grep -q "S1n"'
+
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
 [ $fail = 0 ]

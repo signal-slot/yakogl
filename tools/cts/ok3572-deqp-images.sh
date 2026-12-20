@@ -13,12 +13,58 @@
 #   tools/cts/ok3572-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
 #   tools/cts/ok3572-deqp-images.sh --merge <out.tsv> <records-dir>...
+#   MALI_SHADER_NIR=1 tools/cts/ok3572-deqp-images.sh ...   (the shader NIR image, below)
 #   tools/cts/ok3572-deqp-images.sh --help
 #
 # The slice of a run: tools/cts/ok3572-tree-slice.py (its header). No board,
 # no toolchain: tools/cts/ok3572-tree-selftest.sh.
+#
+# The shader NIR path (opt-in, never the default; the same switch as
+# tools/cts/t6-deqp-images.sh): MALI_SHADER_NIR=1 in the environment of the
+# build (and of --dry-run) builds the images with
+# driver/samples/zephyr/deqp/mali-shader-nir.conf, i.e.
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y (the crate's mali-shader-nir feature); the
+# builder adds it to -DEXTRA_CONF_FILE. Unset or 0: the default image; any
+# other value: exit 2. The image's resolved .config decides what it is, not
+# the switch: after a build <img-dir>/<LABEL>/zephyr/.config must say
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y exactly when the switch is 1, else that
+# image counts as not built (its .built line says rc=wrong_nir, the exit is 1).
+# An <img-dir> whose images were built the other way is refused, exit 2 ("use
+# a fresh directory"): the images of one directory are all of one kind.
+# --run reads those .config files and writes <out-dir>/image-variant.txt:
+# variant=snir and CONFIG_YAKOGL_MALI_SHADER_NIR=y for such images, variant=
+# and =n for the default ones (=unknown, variant=, when no image has a
+# .config); it prints which image it runs. A resume into an <out-dir> whose
+# image-variant.txt says another variant is refused, exit 2.
+# tools/cts/ok3572-tree-slice.py reads that file and gives the slice
+# variant=snir (tools/cts/log/README.md: a variant is never mixed into the
+# default state); name such a slice ...-<part>-<sha8>-snir.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
+case "${MALI_SHADER_NIR:-0}" in
+0 | 1) ;;
+*) echo "ok3572-deqp-images: MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (the images with mali-shader-nir.conf) or 0/unset (the default images)" >&2; exit 2 ;;
+esac
+# ok_nir_of IMGDIR: y, n, unknown (no image has a .config) or mixed:
+# CONFIG_YAKOGL_MALI_SHADER_NIR of the images IMGDIR/<LABEL>/zephyr/.config
+ok_nir_of() {
+	local c ny=0 nn=0
+	for c in "$1"/*/zephyr/.config; do
+		[ -f "$c" ] || continue
+		if grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$c"; then ny=1; else nn=1; fi
+	done
+	if [ $ny = 1 ] && [ $nn = 1 ]; then echo mixed
+	elif [ $ny = 1 ]; then echo y
+	elif [ $nn = 1 ]; then echo n
+	else echo unknown
+	fi
+}
+# ok_nir_want: y when the switch asks for the shader NIR image, else n
+ok_nir_want() { [ "${MALI_SHADER_NIR:-0}" = 1 ] && echo y || echo n; }
+# ok_variant_lines STATE: image-variant.txt's key lines for an ok_nir_of state
+ok_variant_lines() {
+	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = y ] && echo snir)" "$1"
+}
 # ---- --run: the tree on the board, one U-Boot cycle per row -------------------
 #
 #   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] <table> <img-dir> [<out-dir>]
@@ -188,6 +234,14 @@ ok_run() {
 		! git -C "$p" check-ignore -q -- "$(realpath -m "$out")" 2>/dev/null; then
 		rdie "$out is inside a git checkout and not ignored by it: the record holds the board's console, which is never committed; use records/ok3572-c (the default) or a directory outside it"
 	fi
+	# which image runs (<img-dir>/*/zephyr/.config): the record the slice reads
+	local nir
+	nir=$(ok_nir_of "$img")
+	[ "$nir" != mixed ] || rdie "the images of $img are of both kinds (CONFIG_YAKOGL_MALI_SHADER_NIR=y and not): the images of one directory are all of one kind"
+	if [ -f "$out/image-variant.txt" ] && [ "$(grep -v '^#' "$out/image-variant.txt")" != "$(ok_variant_lines "$nir")" ]; then
+		rdie "$out/image-variant.txt records $(grep '^variant=' "$out/image-variant.txt"), the images of $img are $(ok_variant_lines "$nir" | head -1): runs of two kinds of image never share a record directory; use a fresh <out-dir>"
+	fi
+	echo "$OK_TAG image: CONFIG_YAKOGL_MALI_SHADER_NIR=$nir ($out/image-variant.txt)"
 	# the board
 	if [ -z "${BOARD_HOST:-}" ] && [ -n "${RESOURCE_OK3572_C_SSH:-}" ]; then
 		export BOARD_HOST=$RESOURCE_OK3572_C_SSH
@@ -201,6 +255,13 @@ ok_run() {
 	file:?*) filemode=1; echo "$OK_TAG console: BOARD_UART=file:... (the farm's serial server holds the bridge: the session agent stops the autoboot and types each row's typed-lines.txt; value not shown)" ;;
 	*) echo "$OK_TAG console: BOARD_UART (the helper types the route itself; value not shown)" ;;
 	esac
+	if [ "$dry" = 0 ]; then
+		mkdir -p "$out" || rdie "cannot create $out"
+		{
+			echo "# ok3572-deqp-images.sh --run: the image that ran, from $img/*/zephyr/.config"
+			ok_variant_lines "$nir"
+		} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
+	fi
 	local bsh=${OK3572_BOARD_SH:-$repo/tools/board.sh}
 	local cf=
 	[ "$chain" = 0 ] || cf=" --chain${batch:+ --batch $batch}"
@@ -455,6 +516,57 @@ ok_stop_report() {
 	return "$rc"
 }
 
+# ok_build ARGS: the builder, then the image kind check. ARGS are the
+# builder's: [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
+ok_build() {
+	local a pos=() dry=0 img want have rc lab f c line nbad=0
+	for a in "$@"; do
+		case "$a" in
+		--dry-run) dry=1 ;;
+		-*) ;;
+		*) pos+=("$a") ;;
+		esac
+	done
+	want=$(ok_nir_want)
+	if [ ${#pos[@]} -ge 2 ]; then
+		img=${pos[1]}
+		have=$(ok_nir_of "$img")
+		case "$have" in
+		unknown) ;;
+		"$want") ;;
+		*)
+			echo "ok3572-deqp-images: the images of $img have CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asks for $want: use a fresh directory, the images of one directory are all of one kind" >&2
+			return 2
+			;;
+		esac
+	fi
+	"$BUILDER" ok3572_c "$@"
+	rc=$?
+	if [ "$dry" = 1 ]; then
+		[ "$want" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
+		return $rc
+	fi
+	[ ${#pos[@]} -ge 2 ] || return $rc
+	# a built image is the one asked for, by its resolved .config
+	for f in "$img"/*.built; do
+		[ -f "$f" ] || continue
+		line=$(cat "$f")
+		[[ $line == *" rc=0 "* ]] || continue
+		lab=$(basename "$f" .built)
+		c=$img/$lab/zephyr/.config
+		have=n
+		[ -f "$c" ] && grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$c" && have=y
+		if [ "$have" != "$want" ]; then
+			echo "ok3572-deqp-images: $c has CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asked for $want: the image is not the one asked for, counted as not built" >&2
+			printf '%s\n' "${line/ rc=0 / rc=wrong_nir }" > "$f"
+			nbad=$((nbad + 1))
+		fi
+	done
+	[ "$nbad" = 0 ] || return 1
+	[ "$want" = n ] || echo "ok3572-deqp-images: the images have CONFIG_YAKOGL_MALI_SHADER_NIR=y (MALI_SHADER_NIR=1, mali-shader-nir.conf)"
+	return $rc
+}
+
 case "${1:-}" in
 --help | -h)
 	sed -n '/^# Stage 2 of dEQP/,/^HERE=/p' "$0" | sed '$d; s/^# \{0,1\}//'
@@ -472,4 +584,5 @@ case "${1:-}" in
 	exec python3 -I "$HERE/ok3572_tree_row.py" --merge "$@"
 	;;
 esac
-exec "$BUILDER" ok3572_c "$@"
+ok_build "$@"
+exit $?
