@@ -680,6 +680,10 @@ struct Sel<'a> {
     /// arm or a loop body goes when that region ends ([`Sel::region`]): an
     /// entry left is one whose `load` ran on every path to here.
     chunk_loads: AVec<'a, ChunkLoad>,
+    /// The stores (IR instruction numbers) of the `if` being converted whose
+    /// value its join reads directly, so they emit nothing
+    /// ([`Sel::arm_store`]).
+    direct_stores: AVec<'a, u32>,
 }
 
 /// One `load` [`Sel::chunk_load`] emitted: from the address in the
@@ -3720,6 +3724,10 @@ impl<'a> Sel<'a> {
              * and lane w swizzle[3], giving z = u0.x and w = u0.y. Consuming
              * the source's lanes in order across the set bits would give
              * w = u0.x, and a position with w = 0. */
+            /* An arm's one store of a slot, whose value the `if`'s join
+             * reads directly (`if_convert`). */
+            ir::Op::StoreLocal { index: None, .. } if self.direct_stores.as_slice().contains(&id.0) => Ok(()),
+
             /* Its readers take the source directly, so the copy is not
              * emitted. Only when every read comes after it, which in
              * straight-line code is an index comparison. */
@@ -4351,6 +4359,32 @@ impl<'a> Sel<'a> {
         let no_else = else_.len == 0;
         self.next_vreg += n_written;
 
+        /* An arm whose only touch of a slot is one store of all its lanes
+         * gives the join that value directly: the `select` reads it where
+         * it is, and the store, a `mov` into the arm's register, is not
+         * emitted. The `select` cannot read a `mov`'s source in place of
+         * its destination after the fact: the slot's register is written
+         * by both the `mov` and the `select`. Not for a THEN arm that
+         * cannot be looked into (`then_opaque`). By rank, as below. */
+        let direct_then = self.arena.alloc_filled(n_written as usize, None::<ir::Src>)?;
+        let direct_else = self.arena.alloc_filled(n_written as usize, None::<ir::Src>)?;
+        let marked = self.direct_stores.len();
+        let mut rank = 0;
+        for l in 0..n_locals {
+            if written(self, l) {
+                let local = ir::LocalId(l);
+                if let Some((at, v)) = self.arm_store(then_, local).filter(|_| !then_opaque) {
+                    direct_then[rank] = Some(v);
+                    self.direct_stores.push(self.arena, at)?;
+                }
+                if let Some((at, v)) = self.arm_store(else_, local) {
+                    direct_else[rank] = Some(v);
+                    self.direct_stores.push(self.arena, at)?;
+                }
+                rank += 1;
+            }
+        }
+
         /* The then arm writes its OWN register for every slot it touches, the
          * else arm writes the slot, and the join picks:
          *
@@ -4397,7 +4431,8 @@ impl<'a> Sel<'a> {
         let mut rank = 0;
         for l in 0..n_locals {
             if written(self, l) {
-                if needs_seed(self, l) {
+                /* a direct value leaves the arm's register unread */
+                if needs_seed(self, l) && direct_then[rank as usize].is_none() {
                     let from = whole(self.local_reg(ir::LocalId(l)));
                     note_site(|v| v.if_seed += 1);
                     self.emit(
@@ -4437,6 +4472,7 @@ impl<'a> Sel<'a> {
         for l in 0..n_locals {
             if written(self, l) {
                 let then_val = VReg(base + rank);
+                let k = rank as usize;
                 rank += 1;
                 let slot = self.local_reg(ir::LocalId(l));
                 let dst = SelDst::Virtual { v: slot, write_mask: build::WRITE_MASK_ALL };
@@ -4447,17 +4483,38 @@ impl<'a> Sel<'a> {
                  * literal, and the store that put it in the slot has no reader
                  * left unless the then arm's seed or a load reads it
                  * (`eliminate_dead`). terrain.frag's `float lDistance = 1.0;
-                 * if (d > 0.0) lDistance = ...;` is the case. */
-                let otherwise = match self.slot_constant_before(before, l).filter(|_| no_else) {
-                    Some(k) => self.literal_src([k; 4], ir::SWIZZLE_IDENTITY)?,
-                    None => whole(slot),
+                 * if (d > 0.0) lDistance = ...;` is the case. An arm's one
+                 * whole store is read where it is ([`Sel::arm_store`]); the
+                 * else arm's exists only with an else arm, the literal only
+                 * without one. */
+                /* a `select` passes its sources through as bits: an operand
+                 * with a modifier is copied plain first */
+                let t = match direct_then[k] {
+                    Some(v) => {
+                        let s = self.src(v)?;
+                        self.plain(s)?
+                    }
+                    None => whole(then_val),
+                };
+                let f = match direct_else[k] {
+                    Some(v) => {
+                        let s = self.src(v)?;
+                        self.plain(s)?
+                    }
+                    None => match self.slot_constant_before(before, l).filter(|_| no_else) {
+                        Some(c) => self.literal_src([c; 4], ir::SWIZZLE_IDENTITY)?,
+                        None => whole(slot),
+                    },
                 };
                 /* A condition read through a `!` or an `x == 0` swaps the
                  * two answers ([`Sel::select_condition`]); the false answer,
                  * a literal or not, changes place with the true one. */
-                let (t, f) = if swapped { (otherwise, whole(then_val)) } else { (whole(then_val), otherwise) };
+                let (t, f) = if swapped { (f, t) } else { (t, f) };
                 self.lower_one(ir::AluOp::Bcsel, dst, &[cond, t, f])?;
             }
+        }
+        while self.direct_stores.len() > marked {
+            self.direct_stores.pop();
         }
         Ok(())
     }
@@ -4495,6 +4552,61 @@ impl<'a> Sel<'a> {
             return value;
         }
         None
+    }
+
+    /// The lanes of `local`'s value: all its components, when it is one
+    /// value of at most four (not an array).
+    fn slot_lanes(&self, local: ir::LocalId) -> Option<u8> {
+        let d = self.m.locals.get(local.0 as usize)?;
+        (d.array_len == 1 && (1..=4).contains(&d.ty.comps)).then(|| (1u8 << d.ty.comps) - 1)
+    }
+
+    /// The one store of `local` in the arm `r`, when it is the arm's only
+    /// touch of the slot: it writes all the slot's lanes, nothing in the arm
+    /// reads the slot, and its value stays where it is to the join
+    /// ([`Sel::stays_put`]). Its instruction number and value.
+    fn arm_store(&self, r: ir::Range, local: ir::LocalId) -> Option<(u32, ir::Src)> {
+        let lanes = self.slot_lanes(local)?;
+        let mut found = None;
+        for n in self.m.nodes_of(r) {
+            let ir::Node::Instr(id) = *n else { return None };
+            match self.m.instr(id) {
+                Some(ir::Op::StoreLocal { local: l, index, src, write_mask }) if *l == local => {
+                    if found.is_some() || index.is_some() || write_mask & lanes != lanes || !self.stays_put(src.val, 4)
+                    {
+                        return None;
+                    }
+                    found = Some((id.0, *src));
+                }
+                Some(ir::Op::LoadLocal { local: l, .. }) if *l == local => return None,
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// Whether the operand `src` gives for `v` holds `v` to the end of the
+    /// body wherever it is read: not a slot's register, which an arm or a
+    /// join may write after `v` was made. A slot read is one (its value can
+    /// be the slot's register, `value_alias`), and so can be the operations
+    /// that stand for one of their operands (`identity_alias`: `x * 1.0`,
+    /// `x + 0.0`, a merged `(x * c1) * c2`), whose operands are asked in
+    /// turn; every other value is a literal,
+    /// an input, a uniform or the register of the instruction that made it,
+    /// written once. `depth` bounds the walk; `false` past it.
+    fn stays_put(&self, v: ir::ValueId, depth: u8) -> bool {
+        match self.m.def(v) {
+            None | Some(ir::Op::LoadLocal { .. }) => false,
+            Some(ir::Op::Alu(ir::AluOp::Fmul | ir::AluOp::Fadd, srcs)) => {
+                /* an alias only with one constant operand, or merged; the
+                 * constant as `identity_alias` knows it, a slot read's
+                 * constant lanes (`lanes_of`) included */
+                let one_constant = self.known_value(srcs[0]).is_some() != self.known_value(srcs[1]).is_some();
+                let merged = self.absorbed.get(v.0 as usize).copied().unwrap_or(false);
+                !(one_constant || merged) || depth > 0 && srcs[..2].iter().all(|s| self.stays_put(s.val, depth - 1))
+            }
+            Some(_) => true,
+        }
     }
 
     /// What a `select.nz` can test in place of the boolean `cond`, and
@@ -6264,6 +6376,7 @@ fn select_pass<'a>(
         f20_literals: opts.f20_literals,
         s20_literals: opts.s20_literals,
         chunk_loads: AVec::new(),
+        direct_stores: AVec::new(),
     };
     s.uniform_block(spill)?;
     if m.stage == SHC_STAGE_VERTEX {
