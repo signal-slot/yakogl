@@ -157,7 +157,8 @@ const REF_ALPHA_TO_COVERAGE: &str = "V3D 7.1: alpha-to-coverage is not implement
 const REF_OUT_SHIFT: &str =
     "V3D 7.1: a draw buffer list past four render targets (its leading GL_NONE slots and the written ones)";
 const REF_SECOND_INDICES: &str = "V3D 7.1: a draw with a second index list";
-const REF_INSTANCE_ID: &str = "V3D 7.1: an instance drawn on its own (gl_InstanceID given by the GL core)";
+const REF_INSTANCE_ID: &str =
+    "V3D 7.1: an instance drawn on its own whose program reads gl_InstanceID (the GL core gives no instance id)";
 const REF_DEPTH_TEXELS: &str = "V3D 7.1: depth texels the CPU wrote are not seeded into the depth buffer yet";
 const REF_PRIM: &str = "V3D 7.1: an unknown primitive";
 const REF_CULL: &str = "V3D 7.1: an unknown cull mode";
@@ -373,9 +374,6 @@ fn refusal_of(d: &GlesDraw, textured: bool) -> Option<Refusal> {
     }
     if d.index_count2 != 0 {
         return Some(refuse(REF_SECOND_INDICES));
-    }
-    if d.instance_id != 0 {
-        return Some(refuse(REF_INSTANCE_ID));
     }
     if !d.depth_texels.is_null() {
         return Some(refuse(REF_DEPTH_TEXELS));
@@ -760,6 +758,11 @@ fn mapped<'a>(d: &GlesDraw, fr: &Frame71, input: Option<&DrawInputs<'a>>) -> Res
         let Some(i) = input else {
             return Err(refuse(REF_NO_PROGRAM));
         };
+        // the GL core gives no gl_InstanceID to an instance drawn on its own
+        // (as the 4.2 table's check on `uses_iid`, backend.rs)
+        if d.instance_id != 0 && (i.program.desc.vs.uses_iid || i.program.desc.cs.uses_iid) {
+            return Err(refuse(REF_INSTANCE_ID));
+        }
         out.draw = Some(fill71::DrawIn {
             state: draw_state(d, fr)?,
             line_width: d.line_width,
