@@ -59,7 +59,9 @@ const LOWERED: &[&str] = &[
     "atan_highp_vec2",
     "atan_highp_vec3",
     "atan_highp_vec4",
+    "random_vertex_14",
     "random_vertex_22",
+    "random_vertex_23",
     "random_vertex_3",
     "random_vertex_36",
     "refract_highp_vec2_float",
@@ -216,4 +218,14 @@ fn refract_highp_vec4_float() {
 #[test]
 fn refract_mediump_float_float() {
     mali_ref::assert_matches("deqp_fmavs2_trig_refract_mediump_float_float");
+}
+
+#[test]
+fn random_vertex_14() {
+    mali_ref::assert_matches("deqp_fmavs2_trig_random_vertex_14");
+}
+
+#[test]
+fn random_vertex_23() {
+    mali_ref::assert_matches("deqp_fmavs2_trig_random_vertex_23");
 }
