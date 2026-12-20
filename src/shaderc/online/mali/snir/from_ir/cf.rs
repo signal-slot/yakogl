@@ -1459,6 +1459,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let (Some(Origin::Init { .. }), Some(&Op::StoreLocal { local, .. })) =
                 (self.m.origin_of(ValueId(i)), self.m.def(ValueId(i)))
             else {
+                /* a matrix local's (mat_ctor.rs) */
+                if let Some(x) = super::mat_ctor::declaration(self.m, i as usize) {
+                    if self.inits.iter().any(|e| e.0 as usize == x.base) {
+                        self.decls
+                            .push(self.arena, (x.base as u32, self.block, self.last_store, self.region))
+                            .map_err(oom)?;
+                    }
+                }
                 continue;
             };
             if self.inits.iter().any(|x| x.0 == local.0) {
