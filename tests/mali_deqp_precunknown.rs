@@ -42,7 +42,6 @@ mod mali_ref;
 const PINS: &[(&str, &str)] = &[
     /* the vertex walk's transcendental kernel: four `f2f32` lanes of one
      * fp16 uniform, not one attribute's load (nir/walk.rs) */
-    ("deqp_precunknown_tv23", "arithmetic other than +, -, *"),
     ("deqp_precunknown_av87", "arithmetic other than +, -, *"),
     /* a two-operand argument: still no class (lower.rs `varies_through`) */
     ("deqp_precunknown_tf51", "a value whose precision class the front end does not know"),
@@ -63,7 +62,6 @@ fn pins_and_contract() {
 
 /// `asin(sin(d))` of a mediump uniform vec4 into a mediump varying.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
 fn trigonometric_vertex_23() {
     mali_ref::assert_matches("deqp_precunknown_tv23");
 }

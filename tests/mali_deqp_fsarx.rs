@@ -36,7 +36,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsarx_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* Cluster XA's step FX3 shape, byte-equal at this tip (plan #336
+     * unignore-apply-2, the defect audit at 788fb13be); listed so the
+     * contract asserts it */
+    "xa_vec2_dyn_read",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -270,7 +275,6 @@ fn sv_sel_vec3() {
 /// fp32 words, narrowed after the select. Cluster XA, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn xa_vec2_dyn_read() {
     assert_matches("xa_vec2_dyn_read");
 }

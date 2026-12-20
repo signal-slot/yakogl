@@ -73,15 +73,17 @@ const MATCHED: &[&str] = &[
     // fix-halfswap-c1, nir_fs/halfswap.rs)
     "fs_float_cond_dead",
     "vs_const_nested",
+    // byte-equal to Mesa at this tip (the defect audit at 788fb13be), listed
+    // so the contract asserts it
+    "rl_minus_vec4",
 ];
 
 fn name(short: &str) -> String {
     format!("deqp_cfdead_{short}")
 }
 
-/// The byte-compares of the references not in [`MATCHED`] (`--ignored`).
+/// The byte-compares of the references not in [`MATCHED`].
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn compares() {
     for short in on_disk().iter().filter(|n| !MATCHED.contains(&n.as_str())) {
         mali_ref::assert_matches(&name(short));

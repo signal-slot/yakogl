@@ -33,11 +33,19 @@ mod mali_ref;
 /// `mat3` varying converts column 1's lanes in `VAR1` as one pair, pairs
 /// its x and y over their `vec2` (nir_fs/vector16.rs `convert_inputs16`,
 /// `straddle16`) and folds `all(lessThanEqual(diff, vec3(eps)))` into
-/// `FMAX`es and one compare (nir_fs/vector16.rs `fold_fge_and16`).
-const LOWERED: &[&str] =
-    &["highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs", "highpfs_l3_mat2_to_mat3_vs", "highpfs_l3_mat4_to_mat3_vs"];
+/// `FMAX`es and one compare (nir_fs/vector16.rs `fold_fge_and16`). The three
+/// multi-conversion `bool` shapes are byte-equal at this tip (plan #336
+/// unignore-apply-2, the defect audit at 788fb13be).
+const LOWERED: &[&str] = &[
+    "highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs",
+    "highpfs_l3_mat2_to_mat3_vs",
+    "highpfs_l3_mat4_to_mat3_vs",
+    "highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs",
+    "highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs",
+    "highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs",
+];
 
-/// Compile with other words than Mesa's: the four `bool` conversions in
+/// Compile with other words than Mesa's: the `bool` conversions in
 /// the vertex shader's `vs.varying` (Mesa narrows each `bool(x)` to fp16
 /// first, `FCMP_OR.v2f16.ne`, `S16_TO_S32`, `CSEL.u32.eq`; ours compares at
 /// fp32); `int_to_mat3` and `bool_to_mat3` in the fragment shader's lanes
@@ -46,12 +54,9 @@ const LOWERED: &[&str] =
 /// arithmetic.
 const DIFFERS: &[&str] = &[
     "highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs",
-    "highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs",
     "highpfs_l3_bool_to_mat3_vs",
-    "highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs",
     "highpfs_l3_int_to_mat3_vs",
     "highpfs_l3_varying_type_mat3",
-    "highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs",
 ];
 
 fn reference(name: &str) -> mali_ref::Reference {
@@ -76,9 +81,8 @@ fn highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs");
 }
@@ -90,9 +94,8 @@ fn highpfs_l3_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_to_mat3_vs");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs");
 }
@@ -129,9 +132,8 @@ fn highpfs_l3_varying_type_mat3() {
     assert_matches("highpfs_l3_varying_type_mat3");
 }
 
-/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
+/// Byte-equal ([`LOWERED`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: the vertex shader's bool conversions (see DIFFERS)"]
 fn highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs");
 }

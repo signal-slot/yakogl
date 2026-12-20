@@ -77,6 +77,10 @@ const LOWERED: &[&str] = &[
     /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
      * measure; its test no longer ignored (cdf62204b) */
     "pt_sub_float_vec4",
+    /* plan #336 unignore-apply-2: byte-equal at this tip (the defect audit
+     * at 788fb13be); listed so the contract asserts them */
+    "m4_postdec",
+    "m4_postinc",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -318,14 +322,12 @@ fn m4_mul_float() {
 
 /// `dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn m4_postdec() {
     mali_ref::assert_matches("deqp_highpfs_m4_postdec");
 }
 
 /// `dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn m4_postinc() {
     mali_ref::assert_matches("deqp_highpfs_m4_postinc");
 }

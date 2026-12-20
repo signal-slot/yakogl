@@ -23,8 +23,8 @@
 //! `lower-vsunif` makes `struct_int` byte-equal ([`MATCHED`]): a nested
 //! struct's member (`s.b.b`) is fp32 in the block whatever its precision,
 //! as a plain struct's member already was. Plan #377's `lower-dynwrite`
-//! makes `varying_array` compile with other words than Mesa's
-//! ([`DIFFERS`]). Plan #402's `lower-vsunif-dynidx` makes `struct_dynidx`
+//! makes `varying_array` compile with other words than Mesa's, and plan #336
+//! `unignore-apply-2` makes it byte-equal ([`MATCHED`]). Plan #402's `lower-vsunif-dynidx` makes `struct_dynidx`
 //! byte-equal ([`MATCHED`]): a member of a uniform struct array at a
 //! run-time index is Mesa's `LD_PKA.i32` at `base + index * stride`, not a
 //! select tree.
@@ -98,10 +98,10 @@ mod mali_ref;
 
 /// The references the compiler makes byte-equal, without the
 /// `deqp_vsunif_` prefix.
-const MATCHED: &[&str] = &["random_dead_int", "struct_dynidx", "struct_int", "struct_local"];
+const MATCHED: &[&str] = &["random_dead_int", "struct_dynidx", "struct_int", "struct_local", "varying_array"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["tmp_array", "varying_array", "vec_subscript"];
+const DIFFERS: &[&str] = &["tmp_array", "vec_subscript"];
 
 /// The references with a struct uniform, drawn with its members set.
 const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_struct_array"];
@@ -272,7 +272,6 @@ fn struct_int() {
 }
 
 #[test]
-#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 136 words ours, 151 Mesa's (an equality select per element against Mesa's `lt` bisection of the index)"]
 fn varying_array() {
     assert_matches("varying_array");
 }

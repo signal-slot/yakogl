@@ -59,6 +59,9 @@ const LOWERED: &[&str] = &[
      * of an `fmax` tree (nir_fs/vector16.rs `straddle16`, `fold_fge_and16`) */
     "mat3_combine",
     "mat3_vertex",
+    /* byte-equal at this tip (plan #336 unignore-apply-2, the defect audit
+     * at 788fb13be); listed so the contract asserts it */
+    "mat4_postdec",
 ];
 
 /// The references that compile with other words than Mesa's (hazards). R2
@@ -137,7 +140,6 @@ fn mat4_preinc() {
 
 /// R1: `res = tmpValue--`, both summed into the colour (`matrix.post_decrement.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat4_postdec() {
     mali_ref::assert_matches("deqp_irdef_mat4_postdec");
 }

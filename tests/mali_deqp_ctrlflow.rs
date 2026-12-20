@@ -227,7 +227,6 @@ fn ctrlflow_fs_struct_select() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ctrlflow_fs_vec_cond() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_vec_cond");
 }
@@ -316,6 +315,9 @@ const MATCHED: &[&str] = &[
      * 32 bits on the integer mask */
     "deqp_ctrlflow_fs_ivec_eq_comb23",
     "deqp_ctrlflow_fs_frontfacing",
+    /* plan #336 unignore-apply-2: byte-equal at this tip (the defect audit
+     * at 788fb13be); listed so the contract asserts it */
+    "deqp_ctrlflow_fs_vec_cond",
 ];
 
 /// The references that compile with other words than Mesa's: the

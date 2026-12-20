@@ -95,7 +95,6 @@ fn cfold2_zero_operand_icmp() {
 
 /// Its counter's `inot` folds (step A): a constant product is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfold2_zero_operand_inot() {
     mali_ref::assert_matches("deqp_cfold2_zero_operand_inot");
 }
@@ -225,6 +224,9 @@ const MATCHED: &[&str] = &[
     /* plan #494 fix-fs-cfold-chain16: a vec4 array element alone in its
      * slot is converted at its load (nir_fs/conversions.rs) */
     "deqp_cfold2_const_other_inot",
+    /* plan #336 unignore-apply-2: byte-equal at this tip (the defect audit
+     * at 788fb13be); listed so the contract asserts it */
+    "deqp_cfold2_zero_operand_inot",
 ];
 
 /// The references that compile with other words than Mesa's:
