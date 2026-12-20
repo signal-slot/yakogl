@@ -202,11 +202,40 @@ pub(super) fn grafts(
         if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
-        if matches!(chain[r], Chain::Arg { .. }) {
-            return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
+        /* a look-up's argument (the whole of it or inside it), read once:
+         * GLSL grafts the right-hand side into the `ir_texture`'s operand
+         * (opt_tree_grafting.cpp `visit_enter(ir_texture *)`), which the
+         * look-up makes again where it reads it ([`Tx::remake`]); the read
+         * stays the argument's ([`Chain::Arg`]). A body's parameter is
+         * not built */
+        let in_look_up = match chain[r] {
+            /* a projective form's coordinate is read twice, for the
+             * coordinate and the projector (tex.rs) */
+            Chain::Arg { call, k } if !calls.iter().any(|c| c.r == call) => {
+                let proj = match m.origin_of(ValueId(call)) {
+                    Some(Origin::Builtin { id, .. }) => {
+                        super::builtin_call::builtin_name(id).unwrap_or("Proj").contains("Proj")
+                    }
+                    _ => true,
+                };
+                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })) && !(proj && k == 0)
+            }
+            _ => false,
+        };
+        let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
+        if matches!(chain[r], Chain::Arg { .. }) && !in_look_up {
+            return Err(arg_refusal());
         }
-        let (Some(ps), Some(pr)) = (at(s), at(r)) else { continue };
+        let (Some(ps), Some(pr)) = (at(s), at(r)) else {
+            if in_look_up {
+                return Err(arg_refusal());
+            }
+            continue;
+        };
         if pr < ps {
+            if in_look_up {
+                return Err(arg_refusal());
+            }
             continue;
         }
         /* a call's lowered `<name>_retval` (user_calls.rs names it
@@ -262,6 +291,9 @@ pub(super) fn grafts(
         }
         /* another basic block (opt_tree_grafting.cpp:384-398) */
         if nodes[ps + 1..pr].contains(&Step::Edge) {
+            if in_look_up {
+                return Err(arg_refusal());
+            }
             continue;
         }
         /* a read of `x++`'s copy reads the copy, which nothing writes again
@@ -275,6 +307,9 @@ pub(super) fn grafts(
             })
         });
         if killed {
+            if in_look_up {
+                return Err(arg_refusal());
+            }
             continue;
         }
         /* the vector of a matrix product, read again for each term
@@ -301,6 +336,10 @@ pub(super) fn grafts(
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
             chain[i] = Chain::Graft(r as u32);
+        }
+        if in_look_up {
+            chain[s] = Chain::GraftStore;
+            continue;
         }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));
