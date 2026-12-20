@@ -207,7 +207,9 @@ pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usiz
 /// - `frcp` of an `fexp2` lane (`atan`'s `1 / |y|` of `vec4(.., exp2(f *
 ///   e), ..)`), which Mesa makes `fexp2(fneg(a))` (nir_opt_algebraic.py:1890,
 ///   two `FMA_RSCALE`) and the walk a `FRCP.f32` of the `FEXP`
-///   (all_features.vertex.13, deqp_negzero_mainbuiltin_vs);
+///   (all_features.vertex.13, deqp_negzero_mainbuiltin_vs): read through a
+///   local or an `fabs`; an `frcp` of the `fexp2` value itself is Mesa's
+///   ([`vs_fold_rcp_exp`], all_features.vertex.55's `atan(exp2(..))`);
 /// - `fsqrt` of a vector of two or more computed lanes, which Mesa lowers on
 ///   the vector (`lower_fsqrt` before `nir_lower_alu_width`: every lane's
 ///   `FRSQ`, then every lane's `FRCP`) and the walk lane by lane
@@ -305,10 +307,13 @@ pub(super) fn vs_fold_differs(m: &Module<'_>) -> bool {
         IrOp::Alu(AluOp::Flt | AluOp::Fle, s) => {
             (twice(s[0].val) && ir_const_whole(m, s[1].val, 0)) || (twice(s[1].val) && ir_const_whole(m, s[0].val, 0))
         }
-        IrOp::Alu(AluOp::Frcp, s) => (0..comps(s[0].val)).any(|i| {
-            let (v, _) = traced(m, s[0].val, usize::from(s[0].swizzle[i] & 3), 0);
-            matches!(m.def(v), Some(IrOp::Alu(AluOp::Fexp2, _)))
-        }),
+        IrOp::Alu(AluOp::Frcp, s) => {
+            rcp_of_exp(m, ir::ValueId(id as u32), s[0]).is_none()
+                && (0..comps(s[0].val)).any(|i| {
+                    let (v, _) = traced(m, s[0].val, usize::from(s[0].swizzle[i] & 3), 0);
+                    matches!(m.def(v), Some(IrOp::Alu(AluOp::Fexp2, _)))
+                })
+        }
         IrOp::Alu(AluOp::Fsqrt, s) => {
             /* of a folded pair, or of an `fsqrt` of one, of two or more
              * computed components (the walk's width of the site, walk.rs) */
@@ -358,6 +363,70 @@ pub(super) fn vs_fold_exp_log(m: &Module<'_>, w: &Walk<'_>, at: &AluSite, out: &
         *o = lane(w, ir::Src { val: inner.val, swizzle: [c; 4] }, 0);
     }
     true
+}
+
+/// The operand `a` of `frcp(fexp2(a))`, the `frcp` value `id` of source
+/// `s`, where [`vs_fold_rcp_exp`] takes it: the `fexp2` is the source
+/// itself (no local or `fabs` between) and both are highp (a mediump one is
+/// lower_precision's 16-bit pair, which this fp32 form does not build).
+fn rcp_of_exp(m: &Module<'_>, id: ir::ValueId, s: ir::Src) -> Option<ir::Src> {
+    match m.def(s.val) {
+        Some(&IrOp::Alu(AluOp::Fexp2, e)) if m.prec_of(id) == Prec::High && m.prec_of(s.val) == Prec::High => {
+            Some(e[0])
+        }
+        _ => None,
+    }
+}
+
+/// Mesa's `('frcp(contract)', ('fexp2', a))` is `('fexp2', ('fneg', a))`
+/// (nir_opt_algebraic.py:1890): each lane is the `fexp2` of the negated
+/// lane of `a` (`atan`'s `frcp` of its operand, all_features.vertex.55's
+/// `atan(exp2(..))`: `FMA_RSCALE.f32 r, a.neg, ..` beside the `fexp2`'s
+/// own, no `FRCP`). Not in an invariant output's exact tree (the rule is
+/// `contract`). Ok(false): not such an `frcp` ([`rcp_of_exp`]), the walk
+/// builds the site.
+pub(super) fn vs_fold_rcp_exp(
+    vs: &mut Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    at: &AluSite,
+    out: &mut [Val; 4],
+) -> Result<bool, MaliError> {
+    if at.a != AluOp::Frcp || vs.exact_build {
+        return Ok(false);
+    }
+    let Some(inner) = rcp_of_exp(m, at.id, at.s[0]) else { return Ok(false) };
+    for (i, o) in out.iter_mut().enumerate().take(at.width.max(1)) {
+        let c = inner.swizzle[at.s[0].swizzle[i] as usize & 3];
+        let x = lane(w, ir::Src { val: inner.val, swizzle: [c; 4] }, 0);
+        if x == Val::Undef {
+            *o = Val::Undef;
+            continue;
+        }
+        /* a constant lane is NIR's fold of `fexp2(-c)` (the vector is not
+         * constant, so the rule comes first; vertex.55's `d`; NIR's `exp2`
+         * fold is the GLSL folder's, `mesa_fold::fold_nir`); a result
+         * that is not zero or a normal float has no reference, as in
+         * the walk's own fold of a constant `exp2` */
+        if let Val::Const(c) = x {
+            let r = crate::shaderc::online::mesa_fold::fold_glsl(
+                crate::shaderc::online::mesa_fold::Libm::Exp2,
+                -f32::from_bits(c),
+                0.0,
+            )
+            .to_bits();
+            if !plain(r) {
+                return Err(MaliError::ConstantFold);
+            }
+            vs.note_user(Prod::Folded);
+            *o = Val::Const(r);
+            continue;
+        }
+        let x = vs_widen(vs, x)?;
+        let n = vs.alu(Alu::Fneg, x, Val::Undef, Val::Undef)?;
+        *o = vs.alu(Alu::Fexp2, n, Val::Undef, Val::Undef)?;
+    }
+    Ok(true)
 }
 
 /// Mesa's compare of a sum with a constant, nir_opt_algebraic.py:866-871:

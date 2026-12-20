@@ -16,7 +16,12 @@
 //! (nir_opt_algebraic.py:1867-1868, `vs_fold_exp_log`), and a compare of
 //! `a + #b` with `#c` is the compare of `a` with `c - b`, again for each
 //! sum, then an `fneg` swapped to the other side (:866-871, :765-770,
-//! `vs_fold_cmp`). With those folds `vertex.50` is byte-equal. The others
+//! `vs_fold_cmp`). With those folds `vertex.50` is byte-equal. `vertex.55`
+//! (plan #562 item vsfold-v55-fix, issue #30512) is the program those
+//! folds' guard refused that compiled before them: its `atan(exp2(..))`
+//! has the `frcp` of an `fexp2` value, which the walk now makes Mesa's
+//! `fexp2(fneg(a))` (:1890, `vs_fold_rcp_exp`), with no `fabs` of either
+//! (nir_range_analysis.c `fexp2`, trig.rs `vs_not_negative`). The others
 //! still differ at another shape, so the guard refuses them there (it names
 //! each shape):
 //!
@@ -61,6 +66,13 @@ fn refused_or_equal(n: u32) {
 #[test]
 fn vertex_50() {
     mali_ref::assert_matches("deqp_vsfold_all_features_vertex_50");
+}
+
+/// `atan(exp2(vec4(d, 1.375, b, 1) * ..))`, an `frcp` of the `fexp2`
+/// value itself: Mesa's words with `fexp2(fneg(a))`.
+#[test]
+fn vertex_55() {
+    mali_ref::assert_matches("deqp_vsfold_all_features_vertex_55");
 }
 
 /// `(f + 2.0) - a.b + 0.001 >= 4.5`: waits on vertex.90's arm.

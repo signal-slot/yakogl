@@ -144,6 +144,10 @@ pub(in super::super) fn vs_not_negative(vs: &Nir<'_>, v: Val) -> bool {
         (_, Some((Alu::Fmul, [p, q, _]))) => vs_not_negative(vs, p) && vs_not_negative(vs, q),
         (_, Some((Alu::Bcsel, [_, p, q]))) => vs_not_negative(vs, p) && vs_not_negative(vs, q),
         (_, Some((Alu::Frcp, [p, ..]))) => vs_not_negative(vs, p),
+        /* `fexp2` of any operand (nir_range_analysis.c's `fexp2`: no
+         * negative class, no -0.0; all_features.vertex.55's `atan(exp2(..))`,
+         * whose `frcp` is an `fexp2` too, [`super::vs_fold_rcp_exp`]) */
+        (_, Some((Alu::Fexp2, ..))) => true,
         _ => false,
     }
 }
