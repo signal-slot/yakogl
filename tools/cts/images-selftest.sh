@@ -747,6 +747,10 @@ check "pi5 common dry run: the gap names its cause" "the 7.1 table samples no te
 absent "pi5 common dry run: GL_OES_depth24 is no longer a cause (report-es2 lists it)" "GL_OES_depth24" "$out"
 check "pi5 common dry run: the run takes GT's row only" "env TREE_ROWS=1 tools/cts/cts-common.sh pi5 run build/common/pi5-" "$out"
 check "pi5 common dry run: the runner" "tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 BOARD_CONSOLE_LOG="$T/pi5.console" tools/cts/board-stage.sh pi5 deqp 2>&1); rc=$?
+[ "$rc" = 0 ] && check "pi5 deqp dry run: BOARD_CONSOLE_LOG alone reaches board.sh as BOARD_UART=file:" "BOARD_UART=file:$T/pi5.console" "$out" || bad "pi5 console log dry run: rc=$rc: $out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 BOARD_UART=file:$T/own BOARD_CONSOLE_LOG="$T/pi5.console" tools/cts/board-stage.sh pi5 deqp 2>&1); rc=$?
+[ "$rc" = 0 ] && check "pi5 deqp dry run: an explicit BOARD_UART stays" "BOARD_UART=file:$T/own" "$out" || bad "pi5 explicit uart dry run: rc=$rc: $out"
 out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=1 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "pi5 common PI5_COMMON_GM=1 dry run: rc 0" || bad "pi5 common PI5_COMMON_GM=1 dry run: rc=$rc: $out"
 check "pi5 common PI5_COMMON_GM=1: glmark2 for rpi_5, -Werror" "GM glmark2 -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON -DGLMARK2_SRC=" "$out"
