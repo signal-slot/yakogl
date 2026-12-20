@@ -36,7 +36,13 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_vredbool
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the two `bvec2` programs and `deqp_vs16ref_ball_bvec4`
+//! compile byte-equal to their references; the old walks alone still
+//! refuse them.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -70,6 +76,10 @@ fn bvec_reductions_match_mesa() {
 #[test]
 fn bvec2_equal_of_an_attribute_pair_stays_refused() {
     for name in REFUSED {
+        if cfg!(feature = "mali-shader-nir") {
+            mali_ref::assert_matches(name);
+            continue;
+        }
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Err(e) if e.contains(ARITH) => {}
@@ -85,6 +95,10 @@ fn bvec2_equal_of_an_attribute_pair_stays_refused() {
 /// of an older dEQP, deqp_vs16ref_ball_bvec4).
 #[test]
 fn a_bvec_of_whole_pair_compares_stays_refused() {
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches("deqp_vs16ref_ball_bvec4");
+        return;
+    }
     let r = mali_ref::Reference::load("deqp_vs16ref_ball_bvec4");
     assert!(mali_ref::compile_pair(&r.vs, &r.fs).is_err());
 }
