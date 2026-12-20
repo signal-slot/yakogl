@@ -44,15 +44,14 @@ const LOWERED: &[&str] = &[
      * `f2f32` before the bias's tree (rnd_58); x and y one fp16 pair, z an
      * fp32 sum of the loads' words (rnd_117, rnd_126) */
     "rnd_20", "rnd_58", "rnd_117", "rnd_126",
+    /* row6-cubecoord (plan #336): `vec3(-2, -5.25, m) - l` of an int local
+     * `m`, which keeps Mesa's whole sum fp32: the integer's highp tree
+     * (int_high.rs `to_cube`) subtracts the load's words at fp32 */
+    "rnd_135",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[
-    /* fix-tex-cube-arith: `vec3(-2, -5.25, m) - l` of an int local `m`,
-     * which keeps Mesa's whole sum fp32; the walk folds `m` and makes the
-     * sum fp16, so the direction is one fp16 pair and a lane, widened */
-    "rnd_135",
-];
+const DIFFERS: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -114,7 +113,6 @@ fn rnd_126() {
 
 /// `textureCube(k, vec3(-2, -5.25, m) - l, float(b))`: constants and a scalar minus a vec3 varying, bias float(int) (`shaders.random.texture.fragment.135`).
 #[test]
-#[ignore = "compiles with other words than Mesa's; checked by contract"]
 fn rnd_135() {
     mali_ref::assert_matches("deqp_tc5_rnd_135");
 }
