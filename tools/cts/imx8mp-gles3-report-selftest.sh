@@ -10,7 +10,8 @@
 # not-Pass names) on a small fixture and on the three real slices, the default output unchanged before it.
 # Campaign selection: --campaign SHA8, --campaign all (every slice given, as the cases above run), and the
 # default, the commit declared in tools/cts/imx8mp-gles3-campaign.txt (whatever it names: a synthetic
-# campaign at it is generated).
+# campaign at it is generated; it is read with the live cause map less its accepted-shortfall rows, which describe
+# the real campaign at that commit, through --causes).
 # The three real slices are read from tools/cts/testdata/imx8mp-gles3-report/ (their README.md, results.tsv
 # and crc-resolved.tsv as recorded, the files report.py reads), not from tools/cts/log, which grows. The table
 # and the mustpass list are the frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/ (the ones
@@ -345,7 +346,10 @@ if [ -n "$DECL" ] && [ "${DECL:0:8}" != "${C1:0:8}" ]; then
 	python3 -I "$work/gen.py" "$work/decl" "$HERE" "$DECL" 0 "0-60:2026-11-14-imx8mp-gles3-${DECL:0:8}-rows01-60,60-133:2026-11-15-imx8mp-gles3-${DECL:0:8}-rows61-133" \
 		|| { echo "generator failed" >&2; exit 2; }
 	mapfile -t DD < <(ls -d "$work"/decl/*/)
-	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --date 2026-11-10 "${S[@]}" "${DD[@]}" > "$work/decl.out" 2> "$work/decl.err"; rc=$?
+	# The live cause map's accepted-shortfall rows describe the real campaign at that commit, not this synthetic
+	# one (every entry a clean done): without them, as the rest of the map stays.
+	grep -v '^accepted-shortfall	' "$HERE/imx8mp-gles3-causes.tsv" > "$work/causes-decl.tsv"
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --date 2026-11-10 --causes "$work/causes-decl.tsv" "${S[@]}" "${DD[@]}" > "$work/decl.out" 2> "$work/decl.err"; rc=$?
 	expect "no --campaign: the declared commit's complete campaign, exit 0" "$rc"
 	grep -q "$DECL" "$work/decl.out" && ! grep -q "${C1:0:8}" "$work/decl.out" && ! grep -q PARTIAL "$work/decl.out"
 	expect "no --campaign: the report names the declared commit only, no PARTIAL" $?

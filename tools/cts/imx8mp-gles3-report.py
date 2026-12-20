@@ -18,7 +18,11 @@ Other, No result) sums to the mustpass count (see mustpass_counts). They are nam
 never make the drafts PARTIAL: a campaign is complete when every entry has a record with a clean verdict
 (merge --check), whatever its records begin beyond the mustpass list.
 
-  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--names] [--campaign SHA8|all] <slice dir>...
+  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--names] [--campaign SHA8|all]
+                         [--causes MAP] <slice dir>...
+
+--causes: the cause map handed to merge --check (its done_with_resets causes and accepted-shortfall rows);
+default: merge's own default, tools/cts/imx8mp-gles3-causes.tsv.
 
 --campaign: only the slices of this commit are read; the others are left out, one stderr line each. Default: the
 commit declared in tools/cts/imx8mp-gles3-campaign.txt beside this script (the one place the campaign commit is
@@ -69,6 +73,8 @@ def declared_campaign(path=CAMPAIGN_FILE):
 
 def merge(mode, args):
     cmd = [sys.executable, MERGE, '--table', args.table, '--mustpass', args.mustpass, mode, *args.dirs]
+    if args.causes is not None:
+        cmd[2:2] = ['--causes', args.causes]
     p = subprocess.run(cmd, capture_output=True, text=True)
     return p.returncode, p.stdout, p.stderr
 
@@ -382,6 +388,8 @@ def main():
     ap.add_argument('--campaign', metavar='SHA8|all', default=None,
                     help='use only the slices of this commit (8+ hex digits); default: the commit declared in '
                     'tools/cts/imx8mp-gles3-campaign.txt; all: every slice given (several commits are refused)')
+    ap.add_argument('--causes', default=None,
+                    help="the cause map merge --check reads (default: merge's, tools/cts/imx8mp-gles3-causes.tsv)")
     ap.add_argument('dirs', nargs='+', help='slice record directories (tools/cts/log/*-imx8mp-gles3-*/)')
     args = ap.parse_args()
     mod = load_merge()
