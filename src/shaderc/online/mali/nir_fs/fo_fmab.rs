@@ -12,8 +12,8 @@ use super::*;
 /// load's two lanes in two words ([`Leaf::Lanes`] of `k == e`) or the
 /// `vec2` of two one-lane nodes ([`Leaf::Pack`]); `None` for any other
 /// node.
-fn lane_of(f: &Fs<'_>, pr: &mut Pairs, x: u8, h: usize, place: (u32, u8)) -> Result<Option<u8>, MaliError> {
-    match pr.nodes[x as usize] {
+fn lane_of(f: &Fs<'_>, pr: &mut Pairs, x: PairId, h: usize, place: (u32, u8)) -> Result<Option<PairId>, MaliError> {
+    match pr.nodes[x.ix()] {
         P::Leaf(Leaf::Lanes { k, c, e, d }) if k == e => {
             let c = if h == 0 { c } else { d };
             /* the lane's half of its pair's conversion when the pair is
@@ -25,7 +25,7 @@ fn lane_of(f: &Fs<'_>, pr: &mut Pairs, x: u8, h: usize, place: (u32, u8)) -> Res
             };
             Ok(Some(lone_node(pr, p, place)?))
         }
-        P::Leaf(Leaf::Pack { x: a, y: b }) if pr.scalar[a as usize] && pr.scalar[b as usize] => {
+        P::Leaf(Leaf::Pack { x: a, y: b }) if pr.scalar[a.ix()] && pr.scalar[b.ix()] => {
             Ok(Some(if h == 0 { a } else { b }))
         }
         /* one varying lane in both halves (`mix(vec3, vec3, float)`'s
@@ -59,7 +59,7 @@ fn lane_of(f: &Fs<'_>, pr: &mut Pairs, x: u8, h: usize, place: (u32, u8)) -> Res
 ///   `MKVEC.v2i16 r3, r5^.h0, r3^.h0`, `FADD.v2f16 r1, r1^.h00, r3.neg.h00`,
 ///   `FADD.v2f16 r3, r0.h00, r3^.neg.h11`, then the colour's `MKVEC.v2i16`).
 pub(super) fn lanes_apart(f: &Fs<'_>, pr: &mut Pairs) -> Result<(), MaliError> {
-    let lane = |f: &Fs<'_>, pr: &mut Pairs, x: u8, h: usize, place: (u32, u8)| {
+    let lane = |f: &Fs<'_>, pr: &mut Pairs, x: PairId, h: usize, place: (u32, u8)| {
         lane_of(f, pr, x, h, place)?.ok_or(MaliError::Defect(Defect::IrIndex))
     };
     for i in 0..pr.n {
@@ -67,34 +67,34 @@ pub(super) fn lanes_apart(f: &Fs<'_>, pr: &mut Pairs) -> Result<(), MaliError> {
         if pr.scalar[i] {
             continue;
         }
-        let lanes = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lanes { k, e, .. }) if k == e);
-        let pack = |x: u8| {
-            matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { x: u, y: w })
-                if pr.scalar[u as usize] && pr.scalar[w as usize])
+        let lanes = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Lanes { k, e, .. }) if k == e);
+        let pack = |x: PairId| {
+            matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Pack { x: u, y: w })
+                if pr.scalar[u.ix()] && pr.scalar[w.ix()])
         };
-        let splat = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Splat { .. }));
-        let neg_lane = match pr.nodes[a as usize] {
-            P::Op(Alu::Fneg, [d, ..]) if pr.scalar[a as usize] && pr.scalar[d as usize] => Some(d),
+        let splat = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Splat { .. }));
+        let neg_lane = match pr.nodes[a.ix()] {
+            P::Op(Alu::Fneg, [d, ..]) if pr.scalar[a.ix()] && pr.scalar[d.ix()] => Some(d),
             _ => None,
         };
         let place = pr.place[i];
-        let mut halves = [0u8; 2];
+        let mut halves = [PairId::NONE; 2];
         if let (Some(d), true, true) = (neg_lane, lanes(b), lanes(c)) {
-            let mut m = [0u8; 2];
+            let mut m = [PairId::NONE; 2];
             for (h, out) in m.iter_mut().enumerate() {
                 let n = lane(f, pr, b, h, place)?;
-                *out = lone_node(pr, P::Op(Alu::Fmul, [d, n, 0]), place)?;
+                *out = lone_node(pr, P::Op(Alu::Fmul, [d, n, PairId::NONE]), place)?;
             }
             let products = pr.push(P::Leaf(Leaf::Pack { x: m[0], y: m[1] }), place)?;
-            let negated = pr.push(P::Op(Alu::Fneg, [products, 0, 0]), place)?;
+            let negated = pr.push(P::Op(Alu::Fneg, [products, PairId::NONE, PairId::NONE]), place)?;
             for (h, out) in halves.iter_mut().enumerate() {
                 let l = lane(f, pr, c, h, place)?;
                 let part = lone_node(pr, P::Leaf(Leaf::Part { x: negated, h: h as u8 }), place)?;
-                *out = lone_node(pr, P::Op(Alu::Fadd, [l, part, 0]), place)?;
+                *out = lone_node(pr, P::Op(Alu::Fadd, [l, part, PairId::NONE]), place)?;
             }
         } else if pack(b) && (lanes(a) || splat(a)) && lanes(c) {
             for (h, out) in halves.iter_mut().enumerate() {
-                let mut s = [0u8; 3];
+                let mut s = [PairId::NONE; 3];
                 for (d, x) in s.iter_mut().zip([a, b, c]) {
                     *d = lane(f, pr, x, h, place)?;
                 }

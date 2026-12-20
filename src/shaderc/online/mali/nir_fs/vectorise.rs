@@ -14,7 +14,7 @@ pub(super) fn vectorise(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<u8, MaliError> {
+) -> Result<PairId, MaliError> {
     /* a mediump tree's constant is rounded to fp16 ([`f16_rtne`]) */
     let f16 = |bits: u32| f16_rtne(bits).ok_or(MaliError::Fp16Inexact);
     /* a pair [`vector_mates`] made stands where its first lane's component
@@ -231,7 +231,7 @@ pub(super) fn vectorise(
                 return Err(MaliError::FsOperandForm);
             }
             let raw = pr.push(P::Leaf(Leaf::Raw { k, h: i / 2 }), place)?;
-            P::Op(Alu::Fexp2, [raw, 0, 0])
+            P::Op(Alu::Fexp2, [raw, PairId::NONE, PairId::NONE])
         }
         /* the two lanes of a pair the walk made one at a time
          * ([`Fs::split`]): two computed lanes, each its own tree (a lane of
@@ -282,8 +282,8 @@ pub(super) fn vectorise(
             pr.hint = None;
             let lx = lane_tree(f, pr, x, pair, ubo)?;
             let ly = lane_tree(f, pr, y, pair, ubo)?;
-            let v = pr.push(P::Op(op, [lx, ly, 0]), place)?;
-            pr.transc_pair[v as usize] = true;
+            let v = pr.push(P::Op(op, [lx, ly, PairId::NONE]), place)?;
+            pr.transc_pair[v.ix()] = true;
             return Ok(v);
         }
         /* `sin`, `cos` or `log2` of an fp16 uniform's half beside
@@ -319,7 +319,7 @@ pub(super) fn vectorise(
                 return Err(MaliError::Arithmetic);
             }
             let raw = pr.push(P::Leaf(Leaf::RawPair { k, c, d }), place)?;
-            P::Op(op, [raw, 0, 0])
+            P::Op(op, [raw, PairId::NONE, PairId::NONE])
         }
         _ if vector_mated_apart(f, pr, a, b)
             || (matches!(f.alu_of(a), Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _))) && mated_apart(pr, a, b)) =>
@@ -328,7 +328,7 @@ pub(super) fn vectorise(
             let x = lane_tree(f, pr, a, pair, ubo)?;
             let y = lane_tree(f, pr, b, pair, ubo)?;
             let v = pr.push(P::Leaf(Leaf::Pack { x, y }), place)?;
-            pr.packed_apart[v as usize] = true;
+            pr.packed_apart[v.ix()] = true;
             return Ok(v);
         }
         /* the colour's first word, a lane of each of two columns of a
@@ -344,7 +344,7 @@ pub(super) fn vectorise(
          * r0^.neg.h11, r1^.neg.h11`, then `MKVEC.v2i16 r1, r2^.h0, r3^.h0`) */
         _ if column_lanes(f, a, b) => {
             pr.hint = None;
-            let lane = |pr: &mut Pairs, v: Val| -> Result<u8, MaliError> {
+            let lane = |pr: &mut Pairs, v: Val| -> Result<PairId, MaliError> {
                 let (Val::Lane(n, _), Some((Alu::Fneg, _))) = (v, f.alu_of(v)) else {
                     return lane_tree(f, pr, v, pair, ubo);
                 };
@@ -352,7 +352,7 @@ pub(super) fn vectorise(
                 let lanes = f.ir_vals.get(o).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let i = lanes[..2].iter().position(|&x| x == v).ok_or(MaliError::ColourForm)?;
                 let x = pair_node(f, pr, lanes[0], lanes[1], 0, ubo)?;
-                if !matches!(pr.nodes[x as usize], P::Op(Alu::Fneg, _)) {
+                if !matches!(pr.nodes[x.ix()], P::Op(Alu::Fneg, _)) {
                     return Err(MaliError::ColourForm);
                 }
                 lone_node(pr, P::Leaf(Leaf::Part { x, h: i as u8 }), (f.key(v), pair))
@@ -589,7 +589,7 @@ pub(super) fn vectorise(
                         _ => vectorise(f, pr, x, b, pair, ubo)?,
                     };
                     let k = pr.push(P::Leaf(Leaf::Const(0x3c00_bc00)), place)?;
-                    P::Op(Alu::Fmul, [v, k, 0])
+                    P::Op(Alu::Fmul, [v, k, PairId::NONE])
                 }
                 _ => {
                     let x = lane_tree(f, pr, a, pair, ubo)?;
@@ -704,7 +704,7 @@ pub(super) fn vectorise(
                 let Some((c, s)) = f.alu_of(sa[0]) else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 let x = lane_tree(f, pr, s[0], pair, ubo)?;
                 let y = lane_tree(f, pr, s[1], pair, ubo)?;
-                let mask = lone_node(pr, P::Op(c, [x, y, 0]), place)?;
+                let mask = lone_node(pr, P::Op(c, [x, y, PairId::NONE]), place)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
                 P::Op(Alu::Bcsel, [mask, t, e])
@@ -744,7 +744,7 @@ pub(super) fn vectorise(
             }
             let x = vectorise(f, pr, ca[0], cb[0], pair, ubo)?;
             let y = vectorise(f, pr, ca[1], cb[1], pair, ubo)?;
-            let mask = pr.push(P::Op(c, [x, y, 0]), place)?;
+            let mask = pr.push(P::Op(c, [x, y, PairId::NONE]), place)?;
             let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
             let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
             P::Op(Alu::Bcsel, [mask, t, e])
@@ -771,7 +771,7 @@ pub(super) fn vectorise(
         ) if f.alu_of(x).is_some() => {
             let l = vectorise(f, pr, x, c, pair, ubo)?;
             let r = vectorise(f, pr, x, d, pair, ubo)?;
-            P::Op(Alu::Fadd, [l, r, 0])
+            P::Op(Alu::Fadd, [l, r, PairId::NONE])
         }
         /* a sum whose two lanes read varying lanes of different
          * conversions (`in0.zxy + in1.yzx`: x reads `f2f16(v.z)`, y the
@@ -790,8 +790,8 @@ pub(super) fn vectorise(
             /* the late fusion: an fadd of a product is an ffma, the fadd's
              * first source matched first; then an fadd of a negated product
              * is the ffma of the negated first factor */
-            let neg_mul = |n: u8| match pr.nodes[n as usize] {
-                P::Op(Alu::Fneg, [m, ..]) => match pr.nodes[m as usize] {
+            let neg_mul = |n: PairId| match pr.nodes[n.ix()] {
+                P::Op(Alu::Fneg, [m, ..]) => match pr.nodes[m.ix()] {
                     P::Op(Alu::Fmul, [m0, m1, _]) => Some((m0, m1)),
                     _ => None,
                 },
@@ -801,9 +801,9 @@ pub(super) fn vectorise(
              * `ffma` NIR fuses (`fadd(c, fmul(a, b).xx)`): its constant a
              * pair of the constant (gm2_fsarith_1's `vec3(0.1) + vec3(0.8
              * * d)`, `FMA.v2f16 r1, u8.w0, r1^.h00, 0x2E660000.h11`) */
-            let wide = |pr: &mut Pairs, m: u8, n: u8| -> Result<u8, MaliError> {
-                match pr.nodes[m as usize] {
-                    P::Leaf(Leaf::Const(c)) if pr.scalar[m as usize] && pr.scalar[n as usize] => {
+            let wide = |pr: &mut Pairs, m: PairId, n: PairId| -> Result<PairId, MaliError> {
+                match pr.nodes[m.ix()] {
+                    P::Leaf(Leaf::Const(c)) if pr.scalar[m.ix()] && pr.scalar[n.ix()] => {
                         pr.push(P::Leaf(Leaf::Const(c & 0xffff | c << 16)), place)
                     }
                     _ => Ok(m),
@@ -815,7 +815,7 @@ pub(super) fn vectorise(
              * once, [`loop_used_once`]) */
             let one = |v: Val| f.used_once(v) || loop_used_once(f, v);
             let once = |k: usize| one(sa[k]) && one(sb[k]) && !f.is_unfused(sa[k]) && !f.is_unfused(sb[k]);
-            match (pr.nodes[x as usize], pr.nodes[y as usize]) {
+            match (pr.nodes[x.ix()], pr.nodes[y.ix()]) {
                 (P::Op(Alu::Fmul, [m0, m1, _]), _) if once(0) => {
                     P::Op(Alu::Ffma, [wide(pr, m0, x)?, wide(pr, m1, x)?, y])
                 }
@@ -823,9 +823,13 @@ pub(super) fn vectorise(
                     P::Op(Alu::Ffma, [wide(pr, m0, y)?, wide(pr, m1, y)?, x])
                 }
                 _ => match (neg_mul(x), neg_mul(y)) {
-                    (Some((m0, m1)), _) => P::Op(Alu::Ffma, [pr.push(P::Op(Alu::Fneg, [m0, 0, 0]), place)?, m1, y]),
-                    (_, Some((m0, m1))) => P::Op(Alu::Ffma, [pr.push(P::Op(Alu::Fneg, [m0, 0, 0]), place)?, m1, x]),
-                    _ => P::Op(Alu::Fadd, [x, y, 0]),
+                    (Some((m0, m1)), _) => {
+                        P::Op(Alu::Ffma, [pr.push(P::Op(Alu::Fneg, [m0, PairId::NONE, PairId::NONE]), place)?, m1, y])
+                    }
+                    (_, Some((m0, m1))) => {
+                        P::Op(Alu::Ffma, [pr.push(P::Op(Alu::Fneg, [m0, PairId::NONE, PairId::NONE]), place)?, m1, x])
+                    }
+                    _ => P::Op(Alu::Fadd, [x, y, PairId::NONE]),
                 },
             }
         }
@@ -871,21 +875,21 @@ pub(super) fn vectorise(
         (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) => {
             /* one sum of a loop's pass in both lanes beside a factor that
              * differs by lane: a sum of two lanes ([`Fs::loop_vector_sum`]) */
-            let side = |pr: &mut Pairs, k: usize| -> Result<u8, MaliError> {
+            let side = |pr: &mut Pairs, k: usize| -> Result<PairId, MaliError> {
                 let sum = if sa[k] == sb[k] && sa[1 - k] != sb[1 - k] { f.loop_vector_sum(sa[k]) } else { None };
                 let Some([p, q]) = sum else { return vectorise(f, pr, sa[k], sb[k], pair, ubo) };
                 let x = vectorise(f, pr, p, p, pair, ubo)?;
                 let y = vectorise(f, pr, q, q, pair, ubo)?;
-                let node = P::Op(Alu::Fadd, [x, y, 0]);
+                let node = P::Op(Alu::Fadd, [x, y, PairId::NONE]);
                 match (0..pr.n).find(|&i| !pr.scalar[i] && pr.nodes[i] == node) {
-                    Some(i) => Ok(i as u8),
+                    Some(i) => Ok(PairId::new(i)),
                     None => pr.push(node, (f.key(sa[k]), pair)),
                 }
             };
             let x = side(pr, 0)?;
             let y = side(pr, 1)?;
             divided_pair(f, pr, sa, sb, x, y)?;
-            P::Op(Alu::Fmul, [x, y, 0])
+            P::Op(Alu::Fmul, [x, y, PairId::NONE])
         }
         /* a `min` or `max` whose two lanes read varying lanes of different
          * conversions: each one lane, the word their `vec2`
@@ -916,10 +920,10 @@ pub(super) fn vectorise(
             if !matches!(pr.form(y), Form::Const | Form::Splat) {
                 return Err(MaliError::FsOperandForm);
             }
-            P::Op(op, [x, y, 0])
+            P::Op(op, [x, y, PairId::NONE])
         }
         (Some((op @ Alu::Fclamp(clamp::ZERO_ONE), sa)), Some((o2, sb))) if o2 == op => {
-            P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, 0, 0])
+            P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, PairId::NONE, PairId::NONE])
         }
         /* two lanes of `floor`: NIR's `ffloor` of the pair of their
          * operands, one `FROUND.v2f16.rtn` (gm2_terrarith_1's `16x2 %10 =
@@ -935,7 +939,7 @@ pub(super) fn vectorise(
             if let Some(v) = mod_floor::made(pr, x, place) {
                 return Ok(v);
             }
-            P::Op(Alu::Ffloor, [x, 0, 0])
+            P::Op(Alu::Ffloor, [x, PairId::NONE, PairId::NONE])
         }
         /* the front end's `ffma` (`mix`): its three sources in order */
         (Some((Alu::Ffma, sa)), Some((Alu::Ffma, sb))) => {
@@ -949,10 +953,10 @@ pub(super) fn vectorise(
          * every lane's product of the instruction ([`late_neg`]) */
         (Some((Alu::Fneg, sa)), Some((Alu::Fneg, sb))) if late_neg(f, a) && late_neg(f, b) => {
             let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
-            return pr.push(P::Op(Alu::Fneg, [x, 0, 0]), (place.0, place.1 + 2));
+            return pr.push(P::Op(Alu::Fneg, [x, PairId::NONE, PairId::NONE]), (place.0, place.1 + 2));
         }
         (Some((op @ (Alu::Fneg | Alu::Fabs), sa)), Some((o2, sb))) if o2 == op => {
-            P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, 0, 0])
+            P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, PairId::NONE, PairId::NONE])
         }
         /* the narrowed position: x and y in order (prec_84's `vec4(x / 64.0,
          * y / 64.0, ..)`); any other pairing of its lanes has no reference */
@@ -1240,7 +1244,7 @@ pub(super) fn vectorise(
                     let half = f16(c)?;
                     let x = lane_tree(f, pr, b, pair, ubo)?;
                     let v = pr.push(P::Leaf(Leaf::Lane { x, half, first: true }), place)?;
-                    pr.half_const[v as usize] = true;
+                    pr.half_const[v.ix()] = true;
                     return Ok(v);
                 }
                 (Some(_), None, _, Val::Const(c)) if !colour_word(f, a, b) => {
@@ -1248,7 +1252,7 @@ pub(super) fn vectorise(
                     let x = lane_tree(f, pr, a, pair, ubo)?;
                     let leaf = if half == 0 { Leaf::Zext(x) } else { Leaf::Lane { x, half, first: false } };
                     let v = pr.push(P::Leaf(leaf), place)?;
-                    pr.half_const[v as usize] = true;
+                    pr.half_const[v.ix()] = true;
                     return Ok(v);
                 }
                 /* a uniform's component, then 0.0, as the colour's first
@@ -1289,7 +1293,7 @@ pub(super) fn vectorise(
                     let x = lane_tree(f, pr, a, pair, ubo).map_err(form)?;
                     let y = lane_tree(f, pr, b, pair, ubo).map_err(form)?;
                     let v = pr.push(P::Leaf(Leaf::Pack { x, y }), place)?;
-                    pr.half_lane[v as usize] = true;
+                    pr.half_lane[v.ix()] = true;
                     return Ok(v);
                 }
                 (Some(_), ..) | (_, Some(_), ..) => return Err(MaliError::FsUniform),
@@ -1320,7 +1324,7 @@ pub(super) fn vectorise(
                     /* the negation stands where the lane's does */
                     let at = (f.key(b), pair);
                     let v = pr.push(P::Leaf(Leaf::Lane { x, half, first: true }), at)?;
-                    return pr.push(P::Op(Alu::Fneg, [v, 0, 0]), at);
+                    return pr.push(P::Op(Alu::Fneg, [v, PairId::NONE, PairId::NONE]), at);
                 }
                 /* `exp2` beside a constant (F-KBUILTIN): of a varying's lane,
                  * the expansion on the load's fp32 word narrowed alone
@@ -1398,7 +1402,7 @@ pub(super) fn vectorise(
         },
     };
     let v = pr.push(p, place)?;
-    pr.org[v as usize] = column_origin(f, a);
+    pr.org[v.ix()] = column_origin(f, a);
     Ok(v)
 }
 
@@ -1442,12 +1446,12 @@ fn exp2_of_lane(f: &Fs<'_>, v: Val) -> bool {
 
 /// [`exp2_of_lane`]'s lane alone: `bi_fexp_32` of the load's fp32 word
 /// ([`Leaf::RawLane`]), the narrowing its reader's.
-fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<u8, MaliError> {
+fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<PairId, MaliError> {
     let Some((Alu::Fexp2, [x, ..])) = f.alu_of(v) else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let (loc, i) = f.input_lane(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
     let (k, c) = index(f, loc, i)?;
     let raw = lone_node(pr, P::Leaf(Leaf::RawLane { k, c }), place)?;
-    lone_node(pr, P::Op(Alu::Fexp2, [raw, 0, 0]), place)
+    lone_node(pr, P::Op(Alu::Fexp2, [raw, PairId::NONE, PairId::NONE]), place)
 }
 
 /// Lanes `a` and `b` are two `dot(v, v)` chains of two scalar IR

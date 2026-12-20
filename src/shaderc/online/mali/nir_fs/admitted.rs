@@ -3,7 +3,7 @@
 //! The operand forms the selection admits at each place ([`ADMITTED`]), and
 //! the varying and read records.
 
-use super::{Alu, Leaf, Pairs, Swz, P};
+use super::{Alu, Leaf, PairId, Pairs, Swz, P};
 
 /// What a node of the colour is, as an operand or as an output word.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -197,22 +197,22 @@ pub const ADMITTED: u128 = {
 /// `roots` are the colour's two words. The graph is the one of the IR this
 /// compile was given: the shader's own, or the one the link folded the
 /// vertex shader's constant lanes into.
-pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
+pub(super) fn drawn_forms(pr: &Pairs, roots: [PairId; 2]) -> u128 {
     let nodes = &pr.nodes[..pr.n];
-    let node = |x: u8| pr.nodes[x as usize];
-    let reads = |n: &P, i: u8| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&i));
+    let node = |x: PairId| pr.nodes[x.ix()];
+    let reads = |n: &P, i: PairId| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&i));
     /* a word of the colour that no operation reads */
-    let word = |i: usize| roots.contains(&(i as u8)) && !nodes.iter().any(|n| reads(n, i as u8));
-    let halves = |x: u8| match node(x) {
+    let word = |i: usize| roots.contains(&PairId::new(i)) && !nodes.iter().any(|n| reads(n, PairId::new(i)));
+    let halves = |x: PairId| match node(x) {
         P::Leaf(Leaf::Const(b)) => Some([b as u16, (b >> 16) as u16]),
         _ => None,
     };
     let zero = |h: u16| h & 0x7fff == 0;
     /* a varying's or a uniform's pair in order */
     let pair =
-        |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H01, .. } | Leaf::Uniform { swz: Swz::H01, .. }));
-    let pair_or_neg = |x: u8| pair(x) || matches!(node(x), P::Op(Alu::Fneg, [y, ..]) if pair(y));
-    let mk = |x: u8| matches!(node(x), P::Leaf(Leaf::Mk { .. }));
+        |x: PairId| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H01, .. } | Leaf::Uniform { swz: Swz::H01, .. }));
+    let pair_or_neg = |x: PairId| pair(x) || matches!(node(x), P::Op(Alu::Fneg, [y, ..]) if pair(y));
+    let mk = |x: PairId| matches!(node(x), P::Leaf(Leaf::Mk { .. }));
     /* the constant operands of the two words, when both words are `op` of a
      * constant pair at source `k` and a lane beside a constant at the other:
      * Mesa keeps one constant vector's two pairs as they are only while no
@@ -257,15 +257,19 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
      * same way (random.swizzle.fragment.3). */
     let mk_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Mk);
     let swapped = |k: u8| nodes.iter().any(|n| matches!(*n, P::Leaf(Leaf::Half { k: l, swz: Swz::H10, .. }) if l == k));
-    let lone = |x: u8| pr.scalar[x as usize] && matches!(node(x), P::Op(..));
+    let lone = |x: PairId| pr.scalar[x.ix()] && matches!(node(x), P::Op(..));
     let lone_trees = (0..pr.n)
-        .filter(|&i| lone(i as u8) && !nodes.iter().enumerate().any(|(j, n)| pr.scalar[j] && reads(n, i as u8)))
+        .filter(|&i| {
+            lone(PairId::new(i)) && !nodes.iter().enumerate().any(|(j, n)| pr.scalar[j] && reads(n, PairId::new(i)))
+        })
         .count();
     /* the colour's other word is a constant pair */
-    let beside_const = |i: usize| roots.iter().any(|&r| r as usize != i && halves(r).is_some());
-    let sum_const = |i: usize, y: u8, lane: bool| {
+    let beside_const = |i: usize| roots.iter().any(|&r| r.ix() != i && halves(r).is_some());
+    let sum_const = |i: usize, y: PairId, lane: bool| {
         halves(y).is_some_and(|h| !zero(h[0]) && !zero(h[1]) && h[0] != h[1])
-            && (i as u8 == roots[0] && roots[0] != roots[1] || both_apart(Alu::Fadd, 1) || lane && beside_const(i))
+            && (PairId::new(i) == roots[0] && roots[0] != roots[1]
+                || both_apart(Alu::Fadd, 1)
+                || lane && beside_const(i))
     };
     let ma = nodes.iter().enumerate().filter(|(_, n)| mk_first(n)).all(|(i, n)| match *n {
         P::Op(_, [x, y, _]) => {
@@ -275,7 +279,7 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
                 P::Leaf(Leaf::Pack { x: a, y: b }) => lone(a) != lone(b),
                 _ => lane,
             };
-            first && !pr.packed_apart[x as usize] && word(i) && (pair_or_neg(y) || sum_const(i, y, lane))
+            first && !pr.packed_apart[x.ix()] && word(i) && (pair_or_neg(y) || sum_const(i, y, lane))
         }
         P::Leaf(_) => false,
     });
@@ -298,14 +302,14 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
             if pr.form(y) == Form::Mk && !matches!(node(y), P::Leaf(Leaf::Mk { first: true, .. })))
     };
     let rcp =
-        |x: u8| pr.scalar[x as usize] && matches!(node(x), P::Op(Alu::Frcp, [l, ..]) if matches!(node(l), P::Leaf(_)));
-    let uniform_pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Uniform { swz: Swz::H01, .. }));
+        |x: PairId| pr.scalar[x.ix()] && matches!(node(x), P::Op(Alu::Frcp, [l, ..]) if matches!(node(l), P::Leaf(_)));
+    let uniform_pair = |x: PairId| matches!(node(x), P::Leaf(Leaf::Uniform { swz: Swz::H01, .. }));
     /* the product's one reader is a word of the colour, its product with a
      * uniform's pair */
     let scaled = |i: usize| {
-        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, i as u8));
+        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, PairId::new(i)));
         let by_uniform = |(j, r): (usize, &P)| {
-            matches!(*r, P::Op(Alu::Fmul, [a, u, _]) if a == i as u8 && uniform_pair(u)) && word(j)
+            matches!(*r, P::Op(Alu::Fmul, [a, u, _]) if a == PairId::new(i) && uniform_pair(u)) && word(j)
         };
         readers.next().is_some_and(by_uniform) && readers.next().is_none()
     };
@@ -339,7 +343,7 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
     let ng = nodes.iter().enumerate().filter(|(_, n)| neg_mk(n)).all(|(i, n)| {
         let fused = |(j, r): (usize, &P)| match *r {
             P::Op(Alu::Ffma, [a, b, c]) => {
-                a == i as u8
+                a == PairId::new(i)
                     && b != a
                     && c != a
                     && word(j)
@@ -348,7 +352,7 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
             }
             _ => false,
         };
-        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, i as u8));
+        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, PairId::new(i)));
         matches!(*n, P::Op(_, [x, ..]) if mk(x)) && readers.next().is_some_and(fused) && readers.next().is_none()
     });
     if ng && nodes.iter().any(neg_mk) {
@@ -359,7 +363,7 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
      * its negation, both words of the colour such sums: `float + vec4`,
      * `float - vec4` (deqp_fsopform_sa_add_float_vec4: `FADD.v2f16 r2,
      * r0.h00, r2^.h10`) */
-    let swapped_pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H10, .. }));
+    let swapped_pair = |x: PairId| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H10, .. }));
     let lane_sum = |i: usize| match nodes[i] {
         P::Op(Alu::Fadd, [x, y, _]) => {
             matches!(node(x), P::Leaf(Leaf::Splat { .. }))
@@ -370,7 +374,7 @@ pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
     };
     let splat_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Splat);
     let sa = roots[0] != roots[1]
-        && roots.iter().all(|&r| lane_sum(r as usize))
+        && roots.iter().all(|&r| lane_sum(r.ix()))
         && (0..pr.n).filter(|&i| splat_first(&nodes[i])).all(lane_sum);
     if sa {
         out |= prod(Form::Splat, Place::AddA);

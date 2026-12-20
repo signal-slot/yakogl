@@ -94,31 +94,31 @@ pub(super) fn chain_lane(f: &Fs<'_>, v: Val) -> Option<ChainLane> {
     (f.uniform_dword(qw) == Some(qd + 3)).then_some(ChainLane { loc, qd, lane, pw, qw })
 }
 
-fn lone(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+fn lone(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<PairId, MaliError> {
     lone_node(pr, p, place)
 }
 
 /// A row that is not fp16 lanes ([`wide_row`]), one for equal sources.
-fn wide(pr: &mut Pairs, op: Alu, s: [u8; 3], place: (u32, u8)) -> Result<u8, MaliError> {
+fn wide(pr: &mut Pairs, op: Alu, s: [PairId; 3], place: (u32, u8)) -> Result<PairId, MaliError> {
     let p = P::Op(op, s);
     if let Some(i) = (0..pr.n).find(|&i| pr.wide32[i] && pr.nodes[i] == p) {
-        return Ok(i as u8);
+        return Ok(PairId::new(i));
     }
     let x = pr.push(p, place)?;
-    pr.scalar[x as usize] = true;
-    pr.wide32[x as usize] = true;
+    pr.scalar[x.ix()] = true;
+    pr.wide32[x.ix()] = true;
     Ok(x)
 }
 
 /// A node of two lanes, one for equal sources.
-fn two(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+fn two(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<PairId, MaliError> {
     match (0..pr.n).find(|&i| !pr.scalar[i] && pr.nodes[i] == p) {
-        Some(i) => Ok(i as u8),
+        Some(i) => Ok(PairId::new(i)),
         None => pr.push(p, place),
     }
 }
 
-fn part(pr: &mut Pairs, x: u8, h: u8, place: (u32, u8)) -> Result<u8, MaliError> {
+fn part(pr: &mut Pairs, x: PairId, h: u8, place: (u32, u8)) -> Result<PairId, MaliError> {
     lone(pr, P::Leaf(Leaf::Part { x, h }), place)
 }
 
@@ -134,7 +134,7 @@ fn part(pr: &mut Pairs, x: u8, h: u8, place: (u32, u8)) -> Result<u8, MaliError>
 /// three of one `p` (gm2_ideaslane_7); two chains, a chain with a lane no
 /// select reads, and chains of two `p`s have no reference and keep
 /// [`MaliError::ColourForm`].
-pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<u8, MaliError> {
+pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<PairId, MaliError> {
     let found = |pr: &Pairs| pr.ret[..pr.nret].iter().find(|r| r.0 == v).map(|r| r.1);
     if let Some(x) = found(pr) {
         return Ok(x);
@@ -195,55 +195,55 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         let qz = lone(pr, uni(comp + 1, Swz::H00), at)?;
         let qw = lone(pr, uni(comp + 1, Swz::H11), at)?;
         /* `vec3(q)`, the third return's value, widened */
-        let mut wq = [0u8; 3];
+        let mut wq = [PairId::NONE; 3];
         for (o, x) in wq.iter_mut().zip([qx, qy, qz]) {
-            *o = wide(pr, Alu::F2f32, [x, 0, 0], at)?;
+            *o = wide(pr, Alu::F2f32, [x, PairId::NONE, PairId::NONE], at)?;
         }
         let pxy = two(pr, P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }), at)?;
         let pz = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H00 }), at)?;
         let pw = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H11 }), at)?;
         let zero = lone(pr, P::Leaf(Leaf::Const(0)), at)?;
-        let mp = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [pw, zero, 0]), at)?;
-        let mq = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [qw, zero, 0]), at)?;
-        let and = lone(pr, P::Op(Alu::Iand, [mp, mq, 0]), at)?;
+        let mp = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [pw, zero, PairId::NONE]), at)?;
+        let mq = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [qw, zero, PairId::NONE]), at)?;
+        let and = lone(pr, P::Op(Alu::Iand, [mp, mq, PairId::NONE]), at)?;
         /* `-p`, then `q - p` */
-        let npxy = two(pr, P::Op(Alu::Fneg, [pxy, 0, 0]), at)?;
-        let npz = lone(pr, P::Op(Alu::Fneg, [pz, 0, 0]), at)?;
-        let dxy = two(pr, P::Op(Alu::Fadd, [qxy, npxy, 0]), at)?;
-        let dz = lone(pr, P::Op(Alu::Fadd, [qz, npz, 0]), at)?;
-        let mut wnp = [0u8; 3];
+        let npxy = two(pr, P::Op(Alu::Fneg, [pxy, PairId::NONE, PairId::NONE]), at)?;
+        let npz = lone(pr, P::Op(Alu::Fneg, [pz, PairId::NONE, PairId::NONE]), at)?;
+        let dxy = two(pr, P::Op(Alu::Fadd, [qxy, npxy, PairId::NONE]), at)?;
+        let dz = lone(pr, P::Op(Alu::Fadd, [qz, npz, PairId::NONE]), at)?;
+        let mut wnp = [PairId::NONE; 3];
         for (l, o) in wnp.iter_mut().enumerate() {
             let h = if l == 2 { npz } else { part(pr, npxy, l as u8, at)? };
-            *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
+            *o = wide(pr, Alu::F2f32, [h, PairId::NONE, PairId::NONE], at)?;
         }
         /* the quotients: z a lane alone, x and y a pair */
-        let rq = lone(pr, P::Op(Alu::Frcp, [qw, 0, 0]), at)?;
-        let rp = lone(pr, P::Op(Alu::Frcp, [pw, 0, 0]), at)?;
-        let pxyq = two(pr, P::Op(Alu::Fmul, [pxy, rp, 0]), at)?;
-        let pzq = lone(pr, P::Op(Alu::Fmul, [pz, rp, 0]), at)?;
-        let npxyq = two(pr, P::Op(Alu::Fneg, [pxyq, 0, 0]), at)?;
-        let npzq = lone(pr, P::Op(Alu::Fneg, [pzq, 0, 0]), at)?;
+        let rq = lone(pr, P::Op(Alu::Frcp, [qw, PairId::NONE, PairId::NONE]), at)?;
+        let rp = lone(pr, P::Op(Alu::Frcp, [pw, PairId::NONE, PairId::NONE]), at)?;
+        let pxyq = two(pr, P::Op(Alu::Fmul, [pxy, rp, PairId::NONE]), at)?;
+        let pzq = lone(pr, P::Op(Alu::Fmul, [pz, rp, PairId::NONE]), at)?;
+        let npxyq = two(pr, P::Op(Alu::Fneg, [pxyq, PairId::NONE, PairId::NONE]), at)?;
+        let npzq = lone(pr, P::Op(Alu::Fneg, [pzq, PairId::NONE, PairId::NONE]), at)?;
         let qxyq = two(pr, P::Op(Alu::Ffma, [qxy, rq, npxyq]), at)?;
         let qzq = lone(pr, P::Op(Alu::Ffma, [qz, rq, npzq]), at)?;
-        let mut wquot = [0u8; 3];
+        let mut wquot = [PairId::NONE; 3];
         for (l, o) in wquot.iter_mut().enumerate() {
             let h = if l == 2 { qzq } else { part(pr, qxyq, l as u8, at)? };
-            *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
+            *o = wide(pr, Alu::F2f32, [h, PairId::NONE, PairId::NONE], at)?;
         }
         /* the two inner selects, fp32, each level x, y, z */
-        let m32 = wide(pr, Alu::I2i32, [mq, 0, 0], at)?;
-        let mut inner = [0u8; 3];
+        let m32 = wide(pr, Alu::I2i32, [mq, PairId::NONE, PairId::NONE], at)?;
+        let mut inner = [PairId::NONE; 3];
         for l in 0..3 {
             inner[l] = wide(pr, Alu::Bcsel, [m32, wq[l], wquot[l]], at)?;
         }
-        let m32 = wide(pr, Alu::I2i32, [mp, 0, 0], at)?;
+        let m32 = wide(pr, Alu::I2i32, [mp, PairId::NONE, PairId::NONE], at)?;
         for l in 0..3 {
             inner[l] = wide(pr, Alu::Bcsel, [m32, wnp[l], inner[l]], at)?;
         }
         /* the fp32 chain narrowed, then the outer select, a lane each */
-        let mut narrow = [0u8; 3];
+        let mut narrow = [PairId::NONE; 3];
         for l in 0..3 {
-            narrow[l] = wide(pr, Alu::F2f16, [inner[l], 0, 0], at)?;
+            narrow[l] = wide(pr, Alu::F2f16, [inner[l], PairId::NONE, PairId::NONE], at)?;
         }
         for l in 0..3 {
             let then = if l == 2 { dz } else { part(pr, dxy, l as u8, at)? };
@@ -262,18 +262,18 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
 pub(super) fn wide_row(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    x: u8,
+    x: PairId,
     lv: &Leaves,
-    val: &mut [Option<Src>; MAX_PAIRS],
+    val: &mut [Option<Src>],
     rows: &mut u128,
 ) -> Result<(), MaliError> {
-    let P::Op(a, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let P::Op(a, srcs) = pr.nodes[x.ix()] else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let n = a.arity().min(3);
     let mut s = [Src::NULL; 3];
     for (o, &y) in s.iter_mut().zip(&srcs[..n]) {
         *o = operand(pr, y, lv, val)?;
     }
-    let low = matches!(pr.nodes[srcs[0] as usize], P::Op(..));
+    let low = matches!(pr.nodes[srcs[0].ix()], P::Op(..));
     let r = match a {
         Alu::F2f32 | Alu::I2i32 => {
             if low {
@@ -285,6 +285,6 @@ pub(super) fn wide_row(
         Alu::F2f16 => Row { op: a, bits: 16, width: 1 },
         _ => return Err(MaliError::Defect(Defect::IrIndex)),
     };
-    val[x as usize] = Some(Src::ssa(row(p, rows, r, &s[..n])?));
+    val[x.ix()] = Some(Src::ssa(row(p, rows, r, &s[..n])?));
     Ok(())
 }

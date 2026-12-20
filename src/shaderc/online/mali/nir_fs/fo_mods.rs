@@ -43,7 +43,7 @@ const NEG_LO: u32 = 0x3C00_BC00;
 /// productions those shapes draw that [`ADMITTED`] lacks: a sum's other
 /// operand as the addend of the `ffma` the sum became. `f.prods` is noted
 /// again from the colour's words `roots`.
-pub(super) fn source_mods(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> Result<u128, MaliError> {
+pub(super) fn source_mods(f: &mut Fs<'_>, pr: &mut Pairs, roots: [PairId; 2]) -> Result<u128, MaliError> {
     let mut live = [false; MAX_PAIRS];
     for r in roots {
         mark(pr, r, &mut live);
@@ -56,13 +56,13 @@ pub(super) fn source_mods(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> Res
     let mut admitted = 0;
     let mut changed = false;
     for i in 0..n {
-        if !live[i] || pr.scalar[i] || roots.contains(&(i as u8)) {
+        if !live[i] || pr.scalar[i] || roots.contains(&PairId::new(i)) {
             continue;
         }
         match pr.nodes[i] {
             P::Op(Alu::Fneg, [x, ..])
                 if two_words(f, pr, x)
-                    && (x as usize) < i
+                    && x.ix() < i
                     && plain(pr, x)
                     && only_reader(pr, &live, x, i)
                     && float_reads(pr, &live, i) =>
@@ -70,21 +70,21 @@ pub(super) fn source_mods(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> Res
                 /* the inner product takes the `vec2`'s own slot, so it is
                  * made before the outer one, which keeps the `fneg`'s: the
                  * nodes of one place are made in index order ([`select`]) */
-                let place = (pr.place[x as usize].0, pr.place[i].1);
+                let place = (pr.place[x.ix()].0, pr.place[i].1);
                 pr.place[i] = place;
-                let pair = pr.push(pr.nodes[x as usize], pr.place[x as usize])?;
+                let pair = pr.push(pr.nodes[x.ix()], pr.place[x.ix()])?;
                 let hi = pr.push(P::Leaf(Leaf::Const(NEG_HI)), place)?;
-                pr.nodes[x as usize] = P::Op(Alu::Fmul, [pair, hi, 0]);
-                pr.place[x as usize] = place;
+                pr.nodes[x.ix()] = P::Op(Alu::Fmul, [pair, hi, PairId::NONE]);
+                pr.place[x.ix()] = place;
                 admitted |= negated(pr, &live, i, x, NEG_LO)?;
                 changed = true;
             }
             P::Leaf(Leaf::Lane { x, half, first }) if float_reads(pr, &live, i) && !summed(pr, &live, i) => {
-                let P::Op(Alu::Fneg, [y, ..]) = pr.nodes[x as usize] else { continue };
+                let P::Op(Alu::Fneg, [y, ..]) = pr.nodes[x.ix()] else { continue };
                 /* the negation of a varying's lane as loaded: an operation's
                  * negation Mesa's earlier rules take into the operation */
-                let lane = matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { .. } | Leaf::Splat { .. }));
-                if !pr.scalar[x as usize] || !lane {
+                let lane = matches!(pr.nodes[y.ix()], P::Leaf(Leaf::Half { .. } | Leaf::Splat { .. }));
+                if !pr.scalar[x.ix()] || !lane {
                     continue;
                 }
                 let place = pr.place[i];
@@ -114,15 +114,15 @@ pub(super) fn source_mods(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> Res
 /// (gm2_varylink_pack_v2v3's `MKVEC.v2i16 r5, r3.h1, r4.h0`, `FADD.v2f16
 /// r2, r2^, r5^.neg`) or the lanes are of two loads (deqp_opform_matneg_mat3)
 /// Mesa negates the `vec2` as a source modifier.
-fn two_words(f: &Fs<'_>, pr: &Pairs, x: u8) -> bool {
-    matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lanes { k, c, e, d })
+fn two_words(f: &Fs<'_>, pr: &Pairs, x: PairId) -> bool {
+    matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Lanes { k, c, e, d })
         if k == e && c / 2 != d / 2 && (!pair_read(f, k, c) || !pair_read(f, k, d)))
 }
 
 /// Pair node `x` carries none of the per-node marks the selection reads
 /// by index (it is rewritten in place).
-fn plain(pr: &Pairs, x: u8) -> bool {
-    let x = x as usize;
+fn plain(pr: &Pairs, x: PairId) -> bool {
+    let x = x.ix();
     !pr.packed_apart[x]
         && !pr.half_const[x]
         && !pr.half_lane[x]
@@ -133,13 +133,13 @@ fn plain(pr: &Pairs, x: u8) -> bool {
 }
 
 /// Node `i` is the one live node that reads node `x`.
-fn only_reader(pr: &Pairs, live: &[bool; MAX_PAIRS], x: u8, i: usize) -> bool {
-    (0..pr.n).filter(|&j| live[j] && refers(pr, j, x as usize)).all(|j| j == i)
+fn only_reader(pr: &Pairs, live: &[bool], x: PairId, i: usize) -> bool {
+    (0..pr.n).filter(|&j| live[j] && refers(pr, j, x.ix())).all(|j| j == i)
 }
 
 /// Node `j` reads node `i`: an operation's source, or a leaf made of it.
 fn refers(pr: &Pairs, j: usize, i: usize) -> bool {
-    let i = i as u8;
+    let i = PairId::new(i);
     match pr.nodes[j] {
         P::Op(op, s) => s[..op.arity()].contains(&i),
         P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, .. } | Leaf::Part { x: y, .. }) => y == i,
@@ -150,7 +150,7 @@ fn refers(pr: &Pairs, j: usize, i: usize) -> bool {
 
 /// Every live reader of node `i` is a two-lane sum, product or `ffma`
 /// (`is_only_used_as_float`), and there is one: no leaf packs it.
-fn float_reads(pr: &Pairs, live: &[bool; MAX_PAIRS], i: usize) -> bool {
+fn float_reads(pr: &Pairs, live: &[bool], i: usize) -> bool {
     let float = |j: usize| match pr.nodes[j] {
         P::Op(op, _) => !pr.scalar[j] && matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma),
         P::Leaf(_) => false,
@@ -163,7 +163,7 @@ fn float_reads(pr: &Pairs, live: &[bool; MAX_PAIRS], i: usize) -> bool {
 /// into the sum's constants (deqp_dg_global_swz8's `d - .. - vec4(c, b,
 /// -6.5, a).tpqs`: `FADD.v2f16 r0, u3.w1, r0^.h11`), so the `vec2` holds no
 /// `fneg@16` for the late rule.
-fn summed(pr: &Pairs, live: &[bool; MAX_PAIRS], i: usize) -> bool {
+fn summed(pr: &Pairs, live: &[bool], i: usize) -> bool {
     (0..pr.n).any(|j| live[j] && matches!(pr.nodes[j], P::Op(Alu::Fadd, _)) && refers(pr, j, i))
 }
 
@@ -171,16 +171,16 @@ fn summed(pr: &Pairs, live: &[bool; MAX_PAIRS], i: usize) -> bool {
 /// reader the `ffma(inner, k, other)` of the late fusion
 /// (nir_opt_algebraic.py's `fadd(fmul(a, b), c)`, the product used once):
 /// the production of the sum's other operand as the addend.
-fn negated(pr: &mut Pairs, live: &[bool; MAX_PAIRS], i: usize, inner: u8, k: u32) -> Result<u128, MaliError> {
+fn negated(pr: &mut Pairs, live: &[bool], i: usize, inner: PairId, k: u32) -> Result<u128, MaliError> {
     let place = pr.place[i];
     let kn = pr.push(P::Leaf(Leaf::Const(k)), place)?;
-    pr.nodes[i] = P::Op(Alu::Fmul, [inner, kn, 0]);
+    pr.nodes[i] = P::Op(Alu::Fmul, [inner, kn, PairId::NONE]);
     /* the one reader, a sum: the product is used once */
     let mut readers = (0..pr.n).filter(|&j| live[j] && refers(pr, j, i));
     let (Some(j), None) = (readers.next(), readers.next()) else { return Ok(0) };
     let P::Op(Alu::Fadd, [a, b, _]) = pr.nodes[j] else { return Ok(0) };
-    let other = if a as usize == i { b } else { a };
-    if other as usize == i {
+    let other = if a.ix() == i { b } else { a };
+    if other.ix() == i {
         return Ok(0);
     }
     pr.nodes[j] = P::Op(Alu::Ffma, [inner, kn, other]);
@@ -190,7 +190,7 @@ fn negated(pr: &mut Pairs, live: &[bool; MAX_PAIRS], i: usize, inner: u8, k: u32
 /// Lane `c` of load `k` as a node of one lane: its half of its pair's
 /// conversion when the pair is read, else its own conversion
 /// ([`lane_tree`]'s varying arm).
-fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<u8, MaliError> {
+fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<PairId, MaliError> {
     let p = if pair_read(f, k, c) {
         P::Leaf(Leaf::Half { k, h: c / 2, swz: if c.is_multiple_of(2) { Swz::H00 } else { Swz::H11 } })
     } else {
@@ -204,8 +204,8 @@ fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<u8
 /// its word: the `fabs` of that word's pair, the one of lane `c` alone,
 /// `i` the `vec2` of `|c|` and its half, the one-lane node its other half
 /// (module doc). Whether it was rewritten.
-fn abs_apart(f: &Fs<'_>, pr: &mut Pairs, live: &[bool; MAX_PAIRS], i: usize, x: u8) -> Result<bool, MaliError> {
-    let P::Leaf(Leaf::Lanes { k, c, e, d }) = pr.nodes[x as usize] else { return Ok(false) };
+fn abs_apart(f: &Fs<'_>, pr: &mut Pairs, live: &[bool], i: usize, x: PairId) -> Result<bool, MaliError> {
+    let P::Leaf(Leaf::Lanes { k, c, e, d }) = pr.nodes[x.ix()] else { return Ok(false) };
     if k != e || c / 2 == d / 2 || pair_read(f, k, c) {
         return Ok(false);
     }
@@ -213,14 +213,14 @@ fn abs_apart(f: &Fs<'_>, pr: &mut Pairs, live: &[bool; MAX_PAIRS], i: usize, x: 
     let swz = if mate.is_multiple_of(2) { Swz::H00 } else { Swz::H11 };
     let half = P::Leaf(Leaf::Half { k, h: d / 2, swz });
     let other = (0..pr.n).find(|&j| {
-        live[j] && pr.scalar[j] && matches!(pr.nodes[j], P::Op(Alu::Fabs, [y, ..]) if pr.nodes[y as usize] == half)
+        live[j] && pr.scalar[j] && matches!(pr.nodes[j], P::Op(Alu::Fabs, [y, ..]) if pr.nodes[y.ix()] == half)
     });
     let Some(j) = other else { return Ok(false) };
     let place = pr.place[i];
     let l = lane(f, pr, k, c, place)?;
-    let lone = lone_node(pr, P::Op(Alu::Fabs, [l, 0, 0]), place)?;
+    let lone = lone_node(pr, P::Op(Alu::Fabs, [l, PairId::NONE, PairId::NONE]), place)?;
     let pair = pr.push(P::Leaf(Leaf::Half { k, h: d / 2, swz: Swz::H01 }), place)?;
-    let abs = pr.push(P::Op(Alu::Fabs, [pair, 0, 0]), place)?;
+    let abs = pr.push(P::Op(Alu::Fabs, [pair, PairId::NONE, PairId::NONE]), place)?;
     let low = lone_node(pr, P::Leaf(Leaf::Part { x: abs, h: d % 2 }), place)?;
     pr.nodes[i] = P::Leaf(Leaf::Pack { x: lone, y: low });
     pr.nodes[j] = P::Leaf(Leaf::Part { x: abs, h: mate % 2 });

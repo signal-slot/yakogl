@@ -16,7 +16,7 @@ use super::*;
 pub(super) enum ProjLane {
     F32(u32),
     Input(u8, u8),
-    Node(u8, Swz),
+    Node(PairId, Swz),
 }
 
 /// A lane the walk takes as a projection's s, t or divisor: a constant, a
@@ -135,7 +135,7 @@ pub(super) fn proj_raw(l: Option<[ProjLane; 3]>) -> [Option<(u8, u8)>; 3] {
 }
 
 /// The fp16 nodes a projection's lanes read.
-pub(super) fn proj_nodes(l: Option<[ProjLane; 3]>) -> [Option<u8>; 3] {
+pub(super) fn proj_nodes(l: Option<[ProjLane; 3]>) -> [Option<PairId>; 3] {
     l.map_or([None; 3], |l| {
         l.map(|l| match l {
             ProjLane::Node(x, _) => Some(x),

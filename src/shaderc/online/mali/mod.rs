@@ -1660,7 +1660,7 @@ fn compile_stage<'s>(
              * uniform declared highp is Mesa's fp32 one, refused */
             let highp = |name: &str| fp32(name);
             select::UboLayout::fs16(m, &f.nir, &highp)
-                .and_then(|ubo| nir_fs::select(&mut p, &mut f, &ubo).map(|()| ubo))
+                .and_then(|ubo| nir_fs::select(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         };
         marks.note(Table::NirNodes, f.nir.n);
         marks.note(Table::FragPairNodes, f.npairs);

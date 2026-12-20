@@ -639,7 +639,7 @@ FAMILIES = [
     ('new:FRAGCOORD_FP16', False, 'fp16 arithmetic on gl_FragCoord'),
     ('new:DISCARD_FORM', False, 'a discard other than'),
     ('new:TEX_VS_FORM', False, 'a vertex shader texture look-up other than'),
-    ('new:COLOUR_TOO_LARGE', False, 'a fragment colour of more than 255'),
+    ('new:COLOUR_TOO_LARGE', False, 'a fragment colour of more than '),
 ]
 TAKEN = OrderedDict()
 for fam, taken, _ in FAMILIES:

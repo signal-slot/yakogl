@@ -39,11 +39,11 @@ pub(super) fn quotient_floor(f: &Fs<'_>, fl: Val, x: Val) -> bool {
 /// then `FMA.v2f16 r2, r2^, u2.w1, r3^.neg`). Admitted only when every
 /// negation third in a fused product is of that product.
 pub(super) fn floor_products(pr: &Pairs) -> u128 {
-    let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
-    let floor = |x: u8| matches!(pr.nodes[x as usize], P::Op(Alu::Ffloor, _));
-    let neg_floor_product = |z: u8| match pr.nodes[z as usize] {
+    let konst = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Const(_)));
+    let floor = |x: PairId| matches!(pr.nodes[x.ix()], P::Op(Alu::Ffloor, _));
+    let neg_floor_product = |z: PairId| match pr.nodes[z.ix()] {
         P::Op(Alu::Fneg, [m, ..]) => {
-            matches!(pr.nodes[m as usize], P::Op(Alu::Fmul, [k, fl, _]) if konst(k) && floor(fl))
+            matches!(pr.nodes[m.ix()], P::Op(Alu::Fmul, [k, fl, _]) if konst(k) && floor(fl))
         }
         _ => false,
     };
@@ -64,22 +64,24 @@ pub(super) fn floor_products(pr: &Pairs) -> u128 {
 /// 0.25` and by `j - 4.0 * a`) is one `ffloor` in NIR, and the constants
 /// under it are counted once by `va_count_constants` (gm2_terrarith_8:
 /// 0.75 and 3.0 both pushed, each read by two instructions).
-pub(super) fn made(pr: &Pairs, x: u8, place: (u32, u8)) -> Option<u8> {
+pub(super) fn made(pr: &Pairs, x: PairId, place: (u32, u8)) -> Option<PairId> {
     (0..pr.n).find_map(|i| match pr.nodes[i] {
-        P::Op(Alu::Ffloor, [y, ..]) if !pr.scalar[i] && pr.place[i] == place && same_tree(pr, x, y) => Some(i as u8),
+        P::Op(Alu::Ffloor, [y, ..]) if !pr.scalar[i] && pr.place[i] == place && same_tree(pr, x, y) => {
+            Some(PairId::new(i))
+        }
         _ => None,
     })
 }
 
 /// Trees `x` and `y` are equal: the same leaves under the same operations.
-fn same_tree(pr: &Pairs, x: u8, y: u8) -> bool {
+fn same_tree(pr: &Pairs, x: PairId, y: PairId) -> bool {
     if x == y {
         return true;
     }
-    if pr.scalar[x as usize] != pr.scalar[y as usize] {
+    if pr.scalar[x.ix()] != pr.scalar[y.ix()] {
         return false;
     }
-    match (pr.nodes[x as usize], pr.nodes[y as usize]) {
+    match (pr.nodes[x.ix()], pr.nodes[y.ix()]) {
         (P::Op(a, s), P::Op(b, t)) => a == b && (0..a.arity().min(3)).all(|k| same_tree(pr, s[k], t[k])),
         /* a leaf over other nodes (`Pack`, `Lane`) names them by index: equal
          * only as the same node */

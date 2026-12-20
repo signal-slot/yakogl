@@ -94,8 +94,8 @@ pub(super) fn unfactored_pair(f: &Fs<'_>, x: [Val; 2], y: [Val; 2]) -> bool {
 ///   [`unfactored_pair`] (`FMA.v2f16 r0, r5^, r8.h00, r0^`), or one
 ///   lane of it alone, each a later sum's lane of [`split_pair`]
 ///   (`FMA.v2f16 r2, r7^.h00, r8.h00, r0.h00`).
-pub(super) fn divided_column(f: &Fs<'_>, pr: &Pairs, k: usize, other: u8) -> bool {
-    match (k, pr.nodes[other as usize]) {
+pub(super) fn divided_column(f: &Fs<'_>, pr: &Pairs, k: usize, other: PairId) -> bool {
+    match (k, pr.nodes[other.ix()]) {
         (0, P::Leaf(Leaf::Const(_))) => true,
         (0, P::Leaf(Leaf::Pack { .. })) => f.mat_col != 0,
         (1, P::Leaf(Leaf::Half { swz: Swz::H01, .. } | Leaf::Splat { .. })) => f.mat_col != 0,
