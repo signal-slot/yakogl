@@ -337,7 +337,14 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * reads stands between them (deqp_fs16const_scalar_conversion_
      * fragment_40: the first's two constants are pushed before the
      * vector's, `u3.w0`, `u3.w1`, then `u4.w0`) */
-    if int_inputs16(f) || super::fselect::fselect16(f) {
+    /* On the converted inputs' route, so does the `vec2` of two lanes'
+     * conversions that an fp16 compare [`vectorize16`] paired reads, made
+     * right before the compare, which [`reduction_order`] then moved to
+     * its `all`'s place: deqp_boolpix_d1_conv_bvec3_float_to_ivec4_fs's
+     * `MKVEC.v2i16 r1, r1^.h0, r2^.h0` of `bvec3(v_in0).xy` right before
+     * `FCMP_OR.v2f16.ne.m1 r1, r1^`, after lane z's compare chain */
+    let all_vec2 = int_inputs16(f) || super::fselect::fselect16(f);
+    if all_vec2 || inputs16(f) {
         /* the pass walks the block backwards: the last `vec2` first, each
          * one moved once */
         for k in (0..f.nir.len).rev() {
@@ -347,6 +354,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 continue;
             }
             let Some(u) = f.nir.uses(id).next().map(|(u, _)| u) else { continue };
+            if !all_vec2 && !matches!(f.nir.nodes[u as usize].kind, Kind::Alu(Alu::Fcmp(_))) {
+                continue;
+            }
             let Some(at) = f.nir.order[..f.nir.len].iter().position(|&x| x == u) else { continue };
             if at > k + 1 && f.nir.block[u as usize] == f.nir.block[id as usize] {
                 f.nir.order.copy_within(k + 1..at, k);
