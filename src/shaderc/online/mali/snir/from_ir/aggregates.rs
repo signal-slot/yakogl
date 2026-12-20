@@ -410,8 +410,7 @@ struct Write {
 /// each `store(slot_k, bcsel(ieq(i, k), v, load(slot_k)))`, `k` from 0.
 fn write(m: &Module<'_>, first: ValueId) -> Result<Write, PassError> {
     let bad = || shape(DYN_SHAPE);
-    let nodes = m.nodes_of(m.body);
-    let at = nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 == first.0)).ok_or_else(bad)?;
+    let nodes = block_from(m, m.body, first, 0).ok_or_else(bad)?;
     let mut w = Write {
         index: Src::id(first),
         value: Src::id(first),
@@ -419,7 +418,7 @@ fn write(m: &Module<'_>, first: ValueId) -> Result<Write, PassError> {
         stores: [first; MAX_ELEMENTS],
         parts: [[first; 3]; MAX_ELEMENTS],
     };
-    for node in &nodes[at..] {
+    for node in nodes {
         let Node::Instr(id) = *node else { break };
         let Some(&Op::StoreLocal { local, index: None, src, .. }) = m.instr(id) else { continue };
         let Some(&Op::Alu(AluOp::Bcsel, [c, v, old])) = m.def(src.val) else { break };
@@ -448,6 +447,31 @@ fn write(m: &Module<'_>, first: ValueId) -> Result<Write, PassError> {
         return Err(bad());
     }
     Ok(w)
+}
+
+/// The nodes of the block of `r`, or of a block inside it (an if's arm,
+/// a loop's body), that holds instruction `v`, from `v` to the block's
+/// end: a write at a run-time index is stores of one block, at the top of
+/// `main` or in a loop's body (`for (..) { a[i] = ..; }`).
+fn block_from<'a>(m: &Module<'a>, r: ir::Range, v: ValueId, depth: u32) -> Option<&'a [Node]> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let nodes = m.nodes_of(r);
+    for (k, n) in nodes.iter().enumerate() {
+        let inner = match *n {
+            Node::Instr(x) if x.0 == v.0 => return nodes.get(k..),
+            Node::If { then_, else_, .. } => {
+                block_from(m, then_, v, depth + 1).or_else(|| block_from(m, else_, v, depth + 1))
+            }
+            Node::Loop { body, .. } => block_from(m, body, v, depth + 1),
+            _ => None,
+        };
+        if inner.is_some() {
+            return inner;
+        }
+    }
+    None
 }
 
 /// The slot of element 0 and the place of the index of a write.
