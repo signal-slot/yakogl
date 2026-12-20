@@ -49,6 +49,7 @@ pub mod packing;
 pub mod precompiled;
 pub mod record_key;
 pub mod sha256;
+pub mod viv_rows;
 
 pub use yakogl_core::shaderc::*;
 
@@ -929,6 +930,24 @@ pub fn set_compile_uni_key(k: UniKey) -> UniKey {
 pub fn compile_uni_key() -> UniKey {
     // SAFETY: single-threaded by contract.
     *unsafe { COMPILE_UNI_KEY.get() }
+}
+
+/// The fragment shader's packed varying rows of the online compile in
+/// progress (GC7000, [`viv_rows::VivRows`]); set by the online back end
+/// around a compile, as the [`UniKey`] is. Not a user switch.
+static COMPILE_VIV_ROWS: crate::util::Global<viv_rows::VivRows> = crate::util::Global::new(viv_rows::VivRows::NONE);
+
+/// Set the compile's [`viv_rows::VivRows`]; returns the old one for the
+/// caller to put back.
+pub fn set_compile_viv_rows(r: viv_rows::VivRows) -> viv_rows::VivRows {
+    // SAFETY: single-threaded by contract.
+    core::mem::replace(unsafe { COMPILE_VIV_ROWS.get() }, r)
+}
+
+/// The compile's [`viv_rows::VivRows`].
+pub fn compile_viv_rows() -> viv_rows::VivRows {
+    // SAFETY: single-threaded by contract.
+    *unsafe { COMPILE_VIV_ROWS.get() }
 }
 
 /// The uniform blocks of `sh`: empty -- never an error -- for a shader of

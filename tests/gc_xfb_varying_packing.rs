@@ -135,9 +135,17 @@ void main (void)
 }
 \0";
 
+/// Since the varyings are packed into shared rows (issue #30241,
+/// docs/notes/gc-varying-packing.md) the two vertex shaders write 13 and 11
+/// rows. `points.3`'s packed row (`v_var3` and `v_var4`) takes the register
+/// of the attribute it copies first, so it stays at 16 temporaries.
+/// `triangles.8` writes its packed rows' lanes in source order, the scalar
+/// before the vec3, so one of them cannot take its attribute's register and
+/// it needs 17: one more temporary for four fewer rows. Its band (10 or 11
+/// outputs) allows 18 (online/abi.rs `vs_load_balancing`).
 #[test]
 fn fourteen_and_fifteen_copied_varyings_fit_sixteen_temporaries() {
-    for (n, src) in [(14usize, POINTS_3), (15, TRIANGLES_8)] {
+    for (n, src, rows, temps) in [(14usize, POINTS_3, 13usize, 16u16), (15, TRIANGLES_8, 11, 17)] {
         yakogl::shaderc::online::backend::forget_compiled();
         let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
         let f = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");
@@ -145,7 +153,8 @@ fn fourteen_and_fifteen_copied_varyings_fit_sixteen_temporaries() {
         let rc = unsafe { f(SHC_STAGE_VERTEX, src.as_ptr() as *const c_char, &mut sh, log.as_mut_ptr(), log.len()) };
         let msg: String = log.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
         assert_eq!(rc, 0, "{n} varyings: {msg}");
-        assert!(sh.temps <= 16, "{n} varyings: {} temporaries, the ceiling is 16", sh.temps);
+        assert!(sh.temps <= temps, "{n} varyings: {} temporaries, the most is {temps}", sh.temps);
+        assert_eq!(yakogl::shaderc::viv_rows(sh.viv.outputs()).count(), rows, "{n} varyings: the rows they take");
 
         assert_eq!(usize::from(sh.viv.num_out), n, "{n} varyings: outputs of the record");
     }

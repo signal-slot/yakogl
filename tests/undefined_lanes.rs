@@ -65,11 +65,30 @@ fn no_selected_instruction_reads_a_lane_nothing_writes() {
         let Ok(l) = lower::compile_to_ir(&a, *stage, src) else { continue };
         let Ok(sel) = select::select(&l.module, &a) else { continue };
         checked += 1;
-        /* What each io register defines (inputs) and hands on (outputs): a
-         * varying or attribute its io row's width, the point size one lane.
-         * Position and colour are whole, and listed nowhere. */
-        let inputs: Vec<(u8, u8)> = sel.io_in.iter().map(|r| (r.reg, r.components)).collect();
-        let mut outputs: Vec<(u8, u8)> = sel.io_out.iter().map(|r| (r.reg, r.components)).collect();
+        /* What each io register defines (inputs) and hands on (outputs), as
+         * a lane mask: a varying or attribute its io row's width, at the
+         * lanes after the rows before it in a packed register
+         * (docs/notes/gc-varying-packing.md); a padding entry's lanes are
+         * other varyings', defined for no read here. The point size is one
+         * lane. Position and colour are whole, and listed nowhere. */
+        let lanes = |list: &[yakogl::shaderc::online::abi::IoReg<'_>]| -> Vec<(u8, u8)> {
+            let mut masks: Vec<(u8, u8)> = Vec::new();
+            for (k, r) in list.iter().enumerate() {
+                let lane: u8 = list[..k].iter().rev().take_while(|e| e.reg == r.reg).map(|e| e.components).sum();
+                let mask = if r.slot == yakogl::shaderc::SHC_VIV_PAD_SLOT {
+                    0
+                } else {
+                    (((1u16 << r.components.min(4)) - 1) << lane.min(4)) as u8 & 0xf
+                };
+                match masks.iter_mut().find(|(g, _)| *g == r.reg) {
+                    Some((_, m)) => *m |= mask,
+                    None => masks.push((r.reg, mask)),
+                }
+            }
+            masks
+        };
+        let inputs = lanes(sel.io_in);
+        let mut outputs = lanes(sel.io_out);
         outputs.extend(sel.vs_pointsize_out_reg.map(|r| (r, 1)));
         for (i, n, lanes) in alloc::undefined_lane_reads(sel.instrs, &inputs, &outputs) {
             /* The source's own undefined value, not ours: dEQP's vector_subscript case

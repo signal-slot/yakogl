@@ -2118,7 +2118,10 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
      * vertex), the one case behind it. */
     c.state(GC_PA_SYSTEM_MODE, GC_PA_SYSTEM_MODE_HALF_PIXEL_CENTER | GC_PA_SYSTEM_MODE_PROVOKING_VERTEX_LAST);
 
-    c.state(GC_PA_ATTRIBUTE_ELEMENT_COUNT, pa_attribute_element_count_count(d.fs.viv.num_in as u32));
+    c.state(
+        GC_PA_ATTRIBUTE_ELEMENT_COUNT,
+        pa_attribute_element_count_count(crate::shaderc::viv_rows(d.fs.viv.inputs()).count() as u32),
+    );
 
     let shade = if !d.is_clear && flat_shade_model(d.fs) {
         GC_PA_CONFIG_SHADE_MODEL_FLAT
@@ -2618,8 +2621,9 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
     let mut ra = GC_RA_EARLY_DEPTH_BASE | GC_RA_EARLY_DEPTH_FORWARD_Z | GC_RA_EARLY_DEPTH_FORWARD_W;
 
     /* the last varying decides how the rasteriser packs the varying stream */
-    let n = d.fs.viv.num_in as usize;
-    let last_2x = n > 0 && d.fs.viv.in_[n - 1].components <= 2;
+    /* the last row, not the last varying: a packed row holds several
+     * (docs/notes/gc-varying-packing.md) */
+    let last_2x = crate::shaderc::viv_rows(d.fs.viv.inputs()).last().is_some_and(|r| r.components <= 2);
     c.state(GC_RA_CONTROL, GC_RA_CONTROL_UNK0 | if last_2x { GC_RA_CONTROL_LAST_VARYING_2X } else { 0 });
     /*
      * So: no RA_EARLY_DEPTH_TEST_ENABLE, and WRITE_DISABLE always. Mesa gates
