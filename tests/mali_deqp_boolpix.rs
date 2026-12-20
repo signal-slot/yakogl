@@ -72,6 +72,9 @@ const LOWERED: &[&str] = &[
     "bw_fn_global_in_bool_vs",
     "bw_fn_user_func_arg_bool_types_vs",
     "bw_swz_bvec2_r_vs",
+    /* plan #336 row6-lanepair: the `vec2` of the compare's two lanes moved
+     * right before the compare (nir_fs/select_highp.rs, `nir_opt_move`) */
+    "d1_conv_bvec3_float_to_ivec4_fs",
 ];
 
 /// The references that compile with other words or facts than Mesa's.
@@ -82,7 +85,6 @@ const DIFFERS: &[&str] = &[
     "bw_fn_bool_bvec3_fs",
     "bw_fn_in_bool_vs",
     "bw_fn_out_bool_fs",
-    "d1_conv_bvec3_float_to_ivec4_fs",
 ];
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_bvec2_fragment` (BW+FP): two scalar varyings narrowed as one pair (`V2F32_TO_V2F16`) and compared in one `FCMP_OR.v2f16`, as Mesa does, since plan #402 lower-fsint-next.
@@ -223,9 +225,8 @@ fn d1_conv_bvec2_to_ivec2_fs() {
     mali_ref::assert_matches("deqp_boolpix_d1_conv_bvec2_to_ivec2_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec3_float_to_ivec4_fragment` (D1+FP): the lanes are paired in another order (ours narrows `r1`, `r2` as one `V2F32_TO_V2F16` where Mesa narrows `r1` alone); D1's own words are ours since `d3876279` (ours has Mesa's `IADD.v2u16 r2, r1.h11, 0x0`), and Mesa's `MKVEC.v2i16 r1, r1^.h0, r2^.h0` has no counterpart in ours.
+/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec3_float_to_ivec4_fragment` (D1+FP): byte-equal since plan #336 row6-lanepair: the `vec2` of `bvec3(v_in0).xy`'s two conversions (`MKVEC.v2i16 r1, r1^.h0, r2^.h0`) stands right before its compare `FCMP_OR.v2f16.ne.m1`, after lane z's compare chain, as `nir_opt_move` puts it, no longer where `vectorize16` made it.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn d1_conv_bvec3_float_to_ivec4_fs() {
     mali_ref::assert_matches("deqp_boolpix_d1_conv_bvec3_float_to_ivec4_fs");
 }
