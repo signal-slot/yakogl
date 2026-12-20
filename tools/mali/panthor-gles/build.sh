@@ -6,12 +6,17 @@
 # for the NanoPC-T6's Armbian (aarch64-unknown-linux-gnu), into <outdir>.
 # README.md beside this script says what the pair is and how dEQP loads it.
 #
-#   tools/mali/panthor-gles/build.sh [--debug] [--es3] <outdir>
+#   tools/mali/panthor-gles/build.sh [--debug] [--es3] [--shader-nir] <outdir>
 #
 #   --debug  the root workspace's dev profile (default: its profile
 #            mali-gles, the release build of this library)
 #   --es3    without `report-es2`: the pair reports OpenGL ES 3.0 (default:
 #            ES 2.0, what a dEQP-GLES2 run needs)
+#   --shader-nir  with the root crate's `mali-shader-nir`: the shader NIR
+#            path compiles the programs it takes (default: the old walks
+#            alone). <outdir>/features.txt says which: `features=` and the
+#            list; mali-deqp-build.sh and mali-deqp-run.sh carry it into a
+#            slice's build.txt and meta.txt (`lib=`)
 #
 # The toolchain. The board's ABI floors are GLIBC 2.41 and GLIBCXX 3.4.33
 # (Debian trixie, the Armbian the board runs), so the default links against a
@@ -38,13 +43,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 target=aarch64-unknown-linux-gnu
 profile=mali-gles
 features=
+nir=
 out=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--debug) profile=dev ;;
 	--es3) features=--no-default-features ;;
+	--shader-nir) nir=1 ;;
 	-h | --help)
-		sed -n '5,31p' "$0"
+		sed -n '5,39p' "$0"
 		exit 0
 		;;
 	-*)
@@ -62,7 +69,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 [ -n "$out" ] || {
-	echo "usage: build.sh [--debug] [--es3] <outdir>" >&2
+	echo "usage: build.sh [--debug] [--es3] [--shader-nir] <outdir>" >&2
 	exit 2
 }
 
@@ -185,7 +192,12 @@ fi
 # its output under debug/, a named profile under its own name.
 profile_dir=$profile
 [ "$profile" = dev ] && profile_dir=debug
-# shellcheck disable=SC2086 # $features is one word or none
+# --shader-nir: the panthor-gles crate's feature of that name, which forwards
+# to the root crate's `mali-shader-nir`.
+if [ -n "$nir" ]; then
+	features="$features --features mali-shader-nir"
+fi
+# shellcheck disable=SC2086 # $features is words or none
 env -u CC_aarch64_unknown_linux_gnu -u CC_aarch64-unknown-linux-gnu -u TARGET_CC \
 	-u CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS \
 	CARGO_TARGET_DIR="$work" cargo rustc --manifest-path "$here/Cargo.toml" --locked --profile "$profile" $features \
@@ -218,4 +230,11 @@ printf '%s\n' \
 		-Wl,-soname,libEGL.so.1 -Wl,--no-as-needed -Wl,-z,defs -Wl,--build-id \
 		-Wl,-rpath,'$ORIGIN' -L"$out" -l:libGLESv2.so.2
 
-echo "build.sh: $out/libGLESv2.so.2 and $out/libEGL.so.1 ($profile, ${features:-report-es2})"
+# The mark a slice records: the Cargo features that decide which compile path
+# the pair has.
+mark=report-es2
+case "$features" in *--no-default-features*) mark=es3 ;; esac
+[ -z "$nir" ] || mark="$mark mali-shader-nir"
+printf 'features=%s\n' "$mark" >"$out/features.txt"
+
+echo "build.sh: $out/libGLESv2.so.2 and $out/libEGL.so.1 ($profile, $mark)"

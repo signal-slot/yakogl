@@ -138,6 +138,12 @@ dry lib -- --dry-run --out "$tmp/out" --gles-lib "$tmp/pair"
 check "--gles-lib with the pair: exit 0, copied to out.part/lib" \
   bash -c "[ \"\$(cat '$tmp/lib.rc')\" = 0 ] && grep -q '^+ cp $tmp/pair/libGLESv2.so.2 $tmp/pair/libEGL.so.1 $tmp/out.part/lib/\$' '$tmp/lib.txt'"
 
+printf 'features=report-es2 mali-shader-nir\n' > "$tmp/pair/features.txt"
+dry libfeat -- --dry-run --out "$tmp/out" --gles-lib "$tmp/pair"
+check "--gles-lib with features.txt: copied, build.txt gets lib_features=" \
+  bash -c "[ \"\$(cat '$tmp/libfeat.rc')\" = 0 ] && grep -q '^+ cp $tmp/pair/features.txt $tmp/out.part/lib/\$' '$tmp/libfeat.txt' && grep -q 'dirty=no lib_features=report-es2 mali-shader-nir cts=' '$tmp/libfeat.txt'"
+check "without features.txt (lib), no lib_features" bash -c "! grep -q lib_features '$tmp/lib.txt'"
+
 echo "mali-deqp-build-selftest: a tree with changes, and an outdir in the way"
 echo changed >> "$repo/tools/cts/gles2-mustpass.txt"
 dry dirty -- --dry-run --out "$tmp/out"
