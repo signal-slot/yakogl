@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 TOML = Path(os.environ.get("DEPS_TOML") or HERE / "deps.toml")
 KEYS = {"name", "aliases", "path", "command", "marker", "board", "create", "requires",
-        "build", "note", "inputs", "packages", "rustup_target", "job_built"}
+        "build", "note", "inputs", "packages", "rustup_target", "job_built", "also"}
 INPUT_KEYS = {"url", "sha256", "sha256_from"}
 FAMILIES = ("apt", "portage", "brew")
 # Seconds before the second, third and fourth try of a download that was cut.
@@ -390,6 +390,11 @@ def main(argv):
             os.makedirs(value, exist_ok=True)
         for n in (d["name"], *d.get("aliases", [])):
             print(f"{n}={value}")
+        # Extra exports of the entry: a variable for a path of the same tree,
+        # printed only when that tree has its `when` directory/file.
+        for x in d.get("also", []):
+            if (deps / x["when"]).exists():
+                print(f"{x['name']}={deps / x['path']}")
     if missing:
         print(f"deps-env.sh: {missing} entr{'y' if missing == 1 else 'ies'} missing in {deps}")
         return 1

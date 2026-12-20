@@ -45,8 +45,10 @@ first), the gate job builds it on a machine that lacks it (`job_built`), and
 `export $(tools/cts/deps-env.sh --present)` then sets
 `V3D_SHC=<layout>/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc`, the
 binary inside its build tree, which `check71.d/gltest_mesa71.sh` also reads.
-`deps-env.sh --check` names the entry with that path. `MESA_V3D_TREE` is not
-set by it; the tree can be named there by hand.
+`deps-env.sh --check` names the entry with that path. The same tree is the
+`MESA_V3D_TREE`: deps-env.sh prints `MESA_V3D_TREE=<layout>/mesa-v3d/mesa-26.2.1`
+beside `V3D_SHC` (plain and `--present`) when that tree's `build-v3d`
+directory exists, and never for a tree without it.
 
 Run it on SPIR-V made the way `tools/vivante/glsl2vivante.py` makes it
 (`glslangValidator -G`):
