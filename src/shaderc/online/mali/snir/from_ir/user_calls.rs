@@ -70,8 +70,9 @@
 //! before the end (:212-232), which [`Tx::call_body`] makes; a return that
 //! GLSL's do_if_simplification left last has none. A vector constructor
 //! of fewer lanes returned keeps ast_to_hir's `vec_ctor`, which no graft
-//! moves into a bare return value, and a 16-bit local returned whole its
-//! `lowerp`.
+//! moves into a bare return value (of a mediump value a 16-bit temporary,
+//! returned through a 32-bit `lowerp` as a 16-bit local is), and a 16-bit
+//! local returned whole its `lowerp`.
 //!
 //! Refused by name: what the record names (a return in a loop or in a
 //! branch that returns on some paths, an if whose two branches return, a
@@ -387,6 +388,12 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                 push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
                 l
             }
+            /* a 16-bit `vec_ctor` returned whole, the same ([`half_ctor`]) */
+            Some((v, _)) if half_ctor(m, v, c.ret_ty) => {
+                let l = locals.len() as u32;
+                push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
+                l
+            }
             _ => u32::MAX,
         };
         /* the `out` and `inout` arguments of 16-bit locals */
@@ -457,34 +464,47 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
-    /* the returns' `vec_ctor`s, constructors' temporaries (no name) */
+    /* the returns' `vec_ctor`s, constructors' temporaries (no name); one
+     * of a mediump value a mediump temporary, 16-bit
+     * (find_lowerable_rvalues_visitor::visit_leave(ir_assignment),
+     * lower_variables_visitor::visit(ir_variable)) */
     let first = locals.len() as u32;
     for c in calls {
-        let n = match (c.slot, c.ret) {
-            (None, Some(v)) => usize::from(needs_ctor(m, v, c.ret_ty.comps)),
-            (Some(l), _) => (c.body..c.tail)
-                .filter(|&i| {
-                    matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
-                    if local == l && needs_ctor(m, src, c.ret_ty.comps))
-                })
-                .count(),
-            _ => 0,
+        let mut add = |v: Src| -> Result<(), PassError> {
+            if needs_ctor(m, v, c.ret_ty.comps) {
+                if half_ctor(m, v, c.ret_ty) {
+                    medium.push(arena, locals.len() as u32).map_err(oom)?;
+                }
+                locals.push(arena, VarDecl { name: "", ty: c.ret_ty, array_len: 1 }).map_err(oom)?;
+                roles.push(arena, Role::None).map_err(oom)?;
+            }
+            Ok(())
         };
-        for _ in 0..n {
-            locals.push(arena, VarDecl { name: "", ty: c.ret_ty, array_len: 1 }).map_err(oom)?;
-            roles.push(arena, Role::None).map_err(oom)?;
+        match (c.slot, c.ret) {
+            (None, Some(v)) => add(v)?,
+            (Some(l), _) => {
+                for i in c.body..c.tail {
+                    if let Op::StoreLocal { local, src, index: None, .. } = m.instrs[i as usize] {
+                        if local == l {
+                            add(src)?;
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
     let ctors = (first, locals.len() as u32);
     /* the `lowerp`s of the result slot's stores of a 16-bit local read
-     * whole (lower_precision.cpp:1173-1199) */
+     * whole (lower_precision.cpp:1173-1199), a 16-bit `vec_ctor` among
+     * them */
     let first = locals.len() as u32;
     for c in calls {
         let Some(l) = c.slot else { continue };
         let n = (c.body..c.tail)
             .filter(|&i| {
                 matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
-                if local == l && half_read(m, src, c.ret_ty.comps))
+                if local == l && (half_read(m, src, c.ret_ty.comps) || half_ctor(m, src, c.ret_ty)))
             })
             .count();
         for _ in 0..n {
@@ -937,6 +957,15 @@ fn needs_ctor(m: &Module<'_>, v: Src, comps: u8) -> bool {
     comps > 1 && (narrow(v.val) || converted)
 }
 
+/// A function's return value `v` of the float type `ty` is a mediump
+/// vector constructor of fewer lanes ([`needs_ctor`]): ast_to_hir's
+/// `vec_ctor` is a mediump temporary, lowered to 16 bits, and `return
+/// vec_ctor` goes through a 32-bit `lowerp` (lower_precision.cpp
+/// :1173-1199).
+fn half_ctor(m: &Module<'_>, v: Src, ty: IrType) -> bool {
+    ty.scalar == ScalarType::F32 && needs_ctor(m, v, ty.comps) && m.prec_of(v.val) == Prec::Medium
+}
+
 /// One thing made at a place of a list ([`Emit::list`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Event {
@@ -1080,9 +1109,6 @@ impl<'a> Emit<'_, 'a> {
         }
         if !needs_ctor(self.m, old, ty.comps) {
             return Ok(new);
-        }
-        if self.m.prec_of(old.val) == Prec::Medium {
-            return Err(shape("a mediump vector constructor of fewer lanes returned (a 16-bit vec_ctor; not built)"));
         }
         if self.ctors.0 >= self.ctors.1 {
             return Err(shape("a return's constructor of no local"));
@@ -1430,7 +1456,7 @@ impl<'a> Emit<'_, 'a> {
                 let x = self.ctor_of_return(src, x, ty, out)?;
                 let _ = k;
                 /* a 16-bit local returned through a `lowerp` */
-                let x = if half_read(self.m, src, ty.comps) {
+                let x = if half_read(self.m, src, ty.comps) || half_ctor(self.m, src, ty) {
                     if self.lowps.0 >= self.lowps.1 {
                         return Err(shape("a return's lowerp of no local"));
                     }

@@ -11,7 +11,12 @@
 //! built-in is inlined (snir/from_ir/glsl_ir.rs `grafts`, call.rs
 //! `Tx::remake`): `vec2 curPos = gl_FragCoord.xy / 32.0;
 //! texture2D(tex, curPos)` makes `deqp_glcel_ideas_logo_shadow` Mesa's
-//! words.
+//! words. The same graft into the parameter of a built-in with a body
+//! read once (`dot(reflection, eye_direction)` inside `pow`), no graft of
+//! a local stored before a call of the shader's own (the call ends GLSL's
+//! basic block), and a mediump vector constructor of fewer lanes returned
+//! (a 16-bit `vec_ctor` returned through a 32-bit `lowerp`,
+//! snir/from_ir/user_calls.rs) make `deqp_glcel_ideas_logo` Mesa's words.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
@@ -38,6 +43,11 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
     "deqp_glcel_ideas_lamp_unlit",
+    /* a mediump vec3 of a vec4 returned (a 16-bit vec_ctor through a
+     * 32-bit lowerp), a local stored before a call and read once in
+     * pow's argument (no graft across the call's block edge), and a
+     * local read once inside dot inside pow's argument (grafted) */
+    "deqp_glcel_ideas_logo",
     "deqp_glcel_ideas_logo_flat",
     /* a local read once in texture2D's coordinate, grafted */
     "deqp_glcel_ideas_logo_shadow",
@@ -62,9 +72,6 @@ const REFUSED: &[(&str, &str)] = &[
 /// The programs the product compiles to Mesa's words that the path still
 /// refuses; its step, when the test was written, in the comment.
 const PATH_REFUSED: &[&str] = &[
-    /* a mediump vector constructor of fewer lanes returned (a 16-bit
-     * vec_ctor; not built) */
-    "deqp_glcel_ideas_logo",
     /* the product's shader NIR program: a flat varying (the frame's
      * provoking-vertex rule) */
     "deqp_glcel_ideas_text",
