@@ -129,6 +129,11 @@ pub struct Fs<'s> {
     /// `f2fmp` of the variable stands once the dead code is gone (a read
     /// only a replaced colour store took is none).
     pub(super) var_live_key: [u32; MAX_VARYINGS],
+    /// Bit `v`: varying location `v`'s load is stored into a global
+    /// (`mat3 out0;` ... `out0 = var;`), directly or through a
+    /// constructor's temporary: Mesa's loads and `f2f16`s of it stand at
+    /// that copy ([`convert_inputs16`]).
+    pub(super) var_to_global: u32,
     /// The varying lanes two or more live instructions read
     /// ([`fs_bool::lanes_read_twice`], [`Fs::mask_op`]).
     pub(super) lanes_read_twice: u128,

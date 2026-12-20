@@ -77,6 +77,12 @@ const LOWERED: &[&str] = &[
     /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
      * measure; its test no longer ignored (cdf62204b) */
     "pt_sub_float_vec4",
+    /* plan #336 diff-row7: a `mat3` varying's loads and conversions all at
+     * the global's copy (`out0 = mat2(in0)`), each slot pair at its first
+     * read through a parameter (`func(in0)`) (nir_fs/vector16.rs
+     * `convert_inputs16`, `Fs::var_to_global`) */
+    "l3_float_mat3_fs",
+    "l3_mat3_to_mat2_fs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -86,7 +92,10 @@ const LOWERED: &[&str] = &[
 /// `select_highp`'s load scans), and Mesa converts each load's lanes apart
 /// (`mali-deqp-irindex.md` 5.3). The mediump `vec3 * float` products (step
 /// PT3) are byte-equal since plan #387 mali-train-5a ([`LOWERED`]).
-const DIFFERS: &[&str] = &["l3_float_mat3_fs", "l3_mat3_to_mat2_fs", "l3_mat3_to_mat4_fs"];
+/// `l3_mat3_to_mat2_fs` and `l3_float_mat3_fs` since plan #336 diff-row7
+/// ([`LOWERED`]); `l3_mat3_to_mat4_fs`'s loads stand as Mesa's since then,
+/// its column's z still differs (Mesa pairs `vec2(z, 0.0)`, `U16_TO_U32`).
+const DIFFERS: &[&str] = &["l3_mat3_to_mat4_fs"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -259,7 +268,6 @@ fn hp_tan_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.functions.datatypes.float_mat3_fragment` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_float_mat3_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_float_mat3_fs");
 }
@@ -272,7 +280,6 @@ fn l3_float_to_mat3_vs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_fragment` (step L3).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn l3_mat3_to_mat2_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_mat3_to_mat2_fs");
 }

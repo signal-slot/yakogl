@@ -396,6 +396,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nmoved: 0,
         var_key: [u32::MAX; MAX_VARYINGS],
         var_live_key: [u32::MAX; MAX_VARYINGS],
+        var_to_global: 0,
         lanes_read_twice: 0,
         var_comps: [0; MAX_VARYINGS],
         folded: [0; MAX_VARYINGS],
@@ -633,6 +634,35 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
             ir::Op::LoadInput { slot: IoSlot::PointCoord, .. } => f.pcoord_key = f.pcoord_key.min(f.keys[i]),
             ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } => f.fz_key = f.fz_key.min(f.keys[i]),
             _ => {}
+        }
+    }
+    /* a varying load stored into a global (deqp_irdef_mat3_linkage's
+     * `out0 = var;`, deqp_highpfs_l3_mat3_to_mat2_fs's `out0 =
+     * mat2(in0);`), or into a temporary that a global then takes whole
+     * (l3_mat3_to_mat4_fs's `out0 = mat4(in0);`, the constructor's column
+     * temporaries): Mesa 26.2.1's NIR (drm-shim, BIFROST_MESA_DEBUG=shaders)
+     * has every `load_var_buf_pan` and `f2f16` of it there, before the
+     * first column's arithmetic ([`Fs::var_to_global`]). A parameter's
+     * copy is no global: deqp_irdef_mat3_datatypes' `func(in0)` has each
+     * load and each pair's `f2f16` at its first read */
+    let n = m.instrs.len().min(MAX_VALUES);
+    let global = |l: ir::LocalId| l.0 < u32::from(m.global_locals);
+    /* the local whose whole read a store into a global takes */
+    let to_global = |l: ir::LocalId| {
+        m.instrs[..n].iter().any(|op| match *op {
+            ir::Op::StoreLocal { local, src, .. } if global(local) => {
+                matches!(m.instrs.get(src.val.0 as usize), Some(&ir::Op::LoadLocal { local: t, index: None, .. }) if t == l)
+            }
+            _ => false,
+        })
+    };
+    for op in &m.instrs[..n] {
+        let ir::Op::StoreLocal { local, index: None, src, .. } = *op else { continue };
+        let Some(&ir::Op::LoadInput { slot: IoSlot::Varying(v), .. }) = m.instrs.get(src.val.0 as usize) else {
+            continue;
+        };
+        if (v as usize) < MAX_VARYINGS && (global(local) || to_global(local)) {
+            f.var_to_global |= 1 << v;
         }
     }
     Ok(f)
