@@ -1018,7 +1018,10 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
-    /* a literal operand in the chain of `a` from `v` down */
+    /* a literal operand in the chain of `a` from `v` down, beside an
+     * operand that is no literal: where both are literals the walk of
+     * `reassociate_constant` (mali/glsl.rs) stops and moves nothing, as
+     * GLSL's (`reassociate_constant`, opt_algebraic.cpp:175-216) */
     let chain_literal = |a: AluOp, v: ValueId| {
         let mut stack = [ValueId(0); 64];
         stack[0] = v;
@@ -1026,7 +1029,7 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
         while sp > 0 {
             sp -= 1;
             let Some((b, t)) = tree(stack[sp]) else { continue };
-            if b != a {
+            if b != a || (literal(t[0].val) && literal(t[1].val)) {
                 continue;
             }
             for x in &t[..2] {
