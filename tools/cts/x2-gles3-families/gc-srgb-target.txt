@@ -53,3 +53,4 @@ dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_float
 dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec2
 dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec3
 dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_*_blit_to_default
