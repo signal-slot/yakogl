@@ -16,6 +16,12 @@
 //! (:1591-1814 lists compute, subgroup and AMD intrinsics only), nor any
 //! texture op in `get_tex_uub` (`texture_samples` with `max_samples`,
 //! which panfrost's options leave 0): both give the bit size's mask.
+//!
+//! `nir_def_num_lsb_zero` (:2634-2654) on the same walk: how many of a
+//! scalar's lowest bits are known zero, which the algebraic passes' variable
+//! condition `is_unsigned_multiple_of_*` asks (nir_search_helpers.h:149-170).
+//! Of its intrinsics (`get_intrinsic_num_lsb`, :2484-2509) an ES 2 shader
+//! has none (subgroup reads, `load_param` and AMD arguments): they give 0.
 
 use super::super::MaliError;
 use super::fold_helpers::ceil32;
@@ -117,7 +123,17 @@ struct Query {
     scalar: Scalar,
 }
 
+/// Which analysis a walk runs (`process_query` of `struct analysis_state`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Analysis {
+    /// `process_uub_query`.
+    Uub,
+    /// `process_num_lsb_query`.
+    NumLsb,
+}
+
 struct State<'s, 'a> {
+    analysis: Analysis,
     queries: AVec<'a, Query>,
     results: AVec<'a, u32>,
     ht: &'s mut RangeHt<'a>,
@@ -135,7 +151,18 @@ impl<'a> State<'_, 'a> {
 
 /// `nir_unsigned_upper_bound` (:2159-2180).
 pub fn unsigned_upper_bound<'a>(sh: &Shader<'_, 'a>, ht: &mut RangeHt<'a>, scalar: Scalar) -> R<u32> {
-    let mut st = State { queries: AVec::new(), results: AVec::new(), ht };
+    analyze(sh, ht, scalar, Analysis::Uub)
+}
+
+/// `nir_def_num_lsb_zero` (:2634-2654): the number of lowest bits of
+/// `scalar` known zero (its bit size for a zero constant). `ht` is the
+/// pass's `numlsb_ht`, its own table: not one of upper bounds.
+pub fn num_lsb_zero<'a>(sh: &Shader<'_, 'a>, ht: &mut RangeHt<'a>, scalar: Scalar) -> R<u32> {
+    analyze(sh, ht, scalar, Analysis::NumLsb)
+}
+
+fn analyze<'a>(sh: &Shader<'_, 'a>, ht: &mut RangeHt<'a>, scalar: Scalar, analysis: Analysis) -> R<u32> {
+    let mut st = State { analysis, queries: AVec::new(), results: AVec::new(), ht };
     st.push(sh, scalar)?;
     let r = perform_analysis(sh, &mut st);
     st.results.release(sh.arena);
@@ -161,10 +188,11 @@ fn perform_analysis<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>) -> R<u32> {
         let mut src = [0u32; 64];
         let np = cur.pushed_queries as usize;
         if np > src.len() {
-            return Err(PassError::Refused {
-                pass: "nir_unsigned_upper_bound",
-                shape: "a query of more than 64 sources",
-            });
+            let pass = match st.analysis {
+                Analysis::Uub => "nir_unsigned_upper_bound",
+                Analysis::NumLsb => "nir_def_num_lsb_zero",
+            };
+            return Err(PassError::Refused { pass, shape: "a query of more than 64 sources" });
         }
         src[..np].copy_from_slice(&st.results.as_slice()[n..]);
         for _ in 0..np {
@@ -172,7 +200,10 @@ fn perform_analysis<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>) -> R<u32> {
         }
         let prev_num_queries = st.queries.len();
         let mut result = st.results.as_slice()[cur.result_index];
-        process_uub_query(sh, st, cur, &mut result, &src[..np])?;
+        match st.analysis {
+            Analysis::Uub => process_uub_query(sh, st, cur, &mut result, &src[..np])?,
+            Analysis::NumLsb => process_num_lsb_query(sh, st, cur, &mut result, &src[..np])?,
+        }
         st.results.as_mut_slice()[cur.result_index] = result;
         let num_queries = st.queries.len();
         if num_queries > prev_num_queries {
@@ -203,6 +234,79 @@ fn process_uub_query<'a>(
         Kind::Intrinsic { .. } | Kind::Tex(_) => {}
         Kind::Alu { .. } => get_alu_uub(sh, st, q, result, src)?,
         Kind::Phi => get_phi_query(sh, st, q, result, src)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// `process_num_lsb_query` (:2617-2632).
+fn process_num_lsb_query<'a>(
+    sh: &Shader<'_, 'a>,
+    st: &mut State<'_, 'a>,
+    q: Query,
+    result: &mut u32,
+    src: &[u32],
+) -> R<()> {
+    let (d, _) = q.scalar;
+    *result = 0;
+    match sh.instr(sh.def_instr(d)).kind {
+        Kind::LoadConst { .. } => {
+            let val = as_uint(sh, q.scalar);
+            *result = if val != 0 { val.trailing_zeros() } else { sh.def(d).bits as u32 };
+        }
+        Kind::Alu { .. } => get_alu_num_lsb(sh, st, q, result, src)?,
+        /* get_intrinsic_num_lsb: nothing for ES 2 */
+        Kind::Phi => get_phi_query(sh, st, q, result, src)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// `get_alu_num_lsb` (:2518-2615).
+fn get_alu_num_lsb<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, result: &mut u32, src: &[u32]) -> R<()> {
+    use NirOp::*;
+    let Some(op) = alu_op(sh, q.scalar) else { return Ok(()) };
+    let s = |i: u32| chase_alu_src(sh, q.scalar, i);
+    if q.pushed_queries == 0 {
+        match op {
+            Ior | Ixor | Iadd | Iand | Imul | Pack64_2x32Split => {
+                st.push(sh, s(0))?;
+                st.push(sh, s(1))?;
+            }
+            Ishl | U2u64 => st.push(sh, s(0))?,
+            Ishr | Ushr => {
+                if is_const(sh, s(1)) {
+                    st.push(sh, s(0))?;
+                }
+            }
+            Bcsel => {
+                st.push(sh, s(1))?;
+                st.push(sh, s(2))?;
+            }
+            _ => {}
+        }
+        return Ok(());
+    }
+    let def_bits = sh.def(q.scalar.0).bits as u32;
+    match op {
+        Ior | Ixor | Iadd | Bcsel => *result = src[0].min(src[1]),
+        Iand => *result = src[0].max(src[1]),
+        Imul => *result = (src[0] + src[1]).min(def_bits),
+        Ishl => {
+            let src1 = s(1);
+            let mask = def_bits - 1;
+            let amount = if is_const(sh, src1) { (as_uint(sh, src1) as u32) & mask } else { 0 };
+            *result = (src[0] + amount).min(def_bits);
+        }
+        Ishr | Ushr => {
+            let amount = (as_uint(sh, s(1)) as u32) & (def_bits - 1);
+            *result = src[0].saturating_sub(amount);
+        }
+        U2u64 => {
+            let src0 = s(0);
+            *result = if src[0] == sh.def(src0.0).bits as u32 { 64 } else { src[0] };
+        }
+        Pack64_2x32Split => *result = if src[0] < 32 { src[0] } else { 32 + src[1] },
         _ => {}
     }
     Ok(())
@@ -435,7 +539,8 @@ fn search_phi_bcsel<'a>(
 
 /// `get_phi_query` (:1557-1589) with `get_phi_uub` (:2134-2138): the
 /// largest bound of the sources, the bit size's mask while a loop header
-/// phi is in its cycle.
+/// phi is in its cycle; with `get_phi_num_lsb` (:2511-2516): the fewest
+/// zero bits of the sources, 0 while in the cycle.
 fn get_phi_query<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, result: &mut u32, src: &[u32]) -> R<()> {
     let phi = sh.def_instr(q.scalar.0);
     if sh.instr_num_srcs(phi) == 0 {
@@ -444,7 +549,10 @@ fn get_phi_query<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, resu
     if q.pushed_queries != 0 {
         *result = src[0];
         for &s in &src[1..] {
-            *result = (*result).max(s);
+            *result = match st.analysis {
+                Analysis::Uub => (*result).max(s),
+                Analysis::NumLsb => (*result).min(s),
+            };
         }
         return Ok(());
     }
@@ -452,7 +560,10 @@ fn get_phi_query<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, resu
     let prev = sh.cf(sh.block(block).cf).prev;
     if prev.is_none() || matches!(sh.cf(prev).kind, CfKind::Block(_)) {
         /* Resolve cycles by inserting safe_value into range_ht. */
-        let safe_value = bitmask(sh.def(q.scalar.0).bits as u32);
+        let safe_value = match st.analysis {
+            Analysis::Uub => bitmask(sh.def(q.scalar.0).bits as u32),
+            Analysis::NumLsb => 0,
+        };
         st.ht.insert(sh, q.scalar, safe_value)?;
         let mut visited = AVec::new();
         let mut defs = [(DefId::NONE, 0u8); 64];

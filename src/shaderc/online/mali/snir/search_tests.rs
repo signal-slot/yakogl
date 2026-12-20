@@ -452,23 +452,30 @@ fn the_bifrost_pass_doubles_by_an_add() {
     assert_eq!(text, impl_of(BIFROST_AFTER));
 }
 
-/// A condition the port does not evaluate refuses by name when a match
-/// reaches it: transform 391, `iand(a(is_unsigned_multiple_of_4), -4)`,
-/// needs `nir_def_num_lsb_zero`.
+/// `is_unsigned_multiple_of_*` asks `nir_def_num_lsb_zero`
+/// (nir_range_analysis.c:2634): transform 391, `iand(a(is_unsigned_multiple_of_4),
+/// -4)` to `a`, fires on `ishl(x, 2)` (two zero bits) and not on an undef
+/// (none known) or on `ishl(x, 1)` (one).
 #[test]
-fn an_unported_condition_refuses_by_name() {
-    let mut buf = std::vec![0u8; 1 << 18];
-    let arena = Arena::new(&mut buf);
-    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
-    let c = sh.after_impl();
-    let mut b = Builder::at(&mut sh, c);
-    let x = b.undef(1, 32).unwrap();
-    let m4 = b.imm(32, (-4i32) as u32 as u64).unwrap();
-    b.alu(NirOp::Iand, &[x.into(), m4.into()]).unwrap();
-    assert_eq!(
-        nir_opt_algebraic(&mut sh),
-        Err(SearchError::Refused { pass: "nir_opt_algebraic", shape: "is_unsigned_multiple_of_4" })
-    );
+fn the_multiple_of_condition_counts_the_zero_bits() {
+    let fires = |shift: Option<u64>| {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let c = sh.after_impl();
+        let mut b = Builder::at(&mut sh, c);
+        let mut x = b.undef(1, 32).unwrap();
+        if let Some(k) = shift {
+            let k = b.imm(32, k).unwrap();
+            x = b.alu(NirOp::Ishl, &[x.into(), k.into()]).unwrap();
+        }
+        let m4 = b.imm(32, (-4i32) as u32 as u64).unwrap();
+        b.alu(NirOp::Iand, &[x.into(), m4.into()]).unwrap();
+        nir_opt_algebraic(&mut sh).unwrap()
+    };
+    assert!(fires(Some(2)));
+    assert!(!fires(Some(1)));
+    assert!(!fires(None));
 }
 
 /// An expression condition read from the instruction: transform 1959,
