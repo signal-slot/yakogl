@@ -62,7 +62,7 @@ const STAYS_REFUSED: &[&str] = &[
 
 /// The references of [`STAYS_REFUSED`] that the shader NIR path
 /// (`mali-shader-nir`) compiles byte-equal to Mesa's.
-const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb", "const_negsrc", "mk_mulb"];
+const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb", "const_negsrc", "mk_mulb", "splat_negsrc"];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
@@ -141,7 +141,7 @@ fn splat_adda() {
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
 fn splat_negsrc() {
     mali_ref::assert_matches("deqp_fsopform2_splat_negsrc");
 }

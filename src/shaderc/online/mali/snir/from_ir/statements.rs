@@ -552,7 +552,11 @@ pub(super) fn half_const(m: &Module<'_>, l: LocalId) -> bool {
         matches!(*op, Op::StoreLocal { local, .. } if local == l)
             && matches!(
                 m.origin_of(ValueId(i as u32)),
-                Some(Origin::Init { konst: true } | Origin::GlobalInit { konst: true })
+                Some(
+                    Origin::Init { konst: true }
+                        | Origin::GlobalInit { konst: true }
+                        | Origin::Column { konst: true, .. }
+                )
             )
     })
 }
