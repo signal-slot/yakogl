@@ -45,9 +45,17 @@
 //! form with a level or a bias (builtin_call.rs `texture`) is its
 //! expansion (`Origin::Step`), not made.
 //!
-//! Refused by name: a look-up of a stage that also reads a uniform of the
-//! block (the IR lists the samplers after the block's uniforms, so where
-//! Mesa declares the sampler among them is lost; #25284, item J1), samplers
+//! A stage that also reads a uniform of the block is built too: the IR
+//! lists the samplers after the block's uniforms, so where Mesa declares
+//! the sampler among them is lost (#25284, item J1), but no word depends
+//! on it. A sampler is no parameter of the block (st/mesa's
+//! `add_uniform_to_shader` gives an opaque uniform no storage, so the
+//! block's offsets are those of its non-opaque uniforms in their order),
+//! its unit follows the samplers' own order (checked below), and the
+//! translation's NIR declares the variables in another order than Mesa's
+//! only (no pass reads that order for a uniform).
+//!
+//! Refused by name: samplers
 //! first looked up in an order other than their declarations', a
 //! projective coordinate whose GLSL width the IR does not keep (its last
 //! two lanes one lane: `P.xyz` or `P.xyzz`), an argument GLSL folds (a
@@ -115,11 +123,9 @@ pub(super) fn look_ups<'a>(
     out: &mut AVec<'a, LookUp>,
 ) -> Result<(), PassError> {
     let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
-    let mut block_read = false;
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
         let Op::Tex { dim, shadow, proj: op_proj, ret, sampler, coord, lod, offset } = m.instrs[i] else {
-            block_read |= matches!(m.instrs[i], Op::LoadUniform { .. } | Op::LoadUniformIdx { .. });
             continue;
         };
         /* a look-up nothing reads is dropped (statements.rs) */
@@ -230,12 +236,6 @@ pub(super) fn look_ups<'a>(
         }
         let op = LookUp { r: i as u32, op, dim: sampler_dim(dim), uniform, elem, args, width, proj };
         out.push(arena, op).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-    }
-    if block_read && !out.is_empty() {
-        return Err(shape(
-            "a look-up and a uniform of the block (where Mesa declares the sampler among the uniforms is lost: \
-             the IR lists the samplers last; #25284)",
-        ));
     }
     Ok(())
 }
@@ -480,9 +480,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The sampler uniform `u`'s variable, declared at its first look-up.
     /// Mesa declares the uniforms in the source's order
     /// (glsl_to_nir.cpp:185, :441); [`Tx::declare_uniforms`] declares the
-    /// float ones, and [`look_ups`] refused a stage that reads one with a
-    /// sampler. Among the samplers, a sampler looked up before one declared
-    /// ahead of it is refused.
+    /// float ones first, which moves no word (this file's head). Among the
+    /// samplers, a sampler looked up before one declared ahead of it is
+    /// refused.
     fn sampler_var(&mut self, u: usize, dim: SamplerDim) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let m = self.m;
