@@ -540,7 +540,7 @@ impl MaliError {
                 "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet"
             }
             MaliError::FragmentTooLarge => {
-                "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet"
+                "Valhall: a fragment colour of more than 1024 vectorised operations and operands is not lowered yet"
             }
             MaliError::FragOutput => "Valhall: a fragment output other than gl_FragColor is not lowered yet",
             MaliError::IntColour => {

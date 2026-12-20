@@ -6,9 +6,12 @@
 use super::*;
 
 /// The vectorised operations and operands of the colour: a pair node is
-/// named by a `u8` ([`P::Op`]), so up to 255 (case 166's sixteen look-ups
-/// and their sums take 126, unitype_166c).
-pub const MAX_PAIR_NODES: usize = 255;
+/// named by a [`PairId`], a `u16`, and the graph's tables, one entry per
+/// node of this cap, are in the scratch arena ([`Pairs::new`]). glmark2
+/// ideas fs 1aca takes 288 (gm2_ideas_3), case 166's sixteen look-ups and
+/// their sums 126 (unitype_166c); the cap was 255 while a node was a `u8`
+/// (docs/notes/mali-pair-graph-wide.md).
+pub const MAX_PAIR_NODES: usize = 1024;
 
 /// The selects of inlined calls' return slots one shader keeps the record
 /// of ([`Fs::retsel`]): three levels of three lanes, c565's, and room for

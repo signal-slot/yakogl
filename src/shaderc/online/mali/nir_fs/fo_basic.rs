@@ -43,7 +43,7 @@ const NEG_LO: u32 = 0x3C00_BC00;
 /// The two forms of the module doc rewritten in `pr` as Mesa draws them,
 /// and the productions they draw that [`ADMITTED`] lacks. `f.prods` is
 /// noted again from the colour's words `roots` when a form was found.
-pub(super) fn operand_forms(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> Result<u128, MaliError> {
+pub(super) fn operand_forms(f: &mut Fs<'_>, pr: &mut Pairs, roots: [PairId; 2]) -> Result<u128, MaliError> {
     let mut live = [false; MAX_PAIRS];
     for r in roots {
         mark(pr, r, &mut live);
@@ -81,28 +81,28 @@ pub(super) fn operand_forms(f: &mut Fs<'_>, pr: &mut Pairs, roots: [u8; 2]) -> R
 /// sum another sum reads is left: Mesa reassociates the constants of the
 /// chain (random.scalar_conversion.fragment.10's `vec4(..) - vec4(..) -
 /// vec4(..) * vec4(..)`, random.exponential.fragment.67). Whether it was.
-fn negated_word(pr: &mut Pairs, live: &[bool; MAX_PAIRS], roots: [u8; 2], j: usize) -> bool {
+fn negated_word(pr: &mut Pairs, live: &[bool], roots: [PairId; 2], j: usize) -> bool {
     let P::Op(Alu::Fadd, [a, m, _]) = pr.nodes[j] else { return false };
-    let P::Op(Alu::Fmul, [b, k, _]) = pr.nodes[m as usize] else { return false };
-    let first = matches!(pr.nodes[a as usize], P::Leaf(Leaf::Const(_) | Leaf::Half { swz: Swz::H01, .. }));
-    let mk = matches!(pr.nodes[b as usize], P::Leaf(Leaf::Mk { first: false, .. }));
+    let P::Op(Alu::Fmul, [b, k, _]) = pr.nodes[m.ix()] else { return false };
+    let first = matches!(pr.nodes[a.ix()], P::Leaf(Leaf::Const(_) | Leaf::Half { swz: Swz::H01, .. }));
+    let mk = matches!(pr.nodes[b.ix()], P::Leaf(Leaf::Mk { first: false, .. }));
     if !first
-        || !roots.contains(&(j as u8))
+        || !roots.contains(&PairId::new(j))
         || !mk
-        || pr.nodes[k as usize] != P::Leaf(Leaf::Const(NEG_LO))
-        || pr.scalar[m as usize]
+        || pr.nodes[k.ix()] != P::Leaf(Leaf::Const(NEG_LO))
+        || pr.scalar[m.ix()]
         || roots.contains(&m)
         || !plain(pr, m)
         || !plain(pr, b)
         || !only_reader(pr, live, m, j)
-        || !only_reader(pr, live, b, m as usize)
+        || !only_reader(pr, live, b, m.ix())
     {
         return false;
     }
-    if let P::Leaf(Leaf::Mk { half, .. }) = &mut pr.nodes[b as usize] {
+    if let P::Leaf(Leaf::Mk { half, .. }) = &mut pr.nodes[b.ix()] {
         *half ^= 0x8000;
     }
-    pr.nodes[m as usize] = P::Op(Alu::Fneg, [b, 0, 0]);
+    pr.nodes[m.ix()] = P::Op(Alu::Fneg, [b, PairId::NONE, PairId::NONE]);
     true
 }
 
@@ -113,13 +113,13 @@ fn negated_word(pr: &mut Pairs, live: &[bool; MAX_PAIRS], roots: [u8; 2], j: usi
 /// +0.0) keeps the `vec2`'s sum, which is Mesa's `MKVEC.v2i16` and
 /// `FADD_IMM.v2f16` (random.basic_expression.fragment.77's `vec4(c, -1.5,
 /// ..) - .. * a`, combined.56's `e - d`). Whether it was.
-fn lane_sum(f: &Fs<'_>, pr: &mut Pairs, live: &[bool; MAX_PAIRS], roots: [u8; 2], r: u8) -> Result<bool, MaliError> {
+fn lane_sum(f: &Fs<'_>, pr: &mut Pairs, live: &[bool], roots: [PairId; 2], r: PairId) -> Result<bool, MaliError> {
     /* -0.0, the high half */
     const NEG_ZERO_HI: u32 = 0x8000_0000;
-    let i = r as usize;
+    let i = r.ix();
     let P::Op(Alu::Fadd, [x, y, _]) = pr.nodes[i] else { return Ok(false) };
-    let P::Leaf(Leaf::Mk { k, c, half, first: false }) = pr.nodes[x as usize] else { return Ok(false) };
-    let P::Leaf(Leaf::Const(w)) = pr.nodes[y as usize] else { return Ok(false) };
+    let P::Leaf(Leaf::Mk { k, c, half, first: false }) = pr.nodes[x.ix()] else { return Ok(false) };
+    let P::Leaf(Leaf::Const(w)) = pr.nodes[y.ix()] else { return Ok(false) };
     if pr.scalar[i] || roots.contains(&x) || !plain(pr, r) || !plain(pr, x) || !only_reader(pr, live, x, i) {
         return Ok(false);
     }
@@ -132,9 +132,9 @@ fn lane_sum(f: &Fs<'_>, pr: &mut Pairs, live: &[bool; MAX_PAIRS], roots: [u8; 2]
     let a = lone_node(pr, P::Leaf(Leaf::Const(w & 0xffff)), place)?;
     /* the sum takes the `vec2`'s own slot, below the word's: the nodes of
      * one place are made in index order ([`select`]) */
-    pr.nodes[x as usize] = P::Op(Alu::Fadd, [l, a, 0]);
-    pr.scalar[x as usize] = true;
-    pr.place[x as usize] = place;
+    pr.nodes[x.ix()] = P::Op(Alu::Fadd, [l, a, PairId::NONE]);
+    pr.scalar[x.ix()] = true;
+    pr.place[x.ix()] = place;
     /* the constant a lone node of its own: ATEST reads it as the alpha
      * (`ATEST .. 0x3F800000`), the word is made after it */
     let kn = lone_node(pr, P::Leaf(Leaf::Const(u32::from(half))), place)?;
@@ -145,7 +145,7 @@ fn lane_sum(f: &Fs<'_>, pr: &mut Pairs, live: &[bool; MAX_PAIRS], roots: [u8; 2]
 /// Lane `c` of load `k` as a node of one lane: its half of its pair's
 /// conversion when the pair is read, else its own conversion
 /// ([`lane_tree`]'s varying arm).
-fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<u8, MaliError> {
+fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<PairId, MaliError> {
     let p = if pair_read(f, k, c) {
         P::Leaf(Leaf::Half { k, h: c / 2, swz: if c.is_multiple_of(2) { Swz::H00 } else { Swz::H11 } })
     } else {
@@ -156,8 +156,8 @@ fn lane(f: &Fs<'_>, pr: &mut Pairs, k: u8, c: u8, place: (u32, u8)) -> Result<u8
 
 /// Pair node `x` carries none of the per-node marks the selection reads
 /// by index (it is rewritten in place).
-fn plain(pr: &Pairs, x: u8) -> bool {
-    let x = x as usize;
+fn plain(pr: &Pairs, x: PairId) -> bool {
+    let x = x.ix();
     !pr.packed_apart[x]
         && !pr.half_const[x]
         && !pr.half_lane[x]
@@ -168,7 +168,7 @@ fn plain(pr: &Pairs, x: u8) -> bool {
 }
 
 /// Node `i` is the one live node that reads node `x`.
-fn only_reader(pr: &Pairs, live: &[bool; MAX_PAIRS], x: u8, i: usize) -> bool {
+fn only_reader(pr: &Pairs, live: &[bool], x: PairId, i: usize) -> bool {
     let reads = |j: usize| match pr.nodes[j] {
         P::Op(op, s) => s[..op.arity()].contains(&x),
         P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, .. } | Leaf::Part { x: y, .. }) => y == x,

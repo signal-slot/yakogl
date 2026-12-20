@@ -42,10 +42,10 @@ fn own_lanes(f: &Fs<'_>, v: u8) -> bool {
 /// [`Leaf::Lanes`] of the load's own lanes in two pairs): its lone colour
 /// lanes pair as Mesa pairs them, odd lane low when that lane is stored
 /// first ([`conversion_order`]).
-pub(super) fn lanes_only(pr: &Pairs, roots: [u8; 2], k: usize) -> bool {
+pub(super) fn lanes_only(pr: &Pairs, roots: [PairId; 2], k: usize) -> bool {
     pr.nodes[..pr.n].iter().enumerate().all(|(n, x)| match *x {
         P::Leaf(Leaf::Lanes { k: j, c, e, d }) if j as usize == k || e as usize == k => {
-            roots.contains(&(n as u8)) && j == e && c / 2 != d / 2
+            roots.contains(&PairId::new(n)) && j == e && c / 2 != d / 2
         }
         _ => leaf_lanes(x).into_iter().flatten().all(|(j, _)| j as usize != k),
     })
@@ -97,7 +97,7 @@ pub(super) fn operand_lanes(f: &Fs<'_>, v: Val) -> Option<([Val; 4], usize)> {
 /// the negated source of the colour's sum (`FADD.v2f16 r1, r2^.neg,
 /// 0x38000000.h11` above).
 pub(super) fn repaired(pr: &Pairs) -> u128 {
-    let neg = pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fneg, [x, ..]) if pr.packed_apart[x as usize]));
+    let neg = pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fneg, [x, ..]) if pr.packed_apart[x.ix()]));
     if neg {
         prod(Form::Mk, Place::NegSrc) | prod(Form::Neg, Place::AddA)
     } else {
@@ -114,7 +114,7 @@ pub(super) fn repaired(pr: &Pairs) -> u128 {
 /// `FMA.v2f16 r1, r1^.h10, r0.h00, 0x0.neg`, `FMA.v2f16 r0, r2^, r0^.h00,
 /// 0x0.neg`, then `MKVEC.v2i16 r2, r0.h1, r1.h1` and `MKVEC.v2i16 r0, r1.h0,
 /// r0^.h0`).
-pub(super) fn mated_dividend(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], n: u8) -> bool {
+pub(super) fn mated_dividend(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], n: PairId) -> bool {
     let apart = |s: [Val; 3]| {
         (0..f.nir.n.min(MAX_NODES)).any(|m| {
             pr.apart[m]
@@ -122,5 +122,5 @@ pub(super) fn mated_dividend(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3],
                 && matches!(f.alu_of(Val::Lane(m as u16, 0)), Some((Alu::Fmul, t)) if t == s)
         })
     };
-    matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. })) && apart(sa) && apart(sb)
+    matches!(pr.nodes[n.ix()], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. })) && apart(sa) && apart(sb)
 }

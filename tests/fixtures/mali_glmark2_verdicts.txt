@@ -41,6 +41,7 @@
 18 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false vs 7234: ok
 19 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true fs 9fe6: ok
 19 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true vs 7234: ok
+20 ideas:speed=duration fs 1aca: ok
 20 ideas:speed=duration fs 23c8: ok
 20 ideas:speed=duration fs c565: ok
 20 ideas:speed=duration fs df64: ok

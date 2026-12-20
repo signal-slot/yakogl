@@ -143,7 +143,7 @@ pub(super) fn word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<PairId>, MaliError> {
     mate_lanes(f, pr, a);
     mate_lanes(f, pr, b);
     if let Some(x) = quotient_floor_word(f, pr, a, b, pair, ubo)? {
@@ -172,10 +172,10 @@ pub(super) fn word(
         };
         let x = vectorise(f, pr, s[0], t[0], pair, ubo)?;
         if side == Side::Round {
-            return Ok(Some(pr.push(P::Op(op, [x, 0, 0]), place)?));
+            return Ok(Some(pr.push(P::Op(op, [x, PairId::NONE, PairId::NONE]), place)?));
         }
         let y = vectorise(f, pr, s[1], t[1], pair, ubo)?;
-        return Ok(Some(pr.push(P::Op(op, [x, y, 0]), place)?));
+        return Ok(Some(pr.push(P::Op(op, [x, y, PairId::NONE]), place)?));
     }
     /* two compares not paired are read through [`cmp_lane`] alone */
     if side != Side::Round {
@@ -223,20 +223,20 @@ fn cmp_org(f: &Fs<'_>, pr: &Pairs, c: Val, side: Side) -> Result<u16, MaliError>
 /// compare of two lanes [`mate_lanes`] paired it into, or its own compare
 /// of one lane (deqp_c1_fbuiltinpair_sign_mediump_vec2's `FCMP_OR.v2f16.lt.m1
 /// r2, 0x0, r0.h00, 0x0` of a lane converted alone).
-fn cmp_lane(f: &Fs<'_>, pr: &mut Pairs, c: Val, side: Side, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
+fn cmp_lane(f: &Fs<'_>, pr: &mut Pairs, c: Val, side: Side, pair: u8, ubo: &UboLayout) -> Result<PairId, MaliError> {
     let Val::Lane(n, _) = c else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let place = (f.key(c), pair);
     let org = cmp_org(f, pr, c, side)?;
     if let Some((lo, hi)) = pr.mate[n as usize] {
         let x = pair_node(f, pr, Val::Lane(lo, 0), Val::Lane(hi, 0), pair, ubo)?;
-        pr.org[x as usize] = org;
+        pr.org[x.ix()] = org;
         return lone_node(pr, P::Leaf(Leaf::Part { x, h: u8::from(n == hi) }), place);
     }
     let Some((op @ Alu::Fcmp(_), [s, t, _])) = f.alu_of(c) else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let x = lane_tree(f, pr, s, pair, ubo)?;
     let y = lane_tree(f, pr, t, pair, ubo)?;
-    let m = lone_node(pr, P::Op(op, [x, y, 0]), place)?;
-    pr.org[m as usize] = org;
+    let m = lone_node(pr, P::Op(op, [x, y, PairId::NONE]), place)?;
+    pr.org[m.ix()] = org;
     Ok(m)
 }
 
@@ -258,34 +258,41 @@ fn sign_lanes(f: &Fs<'_>, v: Val) -> Option<[Val; 2]> {
 /// result's lanes (deqp_fclres_sign_vec4_mp: `MKVEC.v2i16 r4, r3.h0,
 /// r2.h0`, `MUX.v2i16 r4, 0x0, 0x3C000000.h11, r4^`, .., `FADD.v2f16 r1,
 /// r4^, r3^.neg`), standing as [`ORG_ABOVE`] orders them.
-fn sign_word(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
+fn sign_word(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    a: Val,
+    b: Val,
+    pair: u8,
+    ubo: &UboLayout,
+) -> Result<Option<PairId>, MaliError> {
     let (Some(sa), Some(sb)) = (sign_lanes(f, a), sign_lanes(f, b)) else { return Ok(None) };
     let (Val::Lane(m, _), Val::Lane(n, _)) = (a, b) else { return Ok(None) };
     if m == n || f.origin[m as usize] != f.origin[n as usize] {
         return Ok(None);
     }
     let place = (f.key(a), pair);
-    let mut half = [0u8; 2];
+    let mut half = [PairId::NONE; 2];
     for (k, (side, org)) in [(Side::Above, ORG_ABOVE_B2F), (Side::Below, ORG_BELOW_B2F)].into_iter().enumerate() {
         let (ca, cb) = (sa[k], sb[k]);
         mate_lanes(f, pr, ca);
         let (Val::Lane(cm, _), Val::Lane(cn, _)) = (ca, cb) else { return Err(MaliError::Defect(Defect::IrIndex)) };
         let mask = if pr.mate[cm as usize] == Some((cm, cn)) {
             let x = pair_node(f, pr, ca, cb, pair, ubo)?;
-            pr.org[x as usize] = cmp_org(f, pr, ca, side)?;
+            pr.org[x.ix()] = cmp_org(f, pr, ca, side)?;
             x
         } else {
             let x = cmp_lane(f, pr, ca, side, pair, ubo)?;
             let y = cmp_lane(f, pr, cb, side, pair, ubo)?;
             pr.push(P::Leaf(Leaf::Pack { x, y }), place)?
         };
-        half[k] = pr.push(P::Op(Alu::B2f, [mask, 0, 0]), place)?;
-        pr.org[half[k] as usize] = org;
+        half[k] = pr.push(P::Op(Alu::B2f, [mask, PairId::NONE, PairId::NONE]), place)?;
+        pr.org[half[k].ix()] = org;
     }
-    let neg = pr.push(P::Op(Alu::Fneg, [half[1], 0, 0]), place)?;
-    pr.org[neg as usize] = ORG_NEG;
-    let sum = pr.push(P::Op(Alu::Fadd, [half[0], neg, 0]), place)?;
-    pr.org[sum as usize] = ORG_SUM;
+    let neg = pr.push(P::Op(Alu::Fneg, [half[1], PairId::NONE, PairId::NONE]), place)?;
+    pr.org[neg.ix()] = ORG_NEG;
+    let sum = pr.push(P::Op(Alu::Fadd, [half[0], neg, PairId::NONE]), place)?;
+    pr.org[sum.ix()] = ORG_SUM;
     Ok(Some(sum))
 }
 
@@ -294,20 +301,20 @@ fn sign_word(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
 /// the compare a half of its pair's (deqp_c1_fbuiltinpair_sign_mediump_vec3's
 /// z: `MUX.v2i16 r2, 0x0, 0x3C000000.h11, r2^.h11`), the `fneg` and the
 /// `fadd` of one lane (`FADD.v2f16 r0, r2^.h00, r0^.neg.h00`).
-pub(super) fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
+pub(super) fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<Option<PairId>, MaliError> {
     let Some(s) = sign_lanes(f, v) else { return Ok(None) };
     let place = (f.key(v), pair);
-    let mut half = [0u8; 2];
+    let mut half = [PairId::NONE; 2];
     for (k, (side, org)) in [(Side::Above, ORG_ABOVE_B2F), (Side::Below, ORG_BELOW_B2F)].into_iter().enumerate() {
         mate_lanes(f, pr, s[k]);
         let m = cmp_lane(f, pr, s[k], side, pair, ubo)?;
-        half[k] = lone_node(pr, P::Op(Alu::B2f, [m, 0, 0]), place)?;
-        pr.org[half[k] as usize] = org;
+        half[k] = lone_node(pr, P::Op(Alu::B2f, [m, PairId::NONE, PairId::NONE]), place)?;
+        pr.org[half[k].ix()] = org;
     }
-    let neg = lone_node(pr, P::Op(Alu::Fneg, [half[1], 0, 0]), place)?;
-    pr.org[neg as usize] = ORG_NEG;
-    let sum = lone_node(pr, P::Op(Alu::Fadd, [half[0], neg, 0]), place)?;
-    pr.org[sum as usize] = ORG_SUM;
+    let neg = lone_node(pr, P::Op(Alu::Fneg, [half[1], PairId::NONE, PairId::NONE]), place)?;
+    pr.org[neg.ix()] = ORG_NEG;
+    let sum = lone_node(pr, P::Op(Alu::Fadd, [half[0], neg, PairId::NONE]), place)?;
+    pr.org[sum.ix()] = ORG_SUM;
     Ok(Some(sum))
 }
 
@@ -318,9 +325,9 @@ pub(super) fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout
 /// 0x3C000000.h11, r4^`). Admitted only when every `vec2` read by an
 /// operation of that place is such masks.
 pub(super) fn sign_masks(pr: &Pairs) -> u128 {
-    let cmp = |x: u8| matches!(pr.nodes[x as usize], P::Op(Alu::Fcmp(_), _));
-    let mask = |x: u8| match pr.nodes[x as usize] {
-        P::Op(Alu::Fcmp(_), _) => pr.scalar[x as usize],
+    let cmp = |x: PairId| matches!(pr.nodes[x.ix()], P::Op(Alu::Fcmp(_), _));
+    let mask = |x: PairId| match pr.nodes[x.ix()] {
+        P::Op(Alu::Fcmp(_), _) => pr.scalar[x.ix()],
         P::Leaf(Leaf::Part { x: y, .. }) => cmp(y),
         _ => false,
     };
@@ -347,8 +354,8 @@ pub(super) fn sign_masks(pr: &Pairs) -> u128 {
         P::Op(op, [x, ..]) if abs_place(op) && pr.form(x) == Form::Mk => Some((op, x)),
         _ => None,
     });
-    let sign = |(op, x): (Alu, u8)| {
-        op == Alu::B2f && matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { x: a, y: b }) if mask(a) && mask(b))
+    let sign = |(op, x): (Alu, PairId)| {
+        op == Alu::B2f && matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Pack { x: a, y: b }) if mask(a) && mask(b))
     };
     if packs.clone().next().is_some() && packs.all(sign) {
         prod(Form::Mk, Place::AbsSrc)
@@ -383,14 +390,14 @@ fn quotient_floor_word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<PairId>, MaliError> {
     let (Some(s), Some(t)) = (apart_floor(f, pr, a), apart_floor(f, pr, b)) else { return Ok(None) };
     let (Val::Lane(m, _), Val::Lane(n, _)) = (a, b) else { return Ok(None) };
     if m == n || f.origin[m as usize] != f.origin[n as usize] {
         return Ok(None);
     }
     let x = vectorise(f, pr, s, t, pair, ubo)?;
-    Ok(Some(pr.push(P::Op(Alu::Ffloor, [x, 0, 0]), (f.key(a), pair))?))
+    Ok(Some(pr.push(P::Op(Alu::Ffloor, [x, PairId::NONE, PairId::NONE]), (f.key(a), pair))?))
 }
 
 /// Lane `v` of a vector `floor` over lanes [`vector_mates`] took apart
@@ -406,7 +413,7 @@ pub(super) fn floor_lane(
     v: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<PairId>, MaliError> {
     let (Val::Lane(n, _), Some(s)) = (v, apart_floor(f, pr, v)) else { return Ok(None) };
     let o = f.origin[n as usize] as usize;
     let (Some(lanes), Some(&w)) = (f.ir_vals.get(o), f.ir_comps.get(o)) else { return Ok(None) };
@@ -418,7 +425,7 @@ pub(super) fn floor_lane(
         return Ok(Some(lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place)?));
     }
     let x = lane_tree(f, pr, s, pair, ubo)?;
-    Ok(Some(lone_node(pr, P::Op(Alu::Ffloor, [x, 0, 0]), place)?))
+    Ok(Some(lone_node(pr, P::Op(Alu::Ffloor, [x, PairId::NONE, PairId::NONE]), place)?))
 }
 
 /// 16-bit lane `v` is a lane of the front end's vector `mod(x, y)`,
@@ -479,32 +486,38 @@ fn mod_alone(f: &Fs<'_>, pr: &Pairs, v: Val) -> Result<Option<bool>, MaliError> 
 
 /// Lane `v` of a vector `mod` that Mesa computes alone ([`mod_alone`]) as
 /// nodes of one lane, else `None` ([`lane_tree`]'s own arms).
-pub(super) fn mod_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
+pub(super) fn mod_tree(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    v: Val,
+    pair: u8,
+    ubo: &UboLayout,
+) -> Result<Option<PairId>, MaliError> {
     let Some(fused) = mod_alone(f, pr, v)? else { return Ok(None) };
     let Some((lanes, _, i, [y, fl, x])) = mod_lane(f, pr, v) else { return Ok(None) };
     let place = (f.key(v), pair);
     if fused {
         let ly = lane_tree(f, pr, y, pair, ubo)?;
-        let ny = lone_node(pr, P::Op(Alu::Fneg, [ly, 0, 0]), place)?;
+        let ny = lone_node(pr, P::Op(Alu::Fneg, [ly, PairId::NONE, PairId::NONE]), place)?;
         let lf = lane_tree(f, pr, fl, pair, ubo)?;
         let lx = lane_tree(f, pr, x, pair, ubo)?;
         return Ok(Some(lone_node(pr, P::Op(Alu::Ffma, [ny, lf, lx]), place)?));
     }
     /* the `vec2` of the pair's two products, each of one lane */
-    let mut prod = [0u8; 2];
+    let mut prod = [PairId::NONE; 2];
     for (k, p) in prod.iter_mut().enumerate() {
         let Some((.., [y, fl, _])) = mod_lane(f, pr, lanes[(i & !1) + k]) else { return Ok(None) };
         let ly = lane_tree(f, pr, y, pair, ubo)?;
         let lf = lane_tree(f, pr, fl, pair, ubo)?;
-        *p = lone_node(pr, P::Op(Alu::Fmul, [ly, lf, 0]), place)?;
+        *p = lone_node(pr, P::Op(Alu::Fmul, [ly, lf, PairId::NONE]), place)?;
     }
     let pack = P::Leaf(Leaf::Pack { x: prod[0], y: prod[1] });
     let pk = match (0..pr.n).find(|&k| !pr.scalar[k] && pr.nodes[k] == pack) {
-        Some(k) => k as u8,
+        Some(k) => PairId::new(k),
         None => pr.push(pack, place)?,
     };
     let half = lone_node(pr, P::Leaf(Leaf::Part { x: pk, h: (i % 2) as u8 }), place)?;
-    let neg = lone_node(pr, P::Op(Alu::Fneg, [half, 0, 0]), place)?;
+    let neg = lone_node(pr, P::Op(Alu::Fneg, [half, PairId::NONE, PairId::NONE]), place)?;
     let lx = lane_tree(f, pr, x, pair, ubo)?;
-    Ok(Some(lone_node(pr, P::Op(Alu::Fadd, [lx, neg, 0]), place)?))
+    Ok(Some(lone_node(pr, P::Op(Alu::Fadd, [lx, neg, PairId::NONE]), place)?))
 }

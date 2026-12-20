@@ -92,7 +92,7 @@ fn mate_lanes(f: &Fs<'_>, pr: &mut Pairs, v: Val) {
 /// Lane `v` ([`exp2_lane`]) as a node of one lane: a half of its mate
 /// pair's operation ([`Leaf::Part`]), or `bi_fexp_32` of the load's fp32
 /// word narrowed alone ([`Leaf::RawLane`]).
-fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
+fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<PairId, MaliError> {
     let (n, k, c) = exp2_lane(f, v).ok_or(MaliError::Defect(Defect::IrIndex))?;
     let place = (f.key(v), pair);
     if let Some((lo, hi)) = pr.mate[n as usize] {
@@ -100,7 +100,7 @@ fn lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result
         return lone_node(pr, P::Leaf(Leaf::Part { x, h: u8::from(n == hi) }), place);
     }
     let raw = lone_node(pr, P::Leaf(Leaf::RawLane { k, c }), place)?;
-    lone_node(pr, P::Op(Alu::Fexp2, [raw, 0, 0]), place)
+    lone_node(pr, P::Op(Alu::Fexp2, [raw, PairId::NONE, PairId::NONE]), place)
 }
 
 /// Lanes `a` and `b` of the colour as a word when either is a lane of a
@@ -119,7 +119,7 @@ pub(super) fn word(
     b: Val,
     pair: u8,
     ubo: &UboLayout,
-) -> Result<Option<u8>, MaliError> {
+) -> Result<Option<PairId>, MaliError> {
     mate_lanes(f, pr, a);
     mate_lanes(f, pr, b);
     let (sa, sb) = (swizzled_lanes(f, a).is_some(), swizzled_lanes(f, b).is_some());
@@ -131,7 +131,7 @@ pub(super) fn word(
                     return Err(MaliError::Defect(Defect::IrIndex));
                 }
                 let raw = pr.push(P::Leaf(Leaf::RawPair { k, c, d }), place)?;
-                return Ok(Some(pr.push(P::Op(Alu::Fexp2, [raw, 0, 0]), place)?));
+                return Ok(Some(pr.push(P::Op(Alu::Fexp2, [raw, PairId::NONE, PairId::NONE]), place)?));
             }
             pr.hint = None;
             let x = lane(f, pr, a, pair, ubo)?;
