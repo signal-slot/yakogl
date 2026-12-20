@@ -732,6 +732,126 @@ fn the_unsigned_divide_is_exact_at_the_edges() {
     assert_eq!(compared, 8, "four chunks, two operations, all compared");
 }
 
+/// An integer multiply, divide or unsigned remainder by a constant power of
+/// two is selected as shifts and masks (select.rs `pow2_int`), not as the
+/// per-lane exact divide or `imullo0`. The values are the ones a shift gets
+/// wrong if it is going to: negative dividends (a signed divide truncates
+/// toward zero, an arithmetic shift rounds down), INT_MIN, INT_MAX, -1, and
+/// values either side of a multiple of the divisor. Each result is split
+/// into its 16-bit halves (exact as floats), so the comparison against the
+/// evaluator is bit for bit; the evaluator is checked against Rust first.
+#[test]
+fn a_power_of_two_divisor_or_factor_computes_what_the_ir_says() {
+    use ir::{AluOp::*, Op, Src, ValueId};
+    let v = |i: u32| Src::id(ValueId(i));
+    let values: [i32; 16] = [
+        i32::MIN,
+        i32::MIN + 1,
+        -65_536,
+        -257,
+        -256,
+        -255,
+        -2,
+        -1,
+        0,
+        1,
+        255,
+        256,
+        257,
+        65_535,
+        i32::MAX - 1,
+        i32::MAX,
+    ];
+    let mut bad = Vec::new();
+    let mut compared = 0usize;
+    for k in [1u32, 2, 6, 8, 16, 30, 31] {
+        let d = 1u32 << k;
+        for (name, op) in [("idiv", Idiv), ("udiv", Udiv), ("umod", Umod), ("imul", Imul)] {
+            /* 2^31 is not a positive int: signed division by it is not a
+             * case (the selection leaves it to the generic divide). */
+            if op == Idiv && k == 31 {
+                continue;
+            }
+            for (half, chunk) in values.chunks(4).enumerate() {
+                let a: [i32; 4] = core::array::from_fn(|l| chunk[l]);
+                /* The factor on the left once, to cover both operand orders. */
+                let ab = if op == Imul && half % 2 == 1 { [v(1), v(0), v(0)] } else { [v(0), v(1), v(0)] };
+                let instrs = vec![
+                    Op::ConstI32(a),
+                    Op::ConstI32([d as i32; 4]),
+                    Op::Alu(op, ab),
+                    Op::ConstI32([16; 4]),
+                    Op::Alu(Ushr, [v(2), v(3), v(0)]),
+                    Op::Alu(U2f, [v(4); 3]),
+                    Op::ConstI32([0xffff; 4]),
+                    Op::Alu(Iand, [v(2), v(6), v(0)]),
+                    Op::Alu(U2f, [v(7); 3]),
+                    Op::StoreOutput { slot: IoSlot::Varying(0), src: v(5) },
+                    Op::StoreOutput { slot: IoSlot::Varying(1), src: v(8) },
+                    Op::LoadInput { slot: IoSlot::Attrib(0), comps: 4 },
+                    Op::StoreOutput { slot: IoSlot::Position, src: v(11) },
+                ];
+                let nodes: Vec<ir::Node> = (0..instrs.len() as u32)
+                    .map(|i| ir::Node::Instr(ir::InstrId(i)))
+                    .chain([ir::Node::Return])
+                    .collect();
+                let decl = |name: &'static str, kind, location| ir::IoDecl {
+                    name,
+                    kind,
+                    location,
+                    components: 4,
+                    interp: ir::INTERP_SMOOTH,
+                    gl_type: 0,
+                    invariant: ir::Invariance::No,
+                    prec: ir::Prec::None,
+                    precision: ir::GlslPrecision::None,
+                };
+                let inputs = [decl("p", ir::IoKind::Attribute, 0)];
+                let outputs = [
+                    decl("hi", ir::IoKind::Varying, 0),
+                    decl("lo", ir::IoKind::Varying, 1),
+                    decl("gl_Position", ir::IoKind::Position, 0),
+                ];
+                let m = ir::Module {
+                    instrs: &instrs,
+                    nodes: &nodes,
+                    body: ir::Range { first: 0, len: nodes.len() as u32 },
+                    inputs: &inputs,
+                    outputs: &outputs,
+                    ..ir::Module::empty(yakogl::shaderc::SHC_STAGE_VERTEX)
+                };
+                let mut mem = vec![0u8; 1 << 20];
+                let arena = Arena::new(&mut mem);
+                let want = eval::run(&m, &eval::Inputs { io: &[(IoSlot::Attrib(0), [0; 4])], uniforms: &[] })
+                    .expect("the evaluator runs it");
+                for (l, &x) in a.iter().enumerate() {
+                    let r = match op {
+                        Idiv => (x / d as i32) as u32,
+                        Udiv => x as u32 / d,
+                        Umod => x as u32 % d,
+                        _ => (x as u32).wrapping_mul(d),
+                    };
+                    let got = |slot| f32::from_bits(want.output(slot).expect("stored")[l]) as u32;
+                    assert_eq!(
+                        (got(IoSlot::Varying(0)) << 16) | got(IoSlot::Varying(1)),
+                        r,
+                        "the evaluator's {name} {x} by 2^{k}"
+                    );
+                }
+                match compare_module(name, sema::Stage::Vertex, &m, &arena, 1) {
+                    Some(Verdict::Agree) => compared += 1,
+                    Some(Verdict::Differ(why)) => bad.push(format!("{name} {a:?} by 2^{k}: {why}")),
+                    Some(Verdict::Skip(why)) => bad.push(format!("{name} {a:?} by 2^{k}: skipped: {why}")),
+                    None => bad.push(format!("{name} {a:?} by 2^{k}: did not select or allocate")),
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    /* 7 powers x 4 operations x 4 chunks, less the 4 chunks of idiv by 2^31. */
+    assert_eq!(compared, 7 * 4 * 4 - 4, "every case compared");
+}
+
 /// The allocator restructure's target through the whole back end: a
 /// straight-line vertex program of `n` values, selected, passed, allocated,
 /// encoded and interpreted, against the evaluator. The old 512-value bound
