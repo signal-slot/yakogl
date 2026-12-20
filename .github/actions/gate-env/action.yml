@@ -20,10 +20,26 @@
 name: the gate's environment
 description: warm check, the job-built dependencies, and the exports to later steps
 
+inputs:
+  export-env:
+    description: >-
+      'true' (default): export the layout, TMPDIR, CARGO_TARGET_DIR and the
+      tool directories to the later steps. The image job, which only builds
+      and checks, passes 'false'.
+    default: 'true'
+  warm-check:
+    description: >-
+      'before' (default): the warm check runs first and a cold machine stops
+      there. 'after': the dependencies are built first and the warm check
+      runs last, as the image job needs (its purpose is to make the machine
+      warm for the next job).
+    default: before
+
 runs:
   using: composite
   steps:
     - name: the machine is warm (its image prepared the dependency layout)
+      if: inputs.warm-check != 'after'
       shell: bash
       run: |
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
@@ -34,10 +50,13 @@ runs:
         fi
     - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
       shell: bash
+      env:
+        EXPORT_ENV: ${{ inputs.export-env }}
       run: |
         for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
         tools/cts/deps-env.sh --build-job
         tools/cts/deps-env.sh --check
+        [ "$EXPORT_ENV" = false ] && exit 0
         tools/cts/deps-env.sh >> "$GITHUB_ENV"
         {
           echo "TMPDIR=$HOME/.cache/yakogl/tmp"
@@ -49,3 +68,7 @@ runs:
         [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
         for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
         true
+    - name: the machine is warm for the next job (what the next job's warm check reads)
+      if: inputs.warm-check == 'after'
+      shell: bash
+      run: tools/env/gate-warm-check.sh
