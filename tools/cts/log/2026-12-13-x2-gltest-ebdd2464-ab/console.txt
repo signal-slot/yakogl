@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-x2-gltest-ebdd2464-ab: the console of the run (check-redaction.py found nothing in it)
 x2 display: cold (LCDIF3 not scanning), 1920x1080 at 148500000 Hz
 I: hdmi: health 0x100 at init
 I: GPC: gpu-share-logic on
