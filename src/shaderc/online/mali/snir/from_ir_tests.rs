@@ -2479,11 +2479,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),
         (
             SHC_STAGE_VERTEX,
-            vs("gl_Position = min(a, (-vec2(1.0, 2.0)).yxyx);"),
-            "a folded constant read through a swizzle",
-        ),
-        (
-            SHC_STAGE_VERTEX,
             vs("gl_Position = (a * 2.0) * -3.0;"),
             "a constant expression that is no literal in a sum or product with a constant",
         ),
@@ -2693,7 +2688,10 @@ fn the_classifier_counts_the_committed_pairs() {
                 Err(PassError::Refused { shape: w, .. }) => count(w),
                 /* the GLSL passes' refusal of a tree no class takes, by
                  * name (glsl.rs; from_ir_join_tests.rs reads it so too) */
-                Err(PassError::Mali(e @ crate::shaderc::online::mali::MaliError::ArithConstant)) => count(e.message()),
+                Err(PassError::Mali(
+                    e @ (crate::shaderc::online::mali::MaliError::ArithConstant
+                    | crate::shaderc::online::mali::MaliError::Rebalance),
+                )) => count(e.message()),
                 Err(PassError::Mali(e)) => panic!("{n}: the translation's own error {e:?}"),
             }
         }

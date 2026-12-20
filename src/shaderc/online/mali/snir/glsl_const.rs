@@ -683,7 +683,8 @@ pub(super) fn fold<'a>(
         }
     }
     ctor_arg_lanes(m, to, instrs);
-    swizzled_reads(m, to, instrs)?;
+    let gone = folded_away(m, to, arena)?;
+    swizzled_reads(m, to, gone, instrs)?;
     let mut changed = false;
     /* a folded value is read as its constant, not through the swizzles
      * the source wrote (from_ir/statements.rs `chains`), and so is a
@@ -749,8 +750,18 @@ fn initializer_lanes(m: &Module<'_>, src: Src, b: [u32; 4]) -> Result<[u32; 4], 
 /// one (nir_build_alu broadcasts it), a constructor of one scalar
 /// (`vec4(-1.0)`, `Splat::Ctor`) is a constant of all the lanes
 /// (ast_function.cpp:2452-2453), read whole. Any other read is refused.
-fn swizzled_reads(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]) -> Result<(), PassError> {
+/// A reader the fold removes (`gone`, [`folded_away`]) reads nothing: GLSL
+/// evaluates it with the read, the swizzle included.
+fn swizzled_reads(
+    m: &Module<'_>,
+    to: &mut [Option<[u32; 4]>],
+    gone: &[bool],
+    instrs: &mut [Op],
+) -> Result<(), PassError> {
     for i in 0..instrs.len() {
+        if gone[i] {
+            continue;
+        }
         /* a built-in's expansion is not made where the translation builds
          * Mesa's body, which reads the arguments themselves */
         let made = match m.origin_of(ValueId(i as u32)) {
@@ -791,6 +802,14 @@ fn swizzled_reads(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]
                     x.swizzle = [0, 1, 2, 3];
                 }
                 Some(Splat::None | Splat::Scalar) if one => {}
+                /* the value's one read: glsl_to_nir's `nir_swizzle` of
+                 * the folded constant is a `mov` nir_opt_constant_folding
+                 * makes a constant of the lanes read, in order; the value
+                 * is that constant, read in order */
+                _ if reads_of(m, x.val) == 1 => {
+                    to[v] = Some(x.swizzle.map(|l| b[usize::from(l & 3)]));
+                    x.swizzle = [0, 1, 2, 3];
+                }
                 _ => {
                     return Err(shape(
                         "a folded constant read through a swizzle (GLSL folds the swizzled value; not built)",
@@ -800,6 +819,54 @@ fn swizzled_reads(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]
         }
     }
     Ok(())
+}
+
+/// The reads of the value `v` in the module, each source one.
+fn reads_of(m: &Module<'_>, v: ValueId) -> usize {
+    let mut reads = 0;
+    for op in m.instrs {
+        op.for_each_src(|s| reads += usize::from(s.val == v));
+    }
+    reads
+}
+
+/// The values the fold removes, by value: each value GLSL evaluates (`to`)
+/// and, down from them, each value only removed ones read (as [`dead`]
+/// finds them after the fold). A read of a folded value through a swizzle
+/// inside such a value (`x.g` in a global's initializer `x.g + 1.0`, or in
+/// an argument of a call GLSL evaluates) is part of the expression GLSL
+/// evaluates whole (ir_swizzle's `constant_expression_value`), so no read
+/// of it is made.
+fn folded_away<'a>(m: &Module<'_>, to: &[Option<[u32; 4]>], arena: &Arena<'a>) -> Result<&'a mut [bool], PassError> {
+    let n = m.instrs.len();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let gone = arena.alloc_filled(n, false).map_err(oom)?;
+    let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
+    let read = arena.alloc_filled(n, false).map_err(oom)?;
+    for (i, op) in m.instrs.iter().enumerate() {
+        gone[i] = to[i].is_some();
+        op.for_each_src(|s| {
+            let Some(u) = uses.get_mut(s.val.0 as usize) else { return };
+            read[s.val.0 as usize] = true;
+            if !gone[i] {
+                *u = u.saturating_add(1);
+            }
+        });
+    }
+    for i in (0..n).rev() {
+        let value =
+            matches!(m.instrs[i], Op::Alu(..) | Op::LoadLocal { .. } | Op::LoadUniform { .. } | Op::LoadInput { .. });
+        if gone[i] || !value || !read[i] || uses[i] != 0 {
+            continue;
+        }
+        gone[i] = true;
+        m.instrs[i].for_each_src(|s| {
+            if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                *u = u.saturating_sub(1);
+            }
+        });
+    }
+    Ok(gone)
 }
 
 /// A constructor of one argument GLSL evaluates (`Origin::CtorArg`,
