@@ -40,6 +40,11 @@
 #             $DEPS/downloads/. It
 #             must leave the marker only when the entry is complete (build in
 #             a ".part" directory and rename). No build: see note.
+#   also      more variables for the same entry, [{ name, path, when }]: the
+#             value path is relative to the layout directory; deps-env.sh
+#             prints the variable (in the modes that print the entry) only when
+#             the layout directory has `when` (a tree that is not built does
+#             not get the variable).
 #   note      what to know when there is no build, or about the build.
 #   inputs    the downloads a build needs ([[dep.inputs]]): url, and the
 #             digest as sha256 (pinned here), or sha256_from = "<file in the
@@ -233,8 +238,9 @@ sha256_from = "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256"
 name = "V3D_SHC"
 job_built = true
 path = "mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
+also = [{ name = "MESA_V3D_TREE", path = "mesa-v3d/mesa-26.2.1", when = "mesa-v3d/mesa-26.2.1/build-v3d" }]
 marker = "mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
-note = "Mesa 26.2.1's v3d_shc (tools/v3d/v3d_shc.c), the V3D 4.2/7.1 shader tool of the 7.1 reference rows (tools/v3d/README.md, 'Set up once'; gltest_mesa71, v3d71_mesa_corpus, v3d71_verify_corpus); without it they are a gap, never a pass. The binary stays in its build tree, which gltest_mesa71.sh reads beside it (libbroadcom_v3d.a, compile_commands.json), so the tree is built in place: meson writes absolute paths, a renamed tree would break them. The binary is the marker, linked last and removed again when it does not run. The same tree carries libbroadcom_cle.a, so it is also a MESA_V3D_TREE (tools/v3d/README.md), which this entry does not set. Only the v3d_shc target is built (a few minutes), so the gate job builds it on a machine that lacks it"
+note = "Mesa 26.2.1's v3d_shc (tools/v3d/v3d_shc.c), the V3D 4.2/7.1 shader tool of the 7.1 reference rows (tools/v3d/README.md, 'Set up once'; gltest_mesa71, v3d71_mesa_corpus, v3d71_verify_corpus); without it they are a gap, never a pass. The binary stays in its build tree, which gltest_mesa71.sh reads beside it (libbroadcom_v3d.a, compile_commands.json), so the tree is built in place: meson writes absolute paths, a renamed tree would break them. The binary is the marker, linked last and removed again when it does not run. The same tree carries libbroadcom_cle.a, so it is also a MESA_V3D_TREE (tools/v3d/README.md), which deps-env.sh exports beside V3D_SHC when the tree's build-v3d exists (key `also`). Only the v3d_shc target is built (a few minutes), so the gate job builds it on a machine that lacks it"
 build = '''
 work="$DEPS/mesa-v3d"
 src="$work/mesa-26.2.1"
