@@ -495,3 +495,487 @@ fn a_gate_that_stays_gated_is_named() {
     let s = Stuck(Soc::cold());
     assert_eq!(gpu_gates_open(&s, CRU_BASE), Err((gpu_clk::SRC, 0x1ea)));
 }
+
+// ---- The steps of docs/notes/rk3572-gpu-power.md not pinned above ----
+
+/// A [`Soc`] seen through a fault: reads of one word pinned, writes to some
+/// words (or the n-th write to one) dropped.
+struct Faulty<'a> {
+    soc: &'a Soc,
+    pin: Option<(usize, u32)>,
+    deaf: Vec<usize>,
+    /// Drop the n-th (1-based) write to the address.
+    drop_nth: Option<(usize, usize)>,
+    seen: Cell<usize>,
+}
+
+impl<'a> Faulty<'a> {
+    fn new(soc: &'a Soc) -> Self {
+        Faulty { soc, pin: None, deaf: vec![], drop_nth: None, seen: Cell::new(0) }
+    }
+}
+
+impl Mmio for Faulty<'_> {
+    fn read32(&self, a: usize) -> u32 {
+        match self.pin {
+            Some((p, v)) if p == a => v,
+            _ => self.soc.read32(a),
+        }
+    }
+    fn write32(&self, a: usize, v: u32) {
+        if let Some((d, n)) = self.drop_nth {
+            if d == a {
+                self.seen.set(self.seen.get() + 1);
+                if self.seen.get() == n {
+                    self.soc.log.borrow_mut().push(W(a, v));
+                    return;
+                }
+            }
+        }
+        if self.deaf.contains(&a) {
+            self.soc.log.borrow_mut().push(W(a, v));
+            return;
+        }
+        self.soc.write32(a, v)
+    }
+    fn read8(&self, _: usize) -> u8 {
+        unreachable!()
+    }
+    fn write8(&self, _: usize, _: u8) {
+        unreachable!()
+    }
+}
+
+fn writes(s: &Soc) -> Vec<Ev> {
+    s.take().into_iter().filter(|e| matches!(e, W(..))).collect()
+}
+
+/// Powered, out of idle, memory on: PD_GPU as under Linux with the GPU on.
+fn warm() -> Soc {
+    let s = Soc::cold();
+    for (a, v) in [(PWR, 0), (REQ, 0), (ACK, 0), (IDLE, 0), (MEM_STATUS, 0), (CHAIN, 0), (REPAIR, 1 << 15)] {
+        s.set(a, v);
+    }
+    s.set(FW, 1 << 29);
+    s
+}
+
+/// Note, "The register map": the blocks, the SCMI channel, PD_GPU's row.
+#[test]
+fn the_notes_register_map_addresses() {
+    assert_eq!(
+        [CRU_BASE, PMU_BASE, SYS_GRF_BASE, QOS_GPU_BASE, SHAPING_GPU_BASE, GPU_PVTPLL_BASE, GPU_GRF_BASE],
+        [0x2609_0000, 0x2655_0000, 0x2601_0000, 0x2780_5000, 0x2780_5088, 0x2611_0000, 0x2601_e000]
+    );
+    assert_eq!((SCMI_SMC_ID, SCMI_SHMEM_BASE, SCMI_SHMEM_SIZE), (0x8200_0010, 0x4010_f000, 0x100));
+    assert_eq!(scmi::PROTO_CLOCK, 0x14);
+    assert_eq!([smt::CHANNEL_STATUS, smt::FLAGS, smt::LENGTH, smt::HEADER], [0x04, 0x10, 0x14, 0x18]);
+    assert_eq!(
+        [
+            pmu::REQ,
+            pmu::ACK,
+            pmu::IDLE,
+            pmu::GRF_FW_STATUS,
+            pmu::CLK_UNGATE,
+            pmu::PWR,
+            pmu::VD,
+            pmu::STATUS,
+            pmu::CHAIN_STATUS,
+            pmu::MEM_STATUS,
+            pmu::MEM_PWR,
+            pmu::REPAIR_STATUS
+        ],
+        [0x110, 0x120, 0x130, 0x140, 0x150, 0x210, 0x220, 0x230, 0x250, 0x260, 0x300, 0x570]
+    );
+    // PD_GPU's row: word +4, bit 2 power/memory/chain, bit 15 repair, bit 3
+    // idle, ungate and request, firmware shift bit 29.
+    assert_eq!(pd_gpu::WORD, 4);
+    assert_eq!((pd_gpu::PWR_BIT, pd_gpu::MEM_BIT), (1 << 2, 1 << 2));
+    assert_eq!(pd_gpu::REPAIR_BIT, 1 << 15);
+    assert_eq!((pd_gpu::REQ_BIT, pd_gpu::IDLE_BIT, pd_gpu::UNGATE_BIT), (8, 8, 8));
+    assert_eq!(pd_gpu::FW_BIT, 1 << 29);
+    assert_eq!(QOS_WORDS, [0x08, 0x0c, 0x10, 0x14, 0x18]);
+    assert_eq!(pmu::WAIT_US, 10_000, "Linux's 10 ms bound");
+    assert_eq!(pmu::MEM_SETTLE_US, 60);
+    // CRU: CLKSEL_CON 0x300 + 4x, CLKGATE_CON 0x800 + 4x; the GPU's mux and
+    // dividers.
+    assert_eq!((clkgate_con(0), clksel_con(0)), (0x800, 0x300));
+    assert_eq!((gpu_clk::SEL_CON, gpu_clk::STACKS_SEL_CON, gpu_clk::GATE_CON), (202, 203, 84));
+    assert_eq!((gpu_clk::SRC_MUX_MASK, gpu_clk::SRC_DIV_MASK), (0xe0, 0x1f));
+    assert_eq!((gpu_clk::COREGROUP_DIV_MASK, gpu_clk::STACKS_DIV_MASK), (0x1f << 9, 0x1f));
+    assert_eq!(gpu_clk::PCLK_MUX_MASK, 0x3 << 5);
+    assert_eq!(gpu_clk::CLK_GPU_SRC, 461);
+    // OPP: 300 MHz at 712500 uV ... 1000 MHz 825000, 1050 MHz 850000.
+    assert_eq!(
+        GPU_OPP[GPU_OPP.len() - 3..],
+        [(900_000_000, 712_500), (1_000_000_000, 825_000), (1_050_000_000, 850_000)]
+    );
+}
+
+/// Note, "The words under the factory Linux": PD_GPU's polarity as read.
+#[test]
+fn the_boards_off_and_on_words_decode_as_the_note_says() {
+    let b = Bases::PHYS;
+    // Off (GPU runtime-suspended under Linux): switch, memory, chain bit 2 =
+    // 1; idle requested; repair bit 15 clear.
+    let off = Soc::default();
+    for (a, v) in [
+        (PWR, 6),
+        (MEM_STATUS, 6),
+        (CHAIN, 6),
+        (REQ, 0xc),
+        (ACK, 0x0002_000c),
+        (IDLE, 0xc),
+        (REPAIR, 0x3c2f),
+        (UNGATE, 0),
+        (FW, 0x77e0_01d3),
+    ] {
+        off.set(a, v);
+    }
+    let r = PdGpuRegs::read(&off, &b);
+    assert!(!r.powered() && !r.usable());
+    // Bit 29 of the firmware word reads 1 with the domain off too.
+    assert_eq!(r.fw_status & (1 << 29), 1 << 29);
+    // On: switch 1 bit clear, bit 15 set, idle bit 3 clear.
+    let on = Soc::default();
+    for (a, v) in [
+        (PWR, 2),
+        (MEM_STATUS, 2),
+        (CHAIN, 2),
+        (REQ, 4),
+        (ACK, 0x0002_0004),
+        (IDLE, 4),
+        (REPAIR, 0xbc2f),
+        (UNGATE, 0),
+        (FW, 0x77e0_01d3),
+    ] {
+        on.set(a, v);
+    }
+    let r = PdGpuRegs::read(&on, &b);
+    assert!(r.powered() && r.usable());
+    // The U-Boot hand-over: off, REQ 0, ACK 0x2000c, IDLE 0xc: the idle bit
+    // alone makes it unusable once powered.
+    let ho = Soc::default();
+    ho.set(REPAIR, 0xbfff);
+    ho.set(ACK, 0x0002_000c);
+    assert!(PdGpuRegs::read(&ho, &b).powered() && !PdGpuRegs::read(&ho, &b).usable());
+    // Each of request, acknowledge, idle state alone blocks `usable`.
+    for a in [REQ, ACK, IDLE] {
+        let s = warm();
+        s.set(a, 8);
+        assert!(!PdGpuRegs::read(&s, &b).usable(), "{a:#x}");
+    }
+}
+
+/// Steps 1-3 and 6: the order is ungate, power write, idle release; the
+/// first write is never the power write, and the request is a hiword write
+/// of bit 3 alone.
+#[test]
+fn power_on_orders_ungate_before_power_and_power_before_idle() {
+    let s = Soc::cold();
+    pd_gpu_on(&s, &Bases::PHYS, None, &mut s.delay()).unwrap();
+    let w = writes(&s);
+    let at = |ev: Ev| w.iter().position(|e| *e == ev).unwrap();
+    assert!(at(W(UNGATE, 0x0008_0008)) < at(W(PWR, 0x0004_0000)));
+    assert!(at(W(PWR, 0x0004_0000)) < at(W(REQ, 0x0008_0000)));
+    assert!(at(W(REQ, 0x0008_0000)) < at(W(UNGATE, 0x0008_0000)));
+    // PMU words write only their own bit (write-enable twin in 31:16).
+    for e in &w {
+        let W(_, v) = e else { unreachable!() };
+        assert!((v >> 16).count_ones() == 1 && (v & 0xffff) & !(v >> 16) == 0, "{e:?}");
+    }
+}
+
+/// Step 2 and 4: the memory read is taken before the power write; a memory
+/// that reads off gets no reset, one that reads on does, and the reset's
+/// waits come before the repair wait (a repair that never comes is reported
+/// after the memory pulse).
+#[test]
+fn the_memory_read_decides_the_reset_before_the_power_write() {
+    let s = Soc::cold();
+    assert!(!pd_gpu_on(&s, &Bases::PHYS, None, &mut s.delay()).unwrap().mem_reset);
+    assert!(s.take().iter().all(|e| !matches!(e, W(MEM_PWR, _) | Delay(60))));
+
+    let s = Soc { power_stuck: true, ..Soc::cold() };
+    s.set(MEM_STATUS, 0);
+    let e = pd_gpu_on(&s, &Bases::PHYS, None, &mut s.delay()).unwrap_err();
+    assert_eq!(e.why, PdRefusal::PowerTimeout);
+    let w = writes(&s);
+    assert_eq!(w, vec![W(UNGATE, 0x0008_0008), W(PWR, 0x0004_0000), W(MEM_PWR, 0x0004_0004), W(MEM_PWR, 0x0004_0000)]);
+}
+
+/// Step 4's three waits, each with Linux's bound, and where each stops.
+#[test]
+fn the_memory_reset_waits_are_bounded_and_stop_the_sequence() {
+    let bound = pmu::WAIT_US as usize + 1;
+    let ticks = |s: &Soc| s.take().iter().filter(|e| **e == Delay(1)).count();
+    let b = Bases::PHYS;
+
+    // the chain never reads on: no memory pulse, no pause
+    let s = Soc::cold();
+    s.set(MEM_STATUS, 0);
+    let f = Faulty { deaf: vec![PWR], ..Faulty::new(&s) };
+    let e = pd_gpu_on(&f, &b, None, &mut s.delay()).unwrap_err();
+    assert_eq!(e, PdError { why: PdRefusal::MemChainTimeout, read: 4 });
+    let log = s.take();
+    assert_eq!(log.iter().filter(|e| **e == Delay(1)).count(), bound);
+    assert!(!log.contains(&Delay(60)) && !log.iter().any(|e| matches!(e, W(MEM_PWR, _))));
+
+    // the memory never reads off after the power-off pulse
+    let s = Soc::cold();
+    s.set(MEM_STATUS, 0);
+    let f = Faulty { deaf: vec![MEM_PWR], ..Faulty::new(&s) };
+    let e = pd_gpu_on(&f, &b, None, &mut s.delay()).unwrap_err();
+    assert_eq!(e, PdError { why: PdRefusal::MemOffTimeout, read: 0 });
+    assert_eq!(ticks(&s), bound);
+
+    // the memory never reads on again after the second write
+    let s = Soc::cold();
+    s.set(MEM_STATUS, 0);
+    let f = Faulty { drop_nth: Some((MEM_PWR, 2)), ..Faulty::new(&s) };
+    let e = pd_gpu_on(&f, &b, None, &mut s.delay()).unwrap_err();
+    assert_eq!(e, PdError { why: PdRefusal::MemOnTimeout, read: 4 });
+    assert_eq!(ticks(&s), bound);
+}
+
+/// Step 6: after the REQ release, the acknowledge is waited for before the
+/// idle state, each bounded; a refusal leaves the ungate on and writes no
+/// QoS words.
+#[test]
+fn the_idle_release_waits_for_ack_then_idle_and_stops_there() {
+    let b = Bases::PHYS;
+    let bound = pmu::WAIT_US as usize + 1;
+    for (pin, why) in [(ACK, PdRefusal::IdleAckTimeout), (IDLE, PdRefusal::IdleTimeout)] {
+        let s = Soc::cold();
+        let f = Faulty { pin: Some((pin, 8)), ..Faulty::new(&s) };
+        let e = pd_gpu_on(&f, &b, Some(&QosSave::default()), &mut s.delay()).unwrap_err();
+        assert_eq!(e, PdError { why, read: 8 });
+        let log = s.take();
+        assert_eq!(
+            log.iter().filter(|e| matches!(e, W(..))).copied().collect::<Vec<_>>(),
+            vec![W(UNGATE, 0x0008_0008), W(PWR, 0x0004_0000), W(REQ, 0x0008_0000)]
+        );
+        // The stuck idle state is polled only after the acknowledge came.
+        let ticks = log.iter().filter(|e| **e == Delay(1)).count();
+        assert_eq!(ticks, bound, "{why:?}");
+    }
+}
+
+/// Step 7: the firmware shift wait is last before the QoS write and reads
+/// SYS_GRF 0x140 bit 29, not a PMU word.
+#[test]
+fn the_firmware_shift_is_read_from_sys_grf_after_the_idle_release() {
+    let s = Soc::cold();
+    // already reads 1 with the domain off (the board's words): the wait
+    // passes at once, and the sequence still writes everything.
+    s.set(FW, 1 << 29);
+    let on = pd_gpu_on(&s, &Bases::PHYS, None, &mut s.delay()).unwrap();
+    assert_eq!(on.waited_us[3], 0);
+    assert_eq!(writes(&s).len(), 4);
+    // a PMU word at the same offset does not stand in for it
+    let s = Soc { fw_never: true, ..Soc::cold() };
+    s.set(P + 0x140, 1 << 29);
+    let e = pd_gpu_on(&s, &Bases::PHYS, None, &mut s.delay()).unwrap_err();
+    assert_eq!(e.why, PdRefusal::FwShiftTimeout);
+    assert_eq!(e.read & (1 << 29), 0);
+}
+
+/// Step 8: a first power-on (no saved words) writes no QoS word and no
+/// shaping word; the restore goes to the block at 0x27805000.
+#[test]
+fn a_first_power_on_writes_no_qos_word() {
+    let s = Soc::cold();
+    gpu_up(&s, &Bases::PHYS, &mut client(&s), None, &mut s.delay()).unwrap();
+    assert!(writes(&s).iter().all(|e| {
+        let W(a, _) = e else { return false };
+        !(QOS_GPU_BASE..QOS_GPU_BASE + 0x20).contains(a) && *a != SHAPING_GPU_BASE
+    }));
+    // the restore itself: five words at +0x08..+0x18, then the shaping word
+    let s = Soc::cold();
+    QosSave { words: [1, 2, 3, 4, 5], shaping: 6 }.restore(&s, &Bases::PHYS);
+    assert_eq!(
+        s.take(),
+        vec![
+            W(0x2780_5008, 1),
+            W(0x2780_500c, 2),
+            W(0x2780_5010, 3),
+            W(0x2780_5014, 4),
+            W(0x2780_5018, 5),
+            W(0x2780_5088, 6)
+        ]
+    );
+}
+
+/// Step 10 on the board's states: the hand-over has every gate open (nothing
+/// written); under Linux with the GPU on only bit 7 is gated; the gate
+/// written is the hiword write of its own bit, in the note's order.
+#[test]
+fn the_gates_open_only_what_is_gated_in_the_notes_order() {
+    // U-Boot hand-over: CLKGATE_CON(84) = 0
+    let s = Soc::cold();
+    s.set(GATE84, 0);
+    assert_eq!(gpu_gates_open(&s, CRU_BASE), Ok(0));
+    assert!(s.take().is_empty());
+    // Linux's "on" word: bit 7 alone gated
+    s.set(GATE84, 0x80);
+    assert_eq!(gpu_gates_open(&s, CRU_BASE), Ok(0x80));
+    assert_eq!(s.take(), vec![W(GATE84, 0x0080_0000)]);
+    // Linux's "off" word 0xea: bits 1, 3, 5, 6, 7 in increasing order
+    s.set(GATE84, 0xea);
+    assert_eq!(gpu_gates_open(&s, CRU_BASE), Ok(0xea));
+    assert_eq!(s.take(), [1, 3, 5, 6, 7].map(|b| W(GATE84, 0x10000 << b)).to_vec());
+    assert_eq!(s.get(GATE84), 0);
+    // bit 2, 4 and the rest are not the GPU's
+    s.set(GATE84, 0xffff);
+    gpu_gates_open(&s, CRU_BASE).unwrap();
+    assert_eq!(s.get(GATE84), 0x0000_ff15);
+    // a gate that stays gated names the first one, and the later ones are
+    // not tried
+    let f = Soc::cold();
+    f.set(GATE84, 0x1ea);
+    let dead = Faulty { deaf: vec![GATE84], ..Faulty::new(&f) };
+    assert_eq!(gpu_gates_open(&dead, CRU_BASE), Err((gpu_clk::SRC, 0x1ea)));
+    assert_eq!(f.take(), vec![W(GATE84, 0x0002_0000)]);
+}
+
+/// Steps 9-11 in `gpu_up`: nothing of the CRU or the SCMI clock is touched
+/// when the domain refuses, and no SMC when a gate refuses.
+#[test]
+fn gpu_up_stops_at_the_first_refusal_and_goes_no_further() {
+    let b = Bases::PHYS;
+    // the domain refuses: no CRU write, no SMC
+    let s = Soc { power_stuck: true, ..Soc::cold() };
+    let e = gpu_up(&s, &b, &mut client(&s), None, &mut s.delay()).unwrap_err();
+    assert!(matches!(e, UpError::Domain(PdError { why: PdRefusal::PowerTimeout, .. })));
+    let log = s.take();
+    assert!(log.iter().all(|e| !matches!(e, W(GATE84, _) | Smc(_))));
+    // a gate refuses: the domain is up, the ungate off, no SMC
+    let s = Soc::cold();
+    let f = Faulty { deaf: vec![GATE84], ..Faulty::new(&s) };
+    let e = gpu_up(&f, &b, &mut client(&s), None, &mut s.delay()).unwrap_err();
+    assert_eq!(e, UpError::Gate { gate: gpu_clk::SRC, read: 0x1ea });
+    let log = s.take();
+    assert!(!log.iter().any(|e| matches!(e, Smc(_))));
+    assert_eq!(log.iter().position(|e| *e == W(UNGATE, 0x0008_0000)).unwrap(), 3);
+    // a refused rate set: no enable follows it
+    let s = Soc { deny: Some(scmi::CLOCK_RATE_SET), ..Soc::cold() };
+    let e = gpu_up(&s, &b, &mut client(&s), None, &mut s.delay()).unwrap_err();
+    assert_eq!(e, UpError::Clock(ClockError::Scmi(ClockStep::RateSet, scmi::Error::Status(scmi::STATUS_DENIED))));
+    assert_eq!(s.log.borrow().iter().filter(|e| matches!(e, Smc(_))).count(), 1);
+    assert!(!s.enabled.get());
+}
+
+/// Step 11: the rate set goes before the enable, the rate is a 64-bit pair
+/// (low word first), the channel is the clock protocol's, and a refused read
+/// is reported as RateGet after the enable.
+#[test]
+fn the_scmi_clock_is_rate_then_enable_then_read() {
+    let s = Soc::cold();
+    let got = gpu_clock_on(&mut client(&s), 300_000_000).unwrap();
+    assert_eq!(got, GpuClock { asked_hz: 300_000_000, rate_hz: 300_000_000 });
+    assert_eq!(s.take(), clock_on_msgs(0));
+    // a rate above 32 bits is split low word first
+    let s = Soc::cold();
+    let _ = gpu_clock_on(&mut client(&s), 0x1_0000_0001);
+    assert_eq!(s.take()[..7], scmi_msg(scmi::CLOCK_RATE_SET, 0, &[0, 462, 1, 1])[..7]);
+    // the read refused
+    let s = Soc { deny: Some(scmi::CLOCK_RATE_GET), ..Soc::cold() };
+    let e = gpu_clock_on(&mut client(&s), DEFAULT_RATE_HZ).unwrap_err();
+    assert_eq!(e, ClockError::Scmi(ClockStep::RateGet, scmi::Error::Status(scmi::STATUS_DENIED)));
+    assert!(s.enabled.get());
+}
+
+/// "Power-off": the clock is disabled first and a refusal there leaves the
+/// domain alone; the idle waits and the repair wait of the off direction are
+/// bounded too, and the PMU ungate stays on when they refuse.
+#[test]
+fn power_off_stops_where_a_wait_fails() {
+    let b = Bases::PHYS;
+    // the disable is refused: no PMU write
+    let s = Soc { deny: Some(scmi::CLOCK_CONFIG_SET), ..warm() };
+    let e = gpu_down(&s, &b, &mut client(&s), &mut s.delay()).unwrap_err();
+    assert_eq!(e, UpError::Clock(ClockError::Scmi(ClockStep::Disable, scmi::Error::Status(scmi::STATUS_DENIED))));
+    assert!(s.take().iter().all(|e| !matches!(e, W(a, _) if (P..P + 0x1000).contains(a))));
+
+    // idle never acknowledged / never idle / repair never clears
+    let bound = pmu::WAIT_US as usize + 1;
+    for (pin, why, read, writes_before) in [
+        (ACK, PdRefusal::IdleAckTimeout, 0, 2),
+        (IDLE, PdRefusal::IdleTimeout, 0, 2),
+        (REPAIR, PdRefusal::PowerTimeout, 1 << 15, 3),
+    ] {
+        let s = warm();
+        let f = Faulty { pin: Some((pin, read)), ..Faulty::new(&s) };
+        let e = pd_gpu_off(&f, &b, &mut s.delay()).unwrap_err();
+        assert_eq!(e, PdError { why, read }, "{why:?}");
+        let log = s.take();
+        assert_eq!(log.iter().filter(|e| **e == Delay(1)).count(), bound);
+        let w: Vec<Ev> = log.into_iter().filter(|e| matches!(e, W(..))).collect();
+        assert_eq!(w.len(), writes_before, "{why:?}");
+        assert_eq!(w[0], W(UNGATE, 0x0008_0008));
+        assert!(!w.contains(&W(UNGATE, 0x0008_0000)), "the ungate stays on");
+    }
+}
+
+/// "Power-off": the QoS words are read once the ungate is on and before the
+/// idle request (the model changes them with the request, as a domain that
+/// goes idle may), and the words saved are the ones before it.
+#[test]
+fn power_off_saves_the_qos_before_the_idle_request() {
+    struct Order<'a>(&'a Soc);
+    impl Mmio for Order<'_> {
+        fn read32(&self, a: usize) -> u32 {
+            self.0.read32(a)
+        }
+        fn write32(&self, a: usize, v: u32) {
+            self.0.write32(a, v);
+            if a == REQ {
+                // going idle clobbers the block
+                for o in QOS_WORDS {
+                    self.0.set(QOS_GPU_BASE + o, 0xdead);
+                }
+                self.0.set(SHAPING_GPU_BASE, 0xdead);
+            }
+        }
+        fn read8(&self, _: usize) -> u8 {
+            unreachable!()
+        }
+        fn write8(&self, _: usize, _: u8) {
+            unreachable!()
+        }
+    }
+    let s = warm();
+    for (i, o) in QOS_WORDS.iter().enumerate() {
+        s.set(QOS_GPU_BASE + o, 10 + i as u32);
+    }
+    s.set(SHAPING_GPU_BASE, 99);
+    let off = pd_gpu_off(&Order(&s), &Bases::PHYS, &mut s.delay()).unwrap();
+    assert_eq!(off.saved, Some(QosSave { words: [10, 11, 12, 13, 14], shaping: 99 }));
+}
+
+/// "Power-off ... The CRU gates stay open": no CRU write on the way down.
+#[test]
+fn power_off_leaves_the_cru_gates_open() {
+    let s = Soc::cold();
+    let mut c = client(&s);
+    gpu_up(&s, &Bases::PHYS, &mut c, None, &mut s.delay()).unwrap();
+    s.take();
+    gpu_down(&s, &Bases::PHYS, &mut c, &mut s.delay()).unwrap();
+    assert!(s.take().iter().all(|e| !matches!(e, W(a, _) if (CRU_BASE..CRU_BASE + 0x1000).contains(a))));
+    assert_eq!(s.get(GATE84) & 0xea, 0);
+}
+
+/// "The CRU's mux has no PVTPLL input and is not written": the sequence
+/// writes nothing to CLKSEL_CON(202) or (203), and decodes the board's words.
+#[test]
+fn the_cru_select_words_are_read_not_written() {
+    let s = Soc::cold();
+    gpu_up(&s, &Bases::PHYS, &mut client(&s), None, &mut s.delay()).unwrap();
+    let sel = CRU_BASE + clksel_con(202);
+    assert!(!s.take().iter().any(|e| matches!(e, W(a, _) if (sel..sel + 8).contains(a))));
+    // the board's words (divider = field + 1: 166.67 MHz and 250 MHz from 1 GHz): off 0x5, on 0x3, hand-over 0x40
+    for (w, mux, div) in [(0x5, 0, 6), (0x3, 0, 4), (0x40, 2, 1)] {
+        let c = GpuCru { sel202: w, sel203: 0, gate84: 0 };
+        assert_eq!((c.src_mux(), c.src_div()), (mux, div), "{w:#x}");
+    }
+}
