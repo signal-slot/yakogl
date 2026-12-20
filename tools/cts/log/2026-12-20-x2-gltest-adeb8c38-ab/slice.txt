@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-20-x2-gltest-adeb8c38-ab: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=adeb8c38eb8e0fc9da16ba7a04c4e8d9ea1e3611
+date=2026-12-20
+result=cases
+variant=tiledrtab
+scope=gl_test cases 3 depth and 44 es3hdr, gc_tiled_rt off then on in one boot (CONFIG_GL_TEST_GC_TILED_RT_AB, first case 0, list "3,44", SEL=512), kexec-dev, measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)
