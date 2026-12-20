@@ -183,7 +183,7 @@ pub(super) fn packed_whole(f: &Fs<'_>, v: u8) -> bool {
 pub(super) fn conversion_order(
     f: &Fs<'_>,
     pr: &Pairs,
-    roots: [u8; 2],
+    roots: [PairId; 2],
     coord_load: Option<u8>,
     conv_form: &mut [[Option<bool>; 4]; MAX_VARYINGS],
 ) -> Result<Conversions, MaliError> {
@@ -202,7 +202,7 @@ pub(super) fn conversion_order(
     let mut tree = [0u8; MAX_VARYINGS];
     let wide = wide_colour_lanes(pr, roots);
     for (i, x) in pr.nodes[..pr.n].iter().enumerate() {
-        if roots.contains(&(i as u8)) || wide.contains(&Some(i as u8)) {
+        if roots.contains(&PairId::new(i)) || wide.contains(&Some(PairId::new(i))) {
             continue;
         }
         /* a constant then a lane as an operation's operand is its tree's
@@ -330,7 +330,7 @@ pub(super) fn conversion_order(
             push(c, &mut order);
         }
         for r in colour_leaves(roots, wide) {
-            for (j, c) in lanes_of(&pr.nodes[r as usize]).into_iter().flatten() {
+            for (j, c) in lanes_of(&pr.nodes[r.ix()]).into_iter().flatten() {
                 if j as usize == k {
                     push(c, &mut order);
                 }
@@ -449,7 +449,7 @@ pub(super) fn conversion_order(
             let swapped =
                 |x: &P| matches!(*x, P::Leaf(Leaf::Half { k: j, h, swz: Swz::H10 }) if j as usize == k && 2 * h == d);
             let reads = |x: &P| lanes_of(x).into_iter().flatten().any(|(j, l)| j as usize == k && l & !1 == d);
-            let word = roots.iter().any(|&r| swapped(&pr.nodes[r as usize]));
+            let word = roots.iter().any(|&r| swapped(&pr.nodes[r.ix()]));
             let alone = pr.nodes[..pr.n].iter().all(|x| !reads(x) || swapped(x));
             if c & 1 == 1 && d + 1 == c && word && alone && tree[k] >> d & 3 == 0 && ours[..no].contains(&(d, Some(c)))
             {
@@ -484,7 +484,7 @@ pub(super) fn conversion_order(
      * across the loads (fsconv_cpq: q.y of slot 0, c.z of slot 1, then p.x
      * of slot 0) */
     for r in colour_leaves(roots, wide) {
-        for (k, c) in lanes_of(&pr.nodes[r as usize]).into_iter().flatten() {
+        for (k, c) in lanes_of(&pr.nodes[r.ix()]).into_iter().flatten() {
             /* the conversion's first lane: a pair's even one (the pairs
              * Mesa makes with the odd lane first are refused above) */
             let form = conv_form.get(k as usize).and_then(|x| x.get(c as usize)).copied().flatten();
@@ -529,16 +529,16 @@ pub(super) fn conversion_order(
 /// (deqp_defects_irindex_cmp19 and deqp_fsopform_ip_sconv_frag19: Mesa's
 /// `f2f16 %5` of `fmul %4.z, %2`, then `f2f16 %4.w`; `FMA.f32`, then the
 /// two `FADD.f32 .h0`).
-pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [u8; 2]) -> [Option<u8>; 2] {
-    let reads_word = |x: u8, k: u8| {
-        let mut stack = [0u8; 16];
+pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [PairId; 2]) -> [Option<PairId>; 2] {
+    let reads_word = |x: PairId, k: u8| {
+        let mut stack = [PairId::NONE; 16];
         let mut n = 1;
         stack[0] = x;
         let mut seen = 0u32;
         while n > 0 {
             n -= 1;
             let y = stack[n];
-            match pr.nodes[y as usize] {
+            match pr.nodes[y.ix()] {
                 P::Leaf(Leaf::Word { k: j, .. }) if j == k => return true,
                 P::Op(a, s) => {
                     for &z in &s[..a.arity().min(3)] {
@@ -554,9 +554,9 @@ pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [u8; 2]) -> [Option<u8>; 2] {
         }
         false
     };
-    let read_elsewhere = |y: u8| {
+    let read_elsewhere = |y: PairId| {
         (0..pr.n).any(|i| {
-            !roots.contains(&(i as u8))
+            !roots.contains(&PairId::new(i))
                 && match pr.nodes[i] {
                     P::Op(a, s) => s[..a.arity().min(3)].contains(&y),
                     P::Leaf(Leaf::Pack { x, y: z }) => x == y || z == y,
@@ -565,8 +565,8 @@ pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [u8; 2]) -> [Option<u8>; 2] {
                 }
         })
     };
-    roots.map(|r| match pr.nodes[r as usize] {
-        P::Leaf(Leaf::Pack { x, y }) => match (pr.nodes[x as usize], pr.nodes[y as usize]) {
+    roots.map(|r| match pr.nodes[r.ix()] {
+        P::Leaf(Leaf::Pack { x, y }) => match (pr.nodes[x.ix()], pr.nodes[y.ix()]) {
             (P::Op(..), P::Leaf(Leaf::Splat { k, .. })) if reads_word(x, k) && !read_elsewhere(y) => Some(y),
             _ => None,
         },
@@ -576,7 +576,7 @@ pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [u8; 2]) -> [Option<u8>; 2] {
 
 /// The colour's leaves in its lane order: each root, then the lane leaf
 /// [`wide_colour_lanes`] finds in it.
-fn colour_leaves(roots: [u8; 2], wide: [Option<u8>; 2]) -> impl Iterator<Item = u8> {
+fn colour_leaves(roots: [PairId; 2], wide: [Option<PairId>; 2]) -> impl Iterator<Item = PairId> {
     [Some(roots[0]), wide[0], Some(roots[1]), wide[1]].into_iter().flatten()
 }
 

@@ -14,8 +14,10 @@
 //!   dotted, the clamped terms summed) are byte-equal to Mesa's, the whole
 //!   pair.
 //! - gm2_ideaslane_5 (gm2_ideaslane_7 with the specular term) and 1aca
-//!   itself (gm2_ideas_3) are past the lane and stop at the fragment pair
-//!   graph's node limit, the next step (plan #508 pair-graph-u16).
+//!   itself (gm2_ideas_3) are past the lane and past the fragment pair
+//!   graph's old limit of 255 nodes (plan #508 pair-graph-u16,
+//!   tests/mali_pair_graph_wide.rs): they compile, with other words than
+//!   Mesa's at the end of the colour (plan #508 ideas-1aca-finish).
 //! - gm2_ideaslane_1 (the quotient pair as the colour) and gm2_ideaslane_2
 //!   (a pair of the chain's lanes as a word of the colour) keep their
 //!   refusal at the colour's lanes.
@@ -33,8 +35,6 @@
 mod mali_ref;
 
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-/// `MaliError::FragmentTooLarge`: the pair graph's nodes (`MAX_PAIR_NODES`).
-const PAIR_NODES: &str = "a fragment colour of more than 255 vectorised operations and operands";
 
 /// One chain, each lane read alone by a dot product.
 #[test]
@@ -61,15 +61,19 @@ fn refusal(name: &str) -> String {
 }
 
 /// 1aca whole (gm2_ideas_3) and its form without the struct
-/// (gm2_ideaslane_5) are past FRAGCOLOR_LANE, their three chains built,
-/// and stop at the pair graph's 255 nodes. The item that widens the graph
-/// (pair-graph-u16) moves this pin.
+/// (gm2_ideaslane_5) are past FRAGCOLOR_LANE, their three chains built, and
+/// past the pair graph's old 255 nodes (plan #508 pair-graph-u16): they
+/// compile, with other words than Mesa's at the end of the colour (the
+/// order of the per-lamp sums and the colour's last word, plan #508
+/// ideas-1aca-finish). Byte-equal moves them to `assert_matches`.
 #[test]
-fn ideas_1aca_stops_at_the_pair_graphs_node_limit() {
+fn ideas_1aca_compiles_past_the_old_node_limit() {
     for name in ["gm2_ideas_3", "gm2_ideaslane_5"] {
-        let e = refusal(name);
-        assert!(!e.contains(FRAGCOLOR_LANE), "{name}: {e}");
-        assert!(e.contains(PAIR_NODES) && mali_ref::is_gap(&e), "{name}: refused elsewhere: {e}");
+        match mali_ref::outcome(name) {
+            Err(e) => panic!("{name}: refused: {e}"),
+            Ok(d) if d.is_empty() => println!("{name}: byte-equal now; move it to assert_matches"),
+            Ok(d) => println!("{name}: not byte-equal: {}", d[0]),
+        }
     }
 }
 

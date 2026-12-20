@@ -72,12 +72,12 @@ pub(super) enum Leaf {
     /// One 16-bit lane and 0.0 as a word: `MKVEC.v2i16 x, #0`, which
     /// bi_lower_mkvec_swz makes `U16_TO_U32 x` (case108_uniidx's red and
     /// green): node `x` a lane alone ([`Pairs::scalar`]).
-    Zext(u8),
+    Zext(PairId),
     /// Node `x`, a lane alone ([`lane_tree`]), and a constant half other
     /// than 0.0 as a word: `MKVEC.v2i16 x.h0, <half>.h0` (texmore_2's
     /// `MKVEC.v2i16 r1, r1^.h0, u3.w0.h0`, the 1.0 of the alpha).
     Lane {
-        x: u8,
+        x: PairId,
         half: u16,
         /// The constant is the low half: `MKVEC.v2i16 <half>.h0, x`
         /// (deqp_colourpair_rnd_fs_uniform_tz_ck's `MKVEC.v2i16 r1,
@@ -99,8 +99,8 @@ pub(super) enum Leaf {
     /// x.h0, y.h0` (cflow_74_ifoutput's `MKVEC.v2i16 r0, r1^.h0, r0^.h0`
     /// of the red and green selects of constants).
     Pack {
-        x: u8,
-        y: u8,
+        x: PairId,
+        y: PairId,
     },
     /// Lanes `2h` and `2h + 1` of load `k` as the load's fp32 words, not
     /// converted: the operand of a two-lane `exp2` ([`exp2_rows`], whose
@@ -141,7 +141,7 @@ pub(super) enum Leaf {
     /// of one ([`lane_tree`]; gm2_fsarith_1's `r2.h11` of the matrix
     /// product's x and y pair in the dot product).
     Part {
-        x: u8,
+        x: PairId,
         h: u8,
     },
     /// Words `comp` and `comp + 1` of the fp32 uniform load at word `base`
@@ -260,25 +260,53 @@ pub(super) enum Leaf {
     },
 }
 
+/// A pair node's name: its index in [`Pairs::nodes`]. A type of its own, so
+/// that a node is not taken for a load, a look-up, a colour word, a walk
+/// node or an IR instruction (the other small integers of the selection),
+/// and so that no cast narrows one (docs/notes/mali-pair-graph-wide.md
+/// section 4).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) struct PairId(u16);
+
+impl PairId {
+    /// The source an operation does not have (`P::Op(op, [x, y, NONE])`).
+    /// Node 0 is a real node: [`Alu::arity`] says which sources count.
+    pub(super) const NONE: PairId = PairId(0);
+
+    /// Node `i` of the graph (`i < pr.n`).
+    pub(super) fn new(i: usize) -> PairId {
+        debug_assert!(i < MAX_PAIRS);
+        PairId(i as u16)
+    }
+
+    /// The node's index in the per-node tables.
+    pub(super) fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// The index reaches every node the cap allows.
+const _: () = assert!(MAX_PAIRS <= u16::MAX as usize + 1);
+
 /// The pair nodes: an operation of two lanes, or a leaf.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum P {
     Leaf(Leaf),
-    Op(Alu, [u8; 3]),
+    Op(Alu, [PairId; 3]),
 }
 
 /// The pair graph of the colour, beside the walk's nodes.
-pub(super) struct Pairs {
-    pub(super) nodes: [P; MAX_PAIRS],
-    pub(super) place: [(u32, u8); MAX_PAIRS],
+pub(super) struct Pairs<'s> {
+    pub(super) nodes: &'s mut [P],
+    pub(super) place: &'s mut [(u32, u8)],
     /// A node of one lane, which `nir_opt_vectorize` paired with nothing
     /// (a lane and a constant): its operation reads each source's low half
     /// (`.h00`, `bi_emit_alu` of a one-component 16-bit op).
-    pub(super) scalar: [bool; MAX_PAIRS],
+    pub(super) scalar: &'s mut [bool],
     pub(super) n: usize,
     /// The pairs of vector operations' lanes [`lane_tree`] made (`nir_opt_cse`
     /// of the pair): (low lane, high lane, node).
-    pub(super) cache: [(Val, Val, u8); 16],
+    pub(super) cache: [(Val, Val, PairId); 16],
     pub(super) ncache: usize,
     /// The pairs whose [`vectorise`] is under way ([`pair_node`]), outermost
     /// first: one asked for again is a cycle.
@@ -299,51 +327,85 @@ pub(super) struct Pairs {
     pub(super) apart: [bool; MAX_NODES],
     /// Per pair node, the `vec2` of two such lanes ([`vectorise`]'s
     /// `vector_mated_apart` arm).
-    pub(super) packed_apart: [bool; MAX_PAIRS],
+    pub(super) packed_apart: &'s mut [bool],
     /// Per pair node, the IR instruction (plus one) of an operation on a
     /// lane of a `vec3` instruction on a matrix varying's column
     /// ([`column_origin`]), else 0: [`select`] orders the nodes of one key
     /// by it before their lane pair.
-    pub(super) org: [u16; MAX_PAIRS],
+    pub(super) org: &'s mut [u16],
     /// Per pair node, the `vec2` of an fp16 uniform's half and a constant
     /// made as an operation's operand ([`vectorise`]'s arm of
     /// deqp_fsunires_inter_75): [`select`] takes it only where a reference
     /// draws it.
-    pub(super) half_const: [bool; MAX_PAIRS],
+    pub(super) half_const: &'s mut [bool],
     /// Per pair node, the `vec2` of an fp16 uniform's half and a varying's
     /// or a computed lane made as an operation's operand, in either order.
-    pub(super) half_lane: [bool; MAX_PAIRS],
+    pub(super) half_lane: &'s mut [bool],
     /// Per pair node, `sin`, `cos` or `log2` of two fp16 uniforms' halves,
     /// two lanes of one vector operation (`P::Op(op, [x, y, 0])`, the
     /// second source the high lane's; [`vectorise`]'s arm of
     /// fsarith_77_vtransc): each half widened, each expanded at fp32, then
     /// one narrowing of the two ([`op`]).
-    pub(super) transc_pair: [bool; MAX_PAIRS],
+    pub(super) transc_pair: &'s mut [bool],
     /// Per pair node, a row that is not fp16 lanes, made by
     /// [`early_return::chain_node`] and selected by
     /// [`early_return::wide_row`].
-    pub(super) wide32: [bool; MAX_PAIRS],
+    pub(super) wide32: &'s mut [bool],
     /// The lanes of the early-return chains built
     /// ([`early_return::chain_node`]): (the outer select, its node).
-    pub(super) ret: [(Val, u8); 3 * early_return::MAX_RET_CHAINS],
+    pub(super) ret: [(Val, PairId); 3 * early_return::MAX_RET_CHAINS],
     pub(super) nret: usize,
     /// Per pair node, a 32-bit value of one lane ([`ret_chain`]): the
     /// widening of an fp16 lane (`F16_TO_F32`), of a 16-bit mask
     /// (`S16_TO_S32`), or the select of two such on such a mask
     /// (`CSEL.u32.eq`). Read whole, by another such node or by its
     /// narrowing (`P::Op(Alu::F2f16, ..)`: `FADD.f32 r.h0, r, 0x0.neg`).
-    pub(super) fp32: [bool; MAX_PAIRS],
+    pub(super) fp32: &'s mut [bool],
     /// The lanes of the return chains made ([`ret_chain`]): (the chain's
     /// outer select, its node).
-    pub(super) chain: [(Val, u8); 8],
+    pub(super) chain: [(Val, PairId); 8],
     pub(super) nchain: usize,
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
 pub const MAX_PAIRS: usize = MAX_PAIR_NODES;
 
-impl Pairs {
-    pub(super) fn push(&mut self, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+impl<'s> Pairs<'s> {
+    /// The empty graph. Its per-node tables are in the scratch arena, not
+    /// on the stack: [`MAX_PAIRS`] of each, which [`select`]'s frame would
+    /// otherwise hold (docs/notes/mali-pair-graph-wide.md section 3).
+    pub(super) fn new(scratch: &Arena<'s>) -> Result<Pairs<'s>, MaliError> {
+        fn table<'s, T: Copy>(scratch: &Arena<'s>, v: T) -> Result<&'s mut [T], MaliError> {
+            scratch.alloc_filled(MAX_PAIRS, v).map_err(|_| MaliError::OutOfScratch)
+        }
+        Ok(Pairs {
+            nodes: table(scratch, P::Leaf(Leaf::Const(0)))?,
+            place: table(scratch, (0, 0))?,
+            scalar: table(scratch, false)?,
+            n: 0,
+            cache: [(Val::Undef, Val::Undef, PairId::NONE); 16],
+            ncache: 0,
+            open: [(Val::Undef, Val::Undef); 16],
+            nopen: 0,
+            hint: None,
+            splat: false,
+            mate: [None; MAX_NODES],
+            apart: [false; MAX_NODES],
+            packed_apart: table(scratch, false)?,
+            org: table(scratch, 0)?,
+            half_const: table(scratch, false)?,
+            half_lane: table(scratch, false)?,
+            transc_pair: table(scratch, false)?,
+            wide32: table(scratch, false)?,
+            ret: [(Val::Undef, PairId::NONE); 3 * early_return::MAX_RET_CHAINS],
+            nret: 0,
+            fp32: table(scratch, false)?,
+            chain: [(Val::Undef, PairId::NONE); 8],
+            nchain: 0,
+        })
+    }
+
+    pub(super) fn push(&mut self, p: P, place: (u32, u8)) -> Result<PairId, MaliError> {
         if self.n >= MAX_PAIRS {
             return Err(MaliError::FragmentTooLarge);
         }
@@ -352,11 +414,11 @@ impl Pairs {
         self.scalar[self.n] = false;
         self.fp32[self.n] = false;
         self.n += 1;
-        Ok((self.n - 1) as u8)
+        Ok(PairId::new(self.n - 1))
     }
 
-    pub(super) fn form(&self, x: u8) -> Form {
-        match self.nodes[x as usize] {
+    pub(super) fn form(&self, x: PairId) -> Form {
+        match self.nodes[x.ix()] {
             P::Leaf(Leaf::Half { swz: Swz::H10, .. }) => Form::HalfSwapped,
             P::Leaf(Leaf::Half { .. }) => Form::Half,
             P::Leaf(Leaf::Splat { .. }) => Form::Splat,
@@ -392,7 +454,7 @@ impl Pairs {
     }
 
     /// The productions of the tree under `x` (`at`: where it stands).
-    pub(super) fn note(&self, x: u8, at: Place, prods: &mut u128) {
+    pub(super) fn note(&self, x: PairId, at: Place, prods: &mut u128) {
         /* a constant then a load's lane as a product's second factor: the
          * constant-first `MKVEC` alone (deqp_colourpair_rnd_fs_ck_product:
          * `MKVEC.v2i16 r3, u2.w0.h0, r0.h0`, then `FMA.v2f16 r1, r1^, r3^,
@@ -401,16 +463,16 @@ impl Pairs {
         /* the same second in the fused product of a constant pair
          * (deqp_intval3_rsg_swizzle12_fs: `MKVEC.v2i16 r0, u2.w1.h0, r0^.h0`,
          * then `FMA.v2f16 r0, u3.w0, r0^, u3.w1`) */
-        let mk_first = matches!(self.nodes[x as usize], P::Leaf(Leaf::Mk { first: true, .. }));
+        let mk_first = matches!(self.nodes[x.ix()], P::Leaf(Leaf::Mk { first: true, .. }));
         if !(mk_first && matches!(at, Place::MulB | Place::FmaB)) {
             *prods |= prod(self.form(x), at);
         }
         /* a one-lane tree's own forms are [`lone_tree`]'s, checked there
          * (one read by a two-lane operation: [`vectorise`]) */
-        if self.scalar[x as usize] {
+        if self.scalar[x.ix()] {
             return;
         }
-        if let P::Op(op, s) = self.nodes[x as usize] {
+        if let P::Op(op, s) = self.nodes[x.ix()] {
             let places: &[Place] = match op {
                 Alu::Fadd => &[Place::AddA, Place::AddB],
                 Alu::Fmul => &[Place::MulA, Place::MulB],

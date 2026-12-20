@@ -4771,7 +4771,7 @@ fn the_tables_high_water_marks_are_measured() {
             ("FAU words", 64, 128),
             ("immediates", 17, 512),
             ("uniform rows", 70, 256),
-            ("fragment pair nodes", 126, 255),
+            ("fragment pair nodes", 126, 1024),
         ],
         "(table, the referenced programs' most, capacity)"
     );
@@ -4899,10 +4899,11 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
         sum.join(" + "),
         reads.join(" + ")
     );
-    /* a fused multiply-add chain: three vectorised nodes a step and pair */
+    /* a fused multiply-add chain: three vectorised nodes a step and pair,
+     * as many steps as pass the pair graph's cap */
     let chain = format!(
         "precision mediump float; varying vec4 a; varying vec4 b; void main(){{ vec4 t = a; {} gl_FragColor = t; }}",
-        "t = t * b + a; ".repeat(48)
+        "t = t * b + a; ".repeat(super::nir_fs::MAX_PAIR_NODES / 6 + 6)
     );
     vec![
         (SHC_STAGE_FRAGMENT, chain, MaliError::FragmentTooLarge),
@@ -5417,7 +5418,7 @@ fn the_fragment_productions_are_the_references() {
             super::nir_fs::layout(&mut f, &l.module, None).expect("the layout");
             let mut p = super::prog(s).expect("room");
             let ubo = super::select::UboLayout::fs16(&l.module, &f.nir, &highp).expect("the block");
-            super::nir_fs::select(&mut p, &mut f, &ubo).expect("selected");
+            super::nir_fs::select(&mut p, &mut f, &ubo, s).expect("selected");
             f.prods
         })
         .expect("the scratch arena is free");

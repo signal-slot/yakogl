@@ -94,13 +94,13 @@ pub(super) fn mkvec_lanes(p: &mut Prog<'_>, lv: &Leaves, x: [(u8, u8); 2], rows:
 pub(super) fn wide_pair(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    z: u8,
-    val: &mut [Option<Src>; MAX_PAIRS],
+    z: PairId,
+    val: &mut [Option<Src>],
     rows: &mut u128,
 ) -> Result<(), MaliError> {
-    if let (P::Leaf(Leaf::WidePair { b0, c0, b1, c1 }), None) = (pr.nodes[z as usize], val[z as usize]) {
+    if let (P::Leaf(Leaf::WidePair { b0, c0, b1, c1 }), None) = (pr.nodes[z.ix()], val[z.ix()]) {
         let s = [Src::of(Idx::Ubo { base: b0, comp: c0 }), Src::of(Idx::Ubo { base: b1, comp: c1 })];
-        val[z as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &s)?));
+        val[z.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &s)?));
     }
     Ok(())
 }
@@ -126,8 +126,8 @@ pub(super) fn int_wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -
 
 /// Pair node `x` as a source: a conversion, a constant, a uniform word, a
 /// word of the look-up, or an operation already selected.
-pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
-    Ok(match pr.nodes[x as usize] {
+pub(super) fn operand(pr: &Pairs, x: PairId, lv: &Leaves, val: &[Option<Src>]) -> Result<Src, MaliError> {
+    Ok(match pr.nodes[x.ix()] {
         P::Leaf(Leaf::Half { k, h, swz }) => Src::ssa(conv_of(lv, k, 2 * h)?).swz(half_swz(lv, k, h, swz)),
         P::Leaf(Leaf::Splat { k, c }) => conv_lane(lv, k, c)?,
         P::Leaf(Leaf::Const(w)) => Src::of(Idx::Const(w)),
@@ -174,22 +174,20 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
             | Leaf::IntSplat { .. }
             | Leaf::WidePair { .. },
         )
-        | P::Op(..) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?,
+        | P::Op(..) => val[x.ix()].ok_or(MaliError::Defect(Defect::IrIndex))?,
         /* an int uniform's float alone is made at the colour's store, after
          * the operations ([`select`]); an fp16 operation that reads it is a
          * form no reference draws: Mesa keeps a product with it fp32
          * (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`, then
          * the narrowing), which [`op`] builds for a varying's lane as
          * loaded (deqp_defects_irindex_cmp19) */
-        P::Leaf(Leaf::IntLane { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?,
-        P::Leaf(Leaf::WideLane { .. }) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00),
+        P::Leaf(Leaf::IntLane { .. }) => val[x.ix()].ok_or(MaliError::FsOperandForm)?,
+        P::Leaf(Leaf::WideLane { .. }) => val[x.ix()].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00),
         /* an fp32 operation on a uniform's word is made at the colour's
          * store for a root that is it or its lane ([`select`]'s `wide32`);
          * read anywhere else (in a packed word, by an operation) it is a
          * form no reference draws */
-        P::Leaf(Leaf::Wide32 { .. } | Leaf::Exp32 { .. }) => {
-            val[x as usize].ok_or(MaliError::FsOperandForm)?.swz(Swz::H00)
-        }
+        P::Leaf(Leaf::Wide32 { .. } | Leaf::Exp32 { .. }) => val[x.ix()].ok_or(MaliError::FsOperandForm)?.swz(Swz::H00),
         /* read by its `exp2` alone ([`op`]) */
         P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. } | Leaf::RawPair { .. }) => {
             return Err(MaliError::Defect(Defect::IrIndex))
@@ -198,7 +196,7 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
             Src::ssa(lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))?)
         }
         P::Leaf(Leaf::Part { x, h }) => {
-            val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(if h == 0 { Swz::H00 } else { Swz::H11 })
+            val[x.ix()].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(if h == 0 { Swz::H00 } else { Swz::H11 })
         }
     })
 }
@@ -212,8 +210,8 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
 /// r1^, r0^`: `d` is `r0.h1`), a uniform's or a look-up's odd lane its high
 /// half, and a two-lane operation's high lane its own (deqp_varyload_basic33's
 /// `MKVEC.v2i16 r1, r2^.h0, r1^.h1`: the `FMA.v2f16`'s second lane).
-pub(super) fn pack_lane(pr: &Pairs, n: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
-    let half = match pr.nodes[n as usize] {
+pub(super) fn pack_lane(pr: &Pairs, n: PairId, lv: &Leaves, val: &[Option<Src>]) -> Result<Src, MaliError> {
+    let half = match pr.nodes[n.ix()] {
         P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => half_swz(lv, k, h, s),
         P::Leaf(Leaf::Uniform { swz: Swz::H11, .. }) => Swz::H11,
         P::Leaf(Leaf::TexLane(_, c)) if c % 2 == 1 => Swz::H11,
@@ -228,14 +226,14 @@ pub(super) fn pack_lane(pr: &Pairs, n: u8, lv: &Leaves, val: &[Option<Src>; MAX_
 /// constant's half, the constant first when `first`.
 pub(super) fn lane_srcs(
     pr: &Pairs,
-    x: u8,
+    x: PairId,
     half: u16,
     first: bool,
     lv: &Leaves,
-    val: &[Option<Src>; MAX_PAIRS],
+    val: &[Option<Src>],
 ) -> Result<[Src; 2], MaliError> {
     let v = operand(pr, x, lv, val)?;
-    let v = match pr.nodes[x as usize] {
+    let v = match pr.nodes[x.ix()] {
         P::Leaf(Leaf::Uniform { .. }) => v,
         /* a half of an operation of two lanes, its own half
          * (deqp_highpfs_pt_min_vec3_float's z, the high lane of y and z's
@@ -254,9 +252,9 @@ pub(super) fn lane_srcs(
 /// Operation `x` is the fp32 product of a load's word and an int uniform's
 /// float ([`lane_tree`]'s arm of [`Leaf::Word`] by [`Leaf::IntLane`]): the
 /// load it reads.
-pub(super) fn int_word_product(pr: &Pairs, x: u8) -> Option<u8> {
-    let P::Op(Alu::Fmul, srcs) = pr.nodes[x as usize] else { return None };
-    match [pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize]] {
+pub(super) fn int_word_product(pr: &Pairs, x: PairId) -> Option<u8> {
+    let P::Op(Alu::Fmul, srcs) = pr.nodes[x.ix()] else { return None };
+    match [pr.nodes[srcs[0].ix()], pr.nodes[srcs[1].ix()]] {
         [P::Leaf(Leaf::Word { k, .. }), P::Leaf(Leaf::IntLane { .. })]
         | [P::Leaf(Leaf::IntLane { .. }), P::Leaf(Leaf::Word { k, .. })] => Some(k),
         _ => None,
@@ -264,9 +262,9 @@ pub(super) fn int_word_product(pr: &Pairs, x: u8) -> Option<u8> {
 }
 
 /// The int uniform's conversion of [`int_word_product`] `x`, its first row.
-pub(super) fn int_word_i2f(p: &mut Prog<'_>, pr: &Pairs, x: u8, rows: &mut u128) -> Result<Src, MaliError> {
-    let P::Op(_, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
-    let int = srcs[..2].iter().find_map(|&n| match pr.nodes[n as usize] {
+pub(super) fn int_word_i2f(p: &mut Prog<'_>, pr: &Pairs, x: PairId, rows: &mut u128) -> Result<Src, MaliError> {
+    let P::Op(_, srcs) = pr.nodes[x.ix()] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let int = srcs[..2].iter().find_map(|&n| match pr.nodes[n.ix()] {
         P::Leaf(Leaf::IntLane { base, comp }) => Some(Src::of(Idx::Ubo { base, comp })),
         _ => None,
     });
@@ -280,21 +278,21 @@ pub(super) fn int_word_i2f(p: &mut Prog<'_>, pr: &Pairs, x: u8, rows: &mut u128)
 pub(super) fn int_word_finish(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    x: u8,
+    x: PairId,
     i: Src,
     lv: &Leaves,
-    val: &mut [Option<Src>; MAX_PAIRS],
+    val: &mut [Option<Src>],
     rows: &mut u128,
 ) -> Result<(), MaliError> {
-    let P::Op(_, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let P::Op(_, srcs) = pr.nodes[x.ix()] else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let mut s = [i; 2];
     for (d, &n) in s.iter_mut().zip(&srcs[..2]) {
-        if let P::Leaf(Leaf::Word { .. }) = pr.nodes[n as usize] {
+        if let P::Leaf(Leaf::Word { .. }) = pr.nodes[n.ix()] {
             *d = operand(pr, n, lv, val)?;
         }
     }
     let m = Src::ssa(row(p, rows, Row { op: Alu::Fmul, bits: 32, width: 1 }, &s)?);
-    val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[m])?));
+    val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[m])?));
     Ok(())
 }
 
@@ -302,22 +300,22 @@ pub(super) fn int_word_finish(
 pub(super) fn op(
     p: &mut Prog<'_>,
     pr: &Pairs,
-    x: u8,
+    x: PairId,
     lv: &Leaves,
-    val: &mut [Option<Src>; MAX_PAIRS],
+    val: &mut [Option<Src>],
     rows: &mut u128,
 ) -> Result<(), MaliError> {
-    let P::Op(a, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let P::Op(a, srcs) = pr.nodes[x.ix()] else { return Err(MaliError::Defect(Defect::IrIndex)) };
     /* a row of an early-return chain that is not fp16 lanes */
-    if pr.wide32[x as usize] {
+    if pr.wide32[x.ix()] {
         return wide_row(p, pr, x, lv, val, rows);
     }
     /* a 32-bit node of one lane ([`Pairs::fp32`]): the widening of an fp16
      * lane's half or of a 16-bit mask's low half, or the select of two
      * such, read whole; and such a value's narrowing */
-    let narrowing = a == Alu::F2f16 && pr.fp32[srcs[0] as usize];
-    if pr.fp32[x as usize] || narrowing {
-        let whole = |y: u8| val[y as usize].ok_or(MaliError::Defect(Defect::IrIndex));
+    let narrowing = a == Alu::F2f16 && pr.fp32[srcs[0].ix()];
+    if pr.fp32[x.ix()] || narrowing {
+        let whole = |y: PairId| val[y.ix()].ok_or(MaliError::Defect(Defect::IrIndex));
         let (r, s, n) = match a {
             Alu::F2f32 => {
                 (Row { op: a, bits: 32, width: 1 }, [pack_lane(pr, srcs[0], lv, val)?, Src::NULL, Src::NULL], 1)
@@ -330,16 +328,16 @@ pub(super) fn op(
             Alu::F2f16 => (Row { op: a, bits: 16, width: 1 }, [whole(srcs[0])?, Src::NULL, Src::NULL], 1),
             _ => return Err(MaliError::Defect(Defect::IrIndex)),
         };
-        val[x as usize] = Some(Src::ssa(row(p, rows, r, &s[..n])?));
+        val[x.ix()] = Some(Src::ssa(row(p, rows, r, &s[..n])?));
         return Ok(());
     }
     /* the fp32 compare of two loads' words ([`Leaf::Word`]): one 32-bit
      * row, its mask read by the `b2f16` through its low half */
     if let (Alu::Fcmp(_), P::Leaf(Leaf::Word { .. }), P::Leaf(Leaf::Word { .. })) =
-        (a, pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize])
+        (a, pr.nodes[srcs[0].ix()], pr.nodes[srcs[1].ix()])
     {
         let s = [operand(pr, srcs[0], lv, val)?, operand(pr, srcs[1], lv, val)?];
-        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 32, width: 1 }, &s)?));
+        val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 32, width: 1 }, &s)?));
         return Ok(());
     }
     /* the fp32 product of a load's word and an int uniform's float
@@ -352,54 +350,54 @@ pub(super) fn op(
     }
     /* `exp2` of a load's two fp32 words ([`Leaf::Raw`]): each lane's
      * expansion, then one narrowing of the two (gm2_fsmisc_5) */
-    if let P::Leaf(Leaf::Raw { k, h }) = pr.nodes[srcs[0] as usize] {
+    if let P::Leaf(Leaf::Raw { k, h }) = pr.nodes[srcs[0].ix()] {
         let word = |c: u8| lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]);
         let mut e = [Src::NULL; 2];
         for (d, c) in e.iter_mut().zip([2 * h, 2 * h + 1]) {
             let w = word(c).ok_or(MaliError::Defect(Defect::IrIndex))?;
             *d = Src::ssa(exp2_rows(p, Src::ssa(w), Src::of(Idx::Const(F32_ONE)))?);
         }
-        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
+        val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }
     /* `sin`, `cos`, `log2` of two fp16 uniforms' halves
      * ([`Pairs::transc_pair`]): both widened first, each lane's expansion,
      * then one narrowing of the two (fsarith_77_vtransc words 0-20) */
-    if pr.transc_pair[x as usize] {
+    if pr.transc_pair[x.ix()] {
         let s = [operand(pr, srcs[0], lv, val)?, operand(pr, srcs[1], lv, val)?];
         let w = [
             Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &s[..1])?),
             Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &s[1..])?),
         ];
         let e = [transc32(p, a, w[0], Src::NULL, true)?, transc32(p, a, w[1], Src::NULL, true)?];
-        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
+        val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }
     /* `sin`, `cos`, `log2` of two of a load's fp32 words
      * ([`Leaf::RawPair`]): each lane's expansion, then one narrowing of the
      * two */
-    if let P::Leaf(Leaf::RawPair { k, c, d }) = pr.nodes[srcs[0] as usize] {
+    if let P::Leaf(Leaf::RawPair { k, c, d }) = pr.nodes[srcs[0].ix()] {
         let mut e = [Src::NULL; 2];
         for (o, c) in e.iter_mut().zip([c, d]) {
             let w = lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))?;
             *o = transc32_rows(p, a, Src::ssa(w), Src::NULL)?;
         }
-        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
+        val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }
     /* `sin`, `cos`, `log2` of a load's fp32 word ([`Leaf::RawLane`]): the
      * expansion with no widening, narrowed alone */
-    if let P::Leaf(Leaf::RawLane { k, c }) = pr.nodes[srcs[0] as usize] {
+    if let P::Leaf(Leaf::RawLane { k, c }) = pr.nodes[srcs[0].ix()] {
         let word = |k: u8, c: u8| {
             lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))
         };
         /* `pow`'s exponent, the other load's word */
-        let y = match (a, pr.nodes[srcs[1] as usize]) {
+        let y = match (a, pr.nodes[srcs[1].ix()]) {
             (Alu::Fpow, P::Leaf(Leaf::RawLane { k, c })) => Src::ssa(word(k, c)?),
             (Alu::Fpow, _) => return Err(MaliError::Defect(Defect::IrIndex)),
             _ => Src::NULL,
         };
-        val[x as usize] = Some(Src::ssa(transc_rows(p, rows, a, Src::ssa(word(k, c)?), y, false)?));
+        val[x.ix()] = Some(Src::ssa(transc_rows(p, rows, a, Src::ssa(word(k, c)?), y, false)?));
         return Ok(());
     }
     /* `fadd(vec2(z, c), vec2(z, 0.0))` of one lane `z` ([`vectorise`]'s `x
@@ -407,11 +405,11 @@ pub(super) fn op(
      * (deqp_constop_matrix_preinc_mediump_mat3_fs: `U16_TO_U32 r2, r1.h0`,
      * then `MKVEC.v2i16 r1, r1^.h0, u2.w0.h0`) */
     if let (Alu::Fadd, P::Leaf(Leaf::Lane { x: u, .. }), P::Leaf(Leaf::Zext(w))) =
-        (a, pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize])
+        (a, pr.nodes[srcs[0].ix()], pr.nodes[srcs[1].ix()])
     {
-        if u == w && val[srcs[1] as usize].is_none() {
+        if u == w && val[srcs[1].ix()].is_none() {
             let s = [operand(pr, w, lv, val)?];
-            val[srcs[1] as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s)?));
+            val[srcs[1].ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s)?));
         }
     }
     /* a product of two `vec2`s, each a lane or a uniform's half beside a
@@ -429,21 +427,21 @@ pub(super) fn op(
      * `vec2(i, -0.125) * vec2(-1.75, i)`, both reading one register, keeps
      * the factors' order in Mesa (`MKVEC.v2i16 r1, r0.h0, u2.w1.h0`, then
      * `MKVEC.v2i16 r2, u3.w0.h0, r0.h0`); select refuses it */
-    let reg = |y: u8| match pr.nodes[y as usize] {
+    let reg = |y: PairId| match pr.nodes[y.ix()] {
         P::Leaf(Leaf::Mk { .. }) => Some(true),
-        P::Leaf(Leaf::Lane { x: z, .. }) => Some(!matches!(pr.nodes[z as usize], P::Leaf(Leaf::Uniform { .. }))),
+        P::Leaf(Leaf::Lane { x: z, .. }) => Some(!matches!(pr.nodes[z.ix()], P::Leaf(Leaf::Uniform { .. }))),
         _ => None,
     };
-    let mk_leaf = |y: u8| reg(y).is_some() && val[y as usize].is_none();
+    let mk_leaf = |y: PairId| reg(y).is_some() && val[y.ix()].is_none();
     let second_first = a == Alu::Fmul
-        && !pr.scalar[x as usize]
+        && !pr.scalar[x.ix()]
         && srcs[0] != srcs[1]
         && mk_leaf(srcs[0])
         && mk_leaf(srcs[1])
         && reg(srcs[0]) == reg(srcs[1]);
     if second_first {
         let y = srcs[1];
-        let v = match pr.nodes[y as usize] {
+        let v = match pr.nodes[y.ix()] {
             P::Leaf(Leaf::Mk { k: v, c, half, first }) => mkvec(p, lv, v, c, half, first, rows)?,
             P::Leaf(Leaf::Lane { x: z, half, first }) => {
                 let s = lane_srcs(pr, z, half, first, lv, val)?;
@@ -451,30 +449,30 @@ pub(super) fn op(
             }
             _ => return Err(MaliError::Defect(Defect::IrIndex)),
         };
-        val[y as usize] = Some(Src::ssa(v));
+        val[y.ix()] = Some(Src::ssa(v));
     }
     let mut s = [Src::NULL; 3];
     for (k, y) in srcs.iter().enumerate().take(a.arity()) {
-        match pr.nodes[*y as usize] {
+        match pr.nodes[(*y).ix()] {
             P::Leaf(Leaf::Mk { .. }) if second_first && k == 1 => {}
             P::Leaf(Leaf::Mk { k: v, c, half, first }) => {
-                val[*y as usize] = Some(Src::ssa(mkvec(p, lv, v, c, half, first, rows)?))
+                val[(*y).ix()] = Some(Src::ssa(mkvec(p, lv, v, c, half, first, rows)?))
             }
             P::Leaf(Leaf::Lanes { k: v, c, e, d }) => {
-                val[*y as usize] = Some(Src::ssa(mkvec_lanes(p, lv, [(v, c), (e, d)], rows)?))
+                val[(*y).ix()] = Some(Src::ssa(mkvec_lanes(p, lv, [(v, c), (e, d)], rows)?))
             }
-            P::Leaf(Leaf::Wide { base, comp }) if val[*y as usize].is_none() => {
-                val[*y as usize] = Some(Src::ssa(wide(p, base, comp, rows)?))
+            P::Leaf(Leaf::Wide { base, comp }) if val[(*y).ix()].is_none() => {
+                val[(*y).ix()] = Some(Src::ssa(wide(p, base, comp, rows)?))
             }
             /* an int uniform pair read by an operation (an `fneg` of
              * `vec4(j, i, ..)`), made as the colour's root makes it
              * (deqp_irindex2_op_val) */
-            P::Leaf(Leaf::IntWide { base, comp }) if val[*y as usize].is_none() => {
-                val[*y as usize] = Some(Src::ssa(int_wide(p, base, comp, rows)?))
+            P::Leaf(Leaf::IntWide { base, comp }) if val[(*y).ix()].is_none() => {
+                val[(*y).ix()] = Some(Src::ssa(int_wide(p, base, comp, rows)?))
             }
-            P::Leaf(Leaf::WideLane { base, comp }) if val[*y as usize].is_none() => {
+            P::Leaf(Leaf::WideLane { base, comp }) if val[(*y).ix()].is_none() => {
                 let s = [Src::of(Idx::Ubo { base, comp })];
-                val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?))
+                val[(*y).ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?))
             }
             P::Leaf(Leaf::Part { x: z, .. }) => {
                 wide_pair(p, pr, z, val, rows)?;
@@ -482,83 +480,82 @@ pub(super) fn op(
                  * products), their `vec2` made where it is first read
                  * (deqp_fclres_mod_vec3_mp: `MKVEC.v2i16 r3, r6^.h0,
                  * r3^.h0`, then `FADD.v2f16 r1, r1^.h00, r3.neg.h00`) */
-                if let (P::Leaf(Leaf::Pack { x: u, y: w }), None) = (pr.nodes[z as usize], val[z as usize]) {
+                if let (P::Leaf(Leaf::Pack { x: u, y: w }), None) = (pr.nodes[z.ix()], val[z.ix()]) {
                     let s = [pack_lane(pr, u, lv, val)?, pack_lane(pr, w, lv, val)?];
-                    val[z as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
+                    val[z.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
                 }
             }
             /* a lane alone and a constant half as an operand, made where
              * it is read as an output word is ([`vectorise`]'s computed
              * lane beside a constant; deqp_constop_op_abs: `U16_TO_U32 r0,
              * r0^.h0`, then the `FMA.v2f16` reading it) */
-            P::Leaf(Leaf::Zext(z)) if val[*y as usize].is_none() => {
+            P::Leaf(Leaf::Zext(z)) if val[(*y).ix()].is_none() => {
                 let s = [operand(pr, z, lv, val)?];
-                val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s)?));
+                val[(*y).ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s)?));
             }
-            P::Leaf(Leaf::Lane { x: z, half, first }) if val[*y as usize].is_none() => {
+            P::Leaf(Leaf::Lane { x: z, half, first }) if val[(*y).ix()].is_none() => {
                 let s = lane_srcs(pr, z, half, first, lv, val)?;
-                val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
+                val[(*y).ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
             }
             /* two lanes alone as an operand ([`split_sum`]), their `vec2`
              * made where it is read (deqp_constop_op_add_assign_effect:
              * `MKVEC.v2i16 r1, r1^.h0, r3^.h0`, then `FMA.v2f16 r1, r1^,
              * ..`) */
-            P::Leaf(Leaf::Pack { x: u, y: w }) if val[*y as usize].is_none() => {
+            P::Leaf(Leaf::Pack { x: u, y: w }) if val[(*y).ix()].is_none() => {
                 for n in [u, w] {
-                    match pr.nodes[n as usize] {
+                    match pr.nodes[n.ix()] {
                         P::Leaf(Leaf::Part { x: z, .. }) => wide_pair(p, pr, z, val, rows)?,
-                        P::Leaf(Leaf::WideLane { base, comp }) if val[n as usize].is_none() => {
+                        P::Leaf(Leaf::WideLane { base, comp }) if val[n.ix()].is_none() => {
                             let s = [Src::of(Idx::Ubo { base, comp })];
-                            val[n as usize] =
-                                Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?));
+                            val[n.ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?));
                         }
                         _ => {}
                     }
                 }
                 let s = [pack_lane(pr, u, lv, val)?, pack_lane(pr, w, lv, val)?];
-                val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
+                val[(*y).ix()] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
             }
             _ => {}
         }
         s[k] = operand(pr, *y, lv, val)?;
         /* a one-lane operation reads a constant's low half ([`coord_lane`])
          * and a one-lane operation's (texmore_2's `%9^.h00`) */
-        let lone = match pr.nodes[*y as usize] {
+        let lone = match pr.nodes[(*y).ix()] {
             P::Leaf(Leaf::Const(_)) => true,
             /* the narrowed position's lane in its own register
              * (fsarith_138_deriv's `FMA.v2f16 r1, r1^.h00, r2.h00, 0x0.neg`) */
             P::Leaf(Leaf::FragLane(_)) => true,
-            P::Op(..) => pr.scalar[*y as usize],
+            P::Op(..) => pr.scalar[(*y).ix()],
             _ => false,
         };
         /* a one-lane operation read by a two-lane one is its low half in
          * both (fsvec_normalize_mediump's `FMA.v2f16 r0, r0^, r2.h00,
          * 0x0.neg` of the `frsq`, [`vectorise`]) */
-        let splat = !pr.scalar[x as usize] && matches!(pr.nodes[*y as usize], P::Op(..)) && pr.scalar[*y as usize];
+        let splat = !pr.scalar[x.ix()] && matches!(pr.nodes[(*y).ix()], P::Op(..)) && pr.scalar[(*y).ix()];
         /* a select's mask is its compare's low half in both lanes (`r0.h00`)
          * when the compare is of one lane; a compare of two is read whole
          * (gm2_fsmisc_8) */
-        let one_mask = a == Alu::Bcsel && k == 0 && (pr.scalar[x as usize] || pr.scalar[*y as usize]);
-        if (pr.scalar[x as usize] && lone) || splat || one_mask {
+        let one_mask = a == Alu::Bcsel && k == 0 && (pr.scalar[x.ix()] || pr.scalar[(*y).ix()]);
+        if (pr.scalar[x.ix()] && lone) || splat || one_mask {
             s[k] = s[k].swz(Swz::H00);
         }
         /* a two-lane select's constant side of equal halves is the 16-bit
          * immediate in both (`bi_imm_u16`), so `va_lower_isel` leaves the
          * `MUX` (gm2_fsmisc_8's `MUX.v2i16 r0, 0x0, r2^, r0^`) */
-        if let (Alu::Bcsel, 1 | 2, P::Leaf(Leaf::Const(c))) = (a, k, pr.nodes[*y as usize]) {
-            if !pr.scalar[x as usize] && c >> 16 == c & 0xffff {
+        if let (Alu::Bcsel, 1 | 2, P::Leaf(Leaf::Const(c))) = (a, k, pr.nodes[(*y).ix()]) {
+            if !pr.scalar[x.ix()] && c >> 16 == c & 0xffff {
                 s[k] = s[k].swz(Swz::H00);
             }
         }
     }
     if is_transc(a) {
         /* `pow`'s exponent: the fp32 constant itself, no half */
-        let k = match (a, pr.nodes[srcs[1] as usize]) {
+        let k = match (a, pr.nodes[srcs[1].ix()]) {
             (Alu::Fpow, P::Leaf(Leaf::Const(b))) => Src::of(Idx::Const(b)),
             (Alu::Fpow, _) => return Err(MaliError::Defect(Defect::IrIndex)),
             _ => Src::NULL,
         };
-        val[x as usize] = Some(Src::ssa(transc_rows(p, rows, a, s[0], k, true)?));
+        val[x.ix()] = Some(Src::ssa(transc_rows(p, rows, a, s[0], k, true)?));
         return Ok(());
     }
     /* a derivative reads its operand as one register word (`CLPER.i32`
@@ -567,7 +564,7 @@ pub(super) fn op(
      * `U16_TO_U32 r0, r0^.h0` for `v.x`); a lane in its own register (the
      * scaled product, the narrowed position's lane) is read whole */
     if is_deriv(a) {
-        if let P::Leaf(Leaf::Half { .. }) = pr.nodes[srcs[0] as usize] {
+        if let P::Leaf(Leaf::Half { .. }) = pr.nodes[srcs[0].ix()] {
             s[0] = Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s[..1])?);
         }
         s[0] = s[0].swz(Swz::H01);
@@ -577,9 +574,9 @@ pub(super) fn op(
      * one-lane row would make the low one: the two-lane row's `MUX` keeps
      * the source's swizzle (deqp_c1_fbuiltinpair_sign_mediump_vec3:
      * `MUX.v2i16 r2, 0x0, 0x3C000000.h11, r2^.h11`) */
-    let high_mask = a == Alu::B2f && matches!(pr.nodes[srcs[0] as usize], P::Leaf(Leaf::Part { h: 1, .. }));
-    let width = if pr.scalar[x as usize] && !high_mask { 1 } else { 2 };
-    val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 16, width }, &s)?));
+    let high_mask = a == Alu::B2f && matches!(pr.nodes[srcs[0].ix()], P::Leaf(Leaf::Part { h: 1, .. }));
+    let width = if pr.scalar[x.ix()] && !high_mask { 1 } else { 2 };
+    val[x.ix()] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 16, width }, &s)?));
     Ok(())
 }
 
