@@ -129,6 +129,11 @@ before `main()`:
    (128,128,128,128), drawn once as `texture2D(s, uv) * u_colorScale +
    u_colorBias` (scale 1, bias 0, dEQP's TextureRenderer form) and once as
    bare `texture2D`. Blue 128 / 168 / 240 (+-2) is itself a level reading.
+   The scaled texel's alpha is read beside it: `bootstate: texel alpha
+   scaled 0x<got> want 0x<want> level=<none|excess|short>` (centre pixel;
+   `none` within +-2, `excess` above, `short` below). The alpha excess
+   changes between boots like the blue level (docs/notes/
+   stm32mp257f-dk-lane-z.md section 6.2); it does not enter `level`.
 5. **Verdict**:
    `bootstate: verdict level=<none|low|high|other> found=<kHz> set=<kHz>
    clk=<MHz> vgpu=<mV|n/a> pd_before=<on|off|n/a> regs=<hw-init hash>`.
@@ -218,6 +223,7 @@ bootstate: mods row 00 40:.. 54:.. 78:.. other:..
 bootstate: texel-scaled pixel (32,32) 0x80f08080 want 0x80808080; frame exact .. low .. high .. other ..
 bootstate: texel-bare pixel (32,32) 0x80808080 want 0x80808080; frame exact 4096 low 0 high 0 other 0
 bootstate: texel pair scaled 0x80f08080 bare 0x80808080 (blue 128 none, 168 low, 240 high)
+bootstate: texel alpha scaled 0x80 want 0x80 level=none
 bootstate: verdict level=high found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=........
 mp2_bootstate: PASS: readings complete
 mp2: mp2_bootstate done: PSCI SYSTEM_RESET at ... ms
@@ -253,7 +259,7 @@ the boot's own `bootstate: verdict` line the probe:
 4. prints one line per level, then the end of the sweep:
 
 ```
-bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other>
+bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other> alpha=0x<got>/0x<want>/<none|excess|short>
 ...
 bootstate: sweep done <n> levels
 ```

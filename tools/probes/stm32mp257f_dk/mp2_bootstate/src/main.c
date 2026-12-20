@@ -562,6 +562,20 @@ static enum cls classify(const struct level_ref *r, uint32_t px)
 	return CLS_OTHER;
 }
 
+/* The alpha byte of the scaled texel frame's centre pixel against the want's:
+ * "none" within the blue classes' tolerance, "excess" above it, "short" below.
+ * The alpha excess changes between boots like the blue level (docs/notes/
+ * stm32mp257f-dk-lane-z.md section 6.2); it is read beside it, not folded in. */
+static const char *alpha_word(const struct level_ref *r, uint32_t px)
+{
+	int d = (int)(px >> 24) - (int)(r->want >> 24);
+
+	if (d >= -(int)r->tol && d <= (int)r->tol) {
+		return "none";
+	}
+	return d > 0 ? "excess" : "short";
+}
+
 /* The frame in s_px against `r`: per row and by 2-pixel column pairs. */
 static void histogram(const struct level_ref *r, bool rows)
 {
@@ -679,6 +693,8 @@ static int read_level(const char **step)
 	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
 	printk("bootstate: texel pair scaled 0x%08x bare 0x%08x (blue 128 none, 168 low, 240 high)\n",
 	       px_scaled, px_bare);
+	printk("bootstate: texel alpha scaled 0x%02x want 0x%02x level=%s\n", px_scaled >> 24,
+	       scaled.want >> 24, alpha_word(&scaled, px_scaled));
 	return 0;
 }
 
@@ -741,6 +757,7 @@ static void verdict(bool drawn, int clock_rc, uint32_t khz)
  * them for the boot's. One line per level sums it up:
  *   bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a>
  *     texel scaled 0x........ bare 0x........ level=<none|low|high|other>
+ *     alpha=0x<got>/0x<want>/<none|excess|short>
  * and the last is "bootstate: sweep done <n> levels" or "bootstate: sweep
  * FAIL: <step> <err>". The level the boot set comes last, so the board ends
  * where it started and a lane-z change that only follows the power cycle,
@@ -905,9 +922,10 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	histogram(&bare, false);
 	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
 	printk("bootstate: sweep level %u found %u set %u clk %s texel scaled 0x%08x bare 0x%08x "
-	       "level=%s\n",
+	       "level=%s alpha=0x%02x/0x%02x/%s\n",
 	       (unsigned int)khz, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
-	       px_scaled, px_bare, level_word(true));
+	       px_scaled, px_bare, level_word(true), px_scaled >> 24, scaled.want >> 24,
+	       alpha_word(&scaled, px_scaled));
 out:
 	memcpy(s_seen, boot_seen, sizeof(boot_seen));
 	return rc;

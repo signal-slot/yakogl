@@ -13,7 +13,7 @@ prints
     mp2_bootstate: boot result=<pass|fail|incomplete> level=<...> found=<kHz>
       set=<kHz> clk=<MHz> counter=<MHz|n/a> pll3-hse=<kHz|n/a> pll3-hsi=<kHz|n/a>
       gpucfgr=<hex|n/a> model=<hex> rev=<hex> customer=<hex> fscale=<n|n/a>
-      vgpu=<mV|n/a> pd_before=<...> regs=<hash>
+      vgpu=<mV|n/a> pd_before=<...> regs=<hash> alpha=<0xgot/0xwant/word|n/a>
 
 on one line, then one `mp2_bootstate: ! <reason>` line for each thing that
 does not hold. The level is recomputed from the four draws' `frame exact a
@@ -37,6 +37,9 @@ VERDICT_RE = re.compile(
 FRAME_RE = re.compile(
     r"bootstate: (half|mods|texel-scaled|texel-bare) pixel \(\d+,\d+\) 0x[0-9a-f]{8} "
     r"want 0x[0-9a-f]{8}; frame exact (\d+) low (\d+) high (\d+) other (\d+)"
+)
+ALPHA_RE = re.compile(
+    r"bootstate: texel alpha scaled 0x([0-9a-f]{2}) want 0x([0-9a-f]{2}) level=(\S+)"
 )
 COUNTER_RE = re.compile(r"bootstate: gpu-counter (\d+|n/a)")
 PLL_RE = re.compile(r"bootstate: rcc pll3-khz hse (\d+) hsi (\d+)")
@@ -68,6 +71,7 @@ def read(lines):
     got = {
         "verdict": None,
         "frames": {},
+        "alpha": None,
         "counter": "n/a",
         "pll3-hse": "n/a",
         "pll3-hsi": "n/a",
@@ -88,6 +92,10 @@ def read(lines):
         m = FRAME_RE.search(line)
         if m:
             got["frames"][m.group(1)] = tuple(int(m.group(i)) for i in range(2, 6))
+            continue
+        m = ALPHA_RE.search(line)
+        if m:
+            got["alpha"] = m.groups()
             continue
         m = COUNTER_RE.search(line)
         if m:
@@ -139,17 +147,29 @@ def judge(got):
             reasons.append(
                 "verdict level=%s but the frames' counts give %s" % (got["verdict"][0], want)
             )
+    if got["alpha"] is not None and got["alpha"][2] != alpha_word(*got["alpha"][:2]):
+        reasons.append(
+            "alpha level=%s but 0x%s against want 0x%s gives %s"
+            % (got["alpha"][2], got["alpha"][0], got["alpha"][1], alpha_word(*got["alpha"][:2]))
+        )
     if reasons:
         return "fail", 3, reasons
     return "pass", 0, reasons
 
 
+def alpha_word(have, want):
+    """main.c's alpha_word: none within +-2 of the want, else excess or short."""
+    d = int(have, 16) - int(want, 16)
+    return "none" if abs(d) <= 2 else "excess" if d > 0 else "short"
+
+
 def summary(got, result):
+    a = got["alpha"]
     v = got["verdict"] or ("n/a",) * 7
     return (
         "mp2_bootstate: boot result=%s level=%s found=%s set=%s clk=%s counter=%s "
         "pll3-hse=%s pll3-hsi=%s gpucfgr=%s model=%s rev=%s customer=%s fscale=%s "
-        "vgpu=%s pd_before=%s regs=%s"
+        "vgpu=%s pd_before=%s regs=%s alpha=%s"
         % (
             result,
             v[0],
@@ -167,6 +187,7 @@ def summary(got, result):
             v[4],
             v[5],
             v[6],
+            "0x%s/0x%s/%s" % a if a else "n/a",
         )
     )
 
