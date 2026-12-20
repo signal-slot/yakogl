@@ -1503,11 +1503,14 @@ pub struct Module<'a> {
     /// source's own `x * (180.0 / 3.14159265)` folds to `0x42652EE0` in
     /// both. The IR cannot tell the two apart (the constant is shared,
     /// lower.rs `const_value`), so the front end names the call's product
-    /// here. Recorded always (a shader without `degrees` has none); only
-    /// the Mali vertex walk reads it (mali/nir/walk.rs), through
-    /// [`Module::is_degrees`]. The ids are the front end's: a pass that
-    /// renumbers the instructions leaves a list no reader may trust, and
-    /// none of the passes ahead of the Mali walks renumbers.
+    /// here. Recorded always (a shader without `degrees` has none); both
+    /// Mali walks read it through [`Module::is_degrees`]: the vertex walk
+    /// (mali/nir/alu32.rs) and the fragment walk
+    /// (mali/nir_fs/instr_alu.rs), where `degrees_word` takes Mesa's word
+    /// for the product and `degrees_restore` puts the constant's own lanes
+    /// back. The ids are the front end's: a pass that renumbers the
+    /// instructions leaves a list no reader may trust, and none of the
+    /// passes ahead of the Mali walks renumbers.
     pub degrees: &'a [ValueId],
 }
 
