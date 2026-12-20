@@ -50,3 +50,19 @@ pub(super) fn build<S: Site>(s: &mut S, _: Kind, _width: u8) -> Result<Val, Pass
     let r = op(s, NirOp::Fmul, 0, &[a, b])?;
     op(s, NirOp::Fsub, 0, &[l, r])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::from_ir_tests::{refused, vs};
+    use crate::shaderc::SHC_STAGE_VERTEX;
+
+    /// The overloads and arguments refused by name.
+    #[test]
+    fn shapes_outside_the_rules_are_refused_by_name() {
+        refused(
+            SHC_STAGE_VERTEX,
+            &vs("gl_Position = vec4(cross(a.xyz * u.x, u.xyz), 1.0);"),
+            "a call to cross of a product",
+        );
+    }
+}
