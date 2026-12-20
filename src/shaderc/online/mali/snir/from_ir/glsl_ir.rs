@@ -207,7 +207,7 @@ pub(super) fn grafts(
          * (opt_tree_grafting.cpp `visit_enter(ir_texture *)`), which the
          * look-up makes again where it reads it ([`Tx::remake`]); the read
          * stays the argument's ([`Chain::Arg`]). A body's parameter is
-         * not built */
+         * the next case */
         let in_look_up = match chain[r] {
             /* a projective form's coordinate is read twice, for the
              * coordinate and the projector (tex.rs) */
@@ -242,8 +242,11 @@ pub(super) fn grafts(
         while let (true, Chain::Arg { call, .. }) = (in_body, chain[place]) {
             place = call as usize;
         }
+        /* not placed in the walk: a look-up's argument is refused; a
+         * body's parameter not grafted is read by the body as the
+         * variable */
         let (Some(ps), Some(pr)) = (at(s), at(place)) else {
-            if in_arg {
+            if in_look_up {
                 return Err(arg_refusal());
             }
             continue;
