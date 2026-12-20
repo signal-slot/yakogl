@@ -244,3 +244,65 @@ that 104 exists to test.
   reached for the first time: **PASS** expected. A FAIL there would be a
   divnest frame or value issue that the FAULT has hidden so far.
 - The board session must confirm both (twice each), then the sweep.
+
+## The shader NIR path keeps the counter (plan #557 snir-loop-cap, #11251)
+
+**Decision: the shader NIR path (`src/shaderc/online/mali/snir/`, feature
+`mali-shader-nir`) gives every loop it keeps the same pass counter.** It is
+still the one deliberate deviation from Mesa 26.2.1's words.
+
+The reason, read from the two cases above and from what the counter is for:
+
+- **A GL-visible result depends on it.** gl_test case 98 wants 4096 passes
+  for `count = 4097` and case 104 wants band 7 to stop at 4096. gl_test is
+  one program for every back end, and the PowerVR, V3D and GC7000 back ends
+  all cap. A Mali path without the counter fails both cases again, as the
+  T6 did before the fix.
+- **The job timeout does not replace it.** The kernel's timeout ends a job
+  that runs too long, but the work of that job is lost (case 104's `FAULT
+  work lost`): the frame is not drawn. The counter is what makes such a
+  draw finish with a defined result. A timeout is the guard against a
+  compiler defect, not the behaviour of a valid shader with a large bound.
+- **Mesa has none, so the alternative was to drop the rule for the Mali
+  alone** (a Mali-only expectation in gl_test). That was rejected above for
+  the old walks, and nothing about the new path changes the argument.
+
+How it is made (`snir/loop_cap.rs`, called from `snir/product.rs`):
+
+- It is a pass of its own on the NIR at selection, after the last pass of
+  the pipeline and before the selection, and it runs in the product only.
+  The pipeline and the selection stay Mesa's, so the measures that compare
+  them with Mesa's NIR and words (`snir_deqp.py`, `snir_pairs.sh`) do not
+  see the counter.
+- The form is the old walks': a header phi starting from the limit, `iadd
+  -1` and `ilt 0` at the loop's test, OR-ed into the test's mask. The test
+  is the loop's first `if (c) break;` at the body's level. Where Mesa
+  merged several exits into that terminator the counter joins the first
+  exit's mask, so an integer compare takes it as its third source. The
+  counter's values are named to the schedulers (`Prog::cap`,
+  `Prog::cap_words`) as the old walks name theirs.
+- The limit is 4096 (`LOOP_CAP`), or the loop's own count of tests when
+  the test compares a counter stepped by a constant from a constant with a
+  constant (simulated, up to `loop_count::EXACT_PASSES_MAX` passes): a
+  constant `for` Mesa keeps because it is too long to unroll is never cut
+  short. This is the rule of `loop_count::constant_loop_entries`, read from
+  the NIR instead of the front end's tree.
+- A loop with no such test, or entered from more than the block before it
+  and the end of its body, is refused by name (the program then goes to the
+  old walks). No loop is kept without a counter.
+
+What the words are: for most kept loops the same words as the old walks'
+(their `CapEdit` pins hold on both paths). They differ where the old walks'
+program was not Mesa's apart from the counter (a `while (i++ < n)` vertex
+loop, which Mesa carries as two phis), and in a do-while with several exits,
+where the new counter stands at the first exit at the body's level: the
+same words in another order, or one word fewer.
+
+How it is compared with Mesa (`tests/mali_ref`): the counter is left out
+by a host-test switch (`loop_cap::without`), and the program without it
+must be byte-equal to the reference (`differences_but_cap`; `assert_matches`
+and `tools/mali/route.sh measure` use it, the row's detail then says `but
+for the loop cap`). The counter's own words are pinned where a test lists
+them (`CapEdit`), and its limit's rule by `tests/mali_snir_loop_cap.rs`.
+The old walks have no such switch: their capped programs stay `DIFFER` in
+the measure.

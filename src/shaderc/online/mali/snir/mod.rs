@@ -124,6 +124,7 @@ pub mod link_varyings;
 #[cfg(test)]
 mod link_varyings_tests;
 pub mod loop_analyze;
+pub mod loop_cap;
 #[cfg(test)]
 mod loop_tests;
 pub mod lower_alu_width;
