@@ -270,7 +270,6 @@ fn sv_sel_vec3() {
 /// fp32 words, narrowed after the select. Cluster XA, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn xa_vec2_dyn_read() {
     assert_matches("xa_vec2_dyn_read");
 }

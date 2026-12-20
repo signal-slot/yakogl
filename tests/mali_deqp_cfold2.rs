@@ -95,7 +95,6 @@ fn cfold2_zero_operand_icmp() {
 
 /// Its counter's `inot` folds (step A): a constant product is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfold2_zero_operand_inot() {
     mali_ref::assert_matches("deqp_cfold2_zero_operand_inot");
 }

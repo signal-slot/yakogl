@@ -81,7 +81,6 @@ fn name(short: &str) -> String {
 
 /// The byte-compares of the references not in [`MATCHED`] (`--ignored`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn compares() {
     for short in on_disk().iter().filter(|n| !MATCHED.contains(&n.as_str())) {
         mali_ref::assert_matches(&name(short));

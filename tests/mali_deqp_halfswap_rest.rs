@@ -89,7 +89,6 @@ fn bexpr_combined_16_fragment() {
 }
 
 #[test]
-#[ignore = "refused as a gap (a constant matrix's divided column sum, left to a follow-up); checked by contract"]
 fn const_mat3() {
     mali_ref::assert_matches("deqp_halfswap_rest_c7_div_const_mediump_mat3");
 }

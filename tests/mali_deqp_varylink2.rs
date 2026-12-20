@@ -55,7 +55,10 @@ use yakogl::shaderc::online::mali::isa;
 /// (`loop_bcast` is Mesa's words with the kept-loop cap's, its 16-bit sum
 /// phi narrowed once at the store, pinned by its test with
 /// [`LOOP_BCAST_CAP`]: not one of these.)
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform"];
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "vec_uniform"];
+
+/// The references the compiler makes byte-equal: `int_to_mat2`.
+const LOWERED: &[&str] = &["int_to_mat2"];
 
 /// One change the kept-loop cap makes to Mesa's `vs.varying` (as
 /// `tests/mali_deqp_vsloopvary.rs`'s). Positions are of the result, the
@@ -173,9 +176,8 @@ fn float_to_mat4() {
 /// merges the diagonal and propagates the two 0.0: one lane stored
 /// (`VAR0.x`), one `.f32` load. Compiles; the vertex program is Mesa's, the
 /// fragment shader's fp16 pairs of the loaded lane with the propagated
-/// 0.0 are not ([`DIFFERS`]).
+/// 0.0 are Mesa's too ([`LOWERED`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's: fp16 pairs of a lane and a propagated 0.0"]
 fn int_to_mat2() {
     mali_ref::assert_matches("deqp_varylink2_int_to_mat2");
 }
@@ -266,5 +268,5 @@ fn fract_vec2() {
 /// The contract of every `deqp_varylink2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varylink2_", &[], DIFFERS);
+    mali_ref::assert_contract("deqp_varylink2_", LOWERED, DIFFERS);
 }

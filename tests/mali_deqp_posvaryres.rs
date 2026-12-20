@@ -76,6 +76,7 @@ const LOWERED: &[&str] = &[
     /* plan #336 diff-row9: the second load sunk past the first pass's sum
      * to its first reader, as Mesa's `nir_opt_move` */
     "var_vec2_sloop",
+    "var_vec3_static",
 ];
 
 /// The references byte-equal when the compare sets the struct members'
@@ -105,7 +106,6 @@ const DIFFERS: &[&str] = &[
     "tmp_vec3_static",
     "tmp_vec4_dyn",
     "tmp_vec4_sloop",
-    "var_vec3_static",
     "vec2_direct",
     "vec2_dyn",
     "vec2_sloop",
@@ -366,7 +366,6 @@ fn var_float_dloop() {
 
 /// `indexing.varying_array.float_dynamic_write_dynamic_read`: a `float` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_float_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_dyn");
 }
@@ -392,7 +391,6 @@ fn var_vec2_dloop() {
 
 /// `indexing.varying_array.vec2_dynamic_write_dynamic_read`: a `vec2` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_vec2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_dyn");
 }
@@ -418,7 +416,6 @@ fn var_vec3_dloop() {
 
 /// `indexing.varying_array.vec3_dynamic_write_dynamic_read`: a `vec3` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn var_vec3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_dyn");
 }
@@ -432,7 +429,6 @@ fn var_vec3_sloop() {
 
 /// `indexing.varying_array.vec3_dynamic_write_static_read`: a `vec3` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: `vs.varying` is Mesa's; the fragment shader loads the packed `vec3` elements in another order and pairs other halves"]
 fn var_vec3_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_static");
 }

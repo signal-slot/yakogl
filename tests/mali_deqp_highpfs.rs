@@ -329,14 +329,12 @@ fn m4_mul_float() {
 
 /// `dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn m4_postdec() {
     mali_ref::assert_matches("deqp_highpfs_m4_postdec");
 }
 
 /// `dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn m4_postinc() {
     mali_ref::assert_matches("deqp_highpfs_m4_postinc");
 }

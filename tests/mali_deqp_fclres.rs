@@ -116,7 +116,6 @@ fn div_vec3_lp() {
 
 /// `exp(in0)` of a mediump vec4: a pair of `Fexp2` lanes (S8, fp32 `FEXP.f32` per lane, then pair converts).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn exp_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_exp_vec4_mp");
 }
@@ -197,7 +196,6 @@ fn matsub_loop() {
 
 /// `mod(in0, in1)` of mediump vec3s: a pair of `Ffloor` lanes (S8).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mod_vec3_mp() {
     mali_ref::assert_matches("deqp_fclres_mod_vec3_mp");
 }
