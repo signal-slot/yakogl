@@ -78,6 +78,25 @@ fn to_colour(f: &Fs<'_>, m: &Module<'_>, at: usize, depth: u8) -> bool {
     any
 }
 
+/// Every live reader of the highp value `v` (IR instruction `at`) is a
+/// cube look-up that takes it as its direction. The cube rows read the
+/// fp32 lanes as they are and nothing narrows them: Mesa subtracts a
+/// varying's lanes from the constants at fp32 (deqp_tc5_rnd_135's
+/// `vec3(-2, -5.25, m) - l` of an `int m`: `FADD.f32 r0, 0x40000000.neg,
+/// r0^.neg`, `FADD.f32 r1, u2.w0, r1^.neg`, `FADD.f32 r2, u2.w1, r2^.neg`,
+/// then `CUBEFACE1 r3, r0, r1, r2`).
+fn to_cube(f: &Fs<'_>, m: &Module<'_>, at: usize) -> bool {
+    let v = ir::ValueId(at as u32);
+    let mut any = false;
+    for (_, op) in readers(f, m, v) {
+        any = true;
+        if !matches!(*op, ir::Op::Tex { dim: ir::TexDim::Cube, coord, .. } if coord.val == v) {
+            return false;
+        }
+    }
+    any
+}
+
 /// The lanes of IR instruction `at`, an `fmul` or `fadd` `a` of operands
 /// `s` and `w` lanes, when lower_precision leaves it highp for an
 /// integer's float among its leaves (the module's doc): `None` when it is
@@ -97,7 +116,9 @@ fn to_colour(f: &Fs<'_>, m: &Module<'_>, at: usize, depth: u8) -> bool {
 ///
 /// Taken only where every operand lane is a constant, a varying's lane as
 /// loaded or such a lane already built, and the result reaches the colour
-/// alone ([`to_colour`]): an fp16 operand (Mesa widens it, and folds some
+/// alone ([`to_colour`]) or is a cube look-up's direction alone
+/// ([`to_cube`], where a negated varying lane is an operand too, negated
+/// at fp32 on the load's word): an fp16 operand (Mesa widens it, and folds some
 /// lanes back to fp16: random.swizzle.fragment.8,
 /// scalar_conversion.fragment.56) or a mediump reader of the result
 /// (scalar_conversion.fragment.11) is a form no reference here draws.
@@ -118,8 +139,13 @@ pub(super) fn int_high(
     if !(0..2).any(|k| int_leaf(m, s[k].val, 0)) {
         return Ok(None);
     }
+    let raw = |f: &Fs<'_>, v: Val| f.varying_lane(v) && f.alu_of(v).is_none();
+    let cube = to_cube(f, m, at);
     let operand = |f: &Fs<'_>, v: Val| {
-        matches!(v, Val::Const(_)) || (f.varying_lane(v) && f.alu_of(v).is_none()) || f.int_island(v, 0)
+        matches!(v, Val::Const(_))
+            || raw(f, v)
+            || f.int_island(v, 0)
+            || (cube && matches!(f.alu_of(v), Some((Alu::Fneg, [x, ..])) if raw(f, x)))
     };
     let lanes = (0..w).take_while(|&i| (0..2).all(|k| lane(vals, s[k], i) != Val::Undef)).count();
     if lanes == 0 || !(0..lanes).all(|i| (0..2).all(|k| operand(f, lane(vals, s[k], i)))) {
@@ -129,14 +155,24 @@ pub(super) fn int_high(
     if (0..lanes).all(|i| (0..2).all(|k| matches!(lane(vals, s[k], i), Val::Const(_)))) {
         return Ok(None);
     }
-    if !to_colour(f, m, at, 0) {
+    if !(cube || to_colour(f, m, at, 0)) {
         return Ok(None);
     }
     let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
     let zero = |v: Val| matches!(v, Val::Const(0 | F32_NEG_ZERO));
     let mut out = [Val::Undef; 4];
     for (i, o) in out.iter_mut().enumerate().take(lanes) {
-        let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+        let (mut x, mut y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+        /* a negated varying lane of a cube direction: the negation of the
+         * load's fp32 word, not a widening of the fp16 negation */
+        for v in [&mut x, &mut y] {
+            if let Some((Alu::Fneg, [r, ..])) = f.alu_of(*v).filter(|_| cube) {
+                *v = f.op32(Alu::Fneg, [r, Val::Undef, Val::Undef], at)?;
+                if let Val::Lane(n, _) = *v {
+                    f.int_hi[n as usize / 64] |= 1 << (n % 64);
+                }
+            }
+        }
         *o = if op == Alu::Fmul && (zero(x) || zero(y)) { Val::Const(0) } else { f.op32(op, [x, y, Val::Undef], at)? };
         if let Val::Lane(n, _) = *o {
             if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(op), bits: 32, .. } if float32_op(op)) {
