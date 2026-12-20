@@ -215,6 +215,11 @@ fn column_op(m: &Module<'_>, v: ValueId) -> Result<(NirOp, u8, [Src; 2], usize),
             (NirOp::Fdiv, 0, [s[0], Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) }], 2)
         }
         (AluOp::Fmul, Some(Origin::Plain)) => (NirOp::Fmul, 0, [s[0], s[1]], 2),
+        /* matrixCompMult's body: `z[i] = x[i] * y[i]` per column
+         * (builtin_functions.cpp `_matrixCompMult`), call.rs ONE_OPCODE */
+        (AluOp::Fmul, Some(Origin::Builtin { id, .. })) if builtin_call::builtin_name(id) == Some("matrixCompMult") => {
+            (NirOp::Fmul, 0, [s[0], s[1]], 2)
+        }
         (AluOp::Fneg, Some(Origin::Plain)) => (NirOp::Fneg, fp::PRESERVE_INF, [s[0], s[0]], 1),
         _ => return Err(shape(NOT_BUILT)),
     };
@@ -227,6 +232,12 @@ fn column_op(m: &Module<'_>, v: ValueId) -> Result<(NirOp, u8, [Src; 2], usize),
 
 const NOT_BUILT: &str =
     "a matrix operation other than +, -, / and * by a scalar, or a negation (lower_mat_op_to_vec, not built yet)";
+
+/// The value `v` is a column of a `matrixCompMult` call ([`column_op`]).
+fn comp_mult(m: &Module<'_>, v: ValueId) -> bool {
+    matches!(m.origin_of(v), Some(Origin::Builtin { id, .. })
+        if builtin_call::builtin_name(id) == Some("matrixCompMult"))
+}
 
 /// An operand of a matrix expression.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -430,6 +441,25 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
             }
             Operand::Expr(sub)
         };
+    }
+    /* matrixCompMult is an `ir_call` whose body reads each argument's
+     * column through the argument itself (opt_function_inlining.cpp
+     * `should_replace_variable`), and whose result is its own
+     * `matrixCompMult_retval`: built where both arguments are matrix
+     * variables and the call is the assignment's whole right-hand side */
+    let compmult = comp_mult(m, roots[0]);
+    for o in &ops[..arity] {
+        let other = match *o {
+            Operand::Matrix(_) => false,
+            Operand::Expr(sub) => compmult || comp_mult(m, sub[0]),
+            Operand::Scalar(_) | Operand::Literal(_) => compmult,
+        };
+        if other {
+            return Err(shape(
+                "a matrixCompMult of an argument that is no matrix variable, or inside a matrix expression (its \
+                 call's parameter and retval temporaries, not built yet)",
+            ));
+        }
     }
     Ok(MatExpr { op, ctrl, ops, arity, product: 0, rows })
 }
@@ -1028,6 +1058,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 /* a matrix variable of the other width is the operand's
                  * conversion, an expression flattened first */
+                /* matrixCompMult's lowered body converts each column it
+                 * reads (lower_precision.cpp `map_builtin`: its
+                 * parameters mediump), below */
+                Operand::Matrix(_) if comp_mult(m, roots[0]) => {}
                 Operand::Matrix(x) => {
                     let var = self.matrix_var(x)?;
                     match (self.var_bits(var), bits) {
@@ -1089,7 +1123,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let mut srcs = [AluSrc::from(DefId::NONE); 2];
             for k in 0..e.arity {
                 srcs[k] = match e.ops[k] {
-                    Operand::Matrix(x) if temps[k].is_none() => AluSrc::from(self.matrix_column(x, j)?),
+                    Operand::Matrix(x) if temps[k].is_none() => {
+                        let col = self.matrix_column(x, j)?;
+                        let from = self.b.sh.def(col).bits;
+                        if from == bits {
+                            AluSrc::from(col)
+                        } else {
+                            let op = if half { NirOp::F2fmp } else { NirOp::F2f32 };
+                            AluSrc::from(self.b.alu(op, &[AluSrc::from(col)])?)
+                        }
+                    }
                     Operand::Matrix(_) | Operand::Expr(_) => AluSrc::from(self.column(temps[k], j)?),
                     Operand::Scalar(_) if !temps[k].is_none() => {
                         let d = self.b.deref_var(temps[k])?;

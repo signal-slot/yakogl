@@ -40,6 +40,10 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
     "not",
     "any",
     "all",
+    /* a matrix's columns each one `fmul`: the front end records one call
+     * per column (lower.rs), Mesa's body assigns `z[i] = x[i] * y[i]`
+     * column by column (builtin_functions.cpp `_matrixCompMult`) */
+    "matrixCompMult",
 ];
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
