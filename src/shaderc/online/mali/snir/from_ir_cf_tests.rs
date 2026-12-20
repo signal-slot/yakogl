@@ -1074,6 +1074,173 @@ impl main {
 }
 ",
     },
+    /* a built-in's call inside an if's condition: GLSL's inlining leaves `length_retval = <body>` before the if, no graft into the condition's expression, so the condition reads the variable (cf.rs `Tx::cond_retval`) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; precision highp int; uniform float u; varying vec4 v; void main() { vec4 c = v; if (length(c.xy) > u) c.x = 0.0; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &c (function_temp highp vec4)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &length_retval (function_temp highp float)
+    32     %6 = deref_var &c (function_temp highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x2   %8 = mov %7.xy
+    32     %9 = deref_var &c (function_temp highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x2  %11 = mov %10.xy
+    32    %12 = fdot2 %8, %11
+    32    %13 = fsqrt %12
+                @store_deref (%5, %13) (wrmask=x, access=none)
+    32    %14 = deref_var &u (uniform highp float)
+    32    %15 = @load_deref (%14) (access=none)
+    32    %16 = deref_var &length_retval (function_temp highp float)
+    32    %17 = @load_deref (%16) (access=none)
+    1     %18 = flt %15, %17 // preserve:inf
+                // succs: b1 b2
+    if %18 {
+        block b1:   // preds: b0
+        32    %19 = deref_var &c (function_temp highp vec4)
+        32    %20 = deref_var &const_temp (function_temp float)
+        32    %21 = @load_deref (%20) (access=none)
+        32x4  %22 = mov %21.xxxx
+        32    %23 = mov %22.x
+        32x4  %24 = mov %23.xxxx
+                    @store_deref (%19, %24) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %25 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %26 = deref_var &c (function_temp highp vec4)
+    32x4  %27 = @load_deref (%26) (access=none)
+                @store_deref (%25, %27) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+",
+    },
+    /* the same with an operand of the condition made before the call in the IR: the `_retval` statement still comes first */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; precision highp int; uniform float u; varying vec4 v; void main() { vec4 c = v; if (u * 2.0 < length(c.xy)) c.x = 0.0; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x00000000 = 0.000000)
+                @store_deref (%2, %3 (0.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &c (function_temp highp vec4)
+    32     %5 = deref_var &v (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+                @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &length_retval (function_temp highp float)
+    32     %8 = deref_var &c (function_temp highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32x2  %10 = mov %9.xy
+    32    %11 = deref_var &c (function_temp highp vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    32x2  %13 = mov %12.xy
+    32    %14 = fdot2 %10, %13
+    32    %15 = fsqrt %14
+                @store_deref (%7, %15) (wrmask=x, access=none)
+    32    %16 = deref_var &u (uniform highp float)
+    32    %17 = @load_deref (%16) (access=none)
+    32    %18 = deref_var &const_temp (function_temp float)
+    32    %19 = @load_deref (%18) (access=none)
+    32    %20 = fmul %17, %19
+    32    %21 = deref_var &length_retval (function_temp highp float)
+    32    %22 = @load_deref (%21) (access=none)
+    1     %23 = flt %20, %22 // preserve:inf
+                // succs: b1 b2
+    if %23 {
+        block b1:   // preds: b0
+        32    %24 = deref_var &c (function_temp highp vec4)
+        32    %25 = deref_var &const_temp#0 (function_temp float)
+        32    %26 = @load_deref (%25) (access=none)
+        32x4  %27 = mov %26.xxxx
+        32    %28 = mov %27.x
+        32x4  %29 = mov %28.xxxx
+                    @store_deref (%24, %29) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %30 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %31 = deref_var &c (function_temp highp vec4)
+    32x4  %32 = @load_deref (%31) (access=none)
+                @store_deref (%30, %32) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+",
+    },
+    /* a built-in inside the built-in of a mediump condition: `sin` grafted into `abs_retval`'s statement, which is 16-bit */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform float u; varying vec4 v; void main() { vec4 c = v; if (abs(sin(c.x)) > u) c.x = 0.0; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &c (function_temp mediump f16vec4)
+    32     %3 = deref_var &v (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+                @store_deref (%2, %5) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &abs_retval (function_temp mediump float16_t)
+    32     %7 = deref_var &c (function_temp mediump f16vec4)
+    16x4   %8 = @load_deref (%7) (access=none)
+    16     %9 = mov %8.x
+    32    %10 = f2f32 %9
+    16    %11 = f2fmp %10
+    16    %12 = fsin %11
+    16    %13 = fabs %12 // preserve:inf
+                @store_deref (%6, %13) (wrmask=x, access=none)
+    32    %14 = deref_var &u (uniform mediump float16_t)
+    16    %15 = @load_deref (%14) (access=none)
+    32    %16 = deref_var &abs_retval (function_temp mediump float16_t)
+    16    %17 = @load_deref (%16) (access=none)
+    1     %18 = flt %15, %17 // preserve:inf
+                // succs: b1 b2
+    if %18 {
+        block b1:   // preds: b0
+        32    %19 = deref_var &c (function_temp mediump f16vec4)
+        32    %20 = deref_var &const_temp (function_temp float)
+        32    %21 = @load_deref (%20) (access=none)
+        32x4  %22 = mov %21.xxxx
+        32    %23 = mov %22.x
+        16    %24 = f2fmp %23
+        16x4  %25 = mov %24.xxxx
+                    @store_deref (%19, %25) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %26 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %27 = deref_var &c (function_temp mediump f16vec4)
+    16x4  %28 = @load_deref (%27) (access=none)
+    32x4  %29 = f2f32 %28
+                @store_deref (%26, %29) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+",
+    },
 ];
 
 /// Each case is Mesa's NIR before `nir_lower_vars_to_ssa`, line for line
@@ -1101,8 +1268,8 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(String, &str)] = &[
         /* nir_lower_continue_constructs' jump flag */
         (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
-        /* no graft into a condition's expression: the call's _retval stays */
-        (fs("if (length(c.xy) > u) c.x = 0.0;"), "a built-in's call inside an if's condition"),
+        /* a bool built-in's _retval inside a condition's expression: not built */
+        (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of a look-up, an int or a bool"),
         /* `vec2(-0.0).x`: Mesa reads the vector and swizzles it */
         (
             fs("if (c.x == vec2(-0.0).x) c.y = 1.0; if (c.z == vec2(-0.0).y) c.w = 1.0;"),

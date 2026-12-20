@@ -74,8 +74,9 @@
 //!
 //! Refused by name: a `return` before the end of `main` beside a call of
 //! the shader's own functions, a loop whose body ends in a `break` (the
-//! jump flag of `nir_lower_continue_constructs`), a built-in's call inside
-//! a condition's expression (its `_retval` stays), a `?:` of a constant
+//! jump flag of `nir_lower_continue_constructs`), a look-up's, an int's or
+//! a bool's built-in call inside a condition's expression (its `_retval`
+//! stays; a float one's is built, [`Tx::cond_retval`]), a `?:` of a constant
 //! condition, an increment read as a value in other shapes.
 
 use super::super::glsl_const::K;
@@ -823,7 +824,8 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
 /// (opt_tree_grafting.cpp:262-273, `do_graft` of the condition, then no
 /// visit of its operands), so a local read inside a condition keeps its
 /// variable, and so does a built-in's call, whose `<name>_retval` its
-/// inlining made ([`grafts`]'s caller refuses those).
+/// inlining made ([`RETVAL`], [`calls_in_conds`]); the call's own operands
+/// are its statement's, not the condition's.
 pub(super) fn cond_marks<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [u8], PassError> {
     let marks = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
     mark_list(m, tree, marks, 0)?;
@@ -834,6 +836,9 @@ pub(super) fn cond_marks<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) 
 pub(super) const IN_COND: u8 = 1;
 /// [`cond_marks`]: a condition read whole.
 pub(super) const COND: u8 = 2;
+/// [`cond_marks`]: a built-in's call inside a condition's expression, kept
+/// in its `<name>_retval` ([`calls_in_conds`]).
+pub(super) const RETVAL: u8 = 3;
 
 fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Result<(), PassError> {
     if depth > MAX_DEPTH {
@@ -880,12 +885,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
 
 fn mark_cond(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8]) {
     match *c {
-        Cond::Ir(s) => {
-            if let Some(x) = marks.get_mut(s.val.0 as usize) {
-                *x = IN_COND;
-            }
-            mark_operands(m, s.val, marks, 0);
-        }
+        Cond::Ir(s) => mark_in_cond(m, s.val, marks, 0),
         Cond::Not(x) => mark_cond(m, x, marks),
         Cond::And(x, y) => {
             mark_cond(m, x, marks);
@@ -903,26 +903,156 @@ fn mark_operands(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32) {
         return;
     }
     for x in &s[..a.arity()] {
-        if let Some(k) = marks.get_mut(x.val.0 as usize) {
-            *k = IN_COND;
-        }
-        mark_operands(m, x.val, marks, depth + 1);
+        mark_in_cond(m, x.val, marks, depth + 1);
+    }
+}
+
+/// `v` is a value of a condition's expression: [`IN_COND`] and its
+/// operands too, or, for a built-in's call, [`RETVAL`] and its operands
+/// left as a statement's ([`calls_in_conds`]).
+fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32) {
+    let retval = matches!(m.origin_of(v), Some(Origin::Builtin { .. }));
+    if let Some(k) = marks.get_mut(v.0 as usize) {
+        *k = if retval { RETVAL } else { IN_COND };
+    }
+    if !retval {
+        mark_operands(m, v, marks, depth);
     }
 }
 
 /// The built-in calls inside a condition's expression: GLSL's inlining
-/// (lower_builtins.cpp) leaves `<name>_retval = <body>` before the `if`,
-/// which tree grafting does not move into the condition ([`cond_marks`]).
+/// (lower_builtins.cpp, opt_function_inlining.cpp) leaves `<name>_retval =
+/// <body>` before the `if`, a statement of its own, and tree grafting does
+/// not move it into the condition's expression ([`cond_marks`]): the
+/// condition reads the variable ([`Tx::cond_retval`]). Its body is the
+/// statement's tree: a built-in inside it is grafted there as in any
+/// assignment, so only the outermost one is [`RETVAL`]. A float operation's
+/// value is built; a look-up's, an int's or a bool's is refused by name.
 pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
     for (i, &k) in marks.iter().enumerate() {
-        if k == IN_COND && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Builtin { .. })) {
+        let v = ValueId(i as u32);
+        if k == RETVAL && (!matches!(m.def(v), Some(Op::Alu(..))) || super::int_bool::int_or_bool(m, v)) {
             return Err(shape(
-                "a built-in's call inside an if's condition (GLSL keeps its _retval variable: no graft into the \
-                 condition's expression; not built)",
+                "a built-in's call of a look-up, an int or a bool inside an if's condition (GLSL keeps its \
+                 _retval variable; not built)",
             ));
         }
     }
     Ok(())
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The built-in's value `made` of `v` read inside a condition's
+    /// expression ([`calls_in_conds`]): stored in its `<name>_retval`
+    /// (ast_function.cpp's temporary of the call, lower_precision's 16-bit
+    /// `mediump` one for a lowered call, glsl_to_nir's highp otherwise) and
+    /// read back, the condition's operand that read.
+    pub(super) fn cond_retval(&mut self, v: ValueId, made: DefId) -> Result<DefId, PassError> {
+        if self.conds.get(v.0 as usize) != Some(&RETVAL) {
+            return Ok(made);
+        }
+        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else { return Ok(made) };
+        if self.uses.get(v.0 as usize) != Some(&1) {
+            return Err(shape("a built-in's call inside an if's condition read more than once (not built)"));
+        }
+        let name = super::builtin_call::builtin_name(id).ok_or(shape("a built-in of no name"))?;
+        let mut full = [0u8; 40];
+        let tail = b"_retval";
+        if name.len() + tail.len() > full.len() {
+            return Err(shape("a built-in of a long name"));
+        }
+        full[..name.len()].copy_from_slice(name.as_bytes());
+        full[name.len()..name.len() + tail.len()].copy_from_slice(tail);
+        let text = core::str::from_utf8(&full[..name.len() + tail.len()]).map_err(|_| shape("a built-in's name"))?;
+        let name = self.arena.alloc_str(text).map_err(oom)?;
+        let d = self.b.sh.def(made);
+        let (comps, bits) = (d.comps, d.bits);
+        let (base, precision) = if bits == 16 { (BaseType::Float16, 2) } else { (BaseType::Float, super::vars::HIGHP) };
+        let var = self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(base, comps),
+            precision,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name,
+        })?;
+        /* the assignment's left-hand side first (glsl_to_nir.cpp
+         * `visit(ir_assignment *)`), before the call's own tree */
+        let first = self.first[v.0 as usize];
+        let deref = if first.is_none() {
+            self.b.deref_var(var)?
+        } else {
+            let (d, at) = self.at(Cursor::BeforeInstr(first), |t| Ok(t.b.deref_var(var)?))?;
+            self.first[v.0 as usize] = at;
+            d
+        };
+        self.store_deref(deref, made, comps, (1 << comps) - 1)?;
+        /* the statement comes before the `if`: ahead of the condition's
+         * operands made before it (`u < length(c)` reads `u` after it) */
+        let Cursor::AfterInstr(store) = self.b.cursor else { return Err(shape("nothing built")) };
+        let span = self.first[v.0 as usize];
+        if let Some(at) = self.cond_start(v).filter(|&at| !span.is_none() && self.follows(span, at)) {
+            let back = self.b.sh.instr_prev(span);
+            let mut x = span;
+            let mut to = Cursor::BeforeInstr(at);
+            loop {
+                let next = self.b.sh.instr_next(x);
+                self.b.sh.instr_move(to, x)?;
+                to = Cursor::AfterInstr(x);
+                if x == store {
+                    break;
+                }
+                x = next;
+            }
+            /* the builder goes on where the statement was made */
+            self.b.cursor = Cursor::AfterInstr(back);
+        }
+        /* the condition reads the variable: an operand made after this
+         * one goes before its read, not before the statement */
+        let deref = self.b.deref_var(var)?;
+        self.first[v.0 as usize] = self.b.sh.def_instr(deref);
+        self.load_deref(deref, comps)
+    }
+
+    /// The first instruction of the operands made so far of the condition
+    /// whose expression holds `v` ([`RETVAL`]), up its readers: the place
+    /// of the `<name>_retval` statement. None when it is the first.
+    fn cond_start(&self, v: ValueId) -> Option<InstrId> {
+        let m = self.m;
+        let mut x = v.0 as usize;
+        let mut best: Option<InstrId> = None;
+        for _ in 0..64 {
+            let y = (x + 1..m.instrs.len()).find(|&y| {
+                let mut reads = false;
+                m.instrs[y].for_each_src(|s| reads |= s.val.0 as usize == x);
+                reads
+            })?;
+            if !matches!(self.conds.get(y), Some(&IN_COND | &COND)) {
+                return best;
+            }
+            let Op::Alu(a, srcs) = m.instrs[y] else { return best };
+            for s in &srcs[..a.arity()] {
+                let k = s.val.0 as usize;
+                if k == x || self.vals.get(k).is_none_or(|w| w.def.is_none()) {
+                    continue;
+                }
+                let f = self.first.get(k).copied().unwrap_or(InstrId::NONE);
+                if f.is_none() {
+                    continue;
+                }
+                if best.is_none_or(|b| self.follows(b, f)) {
+                    best = Some(f);
+                }
+            }
+            if self.conds.get(y) == Some(&COND) {
+                return best;
+            }
+            x = y;
+        }
+        best
+    }
 }
 
 /// The IR values a condition reads (its `Cond::Ir` leaves), at most 8.
