@@ -1647,7 +1647,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// A new block starts at the builder's place (the start of a branch, a
     /// loop's body, or what follows either): the next assignment starts
     /// there.
-    fn enter(&mut self) {
+    pub(super) fn enter(&mut self) {
         if let Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) = self.b.cursor {
             self.block = b;
         }
