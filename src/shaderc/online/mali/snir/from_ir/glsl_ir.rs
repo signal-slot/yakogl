@@ -202,10 +202,23 @@ pub(super) fn grafts(
         if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
-        if matches!(chain[r], Chain::Arg { .. }) {
-            return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
+        /* a read inside a built-in's argument: GLSL's inlining puts the
+         * argument itself where the body reads the parameter
+         * (`should_replace_variable` is true for a built-in,
+         * opt_function_inlining.cpp:124-125), so the read is in the body,
+         * and the graft moves the right-hand side there; the IR makes the
+         * argument at the outermost call (call.rs `remake`) */
+        let in_arg = matches!(chain[r], Chain::Arg { .. });
+        let mut place = r;
+        while let Chain::Arg { call, .. } = chain[place] {
+            place = call as usize;
         }
-        let (Some(ps), Some(pr)) = (at(s), at(r)) else { continue };
+        let (Some(ps), Some(pr)) = (at(s), at(place)) else {
+            if in_arg {
+                return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
+            }
+            continue;
+        };
         if pr < ps {
             continue;
         }
@@ -215,7 +228,7 @@ pub(super) fn grafts(
          * each call a statement of its own first); the IR reads it at the
          * call's end and computes the tree as the calls come. Its place is
          * the root's, up the readers of one reader */
-        let pr = if d.name == "retval" && roles.get(l) == Some(&super::user_calls::Role::None) {
+        let pr = if !in_arg && d.name == "retval" && roles.get(l) == Some(&super::user_calls::Role::None) {
             let mut x = r;
             for _ in 0..m.instrs.len() {
                 let up = (x + 1..m.instrs.len()).find(|&y| {
@@ -302,10 +315,15 @@ pub(super) fn grafts(
             }
             chain[i] = Chain::Graft(r as u32);
         }
+        chain[s] = Chain::GraftStore;
+        /* the argument's read stays the call's: [`Tx::remake`] makes it
+         * as the graft's read where the body reads it */
+        if in_arg {
+            continue;
+        }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));
         }
-        chain[s] = Chain::GraftStore;
         chain[r] = Chain::GraftRead(s as u32);
     }
     Ok(())

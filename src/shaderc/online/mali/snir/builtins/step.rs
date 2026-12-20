@@ -14,21 +14,24 @@ use super::{gen, op, Arg, NirOp, PassError, Site, Val, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "step";
 
-/// The one body.
+/// The one body, of the call's lanes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in super::super) struct Kind;
+pub(in super::super) struct Kind {
+    lanes: u8,
+}
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
     match args {
-        [edge, x] if x.width == width && gen(edge, width) => Ok(Kind),
+        [edge, x] if x.width == width && gen(edge, width) => Ok(Kind { lanes: width }),
         _ => Err(NO_OVERLOAD),
     }
 }
 
-/// How many times the body reads parameter `k`.
-pub(super) fn reads(_: Kind, _k: usize) -> u8 {
-    1
+/// How many times the body reads parameter `k`: once for each lane's
+/// assignment of a vector call, `edge` too when it is a float.
+pub(super) fn reads(kind: Kind, _k: usize) -> u8 {
+    kind.lanes.max(1)
 }
 
 /// Build the body at `s`: the call's value.

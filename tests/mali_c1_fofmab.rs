@@ -38,8 +38,10 @@
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`,
-//! the second gate row) the five programs of `snir_equal!` compile
-//! byte-equal to their references; the old walks alone still refuse them.
+//! the second gate row) the programs of `snir_equal!` compile byte-equal
+//! to their references; the old walks alone still refuse them. The highp
+//! `mix` pair joined them when the path grafted a local read once inside a
+//! built-in's argument (plan #494 item snir-vertex-g3).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -126,15 +128,12 @@ pinned! {
     degrees_vec3_mp => "deqp_regdeg_degrees_mediump_vec3_fs";
 }
 
-refused! {
+snir_equal! {
     /// `common_functions.mix.highp_vec3_fragment`: the gate takes it, the
     /// highp `mix` then stops at the mixed-precision refusal.
     mix_vec3_hp => "deqp_c1_fofmab_mix_vec3_hp", MIXED_PRECISION;
     /// `common_functions.mix.highp_vec3_float_fragment`.
     mix_vec3_float_hp => "deqp_varyres_st_mix_vec3", MIXED_PRECISION;
-}
-
-snir_equal! {
     /// `geometric.reflect.highp_vec3_fragment`.
     reflect_vec3_hp => "deqp_arith_op_geometric_reflect_fs_highp", MIXED_PRECISION;
     /// `shaders.random.basic_expression.fragment.51`: a lane beside a

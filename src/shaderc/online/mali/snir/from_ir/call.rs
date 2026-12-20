@@ -422,7 +422,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            self.chain[i] = Chain::No;
+            self.chain[i] = self.arg_graft(ValueId(w)).map_or(Chain::No, Chain::GraftRead);
             self.vals[i] = Val::NONE;
             self.first[i] = InstrId::NONE;
             let r = self.instr(ValueId(w));
@@ -430,6 +430,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             r?;
         }
         Ok(())
+    }
+
+    /// The store of the grafted local the argument's value `v` reads
+    /// (glsl_ir.rs `grafts`: a local read once, inside a built-in's
+    /// argument, whose store is a [`Chain::GraftStore`]), None for any
+    /// other value.
+    fn arg_graft(&self, v: ValueId) -> Option<u32> {
+        let Some(&Op::LoadLocal { local, .. }) = self.m.def(v) else { return None };
+        (0..self.m.instrs.len()).find_map(|k| match self.m.instrs[k] {
+            Op::StoreLocal { local: l, .. } if l == local && self.chain[k] == Chain::GraftStore => Some(k as u32),
+            _ => None,
+        })
     }
 }
 
