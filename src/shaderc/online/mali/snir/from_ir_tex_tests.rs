@@ -574,6 +574,19 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
             fs("", "gl_FragColor = texture2D(s, vec2(0.5) * 2.0);"),
             "a look-up's argument of constants other than a literal",
         ),
+        /* a local read once inside a look-up's coordinate is grafted
+         * (glsl_ir.rs `grafts`), not one a projective form reads twice,
+         * nor one stored in another basic block */
+        (
+            SHC_STAGE_FRAGMENT,
+            fs("", "vec4 p = v * 2.0; gl_FragColor = texture2DProj(s, p);"),
+            "a local read once, inside a built-in's argument",
+        ),
+        (
+            SHC_STAGE_FRAGMENT,
+            fs("", "vec2 p = v.xy * 2.0; if (v.z > 0.0) discard; gl_FragColor = texture2D(s, p);"),
+            "a local read once, inside a built-in's argument",
+        ),
         #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
         (SHC_STAGE_FRAGMENT, es3.into(), "a shadow look-up"),
     ];
