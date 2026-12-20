@@ -44,7 +44,8 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads).
-const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp"];
+const BODIES: &[&str] =
+    &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp", "step"];
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
@@ -520,6 +521,39 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         t.end_statement()?;
         if was != at {
             t.b.cursor = was;
+        }
+        Ok(var)
+    }
+
+    fn temp_lanes(
+        &mut self,
+        comps: u8,
+        mut lane: impl FnMut(&mut Self, u8) -> Result<builtins::Val, PassError>,
+    ) -> Result<VarId, PassError> {
+        /* before the caller's statement, as [`Site::temp`] */
+        let at = self.t.statement_start();
+        let was = self.t.b.cursor;
+        self.t.b.cursor = at;
+        let var = if self.t.medium(ValueId(self.c.r)) {
+            self.t.half_temp("compiler_temp", comps)?
+        } else {
+            self.t.temp("compiler_temp", comps, 0)?
+        };
+        for i in 0..comps {
+            let deref = self.t.b.deref_var(var)?;
+            let v = lane(self, i)?;
+            if v.width != 1 {
+                return Err(shape("a built-in's lane of another width than a float"));
+            }
+            let t = &mut *self.t;
+            /* glsl_to_nir spreads the written lane's value over the
+             * variable's width (glsl_to_nir.cpp:1921-1947) */
+            let value = t.swizzle(AluSrc::swz(v.src.def, &[v.src.swizzle[0]; 4][..usize::from(comps)]), comps)?;
+            t.store_deref(deref, value, comps, 1 << i)?;
+            t.end_statement()?;
+        }
+        if was != at {
+            self.t.b.cursor = was;
         }
         Ok(var)
     }
