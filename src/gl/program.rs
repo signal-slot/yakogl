@@ -2744,6 +2744,7 @@ unsafe fn link_reset(c: &mut GlContext, program: GLuint) {
 ///
 /// # Safety
 /// Called from a GL entry point with `c` the current context.
+#[cfg(not(feature = "report-es2"))] // only the program binary's load calls it, which a report-es2 build lacks
 pub(super) unsafe fn link_refused(c: &mut GlContext, program: GLuint, why: &str) {
     link_reset(c, program);
     // SAFETY: single-threaded by contract; taken once here.
