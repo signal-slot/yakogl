@@ -200,8 +200,9 @@ pub(super) fn conversion_order(
     /* the lanes the fp16 trees convert: every leaf but the colour's own,
      * and the lanes an operation read that the walk folded ([`Fs::folded`]) */
     let mut tree = [0u8; MAX_VARYINGS];
+    let wide = wide_colour_lanes(pr, roots);
     for (i, x) in pr.nodes[..pr.n].iter().enumerate() {
-        if roots.contains(&(i as u8)) {
+        if roots.contains(&(i as u8)) || wide.contains(&Some(i as u8)) {
             continue;
         }
         /* a constant then a lane as an operation's operand is its tree's
@@ -328,7 +329,7 @@ pub(super) fn conversion_order(
             }
             push(c, &mut order);
         }
-        for r in roots {
+        for r in colour_leaves(roots, wide) {
             for (j, c) in lanes_of(&pr.nodes[r as usize]).into_iter().flatten() {
                 if j as usize == k {
                     push(c, &mut order);
@@ -482,7 +483,7 @@ pub(super) fn conversion_order(
     /* the colour's own conversions, at the store, in the colour's order
      * across the loads (fsconv_cpq: q.y of slot 0, c.z of slot 1, then p.x
      * of slot 0) */
-    for r in roots {
+    for r in colour_leaves(roots, wide) {
         for (k, c) in lanes_of(&pr.nodes[r as usize]).into_iter().flatten() {
             /* the conversion's first lane: a pair's even one (the pairs
              * Mesa makes with the odd lane first are refused above) */
@@ -518,6 +519,67 @@ pub(super) fn conversion_order(
     Ok(out)
 }
 
+/// Per colour word, the varying lane leaf beside an fp32 operation in that
+/// word ([`Leaf::Pack`] of the operation and a [`Leaf::Splat`]), when that
+/// operation reads a raw fp32 word of the same load ([`Leaf::Word`]) and
+/// nothing else reads the leaf: the colour is an fp32 vector of that load
+/// (GLSL lowers no part of it to fp16, `d * vec4(.., float(b), 1.0)` of an
+/// int `b`), so the leaf's lane is the colour's own, converted at the store
+/// in the colour's lane order after the operation, not at the load
+/// (deqp_defects_irindex_cmp19 and deqp_fsopform_ip_sconv_frag19: Mesa's
+/// `f2f16 %5` of `fmul %4.z, %2`, then `f2f16 %4.w`; `FMA.f32`, then the
+/// two `FADD.f32 .h0`).
+pub(super) fn wide_colour_lanes(pr: &Pairs, roots: [u8; 2]) -> [Option<u8>; 2] {
+    let reads_word = |x: u8, k: u8| {
+        let mut stack = [0u8; 16];
+        let mut n = 1;
+        stack[0] = x;
+        let mut seen = 0u32;
+        while n > 0 {
+            n -= 1;
+            let y = stack[n];
+            match pr.nodes[y as usize] {
+                P::Leaf(Leaf::Word { k: j, .. }) if j == k => return true,
+                P::Op(a, s) => {
+                    for &z in &s[..a.arity().min(3)] {
+                        if seen < 64 && n < stack.len() {
+                            stack[n] = z;
+                            n += 1;
+                            seen += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    };
+    let read_elsewhere = |y: u8| {
+        (0..pr.n).any(|i| {
+            !roots.contains(&(i as u8))
+                && match pr.nodes[i] {
+                    P::Op(a, s) => s[..a.arity().min(3)].contains(&y),
+                    P::Leaf(Leaf::Pack { x, y: z }) => x == y || z == y,
+                    P::Leaf(Leaf::Lane { x, .. } | Leaf::Zext(x)) => x == y,
+                    _ => false,
+                }
+        })
+    };
+    roots.map(|r| match pr.nodes[r as usize] {
+        P::Leaf(Leaf::Pack { x, y }) => match (pr.nodes[x as usize], pr.nodes[y as usize]) {
+            (P::Op(..), P::Leaf(Leaf::Splat { k, .. })) if reads_word(x, k) && !read_elsewhere(y) => Some(y),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// The colour's leaves in its lane order: each root, then the lane leaf
+/// [`wide_colour_lanes`] finds in it.
+fn colour_leaves(roots: [u8; 2], wide: [Option<u8>; 2]) -> impl Iterator<Item = u8> {
+    [Some(roots[0]), wide[0], Some(roots[1]), wide[1]].into_iter().flatten()
+}
+
 /// The varying lanes (load, lane) a pair-graph leaf reads.
 pub(super) fn leaf_lanes(x: &P) -> [Option<(u8, u8)>; 2] {
     match *x {
@@ -542,7 +604,8 @@ fn element_alone(f: &Fs<'_>, l: usize, slot: u8) -> bool {
 }
 
 /// Load `k` is a varying array's element alone in its slot
-/// ([`element_alone`]) that an unrolled loop reads: its node stands at the
+/// ([`element_alone`]), or a slot of elements of one array alone
+/// ([`elements_of_one_array`]), that an unrolled loop reads: its node stands at the
 /// loop's last instruction ([`walk_loop`]), after the instruction that
 /// loaded it. The front end loads every element where the loop's body
 /// indexes the array, while Mesa's unrolled body loads `var[i]` in pass
@@ -560,8 +623,35 @@ pub(super) fn unrolled_element(f: &Fs<'_>, k: usize) -> bool {
     let input =
         f.nir.nodes[..f.nir.n].iter().position(|x| matches!(x.kind, Kind::Input { loc, .. } if loc as usize == l));
     element
-        && element_alone(f, l, slot)
+        && (element_alone(f, l, slot) || elements_of_one_array(f, slot))
         && input.is_some_and(|n| f.key(Val::Lane(n as u16, 0)) > v.key() && f.pass[n] != 0)
+}
+
+/// Every variable of slot `slot` is an element of one varying array
+/// (`vec2 var[4]`'s `var[2]` and `var[3]`, packed into one slot). Its
+/// conversions are lazy ([`Conversions::lazy`]), each element's at its
+/// read; in an unrolled loop the load is sunk with them, to the first
+/// reader, after the passes before it ([`unrolled_element`];
+/// deqp_posvaryres_var_vec2_sloop: the first `FADD.v2f16` of `var[0] +
+/// var[1]`, then `LD_VAR_BUF_IMM ... index:0x10` and the `V2F32_TO_V2F16`
+/// of `var[2]`).
+fn elements_of_one_array(f: &Fs<'_>, slot: u8) -> bool {
+    let element = |l: usize| f.arr_el >> l & 1 != 0 || f.arr_el.checked_shr(l as u32 + 1).is_some_and(|x| x & 1 != 0);
+    let base = |l: usize| {
+        let mut b = l;
+        while b > 0 && b < 32 && f.arr_el >> b & 1 != 0 {
+            b -= 1;
+        }
+        b
+    };
+    let mut first = None;
+    for l in (0..MAX_VARYINGS).filter(|&l| f.lane_of[l].iter().flatten().any(|&(s, _)| s == slot)) {
+        if !element(l) || first.is_some_and(|b| b != base(l)) {
+            return false;
+        }
+        first = Some(base(l));
+    }
+    first.is_some()
 }
 
 /// Where the fp16 conversions of the loads stand ([`conversion_order`]):

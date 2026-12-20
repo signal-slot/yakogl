@@ -251,6 +251,53 @@ pub(super) fn lane_srcs(
     Ok(if first { [k, v] } else { [v, k] })
 }
 
+/// Operation `x` is the fp32 product of a load's word and an int uniform's
+/// float ([`lane_tree`]'s arm of [`Leaf::Word`] by [`Leaf::IntLane`]): the
+/// load it reads.
+pub(super) fn int_word_product(pr: &Pairs, x: u8) -> Option<u8> {
+    let P::Op(Alu::Fmul, srcs) = pr.nodes[x as usize] else { return None };
+    match [pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize]] {
+        [P::Leaf(Leaf::Word { k, .. }), P::Leaf(Leaf::IntLane { .. })]
+        | [P::Leaf(Leaf::IntLane { .. }), P::Leaf(Leaf::Word { k, .. })] => Some(k),
+        _ => None,
+    }
+}
+
+/// The int uniform's conversion of [`int_word_product`] `x`, its first row.
+pub(super) fn int_word_i2f(p: &mut Prog<'_>, pr: &Pairs, x: u8, rows: &mut u128) -> Result<Src, MaliError> {
+    let P::Op(_, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let int = srcs[..2].iter().find_map(|&n| match pr.nodes[n as usize] {
+        P::Leaf(Leaf::IntLane { base, comp }) => Some(Src::of(Idx::Ubo { base, comp })),
+        _ => None,
+    });
+    let int = int.ok_or(MaliError::Defect(Defect::IrIndex))?;
+    Ok(Src::ssa(row(p, rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &[int])?))
+}
+
+/// The rest of [`int_word_product`] `x` after its conversion `i`: the
+/// product of the two in its order, and the product narrowed alone
+/// (deqp_defects_irindex_cmp19).
+pub(super) fn int_word_finish(
+    p: &mut Prog<'_>,
+    pr: &Pairs,
+    x: u8,
+    i: Src,
+    lv: &Leaves,
+    val: &mut [Option<Src>; MAX_PAIRS],
+    rows: &mut u128,
+) -> Result<(), MaliError> {
+    let P::Op(_, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let mut s = [i; 2];
+    for (d, &n) in s.iter_mut().zip(&srcs[..2]) {
+        if let P::Leaf(Leaf::Word { .. }) = pr.nodes[n as usize] {
+            *d = operand(pr, n, lv, val)?;
+        }
+    }
+    let m = Src::ssa(row(p, rows, Row { op: Alu::Fmul, bits: 32, width: 1 }, &s)?);
+    val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[m])?));
+    Ok(())
+}
+
 /// Operation `x` as its row, its `vec2` operands just before it.
 pub(super) fn op(
     p: &mut Prog<'_>,
@@ -299,20 +346,9 @@ pub(super) fn op(
      * ([`lane_tree`]'s arm of [`Leaf::Word`] by [`Leaf::IntLane`]): the
      * conversion, the product of the two in its order, and the product
      * narrowed alone (deqp_defects_irindex_cmp19) */
-    if let (Alu::Fmul, [P::Leaf(Leaf::Word { .. }), P::Leaf(Leaf::IntLane { base, comp })])
-    | (Alu::Fmul, [P::Leaf(Leaf::IntLane { base, comp }), P::Leaf(Leaf::Word { .. })]) =
-        (a, [pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize]])
-    {
-        let i = Src::ssa(row(p, rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &[Src::of(Idx::Ubo { base, comp })])?);
-        let mut s = [i; 2];
-        for (d, n) in s.iter_mut().zip(srcs) {
-            if let P::Leaf(Leaf::Word { .. }) = pr.nodes[n as usize] {
-                *d = operand(pr, n, lv, val)?;
-            }
-        }
-        let m = Src::ssa(row(p, rows, Row { op: Alu::Fmul, bits: 32, width: 1 }, &s)?);
-        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[m])?));
-        return Ok(());
+    if int_word_product(pr, x).is_some() {
+        let i = int_word_i2f(p, pr, x, rows)?;
+        return int_word_finish(p, pr, x, i, lv, val, rows);
     }
     /* `exp2` of a load's two fp32 words ([`Leaf::Raw`]): each lane's
      * expansion, then one narrowing of the two (gm2_fsmisc_5) */

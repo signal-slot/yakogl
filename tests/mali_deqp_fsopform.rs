@@ -90,6 +90,10 @@ const LOWERED: &[&str] = &[
      * varying a constant of the vertex shader, so the link folds the
      * colour. */
     "ip_sconv_comb19",
+    /* Plan #336 diff-row9: the same product with the varyings read, its
+     * load at the product after the `i2f32` and `d.w` converted at the
+     * store after it (nir_fs/conversions.rs `wide_colour_lanes`). */
+    "ip_sconv_frag19",
     /* Plan #494 fix-c1-fofmab (c1 F-FO-FMAB): the two-lane `ffma` whose
      * second source is the `vec2` of two lanes, its other sources lanes of
      * one load in two words, split into one `ffma` per lane and their
@@ -147,7 +151,6 @@ const STAYS_REFUSED: &[&str] = &[
 const SNIR_LOWERED: &[&str] = &[
     "cn_rnd_expr59",
     "if_inter_21",
-    "ip_sconv_frag19",
     "ma_rnd_swz0",
     "maob_rnd_cond40",
     "maob_rnd_expr1",
@@ -204,7 +207,7 @@ fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
 const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["two_rnd_tex112", "ip_sconv_frag19"];
+const DIFFERS: &[&str] = &["two_rnd_tex112"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -609,16 +612,12 @@ fn x2_exp2_vec4() {
 /// int(a))` of an `int b = f * e` (`f` an int uniform): the z lane is the
 /// fp32 product of the varying's lane as loaded and the uniform's float
 /// (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`), narrowed
-/// alone beside `d.w` (`nir_fs/lane_tree.rs` `word_by_int`). Shape IP. It
-/// compiles with Mesa's operations in another order: `d.w` is narrowed
-/// at the load, before the product, where Mesa narrows it after the
-/// product, and the word is packed after ATEST, where Mesa packs it
-/// before (11 words to Mesa's 12, which has one more `MOV.i32`).
+/// alone beside `d.w` (`nir_fs/lane_tree.rs` `word_by_int`). Shape IP.
+/// Byte-equal: the load stands at the product, after the `i2f32`, and
+/// `d.w` is narrowed at the store after the product, as Mesa's
+/// `nir_opt_move` and `nir_lower_mediump_io` place them (plan #336
+/// diff-row9).
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: d.w narrowed before the product, the word packed after ATEST (11 words, Mesa 12)"
-)]
 fn ip_sconv_frag19() {
     assert_matches("ip_sconv_frag19");
 }
