@@ -47,6 +47,10 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 const BODIES: &[&str] =
     &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp", "step"];
 
+/// The geometric built-ins whose Mesa body builtins.rs builds too (their
+/// own list beside [`BODIES`]).
+const GEOMETRIC_BODIES: &[&str] = &["distance", "faceforward", "refract"];
+
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
 /// its result's value in the table.
@@ -68,7 +72,7 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
         if !srcs.is_empty() && srcs.iter().all(|a| constant_expr(m, a.val, 0)) {
             return Err(shape(CONSTANT_CALL));
         }
-        if !BODIES.contains(&name) {
+        if !BODIES.contains(&name) && !GEOMETRIC_BODIES.contains(&name) {
             return Err(shape(builtin_shape(name)));
         }
     }
@@ -179,7 +183,7 @@ pub(super) fn calls<'a>(
          * (length's, its dot product's); a float one is read in one lane
          * into every lane, a scalar operand in the splat table (a constant:
          * by its swizzle) */
-        let gw = if name == "length" { dot } else { width };
+        let gw = if matches!(name, "length" | "distance") { dot } else { width };
         let mut plan_args = [builtins::Arg { width: 0, konst: None, product: false, minmax: false }; 4];
         let mut widths = [0u8; 4];
         for (k, a) in srcs.iter().enumerate() {
@@ -455,18 +459,23 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
     }
 
     fn imm(&mut self, x: f32) -> Result<builtins::Val, PassError> {
+        self.imm_vec(x, 1)
+    }
+
+    fn imm_vec(&mut self, x: f32, comps: u8) -> Result<builtins::Val, PassError> {
         let t = &mut *self.t;
         /* a lowered body's constant is fp16 (precision.rs) */
-        let mut value = [u64::from(x.to_bits())];
+        let mut value = [u64::from(x.to_bits()); 4];
+        let value = &mut value[..usize::from(comps.clamp(1, 4))];
         let base = if t.medium(ValueId(self.c.r)) {
-            Tx::half_constant(&mut value);
+            Tx::half_constant(value);
             BaseType::Float16
         } else {
             BaseType::Float
         };
-        let var = t.const_temp(base, &value)?;
+        let var = t.const_temp(base, value)?;
         let d = t.b.deref_var(var)?;
-        Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, 1)?), width: 1 })
+        Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, comps)?), width: comps })
     }
 
     fn nir_imm(&mut self, x: f64, like: builtins::Val) -> Result<builtins::Val, PassError> {
@@ -558,6 +567,46 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         Ok(var)
     }
 
+    fn branch(
+        &mut self,
+        name: &'static str,
+        comps: u8,
+        cond: impl FnOnce(&mut Self) -> Result<builtins::Val, PassError>,
+        then_: impl FnOnce(&mut Self) -> Result<builtins::Val, PassError>,
+        else_: impl FnOnce(&mut Self) -> Result<builtins::Val, PassError>,
+    ) -> Result<VarId, PassError> {
+        /* before the caller's statement, as `temp` */
+        let at = self.t.statement_start();
+        let was = self.t.b.cursor;
+        self.t.b.cursor = at;
+        let var = if self.t.medium(ValueId(self.c.r)) {
+            self.t.half_temp(name, comps)?
+        } else {
+            self.t.temp(name, comps, 0)?
+        };
+        let c = cond(self)?;
+        let t = &mut *self.t;
+        let c =
+            if c.src.swizzle[0] == 0 && t.b.sh.def(c.src.def).comps == 1 { c.src.def } else { t.swizzle(c.src, 1)? };
+        let nif = t.b.push_if(c)?;
+        t.enter();
+        let deref = self.t.b.deref_var(var)?;
+        let v = then_(self)?;
+        self.assign(deref, v, comps)?;
+        self.t.b.push_else(nif);
+        self.t.enter();
+        let deref = self.t.b.deref_var(var)?;
+        let v = else_(self)?;
+        self.assign(deref, v, comps)?;
+        let t = &mut *self.t;
+        t.b.pop_if(nif);
+        t.enter();
+        if was != at {
+            t.b.cursor = was;
+        }
+        Ok(var)
+    }
+
     fn read(&mut self, var: VarId) -> Result<builtins::Val, PassError> {
         let t = &mut *self.t;
         let comps = t.b.sh.var(var).ty.vec;
@@ -571,5 +620,30 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
 
     fn lowered(&self) -> bool {
         self.t.medium(ValueId(self.c.r))
+    }
+
+    fn arg_width(&self, k: usize) -> u8 {
+        self.c.widths.get(k).copied().unwrap_or(1)
+    }
+
+    fn converted(&self, v: builtins::Val) -> bool {
+        let sh = &self.t.b.sh;
+        matches!(
+            sh.instr(sh.def_instr(v.src.def)).kind,
+            Kind::Alu { op: NirOp::F2fmp | NirOp::F2f32 | NirOp::F2f16, .. }
+        )
+    }
+}
+
+impl CallSite<'_, '_, '_, '_, '_> {
+    /// One branch's assignment of `v` to the return variable at `deref`.
+    fn assign(&mut self, deref: DefId, v: builtins::Val, comps: u8) -> Result<(), PassError> {
+        if v.width != comps {
+            return Err(shape("a built-in's branch of another width than its return variable"));
+        }
+        let t = &mut *self.t;
+        let value = t.swizzle(v.src, comps)?;
+        t.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        t.end_statement()
     }
 }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, step, smoothstep, pow, cross and clamp)
+//    reflect, mix, step, smoothstep, pow, cross, clamp, distance, faceforward and refract)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
 // Upstream-License: MIT
@@ -61,10 +61,23 @@ use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
 pub(super) enum Body {
     /// `x * rsq(dot(x, x))` of a vector (builtin_functions.cpp:7176-7187).
     Normalize,
-    /// `sqrt(dot(x, x))` of a vector (:7121-7129).
+    /// `sign(x)`, normalize of a float (:7180-7181).
+    NormalizeFloat,
+    /// `sqrt(dot(x, x))` (:7121-7129), the dot of a float a multiplication
+    /// (ir_builder.cpp:200-208).
     Length,
-    /// `I - 2.0 * (dot(N, I) * N)` of vectors (:7217-7227).
+    /// `I - 2.0 * (dot(N, I) * N)` (:7217-7227), of vectors or floats.
     Reflect,
+    /// `abs(p0 - p1)` of floats; of vectors `p = p0 - p1`, a temporary,
+    /// then `sqrt(dot(p, p))` (:7132-7147).
+    Distance,
+    /// `if (dot(Nref, I) < 0.0) return N; else return -N;` (:7203-7214),
+    /// inlined as an `if` that assigns the call's return variable.
+    Faceforward,
+    /// `n_dot_i = dot(N, I)`, `k = 1.0 - eta * (eta * (1.0 - n_dot_i *
+    /// n_dot_i))`, temporaries, then `if (k < 0.0) return 0.0; else return
+    /// eta * I - (eta * n_dot_i + sqrt(k)) * N;` (:7230-7256).
+    Refract,
     /// `lrp(x, y, a)` (:6723-6733), glsl_to_nir's `flrp` (glsl_to_nir.cpp
     /// :2576-2577).
     Mix,
@@ -124,10 +137,15 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
             }
             Body::Normalize
         }
-        ("normalize", _) => return Err("a call to normalize of a float (Mesa's body is sign(x), not translated yet)"),
-        ("length", [x]) if (2..=4).contains(&x.width) && width == 1 => Body::Length,
-        ("length", _) => return Err("a call to length of a float (Mesa's body is sqrt(x * x), not translated yet)"),
-        ("reflect", [i, n]) if vector(i) && vector(n) => {
+        ("normalize", [x]) if width == 1 && x.width == 1 => Body::NormalizeFloat,
+        ("length", [x]) if (1..=4).contains(&x.width) && width == 1 => Body::Length,
+        ("reflect", [i, n]) if i.width == width && n.width == width => {
+            /* floats: do_rebalance_tree reads into a product, and a
+             * second constant in the reduction stops it */
+            if width == 1 && (i.product || i.konst.is_some()) {
+                return Err("a call to reflect of floats whose I is a product or a constant (GLSL's \
+                            do_rebalance_tree)");
+            }
             /* `2.0 * (dot(N, I) * N)`: reassociate_constant swaps the 2.0
              * with a constant N or a constant inside a product N */
             if n.product || n.konst.is_some() {
@@ -136,7 +154,18 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
             }
             Body::Reflect
         }
-        ("reflect", _) => return Err("a call to reflect of floats (Mesa's body is not translated yet)"),
+        /* a constant argument: GLSL's constant folding and
+         * reassociate_constant run into the body with it, which the
+         * bodies here do not model */
+        ("distance" | "faceforward" | "refract", _) if args.iter().any(|a| a.konst.is_some()) => {
+            return Err("a call to distance, faceforward or refract with a constant argument (GLSL's constant \
+                        folding runs into the body)")
+        }
+        ("distance", [p0, p1]) if width == 1 && (1..=4).contains(&p0.width) && p1.width == p0.width => Body::Distance,
+        ("faceforward", [n, i, nref]) if n.width == width && i.width == width && nref.width == width => {
+            Body::Faceforward
+        }
+        ("refract", [i, n, eta]) if i.width == width && n.width == width && eta.width == 1 => Body::Refract,
         ("mix", [x, y, a]) if x.width == width && y.width == width && gen(a) => Body::Mix,
         ("smoothstep", [e0, e1, x]) if x.width == width && gen(e0) && e1.width == e0.width => Body::Smoothstep,
         ("pow", [x, y]) if x.width == width && y.width == width => Body::Pow,
@@ -176,6 +205,12 @@ pub(super) fn reads(body: Body, k: usize) -> u8 {
     match (body, k) {
         (Body::Normalize, _) => 3,
         (Body::Length | Body::Reflect | Body::Cross, _) => 2,
+        /* N in each branch */
+        (Body::Faceforward, 0) => 2,
+        /* I and N in n_dot_i and in the result; eta twice in k, twice in
+         * the result */
+        (Body::Refract, 0 | 1) => 2,
+        (Body::Refract, 2) => 4,
         (Body::Smoothstep, 0) => 2,
         (Body::ClampSat, 1 | 2) => 0,
         _ => 1,
@@ -218,6 +253,24 @@ pub(super) trait Site {
         comps: u8,
         lane: impl FnMut(&mut Self, u8) -> Result<Val, PassError>,
     ) -> Result<VarId, PassError>;
+    /// A float constant of `comps` lanes, each `x` (`ir_constant::zero`
+    /// of a vector type): a `const_temp` read here.
+    fn imm_vec(&mut self, x: f32, comps: u8) -> Result<Val, PassError>;
+    /// The call's return variable `name` (`<callee>_retval`, an
+    /// `ir_var_temporary` of `comps` lanes, ast_function.cpp:667-687)
+    /// assigned in an `if` of its own before the caller's statement: the
+    /// body's `if_tree(cond, ret(a), ret(b))` after
+    /// `replace_return_with_assignment` (opt_function_inlining.cpp:51-69).
+    /// The condition is evaluated right before the `if`
+    /// (glsl_to_nir.cpp:801-808), each branch is one assignment.
+    fn branch(
+        &mut self,
+        name: &'static str,
+        comps: u8,
+        cond: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+        then_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+        else_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
+    ) -> Result<VarId, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
@@ -225,6 +278,11 @@ pub(super) trait Site {
     /// The body is `lower_precision`'s lowered copy (from_ir/precision.rs):
     /// its values are 16-bit.
     fn lowered(&self) -> bool;
+    /// The GLSL width of argument `k` (1 for a float).
+    fn arg_width(&self, k: usize) -> u8;
+    /// `v`, a parameter's read, is a precision conversion of the
+    /// argument (`f2fmp` or `f2f32`, precision.rs).
+    fn converted(&self, v: Val) -> bool;
 }
 
 /// An operation of glsl_to_nir: its width the widest operand's, a float
@@ -246,6 +304,8 @@ fn op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, Pass
 
 fn dot<S: Site>(s: &mut S, a: Val, b: Val) -> Result<Val, PassError> {
     let o = match a.width {
+        /* ir_builder's dot of floats (ir_builder.cpp:200-208) */
+        1 => NirOp::Fmul,
         2 => NirOp::Fdot2,
         3 => NirOp::Fdot3,
         _ => NirOp::Fdot4,
@@ -257,7 +317,7 @@ const MINMAX: u8 = fp::PRESERVE_NAN | fp::PRESERVE_INF;
 
 /// Build `body` at `s`: the call's value, of `width` lanes.
 pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
-    if !matches!(body, Body::Smoothstep | Body::Step) {
+    if !matches!(body, Body::Smoothstep | Body::Step | Body::Faceforward | Body::Refract) && !distance_temp(s, body) {
         s.expression();
     }
     match body {
@@ -268,10 +328,45 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             let r = op(s, NirOp::Frsq, 0, &[d])?;
             op(s, NirOp::Fmul, 0, &[x, r])
         }
+        Body::NormalizeFloat => {
+            let x = s.param(0)?;
+            op(s, NirOp::Fsign, 0, &[x])
+        }
+        Body::Distance => build_distance(s),
+        Body::Faceforward => build_faceforward(s, width),
+        Body::Refract => build_refract(s, width),
         Body::Length => {
             let (a, b) = (s.param(0)?, s.param(0)?);
             let d = dot(s, a, b)?;
             op(s, NirOp::Fsqrt, 0, &[d])
+        }
+        /* floats: `2.0 * ((N * I) * N)` is one reduction of `*`, which
+         * do_rebalance_tree makes `(2.0 * N) * (I * N)`
+         * (opt_rebalance_tree.cpp:255-275), unless a precision conversion
+         * of an argument (lower_precision runs before it,
+         * glsl_parser_extras.cpp:2491-2497) is an operation of another
+         * kind in the tree (:202-256) */
+        Body::Reflect if width == 1 => {
+            let i = s.param(0)?;
+            let two = s.imm(2.0)?;
+            let n = s.param(1)?;
+            if s.converted(n) {
+                return Err(refused(
+                    "a call to reflect of floats whose N lower_precision converts (do_rebalance_tree leaves the \
+                     body's product)",
+                ));
+            }
+            let l = op(s, NirOp::Fmul, 0, &[two, n])?;
+            let (i2, n2) = (s.param(0)?, s.param(1)?);
+            if s.converted(i2) {
+                return Err(refused(
+                    "a call to reflect of floats whose I lower_precision converts (do_rebalance_tree leaves the \
+                     body's product)",
+                ));
+            }
+            let r = op(s, NirOp::Fmul, 0, &[i2, n2])?;
+            let m = op(s, NirOp::Fmul, 0, &[l, r])?;
+            op(s, NirOp::Fsub, 0, &[i, m])
         }
         Body::Reflect => {
             let i = s.param(0)?;
@@ -373,4 +468,101 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             op(s, NirOp::Fmul, 0, &[t0, m])
         }
     }
+}
+
+/// Distance of vectors: its `p` is a temporary of the body
+/// (builtin_functions.cpp:7141-7145) read twice, a statement of its own.
+fn distance_temp<S: Site>(s: &mut S, body: Body) -> bool {
+    body == Body::Distance && s.arg_width(0) > 1
+}
+
+/// `abs(p0 - p1)`, or `p = p0 - p1; sqrt(dot(p, p))`.
+fn build_distance<S: Site>(s: &mut S) -> Result<Val, PassError> {
+    let n = s.arg_width(0);
+    let sub = |s: &mut S| {
+        let (p0, p1) = (s.param(0)?, s.param(1)?);
+        op(s, NirOp::Fsub, 0, &[p0, p1])
+    };
+    if n == 1 {
+        let d = sub(s)?;
+        return op(s, NirOp::Fabs, 0, &[d]);
+    }
+    let p = s.temp(n, sub)?;
+    s.expression();
+    let (a, b) = (s.read(p)?, s.read(p)?);
+    let d = dot(s, a, b)?;
+    op(s, NirOp::Fsqrt, 0, &[d])
+}
+
+/// `if (dot(Nref, I) < 0.0) retval = N; else retval = -N;`, then the
+/// return variable's read.
+fn build_faceforward<S: Site>(s: &mut S, width: u8) -> Result<Val, PassError> {
+    let r = s.branch(
+        "faceforward_retval",
+        width,
+        |s| {
+            let (nref, i) = (s.param(2)?, s.param(1)?);
+            let d = dot(s, nref, i)?;
+            let zero = s.imm(0.0)?;
+            op(s, NirOp::Flt, 0, &[d, zero])
+        },
+        |s| s.param(0),
+        |s| {
+            let n = s.param(0)?;
+            op(s, NirOp::Fneg, 0, &[n])
+        },
+    )?;
+    s.expression();
+    s.read(r)
+}
+
+/// refract's two temporaries and its `if`, then the return variable's
+/// read.
+fn build_refract<S: Site>(s: &mut S, width: u8) -> Result<Val, PassError> {
+    let n_dot_i = s.temp(1, |s| {
+        let (n, i) = (s.param(1)?, s.param(0)?);
+        dot(s, n, i)
+    })?;
+    let k = s.temp(1, |s| {
+        let one = s.imm(1.0)?;
+        let eta = s.param(2)?;
+        let eta2 = s.param(2)?;
+        let one2 = s.imm(1.0)?;
+        let (a, b) = (s.read(n_dot_i)?, s.read(n_dot_i)?);
+        let sq = op(s, NirOp::Fmul, 0, &[a, b])?;
+        let d = op(s, NirOp::Fsub, 0, &[one2, sq])?;
+        let m = op(s, NirOp::Fmul, 0, &[eta2, d])?;
+        let m = op(s, NirOp::Fmul, 0, &[eta, m])?;
+        op(s, NirOp::Fsub, 0, &[one, m])
+    })?;
+    let r = s.branch(
+        "refract_retval",
+        width,
+        |s| {
+            let kk = s.read(k)?;
+            let zero = s.imm(0.0)?;
+            op(s, NirOp::Flt, 0, &[kk, zero])
+        },
+        |s| s.imm_vec(0.0, width),
+        |s| {
+            let (eta, i) = (s.param(2)?, s.param(0)?);
+            let a = op(s, NirOp::Fmul, 0, &[eta, i])?;
+            let eta = s.param(2)?;
+            let nd = s.read(n_dot_i)?;
+            let b = op(s, NirOp::Fmul, 0, &[eta, nd])?;
+            let kk = s.read(k)?;
+            let sq = op(s, NirOp::Fsqrt, 0, &[kk])?;
+            let c = op(s, NirOp::Fadd, 0, &[b, sq])?;
+            let n = s.param(1)?;
+            let d = op(s, NirOp::Fmul, 0, &[c, n])?;
+            op(s, NirOp::Fsub, 0, &[a, d])
+        },
+    )?;
+    s.expression();
+    s.read(r)
+}
+
+/// A refusal of the translation (from_ir's pass) while a body is built.
+fn refused(what: &'static str) -> PassError {
+    PassError::Refused { pass: super::from_ir::PASS, shape: what }
 }
