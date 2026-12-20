@@ -1109,6 +1109,7 @@ pub(super) fn walk<'s>(
                  * then at 16 bits where one of the forms takes it
                  * ([`forms`]) */
                 if !vs_fold_exp_log(m, w, &at, &mut out)
+                    && !vs_fold_rcp_exp(&mut vs, m, w, &at, &mut out)?
                     && !vs_fold_cmp(&mut vs, m, w, &at, &mut out)?
                     && !vs_form16(&mut vs, m, w, &at, &mut out)?
                 {
