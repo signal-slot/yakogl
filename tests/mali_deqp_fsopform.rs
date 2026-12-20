@@ -117,6 +117,11 @@ const LOWERED: &[&str] = &[
     "tw_rnd_sconv1_combined",
     "tw_rnd_sconv10_combined",
     "tw_rnd_sconv85_combined",
+    /* Plan #336 diff-row11: `in0` and `v_in1` packed in one slot converted
+     * as one pair with the first-read `v_in1` low, and `vec2(in0, in1)` one
+     * `vec2` operation over the `MKVEC` of two conversions' halves
+     * (nir_fs/vector16.rs `convert_inputs16`, `beside_pair16`). */
+    "bm_conv_float_int_vec2",
 ];
 
 /// The references measured to differ from Mesa with the gate open, which
@@ -281,7 +286,6 @@ fn assert_matches(name: &str) {
 /// that is no `Fcmp` (the `all(lessThanEqual(..))` of the int-converted
 /// lane). Shape BM, step FO6 (`nir_fs.rs:14450`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn bm_conv_float_int_vec2() {
     assert_matches("bm_conv_float_int_vec2");
 }

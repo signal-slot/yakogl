@@ -111,12 +111,16 @@ const LOWERED: &[&str] = &[
      * (nir_fs/order.rs `swapped_compares`) */
     "l1_op_greaterthan_mediump_ivec2_fs",
     "f1_conv_float_to_mat3_fs",
+    /* plan #336 diff-row11: the conversion of two loads packed in one slot
+     * has the first-read load's lane low, and a column of two conversions'
+     * lanes is one `vec2` operation over their `MKVEC` (nir_fs/vector16.rs
+     * `convert_inputs16`, `beside_pair16`) */
+    "f1_conv_vec3_float_to_mat2_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[
     "a1_op_greaterthan_highp_ivec2_vs",
-    "f1_conv_vec3_float_to_mat2_fs",
     "f1_op_distance_mediump_float_fs",
     "f1_op_equal_mediump_vec4_fs",
     "f1_swz_mediump_vec3_rb_fs",
@@ -281,7 +285,6 @@ fn f1_op_distance_mediump_float_fs() {
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_fragment` (cause F1): the `iand(fge, fge)` to `fge(fmax)` rule is missing in the `Ball` arm.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn f1_conv_vec3_float_to_mat2_fs() {
     mali_ref::assert_matches("deqp_audit_f1_conv_vec3_float_to_mat2_fs");
 }
