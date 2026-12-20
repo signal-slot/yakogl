@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
+// SPDX-FileCopyrightText: 2018 Red Hat Inc.
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, smoothstep, pow, cross and clamp)
+//    reflect, mix, smoothstep, pow, cross, clamp, tan and atan)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builtin_builder.c (nir_atan)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builtin_builder.h (nir_copysign)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
+// Upstream-Copyright: Copyright (C) 2018 Red Hat Inc. (nir_builtin_builder.c, nir_builtin_builder.h)
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. NOTICE lists this file from the Upstream lines above.
@@ -88,6 +92,12 @@ pub(super) enum Body {
     /// `exp(x)`: GLSL's `ir_unop_exp`, glsl_to_nir's
     /// `nir_fexp2(nir_fmul_imm(x, M_LOG2E))` (glsl_to_nir.cpp:2177).
     Exp,
+    /// `sin(theta) / cos(theta)` (builtin_functions.cpp:6511-6519).
+    Tan,
+    /// `ir_unop_atan` of the parameter (:6656), which glsl_to_nir makes
+    /// with `nir_atan` (glsl_to_nir.cpp:2370-2372,
+    /// nir_builtin_builder.c:250-298): [`atan`].
+    Atan,
 }
 
 /// What [`plan`] reads of one argument.
@@ -160,6 +170,9 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
                 }
             }
         }
+        ("tan", [x]) if x.width == width => Body::Tan,
+        /* the one-argument overload; atan(y, x) is ir_binop_atan2 */
+        ("atan", [x]) if x.width == width => Body::Atan,
         _ => return Err("a call to a built-in of an overload whose Mesa body is not translated"),
     };
     Ok(body)
@@ -170,7 +183,7 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
 pub(super) fn reads(body: Body, k: usize) -> u8 {
     match (body, k) {
         (Body::Normalize, _) => 3,
-        (Body::Length | Body::Reflect | Body::Cross, _) => 2,
+        (Body::Length | Body::Reflect | Body::Cross | Body::Tan, _) => 2,
         (Body::Smoothstep, 0) => 2,
         (Body::ClampSat, 1 | 2) => 0,
         _ => 1,
@@ -205,6 +218,11 @@ pub(super) trait Site {
     /// its own before the caller's statement (ir_factory::make_temp,
     /// ir_builder.cpp:38-46: an `ir_var_temporary`, no precision).
     fn temp(&mut self, comps: u8, rhs: impl FnOnce(&mut Self) -> Result<Val, PassError>) -> Result<VarId, PassError>;
+    /// A `load_const` of one component of `bits` bits whose value is `v`
+    /// (`nir_imm_intN_t`, `nir_imm_floatN_t` of a value made by
+    /// [`imm_float`]): a constant glsl_to_nir's builder makes, not an
+    /// `ir_constant`.
+    fn load_const(&mut self, bits: u8, v: u64) -> Result<Val, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
@@ -241,6 +259,56 @@ fn dot<S: Site>(s: &mut S, a: Val, b: Val) -> Result<Val, PassError> {
 }
 
 const MINMAX: u8 = fp::PRESERVE_NAN | fp::PRESERVE_INF;
+
+/// `nir_const_value_for_float` of `x` at `bits` (nir.c): an fp16 one by
+/// `_mesa_float_to_half` of the float.
+fn imm_float(x: f32, bits: u8) -> u64 {
+    if bits == 16 {
+        u64::from(super::fold_helpers::float_to_half(x))
+    } else {
+        u64::from(x.to_bits())
+    }
+}
+
+/// `nir_atan` (nir_builtin_builder.c:250-298) of `y`, in its order, fast
+/// math (glsl_to_nir's `fp_math_ctrl` of an expression that is not exact,
+/// glsl_to_nir.cpp:1901). Its constants are the builder's `load_const`s of
+/// `y`'s bit size; the sign fix-up is `nir_copysign`'s integer form
+/// (nir_builtin_builder.h:147-165: Bifrost has integers).
+fn atan<S: Site>(s: &mut S, y: Val) -> Result<Val, PassError> {
+    let bits = if s.lowered() { 16 } else { 32 };
+    let abs = op(s, NirOp::Fabs, 0, &[y])?;
+    /* nir_fle_imm: `1.0 >= |y|` */
+    let one = s.load_const(bits, imm_float(1.0, bits))?;
+    let le_1 = op(s, NirOp::Fge, 0, &[one, abs])?;
+    let rcp = op(s, NirOp::Frcp, 0, &[y])?;
+    let u = op(s, NirOp::Bcsel, 0, &[le_1, y, rcp])?;
+    /* `coeffs[]`, Mesa's float literals -0.0121323213173444f,
+     * 0.0536813784310406f, -0.1173503194786851f, 0.1938924977115610f,
+     * -0.3326756418091246f and 0.9999793128310355f, as the f32s they are */
+    const COEFFS: [f32; 6] = [-0.012_132_321_5, 0.053_681_377, -0.117_350_32, 0.193_892_5, -0.332_675_64, 0.999_979_3];
+    let x_2 = op(s, NirOp::Fmul, 0, &[u, u])?;
+    let mut res = s.load_const(bits, imm_float(COEFFS[0], bits))?;
+    for &c in &COEFFS[1..] {
+        /* nir_ffma_weak_imm2 */
+        let k = s.load_const(bits, imm_float(c, bits))?;
+        res = op(s, NirOp::FfmaWeak, 0, &[res, x_2, k])?;
+    }
+    /* `nir_bcsel(b, le_1, imm(0), imm(-M_PI_2))`: the arguments as GCC
+     * evaluates them, the last first */
+    let half_pi = s.load_const(bits, imm_float(-core::f64::consts::FRAC_PI_2 as f32, bits))?;
+    let zero = s.load_const(bits, imm_float(0.0, bits))?;
+    let bias = op(s, NirOp::Bcsel, 0, &[le_1, zero, half_pi])?;
+    let abs_u = op(s, NirOp::Fabs, 0, &[u])?;
+    let tmp = op(s, NirOp::FfmaWeak, 0, &[abs_u, res, bias])?;
+    /* nir_copysign: `(x & ~sign) | (y & sign)` */
+    let sign = 1u64 << (bits - 1);
+    let ms = s.load_const(bits, sign)?;
+    let mv = s.load_const(bits, sign - 1)?;
+    let ys = op(s, NirOp::Iand, 0, &[y, ms])?;
+    let xv = op(s, NirOp::Iand, 0, &[tmp, mv])?;
+    op(s, NirOp::Ior, 0, &[xv, ys])
+}
 
 /// Build `body` at `s`: the call's value, of `width` lanes.
 pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
@@ -302,6 +370,17 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             let b = s.swizzle(b, &[1, 2, 0])?;
             let r = op(s, NirOp::Fmul, 0, &[a, b])?;
             op(s, NirOp::Fsub, 0, &[l, r])
+        }
+        Body::Tan => {
+            let x = s.param(0)?;
+            let sin = op(s, NirOp::Fsin, 0, &[x])?;
+            let x = s.param(0)?;
+            let cos = op(s, NirOp::Fcos, 0, &[x])?;
+            op(s, NirOp::Fdiv, 0, &[sin, cos])
+        }
+        Body::Atan => {
+            let y = s.param(0)?;
+            atan(s, y)
         }
         Body::ClampSat => {
             let x = s.param(0)?;

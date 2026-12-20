@@ -44,7 +44,8 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads).
-const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp"];
+const BODIES: &[&str] =
+    &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp", "tan", "atan"];
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
@@ -522,6 +523,10 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             t.b.cursor = was;
         }
         Ok(var)
+    }
+
+    fn load_const(&mut self, bits: u8, v: u64) -> Result<builtins::Val, PassError> {
+        Ok(builtins::Val { src: AluSrc::from(self.t.b.imm(bits, v)?), width: 1 })
     }
 
     fn read(&mut self, var: VarId) -> Result<builtins::Val, PassError> {
