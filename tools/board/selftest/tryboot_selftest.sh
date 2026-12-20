@@ -162,7 +162,7 @@ out=$(dry pi5 run "$S/img/pi5-288.bin" "$S/logs" 2>&1); rc=$?
 check "pi5 run of a 288 MiB glmark2 image: rc 0 (it fits the load window)" eval '[ "$rc" = 0 ] && ! hs "$out" | grep -q "does not fit"'
 out=$(dry pi5 run "$S/img/pi5-deqp-288.bin" "$S/logs" 2>&1); rc=$?
 check "pi5 run of a 288 MiB dEQP image: rc 0, the end regex has the dEQP summary and build ends" \
-    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "deqp: summary: |v3d_deqp: build \[^ \]+ (DONE|INCOMPLETE|STOPPED)"'
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "deqp: summary: |v3d_deqp: build \[^ \]+ (DONE|STOPPED|INCOMPLETE END)"'
 out=$(dry pi5 run "$S/img/pi5-289.bin" "$S/logs" 2>&1); rc=$?
 check "pi5 run of a 289 MiB image: refused (does not fit the 288 MiB window)" eval '[ "$rc" != 0 ] && hs "$out" | grep -q "does not fit"'
 out=$(RUN_BOUND=500 RETURN_BOUND=600 dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
@@ -426,6 +426,9 @@ for e in DONE INCOMPLETE STOPPED NONE; do
     printf '12:00:00 v3d_deqp: build abc\n12:00:09 deqp: done: 10 passed, 0 failed, 0 not supported, 0 warnings, complete=1\n' > "$d/console.txt"
     [ "$e" = NONE ] || printf '12:00:10 v3d_deqp: build abc %s: 10 cases, P 10 F 0 R 0 N 0 other 0\n' "$e" >> "$d/console.txt"
 done
+# the INCOMPLETE record's run ends on its closing record (v3d_board.c take_closing)
+printf '12:00:12 v3d_deqp: build abc INCOMPLETE END (dEQP ended after the record): 10 cases, P 10 F 0 R 0 N 0 other 0\n' \
+    >> "$S/pi5/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd/console.txt"
 check "pi5 dEQP image ending DONE: verdict=done, result legacy:v3d_deqp_DONE" says pi5 "$S/pi5/deqpDONE/20261127-1200-deqpDONE-0123abcd" "verdict=done .*result=legacy:v3d_deqp_DONE"
 check "pi5 dEQP image ending INCOMPLETE: verdict=failed, named" says pi5 "$S/pi5/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
 check "pi5 dEQP image ending STOPPED: verdict=failed, named" says pi5 "$S/pi5/deqpSTOPPED/20261127-1200-deqpSTOPPED-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_STOPPED"

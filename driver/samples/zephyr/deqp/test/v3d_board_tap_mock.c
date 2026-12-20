@@ -15,7 +15,11 @@
  * tools/cts/log/2026-12-15-reterminal-gles2-59697b9e and
  * 2026-12-16-reterminal-gles2-2bdda075 the image stopped its case lines at
  * the record, and its record cut a case line, so the cases after the
- * deadline had no result.
+ * deadline had no result. And after an INCOMPLETE record the UART's last
+ * line is the closing record ("v3d_deqp: build <id> INCOMPLETE END (...)"),
+ * after every case line, whether dEQP or the lifetime ends the run: the
+ * capture (tools/board/pi4.sh, reterminal.sh, pi5.sh) ends on it, and ended
+ * on the INCOMPLETE record before, which cut off the cases after it.
  *
  * Each scenario runs in its own process (the image's state is static and
  * taken once per boot); the counts come back through shared memory.
@@ -420,12 +424,107 @@ static void done_before_deadline(void)
 	boot();
 	for (unsigned i = 0; i < 4; i++)
 		result(i);
-	take_record("DONE, all passed");
+	finish_record(0);
 	fire(&deadline_work);
 	result(4); /* a line after it does not take a second record */
+	fire(&lifetime_work);
+	result(5); /* nor a closing record at the lifetime's end */
+	fire(&closing_late_work);
 	CHECK(count_in(uart, uart_len, "v3d_deqp DONE, all passed") == 1, "the DONE record, once");
-	CHECK(count_in(uart, uart_len, "INCOMPLETE") == 0, "no INCOMPLETE record");
-	CHECK(check_uart("done before deadline") == 5, "5 result lines");
+	CHECK(count_in(uart, uart_len, "INCOMPLETE") == 0, "no INCOMPLETE record, no closing record");
+	CHECK(check_uart("done before deadline") == 6, "6 result lines");
+	char **l;
+	int n = uart_lines(&l);
+
+	CHECK(n > 0 && strncmp(l[n - 1], "v3d_deqp: case #5 ", 18) == 0,
+	      "the lines after the DONE record still go out: '%s'", n > 0 ? l[n - 1] : "");
+}
+
+/* The UART's last line is the closing record, after every case line, and
+ * names the cases with a result (tools/board/{pi4,reterminal,pi5}.sh end the
+ * capture on it). */
+static void check_closing(const char *what, const char *why, unsigned cases)
+{
+	char want[256];
+	char **l;
+	int n = uart_lines(&l);
+
+	snprintf(want, sizeof(want),
+		 "v3d_deqp: build mock INCOMPLETE END (%s): %u cases, P %u F 0 R 0 N 0 other 0", why,
+		 cases, cases);
+	CHECK(n > 0 && strcmp(l[n - 1], want) == 0, "%s: the last line is '%s', got '%s'", what, want,
+	      n > 0 ? l[n - 1] : "(none)");
+	CHECK(count_in(uart, uart_len, "INCOMPLETE END") == 1, "%s: one closing record", what);
+	CHECK(mode == TAP_CLOSED, "%s: the tap is closed", what);
+}
+
+/* Past the deadline, dEQP ends before the lifetime: after the INCOMPLETE
+ * record come the rest of the case lines, dEQP's done and summary lines,
+ * then the closing record, last; the lifetime's end adds nothing. */
+static void incomplete_then_deqp_ends(void)
+{
+	boot();
+	for (unsigned i = 0; i < 6; i++)
+		result(i);
+	fire(&deadline_work);
+	result(6); /* the INCOMPLETE record at this line's end */
+	CHECK(atomic_get(&incomplete_taken), "the INCOMPLETE record is taken");
+	for (unsigned i = 7; i < 30; i++)
+		result(i);
+	printk("deqp: done: 30 passed, 0 failed, 0 not supported, 0 warnings, complete=1\n");
+	printk("deqp: summary: 30 cases begun, 30 with a result, 0 without\n");
+	finish_record(-1);
+	check_closing("dEQP ends", "dEQP ended after the record", 30);
+	printk("yakogl/v3d: a line after the closing record\n");
+	fire(&lifetime_work);
+	fire(&closing_late_work);
+	check_closing("dEQP ends, then the lifetime", "dEQP ended after the record", 30);
+	CHECK(check_uart("incomplete then dEQP ends") == 30, "30 result lines, each with its case line");
+	const char *sum = strstr(uart, "deqp: summary: ");
+	const char *end = strstr(uart, "INCOMPLETE END");
+
+	CHECK(sum && end && sum < end, "the summary comes before the closing record");
+}
+
+/* Past the deadline, the lifetime ends first: the closing record at the
+ * end of the next line, and nothing after it reaches the UART. */
+static void incomplete_then_lifetime(void)
+{
+	boot();
+	for (unsigned i = 0; i < 4; i++)
+		result(i);
+	fire(&deadline_work);
+	result(4);
+	for (unsigned i = 5; i < 20; i++)
+		result(i);
+	CHECK(lifetime_work.scheduled && lifetime_work.due_ms == CONFIG_V3D_DEQP_LIFETIME_S * 1000,
+	      "the lifetime's end is at LIFETIME_S");
+	fire(&lifetime_work);
+	CHECK(!atomic_get(&closing_taken), "the closing record waits for a line's end");
+	result(20); /* its case line comes first, then the closing record */
+	check_closing("lifetime", CLOSING_LIFETIME, 21);
+	for (unsigned i = 21; i < 25; i++)
+		result(i); /* after the closing record: not on the UART */
+	finish_record(-1);
+	fire(&closing_late_work);
+	check_closing("lifetime, then later lines", CLOSING_LIFETIME, 21);
+	CHECK(check_uart("incomplete then lifetime") == 21, "21 result lines, each with its case line");
+}
+
+/* The same with a silent run (a hung job): the work queue takes it. */
+static void incomplete_then_lifetime_silent(void)
+{
+	boot();
+	for (unsigned i = 0; i < 3; i++)
+		result(i);
+	fire(&deadline_work);
+	result(3);
+	fire(&lifetime_work);
+	CHECK(closing_late_work.scheduled && closing_late_work.due_ms == now_ms + DEADLINE_LINE_WAIT_MS,
+	      "the fallback is DEADLINE_LINE_WAIT_MS after the lifetime's end");
+	fire(&closing_late_work);
+	check_closing("lifetime, silent", CLOSING_LIFETIME, 4);
+	CHECK(check_uart("incomplete then lifetime, silent") == 4, "4 result lines");
 }
 
 static void run(const char *name, void (*scenario)(void))
@@ -455,6 +554,9 @@ int main(void)
 	run("deadline while running", deadline_while_running);
 	run("deadline while silent", deadline_while_silent);
 	run("done before deadline", done_before_deadline);
+	run("incomplete, then dEQP ends", incomplete_then_deqp_ends);
+	run("incomplete, then the lifetime", incomplete_then_lifetime);
+	run("incomplete, then the lifetime, silent", incomplete_then_lifetime_silent);
 	/* No count is pinned: a scenario that stops before its end fails by its
 	 * process's exit (run()), and check_uart's checks are per line. */
 	const int planned = counts->checks;

@@ -853,8 +853,22 @@ for e in DONE INCOMPLETE STOPPED; do
     printf '12:00:00 v3d_deqp: build abc\n12:00:09 deqp: done: 10 passed, 0 failed, 0 not supported, 0 warnings, complete=1\n' > "$d/console.txt"
     printf '12:00:10 v3d_deqp: build abc %s: 10 cases, P 10 F 0 R 0 N 0 other 0\n' "$e" >> "$d/console.txt"
 done
+# after an INCOMPLETE record the image's last line is its closing record
+# (v3d_board.c take_closing), after the case lines that follow the record
+printf '%s\n' '12:00:11 deqp: Pass dEQP-GLES2.a.k' '12:00:11 v3d_deqp: case #10 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.k' \
+    '12:00:12 v3d_deqp: build abc INCOMPLETE END (dEQP ended after the record): 11 cases, P 11 F 0 R 0 N 0 other 0' \
+    >> "$S/pi4/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd/console.txt"
+for e in cut sum; do
+    d="$S/pi4/deqpINC$e/20261127-1200-deqpINC$e-0123abcd"
+    mkrun "$d" board=pi4 boot=tryboot "name=deqpINC$e" probe=0 back=1
+    printf '%s\n' '12:00:00 v3d_deqp: build abc' '12:00:10 v3d_deqp: build abc INCOMPLETE (the photo deadline came first): 10 cases, P 10 F 0 R 0 N 0 other 0' \
+        '12:00:11 deqp: Pass dEQP-GLES2.a.k' > "$d/console.txt"
+    [ "$e" = cut ] || printf '12:00:12 deqp: summary: 11 cases begun, 11 with a result, 0 without\n' >> "$d/console.txt"
+done
 check "pi4 dEQP image ending DONE: verdict=done" says pi4 "$S/pi4/deqpDONE/20261127-1200-deqpDONE-0123abcd" "verdict=done .*result=legacy:v3d_deqp_DONE"
-check "pi4 dEQP image ending INCOMPLETE: verdict=failed, named" says pi4 "$S/pi4/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
+check "pi4 dEQP image ending INCOMPLETE END after the cases that follow its INCOMPLETE record: verdict=failed, named" says pi4 "$S/pi4/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
+check "pi4 dEQP console cut after its INCOMPLETE record (no closing record): no_end_line, not a pass" says pi4 "$S/pi4/deqpINCcut/20261127-1200-deqpINCcut-0123abcd" "verdict=no_end_line"
+check "pi4 dEQP image without the closing record, whose summary follows its INCOMPLETE record: verdict=failed, named INCOMPLETE" says pi4 "$S/pi4/deqpINCsum/20261127-1200-deqpINCsum-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
 check "pi4 dEQP image ending STOPPED: verdict=failed, named" says pi4 "$S/pi4/deqpSTOPPED/20261127-1200-deqpSTOPPED-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_STOPPED"
 
 part_end

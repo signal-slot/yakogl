@@ -167,7 +167,7 @@
 #   4. wait for board.sh's verdict line and exit code as for a bridge run.
 # The pi5's wait in this mode (console_file_wait) ends on the image's last
 # line, not on the first line of the end expression: after 'deqp: summary:'
-# it goes on to 'v3d_deqp: build B DONE|INCOMPLETE|STOPPED', after 'glmark2:
+# it goes on to 'v3d_deqp: build B DONE|STOPPED|INCOMPLETE END', after 'glmark2:
 # score N:' to 'glmark2: PASS|FAIL' (the record screen, the yk-record line
 # and the verdict come in a later step of the file than the first end line
 # may). So keep step 3 going until board.sh has exited. Without the last line

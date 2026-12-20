@@ -38,16 +38,22 @@ hook_pi5_facts() {
     # line after each is the watchdog's tail, not an end), rpi5_wdog's FAIL
     # (its pass is the reset itself: the console goes quiet, so that run ends
     # at RUN_BOUND)
-    END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|v3d_gl_test RECORD end|v3d_clear: (PASS|FAIL)|v3d_triangle: (PASS|FAIL)|v3d_tfu: (PASS|FAIL)|v3d_tex: FAIL|v3d_cube: FAIL|rpi5_tex: (done|FAIL)|rpi5_cube_ours: (done|FAIL)|v3d_gl_test: FAIL|rpi5_hello: counted |rpi5_(dtb|ident): (done|FAIL)|rpi5_mbox: (done|FAIL)|rpi5_(dispregs|dlmap): (done|FAIL)|rpi5_scanout(16|32): (PASS|FAIL)|rpi5_wdog: FAIL)'
+    # The end of a dEQP image's capture is its last line: the record's
+    # 'v3d_deqp: build B DONE|STOPPED ...', or after an INCOMPLETE record the
+    # closing 'v3d_deqp: build B INCOMPLETE END (...)' (v3d_board.c
+    # take_closing), which comes after the case lines that follow the
+    # INCOMPLETE record; ending on the INCOMPLETE record cut those cases off.
+    END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|STOPPED|INCOMPLETE END)|v3d_gl_test RECORD end|v3d_clear: (PASS|FAIL)|v3d_triangle: (PASS|FAIL)|v3d_tfu: (PASS|FAIL)|v3d_tex: FAIL|v3d_cube: FAIL|rpi5_tex: (done|FAIL)|rpi5_cube_ours: (done|FAIL)|v3d_gl_test: FAIL|rpi5_hello: counted |rpi5_(dtb|ident): (done|FAIL)|rpi5_mbox: (done|FAIL)|rpi5_(dispregs|dlmap): (done|FAIL)|rpi5_scanout(16|32): (PASS|FAIL)|rpi5_wdog: FAIL)'
     LEGACY_RE=$END_RE_DEFAULT
     # The console file mode's end (console_file_wait): two lines of the end
     # expression are not the image's last line. A dEQP image prints its record
-    # screen after 'deqp: summary:' (it ends on 'v3d_deqp: build B DONE|...'),
+    # screen after 'deqp: summary:' (it ends on 'v3d_deqp: build B DONE|...',
+    # or after an INCOMPLETE record on 'v3d_deqp: build B INCOMPLETE END ...'),
     # a glmark2 image its list, its yk-record line and board_finish's lines
     # after 'glmark2: score N:' (it ends on 'glmark2: PASS|FAIL'). A console
     # with a line of PI5_FILE_EARLY_RE is whole when PI5_FILE_LAST_RE is in it.
     PI5_FILE_EARLY_RE='^(deqp: summary: |glmark2: score [0-9]+: )'
-    PI5_FILE_LAST_RE='^(v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|glmark2: (PASS|FAIL))'
+    PI5_FILE_LAST_RE='^(v3d_deqp: build [^ ]+ (DONE|STOPPED|INCOMPLETE END)|glmark2: (PASS|FAIL))'
     BOARD_HOST=${BOARD_HOST:-${PI5_HOST:-}}
     BOARD_UART=${BOARD_UART:-${PI5_UART:-}}
     # BOARD_CONSOLE_LOG: the console file mode without BOARD_UART (header)

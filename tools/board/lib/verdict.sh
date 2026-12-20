@@ -50,7 +50,11 @@ legacy_result() {
     l=$(plain "$c" | grep -aE "$LEGACY_RE" | tail -1)
     case "$l" in
     "") ;;
-    "deqp: summary: "*) echo deqp_summary ;;
+    # (a V3D image built before its closing record: the summary after its
+    # INCOMPLETE record does not undo it)
+    "deqp: summary: "*)
+        if plain "$c" | grep -aqE '^v3d_deqp: build [^ ]+ INCOMPLETE[: ]'; then echo v3d_deqp_INCOMPLETE
+        else echo deqp_summary; fi ;;
     "gl_test: all: "*) echo gl_test_all ;;
     *"RECORD end"*) echo gl_test_record_end ;;
     # a tree image (pi4 and pi5): the state word after the build id, not the line's last word
@@ -368,7 +372,7 @@ verdict_line() {
                         case "$result" in
                         *_fail) verdict=failed ;;
                         # a dEQP tree image (pi4, pi5) ends on 'v3d_deqp: build B
-                        # DONE|INCOMPLETE|STOPPED: ...': only DONE is a finished tree
+                        # DONE|STOPPED|INCOMPLETE END ...': only DONE is a finished tree
                         v3d_deqp_INCOMPLETE | v3d_deqp_STOPPED) verdict=failed ;;
                         *) verdict=$(gl_test_set_verdict "$console") ;;
                         esac
