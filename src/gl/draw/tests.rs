@@ -39,6 +39,7 @@ mod target;
 mod textures;
 mod uniforms;
 mod upstream_sync;
+mod variant_blocks;
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 mod w128_swizzle;
 mod wide128_variants;

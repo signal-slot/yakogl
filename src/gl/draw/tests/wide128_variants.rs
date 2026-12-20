@@ -7,7 +7,7 @@ use super::*;
 /// A 2x2 integer texture of `internal` (RGBA8UI or RGBA32UI), one level,
 /// NEAREST (complete), bound to unit 0.
 #[cfg(all(feature = "shaderc-online", feature = "gpu-vivante", not(feature = "report-es2")))]
-fn uint_texture(gl: &Gl, internal: GLenum) -> GLuint {
+pub(super) fn uint_texture(gl: &Gl, internal: GLenum) -> GLuint {
     let ty = if internal == GL_RGBA32UI { GL_UNSIGNED_INT } else { GL_UNSIGNED_BYTE };
     let texels = [0x5au32; 16];
     let mut t = 0;
