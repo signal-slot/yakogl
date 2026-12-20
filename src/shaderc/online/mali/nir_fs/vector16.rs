@@ -977,7 +977,7 @@ pub fn member_words(m: &Module<'_>, f: &mut Fs<'_>) {
             base += c * v.array_len.max(1);
         }
     }
-    f.packed = table;
+    *f.packed = table;
     f.npacked = n as u8;
 }
 

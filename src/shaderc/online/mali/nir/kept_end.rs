@@ -22,7 +22,7 @@ use super::*;
 /// has two predecessors ([`vs_split_alu_of_phi`]).
 pub(super) fn vs_kept_end(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     locals: &mut [[Val; 4]; MAX_LOCALS],
     split: bool,
     nested: bool,
@@ -166,7 +166,7 @@ pub(super) fn vs_kept_end(
     }
     let exit = vs.new_block(s.brk)?;
     vs.cur = exit;
-    *locals = s.brk_locals;
+    *locals = *s.brk_locals;
     let seq = vs.nseq;
     vs.nseq += 1;
     vs.loops[s.lp as usize] = LoopRegion { pre: s.pre, header: s.header, latch, exit, seq };
@@ -260,7 +260,7 @@ pub(super) fn vs_shrink_pair_phis(vs: &mut Nir<'_>, phis: &[(u16, u8)]) -> Resul
 /// `res` and `coords` enter as `coords` and leave each pass as the inner
 /// loop's `res`, so Mesa carries one pair of phis (`F16_TO_F32 r2, r0.h0`
 /// after the loop reads `coords`' phi for `res.x`).
-pub(super) fn vs_merge_pair_phis(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_LOCALS]) {
+pub(super) fn vs_merge_pair_phis(vs: &mut Nir<'_>, s: &mut KeptLoop<'_>, locals: &mut [[Val; 4]; MAX_LOCALS]) {
     let same = |vs: &Nir<'_>, a: Val, b: Val| match (a, b) {
         _ if a == b => true,
         (Val::Lane(x, 0), Val::Lane(y, 0)) => {

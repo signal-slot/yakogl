@@ -15,6 +15,10 @@
 use super::*;
 
 /// A program as Mesa's NIR has it: the nodes (ids stable) and their order.
+/// Its tables of nodes, and the larger ones of `if` regions and varying
+/// lanes, are in the scratch arena: a `Nir` (and the fragment walk's `Fs`
+/// holding one) moves by value through the frames of a compile
+/// (tests/mali_locals.rs bounds the stack of a compile).
 pub struct Nir<'s> {
     pub nodes: &'s mut [NirNode],
     pub n: usize,
@@ -49,7 +53,7 @@ pub struct Nir<'s> {
     /// Each block's immediate dominator (the block an `if`'s sides and join
     /// are entered from): what `nir_opt_cse` may reuse across blocks.
     pub dom: [u8; MAX_BLOCKS],
-    pub ifs: [IfRegion; MAX_IFS],
+    pub ifs: &'s mut [IfRegion; MAX_IFS],
     pub nifs: usize,
     pub loops: [LoopRegion; MAX_LOOPS],
     pub nloops: usize,
@@ -150,7 +154,7 @@ pub struct Nir<'s> {
     /// The attribute locations the value of each varying lane reads (lane
     /// `c` of location `l` at `4 * l + c`), one bit each; set by the
     /// numbering walk ([`build`]).
-    pub(super) lane_inputs: [u64; 4 * MAX_VARYINGS],
+    pub(super) lane_inputs: &'s mut [u64; 4 * MAX_VARYINGS],
     /// The reads a shader alone is built for when it stores a constant
     /// lane: its lanes less the constant ones ([`walk`]). The numbering
     /// walk stores the same lanes ([`build`]).
@@ -254,6 +258,7 @@ impl ExprRec {
 impl<'s> Nir<'s> {
     pub(in super::super) fn new(scratch: &Arena<'s>) -> Result<Nir<'s>, MaliError> {
         let oom = |_| MaliError::OutOfScratch;
+        let oom_len = |_| MaliError::OutOfScratch;
         let none = NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Undef; 3], bits: 32, width: 1 };
         Ok(Nir {
             nodes: scratch.alloc_filled(MAX_NODES, none).map_err(oom)?,
@@ -272,7 +277,7 @@ impl<'s> Nir<'s> {
             cur: 0,
             nblocks: 1,
             dom: [0; MAX_BLOCKS],
-            ifs: [IfRegion::NONE; MAX_IFS],
+            ifs: scratch.alloc_filled(MAX_IFS, IfRegion::NONE).map_err(oom)?.try_into().map_err(oom_len)?,
             nifs: 0,
             loops: [LoopRegion::NONE; MAX_LOOPS],
             nloops: 0,
@@ -299,7 +304,7 @@ impl<'s> Nir<'s> {
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,
             counted: 0,
             output_inputs: 0,
-            lane_inputs: [0; 4 * MAX_VARYINGS],
+            lane_inputs: scratch.alloc_filled(4 * MAX_VARYINGS, 0u64).map_err(oom)?.try_into().map_err(oom_len)?,
             own_reads: None,
             exprs: &mut [],
             last_expr: u16::MAX,

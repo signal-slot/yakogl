@@ -23,7 +23,7 @@ use super::*;
 /// `walk_if` builds the head of a kept loop.
 pub(super) fn vs_kept_head(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     c: Val,
     locals: &[[Val; 4]; MAX_LOCALS],
 ) -> Result<(), MaliError> {
@@ -72,7 +72,7 @@ pub(super) fn vs_kept_head(
     let after = vs.new_block(before)?;
     vs.cur = after;
     s.brk = then_first;
-    s.brk_locals = *locals;
+    *s.brk_locals = *locals;
     let seq = vs.nseq;
     vs.nseq += 1;
     vs.ifs[vs.nifs] = IfRegion {

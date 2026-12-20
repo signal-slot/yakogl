@@ -68,7 +68,7 @@ pub(super) fn vs_kj_settle(vs: &mut Nir<'_>, start: usize, root: Val) -> Result<
 /// `break`.
 pub(super) fn vs_kj_exit(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     mask: Val,
     others: &[Val],
     start: usize,
@@ -268,7 +268,7 @@ impl Kj<'_> {
 /// (the head test's inverse), as Mesa's merged terminator has them
 /// (deqp_vsloop2_for_dyn_mixed_break_continue: `ICMP_AND.u32.eq.m1` of the
 /// `break`, then `ICMP_OR.s32.ge.m1` of the head test).
-pub(super) fn vs_kj_flush(vs: &mut Nir<'_>, s: &mut KeptLoop, j: &mut Kj<'_>) -> Result<(), MaliError> {
+pub(super) fn vs_kj_flush(vs: &mut Nir<'_>, s: &mut KeptLoop<'_>, j: &mut Kj<'_>) -> Result<(), MaliError> {
     if j.npend == 0 {
         return Ok(());
     }
@@ -295,7 +295,7 @@ pub(super) fn vs_kj_flush(vs: &mut Nir<'_>, s: &mut KeptLoop, j: &mut Kj<'_>) ->
 #[inline(never)]
 pub(super) fn vs_kj_close(
     vs: &mut Nir<'_>,
-    s: &mut KeptLoop,
+    s: &mut KeptLoop<'_>,
     j: &mut Kj<'_>,
     locals: &mut [[Val; 4]; MAX_LOCALS],
 ) -> Result<(), MaliError> {

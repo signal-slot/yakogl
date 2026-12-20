@@ -127,10 +127,10 @@ pub(super) fn walk<'s>(
      * [`vs_loop_shape`]) */
     let mut outer = [VsLoop::None; 4];
     let mut nouter = 0;
-    let mut kept_loop: Option<KeptLoop> = None;
+    let mut kept_loop: Option<KeptLoop<'_>> = None;
     /* the kept loop around `kept_loop`: a kept loop in a kept loop, each
      * with no jumps (deqp_loops2_vs_for_uni_nested) */
-    let mut outer_kept: Option<KeptLoop> = None;
+    let mut outer_kept: Option<KeptLoop<'_>> = None;
     /* a kept loop in `outer_kept` was walked: the outer one is of a pair */
     let mut nested_seen = false;
     /* the body of the kept loop with no jumps being walked */
@@ -331,7 +331,7 @@ pub(super) fn walk<'s>(
                         });
                     outer_kept = kept_loop.take();
                     nested_seen = true;
-                    vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                    vs_kept_begin(&mut vs, scratch, m, body, w.locals, false, &mut kept_loop)?;
                     continue;
                 }
                 /* a loop in a loop: both unrolled, or no reference */
@@ -345,7 +345,7 @@ pub(super) fn walk<'s>(
                 lp = if counted {
                     VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess }
                 } else {
-                    vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                    vs_kept_begin(&mut vs, scratch, m, body, w.locals, false, &mut kept_loop)?;
                     kept_body = Some(body);
                     /* a counted loop kept past the limit with no fp16 pair
                      * carried (a highp one) has no vertex reference
@@ -427,7 +427,7 @@ pub(super) fn walk<'s>(
                     && kept_loop.is_none()
                     && vs_dw_nest_kept(m, steps, k, end as usize, body, w.locals) =>
             {
-                vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                vs_kept_begin(&mut vs, scratch, m, body, w.locals, false, &mut kept_loop)?;
                 kept_body = Some(body);
                 dw_outer = true;
                 lp = VsLoop::Kept;
@@ -444,7 +444,7 @@ pub(super) fn walk<'s>(
                     && (vs_jloop_kept(m, steps, k, body, w.locals)
                         || super::kept_dwexits::vs_dwexits_kept(m, steps, k, end as usize, body, w.locals)) =>
             {
-                vs_kept_begin(&mut vs, m, body, w.locals, true, &mut kept_loop)?;
+                vs_kept_begin(&mut vs, scratch, m, body, w.locals, true, &mut kept_loop)?;
                 lp = VsLoop::Kept;
                 let nl = m.locals.len().max(1);
                 kj = Some(Kj {

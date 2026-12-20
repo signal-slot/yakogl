@@ -124,7 +124,7 @@ pub(super) fn vs_if_end(
     mut live: VsLive<'_>,
     join: &mut Option<VsState>,
     phis: &mut u64,
-    kept_loop: Option<&mut KeptLoop>,
+    kept_loop: Option<&mut KeptLoop<'_>>,
     nested: &[VsSels],
     collapsed: &mut VsCollapsed,
 ) -> Result<(bool, Option<VsSels>), MaliError> {
