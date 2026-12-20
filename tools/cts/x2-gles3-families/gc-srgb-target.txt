@@ -17,6 +17,9 @@ dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba16f
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba4
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba8
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_srgb8_alpha8
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_to_default
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_to_default
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_to_default
 dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over
 dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8
