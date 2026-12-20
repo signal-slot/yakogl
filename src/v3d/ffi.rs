@@ -402,6 +402,11 @@ pub struct V3dJobState {
     pub rt_blend_own: bool,
     /// With `rt_blend_own`: the RTs that blend, bit n RT n.
     pub rt_blend_mask: u32,
+    /// The blending RTs without alpha (bit n: RT n), when the blending RTs
+    /// differ in that: their BLEND_CFG reads the destination alpha as 1
+    /// (DST_ALPHA is ONE, INV_DST_ALPHA and SRC_ALPHA_SATURATE ZERO) and the
+    /// factors above are the other RTs'. 0: one BLEND_CFG.
+    pub rt_alpha_one_mask: u32,
 }
 
 /// `struct v3d_job_draw_layout`: where one draw's uniform streams went (GPU
@@ -941,7 +946,7 @@ const _: () = assert!(offset_of!(V3dJobTarget, uif_only) == 117);
 const _: () = assert!(offset_of!(V3dJobTarget, uif_load) == 118);
 const _: () = assert!(offset_of!(V3dJobTarget, rt_format) == 120);
 const _: () = assert!(size_of::<V3dJobStencilFace>() == 28);
-const _: () = assert!(size_of::<V3dJobState>() == 204);
+const _: () = assert!(size_of::<V3dJobState>() == 208);
 const _: () = assert!(offset_of!(V3dJobState, scissor) == 24);
 const _: () = assert!(offset_of!(V3dJobState, scissor_maxy) == 40);
 const _: () = assert!(offset_of!(V3dJobState, front_ccw) == 44);
@@ -964,6 +969,7 @@ const _: () = assert!(offset_of!(V3dJobState, rt_colormask_own) == 188);
 const _: () = assert!(offset_of!(V3dJobState, rt_colormask) == 192);
 const _: () = assert!(offset_of!(V3dJobState, rt_blend_own) == 196);
 const _: () = assert!(offset_of!(V3dJobState, rt_blend_mask) == 200);
+const _: () = assert!(offset_of!(V3dJobState, rt_alpha_one_mask) == 204);
 const _: () = assert!(size_of::<V3dWpos>() == 8);
 const _: () = assert!(size_of::<V3dJobDraw>() == 152);
 const _: () = assert!(offset_of!(V3dJobDraw, instances) == 144);
