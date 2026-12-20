@@ -89,6 +89,8 @@ mod frame_ubo_tests;
 mod frame_uniarray_tests;
 #[cfg(test)]
 mod frame_zs_tests;
+#[cfg(test)]
+mod g310_core_tests;
 /// The genxml crate's board-trace test: it reads [`trace`], so it is a test
 /// of this crate.
 #[cfg(test)]
