@@ -52,6 +52,8 @@ mod frame_flip_tests;
 #[cfg(test)]
 mod frame_formats_tests;
 #[cfg(test)]
+mod frame_g310_tests;
+#[cfg(test)]
 mod frame_indexed_tests;
 #[cfg(test)]
 mod frame_instance_tests;
