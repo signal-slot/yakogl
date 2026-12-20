@@ -4435,7 +4435,7 @@ fn depth_range_rows(pg: &mut ProgGpu, p: &GlProgram) -> [[u16; 3]; 2] {
 /// row the stage does not have.
 fn stage_depth_range_rows(sh: &ShcShader) -> [u16; 3] {
     #[cfg(test)]
-    DEPTH_ROW_SCANS.fetch_add(1, Ordering::Relaxed);
+    DEPTH_ROW_SCANS.with(|n| n.set(n.get() + 1));
     let mut rows = [SHC_UNIFORM_NO_BLOCK; 3];
     for (k, u) in sh.uniform_table().iter().enumerate() {
         if u.dword_off == SHC_UNIFORM_NO_BLOCK {
@@ -4449,9 +4449,13 @@ fn stage_depth_range_rows(sh: &ShcShader) -> [u16; 3] {
     rows
 }
 
-/// How many times a stage's rows were looked up by name, for the tests.
 #[cfg(test)]
-static DEPTH_ROW_SCANS: AtomicU32 = AtomicU32::new(0);
+std::thread_local! {
+    /// How many times this thread looked a stage's rows up by name, for the
+    /// tests: a test counts its own lookups, not those of a test running
+    /// beside it.
+    static DEPTH_ROW_SCANS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
 
 /// glDepthRangef's near, far and far - near into the rows `rows` names
 /// ([vertex, fragment]) of the program's two blocks.
