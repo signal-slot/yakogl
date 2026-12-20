@@ -116,7 +116,9 @@ pinned! {
 
 snir_equal! {
     /// `common_functions.mix.highp_vec3_fragment`: the gate takes it, the
-    /// highp `mix` then stops at the mixed-precision refusal.
+    /// highp `mix` then stops at the mixed-precision refusal; on the
+    /// shader NIR path its locals graft into mix's body
+    /// (tests/mali_snir_graft_swzk.rs).
     mix_vec3_hp => "deqp_c1_fofmab_mix_vec3_hp", MIXED_PRECISION;
     /// `common_functions.mix.highp_vec3_float_fragment`.
     mix_vec3_float_hp => "deqp_varyres_st_mix_vec3", MIXED_PRECISION;
