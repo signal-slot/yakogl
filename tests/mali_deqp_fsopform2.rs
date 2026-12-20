@@ -62,7 +62,7 @@ const STAYS_REFUSED: &[&str] = &[
 
 /// The references of [`STAYS_REFUSED`] that the shader NIR path
 /// (`mali-shader-nir`) compiles byte-equal to Mesa's.
-const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb"];
+const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb", "const_negsrc", "mk_mulb"];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {

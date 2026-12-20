@@ -927,8 +927,9 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 /// order is the order the translation created them in, which must be
 /// glsl_to_nir's.
 ///
-/// Refused by name: an output of a matrix type, or an array of them; one
-/// of a structure type (`nir_split_var_copies` splits its copy by field,
+/// A matrix output's copy is split by column as an array's
+/// (`split_deref_copy_instr` takes a matrix as it takes an array). Refused
+/// by name: an output of an array of matrices; one of a structure type (`nir_split_var_copies` splits its copy by field,
 /// and the fields here are only those a print names,
 /// [`super::StructEntry`]); one of an unsized array type (its copy has no
 /// element).
@@ -953,10 +954,10 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
                 shape: "an output of an unsized array type",
             });
         }
-        if var.ty.cols != 1 {
+        if var.ty.cols != 1 && var.ty.array != 0 {
             return Err(PassError::Refused {
                 pass: "nir_lower_io_vars_to_temporaries",
-                shape: "an output of a matrix type",
+                shape: "an output of an array of matrices",
             });
         }
         if count == pairs.len() {
@@ -1002,7 +1003,9 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         let src = bld.deref_var(temp)?;
         let dst = bld.deref_var(output)?;
         let ty = bld.sh.var(temp).ty;
-        if ty.array != 0 {
+        /* a matrix's copy too: split_deref_copy_instr takes a matrix as
+         * it takes an array (nir_split_var_copies.c:76-80) */
+        if ty.array != 0 || ty.cols != 1 {
             let (si, di) = (bld.sh.def_instr(src), bld.sh.def_instr(dst));
             let sw = super::deref::build_array_wildcard(&mut bld, si)?;
             let dw = super::deref::build_array_wildcard(&mut bld, di)?;
