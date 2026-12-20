@@ -162,11 +162,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 if let Some(&c) = self.calls.iter().find(|c| c.r == v.0) {
                     let made = self.call(c)?;
+                    /* a built-in inside a condition's expression (cf.rs) */
+                    let made = self.cond_retval(v, made)?;
                     self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
                     return Ok(());
                 }
                 let made = self.alu(v, a, s)?;
-                /* a call in an if's condition: its `_retval` (cf.rs) */
                 let made = self.cond_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
