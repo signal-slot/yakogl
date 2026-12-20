@@ -55,7 +55,11 @@ fn a_run_time_indexed_uniform_is_a_load_from_the_blocks_copy_in_memory() {
     let (d, kinds) = compile(0);
     assert!(has(&d, "imullo0.s32") && has(&d, "load"), "offset multiply and load: {d:#?}");
     assert!(!has(&d, "movar") && !has(&d, "[a.x]"), "no address register: {d:#?}");
-    assert!(has(&d, "cmp.lt.s32"), "the clamp (ir.md) stays by default: {d:#?}");
+    /* the clamp (ir.md) stays by default: min then max, one select each */
+    assert!(
+        has(&d, "select.gt.s32") && has(&d, "select.lt.s32") && !has(&d, "cmp"),
+        "the clamp stays by default: {d:#?}"
+    );
     assert_eq!(
         kinds.iter().filter(|k| **k == yakogl::shaderc::SHC_VIV_CONST_UBO_ADDR).count(),
         1,

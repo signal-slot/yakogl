@@ -3447,21 +3447,22 @@ impl<'a> Sel<'a> {
                     self.next_vreg += 1;
                     v
                 };
-                let (c1, lo, c2, cl, off, got) = (fresh(), fresh(), fresh(), fresh(), fresh(), fresh());
+                let (lo, cl, off, got) = (fresh(), fresh(), fresh(), fresh());
                 let whole = |v: VReg| SelSrc::Virtual { v, swizzle: ir::SWIZZLE_IDENTITY, neg: false, abs: false };
                 let dst = |v: VReg| SelDst::Virtual { v, write_mask: build::WRITE_MASK_ALL };
 
-                /* min(index, len - 1) then max(that, 0). Two compares and two
-                 * selects, because this machine has no integer min or max.
-                 * UNIIDX_NO_CLAMP drops them and uses the index itself, as
-                 * Mesa's etnaviv does (a measurement, never a default). */
+                /* min(index, len - 1) then max(that, 0), signed: one `select`
+                 * each (`select.gt.s32 lo, i, hi, i` and `select.lt.s32 cl,
+                 * lo, 0, lo`), as Mesa's etnaviv selects imin and imax. It was
+                 * a `cmp` and a `select` for each bound, four instructions
+                 * for every indexed read. UNIIDX_NO_CLAMP drops them and uses
+                 * the index itself, as Mesa's etnaviv does (a measurement,
+                 * never a default). */
                 let addr = if uniidx_knob(UNIIDX_NO_CLAMP) {
                     idx
                 } else {
-                    self.lower_one(ir::AluOp::Ilt, dst(c1), &[idx, hi])?;
-                    self.lower_one(ir::AluOp::Bcsel, dst(lo), &[whole(c1), idx, hi])?;
-                    self.lower_one(ir::AluOp::Ilt, dst(c2), &[whole(lo), zero])?;
-                    self.lower_one(ir::AluOp::Bcsel, dst(cl), &[whole(c2), zero, whole(lo)])?;
+                    self.lower_one(ir::AluOp::Imin, dst(lo), &[idx, hi])?;
+                    self.lower_one(ir::AluOp::Imax, dst(cl), &[whole(lo), zero])?;
                     whole(cl)
                 };
 
