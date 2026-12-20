@@ -487,7 +487,12 @@ pub(super) fn walk_if16(
     /* the colour is an output temporary: written on one side alone it is
      * undefined on the other ([`walk_if`]), else a select per lane
      * (cflow_74_ifoutput: `%6 = bcsel_pan %4, 0x3c00, 0x0`) */
+    let nested = match (then_colour, f.colour) {
+        (Some(a), Some(b)) if !agree => nested_colour(f, m, cond, &a, &b, then_start, join)?,
+        _ => None,
+    };
     f.colour = match (then_colour, f.colour) {
+        _ if nested.is_some() => nested,
         (Some(a), Some(b)) if int32 && !agree => Some(sel32_lanes(f, cond, &a, &b, join)?),
         (Some(a), Some(b)) if cmp16 && join32(f, &a, &b) => {
             let cond = match lanes_cond32(f, cond, join)? {
@@ -513,6 +518,92 @@ pub(super) fn walk_if16(
         (a, b) => a.or(b),
     };
     Ok(Flow::Next)
+}
+
+/// The colour of an `if` on `cond` whose one side's colour `t` or `e` is
+/// the select of an `if` nested in that side (an `else if` too), flattened
+/// from the inside out: `nir_opt_peephole_select` makes the inner `if` a
+/// `bcsel` first, then the outer one a `bcsel` that reads it, and
+/// nir_opt_algebraic.py:2486-2489 combines the two where the inner one is
+/// read once and shares an arm with the outer one's other side:
+///
+/// - `bcsel(a, bcsel(b, c, d), d)` is `bcsel(iand(a, b), c, d)`,
+/// - `bcsel(a, bcsel(b, d, c), d)` is `bcsel(iand(a, inot(b)), c, d)`,
+/// - `bcsel(a, b, bcsel(c, b, d))` is `bcsel(ior(a, c), b, d)`,
+/// - `bcsel(a, b, bcsel(c, d, b))` is `bcsel(iand(c, inot(a)), d, b)`.
+///
+/// One select per lane is left, on the combined mask, whose width is its
+/// first source's (`make_sources_canonical`,
+/// pan_nir_lower_bool_to_bitsize.c). The fourth rule is the one with a
+/// reference, an `else if` that writes the colour:
+/// deqp_ctrlflow_fs_int_cond_colour's `if (l <= int(k)) .. else if (h > g *
+/// float(f)) gl_FragColor = ..` is `ICMP_OR.s32.lt.m1` (the `inot` of the
+/// outer compare, its dual), `LSHIFT_AND.v2i16 r1, r1^.h00, 0x0.b00, r2^`
+/// on the inner fp16 compare's mask, `S16_TO_S32` and a `CSEL.u32.eq` per
+/// lane. None when the sides are no such pair in every lane that differs
+/// (the same inner mask), or a pair of one of the other three rules, which
+/// no reference draws: the `if` is joined as a flat one, as before. The
+/// inner selects are nodes the sides made (`first` and later).
+fn nested_colour(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    t: &[Val; 4],
+    e: &[Val; 4],
+    first: usize,
+    at: usize,
+) -> Result<Option<[Val; 4]>, MaliError> {
+    let inner = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, 0) if n as usize >= first => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, x, y], bits, width: 1 } => Some((c, x, y, bits)),
+            _ => None,
+        },
+        _ => None,
+    };
+    /* the other side's lane as the inner select reads it ([`side32`]) */
+    let same = |f: &mut Fs<'_>, raw: Val, arm: Val, bits: u8| {
+        raw == arm || (bits == 32 && side32(f, raw, at).is_ok_and(|w| w == arm))
+    };
+    /* the inner mask and the select's width, the same in every lane */
+    let mut form: Option<(Val, u8)> = None;
+    let mut arms = [(Val::Undef, Val::Undef); 4];
+    for k in 0..4 {
+        if t[k] == e[k] || t[k] == Val::Undef || e[k] == Val::Undef {
+            continue;
+        }
+        /* the fourth rule alone: the other three have no reference */
+        let (None, Some((c, x, y, bits))) = (inner(f, t[k]), inner(f, e[k])) else { return Ok(None) };
+        if !same(f, t[k], y, bits) {
+            return Ok(None);
+        }
+        /* `is_used_once`: the colour's lane alone reads the inner select */
+        if f.nir.nodes[..f.nir.n].iter().any(|nd| nd.src.contains(&e[k])) {
+            return Ok(None);
+        }
+        match form {
+            None => form = Some((c, bits)),
+            Some(g) if g == (c, bits) => {}
+            Some(_) => return Ok(None),
+        }
+        arms[k] = (x, y);
+    }
+    let Some((ic, bits)) = form else { return Ok(None) };
+    let (u, srcs) = (Val::Undef, [ir::Src::id(ir::ValueId(0)); 3]);
+    /* a mask the walk does not build stays the walk's `if` refusal, which
+     * the retry with the varyings as undefs takes ([`cond32`]) */
+    let n = f.int_lane(m, AluOp::Bnot, &srcs, [cond, u, u], at).map_err(|_| MaliError::ControlFlow)?;
+    let mask = f.int_lane(m, AluOp::Iand, &srcs, [ic, n, u], at).map_err(|_| MaliError::ControlFlow)?;
+    let mut c = [Val::Undef; 4];
+    for (k, v) in c.iter_mut().enumerate() {
+        *v = match (t[k], e[k]) {
+            (a, b) if a == b => a,
+            (a, Val::Undef) => a,
+            (Val::Undef, b) => b,
+            _ if bits == 32 => bcsel32(f, mask, arms[k].0, arms[k].1, at)?,
+            _ => f.node(Alu::Bcsel, [mask, arms[k].0, arms[k].1], at)?,
+        };
+    }
+    Ok(Some(c))
 }
 
 /// A lane the colour holds at 32 bits: a varying's lane as loaded, or an
