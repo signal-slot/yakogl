@@ -426,8 +426,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            /* a grafted local's read inside a look-up's argument
-             * (glsl_ir.rs `grafts`): its right-hand side */
+            /* a grafted local's read inside a look-up's or a built-in
+             * body's argument (glsl_ir.rs `grafts`): its right-hand side */
             let graft = match m.def(ValueId(w)) {
                 Some(&Op::LoadLocal { local, index: None, .. }) if matches!(was, Chain::Arg { .. }) => {
                     (0..m.instrs.len()).find(|&s| {
