@@ -426,18 +426,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            /* a grafted local's read inside a look-up's argument
-             * (glsl_ir.rs `grafts`): its right-hand side */
-            let graft = match m.def(ValueId(w)) {
-                Some(&Op::LoadLocal { local, index: None, .. }) if matches!(was, Chain::Arg { .. }) => {
-                    (0..m.instrs.len()).find(|&s| {
-                        self.chain[s] == Chain::GraftStore
-                            && matches!(m.instrs[s], Op::StoreLocal { local: l, .. } if l == local)
-                    })
-                }
-                _ => None,
-            };
-            self.chain[i] = graft.map_or(Chain::No, |s| Chain::GraftRead(s as u32));
+            self.chain[i] = self.arg_graft_read(i).unwrap_or(Chain::No);
             self.vals[i] = Val::NONE;
             self.first[i] = InstrId::NONE;
             let r = self.instr(ValueId(w));
@@ -445,6 +434,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             r?;
         }
         Ok(())
+    }
+
+    /// A grafted local's read inside a built-in's argument (glsl_ir.rs
+    /// `grafts`): the read keeps its [`Chain::Arg`] mark and its local's
+    /// one store is the graft's [`Chain::GraftStore`]; made again in the
+    /// body, it is that graft's read.
+    fn arg_graft_read(&self, i: usize) -> Option<Chain> {
+        if !matches!(self.chain[i], Chain::Arg { .. }) {
+            return None;
+        }
+        let Some(&Op::LoadLocal { local, .. }) = self.m.def(ValueId(i as u32)) else { return None };
+        (0..i).rev().find_map(|s| match self.m.def(ValueId(s as u32)) {
+            Some(&Op::StoreLocal { local: l, .. }) if l == local => {
+                Some((self.chain[s] == Chain::GraftStore).then_some(Chain::GraftRead(s as u32)))
+            }
+            _ => None,
+        })?
     }
 }
 

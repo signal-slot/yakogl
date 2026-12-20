@@ -202,30 +202,36 @@ pub(super) fn grafts(
         if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
-        /* a look-up's argument (the whole of it or inside it), read once:
-         * GLSL grafts the right-hand side into the `ir_texture`'s operand
-         * (opt_tree_grafting.cpp `visit_enter(ir_texture *)`), which the
-         * look-up makes again where it reads it ([`Tx::remake`]); the read
-         * stays the argument's ([`Chain::Arg`]). A body's parameter is
-         * not built */
-        let in_look_up = match chain[r] {
+        /* a read inside a built-in's argument. A look-up's argument (the
+         * whole of it or inside it), read once: GLSL grafts the right-hand
+         * side into the `ir_texture`'s operand (opt_tree_grafting.cpp
+         * `visit_enter(ir_texture *)`). A body's parameter the body reads
+         * once ([`reads_of`]): GLSL grafts it into the inlined body, at the
+         * parameter's read. Either way the read keeps its argument mark
+         * ([`Chain::Arg`]) and is made as the graft's read where the
+         * look-up or the body reads it (call.rs `Tx::remake`) */
+        let tex_arg = match chain[r] {
+            Chain::Arg { call, k } if !calls.iter().any(|c| c.r == call) => {
+                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })).then_some((call, k))
+            }
+            _ => None,
+        };
+        let in_look_up = tex_arg.is_some_and(|(call, k)| {
             /* a projective form's coordinate is read twice, for the
              * coordinate and the projector (tex.rs) */
-            Chain::Arg { call, k } if !calls.iter().any(|c| c.r == call) => {
-                let proj = match m.origin_of(ValueId(call)) {
-                    Some(Origin::Builtin { id, .. }) => {
-                        super::builtin_call::builtin_name(id).unwrap_or("Proj").contains("Proj")
-                    }
-                    _ => true,
-                };
-                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })) && !(proj && k == 0)
-            }
-            _ => false,
-        };
+            let proj = match m.origin_of(ValueId(call)) {
+                Some(Origin::Builtin { id, .. }) => {
+                    super::builtin_call::builtin_name(id).unwrap_or("Proj").contains("Proj")
+                }
+                _ => true,
+            };
+            !(proj && k == 0)
+        });
         let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
-        if matches!(chain[r], Chain::Arg { .. }) && !in_look_up {
+        if tex_arg.is_some() && !in_look_up {
             return Err(arg_refusal());
         }
+        let in_arg = matches!(chain[r], Chain::Arg { .. });
         let (Some(ps), Some(pr)) = (at(s), at(r)) else {
             if in_look_up {
                 return Err(arg_refusal());
@@ -337,7 +343,7 @@ pub(super) fn grafts(
             }
             chain[i] = Chain::Graft(r as u32);
         }
-        if in_look_up {
+        if in_arg {
             chain[s] = Chain::GraftStore;
             continue;
         }
