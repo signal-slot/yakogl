@@ -68,3 +68,13 @@ fn fclane3_mat_mul_uniform_lowp_vec3_mat3() {
 fn fclane3_mat_negation_dynamic_mediump_mat3() {
     mali_ref::assert_matches("deqp_fclane3_mat_negation_dynamic_mediump_mat3");
 }
+
+#[test]
+fn fclane3_rnd_exp2_sum_const() {
+    mali_ref::assert_matches("deqp_fclane3_rnd_exp2_sum_const");
+}
+
+#[test]
+fn fclane3_rnd_exp2_sum_uniform() {
+    mali_ref::assert_matches("deqp_fclane3_rnd_exp2_sum_uniform");
+}
