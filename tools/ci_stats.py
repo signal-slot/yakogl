@@ -3,6 +3,14 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """ci_stats.py -- measure the pull-request gate (workflow `gate`).
 
+--workflow <file> picks another workflow (default gate.yml), e.g. main-watch.yml:
+its runs, jobs and steps are read, and the timeout figure is the timeout-minutes
+of that workflow's `check` job in .github/workflows/<file> (or --timeout-min).
+Measures that do not apply (the scope line of a run that skipped) are n/a.
+For main-watch.yml the report also splits the runs into those that skipped
+early (main unchanged: the tools/check.sh step never started) and those that
+ran rows, each with its machine-hours.
+
 Run it with `python3 -I tools/ci_stats.py` (standard library only).
 
 Given a window it reads the runs of the workflow, their jobs, the job logs and
@@ -58,7 +66,10 @@ import urllib.request
 import hashlib
 
 API = "https://api.github.com"
-TIMEOUT_MIN = 300      # the check job's timeout-minutes in .github/workflows/gate.yml
+TIMEOUT_MIN = 300      # gate.yml's check job timeout-minutes, when the file is not at hand
+WORKFLOW = "gate.yml"
+SKIP_STEP = "tools/check.sh"   # main-watch: the step a skipped run never starts
+SKIP_WORKFLOW = "main-watch.yml"
 ENV_SLOW_MIN = 10      # an environment step longer than this built something
 DEFAULT_ROWS = ["host-test,gpu-powervr", "host-test,gpu-vivante"]
 
@@ -268,7 +279,7 @@ class Api:
         return text
 
 
-def fetch_all(api, since, until, slice_h=6, gaps=None):
+def fetch_all(api, since, until, slice_h=6, gaps=None, workflow=WORKFLOW):
     """(runs, jobs_by_run, pulls) of the window, from the API object.
 
     A request the API refuses (Unavailable: rate limit without a token) does
@@ -278,7 +289,7 @@ def fetch_all(api, since, until, slice_h=6, gaps=None):
     repo = api.repo
     runs, seen = [], set()
     try:
-        _fetch_runs(api, repo, since, until, slice_h, runs, seen)
+        _fetch_runs(api, repo, since, until, slice_h, runs, seen, workflow)
     except Unavailable as e:
         gaps.append(f"runs: the listing stopped after {len(runs)} run(s) ({e})")
     jobs = {}
@@ -296,14 +307,14 @@ def fetch_all(api, since, until, slice_h=6, gaps=None):
     return runs, jobs, pulls
 
 
-def _fetch_runs(api, repo, since, until, slice_h, runs, seen):
+def _fetch_runs(api, repo, since, until, slice_h, runs, seen, workflow=WORKFLOW):
     t = since
     while t < until:
         e = min(t + slice_h * 3600, until)
         rng = f"{iso(t)}..{iso(e - 1)}"
         page = 1
         while True:
-            d = api.get_json(f"/repos/{repo}/actions/workflows/gate.yml/runs",
+            d = api.get_json(f"/repos/{repo}/actions/workflows/{workflow}/runs",
                              {"created": rng, "per_page": 100, "page": page})
             got = d.get("workflow_runs", [])
             for r in got:
@@ -429,13 +440,40 @@ def env_step(job):
     return None
 
 
-def hit_timeout(job, secs, log):
+def workflow_timeout(name, root=None):
+    """timeout-minutes of the `check` job of .github/workflows/<name>, read
+    from the tree; None when the file or the key is not there."""
+    base = os.path.basename(name)
+    root = root or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    try:
+        with open(os.path.join(root, ".github", "workflows", base)) as f:
+            text = f.read()
+    except OSError:
+        return None
+    m = re.search(r"^  check:\s*\n(?:(?:    .*|\s*)\n)*?    timeout-minutes:\s*(\d+)",
+                  text, re.M)
+    return int(m.group(1)) if m else None
+
+
+def skip_state(job):
+    """main-watch: "skipped" when the tools/check.sh step was skipped (main
+    unchanged: the job ended after main_watch.py), "ran" when it started,
+    "unknown" when the job has no such step or it never reached it."""
+    for s in job.get("steps") or []:
+        if s.get("name", "").startswith(SKIP_STEP):
+            if s.get("conclusion") == "skipped":
+                return "skipped"
+            return "ran" if s.get("started_at") else "unknown"
+    return "unknown"
+
+
+def hit_timeout(job, secs, log, limit=None):
     """A cancelled job the job's timeout-minutes ended: the job or one of its
     steps lasted (within a minute) TIMEOUT_MIN, or the log says so. Other
     cancellations (a newer push, by hand) are shorter and say nothing."""
     if (job.get("conclusion") or "") not in ("cancelled", "timed_out"):
         return False
-    lim = (TIMEOUT_MIN - 1) * 60
+    lim = ((limit or TIMEOUT_MIN) - 1) * 60
     steps = [step_secs(s) or 0 for s in job.get("steps") or []]
     return secs >= lim or max(steps, default=0) >= lim or log["timeout_text"]
 
@@ -480,7 +518,7 @@ def _days(since, until):
 
 
 def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
-            same_main_hours=6.0, left_out=None):
+            same_main_hours=6.0, left_out=None, timeout_min=None, workflow=WORKFLOW):
     """logs: job id -> log text (a job missing from it, or None, has no log
     to read: its scope is unknown, never guessed). pulls None: the merged
     pull requests are unknown. left_out: the measures the caller could not
@@ -497,7 +535,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         log = parse_log(text or "")
         log["fetched"] = text is not None
         concl = j.get("conclusion") or "unknown"
-        timeout = hit_timeout(j, dur, log)
+        timeout = hit_timeout(j, dur, log, timeout_min)
         evt = r.get("event", "")
         recs.append({
             "run": r["id"], "job": j["id"], "branch": r.get("head_branch"),
@@ -505,6 +543,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             "created": parse_ts(r.get("created_at")), "start": a, "end": b,
             "secs": dur, "conclusion": concl, "timeout": timeout,
             "runner": j.get("runner_name"), "env_secs": env_step(j),
+            "skip": skip_state(j) if workflow == SKIP_WORKFLOW else None,
             "log": log})
     # failing rows shared with other branches' runs at about the same main
     win = same_main_hours * 3600
@@ -557,9 +596,10 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         d = per_day.setdefault(day_of(parse_ts(p["merged_at"])),
                                {"runs": 0, "hours": 0.0, "merged": 0})
         d["merged"] += 1
+    na = [x for x in recs if x["skip"] == "skipped"]    # no scope line by design
     scoped = [x for x in recs if x["log"]["scopes"] is not None]
     allr = [x for x in scoped if re.search(r"\ball\b", x["log"]["scopes"])]
-    unknown = [x for x in recs if x["log"]["scopes"] is None]
+    unknown = [x for x in recs if x["log"]["scopes"] is None and x not in na]
     every = {}
     for x in scoped:
         for p in dict.fromkeys(x["log"]["every_row"]):
@@ -573,13 +613,14 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
     cancelled = [x for x in recs if x["conclusion"] in ("cancelled", "timed_out")]
     tmo = [x for x in cancelled if x["timeout"]]
     # the acceptance measures, each with the run IDs it counted
-    m["timeout"] = {"limit_min": TIMEOUT_MIN, "cancelled": len(cancelled),
+    m["timeout"] = {"limit_min": timeout_min or TIMEOUT_MIN, "cancelled": len(cancelled),
                     "by_timeout": len(tmo), "other_cancelled": len(cancelled) - len(tmo),
                     "runs": [x["run"] for x in tmo]}
     m["full_scope"] = {
         "runs": len(recs), "known": len(scoped), "scopes_all": len(allr),
         "share_of_known": len(allr) / len(scoped) if scoped else None,
         "unknown": len(unknown),
+        **({"n_a_skipped": len(na)} if workflow == SKIP_WORKFLOW else {}),
         "unknown_no_log": len([x for x in unknown if not x["log"]["fetched"]]),
         "unknown_no_scope_line": len([x for x in unknown if x["log"]["fetched"]]),
         "runs_all": [x["run"] for x in allr],
@@ -594,6 +635,14 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         {d: sum(1 for p in merged if day_of(parse_ts(p["merged_at"])) == d)
          for d in _days(since, until)} if known_pulls else None)
     m["merged_pr_numbers"] = sorted(p.get("number") for p in merged) if known_pulls else None
+    if workflow == SKIP_WORKFLOW:
+        grp = {}
+        for k in ("skipped", "ran", "unknown"):
+            rs = [x for x in recs if x["skip"] == k]
+            grp[k] = {"runs": len(rs), "hours": sum(secs(rs)) / 3600.0,
+                      "run_ids": [x["run"] for x in rs]}
+        m["main_watch"] = grp
+    m["workflow"] = workflow
     m["run_ids"] = [x["run"] for x in sorted(recs, key=lambda x: x["run"])]
     m["left_out"] = list(left_out or [])
     return {
@@ -652,13 +701,30 @@ def measures_text(m):
                   f"({t['other_cancelled']} cancelled otherwise)",
               "    runs: " + ids(t["runs"])]
     fs = m.get("full_scope")
-    if fs:
+    if fs and "n_a_skipped" in fs:
+        o += ["", f"(5) full scope ('scopes: all'): {fs['scopes_all']} of {fs['known']} runs with "
+                  f"a scope line = {share(fs['share_of_known'])}; n/a {fs['n_a_skipped']} "
+                  f"(skipped early, no check.sh); unknown {fs['unknown']}",
+              "    full-scope runs: " + ids(fs["runs_all"]),
+              "    unknown runs: " + ids(fs["runs_unknown"])]
+    elif fs:
         o += ["", f"(5) full scope ('scopes: all'): {fs['scopes_all']} of {fs['known']} runs with "
                   f"a scope line = {share(fs['share_of_known'])}; unknown {fs['unknown']} "
                   f"({fs['unknown_no_log']} without a log, "
                   f"{fs['unknown_no_scope_line']} whose log has no scope line)",
               "    full-scope runs: " + ids(fs["runs_all"]),
               "    unknown runs: " + ids(fs["runs_unknown"])]
+    mw = m.get("main_watch")
+    if mw:
+        o += ["", "(8) main-watch: runs that skipped early (main unchanged) and runs that ran rows"]
+        for k, label in (("skipped", "skipped early"), ("ran", "ran rows"),
+                         ("unknown", "unknown")):
+            d = mw[k]
+            o.append(f"    {label:<14} {d['runs']:>4} runs {d['hours']:>8.2f} machine-hours"
+                     f"   runs: {ids(d['run_ids'])}")
+        days = m["window"]["days"]
+        o.append(f"    machine-hours per day: skipped {mw['skipped']['hours'] / days:.2f}, "
+                 f"ran {mw['ran']['hours'] / days:.2f}")
     e = m.get("environment_step")
     if e:
         d = e["min"]
@@ -760,7 +826,7 @@ def compare_text(a, b):
     for k in ("max", "mean", "p90"):
         line(f"VMs at once, {k}", ma["vms_at_once"]["all"][k], mb["vms_at_once"]["all"][k])
     line("runs", len(ma.get("run_ids") or []) or None, len(mb.get("run_ids") or []) or None, n)
-    line(f"runs cancelled by the {TIMEOUT_MIN}-min timeout", g(ma, "timeout", "by_timeout"),
+    line(f"runs cancelled by the {g(ma, 'timeout', 'limit_min') or TIMEOUT_MIN}-min timeout", g(ma, "timeout", "by_timeout"),
          g(mb, "timeout", "by_timeout"), n)
     line("runs cancelled otherwise", g(ma, "timeout", "other_cancelled"),
          g(mb, "timeout", "other_cancelled"), n)
@@ -813,7 +879,7 @@ def measure(api, since, until, a):
     """Fetch and analyze one window; what could not be fetched is named in
     the report's measures.left_out instead of failing."""
     gaps = []
-    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps)
+    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow)
     logs, no_log = {}, 0
     if a.no_logs:
         gaps.append("job logs (--no-logs): " + LOG_MEASURES)
@@ -840,7 +906,7 @@ def measure(api, since, until, a):
         gaps.append("merged pull requests per day and machine-hours per merged pull "
                     "request: unknown")
     return analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours,
-                   left_out=gaps)
+                   left_out=gaps, timeout_min=a.timeout_min, workflow=a.workflow)
 
 
 EPILOG = """measures (each with the run IDs it counted):
@@ -896,6 +962,12 @@ def main(argv=None):
                          "stop cleanly and keep the cache for a rerun (default stop)")
     ap.add_argument("--reserve", type=int, default=3, metavar="N",
                     help="requests left unspent in each budget before pacing (default 3)")
+    ap.add_argument("--workflow", default=WORKFLOW, metavar="FILE",
+                    help="the workflow file whose runs, jobs and steps are read "
+                         "(default gate.yml); main-watch.yml adds the skipped/ran split")
+    ap.add_argument("--timeout-min", type=int, metavar="N",
+                    help="the job's timeout-minutes (default: read from the `check` job of "
+                         ".github/workflows/<FILE> in the tree)")
     ap.add_argument("--no-logs", action="store_true", help="do not read job logs")
     a = ap.parse_args(argv)
     if a.compare:
@@ -908,6 +980,15 @@ def main(argv=None):
         ap.error("--before/--after or --since/--until, not both")
     if not a.before and not (a.since and a.until):
         ap.error("--since and --until are required (or --before/--after, or --compare)")
+    if a.workflow != os.path.basename(a.workflow):
+        ap.error("--workflow takes a file name such as main-watch.yml")
+    if a.timeout_min is None:
+        a.timeout_min = workflow_timeout(a.workflow)
+        if a.timeout_min is None and a.workflow == WORKFLOW:
+            a.timeout_min = TIMEOUT_MIN
+        if a.timeout_min is None:
+            ap.error(f"no timeout-minutes for the check job of {a.workflow} in the tree: "
+                     "give --timeout-min")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     api = Api(a.cache, token, a.repo, on_limit=a.on_limit, reserve=a.reserve)
     try:

@@ -41,9 +41,13 @@ class FixtureApi:
         page = (params or {}).get("page", 1)
         if page != 1:
             return {"workflow_runs": [], "jobs": []} if "actions" in path else []
+        if path.endswith("/main-watch.yml/runs"):
+            return json.loads(load("mw-runs.json"))
         if path.endswith("/runs"):
             return json.loads(load("runs.json"))
         m = re.search(r"/runs/(\d+)/jobs$", path)
+        if m and m.group(1).startswith("300"):
+            return json.loads(load(f"mw-jobs-{m.group(1)}.json"))
         if m:
             return json.loads(load(f"jobs-{m.group(1)}.json"))
         if path == "/search/issues":
@@ -54,9 +58,10 @@ class FixtureApi:
 
     def get_log(self, job_id):
         # run 1006 has no log file: a log that could not be fetched
-        if not os.path.exists(os.path.join(FIX, f"log-{job_id}.txt")):
-            return None
-        return load(f"log-{job_id}.txt")
+        for n in (f"log-{job_id}.txt", f"mw-log-{job_id}.txt"):
+            if os.path.exists(os.path.join(FIX, n)):
+                return load(n)
+        return None
 
 
 api = FixtureApi()
@@ -146,6 +151,33 @@ check("env built", sorted(b["run"] for b in env["built_entries_runs"]), [1003, 1
 check("runner", [r["runner"] for r in rep["runners"]][:2], ["ci-vm-01", "ci-vm-02"])
 check("per day", rep["per_day"]["2026-12-01"]["runs"], 6)
 check("percentile", cs.pct([1, 2, 3, 4], 50), 2.5)
+
+# --workflow: main-watch.yml, one run that skipped early and one that ran rows
+check("workflow timeout read from the tree", (cs.workflow_timeout("gate.yml"),
+      cs.workflow_timeout("main-watch.yml")), (300, 90))
+check("workflow timeout: no such file", cs.workflow_timeout("nope.yml"), None)
+mr, mj, mp = cs.fetch_all(api, SINCE, UNTIL, workflow="main-watch.yml")
+check("main-watch runs read", [r["id"] for r in mr], [3001, 3002])
+mlogs = {j["id"]: api.get_log(j["id"]) for js in mj.values() for j in js}
+mrep = cs.analyze(mr, mj, mp, mlogs, SINCE, UNTIL, timeout_min=90, workflow="main-watch.yml")
+mm = mrep["measures"]
+w = mm["main_watch"]
+check("main-watch: skipped run", (w["skipped"]["run_ids"], w["skipped"]["hours"]), ([3001], 30 / 3600))
+check("main-watch: run with rows", (w["ran"]["run_ids"], w["ran"]["hours"]), ([3002], 1.5))
+check("main-watch: nothing unknown", w["unknown"]["runs"], 0)
+check("main-watch: timeout is the workflow's own", mm["timeout"]["limit_min"], 90)
+check("main-watch: scope of a skipped run is n/a, not unknown",
+      (mm["full_scope"]["n_a_skipped"], mm["full_scope"]["unknown"], mm["full_scope"]["known"]),
+      (1, 0, 1))
+check("main-watch: 90-min step counts as the timeout", cs.hit_timeout(
+    {"conclusion": "cancelled", "steps": []}, 90 * 60, nolog, 90), True)
+check("main-watch: 90 min is no timeout of the gate", cs.hit_timeout(
+    {"conclusion": "cancelled", "steps": []}, 90 * 60, nolog), False)
+mtxt = cs.report_text(mrep)
+check("main-watch text: split", "skipped early" in mtxt and "ran rows" in mtxt
+      and "n/a 1 (skipped early" in mtxt and "1.50 machine-hours" in mtxt, True)
+check("gate report has no main-watch split", "main_watch" in m or "(8)" in cs.report_text(rep), False)
+check("job without the check.sh step is unknown", cs.skip_state({"steps": []}), "unknown")
 
 # the text and --compare
 txt = cs.report_text(rep)
