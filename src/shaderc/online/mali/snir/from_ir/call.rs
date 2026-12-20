@@ -43,9 +43,8 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 ];
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
-/// takes the overloads).
-const BODIES: &[&str] =
-    &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp", "step"];
+/// takes the overloads): the ones with a file under builtins/.
+const BODIES: &[&str] = builtins::NAMES;
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
@@ -363,7 +362,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
         let body = match c.body {
-            Body::ClampSat if self.medium(ValueId(c.r)) => Body::ClampMinMax,
+            Body::Clamp(builtins::clamp::Kind::Sat) if self.medium(ValueId(c.r)) => {
+                Body::Clamp(builtins::clamp::Kind::MinMax)
+            }
             b => b,
         };
         let mut site = CallSite { t: self, c, mark };

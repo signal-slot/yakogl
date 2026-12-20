@@ -9,7 +9,8 @@
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The bodies Mesa's GLSL compiler gives the ES 2 float built-ins of step
-//! 1's class, as they stand when glsl_to_nir runs
+//! 1's class, as they stand when glsl_to_nir runs: one file of builtins/
+//! for each built-in, and here what they share
 //! (docs/notes/mali-shader-nir.md, section 4.2; step S10c). The
 //! translation ([`super::from_ir`]) builds one where the origin table says
 //! a call is (`ir::Origin::Builtin`), from the call's arguments, instead of
@@ -56,42 +57,70 @@
 
 use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
 
-/// The body built for a call.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Body {
-    /// `x * rsq(dot(x, x))` of a vector (builtin_functions.cpp:7176-7187).
-    Normalize,
-    /// `sqrt(dot(x, x))` of a vector (:7121-7129).
-    Length,
-    /// `I - 2.0 * (dot(N, I) * N)` of vectors (:7217-7227).
-    Reflect,
-    /// `lrp(x, y, a)` (:6723-6733), glsl_to_nir's `flrp` (glsl_to_nir.cpp
-    /// :2576-2577).
-    Mix,
-    /// `t = sat((x - edge0) / (edge1 - edge0))`, then `t * (t * (3.0 - 2.0 *
-    /// t))` (builtin_functions.cpp:6804-6824; the clamp is a saturate).
-    Smoothstep,
-    /// `pow(x, y)` (:6646-6650), glsl_to_nir's `fpow` (glsl_to_nir.cpp:2455).
-    Pow,
-    /// `a.yzx * b.zxy - a.zxy * b.yzx` (builtin_functions.cpp:7160-7173).
-    Cross,
-    /// `clamp(x, 0.0, 1.0)`: `min(max(x, 0.0), 1.0)` (:6709-6720,
-    /// ir_builder.cpp:211-214), a saturate after `do_algebraic`.
-    ClampSat,
-    /// `clamp(x, minVal, maxVal)` of bounds that are no constants:
-    /// `min(max(x, minVal), maxVal)`.
-    ClampMinMax,
-    /// `log(x)`: GLSL's `ir_unop_log` (:6656-6660), which glsl_to_nir
-    /// makes `nir_fmul_imm(nir_flog2(x), 1.0 / M_LOG2E)`
-    /// (glsl_to_nir.cpp:2178).
-    Log,
-    /// `exp(x)`: GLSL's `ir_unop_exp`, glsl_to_nir's
-    /// `nir_fexp2(nir_fmul_imm(x, M_LOG2E))` (glsl_to_nir.cpp:2177).
-    Exp,
-    /// `step(edge, x)`: a temporary `t` of x's type, each lane its own
-    /// assignment `t.i = b2f(x.i >= edge.i)` (`edge` whole when a float),
-    /// then `t` (builtin_functions.cpp:6758-6801).
-    Step,
+/* One file of builtins/ per built-in: its name, its `Kind` (which of its
+ * bodies), and `plan`, `reads` and `build` of it. A new built-in is its
+ * file and its line here, in name order. */
+macro_rules! bodies {
+    ($($m:ident => $V:ident,)*) => {
+        $(pub(super) mod $m;)*
+
+        /// The body built for a call: the built-in and which of its bodies.
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub(super) enum Body {
+            $($V($m::Kind),)*
+        }
+
+        /// The built-ins that have a file here.
+        pub(super) const NAMES: &[&str] = &[$($m::NAME,)*];
+
+        /// The body of a call to `name` of `width` lanes (the result's) with
+        /// `args`, or the refusal's text. `scaled`: the call is an operand of a
+        /// GLSL multiplication whose other operand is a constant.
+        pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<Body, &'static str> {
+            $(if name == $m::NAME {
+                return $m::plan(width, args, scaled).map(Body::$V);
+            })*
+            Err(NO_OVERLOAD)
+        }
+
+        /// How many times the body reads parameter `k` (each read a copy of the
+        /// argument's expression).
+        pub(super) fn reads(body: Body, k: usize) -> u8 {
+            match body {
+                $(Body::$V(kind) => $m::reads(kind, k),)*
+            }
+        }
+
+        /// Build `body` at `s`: the call's value, of `width` lanes.
+        pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
+            match body {
+                $(Body::$V(kind) => $m::build(s, kind, width),)*
+            }
+        }
+    };
+}
+
+bodies! {
+    clamp => Clamp,
+    cross => Cross,
+    exp => Exp,
+    length => Length,
+    log => Log,
+    mix => Mix,
+    normalize => Normalize,
+    pow => Pow,
+    reflect => Reflect,
+    smoothstep => Smoothstep,
+    step => Step,
+}
+
+/// The refusal of an overload no file here takes.
+const NO_OVERLOAD: &str = "a call to a built-in of an overload whose Mesa body is not translated";
+
+/// A genType argument of a call of `width` lanes, or a float one of a
+/// vector call.
+fn gen(a: &Arg, width: u8) -> bool {
+    a.width == width || a.width == 1
 }
 
 /// What [`plan`] reads of one argument.
@@ -105,81 +134,6 @@ pub(super) struct Arg {
     pub product: bool,
     /// Its expression is a GLSL `min` or `max`.
     pub minmax: bool,
-}
-
-/// The body of a call to `name` of `width` lanes (the result's) with
-/// `args`, or the refusal's text. `scaled`: the call is an operand of a
-/// GLSL multiplication whose other operand is a constant.
-pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<Body, &'static str> {
-    let vector = |a: &Arg| (2..=4).contains(&a.width) && a.width == width;
-    /* a genType argument, or a float one of a vector call */
-    let gen = |a: &Arg| a.width == width || a.width == 1;
-    let body = match (name, args) {
-        ("normalize", [x]) if vector(x) => {
-            /* `c * (x * rsq(..))`: reassociate_constant follows a product
-             * in x (opt_algebraic.cpp:175-226) */
-            if x.product && scaled {
-                return Err("a call to normalize of a product, in a product with a constant (GLSL's \
-                            reassociate_constant moves the constant into it)");
-            }
-            Body::Normalize
-        }
-        ("normalize", _) => return Err("a call to normalize of a float (Mesa's body is sign(x), not translated yet)"),
-        ("length", [x]) if (2..=4).contains(&x.width) && width == 1 => Body::Length,
-        ("length", _) => return Err("a call to length of a float (Mesa's body is sqrt(x * x), not translated yet)"),
-        ("reflect", [i, n]) if vector(i) && vector(n) => {
-            /* `2.0 * (dot(N, I) * N)`: reassociate_constant swaps the 2.0
-             * with a constant N or a constant inside a product N */
-            if n.product || n.konst.is_some() {
-                return Err("a call to reflect whose N is a product or a constant (GLSL's reassociate_constant \
-                            moves the body's 2.0)");
-            }
-            Body::Reflect
-        }
-        ("reflect", _) => return Err("a call to reflect of floats (Mesa's body is not translated yet)"),
-        ("mix", [x, y, a]) if x.width == width && y.width == width && gen(a) => Body::Mix,
-        ("smoothstep", [e0, e1, x]) if x.width == width && gen(e0) && e1.width == e0.width => Body::Smoothstep,
-        ("pow", [x, y]) if x.width == width && y.width == width => Body::Pow,
-        ("log", [x]) if x.width == width => Body::Log,
-        ("exp", [x]) if x.width == width => Body::Exp,
-        ("step", [edge, x]) if x.width == width && gen(edge) => Body::Step,
-        ("cross", [a, b]) if width == 3 && a.width == 3 && b.width == 3 => {
-            if a.product || b.product {
-                return Err("a call to cross of a product (GLSL's do_rebalance_tree reads through the body's \
-                            swizzle)");
-            }
-            Body::Cross
-        }
-        ("clamp", [x, lo, hi]) if x.width == width && gen(lo) && hi.width == lo.width => {
-            if x.minmax {
-                return Err("a call to clamp of a min or max (GLSL's do_minmax_prune and do_rebalance_tree)");
-            }
-            let all = |a: &Arg, v: f32| a.konst.is_some_and(|k| k[..a.width as usize].iter().all(|&c| c == v));
-            match (lo.konst, hi.konst) {
-                /* is_zero and is_one compare as floats: -0.0 is zero */
-                _ if all(lo, 0.0) && all(hi, 1.0) => Body::ClampSat,
-                (None, None) => Body::ClampMinMax,
-                _ => {
-                    return Err("a call to clamp with constant bounds other than 0.0 and 1.0 (GLSL's \
-                                do_minmax_prune and saturate rules)")
-                }
-            }
-        }
-        _ => return Err("a call to a built-in of an overload whose Mesa body is not translated"),
-    };
-    Ok(body)
-}
-
-/// How many times the body reads parameter `k` (each read a copy of the
-/// argument's expression).
-pub(super) fn reads(body: Body, k: usize) -> u8 {
-    match (body, k) {
-        (Body::Normalize, _) => 3,
-        (Body::Length | Body::Reflect | Body::Cross, _) => 2,
-        (Body::Smoothstep, 0) => 2,
-        (Body::ClampSat, 1 | 2) => 0,
-        _ => 1,
-    }
 }
 
 /// A value of the body: its source and its width (1 for a float, which an
@@ -254,123 +208,3 @@ fn dot<S: Site>(s: &mut S, a: Val, b: Val) -> Result<Val, PassError> {
 }
 
 const MINMAX: u8 = fp::PRESERVE_NAN | fp::PRESERVE_INF;
-
-/// Build `body` at `s`: the call's value, of `width` lanes.
-pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
-    if !matches!(body, Body::Smoothstep | Body::Step) {
-        s.expression();
-    }
-    match body {
-        Body::Normalize => {
-            let x = s.param(0)?;
-            let (a, b) = (s.param(0)?, s.param(0)?);
-            let d = dot(s, a, b)?;
-            let r = op(s, NirOp::Frsq, 0, &[d])?;
-            op(s, NirOp::Fmul, 0, &[x, r])
-        }
-        Body::Length => {
-            let (a, b) = (s.param(0)?, s.param(0)?);
-            let d = dot(s, a, b)?;
-            op(s, NirOp::Fsqrt, 0, &[d])
-        }
-        Body::Reflect => {
-            let i = s.param(0)?;
-            let two = s.imm(2.0)?;
-            let (n, i2) = (s.param(1)?, s.param(0)?);
-            let d = dot(s, n, i2)?;
-            let n2 = s.param(1)?;
-            let m = op(s, NirOp::Fmul, 0, &[d, n2])?;
-            let m = op(s, NirOp::Fmul, 0, &[two, m])?;
-            op(s, NirOp::Fsub, 0, &[i, m])
-        }
-        Body::Mix => {
-            let (x, y, a) = (s.param(0)?, s.param(1)?, s.param(2)?);
-            op(s, NirOp::Flrp, 0, &[x, y, a])
-        }
-        Body::Pow => {
-            let (x, y) = (s.param(0)?, s.param(1)?);
-            op(s, NirOp::Fpow, 0, &[x, y])
-        }
-        Body::Log => {
-            let x = s.param(0)?;
-            let l = op(s, NirOp::Flog2, 0, &[x])?;
-            let k = s.nir_imm(1.0 / core::f64::consts::LOG2_E, l)?;
-            op(s, NirOp::Fmul, 0, &[l, k])
-        }
-        Body::Exp => {
-            let x = s.param(0)?;
-            let k = s.nir_imm(core::f64::consts::LOG2_E, x)?;
-            let m = op(s, NirOp::Fmul, 0, &[x, k])?;
-            op(s, NirOp::Fexp2, 0, &[m])
-        }
-        Body::Cross => {
-            let a = s.param(0)?;
-            let a = s.swizzle(a, &[1, 2, 0])?;
-            let b = s.param(1)?;
-            let b = s.swizzle(b, &[2, 0, 1])?;
-            let l = op(s, NirOp::Fmul, 0, &[a, b])?;
-            let a = s.param(0)?;
-            let a = s.swizzle(a, &[2, 0, 1])?;
-            let b = s.param(1)?;
-            let b = s.swizzle(b, &[1, 2, 0])?;
-            let r = op(s, NirOp::Fmul, 0, &[a, b])?;
-            op(s, NirOp::Fsub, 0, &[l, r])
-        }
-        Body::ClampSat => {
-            let x = s.param(0)?;
-            op(s, NirOp::Fsat, MINMAX, &[x])
-        }
-        Body::ClampMinMax => {
-            let (x, lo) = (s.param(0)?, s.param(1)?);
-            let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
-            let hi = s.param(2)?;
-            op(s, NirOp::Fmin, MINMAX, &[m, hi])
-        }
-        Body::Step => {
-            /* `t` is of x's type, the call's; `gequal(swizzle(x, i, 1),
-             * edge)` reads x first. A lowered body's `b2f` is of its
-             * float16 type (lower_precision) */
-            let b2f = if s.lowered() { NirOp::B2f16 } else { NirOp::B2f32 };
-            let t = s.temp_lanes(width, |s, i| {
-                let x = s.param(1)?;
-                let x = if width == 1 { x } else { s.swizzle(x, &[i])? };
-                let e = s.param(0)?;
-                let e = if e.width == 1 { e } else { s.swizzle(e, &[i])? };
-                let c = op(s, NirOp::Fge, 0, &[x, e])?;
-                op(s, b2f, 0, &[c])
-            })?;
-            s.expression();
-            s.read(t)
-        }
-        Body::Smoothstep => {
-            /* `t` is of x's type, the call's */
-            let t = s.temp(width, |s| {
-                let (x, e0) = (s.param(2)?, s.param(0)?);
-                let a = op(s, NirOp::Fsub, 0, &[x, e0])?;
-                let (e1, e0) = (s.param(1)?, s.param(0)?);
-                let b = op(s, NirOp::Fsub, 0, &[e1, e0])?;
-                let q = op(s, NirOp::Fdiv, 0, &[a, b])?;
-                /* `clamp(q, 0.0, 1.0)` of ir_builder (min2(max2(..)),
-                 * builtin_functions.cpp's smoothstep); GLSL's saturate
-                 * rule does not take the fp16 constants of a lowered
-                 * body (Mesa's print of a mediump smoothstep) */
-                if s.lowered() {
-                    let zero = s.imm(0.0)?;
-                    let m = op(s, NirOp::Fmax, MINMAX, &[q, zero])?;
-                    let one = s.imm(1.0)?;
-                    return op(s, NirOp::Fmin, MINMAX, &[m, one]);
-                }
-                op(s, NirOp::Fsat, MINMAX, &[q])
-            })?;
-            s.expression();
-            let (t0, t1) = (s.read(t)?, s.read(t)?);
-            let three = s.imm(3.0)?;
-            let two = s.imm(2.0)?;
-            let t2 = s.read(t)?;
-            let m = op(s, NirOp::Fmul, 0, &[two, t2])?;
-            let d = op(s, NirOp::Fsub, 0, &[three, m])?;
-            let m = op(s, NirOp::Fmul, 0, &[t1, d])?;
-            op(s, NirOp::Fmul, 0, &[t0, m])
-        }
-    }
-}
