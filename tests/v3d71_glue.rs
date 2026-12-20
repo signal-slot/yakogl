@@ -1382,7 +1382,7 @@ fn what_glue71_does_not_carry_is_refused_by_name() {
     named(refused(&|d| d.index_count2 = 3), 6);
     // an instance drawn alone is refused only when its program reads
     // gl_InstanceID (tests/v3d71_instance_alone.rs)
-    let mut reads = programs().0.clone();
+    let mut reads = programs().0;
     reads.desc.vs.uses_iid = true;
     let mut one = base;
     one.instance_id = 2;
