@@ -47,6 +47,10 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 const BODIES: &[&str] =
     &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "log", "exp", "step"];
 
+/// The built-ins of one GLSL opcode that glsl_to_nir makes with a
+/// builder of nir_builtin_builder.c, built by builtins.rs too.
+const NIR_BUILDER_BODIES: &[&str] = &["asin"];
+
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
 /// its result's value in the table.
@@ -68,7 +72,7 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
         if !srcs.is_empty() && srcs.iter().all(|a| constant_expr(m, a.val, 0)) {
             return Err(shape(CONSTANT_CALL));
         }
-        if !BODIES.contains(&name) {
+        if !BODIES.contains(&name) && !NIR_BUILDER_BODIES.contains(&name) {
             return Err(shape(builtin_shape(name)));
         }
     }
