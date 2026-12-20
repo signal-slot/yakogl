@@ -538,8 +538,12 @@ pi5_gm_gap() {
 # no deps needed. common is the gl_test image of tools/cts/common-tree.txt
 # (and glmark2 with PI5_COMMON_GM=1), deqp the dEQP-GLES2 images of
 # tools/cts/pi5-full-tree.txt (stage 1: DEQP_WORK of the rpi_5 layout).
+# A held console lease's file route: BOARD_CONSOLE_LOG alone reaches board.sh as
+# BOARD_UART=file:<path> (board.sh pi5 reads either; an explicit BOARD_UART stays).
+if [ "$board" = pi5 ] && [ -z "${BOARD_UART:-}" ] && [ -n "${BOARD_CONSOLE_LOG:-}" ]; then export BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
 if [ "$board" = pi5 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: pi5 $what at $H8 (dry run: nothing is built or run)"
+    [ -z "${BOARD_UART:-}" ] || echo "board-stage.sh: board.sh runs with BOARD_UART=$BOARD_UART"
     case "$what" in
     common)
         pi5_gm_gap
