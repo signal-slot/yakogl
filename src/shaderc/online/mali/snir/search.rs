@@ -49,9 +49,10 @@
 //! shader by name ([`SearchError::Refused`]) when a match reaches it; it is
 //! never answered differently from Mesa. The pass may have replaced
 //! instructions before it refuses, so a refused shader is dropped, not
-//! compiled. The conditions not ported are `is_unsigned_multiple_of_*`
-//! (`nir_def_num_lsb_zero`) and `only_lower_{8,16}_bits_used` of a scalar
-//! (`nir_def_bits_used`); `is_only_used_as_float` refuses a use by a
+//! compiled. `is_unsigned_multiple_of_*` asks `nir_def_num_lsb_zero`
+//! ([`super::range_analysis::num_lsb_zero`], its table cleared after each
+//! replacement as Mesa's `numlsb_ht`). The condition not ported is
+//! `only_lower_{8,16}_bits_used` of a scalar (`nir_def_bits_used`); `is_only_used_as_float` refuses a use by a
 //! texture instruction (`nir_tex_instr_src_type`).
 //!
 //! Everything lives in the scratch arena: the states, the worklists and
@@ -59,10 +60,11 @@
 
 use super::super::MaliError;
 use super::fp_class::{alu_of, const_as_float, fc, is_const, FpState};
+use super::range_analysis::{num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
     alu_type, fp, metadata, rules_bifrost, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId,
-    Kind, NirOp, Parent, Shader, Stage,
+    Kind, NirOp, Parent, PassError, Shader, Stage,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -164,6 +166,8 @@ struct Search<'p, 'a> {
     automaton_worklist: AVec<'a, InstrId>,
     candidates: AVec<'a, u16>,
     fp: FpState<'a>,
+    /// `numlsb_ht` (:862-867).
+    numlsb: RangeHt<'a>,
 }
 
 /// `nir_algebraic_impl` (:841-916) running `pass` on the shader's impl.
@@ -188,9 +192,13 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
         automaton_worklist: AVec::new(),
         candidates: AVec::new(),
         fp: FpState::new(),
+        numlsb: RangeHt::new(),
     };
     let r = s.run(sh);
-    let Search { states, key_start, items_of, scratch_state, worklist, automaton_worklist, candidates, fp, .. } = s;
+    let Search {
+        states, key_start, items_of, scratch_state, worklist, automaton_worklist, candidates, fp, numlsb, ..
+    } = s;
+    numlsb.release(sh);
     fp.release(arena);
     candidates.release(arena);
     automaton_worklist.release(arena);
@@ -411,6 +419,7 @@ impl<'p, 'a> Search<'p, 'a> {
             }
             if self.replace_instr(sh, i, rule.search, rule.replace, rule.comm_exprs)? {
                 self.fp.invalidate();
+                core::mem::take(&mut self.numlsb).release(sh);
                 return Ok(true);
             }
         }
@@ -831,7 +840,29 @@ impl<'p, 'a> Search<'p, 'a> {
             | VarCond::IsUnsignedMultipleOf8
             | VarCond::IsUnsignedMultipleOf16
             | VarCond::IsUnsignedMultipleOf32
-            | VarCond::IsUnsignedMultipleOf64 => return Err(self.refused(c.name())),
+            | VarCond::IsUnsignedMultipleOf64 => {
+                /* ffs(test) - 1 zero bits in every component read */
+                let num = match c {
+                    VarCond::IsUnsignedMultipleOf2 => 1,
+                    VarCond::IsUnsignedMultipleOf4 => 2,
+                    VarCond::IsUnsignedMultipleOf8 => 3,
+                    VarCond::IsUnsignedMultipleOf16 => 4,
+                    VarCond::IsUnsignedMultipleOf32 => 5,
+                    _ => 6,
+                };
+                let mut all = true;
+                for &k in comps {
+                    let lsb = num_lsb_zero(sh, &mut self.numlsb, (d, k)).map_err(|e| match e {
+                        PassError::Refused { pass, shape } => SearchError::Refused { pass, shape },
+                        PassError::Mali(m) => SearchError::Mali(m),
+                    })?;
+                    if lsb < num {
+                        all = false;
+                        break;
+                    }
+                }
+                all
+            }
         })
     }
 
