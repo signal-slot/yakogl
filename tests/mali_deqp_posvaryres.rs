@@ -44,9 +44,9 @@
 //! constant lane beside an interpolated one waits for the link). A store
 //! at a run-time index into a four-element varying array takes Mesa's `ilt`
 //! tree (nir/index_tree.rs, item posvaryres-diff), so `var_float_static`,
-//! `var_float_sloop` and `var_vec2_static` are byte-equal, and
-//! `var_vec2_sloop`, `var_vec3_static` and `var_vec4_sloop` differ in their
-//! fragment shader only. The other [`DIFFERS`] compile at fp32 where Mesa
+//! `var_float_sloop`, `var_vec2_static` and `var_vec4_sloop` are byte-equal,
+//! and `var_vec2_sloop` and `var_vec3_static` differ in their fragment shader
+//! only. The other [`DIFFERS`] compile at fp32 where Mesa
 //! narrows to fp16 (vsunif V3) and with an equality select per element
 //! where Mesa bisects the index with `lt`
 //! (`docs/notes/mali-deqp-varylink.md`, lower-dynwrite).
@@ -68,6 +68,7 @@ const LOWERED: &[&str] = &[
     "var_float_sloop",
     "var_float_static",
     "var_vec2_static",
+    "var_vec4_sloop",
     /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
      * measure; its test no longer ignored (cdf62204b) */
     "rnd_basic70",
@@ -102,7 +103,6 @@ const DIFFERS: &[&str] = &[
     "tmp_vec4_sloop",
     "var_vec2_sloop",
     "var_vec3_static",
-    "var_vec4_sloop",
     "vec2_direct",
     "vec2_dyn",
     "vec2_sloop",
@@ -451,7 +451,6 @@ fn var_vec4_dyn() {
 
 /// `indexing.varying_array.vec4_dynamic_write_static_loop_read`: a `vec4` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: `vs.varying` is Mesa's; the fragment loop's sum reads `var[1]` before `var[0]`"]
 fn var_vec4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec4_sloop");
 }
