@@ -101,6 +101,7 @@ macro_rules! bodies {
 }
 
 bodies! {
+    acos => Acos,
     asin => Asin,
     clamp => Clamp,
     cross => Cross,
@@ -116,6 +117,7 @@ bodies! {
     refract => Refract,
     smoothstep => Smoothstep,
     step => Step,
+    tan => Tan,
 }
 
 /// The built-ins whose vector arguments are as wide as their dot product,

@@ -48,15 +48,16 @@ pub(super) fn build<S: Site>(s: &mut S, _: Kind, _width: u8) -> Result<Val, Pass
 fn asin<S: Site>(s: &mut S, x: Val) -> Result<Val, PassError> {
     if s.lowered() {
         let wide = op(s, NirOp::F2f32, 0, &[x])?;
-        let r = build_asin(s, wide)?;
+        let r = build_asin(s, wide, true)?;
         return op(s, NirOp::F2f16, 0, &[r]);
     }
-    build_asin(s, x)
+    build_asin(s, x, true)
 }
 
-/// `build_asin(x, true)`: Abramowitz and Stegun's 4.45 with its Taylor
-/// series for `|x| < 0.21502245`.
-fn build_asin<S: Site>(s: &mut S, x: Val) -> Result<Val, PassError> {
+/// `build_asin(x, piecewise)`: Abramowitz and Stegun's 4.45, with its
+/// Taylor series for `|x| < 0.21502245` when `piecewise` (asin's; acos.rs
+/// takes 4.45 alone).
+pub(super) fn build_asin<S: Site>(s: &mut S, x: Val, piecewise: bool) -> Result<Val, PassError> {
     let abs_x = op(s, NirOp::Fabs, 0, &[x])?;
     /* nir_ffma_weak_imm12(abs_x, -0.0187293, 0.0742610) */
     let k2 = s.nir_imm(0.0742610, x)?;
@@ -77,6 +78,9 @@ fn build_asin<S: Site>(s: &mut S, x: Val) -> Result<Val, PassError> {
     let amb = op(s, NirOp::FfmaWeak, 0, &[neg, expr_tail, half_pi])?;
     let sign = op(s, NirOp::Fsign, 0, &[x])?;
     let result0 = op(s, NirOp::Fmul, 0, &[sign, amb])?;
+    if !piecewise {
+        return Ok(result0);
+    }
     /* the Taylor series: `x * ffma_weak(x * x, 1.0 / 6.0, 1.0)` */
     let x2 = op(s, NirOp::Fmul, 0, &[x, x])?;
     let k2 = s.nir_imm(1.0, x)?;
