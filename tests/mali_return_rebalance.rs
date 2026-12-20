@@ -27,7 +27,14 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_return_rebalance
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the three are byte-equal as well: there the return's
+//! value is a store to the expanded call's `return_tmp`
+//! (snir/from_ir/user_calls.rs), which GLSL's passes (glsl.rs
+//! `passes_nir`) take as the `ir_return` rvalue it is in GLSL.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 

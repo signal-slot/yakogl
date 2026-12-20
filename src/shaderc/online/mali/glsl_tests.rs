@@ -356,7 +356,10 @@ fn the_shader_nir_entry_swaps_a_constant_without_folding_it() {
         let l = codegen::lower_source(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
         let run =
             |r: Result<Option<super::Rewritten<'_>>, MaliError>| r.expect("no refusal").expect("a rewrite").0.to_vec();
-        (run(super::passes(&l.module, false, &|_| false, s)), run(super::passes_nir(&l.module, false, &|_| false, s)))
+        (
+            run(super::passes(&l.module, false, &|_| false, s)),
+            run(super::passes_nir(&l.module, false, &|_| false, &|_| false, s)),
+        )
     })
     .expect("the scratch arena is free");
     let six = Op::ConstF32([6.0f32.to_bits(); 4]);

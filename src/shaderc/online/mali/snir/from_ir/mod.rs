@@ -331,7 +331,13 @@ pub fn shader_of<'r, 'a>(
     origins(m)?;
     glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
-    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
+    /* a store to a call's `param` or `return_tmp` is the call's argument
+     * or the callee's return value, an rvalue of the `ir_call` or the
+     * `ir_return` that GLSL's do_rebalance_tree handles (user_calls.rs) */
+    let call_var = |l: crate::shaderc::online::ir::LocalId| {
+        matches!(user.roles.get(l.0 as usize), Some(Role::Param | Role::Return))
+    };
+    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width), so the exact widths still hold */
