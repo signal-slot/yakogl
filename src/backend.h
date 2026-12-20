@@ -42,7 +42,12 @@ enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTR
 			  * program's variant for its vertex-input key, shc_backend
 			  * vertex_variant). A backend whose fetch is a plain dword
 			  * copy and whose compiler decodes sets its bit. */
-			 GLES_ATTRIBF_RAW = 16 };
+			 GLES_ATTRIBF_RAW = 16,
+			 /* not a source format: the fetch fills the components a
+			  * non-integer array lacks with (0, 0, 0, 1), so an array
+			  * narrower than its input is fetched in place with its own
+			  * component count (core/backend.rs GLES_ATTRIBF_NARROW) */
+			 GLES_ATTRIBF_NARROW = 17 };
 #define GLES_ATTRIBF_BIT(f) (1u << (unsigned)(f))
 /* Stencil operations, in the ISPB encoding order (= Vulkan's). */
 enum gles_stencil_op { GLES_SOP_KEEP=0, GLES_SOP_ZERO, GLES_SOP_REPLACE, GLES_SOP_INCR_SAT,

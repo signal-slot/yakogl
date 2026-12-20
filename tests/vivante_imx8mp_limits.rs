@@ -402,7 +402,8 @@ fn the_vivante_table_and_flags_are_pinned() {
     assert_eq!(unsafe { CStr::from_ptr(b.name) }.to_str().unwrap(), "Vivante GC7000UL (i.MX8MP)"); // :3322
     assert_eq!(
         b.native_attrib_formats, // :3325-3329
-        gles_attribf_bit(GLES_ATTRIBF_BYTE)
+        gles_attribf_bit(GLES_ATTRIBF_NARROW) // the fetch fills a narrower array's other lanes
+            | gles_attribf_bit(GLES_ATTRIBF_BYTE)
             | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
             | gles_attribf_bit(GLES_ATTRIBF_SHORT)
             | gles_attribf_bit(GLES_ATTRIBF_USHORT)

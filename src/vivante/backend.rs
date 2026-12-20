@@ -5042,8 +5042,14 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     name: super::profile::ACTIVE.name.as_ptr(),
     /* the front end reads byte and short arrays as they lie, so the GL core
      * does not have to convert them to float32 first; the integer ones
-     * (glVertexAttribIPointer) it widens to 32-bit integers (BYTE_I/SHORT_I) */
-    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_BYTE)
+     * (glVertexAttribIPointer) it widens to 32-bit integers (BYTE_I/SHORT_I).
+     * An element names the array's own component count (NUM) and the fetch
+     * fills the rest of the input register with (0, 0, 0, 1), so an array
+     * narrower than its input is fetched in place too (GLES_ATTRIBF_NARROW;
+     * Mesa 26.2.1 etnaviv_state.c:766 takes NUM from the source format, and
+     * its shader key has no vertex format in it) */
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_NARROW)
+        | gles_attribf_bit(GLES_ATTRIBF_BYTE)
         | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
         | gles_attribf_bit(GLES_ATTRIBF_SHORT)
         | gles_attribf_bit(GLES_ATTRIBF_USHORT)
