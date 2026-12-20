@@ -81,6 +81,13 @@ pub(super) enum Body {
     /// `clamp(x, minVal, maxVal)` of bounds that are no constants:
     /// `min(max(x, minVal), maxVal)`.
     ClampMinMax,
+    /// `log(x)`: GLSL's `ir_unop_log` (:6656-6660), which glsl_to_nir
+    /// makes `nir_fmul_imm(nir_flog2(x), 1.0 / M_LOG2E)`
+    /// (glsl_to_nir.cpp:2178).
+    Log,
+    /// `exp(x)`: GLSL's `ir_unop_exp`, glsl_to_nir's
+    /// `nir_fexp2(nir_fmul_imm(x, M_LOG2E))` (glsl_to_nir.cpp:2177).
+    Exp,
 }
 
 /// What [`plan`] reads of one argument.
@@ -129,6 +136,8 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
         ("mix", [x, y, a]) if x.width == width && y.width == width && gen(a) => Body::Mix,
         ("smoothstep", [e0, e1, x]) if x.width == width && gen(e0) && e1.width == e0.width => Body::Smoothstep,
         ("pow", [x, y]) if x.width == width && y.width == width => Body::Pow,
+        ("log", [x]) if x.width == width => Body::Log,
+        ("exp", [x]) if x.width == width => Body::Exp,
         ("cross", [a, b]) if width == 3 && a.width == 3 && b.width == 3 => {
             if a.product || b.product {
                 return Err("a call to cross of a product (GLSL's do_rebalance_tree reads through the body's \
@@ -185,6 +194,9 @@ pub(super) trait Site {
     /// a float of the type's base): an `ir_constant`, so a `const_temp`
     /// read here (glsl_to_nir.cpp:2833-2847).
     fn imm(&mut self, x: f32) -> Result<Val, PassError>;
+    /// glsl_to_nir's own constant (`nir_fmul_imm`'s, nir_builder.h): a
+    /// `load_const` of `x` at the bit size of `like`, made here.
+    fn nir_imm(&mut self, x: f64, like: Val) -> Result<Val, PassError>;
     /// The operation `op` of `comps` lanes over `srcs`, read as given.
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError>;
     /// `nir_swizzle` of `v` (an `ir_swizzle`, a `mov`).
@@ -265,6 +277,18 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
         Body::Pow => {
             let (x, y) = (s.param(0)?, s.param(1)?);
             op(s, NirOp::Fpow, 0, &[x, y])
+        }
+        Body::Log => {
+            let x = s.param(0)?;
+            let l = op(s, NirOp::Flog2, 0, &[x])?;
+            let k = s.nir_imm(1.0 / core::f64::consts::LOG2_E, l)?;
+            op(s, NirOp::Fmul, 0, &[l, k])
+        }
+        Body::Exp => {
+            let x = s.param(0)?;
+            let k = s.nir_imm(core::f64::consts::LOG2_E, x)?;
+            let m = op(s, NirOp::Fmul, 0, &[x, k])?;
+            op(s, NirOp::Fexp2, 0, &[m])
         }
         Body::Cross => {
             let a = s.param(0)?;
