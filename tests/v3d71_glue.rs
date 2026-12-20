@@ -1380,7 +1380,15 @@ fn what_glue71_does_not_carry_is_refused_by_name() {
     // malformed; one starting with GL_NONE draws (tests/v3d71_drawbuf_shift.rs)
     named(refused(&|d| d.targets[0].out_shift = 4), 5);
     named(refused(&|d| d.index_count2 = 3), 6);
-    named(refused(&|d| d.instance_id = 2), 7);
+    // an instance drawn alone is refused only when its program reads
+    // gl_InstanceID (tests/v3d71_instance_alone.rs)
+    let mut reads = programs().0.clone();
+    reads.desc.vs.uses_iid = true;
+    let mut one = base;
+    one.instance_id = 2;
+    assert_eq!(glue71::ops(&one, &f, Some(&input)).unwrap().len(), 1);
+    let input_iid = glue71::DrawInputs { program: &reads, ..input };
+    named(glue71::ops(&one, &f, Some(&input_iid)).unwrap_err(), 7);
     let z = [0.0f32; 4];
     named(refused(&|d| d.depth_texels = z.as_ptr()), 8);
     named(refused(&|d| d.prim = 9), 9);
