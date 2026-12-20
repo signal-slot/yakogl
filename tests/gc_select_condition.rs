@@ -18,7 +18,8 @@
 //!
 //! - no `not`; 2 `cmp`s: the float compare, and `c`, which is also read as
 //!   a number. It was 8 `cmp`s and 6 `not`s.
-//! - 37 instructions (it was 49).
+//! - 21 instructions (it was 49; 37 until each arm's value was read by
+//!   its join directly, tests/gc_if_join_operands.rs).
 //!
 //! The values: the program runs in `tests/common`'s interpreter of encoded
 //! GC7000 instructions and each output must be what the GLSL says, bit for
@@ -213,5 +214,5 @@ fn a_select_tests_the_integer_itself() {
     let hist = |n: &str| count(&sh.code, n);
     assert_eq!(hist("not"), 0, "a negation swaps the select's answers");
     assert_eq!(hist("cmp"), 2, "only the float compare and `c`, which is read as a number too");
-    assert_eq!(sh.code.len(), 37, "instructions");
+    assert_eq!(sh.code.len(), 21, "instructions");
 }
