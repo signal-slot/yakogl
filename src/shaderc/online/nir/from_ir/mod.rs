@@ -340,6 +340,9 @@ pub fn shader_of<'r, 'a>(
     let m = folded.as_ref().unwrap_or(m);
     /* before the GLSL passes, which read the table too */
     origins(m)?;
+    /* a constant expression reassociate_constant moves, its value */
+    let moved = glsl_const::reassociated(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
+    let m = moved.as_ref().unwrap_or(m);
     glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     /* a store to a call's `param` or `return_tmp` is the call's argument
@@ -418,7 +421,7 @@ fn translate<'r, 'a>(
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
-    cf::calls_in_conds(m, cond_calls::cleared(m, tree, conds, arena)?)?;
+    cf::calls_in_conds(m, cond_calls::cleared(m, tree, conds, arena)?, uses, call_list)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     user_calls::returned_builtins(m, user.roles)?;

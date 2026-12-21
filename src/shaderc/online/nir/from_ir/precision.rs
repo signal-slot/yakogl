@@ -341,8 +341,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// With `read` false the temporary is not read (a dead assignment's,
     /// [`Tx::dead_lowerp`]): its def is the store's value.
     fn lowerp(&mut self, first: InstrId, def: DefId, read: bool) -> Result<DefId, PassError> {
+        self.hoist(first, def, read, "lowerp", true)
+    }
+
+    /// The statement `name = def` (`f2f32(def)` when `widen`) of a
+    /// temporary of no precision where the current statement starts,
+    /// `def`'s instructions (from `first`) moved into it, and the
+    /// temporary's read where `def` was ([`Tx::lowerp`]; a built-in's
+    /// `<name>_retval` in an `if`'s condition, cf.rs
+    /// [`Tx::cond_retval`]).
+    pub(super) fn hoist(
+        &mut self,
+        first: InstrId,
+        def: DefId,
+        read: bool,
+        name: &'a str,
+        widen: bool,
+    ) -> Result<DefId, PassError> {
         let comps = self.b.sh.def(def).comps;
-        let tmp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, "lowerp")?;
+        let tmp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, name)?;
         let last = self.b.sh.def_instr(def);
         let before = self.b.sh.instr_prev(first);
         let was = self.b.cursor;
@@ -361,7 +378,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 x = next;
             }
             t.b.cursor = cur;
-            let wide = t.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?;
+            let wide = if widen { t.b.alu(NirOp::F2f32, &[AluSrc::from(def)])? } else { def };
             t.store_deref(deref, wide, comps, (1 << comps) - 1)
         })?;
         /* the read where the variable's read was: after what the

@@ -10299,13 +10299,26 @@ impl<'a> Lower<'_, 'a> {
                     /* two inner swizzles, or an inner swizzle under a
                      * conversion of the whole (`int(v.yzwx)`): which read
                      * is which is not known */
-                    let (lanes, n) = match (lanes_of(a), lanes_of(b)) {
-                        (Some(p), Some(q)) if p != q => (0, 0),
-                        _ if form == ir::Splat::Narrow => (0, 0),
-                        (Some(p), _) | (None, Some(p)) => p,
-                        (None, None) => (0, 0),
+                    let mid_of = |s: ir::Splat| match s {
+                        ir::Splat::Chain { mid, mid_n, .. } => (mid, mid_n),
+                        _ => (0, 0),
                     };
-                    ir::Splat::Chain { lanes, n, form: ir::Splat::form_code(form) }
+                    /* a second inner swizzle of a read already marked is
+                     * the next level of the same read (a value of a chain
+                     * is read once, from_ir/statements.rs `chains`; the
+                     * inner level is marked first): `mid`. A third is not
+                     * held. */
+                    let ((lanes, n), (mid, mid_n)) = match (lanes_of(a), lanes_of(b)) {
+                        _ if form == ir::Splat::Narrow => ((0, 0), (0, 0)),
+                        (Some(p), Some(q)) if p != q => match mid_of(a) {
+                            (_, 0) if p.1 > 0 && q.1 > 0 => (p, q),
+                            m if m == q => (p, m),
+                            _ => ((0, 0), (0, 0)),
+                        },
+                        (Some(p), _) | (None, Some(p)) => (p, mid_of(a)),
+                        (None, None) => ((0, 0), (0, 0)),
+                    };
+                    ir::Splat::Chain { lanes, n, form: ir::Splat::form_code(form), mid, mid_n }
                 }
                 (a, b) => merge(a, b),
             };
@@ -10370,7 +10383,7 @@ impl<'a> Lower<'_, 'a> {
             /* the inner swizzle, of the inner value's width */
             let n = width(self, base);
             let lanes = (0..n).fold(0u8, |a, k| a | (inner.swizzle[k] & 3) << (2 * k));
-            self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8, form: 0 });
+            self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8, form: 0, mid: 0, mid_n: 0 });
         }
     }
 
@@ -10412,7 +10425,7 @@ impl<'a> Lower<'_, 'a> {
             return;
         }
         let lanes = (0..n).fold(0u8, |a, k| a | (k as u8) << (2 * k));
-        self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8, form: 0 });
+        self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8, form: 0, mid: 0, mid_n: 0 });
     }
 
     /// Keep `args` in [`ir::Module::origin_args`]: (first, count), or
