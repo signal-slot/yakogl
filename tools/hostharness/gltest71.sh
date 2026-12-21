@@ -14,6 +14,9 @@
 # arm is the Zephyr image's); this script does that build for gpu-v3d71 with
 # the Linux OSAL's host model of the carve-out.
 #
+# gate-row: row: tools   hostharness gltest71.sh (Pi 5 gl_test cases through the 7.1 table)
+# gate-row: run: no_board_env tools/hostharness/gltest71.sh
+#
 # usage: gltest71.sh [out dir]      (default: a fresh directory under $TMPDIR)
 # environment: GLTEST71_REUSE=1 keeps an existing out dir's build;
 #              CARGO_TOOLCHAIN (default: the default toolchain, as the gate's
