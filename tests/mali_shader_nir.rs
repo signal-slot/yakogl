@@ -302,7 +302,8 @@ fn a_sampler_array_takes_one_index_per_element() {
 /// element, is read by nothing (st/mesa binds no texture there,
 /// st_atom_texture.c:118-120), and the draw binds a texture at every index
 /// of the list. The path refuses it by name; the old path takes the
-/// program, its one look-up at index 0 (binding 1).
+/// program, its one look-up at Mesa's index 1 (binding 1), and index 0
+/// names the same binding: a texture the draw samples anyway.
 #[test]
 fn an_index_no_look_up_reads_leaves_the_program_to_the_old_path() {
     let _one = serial();
@@ -312,7 +313,7 @@ fn an_index_no_look_up_reads_leaves_the_program_to_the_old_path() {
         path_verdict(UV_VS, fs),
         "the product's shader NIR program: a descriptor index no look-up reads below one that is read"
     );
-    assert_eq!(linked(UV_VS, fs), (false, NO_SAMPLER, (vec![1], Some(1), 0)));
+    assert_eq!(linked(UV_VS, fs), (false, NO_SAMPLER, (vec![1, 1], Some(1), 0)));
 }
 
 /// One sampler uniform declared in both stages and read in both: each
