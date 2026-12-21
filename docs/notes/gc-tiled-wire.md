@@ -1228,10 +1228,12 @@ agree with `layout.rs`. It does not show what the hardware does.
   mode 1 (SINGLE_BUFFER(2) with `PE_DEPTH_CONFIG` SUPER_TILED, the pair
   gc_tiled_rt's depth-only arm emits) reads `SUPER_INTERLEAVED`: the PE
   writes the D24S8 surface in 4x4 tiles in the `Interleaved` super-tile
-  order. `layout::SUPER_ORDER` is `Drm`, and `ds_cache`'s `resolve_depth`,
-  `seed_depth` and `copy_plane` reach a `SuperTiled` surface through
-  `layout::offset`, so with gc_tiled_rt on they read and write that surface
-  in the wrong order (a host defect; the knob is off by default). Colour TS:
+  order. `ds_cache`'s `resolve_depth`, `seed_depth` and `copy_plane` (and
+  `depth_format`'s super-tiled read and write) reach a `SuperTiled` surface
+  through `layout::depth_offset`, which uses `layout::DEPTH_SUPER_ORDER`
+  (`Interleaved`), so they read and write it in the PE's order (item
+  super-order-depth, `tests/gc_depth_super_order.rs`). Colour and textures
+  keep `layout::SUPER_ORDER` (`Drm`), which the board did not decide. Colour TS:
   arms 1 to 3 `YES` (`gc-ts-probe.md`, "Result (item x2-ts-probe-d)").
   The answer below, item x2-ts-probe-c's, is kept for its TS half; its
   "Which granule and order?" bullet is superseded by this one.

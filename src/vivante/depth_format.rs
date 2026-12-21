@@ -125,7 +125,7 @@ const fn bytes_per_pixel(format: PeDepthFormat) -> usize {
 
 /// Read a SUPER_TILED depth surface (W12a groundwork, docs/notes/gc-tiled-wire.md)
 /// into `dst`, `h` rows of `pitch` floats: pixel `(x, y)` is at
-/// `layout::offset(Layout::SuperTiled, x, y, bpp, stride)`, the float is
+/// `layout::depth_offset(Layout::SuperTiled, x, y, bpp, stride)`, the float is
 /// D24S8 `(word >> 8) / 16777215` or D16 `half / 65535`, rounded to f32 as
 /// `resolve_depth`'s linear read does. A texel outside the surface and the
 /// pitch's padding keep their value. Panics if `w > pitch` or `dst` is
@@ -146,7 +146,7 @@ pub fn read_super_tiled(
     let rows = h.min(surface.len().div_ceil(stride.max(1) as usize) as u32);
     for y in 0..rows {
         for x in 0..cols {
-            let at = layout::offset(Layout::SuperTiled, x, y, bpp as u32, stride);
+            let at = layout::depth_offset(Layout::SuperTiled, x, y, bpp as u32, stride);
             let Some(b) = surface.get(at..at + bpp) else { continue };
             dst[y as usize * pitch as usize + x as usize] = match format {
                 PeDepthFormat::D16 => (u16::from_le_bytes([b[0], b[1]]) as f64 / 65535.0) as f32,
@@ -215,7 +215,7 @@ pub fn read_super_tiled_ts(
     let rows = h.min(surface.len().div_ceil(stride.max(1) as usize) as u32);
     for y in 0..rows {
         for x in 0..cols {
-            let at = layout::offset(Layout::SuperTiled, x, y, bpp as u32, stride);
+            let at = layout::depth_offset(Layout::SuperTiled, x, y, bpp as u32, stride);
             if at + bpp > surface.len() {
                 continue;
             }
@@ -249,7 +249,7 @@ pub fn write_super_tiled(
     let rows = h.min(surface.len().div_ceil(stride.max(1) as usize) as u32);
     for y in 0..rows {
         for x in 0..cols {
-            let at = layout::offset(Layout::SuperTiled, x, y, bpp as u32, stride);
+            let at = layout::depth_offset(Layout::SuperTiled, x, y, bpp as u32, stride);
             let Some(b) = surface.get_mut(at..at + bpp) else { continue };
             let f = src[y as usize * pitch as usize + x as usize];
             let d = if f.is_nan() { 0.0 } else { f.clamp(0.0, 1.0) } as f64;
@@ -316,7 +316,7 @@ mod super_tiled_tests {
                     _ => {}
                 }
                 lin[(y * tw + x) as usize] = v;
-                let at = layout::offset(Layout::SuperTiled, x, y, bpp, stride);
+                let at = layout::depth_offset(Layout::SuperTiled, x, y, bpp, stride);
                 s[at..at + bpp as usize].copy_from_slice(&v.to_le_bytes()[..bpp as usize]);
             }
         }
@@ -368,7 +368,7 @@ mod super_tiled_tests {
                 for x in 0..w {
                     let (a, b) = (src[(y * pitch + x) as usize], back[(y * pitch + x) as usize]);
                     assert!((a - b).abs() <= tol, "{format:?} ({x}, {y}): {a} vs {b}");
-                    let at = layout::offset(Layout::SuperTiled, x, y, bpp as u32, stride);
+                    let at = layout::depth_offset(Layout::SuperTiled, x, y, bpp as u32, stride);
                     covered[at..at + bpp].fill(true);
                     if format == PeDepthFormat::D24S8 {
                         assert_eq!(s[at], before[at], "stencil byte at ({x}, {y})");
@@ -400,7 +400,7 @@ mod super_tiled_tests {
             let n = vals.len() as u32;
             write_super_tiled(format, &mut s, stride, n, 1, &vals, n);
             for (x, &v) in vals.iter().enumerate() {
-                let at = layout::offset(Layout::SuperTiled, x as u32, 0, ds.bytes_per_pixel, stride);
+                let at = layout::depth_offset(Layout::SuperTiled, x as u32, 0, ds.bytes_per_pixel, stride);
                 let got = u32::from_le_bytes(core::array::from_fn(|i| {
                     if i < ds.bytes_per_pixel as usize {
                         s[at + i]
@@ -420,7 +420,7 @@ mod super_tiled_tests {
     #[test]
     fn d24_extremes() {
         let (mut s, stride, ..) = surface(PeDepthFormat::D24S8);
-        let at = layout::offset(Layout::SuperTiled, 0, 0, 4, stride);
+        let at = layout::depth_offset(Layout::SuperTiled, 0, 0, 4, stride);
         let mut dst = [0f32; 1];
         for (word, want) in
             [(0x0000_00ffu32, 0.0f32), (0xffff_ff00, 1.0), (0x8000_0000, (0x80_0000 as f64 / 16_777_215.0) as f32)]
@@ -460,7 +460,7 @@ mod super_tiled_tests {
             for y in 0..h {
                 for x in 0..pitch {
                     let i = (y * pitch + x) as usize;
-                    let in_tile0 = x < w && layout::offset(Layout::SuperTiled, x, y, bpp as u32, stride) < 128;
+                    let in_tile0 = x < w && layout::depth_offset(Layout::SuperTiled, x, y, bpp as u32, stride) < 128;
                     let want = if in_tile0 { cleared } else { plain[i] };
                     n += in_tile0 as usize;
                     assert_eq!(got[i].to_bits(), want.to_bits(), "{format:?} ({x}, {y})");

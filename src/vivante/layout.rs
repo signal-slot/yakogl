@@ -52,7 +52,9 @@
 //!   Vivante driver is recalled to address its "mode 2" super-tiles, a
 //!   recollection, not a source read here). A board dump of a super-tiled
 //!   target (gt-tiled-probe) settles which one is the GC7000UL's; only
-//!   [`super_index`] needs to change.
+//!   [`super_index`] needs to change. For depth it is settled: the PE writes
+//!   a super-tiled D24S8 surface in `Interleaved` ([`DEPTH_SUPER_ORDER`],
+//!   [`depth_offset`]); colour and textures keep [`SUPER_ORDER`].
 //!
 //! Strides are bytes between two pixel rows of the *padded linear* surface,
 //! as in Mesa: [`stride`]. In a tiled layout four rows (one tile row) are
@@ -88,8 +90,19 @@ pub enum SuperOrder {
     Interleaved,
 }
 
-/// The order [`offset`] uses.
+/// The order [`offset`] uses: colour and texture surfaces (`tex_layout.rs`).
+/// Not decided by the board: the TS probe's arm 3 fits both orders
+/// (docs/notes/gc-ts-probe.md, "Result (item x2-ts-probe-d)").
 pub const SUPER_ORDER: SuperOrder = SuperOrder::Drm;
+
+/// The order the pixel engine writes a `SUPER_TILED` depth surface in, which
+/// [`depth_offset`] uses. Measured on the Armadillo-X2 (GC7000UL, the
+/// i.MX8MP's GPU): under SINGLE_BUFFER(2) with `PE_DEPTH_CONFIG` SUPER_TILED,
+/// gl_test case 247 mode 1 reads `SUPER_INTERLEAVED` (docs/notes/gc-ts-probe.md,
+/// "Result (item x2-ts-probe-d)"; docs/notes/gc-tiled-wire.md, W12 "Gate
+/// answer"). Every CPU path that reads or writes a super-tiled depth/stencil
+/// surface (`ds_cache.rs`, `depth_format.rs`) goes through it.
+pub const DEPTH_SUPER_ORDER: SuperOrder = SuperOrder::Interleaved;
 
 /// `value` rounded up to a multiple of `to` (`to` > 0).
 pub const fn align_up(value: u32, to: u32) -> u32 {
@@ -168,6 +181,12 @@ pub const fn super_index(order: SuperOrder, x: u32, y: u32) -> u32 {
 /// super-tiles in [`SUPER_ORDER`].
 pub const fn offset(layout: Layout, x: u32, y: u32, bpp: u32, stride: u32) -> usize {
     offset_in(layout, SUPER_ORDER, x, y, bpp, stride)
+}
+
+/// [`offset`] for a depth/stencil surface: super-tiles in
+/// [`DEPTH_SUPER_ORDER`]. `Linear` and `Tiled` are the same as [`offset`].
+pub const fn depth_offset(layout: Layout, x: u32, y: u32, bpp: u32, stride: u32) -> usize {
+    offset_in(layout, DEPTH_SUPER_ORDER, x, y, bpp, stride)
 }
 
 /// [`offset`] with the super-tile order given.

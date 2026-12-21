@@ -107,7 +107,7 @@ struct Surface {
     /// ([`pe_private`], `tiled_rt.rs`). A live plane keeps its surface's
     /// layout ([`select_in`]); [`copy_plane`], [`seed_depth`] and
     /// [`resolve_depth`] read and write a `SuperTiled` one through
-    /// `layout::offset` and `depth_format` (W12a groundwork,
+    /// `layout::depth_offset` and `depth_format` (W12a groundwork,
     /// docs/notes/gc-tiled-wire.md), the linear one as before; a
     /// whole-clear value is layout-free.
     layout: Layout,
@@ -289,7 +289,7 @@ pub fn pe_private(gl: &GlesDraw, scale: u32) -> bool {
 /// Unlike [`pe_private`] (which a draw into a tiled colour shadow needs, and
 /// which stays as it is), a depth texture (bit 30) and depth texels the CPU
 /// wrote are allowed: every CPU path reads and writes a `SuperTiled` surface
-/// through `layout::offset` ([`seed_depth`], [`resolve_depth`],
+/// through `layout::depth_offset` ([`seed_depth`], [`resolve_depth`],
 /// [`copy_plane`]), and the texture unit samples it super-tiled
 /// (depth_sample.rs, [`depth_view_layout`]). The backend asks this only with
 /// `gc_tiled_rt` on (`backend::depth_only_tiled`).
@@ -567,7 +567,7 @@ pub fn gone(id: u32, pending: impl Fn(u32) -> bool) {
 ///
 /// One stride and two layouts (`Linear` and `SuperTiled`, W12a groundwork):
 /// each pixel of the shorter one's rows is copied from its place in one to
-/// its place in the other (`layout::offset`), with the same mask. Reached
+/// its place in the other (`layout::depth_offset`), with the same mask. Reached
 /// only with `gc_tiled_rt` on: no surface leaves `Linear` without it (the
 /// one caller that asks for `SuperTiled` is src/vivante/backend.rs:3374,
 /// behind `tiled_rt_spec`'s `tiled_rt_on()` at src/vivante/backend.rs:744).
@@ -633,7 +633,7 @@ fn copy_plane(
     if let Some((sl, dl, stride, rows)) = remap {
         for y in 0..rows {
             for x in 0..stride / 4 {
-                let (sa, da) = (layout::offset(sl, x, y, 4, stride), layout::offset(dl, x, y, 4, stride));
+                let (sa, da) = (layout::depth_offset(sl, x, y, 4, stride), layout::depth_offset(dl, x, y, 4, stride));
                 let (Some(sw), Some(dw)) = (sb.get(sa..sa + 4), db.get_mut(da..da + 4)) else { continue };
                 let sv = u32::from_ne_bytes([sw[0], sw[1], sw[2], sw[3]]);
                 let dv = u32::from_ne_bytes([dw[0], dw[1], dw[2], dw[3]]);
@@ -740,7 +740,7 @@ fn cpu_writable(scale: u32, layout: Layout) -> bool {
 
 /// Put `v` (plane bits only, `mask`) into pixel (`x`, `y`) of a surface of
 /// `stride` bytes a row in `l` at `scale`: at scale 1 the word at its
-/// `layout::offset`; at scale 2 (`Linear`) every word of its 2x2 block, all
+/// `layout::depth_offset`; at scale 2 (`Linear`) every word of its 2x2 block, all
 /// four samples, the broadcast [`convert_plane`] makes going 1 to 2. The
 /// other plane's bits are kept; a word past `px` is left alone.
 fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, mask: u32, v: u32) {
@@ -750,7 +750,7 @@ fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, 
         word.copy_from_slice(&((old & !mask) | (v & mask)).to_ne_bytes());
     };
     if scale == 1 {
-        put(layout::offset(l, x, y, 4, stride));
+        put(layout::depth_offset(l, x, y, 4, stride));
         return;
     }
     let (s, stride) = (scale as usize, stride as usize);
@@ -779,7 +779,7 @@ fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, 
 /// depth the texels no longer hold.
 ///
 /// A `SuperTiled` surface (W12a groundwork) takes each texel at its place
-/// there (`layout::offset`, the offsets `depth_format::write_super_tiled`
+/// there (`layout::depth_offset`, the offsets `depth_format::write_super_tiled`
 /// writes, with the same rounding: `depth_unorm24`). Texels come only with
 /// `GlesDraw::depth_texels`, which a `pe_private` draw (above) never carries;
 /// with `gc_tiled_rt` on, a depth-only pass into a depth texture
@@ -843,7 +843,7 @@ fn seed_depth(
     if e.layout == Layout::SuperTiled {
         for y in 0..rows as u32 {
             for x in 0..cols as u32 {
-                let at = layout::offset(Layout::SuperTiled, x, y, 4, e.stride);
+                let at = layout::depth_offset(Layout::SuperTiled, x, y, 4, e.stride);
                 let Some(word) = px.get_mut(at..at + 4) else { continue };
                 let old = u32::from_ne_bytes([word[0], word[1], word[2], word[3]]);
                 word.copy_from_slice(&((old & PLANE_MASK[STENCIL]) | t.unorm24(x, y) << 8).to_ne_bytes());
@@ -935,7 +935,7 @@ pub enum PlaneOut {
 /// ([`PLANE_MASK`]):
 ///
 /// - scale 1: pixel (x, y) is word (y, x), row-linear at the row stride, or
-///   at its `layout::offset` in a `SuperTiled` surface;
+///   at its `layout::depth_offset` in a `SuperTiled` surface;
 /// - scale 2 (a 4x FBO, the surface twice as wide and high): pixel (x, y)'s
 ///   four samples are the 2x2 block of words at row 2y, column 2x; the
 ///   top-left one, word `2y * stride / 4 + 2x`, is taken as sample 0, which
@@ -1021,7 +1021,7 @@ pub unsafe fn resolve_plane(
                 let (cols, rows) = (w.min(e.stride / 4), h.min(e.rows));
                 for y in 0..rows {
                     for x in 0..cols {
-                        let at = layout::offset(Layout::SuperTiled, x, y, 4, e.stride);
+                        let at = layout::depth_offset(Layout::SuperTiled, x, y, 4, e.stride);
                         let Some(s) = px.get(at..at + 4) else { continue };
                         // SAFETY: the caller's contract, `x < w <= pitch`, `y < h`.
                         unsafe {
@@ -1077,7 +1077,7 @@ pub unsafe fn resolve_plane(
 /// row, into the surface that holds the plane (`YakoglBackend::ds_write`,
 /// the reverse of [`resolve_plane`]). Rows are top-down at GL's y, as
 /// [`seed_depth`] writes them: pixel (x, y) is word (y, x), row-linear at
-/// the row stride, or at its `layout::offset` in a `SuperTiled` surface. A
+/// the row stride, or at its `layout::depth_offset` in a `SuperTiled` surface. A
 /// depth element becomes bits 31..8 of the word
 /// ([`ds_retention::depth_unorm24`]), a stencil one bits 7..0; the other
 /// plane's bits are kept ([`PLANE_MASK`]). A 4x surface (scale 2, `Linear`)
