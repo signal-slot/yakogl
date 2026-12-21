@@ -124,6 +124,32 @@ check("env step: max min", es["min"]["max"], 45.0)
 check("env step: over 10 min", (es["over"], [r["run"] for r in es["runs_over"]]),
       (2, [1003, 1005]))
 check("env step: n", (es["min"]["n"], es["no_step"]), (6, 0))
+# measure 6 with the shared gate-env action (.github/actions/gate-env): in the
+# jobs API its step is named 'the gate environment (...)', not the workflow's
+# old inline 'the project environment (...)'; both names must count
+check("env step: old name still matches",
+      cs.env_step({"steps": [{"name": "the project environment (the dependency layout, "
+                                                "tools/cts/deps-env.sh)",
+                              "started_at": "2026-12-01T00:00:00Z",
+                              "completed_at": "2026-12-01T00:00:20Z"}]}), 20.0)
+check("env step: gate-env name matches",
+      cs.env_step({"steps": [{"name": "the gate environment (warm check, then the job-built "
+                                                "dependencies; ./.github/actions/gate-env)",
+                              "started_at": "2026-12-01T00:00:00Z",
+                              "completed_at": "2026-12-01T00:00:30Z"}]}), 30.0)
+check("env step: another step is not the environment step",
+      cs.env_step({"steps": [{"name": "Set up job",
+                              "started_at": "2026-12-01T00:00:00Z",
+                              "completed_at": "2026-12-01T00:02:00Z"}]}), None)
+ge = json.loads(load("jobs-gate-env-step.json"))["jobs"]
+gruns = [{"id": 7001, "event": "pull_request", "created_at": "2026-12-01T00:00:00Z"},
+         {"id": 7002, "event": "pull_request", "created_at": "2026-12-01T01:00:00Z"}]
+ges = cs.analyze(gruns, {7001: [ge[0]], 7002: [ge[1]]}, [], {}, SINCE, UNTIL)["measures"] \
+    ["environment_step"]
+check("gate-env fixture: both runs read their env step", (ges["min"]["n"], ges["no_step"]), (2, 0))
+check("gate-env fixture: over 10 min counted, under not",
+      (ges["over"], [r["run"] for r in ges["runs_over"]],
+       [r["min"] for r in ges["runs_over"]]), (1, [7001], [12.0]))
 # measure 7: merged per day (#11 and #13 merged in the window, #10 before it)
 check("merged per day", m["merged_per_day"], {"2026-12-01": 2})
 check("merged numbers", m["merged_pr_numbers"], [11, 13])
