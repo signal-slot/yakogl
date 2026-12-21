@@ -56,10 +56,8 @@ pub fn build<'s>(
      * side computes and the kept side leaves a link constant was refused
      * here until the fragment fold negated a link constant times -1.0 as
      * Mesa's `fneg` does, conditionals.combined.10.) */
-    if vs_if_over_gl(m, m.body) {
-        if vs_fold_differs(m) {
-            return Err(MaliError::ControlFlow);
-        }
+    if vs_if_over_gl(m, m.body) && vs_fold_differs(m) {
+        return Err(MaliError::ControlFlow);
     }
     vs.counted = vs.inputs_read()?;
     /* Mesa numbers the attribute locations a load still reads where its
