@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-7cf13d17-linuxcmp: the GPU clocks and SoC voltage under the board's Linux, read on the board (sysfs, /sys/firmware/fdt)
+## /sys/devices/platform/40000000.mix_gpu_ml/clk (galcore's own measurement), before run 1
+gpu0 mc clock: 1000003496 HZ.
+gpu0 sh clock: 999968206 HZ.
+gpu1 mc clock: 999978086 HZ.
+gpu1 sh clock: 999974948 HZ.
+gpu16 mc clock: 499998669 HZ.
+## the same, before and after run 2
+gpu0 mc clock: 1000033521 HZ.
+gpu0 sh clock: 1000009649 HZ.
+gpu0 mc clock: 999974190 HZ.
+gpu0 sh clock: 999912936 HZ.
+## /sys/firmware/fdt, node gpu3d@38000000 (dtc -I dtb)
+		compatible = "fsl,imx8-gpu";
+		reg = <0x00 0x38000000 0x00 0x8000>;
+		interrupts = <0x00 0x03 0x04>;
+		clocks = <0x02 0xf8 0x02 0x134 0x02 0x65 0x02 0x66>;
+		clock-names = "core", "shader", "axi", "ahb";
+		assigned-clocks = <0x02 0x133 0x02 0x134 0x02 0x65 0x02 0x66>;
+		assigned-clock-parents = <0x02 0x41 0x02 0x41 0x02 0x38 0x02 0x38>;
+		assigned-clock-rates = <0x3b9aca00 0x3b9aca00 0x2faf0800 0x17d78400>;
+		power-domains = <0x77>;
+		status = "okay";
+## /sys/class/regulator/*/{name,microvolts} (PCA9450: BUCK1 is VDD_SOC)
+BUCK1 950000
+BUCK2 950000
+BUCK4 3300000
+BUCK5 1800000
+BUCK6 1100000
+## kernel: Galcore version 6.4.11.p4.1190909; CONFIG_DEBUG_FS is not set, CONFIG_IO_STRICT_DEVMEM=y (the CCM at 0x30380000 is claimed by the clock driver: not readable through /dev/mem)

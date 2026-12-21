@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-7cf13d17-linuxcmp: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=7cf13d1738555a259e24b54d243a5464385bcb88
+date=2026-12-21
+result=none
+variant=linuxcmp
+scope=gl_test case 262 vsfscost under our image at 800 MHz (default) and 1000 MHz (CONFIG_YAKOGL_DRV_GPU_VIVANTE_1000MHZ), and the same work under the board's own Linux with the vendor GPU driver (tools/vivante/linux_vsfscost.c); measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)
