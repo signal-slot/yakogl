@@ -48,7 +48,7 @@ use super::super::{
 use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
-use super::lower_samplers::Bindings;
+use super::lower_samplers::{self, Bindings};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
@@ -223,6 +223,13 @@ impl Samplers {
             let element = i - b.index[k] as usize;
             if element >= var.ty.array.max(1) as usize {
                 return refuse("a descriptor index of no sampler uniform");
+            }
+            /* a sampler in a structure: the split variable's element is
+             * the one of its rows' (lower_samplers.rs `member_binding`) */
+            if let Some(path) = var.name.strip_prefix(lower_samplers::SPLIT_PREFIX) {
+                *slot = lower_samplers::member_binding(m.uniforms, path, element)
+                    .map_or(refuse("a structure's sampler the front end's reflection does not name"), Ok)?;
+                continue;
             }
             /* the translation names the variable after the module's row
              * (from_ir/tex.rs `sampler_var`: an array's row is `a[0]`) */
