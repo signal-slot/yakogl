@@ -588,9 +588,11 @@ grep -qF "\`$nname\`, rows 53, 55 of" "$ns/README.md" \
 	&& ok "rows list: the README names the rows" || bad "rows list: README"
 grep -qE '^dEQP-GLES3\.' "$ns/cases.tsv" \
 	&& ok "rows list: cases.tsv lists cases" || bad "rows list: cases.tsv lists no dEQP-GLES3 case: $(head -3 "$ns/cases.tsv")"
-! grep -q 'e53' "$ns/README.md" \
+# The entry's name alone: the slice names the tree's commit, and a commit's hex may hold "e53".
+e53='(^|[^0-9a-f])e53([^0-9a-f]|$)'
+! grep -qE "$e53" "$ns/README.md" \
 	&& ok "rows list: the entry between the rows is not in the slice" \
-	|| bad "rows list: e53 in the slice: $(grep -n 'e53' "$ns/README.md")"
+	|| bad "rows list: e53 in the slice: $(grep -nE "$e53" "$ns/README.md")"
 python3 -I "$here/imx8mp-gles3-merge.py" --table "$TABLE" --mustpass "$MUST" --check --partial "$ns" > "$tmp/m9.txt" 2>&1 \
 	&& ok "rows list: merge --check --partial passes" || bad "rows list: merge --check: $(cat "$tmp/m9.txt")"
 rm -rf "$nl/r"
