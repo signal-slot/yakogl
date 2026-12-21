@@ -139,6 +139,20 @@ bodies! {
     tan => Tan,
 }
 
+/// Parameter `k` of `body` is read only inside the `if` the body builds
+/// ([`Site::branch`]): in its condition or in its branches. GLSL's
+/// `do_tree_grafting` grafts into an `if`'s condition only when the
+/// condition is the variable itself (opt_tree_grafting.cpp:243-252: it
+/// does not visit the condition's operands) and not into its branches,
+/// another basic block; so a local read there once stays a variable.
+pub(super) fn in_if(body: Body, k: usize) -> bool {
+    match body {
+        Body::Faceforward(kind) => faceforward::in_if(kind, k),
+        /* refract reads each parameter in its temporaries too */
+        _ => false,
+    }
+}
+
 /// The built-ins whose vector arguments are as wide as their dot product,
 /// not as their float result (length's and distance's).
 pub(super) const DOT_WIDE: &[&str] = &[distance::NAME, length::NAME];

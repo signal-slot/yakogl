@@ -233,6 +233,12 @@ pub(super) fn grafts(
             Chain::Arg { call, .. } => calls.iter().any(|c| c.r == call),
             _ => false,
         };
+        /* a read the body makes inside its `if` only (faceforward's): GLSL
+         * does not graft into an `if`'s condition's operands, nor into its
+         * branches ([`builtins::in_if`]); the body reads the variable */
+        if in_body && in_if(chain, calls, r) {
+            continue;
+        }
         let in_arg = in_look_up || in_body;
         let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
         if matches!(chain[r], Chain::Arg { .. }) && !in_arg {
@@ -383,6 +389,21 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
         v = call as usize;
     }
     n
+}
+
+/// The read at `i`, inside a built-in body's argument, is a parameter's
+/// read that a body of its chain of calls makes inside its `if` only
+/// ([`builtins::in_if`]).
+fn in_if(chain: &[Chain], calls: &[Call], i: usize) -> bool {
+    let mut v = i;
+    while let Chain::Arg { call, k } = chain[v] {
+        let Some(c) = calls.iter().find(|c| c.r == call) else { break };
+        if builtins::in_if(c.body, usize::from(k)) {
+            return true;
+        }
+        v = call as usize;
+    }
+    false
 }
 
 /// The constructors with a constant argument and another one: the stores
