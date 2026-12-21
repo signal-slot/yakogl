@@ -63,6 +63,7 @@ use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
  * line of `bodies!` below, both in name order. */
 pub(super) mod acos;
 pub(super) mod asin;
+pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
 pub(super) mod distance;
@@ -120,6 +121,7 @@ macro_rules! bodies {
 bodies! {
     acos => Acos,
     asin => Asin,
+    atan => Atan,
     clamp => Clamp,
     cross => Cross,
     distance => Distance,
@@ -232,6 +234,10 @@ pub(super) trait Site {
     /// `v`, a parameter's read, is a precision conversion of the
     /// argument (`f2fmp` or `f2f32`, precision.rs).
     fn converted(&self, v: Val) -> bool;
+    /// glsl_to_nir's own integer constant (`nir_imm_intN_t`) of
+    /// `nir_copysign`'s masks at the bit size of `like`: the sign bit, or
+    /// with `rest` every other bit. A `load_const` of one lane made here.
+    fn nir_imm_sign(&mut self, like: Val, rest: bool) -> Result<Val, PassError>;
 }
 
 /// An operation of glsl_to_nir: its width the widest operand's, a float
