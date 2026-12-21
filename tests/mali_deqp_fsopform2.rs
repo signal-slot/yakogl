@@ -34,7 +34,7 @@ mod mali_ref;
 
 /// The references that compile byte-equal, without the `deqp_fsopform2_`
 /// prefix.
-const LOWERED: &[&str] = &["mk_adda", "abs_fmaa", "mk_negsrc", "splat_adda"];
+const LOWERED: &[&str] = &["mk_adda", "abs_fmaa", "mk_negsrc", "splat_adda", "op_addb"];
 
 /// The references that differ from Mesa with the gate open, and what
 /// differs (the steps after fsopform2-lower own them).
@@ -52,9 +52,6 @@ const STAYS_REFUSED: &[&str] = &[
     /* a negated product as an FMA's addend: the constant pairs in another
      * FAU order and sign (`Neg@FmaC`) */
     "neg_fmac",
-    /* `u_in0 * u_in1` of lowp mat3s: 36 words against Mesa's 31
-     * (`Op@AddB`) */
-    "op_addb",
     /* a constant `mat2` minus a lane: 13 words against Mesa's 11
      * (`Splat@NegSrc`) */
     "splat_negsrc",
@@ -62,7 +59,7 @@ const STAYS_REFUSED: &[&str] = &[
 
 /// The references of [`STAYS_REFUSED`] that the shader NIR path
 /// (`mali-shader-nir`) compiles byte-equal to Mesa's.
-const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "op_addb", "const_negsrc", "mk_mulb", "splat_negsrc"];
+const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "const_negsrc", "mk_mulb", "splat_negsrc"];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
@@ -126,8 +123,10 @@ fn neg_fmac() {
     mali_ref::assert_matches("deqp_fsopform2_neg_fmac");
 }
 
+/// `matrix.mul.uniform_lowp_mat3_mat3_fragment`: `u_in0 * u_in1` of lowp
+/// mat3s, the column sums as Mesa's late "DPH" chains of `FMA.v2f16`
+/// (plan #494 fix-s3b-cf6m, `nir_fs/cf6m_pairs.rs`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
 fn op_addb() {
     mali_ref::assert_matches("deqp_fsopform2_op_addb");
 }
