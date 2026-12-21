@@ -433,9 +433,16 @@ def step_secs(s):
     return (b - a) if a and b else None
 
 
+# the environment step's names in the jobs API: the workflow's own inline step
+# before the shared action, and the shared gate-env action's step since
+# (.github/actions/gate-env/action.yml, used by gate.yml and main-watch.yml;
+# the jobs API lists it under the workflow-level step name).
+ENV_STEP_PREFIXES = ("the project environment", "the gate environment")
+
+
 def env_step(job):
     for s in job.get("steps") or []:
-        if s.get("name", "").startswith("the project environment"):
+        if s.get("name", "").startswith(ENV_STEP_PREFIXES):
             return step_secs(s)
     return None
 
