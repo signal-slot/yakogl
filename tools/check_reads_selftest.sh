@@ -226,6 +226,61 @@ c35_reach "$tmp/c35-full.json"
 check "c35b3702: the reach of every reader of the document holds" $?
 c35_reach "$tmp/c35-dropped.json"
 check "c35b3702: a reader left out of the selection fails the reach" $((!$?))
+# the same by the check mode: the record that lost the self-test's read of
+# the document, as the selection, leaves that read not covered
+out=$(cd "$ctree" && python3 -I "$top/tools/check_reads.py" check "$tmp/c35-full.json" "$tmp/c35-dropped.json")
+check "c35b3702: check fails when the selection lost a reader's read of the document" $((!$?))
+has "c35b3702: check names the row and the path" \
+  "row tools    check-gles3-failures-doc-selftest reads tracked path docs/es3-cts-failures.md (files), not covered" "$out"
+(cd "$ctree" && python3 -I "$top/tools/check_reads.py" check "$tmp/c35-full.json" > /dev/null)
+check "c35b3702: check passes on the full record" $?
+
+# The check mode (plan criterion c13): every read a row made must reach the
+# row by the selection record. Fixtures: tools/testdata/check_reads/check-mode.
+fx=$top/tools/testdata/check_reads/check-mode
+mtree=$tmp/check-mode
+cp -r "$fx/tree" "$mtree"
+git -C "$mtree" init -q && git -C "$mtree" add . && git -C "$mtree" -c user.name=t -c user.email=t@t commit -qm t
+check "check: the fixture tree is committed" $?
+mcommit=$(git -C "$mtree" rev-parse HEAD)
+for f in record covering undeclared; do
+  sed "s/@COMMIT@/$mcommit/" "$fx/$f.json" > "$tmp/check-$f.json" || exit 1
+done
+# check_mode <args>: tools/check_reads.py check in the fixture tree
+check_mode() {
+  (cd "$mtree" && python3 -I "$top/tools/check_reads.py" check "$@")
+}
+check_mode "$tmp/check-record.json" "$tmp/check-covering.json" > /dev/null
+check "check: every read covered by the selection (the same reads, or wider): exit 0" $?
+check_mode "$tmp/check-record.json" > /dev/null
+check "check: a record against itself: exit 0" $?
+out=$(check_mode "$tmp/check-record.json" "$tmp/check-undeclared.json")
+check "check: a read the selection does not declare: exit 1" $(($? != 1))
+has "check: a file the row read and the selection does not name" \
+  "row tools    reader reads tracked path docs/doc.md (files), not covered" "$out"
+has "check: the whole tree's contents read, the selection only its names" \
+  "row tools    whole reads every tracked path's contents (git), not covered" "$out"
+hasnt "check: a listed directory the selection lists too is covered" \
+  "row tools    reader reads tracked path data (dirs), not covered" "$out"
+hasnt "check: a path looked for that the selection looks for too is covered" \
+  "row tools    reader looks for path data/opt.txt (probes), not covered" "$out"
+grep -q '^row tools    new ' <<<"$out"
+check "check: a row the selection has no record of runs for any change: its reads are covered" $((!$?))
+out=$(check_mode "$tmp/check-record.json" "$tmp/check-covering.json")
+hasnt "check: an ls-files pathspec of names, read as contents in the selection, is covered" \
+  "row tools    reader reads tracked path data (ls_names), not covered" "$out"
+# with no file, as its gate row runs: the rows that ended in a recording run
+# (READS_DIR/rows/*.json), each against itself; outside one, nothing to check
+mkdir -p "$tmp/check-run/rows" || exit 1
+python3 -I -c '
+import json, sys
+json.dump(json.load(open(sys.argv[1]))["rows"], open(sys.argv[2], "w"))' "$tmp/check-record.json" "$tmp/check-run/rows/1.json" || exit 1
+(cd "$mtree" && YAKOGL_CHECK_READS_PRELOADED="$tmp/check-run" python3 -I "$top/tools/check_reads.py" check > /dev/null)
+check "check: in a recording run, the records of the rows that ended: exit 0" $?
+out=$(cd "$mtree" && env -u YAKOGL_CHECK_READS_PRELOADED python3 -I "$top/tools/check_reads.py" check)
+check "check: outside a recording run: exit 0" $?
+grep -q 'not a recording run' <<<"$out"
+check "check: outside a recording run it says there is no record to check" $?
 
 # Rule 1: a test row is reached by what its binaries read, not by the test tree.
 out=$(plan "" HEAD data/two.txt)
@@ -576,6 +631,12 @@ print(" ".join(json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"].g
   check "recording: the record names the functions of the gate the row ran (cargo_test): $fns" $?
   [[ " $fns " != *" report_row "* && " $fns " != *" run_row "* ]]
   check "recording: and not the gate's own (report_row, run_row)" $?
+  # the check mode on a real record of this tree: every read the recording
+  # gave the row reaches it by plan's rules
+  out=$(python3 -I tools/check_reads.py check "$tmp/rec/record.json" 2>&1)
+  rc=$?
+  check "recording: check passes on the real record of this tree" $rc
+  [ $rc -eq 0 ] || sed 's/^/  | /' <<<"$out" | tail -n 20
 fi
 cd "$top" || exit 2
 checks_end || fails=$((fails + 1))
