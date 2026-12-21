@@ -229,6 +229,10 @@ pub struct Platform {
     tally: StreamTally,
     rs_config: u32,
     pe_depth_config: u32,
+    /// The colour tile-status work of the streams ([`ts_tally`]), and the
+    /// registers it follows across kicks.
+    ts: TsTally,
+    ts_regs: TsRegs,
 }
 
 /// The resolve-engine jobs and the draws of the submitted streams, read off
@@ -267,6 +271,54 @@ pub fn stream_tally() -> StreamTally {
     with_platform(|p| p.tally)
 }
 
+/// The colour tile-status work of the submitted streams (W8,
+/// docs/notes/gc-tiled-wire.md: a fast clear fills a TS buffer, draws read
+/// and update it, the copy back reads it), and the bytes the RS fills write:
+/// what `gc_scene_kicks_tiled.rs` reads besides [`StreamCounts`]. Kept apart
+/// from [`StreamTally`], whose literals other tests spell out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TsTally {
+    /// RS fills of a TS buffer: `ts::TS_CLEAR_VALUE` into a TILED
+    /// destination 16 pixels wide (`rs_clear::ts_fill`).
+    pub ts_fills: u32,
+    /// RS copies whose source is the surface of a colour TS that
+    /// `TS_MEM_CONFIG` switches on (`COLOR_FAST_CLEAR`): the TS-sourced
+    /// resolve.
+    pub ts_resolves: u32,
+    /// Draws issued with `TS_MEM_CONFIG` `COLOR_FAST_CLEAR`.
+    pub ts_draws: u32,
+    /// Bytes every RS fill writes (window x bytes a pixel of its format).
+    pub fill_bytes: u64,
+}
+
+impl TsTally {
+    /// `self - before`, count by count.
+    pub fn since(&self, before: &TsTally) -> TsTally {
+        TsTally {
+            ts_fills: self.ts_fills - before.ts_fills,
+            ts_resolves: self.ts_resolves - before.ts_resolves,
+            ts_draws: self.ts_draws - before.ts_draws,
+            fill_bytes: self.fill_bytes - before.fill_bytes,
+        }
+    }
+}
+
+/// The registers [`TsTally`] follows across kicks.
+#[derive(Clone, Copy, Debug, Default)]
+struct TsRegs {
+    ts_mem_config: u32,
+    ts_surface: u32,
+    rs_source: u32,
+    rs_window: u32,
+    rs_clear: u32,
+    rs_fill0: u32,
+}
+
+/// The [`TsTally`] of every stream submitted since the run began.
+pub fn ts_tally() -> TsTally {
+    with_platform(|p| p.ts)
+}
+
 /// Walk one submitted stream into the tally (the register walk of
 /// `backend_tests.rs` `walk`).
 fn tally_stream(p: &mut Platform, words: &[u32]) {
@@ -282,10 +334,17 @@ fn tally_stream(p: &mut Platform, words: &[u32]) {
                     match base + 4 * k as u32 {
                         GC_RS_CONFIG => p.rs_config = v,
                         GC_PE_DEPTH_CONFIG => p.pe_depth_config = v,
+                        GC_TS_MEM_CONFIG => p.ts_regs.ts_mem_config = v,
+                        GC_TS_COLOR_SURFACE_BASE => p.ts_regs.ts_surface = v,
+                        GC_RS_WINDOW_SIZE => p.ts_regs.rs_window = v,
+                        GC_RS_CLEAR_CONTROL => p.ts_regs.rs_clear = v,
+                        r if r == rs_pipe_source_addr(0) => p.ts_regs.rs_source = v,
+                        r if r == rs_fill_value(0) => p.ts_regs.rs_fill0 = v,
                         GC_RS_KICKER => {
                             p.tally.rs_kicks += 1;
                             p.tally.rs_from_tiled += u32::from(p.rs_config & GC_RS_SOURCE_TILED != 0);
                             p.tally.rs_to_tiled += u32::from(p.rs_config & GC_RS_DEST_TILED != 0);
+                            ts_kick(p);
                         }
                         _ => {}
                     }
@@ -295,11 +354,31 @@ fn tally_stream(p: &mut Platform, words: &[u32]) {
             GC_OP_DRAW_INSTANCED => {
                 p.tally.draws += 1;
                 p.tally.early_z_draws += u32::from(p.pe_depth_config & GC_PE_DEPTH_EARLY_Z != 0);
+                p.ts.ts_draws += u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0);
                 i += 4;
             }
             GC_OP_STALL => i += 2,
             _ => i += 1, /* NOP and the pad words */
         }
+    }
+}
+
+/// One RS kick into the [`TsTally`].
+fn ts_kick(p: &mut Platform) {
+    use yakogl::vivante::regs::*;
+    let r = p.ts_regs;
+    let (w, h) = (r.rs_window & 0xffff, r.rs_window >> 16);
+    if r.rs_clear & GC_RS_CLEAR_CONTROL_MODE_ENABLED1 != 0 {
+        let bpp = if (p.rs_config >> 8) & 0x1f >= GC_RS_FORMAT_X8R8G8B8 { 4 } else { 2 };
+        p.ts.fill_bytes += u64::from(w) * u64::from(h) * bpp;
+        let ts_fill =
+            r.rs_fill0 == yakogl::vivante::ts::TS_CLEAR_VALUE && p.rs_config & GC_RS_DEST_TILED != 0 && w == 16;
+        p.ts.ts_fills += u32::from(ts_fill);
+    } else if p.rs_config & GC_RS_SOURCE_TILED != 0
+        && r.ts_mem_config & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0
+        && r.rs_source == r.ts_surface
+    {
+        p.ts.ts_resolves += 1;
     }
 }
 

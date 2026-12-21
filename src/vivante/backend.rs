@@ -557,6 +557,15 @@ fn trt_takes(target: u64) -> Option<u64> {
     g.trt.takes(target).or_else(|| (g.chain_stream && super::mipmap::tiled_level_target(target)).then_some(target))
 }
 
+/// W8: the clear value of the colour tile status of `trt`, the shadow a draw
+/// renders into ([`trt_takes`]), while that TS is valid in the open stream
+/// (`Track::ts_clear`); `None` for no shadow, a surface without a TS (a
+/// tiled chain's level) and a TS not valid.
+fn trt_ts_clear(trt: Option<u64>) -> Option<u32> {
+    let t = g().trt;
+    trt.filter(|&s| t.takes(t.spec.gpu) == Some(s) && tiled_rt::ts_of(s).is_some()).and(t.ts_clear)
+}
+
 /// The sampler words that read `t` straight from the open stream's shadow
 /// (W10), or `None` for today's descriptor: the knob is on, the stream
 /// tracks a shadow of `t`'s storage that holds its newest pixels and is not
@@ -564,7 +573,10 @@ fn trt_takes(target: u64) -> Option<u64> {
 /// that whole storage as one level ([`tiled_rt::sampler_words_of`]).
 pub(super) fn tiled_rt_sample(t: &GlesTextureBind) -> Option<tiled_rt::SamplerWords> {
     let trt = g().trt;
-    if !tiled_sample_on() || !matches!(trt.phase, Phase::InStep | Phase::Sampled) {
+    /* W8: a valid TS leaves cleared tiles unwritten in the shadow, and the
+     * sampler reads no TS (TX_CTRL 0): the storage, which the TS-sourced
+     * copy back made current, is read instead */
+    if !tiled_sample_on() || !matches!(trt.phase, Phase::InStep | Phase::Sampled) || trt.ts_clear.is_some() {
         return None;
     }
     tiled_rt::sampler_words_of(t, &trt.spec, trt.shadow)
@@ -2605,15 +2617,19 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(GC_PE_ALPHA_COLOR_EXT1, blend_color_ext1(gl));
     c.state(GC_PE_STENCIL_CONFIG_EXT2, pe_stencil_mask_back(cmp_back) | pe_stencil_write_mask_back(mask_back));
     c.state(GC_PE_MEM_CONFIG, 0); /* COLOR_TS_MODE(0), the 128B mode; no depth TS */
-    c.state(GC_TS_MEM_CONFIG, 0);
-    /* W7 (gc-tiled-wire.md): a 32-bit tiled shadow's colour tile status,
-     * programmed but never valid (TS_MEM_CONFIG 0 above, no compression),
-     * in Mesa's order (etnaviv_emit.c:586-597); no other surface has one */
+    /* W8: once a fast clear made the shadow's TS valid, the PE reads and
+     * updates it (fast clear with AUTO_DISABLE); otherwise 0, the PE writes
+     * every tile and reads no TS */
+    let ts_clear = trt_ts_clear(trt);
+    c.state(GC_TS_MEM_CONFIG, if ts_clear.is_some() { tiled_rt::TS_MEM_CONFIG_VALID } else { 0 });
+    /* W7 (gc-tiled-wire.md): a 32-bit tiled shadow's colour tile status, in
+     * Mesa's order (etnaviv_emit.c:586-597), its clear value W8's (0 while
+     * not valid); no other surface has one */
     if let Some((s, ts)) = trt.and_then(|s| tiled_rt::ts_of(s).map(|ts| (s, ts))) {
         c.state(GC_TS_COLOR_STATUS_BASE, ts as u32);
         c.state(GC_TS_COLOR_SURFACE_BASE, s as u32);
-        c.state(GC_TS_COLOR_CLEAR_VALUE, 0);
-        c.state(GC_TS_COLOR_CLEAR_VALUE_EXT, 0);
+        c.state(GC_TS_COLOR_CLEAR_VALUE, ts_clear.unwrap_or(0));
+        c.state(GC_TS_COLOR_CLEAR_VALUE_EXT, ts_clear.unwrap_or(0));
     }
 }
 
@@ -2891,8 +2907,11 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
     let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     k.u64(trt.unwrap_or(0));
-    /* W7: the shadow's TS buffer (never valid, clear value 0) */
+    /* W7: the shadow's TS buffer; W8: whether it is valid, and its clear value */
     k.u64(trt.and_then(tiled_rt::ts_of).unwrap_or(0));
+    let ts_clear = trt_ts_clear(trt);
+    k.u32(u32::from(ts_clear.is_some()));
+    k.u32(ts_clear.unwrap_or(0));
     let ez = draw_ez(d);
     k.u32(ez.pe_bits);
     k.u32(ez.ra_word);
@@ -3419,9 +3438,22 @@ fn frame_submit() -> i32 {
 
 /// The RS copy of an `Active` shadow into its storage, in the stream: the
 /// words [`tiled_rt::RESERVE_WORDS`] kept free for it are given back first.
+///
+/// W8: a shadow whose colour TS is valid is copied back through it
+/// ([`tiled_rt::ts_resolve`]): the tiles still marked cleared read the clear
+/// value. That writes TS state outside a draw, so the kept state groups are
+/// dropped (`dedup::invalidate`), and the TS stays valid (no compression).
 fn tiled_rt_untile(w: &mut GcCmd, t: &Track) {
     w.cap += tiled_rt::RESERVE_WORDS;
-    emit_rs(w, &tiled_rt::untile(&t.spec, t.shadow));
+    match (t.ts_clear, tiled_rt::ts_of(t.shadow)) {
+        (Some(value), Some(ts)) => {
+            w.state(GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
+            w.stall(GC_SYNC_RA, GC_SYNC_PE);
+            w.append(tiled_rt::ts_resolve(&t.spec, t.shadow, ts, value).as_slice());
+            dedup::invalidate();
+        }
+        _ => emit_rs(w, &tiled_rt::untile(&t.spec, t.shadow)),
+    }
 }
 
 /// W10's lazy write-back (`storage.rs`): `b` at the end of the open stream,
@@ -3485,7 +3517,8 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
                     tiled_rt_untile(w, &cur);
                 }
             }
-            let next = Track { spec, shadow, phase: Phase::Active };
+            /* a shadow tracked anew: its TS is not valid until a fast clear (W8) */
+            let next = Track { spec, shadow, phase: Phase::Active, ts_clear: None };
             /* level 0 of a tiled chain (W11) holds the texture's newest
              * pixels: nothing to tile in */
             if !clears_whole_colour(gl) && !super::mipmap::chain_backed(&next) {
@@ -3505,7 +3538,8 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
                 return;
             }
             if cur.phase.owes_copy_back() {
-                if tiled_sample_on() && !tiled_rt_needs_copy_back(gl, &cur.spec) {
+                /* W8: not with a valid TS, which the sampler would not read */
+                if tiled_sample_on() && cur.ts_clear.is_none() && !tiled_rt_needs_copy_back(gl, &cur.spec) {
                     g.trt.phase = Phase::Sampled;
                     return;
                 }
@@ -3755,6 +3789,48 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
         return false;
     };
     f.w.append(words.as_slice());
+    /* a fill of the shadow's pixels themselves leaves no tile cleared in its
+     * TS: the TS stops being valid (W8) */
+    if clear.colour.is_some() && g().trt.takes(gl.target_gpu).is_some() {
+        g().trt.ts_clear = None;
+    }
+    true
+}
+
+/// W8 (gc-tiled-wire.md): a clear that [`rs_clear_of`] gives to the resolve
+/// engine, of every channel of the open stream's shadow when it has a colour
+/// TS: the colour becomes the fast clear of that TS
+/// ([`tiled_rt::fast_clear`], one RS fill of the TS buffer instead of the
+/// pixels), which makes the TS valid with the clear's pixel as its clear
+/// value; a depth/stencil plane of the same clear stays its RS fill, recorded
+/// first. False, nothing recorded, for any other clear. The TS state is
+/// written outside a draw, so the kept state groups are dropped.
+fn emit_ts_fast_clear(gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
+    let g = g();
+    let t = g.trt;
+    let Some(shadow) = t.takes(gl.target_gpu) else {
+        return false; /* no shadow drawn into: always so with gc_tiled_rt off */
+    };
+    let Some(clear) = rs_clear_of(gl, ds) else {
+        return false;
+    };
+    let (Some(ts), Some(colour)) = (tiled_rt::ts_of(shadow), clear.colour) else {
+        return false;
+    };
+    let depth = match clear.depth_stencil {
+        Some(_) => match rs_clear::rs_clear(&rs_clear::Clear { colour: None, ..clear }) {
+            Ok(words) => Some(words),
+            Err(_) => return false,
+        },
+        None => None,
+    };
+    let w = &mut g.frames[g.cur].w;
+    if let Some(d) = depth {
+        w.append(d.as_slice());
+    }
+    w.append(tiled_rt::fast_clear(&t.spec, shadow, ts, colour.pixel).as_slice());
+    g.trt.ts_clear = Some(colour.pixel);
+    dedup::invalidate();
     true
 }
 
@@ -4959,7 +5035,7 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     let cur = g.cur;
 
     if (gl.do_clear || gl.do_clear_depth || gl.do_clear_stencil)
-        && !(gc_rs_clear_on() && emit_rs_clear(&mut g.frames[cur], gl, ds))
+        && !(gc_rs_clear_on() && (emit_ts_fast_clear(gl, ds) || emit_rs_clear(&mut g.frames[cur], gl, ds)))
         && emit_clear(&mut g.frames[cur], gl, code, depth) != 0
     {
         return -1;

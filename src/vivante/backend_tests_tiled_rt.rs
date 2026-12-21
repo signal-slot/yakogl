@@ -324,8 +324,9 @@ fn draws_that_do_not_qualify_for_a_shadow_are_drawn_as_before() {
 }
 
 /// A draw that opens with a whole colour clear tiles nothing in: the one RS
-/// job is the copy back. With the RS clear on, the fill goes into the shadow
-/// at the shadow's stride, and the copy back follows it.
+/// job is the copy back. With the RS clear on, the clear is W8's fast clear:
+/// the fill goes into the shadow's colour TS buffer (after its pixels, the
+/// TS fill's 0x40 stride times four), and the copy back follows it.
 #[cfg(feature = "test-knobs")]
 #[test]
 fn a_shadow_draw_that_clears_the_colour_tiles_nothing_in() {
@@ -345,9 +346,9 @@ fn a_shadow_draw_that_clears_the_colour_tiles_nothing_in() {
     let jobs = rs_jobs(&s);
     assert_eq!(jobs.len(), 2, "the fill, then the copy back");
     assert_ne!(jobs[0].clear_control & GC_RS_CLEAR_CONTROL_MODE_ENABLED1, 0);
-    assert_eq!(jobs[0].dst, jobs[1].src, "the fill fills the shadow");
+    assert_eq!(jobs[0].dst, jobs[1].src + 64 * 64 * 4, "the fill fills the shadow's TS (W8)");
     assert_ne!(u64::from(jobs[0].dst), mem.gpu);
-    assert_eq!(jobs[0].dst_stride, 64 * 4);
+    assert_eq!(jobs[0].dst_stride, 0x40 << 2);
     assert!(rig.faults().is_empty());
     osal::gpu_free(&mut mem);
 }
@@ -438,6 +439,88 @@ fn the_copy_back_survives_a_stream_filled_with_shadow_draws() {
     }
     assert!(rig.faults().is_empty());
     osal::gpu_free(&mut mem);
+}
+
+/// W8: a stream of shadow draws that each open with a whole colour clear
+/// (the RS clear on: each a fast clear of the shadow's TS) still ends every
+/// kick with its copy back, now the TS-sourced resolve (TS_MEM_CONFIG
+/// COLOR_FAST_CLEAR before its RS kick): the room kept while a shadow is
+/// active ([`tiled_rt::RESERVE_WORDS`]) holds the longer resolve.
+#[cfg(feature = "test-knobs")]
+#[test]
+fn w8_the_ts_resolve_survives_a_stream_filled_with_fast_cleared_shadow_draws() {
+    let rig = Rig::new();
+    let (mut mem, mut d) = shadow_target(&rig);
+    (d.do_clear, d.clear_rgba) = (true, [1.0, 0.0, 0.0, 1.0]);
+    let _on = TiledRt::on();
+    gc_debug_rs_clear(true);
+    let _ = rig.submit(&d);
+    let first = rig.submit(&d).0.len();
+    // SAFETY: `d` is a live draw for the length of the call.
+    assert_eq!(unsafe { gc_draw(&d) }, 0);
+    let one = rig.submit(&d).0.len() - first;
+    let n = 3 * GC_CMD_WORDS / one + 1;
+    let k0 = rig.kicks();
+    for _ in 0..n {
+        // SAFETY: a live draw for the call.
+        assert_eq!(unsafe { gc_draw(&d) }, 0);
+    }
+    assert_eq!(gc_flush(), 0);
+    gc_debug_rs_clear(false);
+    let kicks = with_platform(|p| p.kicks[k0..].to_vec());
+    assert!(kicks.len() > 1, "the stream overflowed into more kicks");
+    for (i, words) in kicks.iter().enumerate() {
+        assert!(whole_commands(words), "kick {i}");
+        let s = Stream(words.clone());
+        let jobs = rs_jobs(&s);
+        let untiles = jobs.iter().filter(|j| j.config & GC_RS_SOURCE_TILED != 0).count();
+        assert_eq!(untiles, 1, "kick {i} ends with its copy back: {jobs:?}");
+        let mut ts_config_at_copy_back = None;
+        let mut cfg = 0;
+        let mut cur = 0;
+        walk(&s.0, |reg, v, _| match reg {
+            GC_TS_MEM_CONFIG => cfg = v,
+            GC_RS_CONFIG => cur = v,
+            GC_RS_KICKER if cur & GC_RS_SOURCE_TILED != 0 => ts_config_at_copy_back = Some(cfg),
+            _ => {}
+        });
+        assert_eq!(ts_config_at_copy_back, Some(GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR), "kick {i}: the TS-sourced resolve");
+    }
+    assert!(rig.faults().is_empty());
+    osal::gpu_free(&mut mem);
+}
+
+/// W8: W10's direct sampling of a shadow (`gc_tiled_sample`) is refused
+/// while the shadow's TS is valid: the sampler reads no TS, and the tiles the
+/// TS marks cleared were never written into the shadow. The storage, which
+/// the TS-sourced copy back made current, is sampled instead.
+#[cfg(feature = "test-knobs")]
+#[test]
+fn w8_a_shadow_with_a_valid_ts_is_never_sampled_straight() {
+    let _rig = Rig::new();
+    let _on = TiledRt::on();
+    let spec = tiled_rt::Spec { gpu: 0x10_0000, w: 64, h: 64, pitch: 256 };
+    let t = GlesTextureBind {
+        format: crate::backend::GLES_TEXFMT_RGBA8,
+        base_gpu: spec.gpu,
+        width: 64,
+        height: 64,
+        stride_texels: 64,
+        bytes: 64 * 64 * 4,
+        mip_levels: 1,
+        layers: 1,
+        ..GlesTextureBind::ZERO
+    };
+    gc_debug_set_tiled_sample(1);
+    let saved = g().trt;
+    g().trt = tiled_rt::Track { spec, shadow: 0x20_0000, phase: tiled_rt::Phase::InStep, ts_clear: None };
+    let straight = tiled_rt_sample(&t).is_some();
+    g().trt.ts_clear = Some(0xff00_00ff);
+    let with_ts = tiled_rt_sample(&t).is_some();
+    g().trt = saved;
+    gc_debug_set_tiled_sample(0);
+    assert!(straight, "without a valid TS the whole storage samples the shadow (W10)");
+    assert!(!with_ts, "with a valid TS the shadow is not sampled straight");
 }
 
 fn select_in(layout: Layout, key: ds_cache::DsKey) -> Result<ds_cache::Selected, i32> {

@@ -83,6 +83,9 @@ struct Platform {
     /// Hand out memory filled with 0xa5, not zero (W7: the back end zeroes
     /// a shadow's TS buffer itself).
     poison: bool,
+    /// W8: the model's PE paints only the columns left of this one (a draw
+    /// that does not cover the target), `None` every column.
+    paint_cols: Option<u32>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -333,9 +336,15 @@ fn run_model(p: &mut Platform, words: &[u32], (w, h): (u32, u32)) {
                 continue;
             }
             let tiled = (reg(GC_PE_LOGIC_OP) >> 8) & 3 != 1;
+            /* W8: a valid colour TS of this surface (fast clear on) */
+            let ts = ts_of(&regs).filter(|t| t.surface == addr && tiled);
             for y in 0..h {
-                for x in 0..w {
-                    match word_at(p, addr, offset(tiled, x, y, stride)) {
+                for x in 0..p.paint_cols.unwrap_or(w).min(w) {
+                    let off = offset(tiled, x, y, stride);
+                    if let Some(t) = ts {
+                        pe_ts_touch(p, &t, off);
+                    }
+                    match word_at(p, addr, off) {
                         Some(px) => *px = paint(x, y).to_ne_bytes(),
                         None => {
                             p.faults.push(format!("the PE painted ({x},{y}) past its surface at 0x{addr:x}"));
@@ -349,14 +358,75 @@ fn run_model(p: &mut Platform, words: &[u32], (w, h): (u32, u32)) {
         regs.insert(reg, v);
         rs.note(reg, v);
         if reg == GC_RS_KICKER {
-            rs_model(p, &rs);
+            rs_model(p, &rs, ts_of(&regs));
         }
     }
 }
 
+/// W8: the colour tile status the registers name while `TS_MEM_CONFIG` has
+/// `COLOR_FAST_CLEAR`: Mesa's semantics as `rs_interp.rs` models them (entry
+/// `n` covers bytes `[128 n, 128 (n + 1))` of the surface, nibble `n % 2`,
+/// low first, of status byte `n / 2`; the code 1 reads the clear value, any
+/// other code the surface's memory).
+#[derive(Clone, Copy)]
+struct TsModel {
+    status: u64,
+    surface: u64,
+    clear: u32,
+}
+
+fn ts_of(regs: &BTreeMap<u32, u32>) -> Option<TsModel> {
+    let reg = |r: u32| regs.get(&r).copied().unwrap_or(0);
+    (reg(GC_TS_MEM_CONFIG) & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0).then(|| TsModel {
+        status: u64::from(reg(GC_TS_COLOR_STATUS_BASE)),
+        surface: u64::from(reg(GC_TS_COLOR_SURFACE_BASE)),
+        clear: reg(GC_TS_COLOR_CLEAR_VALUE),
+    })
+}
+
+/// The cleared code of a TS entry (`rs_interp::TS_CLEAR_CODE`).
+const TS_CLEARED: u8 = 1;
+/// Bytes of the surface one TS entry covers (the 128B mode).
+const TS_TILE: usize = 128;
+
+/// The TS entry of surface byte `off`, and where its nibble is.
+fn ts_entry(p: &mut Platform, t: &TsModel, off: usize) -> Option<(u8, u64, u32)> {
+    let n = off / TS_TILE;
+    let at = t.status + (n / 2) as u64;
+    let shift = 4 * (n % 2) as u32;
+    let byte = word_at(p, at & !3, 0)?[(at & 3) as usize];
+    Some(((byte >> shift) & 0xf, at, shift))
+}
+
+/// The PE writes surface byte `off` with a valid TS: a tile still marked
+/// cleared is first filled with the clear value (the PE writes whole tiles)
+/// and then marked written (0).
+fn pe_ts_touch(p: &mut Platform, t: &TsModel, off: usize) {
+    let Some((code, at, shift)) = ts_entry(p, t, off) else {
+        p.faults.push(format!("the PE's TS entry of byte {off} is past memory"));
+        return;
+    };
+    if code != TS_CLEARED {
+        return;
+    }
+    let base = off / TS_TILE * TS_TILE;
+    for o in (base..base + TS_TILE).step_by(4) {
+        if let Some(px) = word_at(p, t.surface, o) {
+            *px = t.clear.to_ne_bytes();
+        }
+    }
+    if let Some(w) = word_at(p, at & !3, 0) {
+        let b = &mut w[(at & 3) as usize];
+        *b &= !(0xf << shift);
+    }
+}
+
 /// The resolve engine: a 32-bit copy or fill of a window, each side linear
-/// or tiled as the job says (the stride times 4 for a tiled side).
-fn rs_model(p: &mut Platform, j: &RsJob) {
+/// or tiled as the job says (the stride times 4 for a tiled side). W8: a
+/// copy whose source is the surface of a valid colour TS (`ts`) reads a
+/// cleared tile as the clear value.
+fn rs_model(p: &mut Platform, j: &RsJob, ts: Option<TsModel>) {
+    let ts = ts.filter(|t| t.surface == u64::from(j.src));
     let (w, h) = (j.window & 0xffff, j.window >> 16);
     let (st, dt) = (j.config & GC_RS_SOURCE_TILED != 0, j.config & GC_RS_DEST_TILED != 0);
     let side = |tiled: bool, stride: u32| if tiled { stride >> 2 } else { stride };
@@ -364,8 +434,12 @@ fn rs_model(p: &mut Platform, j: &RsJob) {
     let fill = j.clear_control & GC_RS_CLEAR_CONTROL_MODE_ENABLED1 != 0;
     for y in 0..h {
         for x in 0..w {
+            let cleared = ts
+                .is_some_and(|t| ts_entry(p, &t, offset(st, x, y, ss)).is_some_and(|(code, _, _)| code == TS_CLEARED));
             let v = if fill {
                 j.fill.to_ne_bytes()
+            } else if cleared {
+                ts.map_or(0, |t| t.clear).to_ne_bytes()
             } else {
                 match word_at(p, u64::from(j.src), offset(st, x, y, ss)) {
                     Some(v) => *v,
@@ -430,6 +504,7 @@ fn on_gc7000<R>(w: u32, h: u32, paint: bool, rgb565: bool, case: impl FnOnce() -
         }
         p.paint = None;
         p.poison = false;
+        p.paint_cols = None;
         core::mem::take(&mut p.faults)
     });
     let r = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
@@ -521,10 +596,23 @@ struct Scene {
     knob_at: Option<(u32, bool)>,
     /// The depth test set to this before frame `.0`.
     depth_test_at: Option<(u32, bool)>,
+    /// W8: each frame's clear clears the colour to this too.
+    colour: Option<[f32; 4]>,
+    /// W8: the scissor test on (its box the whole target) for the clear and
+    /// the draw.
+    scissor: bool,
 }
 
-const SCENE: Scene =
-    Scene { knob: None, target: Target::Rgba8, depth_test: true, frames: 1, knob_at: None, depth_test_at: None };
+const SCENE: Scene = Scene {
+    knob: None,
+    target: Target::Rgba8,
+    depth_test: true,
+    frames: 1,
+    knob_at: None,
+    depth_test_at: None,
+    colour: None,
+    scissor: false,
+};
 
 /// What a scene left: each frame's kicks, and the target's pixels read back
 /// after the last frame.
@@ -593,6 +681,13 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
                 glEnable(GL_DEPTH_TEST);
                 glDepthFunc(GL_LEQUAL);
             }
+            if let Some([r, g, b, a]) = s.colour {
+                glClearColor(r, g, b, a);
+            }
+            if s.scissor {
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(0, 0, w as GLsizei, h as GLsizei);
+            }
         }
         no_error("setup");
         let mut frames = Vec::new();
@@ -617,7 +712,7 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
             let k0 = with_platform(|p| p.kicks.len());
             // SAFETY: plain GL calls.
             unsafe {
-                glClear(GL_DEPTH_BUFFER_BIT);
+                glClear(GL_DEPTH_BUFFER_BIT | if s.colour.is_some() { GL_COLOR_BUFFER_BIT } else { 0 });
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 glFinish();
             }
@@ -1040,6 +1135,199 @@ fn w7_the_tile_status_follows_the_shadow_across_frames() {
     for f in 0..3 {
         assert!(ts_writes(late.kick(f)).is_empty(), "frame {f}: no shadow, no TS");
     }
+}
+
+/* ---- W8: the fast colour clear of the shadow, the PE updating its TS, the TS resolve ---- */
+
+/// The clear colour of the W8 scenes.
+const RED: [f32; 4] = [1.0, 0.5, 0.25, 1.0];
+
+/// The scene W8 takes: a colour and depth clear, then the quad.
+const W8: Scene = Scene { colour: Some(RED), ..SCENE };
+
+/// Where `needle` stands in `hay` as a run of words, if it does.
+fn find_run(hay: &[u32], needle: &[u32]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// [`draw_scene`] (poisoned when `poison`) with the model's PE painting only
+/// the left half of the target, as a draw that does not cover it.
+fn draw_half(w: u32, h: u32, s: Scene, poison: bool) -> Run {
+    with_platform(|p| {
+        p.paint_cols = Some(w / 2);
+        p.poison = poison;
+    });
+    draw_scene(w, h, s)
+}
+
+/// The values every `TS_MEM_CONFIG` write of `words` carries.
+fn ts_mem_configs(words: &[u32]) -> Vec<u32> {
+    events(words).into_iter().filter(|e| e.0 == GC_TS_MEM_CONFIG).map(|e| e.1).collect()
+}
+
+/// (W8) Knob on, a whole colour clear of the shadow and a draw that covers
+/// the left half only: the clear is the fast clear of the shadow's colour TS,
+/// the words of `tiled_rt::fast_clear` (`rs_clear::colour_fast_clear`, whose
+/// TS fill and TS register run tests/gc_ts_fast_clear.rs checks against
+/// Mesa's ts-clear golden): one RS fill of the TS buffer with the "cleared"
+/// code instead of the shadow's pixels, then TS_MEM_CONFIG COLOR_FAST_CLEAR |
+/// COLOR_AUTO_DISABLE, the TS bases, the clear value (the knob-off fill's
+/// pixel) and TS_COLOR_AUTO_DISABLE_COUNT. The draw carries the same
+/// TS_MEM_CONFIG and clear value, so the PE updates the TS of the tiles it
+/// writes: after the frame the TS marks the left half's tiles written and
+/// the right half's still cleared. The copy back is the TS-sourced resolve
+/// (`tiled_rt::ts_resolve`) behind the flush and the RA-PE stall: the right
+/// half reads the clear value from the TS, though the shadow's pixels there
+/// were never written (the stand-in's memory is poisoned). glReadPixels
+/// returns the knob-off run's pixels.
+///
+/// Deliberate breaks: leave the draw's TS_MEM_CONFIG 0 (the PE does not
+/// update the TS) and the copy back reads the left half as cleared too, so
+/// the pixels differ; make `tiled_rt_untile` always the plain copy back and
+/// the resolve's words are missing (the model's RS reads the TS whenever
+/// TS_MEM_CONFIG names the source, as the draw left it, so the pixels alone
+/// do not catch that one); drop the fast clear (`emit_ts_fast_clear`) and the
+/// stream fills the shadow's pixels again.
+#[test]
+fn w8_a_whole_colour_clear_is_the_ts_fast_clear_and_the_copy_back_reads_the_ts() {
+    let _g = serial();
+    for (w, h) in [(64, 64), (800, 600)] {
+        let off = draw_half(w, h, Scene { knob: Some(false), ..W8 }, false);
+        let on = draw_half(w, h, Scene { knob: Some(true), ..W8 }, true);
+        let (k, ko) = (on.kick(0), off.kick(0));
+        let shadow = reg_at_draw(k, pe_pipe_color_addr(0));
+        let storage = reg_at_draw(ko, pe_pipe_color_addr(0));
+        let ts = reg_at_draw(k, GC_TS_COLOR_STATUS_BASE);
+        assert_eq!(single_buffer(k), 2, "{w}x{h}: the draw took the shadow");
+
+        /* the knob-off fill of the storage gives the clear's pixel */
+        let fill = rs_jobs(ko).into_iter().find(|j| j.dst == storage).expect("the knob-off colour fill");
+        let value = fill.fill;
+        let spec = yakogl::vivante::tiled_rt::Spec { gpu: u64::from(storage), w, h, pitch: w * 4 };
+        assert_eq!(ts, shadow + yakogl::vivante::tiled_rt::ts_offset(&spec));
+
+        let clear = yakogl::vivante::tiled_rt::fast_clear(&spec, u64::from(shadow), u64::from(ts), value);
+        let at = find_run(k, clear.as_slice()).expect("the fast clear's words in the stream");
+        let draw = draws_at(k)[0];
+        assert!(at < draw, "{w}x{h}: the fast clear before the draw");
+        let jobs = rs_jobs(k);
+        assert!(jobs.iter().all(|j| j.dst != shadow), "{w}x{h}: nothing fills or tiles in the shadow's pixels");
+        let ts_fill = jobs.iter().find(|j| j.dst == ts).expect("the TS fill");
+        assert_eq!(ts_fill.fill, yakogl::vivante::ts::TS_CLEAR_VALUE);
+        assert_eq!(
+            (ts_fill.window & 0xffff) * (ts_fill.window >> 16) * 4,
+            ts_len(w, h) as u32,
+            "{w}x{h}: the fill writes the TS buffer, not the {} bytes of pixels",
+            w * h * 4
+        );
+
+        let valid = yakogl::vivante::tiled_rt::TS_MEM_CONFIG_VALID;
+        assert_eq!(valid, GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR | GC_TS_MEM_CONFIG_COLOR_AUTO_DISABLE);
+        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), valid, "{w}x{h}: the PE reads and updates the TS");
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), value);
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE_EXT), value);
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_SURFACE_BASE), shadow);
+        assert_eq!(reg_at_draw(k, GC_PE_MEM_CONFIG), 0, "{w}x{h}: the 128B mode");
+        let ev = events(k);
+        let count = ev.iter().rev().find(|e| e.0 == GC_TS_COLOR_AUTO_DISABLE_COUNT && e.2 < draw);
+        assert_eq!(count.map(|e| e.1), Some(yakogl::vivante::ts::auto_disable_count(w, h)), "{w}x{h}");
+
+        let resolve = yakogl::vivante::tiled_rt::ts_resolve(&spec, u64::from(shadow), u64::from(ts), value);
+        let r = find_run(k, resolve.as_slice()).expect("the TS-sourced resolve's words in the stream");
+        assert!(r > draw, "{w}x{h}: the copy back after the draw");
+        let flush = ev.iter().rev().find(|e| e.2 < r && e.0 == GC_GL_FLUSH_CACHE).expect("a flush");
+        assert_eq!(flush.1 & (GC_FLUSH_COLOR | GC_FLUSH_DEPTH), GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
+        let copies = rs_copies(k);
+        assert_eq!(copies.len(), 1, "{w}x{h}: the copy back only, no tile-in: {copies:x?}");
+        assert_eq!((copies[0].src, copies[0].dst), (shadow, storage));
+
+        /* the PE updated the TS: the left half's tiles written, the right half's cleared */
+        let row_tiles = (w / 4) as usize; /* 4x4 tiles a row of tiles */
+        for (n, entry) in on.ts.iter().flat_map(|b| [b & 0xf, b >> 4]).enumerate() {
+            let tile = n * 2; /* the first 4x4 tile of the 128-byte entry */
+            if tile >= row_tiles * (h / 4) as usize {
+                break;
+            }
+            let x = (tile % row_tiles) as u32 * 4;
+            let want = if x < w / 2 { 0 } else { 1 };
+            assert_eq!(entry, want, "{w}x{h}: TS entry {n} (x {x})");
+        }
+
+        assert!(on.pixels == off.pixels, "{w}x{h}: the pixels differ from the knob-off run's");
+        let right = &on.pixels[((w / 2) * 4) as usize..(w * 4) as usize];
+        assert!(right.chunks(4).all(|p| p == &on.pixels[(w * 4 - 4) as usize..(w * 4) as usize]));
+        assert!(right.iter().all(|&b| b != 0xa5) || value == 0xa5a5_a5a5, "{w}x{h}: the poison reached the storage");
+    }
+}
+
+/// (W8) The TS is valid only after a fast clear: a scissored clear stays the
+/// quad (Mesa's state tracker does too), so the shadow is tiled in, the TS is
+/// never made valid, every TS_MEM_CONFIG is 0 and the copy back is the plain
+/// one; and with the RS clear off (`gc_debug_rs_clear`) the clear is the
+/// quad as well. The pixels are the knob-off run's either way.
+#[test]
+fn w8_no_fast_clear_no_valid_ts() {
+    let _g = serial();
+    for (what, s, rs_clear) in [
+        ("a scissored clear", Scene { scissor: true, ..W8 }, true),
+        ("the RS clear off", W8, false),
+        ("a depth-only clear", SCENE, true),
+    ] {
+        yakogl::vivante::backend::gc_debug_rs_clear(rs_clear);
+        let off = draw_scene(64, 64, Scene { knob: Some(false), ..s });
+        let on = draw_scene(64, 64, Scene { knob: Some(true), ..s });
+        yakogl::vivante::backend::gc_debug_rs_clear(true);
+        let k = on.kick(0);
+        assert_eq!(single_buffer(k), 2, "{what}: the draw took the shadow");
+        assert!(ts_mem_configs(k).iter().all(|&v| v == 0), "{what}: a TS made valid: {:x?}", ts_mem_configs(k));
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), 0, "{what}");
+        let ts = reg_at_draw(k, GC_TS_COLOR_STATUS_BASE);
+        assert!(rs_jobs(k).iter().all(|j| j.dst != ts), "{what}: a TS fill");
+        assert!(on.ts.iter().all(|&b| b == 0), "{what}: the TS stays 'not cleared'");
+        assert!(on.pixels == off.pixels, "{what}: the pixels differ from the knob-off run's");
+    }
+}
+
+/// (W8) Knob off, the colour-clearing scene records the stream of a run that
+/// never set the knob, after a knob-on run that fast-cleared: no TS register
+/// written, no TS_MEM_CONFIG other than 0, the colour clear an RS fill of the
+/// storage.
+#[test]
+fn w8_knob_off_the_colour_clear_is_the_stream_of_a_knob_never_set() {
+    let _g = serial();
+    let never = draw_scene(64, 64, W8);
+    let on = draw_scene(64, 64, Scene { knob: Some(true), ..W8 });
+    assert!(ts_mem_configs(on.kick(0)).iter().any(|&v| v != 0), "the knob-on run made its TS valid");
+    let off = draw_scene(64, 64, Scene { knob: Some(false), frames: 2, ..W8 });
+    assert_eq!(off.kick(0), never.kick(0), "knob off and knob never set record different words");
+    for f in 0..2 {
+        let k = off.kick(f);
+        assert!(ts_writes(k).is_empty(), "frame {f}: a colour TS write");
+        assert!(ts_mem_configs(k).iter().all(|&v| v == 0), "frame {f}");
+        let storage = reg_at_draw(k, pe_pipe_color_addr(0));
+        assert!(rs_jobs(k).iter().any(|j| j.dst == storage), "frame {f}: the storage's fill");
+    }
+}
+
+/// (W8) Knob on, three frames: every frame opens with a whole colour clear,
+/// so every frame fast-clears the same TS again (nothing of its validity
+/// carries over a kick: the copy back ends each one), tiles nothing in and
+/// copies back through the TS.
+#[test]
+fn w8_every_frame_fast_clears_again() {
+    let _g = serial();
+    let on = draw_half(64, 64, Scene { knob: Some(true), frames: 3, ..W8 }, false);
+    let off = draw_half(64, 64, Scene { knob: Some(false), frames: 3, ..W8 }, false);
+    let ts = reg_at_draw(on.kick(0), GC_TS_COLOR_STATUS_BASE);
+    for f in 0..3 {
+        let k = on.kick(f);
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_STATUS_BASE), ts, "frame {f}: the same TS");
+        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), yakogl::vivante::tiled_rt::TS_MEM_CONFIG_VALID, "frame {f}");
+        let fills = rs_jobs(k).into_iter().filter(|j| j.dst == ts).count();
+        assert_eq!(fills, 1, "frame {f}: one TS fill");
+        assert_eq!(rs_copies(k).len(), 1, "frame {f}: the copy back only");
+    }
+    assert!(on.pixels == off.pixels);
 }
 
 /* ---- W12a's no-colour arm: a depth-only pass ---------------------------------------- */

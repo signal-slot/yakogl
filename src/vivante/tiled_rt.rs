@@ -43,6 +43,7 @@
 use super::backend::RsBlit;
 use super::layout::{self, Layout};
 use super::regs::*;
+use super::rs_clear;
 use crate::backend::{GlesDraw, GlesTextureBind, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
@@ -53,9 +54,13 @@ pub const BPP: u32 = 4;
 const BASE_ALIGN: usize = 4096;
 /// Shadows kept at once.
 const ENTRIES: usize = 4;
-/// Words the closing tiled to linear copy needs ([`RsBlit`]'s block is 40
-/// words): kept free in the stream while a shadow is `Active`.
-pub const RESERVE_WORDS: u32 = 48;
+/// Words the closing tiled to linear copy needs, kept free in the stream
+/// while a shadow is `Active`: the larger of the plain copy back
+/// (`backend::emit_rs` of [`untile`], 42 words) and W8's TS-sourced resolve
+/// ([`ts_resolve`] behind the same flush and stall, 50 words), with room to
+/// spare. Only a stream that tracks a shadow (the `gc_tiled_rt` knob on)
+/// keeps it.
+pub const RESERVE_WORDS: u32 = 56;
 
 /// The target a shadow stands for: a new value of any field is a new shadow.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -107,10 +112,18 @@ pub struct Track {
     /// The shadow's GPU address.
     pub shadow: u64,
     pub phase: Phase,
+    /// W8 (docs/notes/gc-tiled-wire.md): the clear value of the shadow's
+    /// colour tile status while it is valid in this stream, `None` while it
+    /// is not (the PE then neither reads nor needs it). Set by a fast clear
+    /// ([`fast_clear`]); a tracked shadow made anew (tiled in, or after
+    /// another shadow) starts without one, and nothing carries it over a
+    /// kick: the stream's copy back resolves it ([`ts_resolve`]) and the
+    /// next stream tracks the shadow afresh.
+    pub ts_clear: Option<u32>,
 }
 
 impl Track {
-    pub const NONE: Track = Track { spec: Spec::NONE, shadow: 0, phase: Phase::None };
+    pub const NONE: Track = Track { spec: Spec::NONE, shadow: 0, phase: Phase::None, ts_clear: None };
 
     /// Does a draw into `target` render into the shadow now?
     pub fn takes(&self, target: u64) -> Option<u64> {
@@ -176,6 +189,66 @@ pub const fn ts_offset(spec: &Spec) -> u32 {
 /// [`TS_ALIGN`] (`ts::ts_size`; `spec_of` makes the surface its padded size).
 pub const fn ts_bytes(spec: &Spec) -> u32 {
     super::ts::ts_size(spec.w, spec.h, BPP, false)
+}
+
+/// W8: the shadow of `spec` at `shadow` with its colour TS buffer at `ts`,
+/// as the fast clear and the TS-sourced resolve name it. The shadow is its
+/// target's padded size ([`spec_of`]), and the TS buffer [`ts_bytes`].
+pub const fn ts_target(spec: &Spec, shadow: u64, ts: u64) -> rs_clear::TsTarget {
+    let (padded_width, padded_height) = super::ts::padded_dims(spec.w, spec.h, false);
+    rs_clear::TsTarget {
+        ts_addr: ts as u32,
+        ts_layer_stride: ts_bytes(spec),
+        surface_addr: shadow as u32,
+        padded_width,
+        padded_height,
+    }
+}
+
+/// `TS_MEM_CONFIG` of a draw into a shadow whose colour TS is valid (W8):
+/// fast clear on, with the core's AUTO_DISABLE (probe arm 1 `YES` on the
+/// Armadillo-X2, gc-ts-probe.md), no compression, no depth TS. Mesa's
+/// `etna_blit_clear_color_rs` (etnaviv_rs.c:373-387) leaves these bits in
+/// the framebuffer's TS_MEM_CONFIG for the draws after the clear.
+pub const TS_MEM_CONFIG_VALID: u32 = GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR | GC_TS_MEM_CONFIG_COLOR_AUTO_DISABLE;
+
+/// W8's fast colour clear of the shadow: the RS fill of its TS buffer with
+/// the "cleared" code, then `TS_MEM_CONFIG` ([`TS_MEM_CONFIG_VALID`]), the
+/// colour TS bases, the clear value `value` (the target's A8R8G8B8 pixel,
+/// `_EXT` the same word) and `TS_COLOR_AUTO_DISABLE_COUNT`
+/// ([`rs_clear::colour_fast_clear`], Mesa's order). The shadow's pixels are
+/// not written.
+pub fn fast_clear(spec: &Spec, shadow: u64, ts: u64, value: u32) -> rs_clear::Words {
+    rs_clear::colour_fast_clear(&rs_clear::ColourFastClear {
+        target: ts_target(spec, shadow, ts),
+        clear: (value, value),
+        keep: 0,
+        auto_disable: true,
+    })
+}
+
+/// W8's copy back of a shadow whose colour TS is valid: the TS-sourced RS
+/// resolve of the TILED shadow into its linear storage
+/// ([`rs_clear::ts_resolve`], Mesa's `etna_try_rs_blit`), so a tile the TS
+/// marks cleared reads `value` and every other tile the shadow's pixels.
+/// The words of probe arm 0/1 (`YES` on the Armadillo-X2): the 128B mode
+/// (`RS_SOURCE_STRIDE` bit 29 clear), `RS_EXTRA_CONFIG` 0, no compression.
+/// The caller puts the colour and depth flush and the RA-PE stall first, as
+/// for [`untile`].
+pub fn ts_resolve(spec: &Spec, shadow: u64, ts: u64, value: u32) -> rs_clear::Words {
+    rs_clear::ts_resolve(&rs_clear::TsResolve {
+        target: ts_target(spec, shadow, ts),
+        layout: rs_clear::TsSourceLayout::Tiled,
+        format: GC_RS_FORMAT_A8R8G8B8,
+        clear_value: value,
+        dest_addr: spec.gpu as u32,
+        dest_stride: spec.pitch,
+        source_stride: stride(spec.w),
+        swap_rb: false,
+        source_ts_mode: super::ts::TS_MODE_128B,
+        extra_ts_mode: 0,
+        keep: 0,
+    })
 }
 
 struct Entry {
@@ -560,7 +633,12 @@ mod tests {
         assert!(Phase::Sampled.owes_copy_back());
         assert!(!Phase::InStep.owes_copy_back());
         assert!(!Phase::None.owes_copy_back());
-        let t = Track { spec: Spec { gpu: 0x1000, w: 16, h: 4, pitch: 64 }, shadow: 0x9000, phase: Phase::Sampled };
+        let t = Track {
+            spec: Spec { gpu: 0x1000, w: 16, h: 4, pitch: 64 },
+            shadow: 0x9000,
+            phase: Phase::Sampled,
+            ts_clear: None,
+        };
         assert_eq!(t.takes(0x1000), None, "a sampled shadow is no draw target");
     }
 
@@ -602,9 +680,81 @@ mod tests {
         assert_eq!((s.w, s.h, s.pitch), (256, 256, 1024));
     }
 
+    /// The words of a `Words`, through `GcCmd`'s count of a flush and an
+    /// RA-PE stall (2 + 4) and of `emit_rs`'s RS block.
+    fn copy_back_words(w: &rs_clear::Words) -> u32 {
+        2 + 4 + w.as_slice().len() as u32
+    }
+
+    #[test]
+    fn w8_the_reserve_holds_the_ts_sourced_resolve_and_the_plain_copy_back() {
+        for (w, h) in [(16, 4), (256, 256), (800, 600), (1920, 1080)] {
+            let spec = Spec { gpu: 0x4000_0000, w, h, pitch: w * 4 };
+            let shadow = 0x4800_0000;
+            let ts = shadow + u64::from(ts_offset(&spec));
+            let resolve = ts_resolve(&spec, shadow, ts, 0xff10_2030);
+            assert!(copy_back_words(&resolve) <= RESERVE_WORDS, "{w}x{h}: {}", copy_back_words(&resolve));
+        }
+        /* emit_rs: flush 2, stall 4, 18 one-register states */
+        const { assert!(2 + 4 + 18 * 2 <= RESERVE_WORDS) };
+    }
+
+    #[test]
+    fn w8_the_fast_clear_fills_the_shadows_ts_and_makes_it_valid() {
+        let spec = Spec { gpu: 0x4000_0000, w: 800, h: 600, pitch: 3200 };
+        let shadow = 0x4800_0000u64;
+        let ts = shadow + u64::from(ts_offset(&spec));
+        let w = fast_clear(&spec, shadow, ts, 0xff80_4020);
+        let writes: Vec<(u32, u32)> = rs_clear::state_writes(w.as_slice()).collect();
+        let last = |reg: u32| writes.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v);
+        assert_eq!(last(rs_pipe_dest_addr(0)), Some(ts as u32), "the RS fills the TS buffer, not the pixels");
+        assert_eq!(last(rs_fill_value(0)), Some(super::super::ts::TS_CLEAR_VALUE));
+        let rows = super::super::ts::ts_clear_job(ts_bytes(&spec)).height;
+        assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_width(16) | rs_window_height(rows)));
+        assert_eq!(16 * 4 * rows, ts_bytes(&spec), "the fill covers the TS buffer exactly");
+        assert_eq!(last(GC_TS_MEM_CONFIG), Some(TS_MEM_CONFIG_VALID));
+        assert_eq!(last(GC_TS_COLOR_STATUS_BASE), Some(ts as u32));
+        assert_eq!(last(GC_TS_COLOR_SURFACE_BASE), Some(shadow as u32));
+        assert_eq!(last(GC_TS_COLOR_CLEAR_VALUE), Some(0xff80_4020));
+        assert_eq!(last(GC_TS_COLOR_CLEAR_VALUE_EXT), Some(0xff80_4020));
+        assert_eq!(
+            last(GC_TS_COLOR_AUTO_DISABLE_COUNT),
+            Some(super::super::ts::auto_disable_count(800, 600)),
+            "ts.rs's count of the padded surface"
+        );
+    }
+
+    #[test]
+    fn w8_the_ts_resolve_reads_the_tiled_shadow_through_its_ts_into_the_storage() {
+        let spec = Spec { gpu: 0x4000_0000, w: 256, h: 256, pitch: 1024 };
+        let shadow = 0x4800_0000u64;
+        let ts = shadow + u64::from(ts_offset(&spec));
+        let w = ts_resolve(&spec, shadow, ts, 0x1234_5678);
+        let writes: Vec<(u32, u32)> = rs_clear::state_writes(w.as_slice()).collect();
+        let last = |reg: u32| writes.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v);
+        let plain = untile(&spec, shadow);
+        assert_eq!(last(GC_RS_CONFIG), Some(plain.config), "the plain copy back's formats and tiling");
+        assert_eq!(last(GC_RS_SOURCE_STRIDE), Some(plain.src_stride), "TILED, 128B: no TILING, no TS_MODE bit");
+        assert_eq!(last(GC_RS_DEST_STRIDE), Some(plain.dst_stride));
+        assert_eq!(last(rs_pipe_source_addr(0)), Some(plain.src));
+        assert_eq!(last(rs_pipe_dest_addr(0)), Some(plain.dst));
+        assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_width(256) | rs_window_height(256)));
+        assert_eq!(last(GC_RS_EXTRA_CONFIG), Some(0), "probe arms 0 and 1");
+        assert_eq!(last(GC_TS_MEM_CONFIG), Some(GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR));
+        assert_eq!(last(GC_TS_COLOR_STATUS_BASE), Some(ts as u32));
+        assert_eq!(last(GC_TS_COLOR_SURFACE_BASE), Some(shadow as u32));
+        assert_eq!(last(GC_TS_COLOR_CLEAR_VALUE), Some(0x1234_5678));
+        assert_eq!(writes.first(), Some(&(GC_TS_FLUSH_CACHE, GC_TS_FLUSH)), "the TS cache flushed first");
+    }
+
     #[test]
     fn a_track_hands_out_its_shadow_only_while_active() {
-        let mut t = Track { spec: Spec { gpu: 0x1000, w: 16, h: 4, pitch: 64 }, shadow: 0x9000, phase: Phase::Active };
+        let mut t = Track {
+            spec: Spec { gpu: 0x1000, w: 16, h: 4, pitch: 64 },
+            shadow: 0x9000,
+            phase: Phase::Active,
+            ts_clear: None,
+        };
         assert_eq!(t.takes(0x1000), Some(0x9000));
         assert_eq!(t.takes(0x2000), None, "another target");
         t.phase = Phase::InStep;

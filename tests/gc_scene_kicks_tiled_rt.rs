@@ -106,10 +106,14 @@ fn check(name: &str, scene: Scene, added: StreamTally) {
 }
 
 /// terrain: the terrain pass and the overlay render into the shadow with
-/// early depth; 2 copies back, 1 tile-in (the overlay's).
+/// early depth; 2 copies back, 1 tile-in (the overlay's). The terrain pass's
+/// whole colour clear is W8's fast clear of the shadow's colour TS: the RS
+/// fill that was the shadow's colour fill (counted with the knob off as
+/// well) now fills the TS buffer, a TILED destination, so the knob adds one
+/// more RS job into a tiled destination but no RS job.
 #[test]
 fn terrain_with_the_knob_takes_two_shadow_draws_and_no_kick_more() {
-    let added = StreamTally { rs_kicks: 3, rs_from_tiled: 2, rs_to_tiled: 1, draws: 0, early_z_draws: 2 };
+    let added = StreamTally { rs_kicks: 3, rs_from_tiled: 2, rs_to_tiled: 2, draws: 0, early_z_draws: 2 };
     check("terrain", terrain, added);
 }
 
