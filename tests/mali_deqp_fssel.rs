@@ -32,11 +32,14 @@ mod mali_ref;
 const LOWERED: &[&str] = &["bool_bool", "int_int", "vec_vec"];
 
 /// The references the shader NIR path compiles byte-equal, which the old
-/// path refuses: `iter_count`, a `while` bound of a select of computed int
-/// arms, Mesa's control flow (M4); `atan`, `atan(x)` of a mediump lane,
-/// GLSL's `ir_unop_atan` as glsl_to_nir's `nir_atan`
-/// (nir_builtin_builder.c:250-298; nir/builtins/atan.rs).
-const SNIR_LOWERED: &[&str] = &["iter_count", "atan"];
+/// path refuses: `faceforward(N, I, Nref)` of vec2, an `if_tree` of two
+/// returns (builtin_functions.cpp:7203-7214), its I and Nref left locals
+/// as GLSL leaves them (no graft into an `if`'s condition); `iter_count`,
+/// a `while` bound of a select of computed int arms, Mesa's control flow
+/// (M4); `atan`, `atan(x)` of a mediump lane, GLSL's `ir_unop_atan` as
+/// glsl_to_nir's `nir_atan` (nir_builtin_builder.c:250-298;
+/// nir/builtins/atan.rs).
+const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count", "atan"];
 
 /// The references no path gives Mesa's words for yet, and why. The old
 /// walks take no new shape (owner, 2026-12-20; issue #11251): each is
@@ -47,11 +50,6 @@ const STAYS_REFUSED: &[&str] = &[
      * math; snir: "a call to a built-in of an overload whose Mesa body is
      * not translated" */
     "atan2",
-    /* `faceforward(N, I, Nref)` of vec2: an `if_tree` of two returns
-     * (builtin_functions.cpp:7203-7214), a select after GLSL's jump
-     * lowering; snir: "a call to faceforward (Mesa's body is not
-     * translated yet, S10c)" */
-    "faceforward",
 ];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.

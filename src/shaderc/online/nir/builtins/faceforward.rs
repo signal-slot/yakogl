@@ -38,6 +38,12 @@ pub(super) fn reads(_: Kind, k: usize) -> u8 {
     }
 }
 
+/// Every parameter is read inside the body's `if` only: I and Nref in
+/// its condition, N in its branches ([`super::in_if`]).
+pub(super) fn in_if(_: Kind, _k: usize) -> bool {
+    true
+}
+
 /// Build the body at `s`: `if (dot(Nref, I) < 0.0) retval = N; else
 /// retval = -N;`, then the return variable's read.
 pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {

@@ -63,7 +63,7 @@ const LOWERED: &[&str] = &[
     "sqrt_exp2",
     /* `sqrt(d.yzwx)` of a varying */
     "sqrt_varying",
-    /* `tan(sin(a))`: Mesa's body of `tan`, `sin(x) / cos(x)` */
+    /* `tan(sin(a))`: `Body::Tan`, Mesa's `sin(x) / cos(x)` */
     "tan_sin",
 ];
 
