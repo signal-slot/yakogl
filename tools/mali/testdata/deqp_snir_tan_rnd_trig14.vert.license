@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.random.trigonometric.fragment.14, as dEQP logs it (the random shader generator of framework/randomshaders, VK-GL-CTS 93bca01), for plan #494 item snir-tan (issue #11251).
