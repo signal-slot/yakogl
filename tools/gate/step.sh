@@ -29,7 +29,11 @@ step() {
   if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
     local -a kw=()
     read -r -a kw <<< "$row_key"
-    row_def_closure "$@" ${kw[@]+"${kw[@]}"}
+    if [ -n "${ROW_FNS_RAN[$label]+x}" ]; then
+      row_def_ran "$label" ${kw[@]+"${kw[@]}"}
+    else
+      row_def_closure "$@" ${kw[@]+"${kw[@]}"}
+    fi
     row_def "$label" "$row_uses" "$row_key" "$row_needs" "$@"
     ROW_TESTS=
     return 0
@@ -174,6 +178,7 @@ run_row() (
   # command's.
   if [ -n "$READS_DIR" ]; then
     mkdir -p "$READS_DIR/trace/$n" && export ROWTRACE_DIR="$READS_DIR/trace/$n"
+    row_fns_start "$READS_DIR/fns/$n"
   fi
   if [ -e "$ROWS/$n.verdict" ]; then
     : # row_cached could not make the key: the verdict is written
@@ -197,6 +202,8 @@ run_row() (
   else
     echo fail > "$ROWS/$n.verdict"
   fi
+  # the end of row_fns_start's record: what follows is the gate's own
+  [ -z "$READS_DIR" ] || { trap - DEBUG; set +T; }
   # The row's CPU time: this process's and that of the processes it waited
   # for (row_times; the pool's weights, above).
   times > "$ROWS/$n.cpu"
@@ -213,9 +220,9 @@ run_row() (
     # ended (reads_reduce, tools/check_reads.py reduce-row). A record that
     # cannot be made fails no row: the row then has none.
     env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py reduce-row "$READS_DIR/trace/$n" \
-      "$READS_DIR/rows/$n" "$READS_DIR/rows/$n.json" 2>> "$READS_DIR/reduce.log" ||
+      "$READS_DIR/rows/$n" "$READS_DIR/rows/$n.json" "$READS_DIR/fns/$n" 2>> "$READS_DIR/reduce.log" ||
       echo "$(cat "$ROWS/$n.label"): reduce-row failed" >> "$READS_DIR/reduce.log"
-    env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n"
+    env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n" "$READS_DIR/fns/$n"
   fi
   over_class "$n"
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
@@ -229,6 +236,41 @@ run_row() (
   [ ! -e "$ROWS/$n.rustc" ] || flock "$COMPILERS" awk -v n="$n" '{ print n "\t" $0 }' "$ROWS/$n.rustc" >> "$COMPILERS"
   : > "$ROWS/$n.done"
 )
+
+# row_fns_start <file>: a recording run writes to <file> each function of
+# the gate that the row's shells run from now until run_row removes the
+# trap after the command, once, one name a line (issue #30781). The
+# listing of the rows' definitions takes these as the row's functions when
+# it compares the record's script with a pull request's
+# (YAKOGL_CHECK_ROW_FNS, tools/gate/defs.sh): the words of the bodies name
+# more than a row runs (cargo_test's text "skip ..." named skip, and
+# through it report_row, which only the gate's own shell runs).
+#
+# `set -T` gives the DEBUG trap to the functions, command substitutions and
+# subshells of this shell, so a function in $(...), in a pipeline or one
+# that ends with exit is seen. The trap keeps $?, PIPESTATUS and $_. The
+# functions at the depth of run_row (run_row's own lines) are not written.
+# The trap costs about 12 us a shell command, in a recording run only.
+declare -A ROW_FNS_SEEN=()
+ROW_FNS_FILE=
+ROW_FNS_DEPTH=0
+ROW_FNS_LAST=
+row_fns_start() {
+  mkdir -p "${1%/*}" && : > "$1" || return 0
+  ROW_FNS_FILE=$1
+  # the trap's function adds itself to FUNCNAME, and so does this one
+  ROW_FNS_DEPTH=${#FUNCNAME[@]}
+  ROW_FNS_SEEN=()
+  ROW_FNS_LAST=
+  set -T
+  trap '[[ ${FUNCNAME-} == "$ROW_FNS_LAST" ]] || row_fn_ran' DEBUG
+}
+row_fn_ran() {
+  ROW_FNS_LAST=${FUNCNAME[1]-}
+  [ "${#FUNCNAME[@]}" -gt "$ROW_FNS_DEPTH" ] && [ -z "${ROW_FNS_SEEN[$ROW_FNS_LAST]+x}" ] || return 0
+  ROW_FNS_SEEN[$ROW_FNS_LAST]=1
+  printf '%s\n' "$ROW_FNS_LAST" >> "$ROW_FNS_FILE"
+}
 
 # over_class <n>: row <n> fails when one of its compilers used more memory
 # than its class books (tools/check_rustc_slot.py, CLASSES: the 10th field

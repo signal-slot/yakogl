@@ -267,7 +267,19 @@ not in it (new; failed or a gap in that run; or its own program is not
 among its reads, so the trace cannot be trusted), or when its definition
 differs from the record's commit's script (`script_rows_changed`, the
 rows' definitions only: machinery that changed on main since the record
-changes no row's reads). Every row runs when there is no record, when the
+changes no row's reads). A row's definition there holds the functions of
+the gate the row's shells ran in the recording run (`fns` in its record:
+`run_row` writes each function that runs under the command, by a `DEBUG`
+trap with `set -T`, issue #30781), not every function a word of its
+command's functions names. The words named too much: `cargo_test`'s text
+`"skip ..."` named `skip`, which reaches `report_row`, and main's change of
+one line of `report_row` (e1b4b3593324, which no row runs) left the record
+of 2026-12-20 answering for 258 of its 1924 rows. With the functions it
+ran, a row runs the same commands when they, its command, its environment
+and the values they name are the same. A function only some runs call (as
+`order_runs`, for a changed test) is not in the set; main's change of it
+reaches no row by itself, as for a file. A record without `fns` (made
+before) defines a row by its words. Every row runs when there is no record, when the
 pull request's own diff changes the machinery (the parts of `check.sh` no
 row's definition holds, below: the rows' shells run that code without
 reading a file, so no record names it), or when the change adds a path

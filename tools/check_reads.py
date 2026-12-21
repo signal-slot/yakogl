@@ -4,9 +4,10 @@
 """The files each gate row reads, recorded on main, and the rows a change reaches by them.
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
-       tools/check_reads.py reduce-row <row trace dir> <row file> <out.json>
+       tools/check_reads.py reduce-row <row trace dir> <row file> <out.json> [<fns file>]
        tools/check_reads.py merge <rows dir> <commit> <out.json>
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
+       tools/check_reads.py fns <record.json>
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
 nightly on main) runs every process under tools/reads/rowtrace.so, which
@@ -80,7 +81,16 @@ disk and in memory is that of one row, never the whole run's, and a run
 cut short leaves the records of the rows that ended. (reduce, of one trace
 of the whole run at its end, is what the first two nightlies with the
 record ran: 2026-12-07 timed out at 5 h, 2026-12-08 lost its runner at
-2 h 20 min, and neither left a record.)
+2 h 20 min, and neither left a record.) With <fns file> (one name per
+line, check.sh's run_row: each function of the gate the row's shells ran
+under its command), the row's record has `fns`, those names sorted
+(issue #30781).
+
+fns: for each row of the record that has `fns`, a line
+`<label><TAB><name> <name>...` (the line ends after the tab when the row
+ran no function of the gate): the functions tools/check.sh's listing of the
+rows' definitions (YAKOGL_CHECK_ROW_FNS) takes as the row's, in place of
+those its command's words name.
 
 merge: the record of <commit> from the rows' records in <rows dir>
 (*.json, reduce-row's): at the end of the run, and in the workflow when
@@ -527,11 +537,12 @@ def reduce(tdir, rows_file, commit, out):
     return 0
 
 
-def reduce_row(tdir, row_file, out):
+def reduce_row(tdir, row_file, out, fns_file=None):
     """One row's record, from the trace directory of its own processes
     (tools/check.sh gives each row one, ROWTRACE_DIR): every file there is
     of the row's process tree. Writes {label: record} to <out>, or {} when
-    the row has no record."""
+    the row has no record. <fns_file>: the functions of the gate the row's
+    shells ran (`fns`), when check.sh wrote it."""
     root = os.path.realpath(os.getcwd())
     files = set(git_lines("ls-files"))
     dirs = dirs_of(files)
@@ -540,11 +551,27 @@ def reduce_row(tdir, row_file, out):
     for fields in read_rows(row_file):
         r = row_reads(fields, procs, procs.keys(), root, files, dirs)
         if r is not None:
+            # no file: the row's functions are not known, and its
+            # definition stays the one its command's words name
+            if fns_file is not None and os.path.isfile(fns_file):
+                with open(fns_file, errors="surrogateescape") as f:
+                    r["fns"] = sorted({w for w in f.read().split("\n") if w})
             rows_out[fields[0]] = r
     tmp = out + ".tmp"
     with open(tmp, "w") as f:
         json.dump(rows_out, f, separators=(",", ":"), sort_keys=True)
     os.replace(tmp, out)
+    return 0
+
+
+def fns(record_file):
+    """The functions each row of the record ran, for the listing of the
+    rows' definitions (tools/gate/defs.sh, YAKOGL_CHECK_ROW_FNS)."""
+    with open(record_file) as f:
+        rows = json.load(f)["rows"]
+    for label, r in sorted(rows.items()):
+        if "fns" in r and "\t" not in label and "\n" not in label:
+            print("%s\t%s" % (label, " ".join(r["fns"])))
     return 0
 
 
@@ -778,8 +805,10 @@ def plan(record_file, stale_file, base, paths):
 def main(argv):
     if len(argv) == 5 and argv[0] == "reduce":
         return reduce(*argv[1:])
-    if len(argv) == 4 and argv[0] == "reduce-row":
+    if len(argv) in (4, 5) and argv[0] == "reduce-row":
         return reduce_row(*argv[1:])
+    if len(argv) == 2 and argv[0] == "fns":
+        return fns(argv[1])
     if len(argv) == 4 and argv[0] == "merge":
         return merge(*argv[1:])
     if len(argv) >= 4 and argv[0] == "plan":
