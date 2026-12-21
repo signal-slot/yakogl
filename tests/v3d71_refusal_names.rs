@@ -30,6 +30,7 @@
 //! | `table71::REF_CLEAR_PROGRAM` | the clear program builds (tests/v3d71_gltest_shaders.rs) |
 //! | `table71` "the draw does not fit an empty job's control lists" | one draw never fills the 256-byte-per-draw bound the lists are sized by |
 //! | `table71` "out of GPU memory for the binner's buffers" | needs an OSAL allocation failure |
+//! | `table71` "the draw's arrays do not fit the job's data arena" | arrays above `DATA_BYTES` are staged in GPU memory of their own; the refusal needs an OSAL allocation failure (tests/v3d71_data_spill.rs) |
 //! | `texglue71::Refusal::TwiddledProbe`, `UnknownType`, `Layers2d`, `CubeLayers` | binding shapes the GL core never makes |
 //! | `texglue71::Refusal::Incomplete` | the table binds its stand-in before `gl_tex` is asked |
 //! | `texglue71::Refusal::UnknownTexfmt`, `BgraNotRgba8`, `DepthLuminanceNotDepth` | classes the GL core never sets (bgra: an XRGB8888 EGLImage only) |
@@ -61,7 +62,6 @@ use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::*;
 use yakogl::v3d::table71::{self, REFUSAL_PREFIX};
 
 const VS: &str = "#version 300 es\nin vec4 a_pos;\nout vec2 v_uv;\n\
@@ -119,16 +119,6 @@ unsafe fn texture_array() {
     );
     layered(GL_TEXTURE_2D_ARRAY);
     glDrawArrays(GL_TRIANGLES, 0, 6);
-}
-
-/// `n` client-array vertices of four floats in one draw.
-unsafe fn big_client_array(n: usize) {
-    program(VS, "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n\0");
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    let v = vec![0f32; n * 4];
-    glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, v.as_ptr() as *const c_void);
-    glEnableVertexAttribArray(0);
-    glDrawArrays(GL_TRIANGLES, 0, n as GLsizei);
 }
 
 /// A draw reading `nv` uniform blocks of 16 KiB in the vertex shader and
@@ -197,7 +187,7 @@ fn refused_with(shape: Shape, why: &str) {
 /// The GL error the refusal's errno becomes (the table returns -ENOTSUP for
 /// a shape it cannot draw and -ENOMEM for a size).
 fn expected_error(why: &str) -> GLenum {
-    if why == table71::REF_POOLS || why.contains("do not fit the job's data arena") {
+    if why == table71::REF_POOLS {
         GL_OUT_OF_MEMORY
     } else {
         GL_INVALID_OPERATION
@@ -212,13 +202,6 @@ fn a_3d_texture_is_refused_by_name() {
 #[test]
 fn a_2d_array_texture_is_refused_by_name() {
     refused_with(texture_array, "texglue71: texture glue 7.1: a 2D array texture is not laid out by texture71");
-}
-
-#[test]
-fn arrays_above_the_data_arena_are_refused_by_name() {
-    // 70000 vertices of 16 bytes: 1.12 MB, above DATA_BYTES (1 MiB)
-    const { assert!(70_000 * 16 > table71::DATA_BYTES) };
-    refused_with(|| unsafe { big_client_array(70_000) }, "the draw's arrays do not fit the job's data arena");
 }
 
 #[test]

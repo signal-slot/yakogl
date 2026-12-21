@@ -300,6 +300,19 @@ state (size from the same call). The 4.2 layout carries over: two arena sets
 used in turn (`choose_arenas`, `backend.rs:3106`) and pools sized at init for
 the largest target. With one job outstanding at 7.1 (section 1), one arena
 set is enough, and a second set only overlaps CPU recording with the GPU.
+A draw whose arrays the data arena cannot take is not refused and the arena
+is not sized for it: the first draw of a queue (the arena is as empty as it
+gets; a later draw's overflow submits the queue and stages the draw again as
+the first) stages each piece that does not fit in GPU memory of its own
+(`table71.rs` `stage`, `spill`; the 4.2 table's `spill`, `backend.rs`). The
+attribute record or the index buffer setup names that memory directly. The
+pieces are freed once nothing queued and no job in flight can name them
+(`retire_spills`: before a new queue stages, and after the wait of `finish`
+and `wait_kick`), and a refused draw's with the roll-back of its marks. With
+no memory for a piece the draw is refused (-ENOMEM, "the draw's arrays do
+not fit the job's data arena"). dEQP-GLES2 texture.vertex.2d draws a
+127 x 127 quad grid from client arrays in one draw, which no arena of a
+fixed size chosen for ordinary draws holds (`tests/v3d71_data_spill.rs`).
 4.2's `arena_sizes` (`backend.rs:73`) is for 4.2 lists: the 7.1 record is 32
 bytes, not 36, and there is no default-attribute BO (`v3d71-gl-table.md`
 items 1 and 3). The 7.1 table sizes its own from `v3d_job71.h`. The tile

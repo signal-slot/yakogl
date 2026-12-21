@@ -9,5 +9,13 @@
 # data arena", then "glDrawElements was not recorded (-12)"), so the frame
 # lacks the textured quad and the picture differs; no GL error reaches dEQP.
 # The console prints the refusal line once per run (first case), not per
-# case. Fix: draw71 job data arena sizing, plan #384.
+# case. The measurement (es2fVertexTextureTests.cpp): the 2D cases draw a
+# 127 x 127 quad grid from client memory with one glDrawElements, two vec2
+# arrays and 16-bit indices, together larger than the table's data arena, so
+# the draw fitted no job. The cube cases' 63 x 63 grid fits the arena for
+# each draw and is not refused on the host (tests/v3d71_data_spill.rs), so
+# their Fail is not explained by this refusal. Fix: plan #570, item
+# tv-data-arena: the first draw of a job stages the arrays the arena cannot
+# take in GPU memory of their own, freed once the job has run
+# (src/v3d/table71.rs `stage`, `spill`; tests/v3d71_data_spill.rs).
 dEQP-GLES2.functional.texture.vertex.*	^Image comparison failed

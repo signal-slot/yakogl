@@ -38,7 +38,10 @@
 //!   it is a static of the recording path, never the stack. A draw that
 //!   does not fit beside the queue submits the queue first; one that does
 //!   not fit an empty queue is refused by name ([`REF_POOLS`], or the
-//!   arena's or the lists' own).
+//!   lists' own). Arrays the data arena cannot take are not such a case:
+//!   the first draw of a queue stages them in GPU memory of their own
+//!   ([`DRAW_SPILLS`] pieces at most, one per array and the indices), freed
+//!   once the job that reads them has run (tests/v3d71_data_spill.rs).
 //! * **memory**: one arena set (binning list, render list, indirect buffer,
 //!   staged data) from the OSAL's data heap at init, as the 4.2 table
 //!   allocates its own, and the binner's tile allocation and tile state,
@@ -204,6 +207,10 @@ pub const RCL_BYTES: usize = 4 * 1024;
 /// Arrays the GL core staged for one draw only, copied for the job's life
 /// (the 4.2 table's `DATA_BYTES`).
 pub const DATA_BYTES: usize = 1024 * 1024;
+/// The pieces of one draw's arrays that can be staged in GPU memory of their
+/// own (`rec::stage`): every attribute array and the indices, so a draw that
+/// outgrows the data arena never meets a limit of pieces.
+pub const DRAW_SPILLS: usize = 16 + 1;
 /// A job's texture and sampler records (backend71tex's arena): 24 bytes
 /// each, the texture record 32-byte aligned and the sampler 8-byte aligned.
 pub const RECS_BYTES: usize = 64 * 1024;
@@ -266,9 +273,9 @@ mod rec {
     use super::backend71::{self, CBuilder71, LentBuilder71, List71, Table71};
     use super::backend71tex::{self, CTexBuilder71, TexLent71, TmuSpan71};
     use super::{
-        BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, IND_BYTES_PER_DRAW, IND_FIXED, INITED,
-        LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING, REFUSAL_PREFIX, REFUSED,
-        REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
+        BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, DRAW_SPILLS, IND_BYTES_PER_DRAW, IND_FIXED,
+        INITED, LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING, REFUSAL_PREFIX,
+        REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::GlesDraw;
     use crate::osal::{
@@ -485,6 +492,14 @@ mod rec {
         ind: OsalGpuMem,
         data: OsalGpuMem,
         data_used: usize,
+        /// Arrays of the queue's first draw that the data arena could not
+        /// take, each piece in GPU memory of its own ([`stage`]): the first
+        /// `nspills`, given back once no queued draw and no job in flight
+        /// names them ([`retire_spills`]).
+        spills: [OsalGpuMem; DRAW_SPILLS],
+        nspills: usize,
+        /// Pieces staged outside the arena since init.
+        spills_made: u32,
         /// The pools' words used by the queue ([`Store::words`],
         /// [`Store::lists`]).
         words_used: usize,
@@ -525,6 +540,9 @@ mod rec {
             ind: OsalGpuMem::ZERO,
             data: OsalGpuMem::ZERO,
             data_used: 0,
+            spills: [OsalGpuMem::ZERO; DRAW_SPILLS],
+            nspills: 0,
+            spills_made: 0,
             words_used: 0,
             lists_used: 0,
             tile_alloc: OsalGpuMem::ZERO,
@@ -720,6 +738,7 @@ mod rec {
             osal::gpu_free(&mut b.code);
         }
         g.tex.free_all();
+        free_spills(g, 0);
         for b in g.zs.iter_mut().filter(|b| b.live()) {
             osal::gpu_free(&mut b.mem);
             *b = ZsBuf71::NONE;
@@ -1060,10 +1079,22 @@ mod rec {
 
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
 
-    /// Copy `n` bytes the GL core staged for this draw into the data arena.
-    fn stage(g: &mut State, src: *const c_void, n: usize) -> Result<u32, Fail> {
+    /// Copy `n` bytes the GL core staged for this draw into the data arena:
+    /// their GPU address. `own` is set for the first draw of a queue: the
+    /// arena is as empty as it gets, so a piece it cannot take is staged in
+    /// GPU memory of its own instead ([`spill`]; the 4.2 table's `stage`
+    /// and `spill_ok`), and the arena keeps room for the draw's own clear
+    /// quad. A later draw's `Full` submits the queue and stages the draw
+    /// again as the first.
+    fn stage(g: &mut State, src: *const c_void, n: usize, own: bool) -> Result<u32, Fail> {
         let at = g.data_used.next_multiple_of(16);
-        if n == 0 || at + n > DATA_BYTES {
+        if n == 0 {
+            return Err(Fail::Full);
+        }
+        if own && at + n > DATA_BYTES - QUAD_BYTES {
+            return spill(g, src, n);
+        }
+        if at + n > DATA_BYTES {
             return Err(Fail::Full);
         }
         // SAFETY: the arena's CPU mapping is DATA_BYTES long and `at + n`
@@ -1071,6 +1102,66 @@ mod rec {
         unsafe { core::ptr::copy_nonoverlapping(src as *const u8, (g.data.cpu as *mut u8).add(at), n) };
         g.data_used = at + n;
         Ok(g.data.gpu as u32 + at as u32)
+    }
+
+    /// `n` bytes of a draw's arrays in GPU memory of their own, kept in
+    /// [`State::spills`] until the job that reads them has run: the GPU
+    /// address, or `Full` when the memory is not there.
+    fn spill(g: &mut State, src: *const c_void, n: usize) -> Result<u32, Fail> {
+        let mut mem = OsalGpuMem::ZERO;
+        if g.nspills >= DRAW_SPILLS {
+            return Err(Fail::Full);
+        }
+        if osal::gpu_alloc(HEAP, n, OSAL_MEM_DATA, &mut mem) != 0 || mem.cpu.is_null() {
+            glog_once!("yakogl/v3d71: no GPU memory for {} bytes of a draw's arrays", n);
+            return Err(Fail::Full);
+        }
+        let Some(gpu) = gpu32(mem.gpu) else {
+            osal::gpu_free(&mut mem);
+            return Err(Fail::Full);
+        };
+        // SAFETY: the allocation's CPU view holds `n` bytes; the GL core's
+        // staging holds `n` bytes at `src`.
+        unsafe {
+            core::ptr::copy_nonoverlapping(src as *const u8, mem.cpu as *mut u8, n);
+            osal::cache_flush(mem.cpu, n);
+        }
+        if g.spills_made == 0 {
+            glog!(
+                "yakogl/v3d71: a draw's arrays outgrew the job's data arena ({} bytes): staged in GPU memory of its own",
+                n
+            );
+        }
+        g.spills_made = g.spills_made.wrapping_add(1);
+        g.spills[g.nspills] = mem;
+        g.nspills += 1;
+        Ok(gpu)
+    }
+
+    /// Give back the spilled pieces from piece `from` on: nothing names
+    /// them any more (a refused draw's, or after the job has run).
+    fn free_spills(g: &mut State, from: usize) {
+        let n = g.nspills;
+        for mem in g.spills.iter_mut().take(n).skip(from) {
+            osal::gpu_free(mem);
+            *mem = OsalGpuMem::ZERO;
+        }
+        g.nspills = from.min(n);
+    }
+
+    /// Give back every spilled piece once the job that read them has run:
+    /// nothing is queued and no job is in flight.
+    fn retire_spills(g: &mut State) {
+        if g.in_flight.is_none() && queued(g) == 0 {
+            free_spills(g, 0);
+        }
+    }
+
+    /// The pieces staged outside the data arena: `(live, since init)`.
+    #[cfg(feature = "host-test")]
+    pub fn data_spills() -> (usize, u32) {
+        let g = g();
+        (g.nspills, g.spills_made)
     }
 
     /// Copy a GL uniform block (`dwords` words at `cpu`) into the word pool.
@@ -1207,7 +1298,8 @@ mod rec {
         )
     }
 
-    /// One GlesDraw as queue entry `at`: its program, its arrays staged and
+    /// One GlesDraw as queue entry `at`: its program, its arrays staged
+    /// (the first entry's outside the arena when it cannot take them) and
     /// put in attribute record order, its uniform lists and blocks copied
     /// into the pools. On an error the slot and the pools' tails are
     /// garbage: the caller rolls the counts back.
@@ -1242,7 +1334,7 @@ mod rec {
         for (k, a) in list.iter().enumerate() {
             let read = v3d.record_of_location.get(a.vi_reg as usize).is_some_and(|&r| r != SHC_V3D_NO_RECORD);
             if read && !a.cpu.is_null() {
-                staged[k] = stage(g, a.cpu, a.cpu_bytes as usize)?;
+                staged[k] = stage(g, a.cpu, a.cpu_bytes as usize, at == 0)?;
             }
         }
         let by_location = glue71::attrs_inline(d, &staged[..list.len()])?;
@@ -1261,7 +1353,7 @@ mod rec {
          * bytes (`stage`), a multiple of every index size; backend71 names
          * an index type the packet does not have (REF_INDEX_TYPE) */
         if !d.index_cpu.is_null() {
-            let addr = stage(g, d.index_cpu, d.index_bytes as usize)?;
+            let addr = stage(g, d.index_cpu, d.index_bytes as usize, at == 0)?;
             q.indices = Some(glue71::IndexPlace { addr, size: u64::from(d.index_bytes) });
         }
         q.prog = Some(Prog { info, lists });
@@ -1274,6 +1366,7 @@ mod rec {
     #[derive(Clone, Copy)]
     struct Marks {
         data: usize,
+        spills: usize,
         words: usize,
         lists: usize,
         tex: tex::TexMark,
@@ -1281,16 +1374,18 @@ mod rec {
 
     impl Marks {
         fn of(g: &State) -> Marks {
-            Marks { data: g.data_used, words: g.words_used, lists: g.lists_used, tex: g.tex.mark() }
+            Marks { data: g.data_used, spills: g.nspills, words: g.words_used, lists: g.lists_used, tex: g.tex.mark() }
         }
 
         /// The marks of an empty queue.
         fn empty() -> Marks {
-            Marks { data: DUMMY_BYTES, words: 0, lists: 0, tex: tex::TexMark::EMPTY }
+            Marks { data: DUMMY_BYTES, spills: 0, words: 0, lists: 0, tex: tex::TexMark::EMPTY }
         }
 
         fn restore(self, g: &mut State) {
             g.data_used = self.data.min(g.data_used);
+            /* the refused draw's pieces: no job names them */
+            free_spills(g, self.spills);
             g.words_used = self.words.min(g.words_used);
             g.lists_used = self.lists.min(g.lists_used);
             g.tex.restore(self.tex);
@@ -1767,7 +1862,7 @@ mod rec {
     fn place_quads(g: &mut State, draws: &mut [fill71::DrawView<'_>]) -> bool {
         for d in draws {
             let Some(q) = d.quad else { continue };
-            let Ok(at) = stage(g, q.as_ptr() as *const c_void, QUAD_BYTES) else {
+            let Ok(at) = stage(g, q.as_ptr() as *const c_void, QUAD_BYTES, false) else {
                 return false;
             };
             if d.num_attrs == 0 {
@@ -2010,13 +2105,14 @@ mod rec {
     }
 
     /// Before the first draw of an empty queue stages anything: the job in
-    /// flight reads the data arena.
+    /// flight reads the data arena and the pieces staged outside it.
     fn start_queue(g: &mut State) -> Result<(), Fail> {
         let rc = wait_in_flight(g);
         if rc < 0 {
             return Err(Fail::Lost(rc));
         }
         g.data_used = DUMMY_BYTES;
+        retire_spills(g);
         (g.words_used, g.lists_used) = (0, 0);
         g.tex.restore(tex::TexMark::EMPTY);
         /* nothing queued, nothing in flight: no draw names a dead copy */
@@ -2201,6 +2297,7 @@ mod rec {
         let waited = wait_in_flight(g);
         if waited == 0 && queued(g) == 0 {
             g.tex.free_dead();
+            retire_spills(g);
         }
         if rc < 0 {
             rc
@@ -2247,10 +2344,17 @@ mod rec {
         if kick_id > g.kicks || (queued(g) != 0 && kick_id == g.open_alias) {
             let rc = flush_queue(g, store());
             let waited = wait_in_flight(g);
+            if waited == 0 {
+                retire_spills(g);
+            }
             return if rc < 0 { rc } else { waited };
         }
         if g.in_flight.is_some_and(|f| kick_id >= f.kick || f.alias == kick_id) {
-            wait_in_flight(g)
+            let waited = wait_in_flight(g);
+            if waited == 0 {
+                retire_spills(g);
+            }
+            waited
         } else {
             0
         }
@@ -2723,6 +2827,13 @@ pub extern "C" fn v3d71_attachment_gone(id: u32) {
 #[cfg(feature = "host-test")]
 pub fn kept_zs() -> usize {
     rec::kept_zs()
+}
+
+/// The pieces of draws' arrays staged outside the data arena, live and
+/// since init (a host test's view).
+#[cfg(feature = "host-test")]
+pub fn data_spills() -> (usize, u32) {
+    rec::data_spills()
 }
 
 /// The tiled copies the table holds (a host test's view).
