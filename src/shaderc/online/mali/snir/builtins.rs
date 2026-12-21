@@ -77,6 +77,7 @@ pub(super) mod reflect;
 pub(super) mod refract;
 pub(super) mod smoothstep;
 pub(super) mod step;
+pub(super) mod tan;
 
 macro_rules! bodies {
     ($($m:ident => $V:ident,)*) => {
