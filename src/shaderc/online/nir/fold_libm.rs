@@ -129,7 +129,7 @@ fn top12(x: f32) -> u32 {
 
 /// `exp2f` (exp2f.c:35-77).
 #[inline(never)]
-pub(crate) fn exp2f(x: f32) -> f32 {
+pub fn exp2f(x: f32) -> f32 {
     let abstop = top12(x) & 0x7ff;
     if abstop >= top12(128.0) {
         if x.to_bits() == f32::NEG_INFINITY.to_bits() {
@@ -177,7 +177,7 @@ const OFF: u32 = 0x3f33_0000;
 
 /// `log2f` (log2f.c:27-77).
 #[inline(never)]
-pub(crate) fn log2f(x: f32) -> f32 {
+pub fn log2f(x: f32) -> f32 {
     let mut ix = x.to_bits();
     if ix == 0x3f80_0000 {
         return 0.0;
@@ -224,7 +224,7 @@ const EXPF_SHIFT: f64 = d(0x4338000000000000);
 /// both products of `z = InvLn2N * xd` into their two users
 /// (`kd = z + SHIFT`, `r = z - kd`) and the three of the polynomial.
 #[inline(never)]
-pub(crate) fn expf(x: f32) -> f32 {
+pub fn expf(x: f32) -> f32 {
     let abstop = top12(x) & 0x7ff;
     if abstop >= top12(88.0) {
         if x.to_bits() == f32::NEG_INFINITY.to_bits() {
@@ -285,7 +285,7 @@ const LOGF_POLY: [f64; 3] = [d(0xbfd00ea348b88334), d(0x3fd5575b0be00b6a), d(0xb
 /// `k * Ln2 + logc` and the three products of the polynomial; `y0 + r`
 /// stays a plain add.
 #[inline(never)]
-pub(crate) fn logf(x: f32) -> f32 {
+pub fn logf(x: f32) -> f32 {
     let mut ix = x.to_bits();
     if ix == 0x3f80_0000 {
         return 0.0;
@@ -372,7 +372,7 @@ fn issignalingf(x: f32) -> bool {
 
 /// `powf` (powf.c:107-202).
 #[inline(never)]
-pub(crate) fn powf(x: f32, y: f32) -> f32 {
+pub fn powf(x: f32, y: f32) -> f32 {
     const SIGN_BIAS: u64 = 1 << (5 + 11);
     let mut sign_bias = 0u64;
     let mut ix = x.to_bits();
@@ -575,12 +575,12 @@ fn sincosf(y: f32, quad: i32) -> f32 {
 }
 
 /// `sinf` (sinf.c:18-69).
-pub(crate) fn sinf(y: f32) -> f32 {
+pub fn sinf(y: f32) -> f32 {
     sincosf(y, 0)
 }
 
 /// `cosf` (cosf.c:19-65).
-pub(crate) fn cosf(y: f32) -> f32 {
+pub fn cosf(y: f32) -> f32 {
     sincosf(y, 1)
 }
 
@@ -633,7 +633,7 @@ fn poly12(z: f64, c: &[f64; 12]) -> f64 {
 /// (sysdeps/ieee754/flt-32/e_asinf.c:61-119): any exact evaluation gives its bits, so the
 /// products and sums here are the source's, unfused (but [`poly12`]'s).
 #[inline(never)]
-pub(crate) fn asinf(x: f32) -> f32 {
+pub fn asinf(x: f32) -> f32 {
     const PI2: f64 = d(0x3ff921fb54442d18);
     let xs = f64::from(x);
     let ax = x.to_bits() << 1;
@@ -708,7 +708,7 @@ const ACOSF_B: [f64; 16] = [
 /// (sysdeps/ieee754/flt-32/e_acosf.c:37-51 `as_special`, :70-131). Every `a + b * c` is
 /// fused as libm.so.6's code has it, `pi/2 - z * p` of the fast path too.
 #[inline(never)]
-pub(crate) fn acosf(x: f32) -> f32 {
+pub fn acosf(x: f32) -> f32 {
     const PI2: f64 = d(0x3ff921fb54442d18);
     let xs = f64::from(x);
     let t = x.to_bits();
@@ -805,7 +805,7 @@ fn atan_poly(c: &[f64; 7], z2: f64, z4: f64, z8: f64) -> f64 {
 /// revision a8066a5), in the copy glibc 2.44 carries with its MIT text
 /// (sysdeps/ieee754/flt-32/s_atanf.c:32-112).
 #[inline(never)]
-pub(crate) fn atanf(x: f32) -> f32 {
+pub fn atanf(x: f32) -> f32 {
     const PI2: f64 = d(0x3ff921fb54442d18);
     let t = x.to_bits();
     let e = (t >> 23) & 0xff;
@@ -965,7 +965,7 @@ fn atan2f_tiny(y: f32, x: f32) -> f32 {
 /// path's fusions are those of [`muldd`], [`muldd_square`] and
 /// [`atan2f_tiny`].
 #[inline(never)]
-pub(crate) fn atan2f(y: f32, x: f32) -> f32 {
+pub fn atan2f(y: f32, x: f32) -> f32 {
     let ux = x.to_bits();
     let uy = y.to_bits();
     let ax = ux & 0x7fff_ffff;

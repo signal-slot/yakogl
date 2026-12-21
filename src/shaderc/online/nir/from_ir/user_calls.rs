@@ -146,7 +146,7 @@ impl Calls<'_> {
 /// The locals the front end gave a call's parameters, which its record
 /// names ([`CallParam::Slot`], [`CallParam::Run`]): Mesa's `param`
 /// variables, not the source's ([`super::super::scope::owns`] counts them apart).
-pub(in super::super) fn is_param_slot(m: &Module<'_>, l: usize) -> bool {
+pub fn is_param_slot(m: &Module<'_>, l: usize) -> bool {
     m.user_calls
         .iter()
         .flat_map(|c| c.params.iter())
@@ -168,7 +168,7 @@ fn call_of_local(m: &Module<'_>, l: usize) -> Option<usize> {
 /// The locals `a` and `b` are declared in one function's copy: `main`'s
 /// body or one call's body, not two calls' copies of the callee's
 /// variables, which share its names.
-pub(in super::super) fn same_body(m: &Module<'_>, a: usize, b: usize) -> bool {
+pub fn same_body(m: &Module<'_>, a: usize, b: usize) -> bool {
     call_of_local(m, a) == call_of_local(m, b)
 }
 

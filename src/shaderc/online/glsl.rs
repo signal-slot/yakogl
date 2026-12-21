@@ -73,7 +73,7 @@
 //! refused the same way (`Rebalance` for a chain of three or more,
 //! `ArithConstant` for a constant's walk).
 
-use super::{Defect, MaliError};
+use super::mali_codegen::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
     AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
@@ -164,13 +164,13 @@ enum Reduction {
 const MAX_TREE: usize = 64;
 
 /// A stage's instructions, and the rest of its [`Shape`], rewritten.
-pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
+pub type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 
 /// What [`passes`] rewrites besides the instructions: their widths, the
 /// precision tables, and the node list when [`ilt_trees`] renumbered the
 /// stage.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Shape<'s> {
+pub struct Shape<'s> {
     pub comps: &'s [u8],
     /// The exact widths ([`Module::lanes_of`]) of the instructions the
     /// passes left as they were (renumbered by [`ilt_trees`] or not), 0
@@ -193,7 +193,7 @@ pub(super) struct Shape<'s> {
 
 impl<'s> Shape<'s> {
     /// `m` with the rewritten `instrs` and this shape.
-    pub(super) fn module<'x>(self, instrs: &'x [IrOp], m: &Module<'x>) -> Module<'x>
+    pub fn module<'x>(self, instrs: &'x [IrOp], m: &Module<'x>) -> Module<'x>
     where
         's: 'x,
     {
@@ -224,7 +224,7 @@ impl<'s> Shape<'s> {
 /// GLSL's two. `fp16`: a uniform of this name is stored at 16 bits.
 /// `None`: they change nothing (and refuse nothing); otherwise the stage's
 /// instructions and their shape after them.
-pub(super) fn passes<'s>(
+pub fn passes<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
     fp16: &dyn Fn(&str) -> bool,
@@ -243,7 +243,7 @@ pub(super) fn passes<'s>(
 /// has expanded (snir/from_ir/user_calls.rs), whose store is the call's
 /// argument or the callee's `return` value.
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
-pub(super) fn passes_nir<'s>(
+pub fn passes_nir<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
     fp16: &dyn Fn(&str) -> bool,
@@ -1184,13 +1184,30 @@ fn is_matrix(gl_type: u16) -> bool {
 }
 
 /// The columns of a matrix type (1 for any other).
-pub(super) fn columns(gl_type: u16) -> u8 {
+pub fn columns(gl_type: u16) -> u8 {
     use crate::gl::consts as gl;
     match gl_type as u32 {
         gl::GL_FLOAT_MAT2 | gl::GL_FLOAT_MAT2x3 | gl::GL_FLOAT_MAT2x4 => 2,
         gl::GL_FLOAT_MAT3 | gl::GL_FLOAT_MAT3x2 | gl::GL_FLOAT_MAT3x4 => 3,
         gl::GL_FLOAT_MAT4 | gl::GL_FLOAT_MAT4x2 | gl::GL_FLOAT_MAT4x3 => 4,
         _ => 1,
+    }
+}
+
+/// Whether Mesa 26.2.1 holds the output `d` invariant: the shader names
+/// it, or it is a declared variable under `#pragma STDGL invariant(all)`.
+/// Mesa gives the pragma to a variable where it applies the declaration's
+/// qualifiers (ast_to_hir.cpp:4415-4418, `apply_type_qualifier_to_variable`),
+/// and a built-in is made without one (builtin_variables.cpp reads no
+/// `all_invariant`): under the pragma alone `gl_Position`, `gl_PointSize`,
+/// `gl_FragColor` and `gl_FragData` stay as they are. A built-in is known
+/// by its name, whose `gl_` no declared variable may have (section 3.7).
+pub fn mesa_invariant(d: &crate::shaderc::online::ir::IoDecl<'_>) -> bool {
+    use crate::shaderc::online::ir::Invariance;
+    match d.invariant {
+        Invariance::No => false,
+        Invariance::Declared => true,
+        Invariance::Pragma => !d.name.starts_with("gl_"),
     }
 }
 
@@ -1748,7 +1765,7 @@ impl Tree<'_, '_, '_> {
                     Some(load) => v = load,
                     None => {
                         return matches!(self.op(ValueId(u)), Some(IrOp::StoreOutput { slot, .. })
-                            if self.m.outputs.iter().any(|d| d.slot() == slot && super::mesa_invariant(d)));
+                            if self.m.outputs.iter().any(|d| d.slot() == slot && mesa_invariant(d)));
                     }
                 },
                 _ => return false,

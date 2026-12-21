@@ -63,7 +63,7 @@ use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType};
 /// `pow`, `asin` or `acos` at 32 bits (one NIR op it builds so), where
 /// Mesa's GLSL IR has a lowered built-in call (lower_precision.cpp
 /// :527-541). A module without the record is refused.
-pub(in super::super) fn mesa_classes<'a>(m: &Module<'a>) -> Result<Module<'a>, PassError> {
+pub fn mesa_classes<'a>(m: &Module<'a>) -> Result<Module<'a>, PassError> {
     /* recorded with the origin table: a module without either is the
      * product's front end's, or one a pass rebuilt (call.rs `origins`) */
     if m.origin.len() != m.instrs.len() {

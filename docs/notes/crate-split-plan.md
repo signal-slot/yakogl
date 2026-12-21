@@ -555,6 +555,43 @@ that only add a manifest and a `lib.rs`.
   1.9 GiB in the host's release build with `mali-shader-nir`. The study's
   estimate (candidate C) was about 2.4 GiB.
 
+### After stage 5: `yakogl-shaderc-nir`, the shader NIR (issue #30694)
+
+- Why: the owner decided on 2026-12-21 that the shader NIR becomes the one
+  middle end of every GPU. Step 1 takes its GPU-independent part out of the
+  Mali crate with no change of behaviour; the later steps move the
+  Vivante, the V3D and the PowerVR onto it.
+- Moves: the files of `src/shaderc/online/mali/snir/` that reach nothing of
+  the Mali go to `src/shaderc/online/nir/` (`git mv`; the contents change
+  in paths and visibility only), a crate above `shaderc` with its own
+  `lib.rs` in the pattern of stage 5 (`shaderc` re-exported whole, the
+  crate's module as `online::nir`). The IR and its builder, `from_ir`,
+  Mesa's generic passes, the rule engine with the generic tables and the
+  analyses are there. `mali/glsl.rs` (Mesa's GLSL passes on the front
+  end's IR, which `from_ir` runs) goes to `shaderc` as `online::glsl`,
+  with `mesa_invariant` that it reads.
+- Stays in the Mali crate (`mali/snir/`, whose module file `mali/snir.rs`
+  re-exports the new crate whole, so its files keep their `super::` paths):
+  `rules_bifrost.rs` and the pass driver on it, `pan_lower_tex.rs`,
+  `pipeline/`, the selection (`select.rs`, `rows.rs`), the product
+  (`product.rs`), the loop counter (`loop_cap.rs`, which reads the Mali
+  selector's cap) and the tests that reach any of them.
+- Features: the Mali crate takes the new one where the shader NIR was
+  built (`host-test` or `mali-shader-nir`), and forwards its features to
+  it. The passes' error is still `mali_codegen::MaliError`, so the crate
+  builds in a Mali build only, until step 2.
+- Tests: the new crate's test binary has no code generator, but the front
+  end reads the table's `libm` while it lowers a shader; the binary
+  defines the table with that entry (the same functions as
+  `mali/entry.rs`) and every other entry a panic (`test_codegen.rs`). The
+  test helpers the Mali's tests read (`parse`, `tests`, `from_ir_tests`,
+  `link_varyings_tests`) are built under `host-test` (1.5).
+- Gate: `src/shaderc/online/nir/check.rows` has the crate's clippy rows;
+  `MALI_TEST_SOURCES` names its directory, so the Mali test row runs its
+  binary whole; the report-es2 row and the bare-metal lint with the shader
+  NIR path name it; the memory classes `shaderc-nir` and
+  `shaderc-nir-unit-test` book it (`tools/check_rustc_slot.py`).
+
 ### Stage 6: `yakogl-gl`
 
 - Moves: `src/gl/` is a crate in place, with `src/gl/lib.rs` (1.2: `#[path

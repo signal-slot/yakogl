@@ -571,6 +571,14 @@ dependencies = [
  "yakogl-core",
  "yakogl-mali-isa",
  "yakogl-shaderc",
+ "yakogl-shaderc-nir",
+]
+
+[[package]]
+name = "yakogl-shaderc-nir"
+version = "0.1.0"
+dependencies = [
+ "yakogl-shaderc",
 ]
 
 [[package]]

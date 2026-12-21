@@ -4,7 +4,7 @@
 //! (docs/notes/mali-indexed-locals.md sections 3.1-3.3 and 5), and the
 //! precision tables every pass of [`super::passes`] carries.
 
-use super::super::MaliError;
+use super::super::mali_codegen::MaliError;
 use crate::shaderc::online::codegen;
 use crate::shaderc::online::ir::{AluOp, Module, Op, Prec, Src, ValueId};
 use crate::shaderc::online::store;

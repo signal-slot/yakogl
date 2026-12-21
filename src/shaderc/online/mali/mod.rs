@@ -56,7 +56,8 @@ pub mod emit;
 mod entry;
 pub mod fau;
 pub mod flow;
-pub mod glsl;
+/// Mesa's GLSL passes on the IR, the front end's (`online::glsl`).
+pub use crate::shaderc::online::glsl;
 /// A crate of its own (`yakogl-mali-isa`, isa/ here), under its old name:
 /// it reads nothing of this crate.
 pub use yakogl_mali_isa as isa;
@@ -3110,21 +3111,9 @@ pub(super) fn overwritten_stores<'s>(m: &ir_mod::Module<'_>, scratch: &Arena<'s>
     Ok(out)
 }
 
-/// Whether Mesa 26.2.1 holds the output `d` invariant: the shader names
-/// it, or it is a declared variable under `#pragma STDGL invariant(all)`.
-/// Mesa gives the pragma to a variable where it applies the declaration's
-/// qualifiers (ast_to_hir.cpp:4415-4418, `apply_type_qualifier_to_variable`),
-/// and a built-in is made without one (builtin_variables.cpp reads no
-/// `all_invariant`): under the pragma alone `gl_Position`, `gl_PointSize`,
-/// `gl_FragColor` and `gl_FragData` stay as they are. A built-in is known
-/// by its name, whose `gl_` no declared variable may have (section 3.7).
-pub(crate) fn mesa_invariant(d: &ir_mod::IoDecl<'_>) -> bool {
-    match d.invariant {
-        ir_mod::Invariance::No => false,
-        ir_mod::Invariance::Declared => true,
-        ir_mod::Invariance::Pragma => !d.name.starts_with("gl_"),
-    }
-}
+/// Whether Mesa 26.2.1 holds the output `d` invariant (glsl.rs, where
+/// Mesa's GLSL passes read it too).
+pub(crate) use super::glsl::mesa_invariant;
 
 /// The values of module `m` Mesa computes exactly: those an invariant
 /// output's store is computed from, through values and locals. An

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-shaderc-nir: the shader NIR of the in-process compiler, Mesa's NIR
+# and the part of its compiler that no GPU owns: the IR and its builder, the
+# front end's IR to NIR (from_ir/), Mesa's generic opt_* and lower_* passes,
+# the algebraic rule engine (search.rs) with Mesa's generic rule tables, and
+# the analyses. It was the Mali code generator's module `mali::snir`; the
+# Panfrost passes, the Mali's pass pipeline and the selection to the Mali's
+# instructions stay there (src/shaderc/online/mali/snir). Issue #30694 makes
+# it the middle end of every GPU. A layer above yakogl-shaderc: it reads the
+# front end (the IR, the arena, the store). The Mali's code generator takes
+# it where its shader NIR path is built (host-test, mali-shader-nir) and
+# names it `shaderc::online::nir` (`yakogl::shaderc::online::nir::...`),
+# which is the path its own files use (lib.rs). no_std outside a `host-test`
+# build.
+[package]
+name = "yakogl-shaderc-nir"
+description = "The shader NIR (Mesa's NIR and its generic passes) of YakoGL's in-process compiler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is); this crate has no default feature. Each is forwarded to
+# yakogl-shaderc, which reads it too.
+#
+# Host tests: std, the test reader (parse.rs) and the test helpers the Mali
+# code generator's tests take from here.
+host-test = ["yakogl-shaderc/host-test"]
+# The ES 2.0 report: the tests that compile GLSL ES 3.00 are left out.
+report-es2 = ["yakogl-shaderc/report-es2"]
+# The passes' error (`MaliError`) is yakogl-shaderc's `online::mali_codegen`,
+# which a `gpu-mali` build has: the crate builds in a Mali build only, until
+# issue #30694 takes it to the other GPUs. The other two are what the tests
+# need of yakogl-shaderc, as in yakogl-shaderc-mali (`cargo test -p
+# yakogl-shaderc-nir --no-default-features --features
+# host-test,gpu-mali,shaderc-online,no-shader-table`).
+gpu-mali = ["yakogl-shaderc/gpu-mali"]
+shaderc-online = ["yakogl-shaderc/shaderc-online"]
+no-shader-table = ["yakogl-shaderc/no-shader-table"]
+# The shader NIR compile path in the link. A build takes this crate with
+# it or with host-test: the front end builds the GLSL passes `from_ir` runs
+# (online::glsl's `passes_nir`) with either. This crate's tests read it too:
+# the code generator's table that their binary defines (test_codegen.rs)
+# has two more entries with it.
+mali-shader-nir = ["yakogl-shaderc/mali-shader-nir"]
+
+[dependencies]
+yakogl-shaderc = { path = "../.." }

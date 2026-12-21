@@ -63,8 +63,8 @@ use super::fp_class::{alu_of, const_as_float, fc, is_const, FpState};
 use super::range_analysis::{num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
-    alu_type, fp, metadata, rules_bifrost, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId,
-    Kind, NirOp, Parent, PassError, Shader, Stage,
+    alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
+    Parent, PassError, Shader, Stage,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -105,11 +105,6 @@ pub fn nir_opt_algebraic(sh: &mut Shader) -> R<bool> {
 /// `nir_opt_algebraic_late` (`late_optimizations`).
 pub fn nir_opt_algebraic_late(sh: &mut Shader) -> R<bool> {
     nir_algebraic_impl(sh, &rules_late::LATE)
-}
-
-/// `bifrost_nir_lower_algebraic_late` (bifrost_nir_algebraic.py).
-pub fn bifrost_nir_lower_algebraic_late(sh: &mut Shader) -> R<bool> {
-    nir_algebraic_impl(sh, &rules_bifrost::BIFROST)
 }
 
 /// The search key of an opcode: the opcode, or `NirOp::COUNT +` its

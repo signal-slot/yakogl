@@ -81,11 +81,11 @@ import textwrap
 # Where a file with upstream text (its SPDX line names MIT) must state its
 # provenance in its header. A file elsewhere may carry the lines too; it is
 # listed all the same.
-DOMAINS = ("src/shaderc/online/mali/",)
+DOMAINS = ("src/shaderc/online/mali/", "src/shaderc/online/nir/")
 # Files under DOMAINS whose provenance NOTICE's hand-written part states:
 # path -> where.
 HAND_WRITTEN = {
-    "src/shaderc/online/mali/snir/fold_libm.rs": "entry 15 (Arm optimized-routines and CORE-MATH)",
+    "src/shaderc/online/nir/fold_libm.rs": "entry 15 (Arm optimized-routines and CORE-MATH)",
 }
 NOTICE = "NOTICE"
 BEGIN = "==== Per-file provenance (tools/notice.py makes this part; do not edit) ===="
