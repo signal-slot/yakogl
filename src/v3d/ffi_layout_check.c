@@ -172,6 +172,7 @@ OFF(v3d_job_clear, zs_height_in_ub, 24);
 OFF(v3d_job_clear, zs_load, 28);
 OFF(v3d_job_clear, zs_store, 29);
 OFF(v3d_job_clear, force_alpha_1, 30);
+OFF(v3d_job_clear, force_alpha_1_rt, 65);
 OFF(v3d_job_clear, r_b_swap, 31);
 OFF(v3d_job_clear, s_address, 32);
 OFF(v3d_job_clear, s_height_in_ub, 40);

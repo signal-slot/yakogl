@@ -770,6 +770,9 @@ struct Target {
     /// `t.stride`). Part of the job's identity.
     pitch: u32,
     no_alpha: bool,
+    /// RT 1..3 have no alpha (`GlesDraw::target_alpha_bits_rt[1..]` 0): their
+    /// tile loads read alpha as 1, as RT 0's does for `no_alpha`.
+    no_alpha_rt: [bool; 3],
     /// The target stores B,G,R,X (`GLES_SURF_XRGB8888`): loaded and stored
     /// with R and B swapped.
     bgr: bool,
@@ -819,6 +822,7 @@ impl Target {
         cut: false,
         pitch: 0,
         no_alpha: false,
+        no_alpha_rt: [false; 3],
         bgr: false,
         rgb565: false,
         format: GLES_SURF_RGBA8888,
@@ -1080,6 +1084,7 @@ impl Job {
             zs_load: false,
             zs_store: false,
             force_alpha_1: false,
+            force_alpha_1_rt: [false; 3],
             r_b_swap: false,
             s_address: 0,
             s_memory_format: 0,
@@ -2973,6 +2978,10 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
      * integer format is; an R32I or R32UI tile buffer pixel has no alpha
      * word to force. */
     j.clear.force_alpha_1 = no_alpha && !gles_surf_is_integer(target.format);
+    /* RT 1..3 likewise, each by its own alpha bits and format */
+    for k in 0..3 {
+        j.clear.force_alpha_1_rt[k] = target.no_alpha_rt[k] && !gles_surf_is_integer(target.rt_format[k]);
+    }
     /* an XRGB8888 target's bytes are B,G,R,X: the TLB swaps at load and store */
     j.clear.r_b_swap = bgr;
     (j.z_valid, j.s_valid) = (true, true);
@@ -7135,6 +7144,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         cut: (fw, fh) != (d.target_w, d.target_h),
         pitch: crate::backend::draw_pitch(d),
         no_alpha: d.target_alpha_bits == 0,
+        no_alpha_rt: [1, 2, 3].map(|k| d.target_alpha_bits_rt[k] == 0),
         bgr: d.target_format == GLES_SURF_XRGB8888,
         rgb565: d.target_format == GLES_SURF_RGB565,
         format: d.target_format,

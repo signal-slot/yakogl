@@ -23,8 +23,7 @@
 //! Pinned and passing today: the framebuffer is COMPLETE, the RT 3 surface is
 //! the RGBA8 one with internal type 8 and 32 bpp in the real job builder's
 //! TILE_RENDERING_MODE_CFG_COLOR, glReadPixels of attachment 3 reads alpha 255.
-//! Pinned as `#[ignore = "defect: ..."]` (the answer Mesa gives), for RT 3 and
-//! for RT 1: (a) the RT's COLOR_WRITE_MASKS nibble disables alpha, (b) a
+//! Pinned (the answer Mesa gives), for RT 3 and for RT 1: (a) the RT's COLOR_WRITE_MASKS nibble disables alpha, (b) a
 //! GL_DST_ALPHA blend uses factor ONE for it, (c) its LOAD_TILE_BUFFER_GENERAL
 //! sets "Force alpha 1". The fix belongs to the owners of src/v3d/**, src/gl/**
 //! (#359, #361); the oracles below (`rt_write_mask`, `rt_blend_factors`,
@@ -638,12 +637,15 @@ fn rt_blend_factors(s: &Seen, rt: usize) -> (u32, u32) {
 }
 
 /// The "Force alpha 1" of the real job builder's load of RT `rt` (RT 0's
-/// from `V3dJobClear::force_alpha_1`, which the back end sets from RT 0's alpha
-/// bits), for a job that loads all four RTs and whose alpha-less RT is `rt`.
-/// `force` is what the back end hands the builder for that RT: today a single
-/// bool, true here (the format of `rt` has no alpha).
+/// from `V3dJobClear::force_alpha_1`, RT 1..3's from `force_alpha_1_rt`, which
+/// the back end sets from each RT's alpha bits), for a job that loads all four
+/// RTs and whose alpha-less RT is `rt` (the only one the builder is told of).
 fn rt_load_force_alpha(rt: usize) -> u64 {
-    let mut c = V3dJobClear { z: 1.0, force_alpha_1: true, ..Default::default() };
+    let mut c = V3dJobClear { z: 1.0, ..Default::default() };
+    match rt {
+        0 => c.force_alpha_1 = true,
+        k => c.force_alpha_1_rt[k - 1] = true,
+    }
     c.load_rt0 = true;
     c.load_rt = [true, true, true];
     let l = build(&target(), &c).expect("the job builder takes four RGBA8 RTs");
@@ -803,7 +805,6 @@ fn rt3_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 3's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt3_load_forces_alpha_1() {
     pin_load(3);
 }
@@ -819,7 +820,6 @@ fn rt1_dst_alpha_blend_uses_one() {
 }
 
 #[test]
-#[ignore = "defect: RT 1's LOAD_TILE_BUFFER_GENERAL never sets force_alpha_1 (v3d_job.c emit_tile_list, RT 0 only)"]
 fn rt1_load_forces_alpha_1() {
     pin_load(1);
 }
