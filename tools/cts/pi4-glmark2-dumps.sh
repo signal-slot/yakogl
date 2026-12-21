@@ -81,6 +81,12 @@
 # the effect2d scenes). Host only: no board, no build.
 # gate-row: row: tools   pi4-glmark2-dumps.sh --self-test (an effect2d kernel's ; stays escaped in the build argument)
 # gate-row: run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test
+#
+# pi4-glmark2-dumps.sh --self-test-ssh: ssh mode runs every scene it is given: a
+# board.sh and an ssh that read stdin must not eat the rest of the scene list
+# (stubs; host only, no board).
+# gate-row: row: tools   pi4-glmark2-dumps.sh ssh attempts every requested scene (stubbed board.sh and ssh read stdin)
+# gate-row: run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test-ssh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)

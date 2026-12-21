@@ -5,6 +5,8 @@
 # am62p-tq-verdict.py on small synthetic gl_test logs: go, no-go, the middle
 # band (no-go for now), a FAIL line, too few rounds, a skipped case, and
 # per-round lines giving median and IQR.
+# gate-row: row: tools   am62p-tq-verdict selftest (the TQ blit go/no-go verdict from a gl_test log)
+# gate-row: run: selftest_row tools/cts/am62p-tq-verdict-selftest.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/am62p-tq-verdict.py
