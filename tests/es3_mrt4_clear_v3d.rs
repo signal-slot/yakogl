@@ -1378,25 +1378,25 @@ fn masked_scissored_clear_closes_a_none_target() {
  * pins it turns on. */
 
 #[test]
-#[ignore = "defect: the quad's RT 2 (GL_RGB8) nibble is the GL mask with alpha, not limited to RGB (no per-RT data on a clear)"]
+#[ignore = "defect, still failing after rgb-mask-fix (it fixed the draw path rt_masks only): the clear quad's RT 2 (GL_RGB8) nibble is the GL mask with alpha, not limited to RGB (no per-RT data on a clear)"]
 fn masked_scissored_clear_rgba8_beside_rgb8_and_r8() {
     masked_quad_nibbles(&[RGBA8, RGBA8, GL_RGB8, GL_R8], &ON4, [1, 0, 1, 1]);
 }
 
 #[test]
-#[ignore = "defect: the quad's RT 1 (GL_RG8) and RT 2 (GL_R8) nibbles are the GL mask, not limited to their channels"]
+#[ignore = "defect, still failing after rgb-mask-fix (it fixed the draw path rt_masks only): the clear quad's RT 1 (GL_RG8) and RT 2 (GL_R8) nibbles are the GL mask, not limited to their channels"]
 fn masked_scissored_clear_rgba8_beside_rg8_and_r8() {
     masked_quad_nibbles(&[RGBA8, GL_RG8, GL_R8, RGBA8], &ON4, [0, 1, 1, 1]);
 }
 
 #[test]
-#[ignore = "defect: the quad's RT 1 (GL_R8) nibble is the GL mask, not limited to R"]
+#[ignore = "defect, still failing after rgb-mask-fix (it fixed the draw path rt_masks only): the clear quad's RT 1 (GL_R8) nibble is the GL mask, not limited to R"]
 fn masked_scissored_clear_two_targets_rgba8_and_r8() {
     masked_quad_nibbles(&[RGBA8, GL_R8], &ALL4[..2], [1, 1, 0, 1]);
 }
 
 #[test]
-#[ignore = "defect: the quad's RT 1 (GL_RG8) nibble is the GL mask, not limited to RG"]
+#[ignore = "defect, still failing after rgb-mask-fix (it fixed the draw path rt_masks only): the clear quad's RT 1 (GL_RG8) nibble is the GL mask, not limited to RG"]
 fn masked_scissored_clear_three_targets_with_rg8_at_rt1() {
     masked_quad_nibbles(&[RGBA8, GL_RG8, RGBA8], &ALL4[..3], [0, 1, 1, 0]);
 }
