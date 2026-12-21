@@ -569,6 +569,11 @@ static void emit_shaders(struct gc_cmd *c)
 	gc_cmd_state(c, VIVS_VS_HALTI5_OUTPUT_COUNT,
 		     VIVS_VS_HALTI5_OUTPUT_COUNT_COUNT(vs_out_count) |
 		     VIVS_VS_HALTI5_OUTPUT_COUNT_B(vs_out_count * 0x10));
+	/* Mesa's word. The Rust back end writes field C as
+	 * vs_halti5_unk008a0 in src/vivante/shader.rs: a quarter of Mesa's
+	 * from two outputs on, on the GC7000UL only
+	 * (docs/notes/gc-vs-output-unk008a0.md). This bring-up triangle is
+	 * not a measure of shader speed, so it keeps Mesa's. */
 	gc_cmd_state(c, VIVS_VS_HALTI5_UNK008A0,
 		     0x0001000e | ((0x110u / vs_out_count) << 20));
 	/* Both maps are byte arrays, four entries per register. The vertex

@@ -436,11 +436,18 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 ///
 /// Fields A (0xe) and B (0x10) are Mesa etnaviv 26.2.1's
 /// (`etnaviv_emit.c:140`, `0x0001000e | ((0x110/vs_output_count) << 20)`).
-/// Field C is Mesa's `0x110 / count` for one output only; from two outputs
-/// on it is `0x44 / count` (at least 1), a quarter of Mesa's.
+/// Which field C a build writes depends on the part it is built for:
 ///
-/// What the field means is not known; what it does on the GC7000UL was
-/// measured (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
+/// - The GC7000UL (the i.MX8MP, the default build): Mesa's `0x110 / count`
+///   for one output only; from two outputs on `0x44 / count` (at least 1), a
+///   quarter of Mesa's.
+/// - The STM32MP257F (`vivante-st`): Mesa's `0x110 / count` for every
+///   count. The quarter rule was measured on the GC7000UL only, and what the
+///   field means is not known, so this part keeps Mesa's word until the rule
+///   is measured on it.
+///
+/// What the field does on the GC7000UL was measured
+/// (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
 /// Armadillo-X2). With Mesa's value a vertex shader with 7 varyings ran at
 /// less than half the speed of the same shader with none, with or without
 /// fragments, and for every shader length tried; with a quarter of it the
@@ -450,7 +457,7 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// and cost a fragment-heavy draw 1 to 2 %, so one output keeps Mesa's.
 pub fn vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
     let n = vs_output_count.max(1);
-    let numerator = if n == 1 { 0x110 } else { 0x44 };
+    let numerator = if n == 1 || cfg!(feature = "vivante-st") { 0x110 } else { 0x44 };
     0x0001_000e | ((numerator / n).max(1) << 20)
 }
 
@@ -823,32 +830,69 @@ mod unk008a0_tests {
     use super::*;
 
     /// The words for every output count a draw can have (the position, up
-    /// to 15 varyings, the point size). One output is Mesa's word; from two
-    /// on, field C is `0x44 / count` where Mesa's is `0x110 / count`.
+    /// to 15 varyings, the point size), on the GC7000UL. One output is
+    /// Mesa's word; from two on, field C is `0x44 / count` where Mesa's is
+    /// `0x110 / count`.
+    const GC7000UL: [(u32, u32); 17] = [
+        (1, 0x1101_000e),  /* Mesa's: C 0x110 */
+        (2, 0x0221_000e),  /* Mesa 0x0881_000e */
+        (3, 0x0161_000e),  /* Mesa 0x05a1_000e */
+        (4, 0x0111_000e),  /* Mesa 0x0441_000e */
+        (5, 0x00d1_000e),  /* Mesa 0x0361_000e */
+        (6, 0x00b1_000e),  /* Mesa 0x02d1_000e */
+        (7, 0x0091_000e),  /* Mesa 0x0261_000e */
+        (8, 0x0081_000e),  /* Mesa 0x0221_000e: the case 262 arm with 7 varyings */
+        (9, 0x0071_000e),  /* Mesa 0x01e1_000e */
+        (10, 0x0061_000e), /* Mesa 0x01b1_000e */
+        (11, 0x0061_000e), /* Mesa 0x0181_000e */
+        (12, 0x0051_000e), /* Mesa 0x0161_000e */
+        (13, 0x0051_000e), /* Mesa 0x0141_000e */
+        (14, 0x0041_000e), /* Mesa 0x0131_000e */
+        (15, 0x0041_000e), /* Mesa 0x0121_000e */
+        (16, 0x0041_000e), /* Mesa 0x0111_000e: gl_test case 97, 15 varyings */
+        (17, 0x0041_000e), /* Mesa 0x0101_000e: 15 varyings and the point size */
+    ];
+
+    /// Mesa's words, `0x0001000e | ((0x110 / count) << 20)`, written out:
+    /// what the STM32MP257F (`vivante-st`) gets for every count.
+    const MESA: [(u32, u32); 17] = [
+        (1, 0x1101_000e),
+        (2, 0x0881_000e),
+        (3, 0x05a1_000e),
+        (4, 0x0441_000e),
+        (5, 0x0361_000e),
+        (6, 0x02d1_000e),
+        (7, 0x0261_000e),
+        (8, 0x0221_000e),
+        (9, 0x01e1_000e),
+        (10, 0x01b1_000e),
+        (11, 0x0181_000e),
+        (12, 0x0161_000e),
+        (13, 0x0141_000e),
+        (14, 0x0131_000e),
+        (15, 0x0121_000e),
+        (16, 0x0111_000e),
+        (17, 0x0101_000e),
+    ];
+
+    /// The word of the part this build is for: the GC7000UL's table by
+    /// default, Mesa's under `vivante-st`.
     #[test]
     fn the_word_for_each_output_count() {
-        let want: [(u32, u32); 17] = [
-            (1, 0x1101_000e),  /* Mesa's: C 0x110 */
-            (2, 0x0221_000e),  /* Mesa 0x0881_000e */
-            (3, 0x0161_000e),  /* Mesa 0x05a1_000e */
-            (4, 0x0111_000e),  /* Mesa 0x0441_000e */
-            (5, 0x00d1_000e),  /* Mesa 0x0361_000e */
-            (6, 0x00b1_000e),  /* Mesa 0x02d1_000e */
-            (7, 0x0091_000e),  /* Mesa 0x0261_000e */
-            (8, 0x0081_000e),  /* Mesa 0x0221_000e: the case 262 arm with 7 varyings */
-            (9, 0x0071_000e),  /* Mesa 0x01e1_000e */
-            (10, 0x0061_000e), /* Mesa 0x01b1_000e */
-            (11, 0x0061_000e), /* Mesa 0x0181_000e */
-            (12, 0x0051_000e), /* Mesa 0x0161_000e */
-            (13, 0x0051_000e), /* Mesa 0x0141_000e */
-            (14, 0x0041_000e), /* Mesa 0x0131_000e */
-            (15, 0x0041_000e), /* Mesa 0x0121_000e */
-            (16, 0x0041_000e), /* Mesa 0x0111_000e: gl_test case 97, 15 varyings */
-            (17, 0x0041_000e), /* Mesa 0x0101_000e: 15 varyings and the point size */
-        ];
+        let want = if cfg!(feature = "vivante-st") { MESA } else { GC7000UL };
         for (count, word) in want {
             assert_eq!(vs_halti5_unk008a0(count), word, "{count} outputs");
         }
+    }
+
+    /// The Mesa table is Mesa's formula, and the two parts' words agree for
+    /// one output.
+    #[test]
+    fn the_mesa_table_is_mesas_formula() {
+        for (count, word) in MESA {
+            assert_eq!(0x0001_000e | ((0x110 / count) << 20), word, "{count} outputs");
+        }
+        assert_eq!(GC7000UL[0], MESA[0]);
     }
 
     /// Fields A and B are Mesa's in every word, and C never reaches 0 or
