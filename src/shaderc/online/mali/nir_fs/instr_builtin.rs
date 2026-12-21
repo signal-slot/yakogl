@@ -32,6 +32,15 @@ pub(super) fn instr_builtin(
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = lane(vals, s[0], i);
+                /* of the fp32 result of another one, or of a mediump
+                 * varying's lane a highp local took: the kernel on that
+                 * fp32 word ([`Fs::transc32_operand`], deqp_flush_finish), asked
+                 * first: such an operand is no mediump operation's
+                 * ([`Fs::fp16_operand`]) */
+                if f.transc32_operand(x) {
+                    *o = f.op32(op, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
                 /* of a constant lane: NIR's fold, no instruction
                  * (deqp_fstransc_sin_const) */
                 if let Val::Const(c) = f.fp16_operand(x) {
@@ -360,5 +369,39 @@ pub(super) fn exp2_wide32(f: &Fs<'_>, x: Val) -> Option<(u16, Option<(u32, bool)
         (Alu::Fmul, [a, Val::Const(k), _]) => Some((f.int_uniform_float(a)?, Some((k, false)))),
         (Alu::Fmul, [Val::Const(k), a, _]) => Some((f.int_uniform_float(a)?, Some((k, true)))),
         _ => None,
+    }
+}
+
+impl Fs<'_> {
+    /// `x` is what a fragment `sin`, `cos` or `log2` takes at fp32 with no
+    /// conversion: the lane of a mediump varying that a local declared
+    /// highp took ([`Fs::hp_root`]; Mesa's local holds the load's fp32
+    /// word), or the fp32 result of such an operation
+    /// ([`Fs::transc32_lane`]). deqp_flush_finish: `highp vec4 color =
+    /// v_coord; color = sin(color);` ten times, each kernel reading the
+    /// one before it. A highp varying's own lane is not one: its `sin` and
+    /// `cos` stay with the varying's arm (`tan`'s kernels,
+    /// deqp_highpfs_hp_tan_vec3).
+    pub(super) fn transc32_operand(&self, x: Val) -> bool {
+        let root = !self.prec.highp
+            && self.input_lane(x).is_some_and(|(loc, c)| {
+                loc < 32
+                    && self.prec.other >> (self.mat_base(loc) & 31) & 1 == 0
+                    && self.hp_root >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0
+            });
+        root || self.transc32_lane(x)
+    }
+
+    /// `v` is the fp32 `sin`, `cos` or `log2` of such an operand
+    /// ([`Fs::transc32_operand`]): a value of the highp local's island
+    /// ([`Fs::hp32`]), narrowed where a mediump variable takes it.
+    pub(super) fn transc32_lane(&self, v: Val) -> bool {
+        let Val::Lane(n, _) = v else { return false };
+        match self.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Fsin | Alu::Fcos | Alu::Flog2), bits: 32, width: 1, src } => {
+                self.transc32_operand(src[0])
+            }
+            _ => false,
+        }
     }
 }
