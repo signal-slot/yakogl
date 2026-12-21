@@ -188,15 +188,17 @@ fi'
 # lists and runs into <dir>/trace/<row>, a directory per row (run_row sets
 # ROWTRACE_DIR; outside the rows it is empty, and nothing is written). As a
 # row ends, tools/check_reads.py reduce-row makes its record, the files it
-# read if it passed, and its trace is removed; at the end the rows' records
-# make <dir>/record.json. A pull request's --changed run reads such a record
-# (YAKOGL_CHECK_READS) to reach the rows that read what it changed. The
-# script starts itself again once, with the preload in its environment, so
-# that the reads of bash builtins in the rows' own shells are seen as well.
+# read if it passed and the functions of the gate its shells ran
+# (row_fns_start, tools/gate/step.sh), and its trace is removed; at the
+# end the rows' records make <dir>/record.json. A pull request's --changed
+# run reads such a record (YAKOGL_CHECK_READS) to reach the rows that read
+# what it changed. The script starts itself again once, with the preload in
+# its environment, so that the reads of bash builtins in the rows' own
+# shells are seen as well.
 if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ] && [ -z "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
   READS_DIR=$(realpath -m "$YAKOGL_CHECK_READS_RECORD")
-  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/record.json" "$READS_DIR/reduce.log" &&
-    mkdir -p "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" ||
+  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/fns" "$READS_DIR/record.json" "$READS_DIR/reduce.log" &&
+    mkdir -p "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/fns" ||
     { echo "check.sh: cannot make the reads record's directory $READS_DIR"; exit 2; }
   cc -O2 -shared -fPIC -o "$READS_DIR/rowtrace.so" tools/reads/rowtrace.c -ldl ||
     { echo "check.sh: cannot build tools/reads/rowtrace.c for the reads record"; exit 2; }

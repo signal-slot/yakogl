@@ -392,6 +392,22 @@ shell=${own##*/}
 printf 'R\tok\t%s\t-\tbash\n' "$shell" > "$tmp/row.line"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.line" "$tmp/rows.d.R.json")
 check "reduce-row: the row's record is made" $?
+# with the functions of the gate the row ran (run_row's file, issue #30781)
+printf 'selftest_row\nno_board_env\nselftest_row\n' > "$tmp/row.fns"
+(cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.line" "$tmp/rows.d.F.json" "$tmp/row.fns" &&
+  python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.line" "$tmp/rows.d.G.json" "$tmp/row.nofns")
+check "reduce-row: the record is made with a functions file, and when the file is not there" $?
+fns=$(python3 -I -c '
+import json, sys
+for f in sys.argv[1:]:
+    r = json.load(open(f))["R"]
+    print(f.rsplit(".", 2)[1] + " " + (" ".join(r["fns"]) if "fns" in r else "none"))' "$tmp/rows.d.F.json" "$tmp/rows.d.G.json")
+has "reduce-row: the functions the row ran, once each, sorted" "F no_board_env selftest_row" "$fns"
+has "reduce-row: no functions file, no functions in the record" "G none" "$fns"
+printf '{"commit": "x", "rows": {"A": {"files": [], "fns": ["b", "a"]}, "B": {"files": []}, "C": {"files": [], "fns": []}}}' > "$tmp/fns.json"
+fns=$(python3 -I "$top/tools/check_reads.py" fns "$tmp/fns.json")
+[ "$fns" = "$(printf 'A\tb a\nC\t')" ]
+check "fns: a line for each row that has functions, an empty list too; none for a row without" $?
 printf 'S\tfail\t%s\t-\tbash\n' "$shell" > "$tmp/row.fail"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.fail" "$tmp/rows.d.S.json")
 mkdir "$tmp/rows.d" && mv "$tmp/rows.d.R.json" "$tmp/rows.d/R.json" && mv "$tmp/rows.d.S.json" "$tmp/rows.d/S.json" || exit 1
@@ -445,6 +461,40 @@ sed 's/^LOCAL=0$/LOCAL=0; : other machinery/' tools/check.sh > "$tmp/drift-check
 grep -q '^LOCAL=0; : other machinery$' "$tmp/drift-check.sh" || { echo "FAIL: no set-up line LOCAL=0 in tools/check.sh"; exit 1; }
 YAKOGL_CHECK_READS=$tmp/here.json YAKOGL_CHECK_READS_SCRIPT=$tmp/drift-check.sh YAKOGL_CHECK_PLAN=1 \
   YAKOGL_CHECK_PATHS=docs/ci.md tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp/drift" &
+# issue #30781: the record's script with another report_row (main's
+# e1b4b3593324), which no row runs; selftest_row's text names gap, and gap
+# calls queue_line, flush_entries and report_row. Without the functions the
+# rows ran, every self-test row's definition holds report_row; with them,
+# a row that ran selftest_row and no_board_env still answers, and a row
+# whose record has none (the test row) keeps the words' closure. The
+# record's script with another selftest_row: the row that ran it does not
+# answer.
+parts_end='gate_file=tools/gate/modes.sh; eval "$GATE_PART"'
+grep -qxF "$parts_end" tools/check.sh || { echo "FAIL: no line '$parts_end' in tools/check.sh"; exit 1; }
+awk -v l="$parts_end" '{ print } $0 == l { print "report_row() { :; }" }' tools/check.sh > "$tmp/report-check.sh" &&
+  awk -v l="$parts_end" '{ print } $0 == l { print "selftest_row() { :; }" }' tools/check.sh > "$tmp/selftest-check.sh" || exit 1
+python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+for label in sys.argv[2:4]:
+    r["rows"][label]["fns"] = ["no_board_env", "selftest_row"]
+json.dump(r, open(sys.argv[4], "w"))' "$tmp/here.json" "$reader" "$other" "$tmp/here-fns.json" || exit 1
+fn_plan() {
+  YAKOGL_CHECK_READS=$1 YAKOGL_CHECK_READS_SCRIPT=$2 YAKOGL_CHECK_PLAN=1 \
+    YAKOGL_CHECK_PATHS=docs/ci.md tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+}
+fn_plan "$tmp/here.json" "$tmp/report-check.sh" > "$tmp/report-words" &
+fn_plan "$tmp/here-fns.json" "$tmp/report-check.sh" > "$tmp/report-fns" &
+fn_plan "$tmp/here-fns.json" "$tmp/selftest-check.sh" > "$tmp/selftest-fns" &
+# the listing with functions recorded for every row (a nightly's record):
+# every row is still listed, each with the values its functions name
+rowdefs() {
+  env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROWS_AT= YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" "$@" \
+    bash tools/check.sh 2>/dev/null | grep $'^rowdef\t'
+}
+{ rowdefs > "$tmp/defs-words"
+  cut -f2 "$tmp/defs-words" | sed 's/$/\tselftest_row no_board_env cargo_test cargo_build/' > "$tmp/fns-every"
+  rowdefs YAKOGL_CHECK_ROW_FNS="$tmp/fns-every" > "$tmp/defs-fns"; } &
 wait
 out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
@@ -457,6 +507,17 @@ check "check.sh: it says how many rows the record answers for" $?
 out=$(cat "$tmp/drift")
 has "check.sh: machinery that differs from the record's: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: machinery that differs from the record's: a row that did not read it is skipped" "skip  $other" "$out"
+out=$(cat "$tmp/report-words")
+has "check.sh: another report_row in the record's script, no functions recorded: the row runs (#30781's case)" "plan  $other" "$out"
+out=$(cat "$tmp/report-fns")
+has "check.sh: another report_row in the record's script, which the row did not run: the record answers, the row is skipped" "skip  $other" "$out"
+has "check.sh: the same, the row that read the document is planned" "plan  $reader" "$out"
+has "check.sh: the same, a row whose record has no functions keeps its words' closure and runs" "plan  $testrow" "$out"
+out=$(cat "$tmp/selftest-fns")
+has "check.sh: another selftest_row in the record's script, which the row ran: the row runs" "plan  $other" "$out"
+[ -s "$tmp/defs-words" ] && [ "$(cut -f2 "$tmp/defs-fns")" = "$(cut -f2 "$tmp/defs-words")" ]
+listed=$?
+check "check.sh: the rows' definitions by the functions they ran list every row ($(grep -c . "$tmp/defs-fns") of $(grep -c . "$tmp/defs-words"))" $listed
 out=$(cat "$tmp/new")
 has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
 has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
@@ -508,6 +569,13 @@ print("\n".join("names " + s for s in r["ls_names"] + r["ls_contents"] + r["git"
   hasnt "recording: the record does not name a file of TEST_TREE_PATHS no binary reads" "file tools/mali/check.sh" "$rec"
   grep -q '^names ' <<<"$rec"
   check "recording: the test cache's keys (ls-files -s of TEST_TREE_PATHS) are not the row's reads" $((!$?))
+  fns=$(python3 -I -c '
+import json, sys
+print(" ".join(json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"].get("fns", ["none"])))' "$tmp/rec/record.json" 2>&1)
+  [[ " $fns " == *" cargo_test "* ]]
+  check "recording: the record names the functions of the gate the row ran (cargo_test): $fns" $?
+  [[ " $fns " != *" report_row "* && " $fns " != *" run_row "* ]]
+  check "recording: and not the gate's own (report_row, run_row)" $?
 fi
 cd "$top" || exit 2
 checks_end || fails=$((fails + 1))

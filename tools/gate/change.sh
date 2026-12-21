@@ -122,7 +122,11 @@ script_rows_changed() {
 # seen), or when its definition differs from the record's commit's script
 # (script_rows_changed, the rows' definitions only: machinery that changed
 # on main since the record changes no row's reads; the change's own
-# machinery change is every row, rows_changed_by_script). The change's
+# machinery change is every row, rows_changed_by_script). A row whose
+# record names the functions of the gate it ran (`fns`, issue #30781) is
+# defined by those, not by the functions its command's words name
+# (YAKOGL_CHECK_ROW_FNS, tools/gate/defs.sh): a change of report_row, which
+# no row runs, made 1666 of 1924 rows' records not answer. The change's
 # paths are taken against the record's commit; the change from it to the
 # merge base reaches rows only through a file it modified that names a path
 # of the change new since the record (tools/check_reads.py plan). A new path reaches the rows that list
@@ -134,7 +138,7 @@ script_rows_changed() {
 declare -A READ_VALID=() READ_WANT=() READ_TESTS=()
 EVERY_ROW=0
 reads_plan() {
-  local commit base_sh stale line why drift= drift_new= wide=0 every=
+  local commit base_sh stale fns line why drift= drift_new= wide=0 every=
   EVERY_ROW=1
   if [ -z "${YAKOGL_CHECK_READS-}" ]; then
     echo "check.sh: no reads record (YAKOGL_CHECK_READS): every row"
@@ -147,15 +151,20 @@ reads_plan() {
   fi
   base_sh=$(mktemp "$PWD/build/check/reads-check.XXXXXX") || return 0
   stale=$base_sh.stale
+  fns=$base_sh.fns
+  # the functions each row ran, when the record has them; none, and every
+  # row is defined by its command's words
+  python3 -I tools/check_reads.py fns "$YAKOGL_CHECK_READS" > "$fns" 2>/dev/null || : > "$fns"
+  [ -s "$fns" ] || fns=
   # YAKOGL_CHECK_READS_SCRIPT=<file> stands in for the record's script (the
   # self-test, which records on a tree that is not committed), with the work
   # tree's check.rows files; else the record's commit's script and files
   local rows_at=$commit
   [ -z "${YAKOGL_CHECK_READS_SCRIPT-}" ] || rows_at=
   if ! { if [ -n "${YAKOGL_CHECK_READS_SCRIPT-}" ]; then cat "$YAKOGL_CHECK_READS_SCRIPT"; else git show "$commit:tools/check.sh"; fi; } > "$base_sh" 2>/dev/null ||
-    ! why=$(script_rows_changed "$base_sh" "$stale" "$rows_at" rows); then
+    ! why=$(YAKOGL_CHECK_ROW_FNS=$fns script_rows_changed "$base_sh" "$stale" "$rows_at" rows); then
     echo "check.sh: reads record of ${commit:0:10}: not used, every row: ${why#*every row: }"
-    rm -f "$base_sh" "$stale"
+    rm -f "$base_sh" "$stale" "$base_sh.fns"
     return 0
   fi
   EVERY_ROW=0
@@ -171,7 +180,7 @@ reads_plan() {
     "drift-new "*) drift_new=${line#drift-new } ;;
     esac
   done < <(python3 -I tools/check_reads.py plan "$YAKOGL_CHECK_READS" "$stale" "$CHANGED_BASE" $changed_paths)
-  rm -f "$base_sh" "$stale"
+  rm -f "$base_sh" "$stale" "$base_sh.fns"
   if [ -n "$every" ]; then
     echo "check.sh: reads record of ${commit:0:10}: every row: added path(s) .gitignore ignores:$every"
     EVERY_ROW=1

@@ -34,7 +34,7 @@ row_defs_hash() {
   python3 -I -c '
 import hashlib, re, sys
 pid = re.compile(r"(^|[^0-9])" + re.escape(sys.argv[1]) + r"([^0-9]|$)")
-skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_MEM_BUDGET_MB|YAKOGL_CHECK_ROWS_AT)(=|$)")
+skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_MEM_BUDGET_MB|YAKOGL_CHECK_ROWS_AT|YAKOGL_CHECK_ROW_FNS)(=|$)")
 out = sys.stdout
 def done(t):
     if t is None:
@@ -74,6 +74,19 @@ done(t)
 if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
   exec {ROW_DEFS_FD}> >(row_defs_hash "$$")
   ROW_DEFS_PID=$!
+fi
+# YAKOGL_CHECK_ROW_FNS=<file> (tools/check_reads.py fns, from the reads
+# record; reads_plan, tools/gate/change.sh): the functions of the gate each
+# row's shells ran in the recording run, a line `<label><TAB><name>...`. A
+# row listed there is defined by those functions (row_def_ran), not by the
+# closure of its command's words: a word of a body names more than a row
+# runs (issue #30781). Both scripts a reads plan compares get the same file.
+declare -A ROW_FNS_RAN=()
+if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] && [ -n "${YAKOGL_CHECK_ROW_FNS-}" ]; then
+  while IFS=$'\t' read -r row_fns_label row_fns_names; do
+    ROW_FNS_RAN[$row_fns_label]=$row_fns_names
+  done < "$YAKOGL_CHECK_ROW_FNS"
+  unset row_fns_label row_fns_names
 fi
 # fn_tokens <function>: the words of its body, and the names it declares
 # local (kept: a body does not change). Of the words, FN_CALLS keeps those
@@ -126,6 +139,28 @@ row_def_closure() {
   ROW_DEF_CLOSURE=()
   for f in "${!seen[@]}"; do ROW_DEF_CLOSURE+=("$f"); ROW_DEF_FNS[$f]=1; done
 }
+# row_def_ran <label> <key words>...: ROW_DEF_CLOSURE, the functions row
+# <label> ran in the recording run (ROW_FNS_RAN) that are defined now, with
+# the closure of its key spec's words (the key is made in the gate's own
+# shell, not the row's). The row's shell runs the same commands when its
+# declarations, its command, its environment, the bodies of the functions
+# it ran and the values they name are the same, and so it runs no other
+# function.
+row_def_ran() {
+  local label=$1 f
+  shift
+  row_def_closure "$@"
+  script_fns
+  for f in ${ROW_FNS_RAN[$label]}; do
+    [ -n "${SCRIPT_FNS[$f]-}" ] && declare -F -- "$f" > /dev/null || continue
+    # a function the key's closure holds is there already
+    case " ${ROW_DEF_CLOSURE[*]} " in *" $f "*) continue ;; esac
+    # its words, for the values it names (closure_vars)
+    fn_tokens "$f"
+    ROW_DEF_CLOSURE+=("$f")
+    ROW_DEF_FNS[$f]=1
+  done
+}
 # closure_vars: each word that a function of the closure names as a value
 # (FN_VARS), once and sorted: CLOSURE_VARS[" <the closure's names>"] (a
 # space first: an empty closure is a key too) holds those that name no
@@ -153,7 +188,7 @@ closure_vars() {
 # which order_runs reads), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SELF SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" ROW_FNS_RAN SELF SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
