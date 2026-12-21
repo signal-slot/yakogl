@@ -881,6 +881,34 @@ one case done so far: a local read once in a non-projective look-up's
 coordinate is grafted, and a projective coordinate, which the body reads
 twice, is not.
 
+A matrix product that is itself the argument (`normalize(vec3(M *
+vec4(n, 1.0)))`, glmark2's cel vertex shader) is the other case. Its vector
+is read once per column, which the check above would refuse. Mesa clones
+the product at each read of the parameter (opt_function_inlining.cpp
+:102-125, :159) and flattens each clone into a `flattening_tmp` ahead of
+the statement (lower_mat_op_to_vec.cpp:96). The clones are equal, so
+nir_opt_cse keeps only the first. The translation flattens the product once
+ahead of the statement: `mark_arg` stops at the product's root,
+`mat_vec_chains` takes a root that is an argument, and each copy reads the
+one `flattening_tmp`. The words are the same; the NIR before
+`nir_lower_vars_to_ssa` has one temporary where Mesa's has one per read.
+A product deeper inside the argument (`vec3(M * v) + ..`) is still
+refused, as "a matrix product outside an assignment's tree".
+
+**Built-in calls inside an `if`'s condition.** Tree grafting moves a
+`<name>_retval` into a condition only when the whole condition is the
+variable's read (opt_tree_grafting.cpp:243-253), so Mesa makes each call
+in the condition as a statement before the `if`. cf.rs `calls_in_conds`
+refuses such calls. `from_ir/cond_calls.rs` takes a condition's calls out
+of that refusal only when the translation already makes them in Mesa's
+order and precision. That means float operations, every call made before
+any other value of the condition (in operand order and in the IR's order),
+and the condition and its calls one 16-bit tree. glmark2's cel fragment
+shader (`dot(V, N) < mix(..)`) is such a condition. A full lowering that
+makes the `_retval` variable (`Tx::cond_retval`, plan #494 snir-s1-bcd)
+covers these too; once it lands, `cond_calls.rs` does nothing and can be
+removed.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run

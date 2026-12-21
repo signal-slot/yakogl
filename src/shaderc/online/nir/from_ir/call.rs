@@ -285,6 +285,11 @@ fn mark_arg(
         if done.iter().any(|c| c.r == w.0) {
             continue;
         }
+        /* a matrix product: flattened ahead of the statement, the copy
+         * reads its flattening_tmp (matrix.rs `mat_vec_chains`) */
+        if m.origin_of(w) == Some(Origin::MatVec) {
+            continue;
+        }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
         for x in &s[..a.arity()] {
             if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
@@ -409,7 +414,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             tree[n] = w.0;
             n += 1;
-            if self.calls.iter().any(|c| c.r == w.0) {
+            if self.calls.iter().any(|c| c.r == w.0) || matches!(self.chain[w.0 as usize], Chain::Root(_)) {
                 continue;
             }
             if let Some(&Op::Alu(a, srcs)) = m.def(w) {
@@ -426,6 +431,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
+            /* a matrix product, read from its flattening_tmp (made with
+             * the statement, [`Tx::held_products`]) */
+            if matches!(was, Chain::Root(_)) {
+                continue;
+            }
             /* a grafted local's read inside a look-up's or a built-in
              * body's argument (glsl_ir.rs `grafts`): its right-hand side */
             let graft = match m.def(ValueId(w)) {
