@@ -121,6 +121,19 @@ pub(super) fn walk<'s>(
     let origins = scratch.alloc_filled(MAX_VALUES, [0u16; 4]).map_err(|_| MaliError::OutOfScratch)?;
     let mut local_origins = [[0u16; 4]; MAX_LOCALS];
     let mut varying_origins = [[0u16; 4]; MAX_VARYINGS];
+    /* the origins at an `if` the walk folds (`nir_opt_dead_cf`), per depth:
+     * before it (`2 * depth`) and after its then side (`2 * depth + 1`), so
+     * that the side the fold drops leaves no origin of its own stores
+     * (random.all_features.vertex.88: `v_color`'s lanes stayed keyed to the
+     * dropped side's `log(log(d + ..))`, uniforms alone, which made its
+     * constant lanes flat beside `-m`; Mesa's are interpolated,
+     * deqp_varyconst_allfeat_vs_88). A kept `if` is not looked at here. In
+     * the arena, for the frame size reason of `ifs`. `folded_else`: the
+     * folded `if` at that depth has an else side (its `Step::Else` came) */
+    let mut folded_else = [false; VS_IF_DEPTH];
+    let folded_origins = scratch
+        .alloc_filled(2 * VS_IF_DEPTH, ([[0u16; 4]; MAX_LOCALS], [[0u16; 4]; MAX_VARYINGS]))
+        .map_err(|_| MaliError::OutOfScratch)?;
     /* the loop being walked ([`Step::LoopBegin`]) */
     let mut lp = VsLoop::None;
     /* the loops around it, innermost last (a nested counted loop,
@@ -752,11 +765,25 @@ pub(super) fn walk<'s>(
                     varyings: &mut varyings,
                 };
                 vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, vs.n, &live);
+                if let (Val::Const(_), Some(s)) = (cond, folded_origins.get_mut(2 * nifs)) {
+                    *s = (local_origins, varying_origins);
+                    folded_else[nifs] = false;
+                }
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                if let Val::Const(_) = f.cond {
+                    let d = 2 * (nifs - 1);
+                    if let Some(s) = folded_origins.get_mut(d + 1) {
+                        *s = (local_origins, varying_origins);
+                    }
+                    if let Some(&s) = folded_origins.get(d) {
+                        (local_origins, varying_origins) = s;
+                        folded_else[nifs - 1] = true;
+                    }
+                }
                 let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
@@ -774,6 +801,20 @@ pub(super) fn walk<'s>(
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
+                /* a folded `if`: the origins of the side it keeps. With an
+                 * else side: after the then side when that is kept (the
+                 * else side's are those the walk left). Without one: those
+                 * before it when the then side is dropped */
+                if let Some(Val::Const(c)) = ifs.get(nifs).and_then(Option::as_ref).map(|f| f.cond) {
+                    let side = match (folded_else[nifs], c != 0) {
+                        (true, true) => Some(2 * nifs + 1),
+                        (false, false) => Some(2 * nifs),
+                        _ => None,
+                    };
+                    if let Some(&s) = side.and_then(|k| folded_origins.get(k)) {
+                        (local_origins, varying_origins) = s;
+                    }
+                }
                 let (j, n) = vs_if_end(
                     &mut vs,
                     ifs,
