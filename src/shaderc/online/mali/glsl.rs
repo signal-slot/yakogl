@@ -163,6 +163,10 @@ enum Reduction {
 /// The most expressions of one tree the passes rebuild.
 const MAX_TREE: usize = 64;
 
+/// The most steps of one [`Tree::const_expr`] walk (a value of several
+/// uses is walked at each use).
+const MAX_CONST_WALK: usize = 4096;
+
 /// A stage's instructions, and the rest of its [`Shape`], rewritten.
 pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 
@@ -2112,7 +2116,14 @@ impl Tree<'_, '_, '_> {
             if !self.inline(other.val) {
                 continue;
             }
-            self.reassociate_constant(v, at, op, other, false, 0)?;
+            /* a shape the rule cannot take on a constant expression: the
+             * GLSL front end folds that whole before `do_algebraic` runs
+             * ([`Tree::const_expr`]), so no rule applies; it is left to the
+             * builders. A refusal changes nothing, so the tree is as it was */
+            match self.reassociate_constant(v, at, op, other, false, 0) {
+                Err(MaliError::ArithConstant) if self.const_expr(other) => continue,
+                r => r?,
+            };
         }
         Ok(())
     }
@@ -2397,12 +2408,27 @@ impl Tree<'_, '_, '_> {
                     continue;
                 }
             }
+            /* where the rule cannot be taken (each refusal below changes
+             * nothing): a negated literal times a constant expression of
+             * other operations (`-0.375` read by `asin`'s expansion, `-3.75
+             * * tan(vec2(..))`) is folded whole by the GLSL front end
+             * ([`Tree::const_expr`]), so no rule applies; the literal takes
+             * its negation ([`Tree::neg_literal_folded`]) and the product
+             * is left to the builders. Where the rule can be taken it is,
+             * as before */
             if clamped {
+                if self.neg_literal_folded(p, nid, c, other) {
+                    any = true;
+                    continue;
+                }
                 return Err(MaliError::ArithConstant);
             }
             if chain {
-                self.neg_chain(p, nid, c, swizzle, other)?;
-                any = true;
+                match self.neg_chain(p, nid, c, swizzle, other) {
+                    Ok(()) => any = true,
+                    Err(MaliError::ArithConstant) if self.neg_literal_folded(p, nid, c, other) => any = true,
+                    Err(e) => return Err(e),
+                }
                 continue;
             }
             /* a literal first (`-3.0 * x`): the operand's instructions move
@@ -2431,6 +2457,10 @@ impl Tree<'_, '_, '_> {
                         if k == 1 {
                             self.instrs[p] = IrOp::Alu(AluOp::Fmul, [s[1], s[0], s[0]]);
                         }
+                        any = true;
+                        continue;
+                    }
+                    None if self.neg_literal_folded(p, nid, c, other) => {
                         any = true;
                         continue;
                     }
@@ -2629,6 +2659,89 @@ impl Tree<'_, '_, '_> {
             _ => return None,
         };
         Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
+    }
+
+    /// The fneg `nid` of the literal `c` becomes the negated literal when
+    /// every reader of it is an operation whose result is a constant
+    /// expression ([`Tree::const_expr`]; the product `p`, whose other
+    /// operand is `other`, among them; `asin(-0.375)`'s expansion reads the
+    /// literal at several places): the GLSL front end gives `-0.375` as one
+    /// constant (ir_constant_expression.cpp folds the negation), and each
+    /// such reader is folded whole before the rules see it. Exact: a
+    /// negation only flips the sign bit, and a product's rounding is
+    /// symmetric in sign. False, and nothing changed, otherwise.
+    fn neg_literal_folded(&mut self, p: usize, nid: usize, c: Src, other: Src) -> bool {
+        if !self.const_expr(other) {
+            return false;
+        }
+        let folded = |t: &Self, j: usize, op: &IrOp| {
+            j == p || (matches!(op, IrOp::Alu(..)) && t.const_expr(Src::id(ValueId(j as u32))))
+        };
+        if !self.readers(nid).all(|(j, op)| folded(self, j, op)) {
+            return false;
+        }
+        let Some(&IrOp::ConstF32(v)) = self.instrs.get(c.val.0 as usize) else { return false };
+        self.instrs[nid] = IrOp::ConstF32(core::array::from_fn(|i| v[c.swizzle[i] as usize & 3] ^ 0x8000_0000));
+        true
+    }
+
+    /// Value `s` is a constant expression: only literals under it, through
+    /// operations and the reads of a constant global (no input, uniform or
+    /// texel). The GLSL front end folds
+    /// such an expression whole before `do_algebraic` and NIR see it
+    /// (`ir_constant_expression.cpp`; a built-in call of constant
+    /// arguments, `asin(-0.375)`, `exp(acos(1.0))`, `-3.75 * tan(...)`,
+    /// by its body: ast_function.cpp `generate_call`, GLSL ES 1.00
+    /// included), so no algebraic rule of these passes applies to one. A
+    /// rule that cannot take such an expression leaves it to the builders
+    /// instead of refusing it; one that can still takes it, as the walks
+    /// expect (`-2.0 * cos(float(false))`, deqp_c1_vredchain_rnd_*_52, is
+    /// built as `fneg(fmul(2.0, ..))`). Measured:
+    /// `shaders.random.all_features.*` (deqp_negchain2_*). A walk of more
+    /// than [`MAX_CONST_WALK`] steps answers no (refused, as before).
+    fn const_expr(&self, s: Src) -> bool {
+        let mut budget = MAX_CONST_WALK;
+        self.const_walk(s, 0, &mut budget)
+    }
+
+    /// [`Tree::const_expr`], `budget` the steps left.
+    fn const_walk(&self, s: Src, depth: usize, budget: &mut usize) -> bool {
+        if depth > MAX_TREE || *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        match self.instrs.get(s.val.0 as usize) {
+            Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => true,
+            Some(&IrOp::Alu(o, srcs)) => srcs[..o.arity()].iter().all(|&x| self.const_walk(x, depth + 1, budget)),
+            /* a `const` global the front end kept as a variable (its
+             * initializer not folded there, `const float e = sqrt(..).p`),
+             * or the temporary of a constructor in one (`vec3(3.5, g, b)`,
+             * stored lane by lane): GLSL reads its `constant_value`
+             * (ir_constant_expression.cpp
+             * `ir_dereference_variable::constant_expression_value`).
+             * Taken for a global every store of which is a constant
+             * expression at no index, made before any read of it */
+            Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                if local.0 as usize >= usize::from(self.m.global_locals) {
+                    return false;
+                }
+                let (mut stored, mut read) = (false, false);
+                for op in self.instrs.iter() {
+                    match *op {
+                        IrOp::StoreLocal { local: at, index, src, .. } if at == local => {
+                            if read || index.is_some() || !self.const_walk(src, depth + 1, budget) {
+                                return false;
+                            }
+                            stored = true;
+                        }
+                        IrOp::LoadLocal { local: at, .. } if at == local => read = true,
+                        _ => {}
+                    }
+                }
+                stored
+            }
+            _ => false,
+        }
     }
 
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when
