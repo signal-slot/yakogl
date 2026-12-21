@@ -12,7 +12,12 @@
 #
 #   the set-up    everything above the line "# ==== the rows ====" except its
 #                 functions: the options, the environment, the pool, the
-#                 jobserver, the selection. A change there can reach any row.
+#                 jobserver, the selection. A change of what it does can
+#                 reach any row; a change of its comments or layout reaches
+#                 none, and the value of a constant it assigns reaches the
+#                 rows whose functions read it, or every row when the
+#                 machinery reads it (setup_split, setup_data_keys in
+#                 tools/gate/defs.sh).
 #   the rows      every `step`, with what defines it (row_def): its label,
 #                 its command as `step` gets it, its scope, uses, rowkey,
 #                 needs and tests lines, the environment it is started in,
