@@ -235,9 +235,9 @@ Every swap in the run includes a failed cold HDMI bring-up (the slice's README),
 so the swap share is inflated equally in both arms.
 
 Console-green by the rule in `gc-tiled-wire.md` ("Console-green (X2, one-boot A/B
-images)"): both arms, off and on, are console-green, and neither is `green`
-because the run ended `verdict=not_back`. The slice's README holds the grade
-and the verdict line. This decides nothing for W6 by itself.
+images)"): both arms, `gc_tiled_rt` off and on, are console-green, and neither is `green` because the run ended `verdict=not_back`. The slice's README holds the grade beside the verdict line, which board.sh printed, verbatim, for the slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`:
+`board.sh x2 gm-ab rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
+This decides nothing for W6 by itself.
 
 ## The before slice and the repeat
 
@@ -253,9 +253,10 @@ Measured on the Armadillo-X2, not the Verdin.
   console-green and `verdict=done`.
 - Repeat of the session A image (`36e658e4`, `gc_tiled_rt` off then on) for
   run-to-run spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`, also `verdict=done`
-  (`yk-record: 594b120e fc3f0012 610c003f`). It agrees with the session A
-  slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` to well within the knob's effect, so the
-  spread of one arm is small.
+  (`yk-record: 594b120e fc3f0012 610c003f`); board.sh printed, verbatim:
+  `board.sh x2 gm-ab-36e658e4-repeat rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0012,610c003f back_after=110s unsupported=0 (kexec-dev: a development run, never a row)`
+  It agrees with the session A slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` to well
+  within the knob's effect, so the spread of one arm is small.
 - Session A, `gc_tiled_rt` off against on: `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`; the
   knob moved none of the three scenes beyond the spread.
 
