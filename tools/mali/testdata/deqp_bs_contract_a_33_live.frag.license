@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Not a dEQP shader: a fragment shader that reads the varying the vertex shader of basic_shader.33 selects, so that Mesa keeps the vertex reduction the case's own fragment shader leaves dead (plan #494 item fix-bs-contract-a).
