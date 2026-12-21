@@ -1,0 +1,3 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2010-2011 Linaro Limited
+glmark2 data/shaders (glmark2 22c527cb; glmark2 is GPL-3.0-or-later upstream, taken here as GPL-3.0-only as docs/release/license-audit.md row 18 does, https://github.com/glmark2/glmark2), the vert shader of the jellyfish scene. The file is the text glmark2 passes to glShaderSource, with the defines ShaderSource::str() puts before it and the constants the scene adds, captured on the host harness (tools/hostharness/glmark2/run.sh, mali). Plan #435 item glsv-refs.
