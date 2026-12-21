@@ -2360,7 +2360,7 @@ mod lowered_ops {
     /// in the constant file for the sampler's unit (contents 5, 6, 7, data =
     /// the unit), as the reference did for gl_test's `es300/texsize.frag`
     /// (case 46): u0 for `tex` on unit 0, u1 for `arr` on unit 1. Another
-    /// level is refused by name.
+    /// level reads the same unit's constants.
     /* ES 3.00 sources: a report-es2 build refuses them in the front end. */
     #[cfg(not(feature = "report-es2"))]
     #[test]
@@ -2377,21 +2377,19 @@ mod lowered_ops {
             .collect();
         got.sort_unstable();
         assert_eq!(got, [(5, 0), (5, 1), (6, 0), (6, 1), (7, 0), (7, 1)], "{:#?}", listing(&sh));
+        /* another level reads the same unit's constants (and shifts them) */
         let level1 = "#version 300 es\nprecision mediump float;\nuniform sampler2D tex;\nout vec4 c;\n\
                       void main() { c = vec4(float(textureSize(tex, 1).x)); }\n";
-        let err = {
-            let _serial = super::super::store::test_lock();
-            super::super::store::with_scratch(|s| {
-                compile(SHC_STAGE_FRAGMENT, level1.as_bytes(), 0, s, super::super::store::keep())
-            })
-            .expect("the scratch region is free")
-            .err()
-            .expect("a level other than 0 is refused")
-        };
-        assert!(
-            std::format!("{err:?}").contains("textureSize at a level other than a literal 0 is not selected yet"),
-            "{err:?}"
-        );
+        let sh = compile_fs(level1);
+        let got: std::vec::Vec<(u8, u32)> = sh
+            .viv
+            .const_contents()
+            .iter()
+            .zip(sh.viv.const_data())
+            .filter(|(c, _)| (5..=7).contains(*c))
+            .map(|(c, d)| (*c, *d))
+            .collect();
+        assert!(!got.is_empty() && got.iter().all(|(_, d)| *d == 0), "{got:?} {:#?}", listing(&sh));
     }
 
     /// `dFdx` / `dFdy` are `dsx` / `dsy` with the source in SRC0 and SRC2

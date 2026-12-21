@@ -23,12 +23,11 @@
 //! distinct stage text once, after `@@ stage <id>`.
 //!
 //! Each program is compiled stage by stage and linked through `SHC_ONLINE`,
-//! the path glCompileShader and glLinkProgram take. `compiles` must link.
-//! `refused` is the one GC refusal left in these groups, and it is not a
-//! look-up: `textureSize(s, u_lod)` at a level that is not a literal 0
-//! (`shaders.texture_functions.texturesize.*`; `Sel::tex_size` in
-//! `online/select.rs` takes level 0 only). It must still be refused by that
-//! name, so that the change which selects it also moves these rows.
+//! the path glCompileShader and glLinkProgram take. Every row is
+//! `compiles` and must link: the last refusal of these groups,
+//! `textureSize(s, u_lod)` at a level that is not a literal 0
+//! (`shaders.texture_functions.texturesize.*`), is selected by
+//! `Sel::tex_size_at_level` in `online/select.rs`.
 //!
 //! HOST-ONLY: compile and link outcomes; never the GPU.
 //!
@@ -49,9 +48,6 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 const PROGRAMS: &str = include_str!("fixtures/es3_texfn_random_gc_programs.txt");
 
-/// The refusal the `texturesize` programs still get, by name.
-const TEX_SIZE_LEVEL_REFUSED: &str = "textureSize at a level other than a literal 0 is not selected yet";
-
 /// The compiler keeps its output in one arena that every compile resets:
 /// one program at a time.
 fn one_at_a_time() -> MutexGuard<'static, ()> {
@@ -62,7 +58,6 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Expect {
     Compiles,
-    Refused,
 }
 
 struct Program {
@@ -84,7 +79,6 @@ fn programs() -> Vec<Program> {
             assert_eq!(f.len(), 4, "a program row: {line}");
             let expect = match f[3] {
                 "compiles" => Expect::Compiles,
-                "refused" => Expect::Refused,
                 e => panic!("unknown expectation {e} in {line}"),
             };
             rows.push((f[0], f[1], f[2], expect));
@@ -155,12 +149,6 @@ fn check(group: &str) {
         match (p.expect, build(p)) {
             (Expect::Compiles, Ok(())) => {}
             (Expect::Compiles, Err(e)) => wrong.push(format!("{}: refused: {e}", p.case)),
-            (Expect::Refused, Ok(())) => wrong.push(format!(
-                "{}: now builds; it was refused with \"{TEX_SIZE_LEVEL_REFUSED}\": make its row `compiles`",
-                p.case
-            )),
-            (Expect::Refused, Err(e)) if e.contains(TEX_SIZE_LEVEL_REFUSED) => {}
-            (Expect::Refused, Err(e)) => wrong.push(format!("{}: refused with another reason: {e}", p.case)),
         }
     }
     assert!(wrong.is_empty(), "{} of {} {group} program(s):\n{}", wrong.len(), all.len(), wrong.join("\n"));
@@ -186,16 +174,11 @@ fn texture_functions_programs_build() {
     check("shaders.texture_functions.");
 }
 
-/// The one refusal left is `textureSize` at a run-time level, and it is
-/// only that: every refused row is a `texturesize` case, and every
-/// look-up group of `shaders.texture_functions` is in the fixture with all
-/// its rows `compiles`.
+/// Every look-up group of `shaders.texture_functions`, `texturesize` at a
+/// run-time level included, is in the fixture with all its rows `compiles`.
 #[test]
-fn the_only_refusal_left_is_texture_size_at_a_level() {
+fn every_texture_function_group_is_expected_to_compile() {
     let all = programs();
-    for p in all.iter().filter(|p| p.expect == Expect::Refused) {
-        assert!(p.case.starts_with("shaders.texture_functions.texturesize."), "{}", p.case);
-    }
     for group in [
         "texture.",
         "textureoffset.",
@@ -211,6 +194,7 @@ fn the_only_refusal_left_is_texture_size_at_a_level() {
         "textureprojgradoffset.",
         "texelfetch.",
         "texelfetchoffset.",
+        "texturesize.",
     ] {
         let name = format!("shaders.texture_functions.{group}");
         let rows: Vec<&Program> = all.iter().filter(|p| p.case.starts_with(&name)).collect();

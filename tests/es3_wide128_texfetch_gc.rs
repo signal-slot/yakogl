@@ -369,16 +369,20 @@ fn texture_size_beside_a_lookup_splits_only_the_lookup() {
     release_shader(&plain);
 }
 
-/// The size is the texture's: a `textureSize` at a level other than the
-/// literal 0 is the compiler's refusal (a pin on the compiler's text, as the
-/// join cannot see it).
+/// The size is the texture's at a level other than the literal 0 too
+/// (`Sel::tex_size_at_level`, the base size shifted by the level): it reads
+/// the unit's own size constant and no plane, so a 128-bit split leaves it
+/// alone.
 #[test]
-fn texture_size_at_a_computed_level_is_refused_by_the_compiler() {
+fn texture_size_at_a_computed_level_reads_one_plane() {
     let _g = serial();
-    let e = try_compile(&fs("uniform highp sampler2D s;", "vec4", "vec4(textureSize(s, 1), 0, 0)"))
-        .err()
-        .expect("a non-literal-0 level");
-    assert!(e.contains("textureSize at a level other than a literal 0 is not selected yet"), "{e}");
+    let plain = compile(&fs("uniform highp sampler2D s;", "vec4", "vec4(textureSize(s, 1), 0, 0)"));
+    let split = variant(&plain, Wide128Planes::NONE.with(0, 5)).expect("splits");
+    assert_eq!(listing(&split), listing(&plain), "nothing to split");
+    assert!(lookups(&listing(&split)).is_empty());
+    assert_eq!(split.usc_words(), plain.usc_words());
+    release_shader(&split);
+    release_shader(&plain);
 }
 
 /* ---- (e) two 128-bit units and an ordinary one --------------------------- */
