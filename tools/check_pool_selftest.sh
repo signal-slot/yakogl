@@ -29,7 +29,8 @@
 # unit replays it), and a diagnostic of that kind that cargo stored earlier is
 # removed before the rows run -- tested on the file a real cargo wrote, and the
 # live case stays red (a probe whose jobserver cannot be opened). And a
-# self-test row whose self-test exits 77 is a gap, not a failure.
+# self-test row whose self-test exits 77 is a gap, not a failure. And
+# --until: the rows after it are left out, never a pass (exit 3).
 set -u
 # grep, sort and the tools the rows call print localized messages: compare C.
 export LC_ALL=C LANG=C LANGUAGE=C
@@ -422,7 +423,25 @@ checks=$((checks + 1))
 checks=$((checks + 1))
 [ ! -d "$sweep/yakogl-check-jsnew.999999999.dead" ] || { echo "FAIL sweep: an unnamed directory of a gone run was not removed"; fails=$((fails + 1)); }
 rm -rf "$sweep/yakogl-check-jsnew.$$.live"
-PLANNED=61
+# --until <T>: a row that would start at or after T is left out and
+# counted apart, and the reader of a lane whose writer was left out is left
+# out too instead of waiting (timeout: a wait is a failure, not a hang). A
+# row not run is not a pass: with no failure and no gap the run exits 3;
+# the demo's gap keeps it 1.
+until_demo() {
+  timeout 300 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_MEM_BUDGET_MB=999999 \
+    tools/check.sh --jobs 4 "$@" --until 1 --pool-demo "$dir" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g'
+  echo "rc=${PIPESTATUS[0]}"
+}
+out=$(until_demo)
+expect "until: a row is left out" '^left  demo    passes \(not started: --until passed; not run, not a pass\)$' "$out"
+expect "until: the lane's reader is left out, not waiting" '^left  demo    reads the lane.s file \(not started' "$out"
+expect "until: counted apart" ', 9 rows not started by --until \(not run: not a pass\)' "$out"
+expect "until: a gap keeps the exit status 1" '^rc=1$' "$out"
+out=$(until_demo --only 'demo    passes')
+expect "until, no failure and no gap: exit 3" '^rc=3$' "$out"
+expect "until, no failure and no gap: not clean" '^check.sh: not complete: 1 row\(s\) were not started before --until' "$out"
+PLANNED=67
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]

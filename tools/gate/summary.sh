@@ -129,8 +129,13 @@ summary() {
   fi
   local only_n=
   [ -z "$ONLY" ] || only_n=", $only_left_n rows left out by --only '$ONLY'"
-  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
-  if [ "$rc" -eq 0 ]; then
+  local until_n=
+  [ -z "$UNTIL" ] || until_n=", $until_left_n rows not started by --until (not run: not a pass)"
+  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  if [ "$rc" -eq 0 ] && [ "$until_left_n" -gt 0 ]; then
+    red "check.sh: not complete: $until_left_n row(s) were not started before --until; they are not a pass"
+    rc=3
+  elif [ "$rc" -eq 0 ]; then
     green "check.sh: clean"
   else
     red "check.sh: fix the above before pushing"

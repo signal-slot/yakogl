@@ -88,6 +88,7 @@ step() {
     gap "$label: $NEEDS_MISSING: not built"
     return 0
   fi
+  if until_passed; then until_mark "$label"; return 0; fi
   STEP_TAKEN=1
   entries=$((entries + 1))
   n=$entries

@@ -23,13 +23,26 @@
 #     feature set (the same check as main-build.yml; seconds on a warm
 #     cache). A tree that does not compile is red here, and the rows do
 #     not run;
-#   - then it runs
-#     `tools/check.sh --no-clippy --changed <the record's commit>` with the
-#     newest reads record (tools/ci/fetch_reads_record.py): the rows main's
-#     change since the record reaches, the rows whose definition changed
-#     since it and the rows the record has no entry for; every row when
-#     there is no record;
-#   - a red run calls tools/ci/red_main_issue.py, as the nightly does.
+#   - then it runs `tools/check.sh --no-clippy --until <limit> --changed
+#     <base>` with the newest reads record (tools/ci/fetch_reads_record.py):
+#     the rows main's change since <base> reaches, the rows whose definition
+#     changed since the record and the rows the record has no entry for;
+#     every row when there is no record. <base> is the newest of the
+#     record's commit and the last passed run on main after it
+#     (tools/ci/main_watch.py --base), so the change does not grow while
+#     the nightly is red. No row starts after <limit> (50 minutes after the
+#     job's start): the rows left are named, and such a run is not green;
+#   - a red run (a row failed, a gap, or a step before the rows) calls
+#     tools/ci/red_main_issue.py, as the nightly does; a run whose only
+#     fault is rows not started does not (no row failed: nothing to fix).
+#
+# What it is for: a verdict on main's tip a few times a day, within the
+# job's limit: red with the rows that failed, green when every row it had
+# to run passed, or "not complete" with the rows it did not start. A row
+# not run is never a pass. Until 2026-12-19 its rows took most of the
+# limit and from then on every run was cut by it and said nothing (issue
+# #30776): the rows a few hours of main reach are most of the suite, and
+# the runner's speed varies threefold.
 #
 # It never runs a row the pull request path does not run, never raises a
 # timeout, and leaves gate.yml's pull-request path alone.
@@ -52,20 +65,25 @@ concurrency:
 
 jobs:
   check:
+    outputs:
+      verdict: ${{ steps.rows.outputs.verdict }}
     # The schedule runs on the default branch only; a dispatch from another
     # branch would check that branch, which is not what this watches.
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, yakogl-gate]
-    # The rows are about a fifth of the full run's; the limit is well under
-    # the gate's 300 minutes (a hung row is the only thing it guards).
+    # No row starts after 50 minutes (the rows step, --until); the rest is
+    # for the rows that started. The limit guards against a hung row.
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       LC_ALL: C
       CARGO_INCREMENTAL: "0"
     steps:
+      # MW_T0: the job's start, which --until below counts from (the job's
+      # limit counts from it too).
       - name: Rows at once, from the cores
         run: |
+          echo "MW_T0=$(date +%s)" >> "$GITHUB_ENV"
           jobs=$(( $(nproc) / 2 ))
           [ "$jobs" -ge 1 ] || jobs=1
           echo "YAKOGL_CHECK_JOBS=$jobs" >> "$GITHUB_ENV"
@@ -126,20 +144,43 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
       # The diff from the record's commit: the rows main's change since it
       # reaches (tools/check_reads.py plan).
-      - name: tools/check.sh, the rows main's change since the nightly reaches
+      # The base is the newest of the record's commit and the last passed
+      # run on main after it (tools/ci/main_watch.py --base). No row starts
+      # after MW_T0 + UNTIL_MIN minutes (check.sh --until): the rows left
+      # are named and counted, and the run is not green (check.sh exits 3).
+      # The minutes left after it are for the rows that started: the
+      # longest row of the runs of 2026-12-18..21 took 2106 s, on a busy
+      # host. The verdict: `red` (a row failed, a gap: red-main runs),
+      # `incomplete` (none failed, some not started: the job fails, so the
+      # tip is not passed and is no base, but it is no defect of main and
+      # red-main does not run) or `green`.
+      - id: rows
+        name: tools/check.sh, the rows main's change since the last passed run reaches
         if: steps.seen.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          UNTIL_MIN: "50"
         run: |
           mkdir -p build/reads-main
           base=HEAD
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
             base=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS")
+            got=$(python3 -I tools/ci/main_watch.py --base "$base") && base=${got#base=}
           fi
+          until=$((MW_T0 + UNTIL_MIN * 60))
+          echo "base $base; no row starts after $(date -u -d "@$until" +%H:%M:%SZ)"
           setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
-            tools/check.sh --no-clippy --changed "$base" 2>&1 | tee build/gate-ci.log
-          test "${PIPESTATUS[0]}" -eq 0
+            tools/check.sh --no-clippy --until "$until" --changed "$base" 2>&1 | tee build/gate-ci.log
+          rc=${PIPESTATUS[0]}
+          case "$rc" in
+          0) echo "verdict=green" >> "$GITHUB_OUTPUT" ;;
+          3) echo "verdict=incomplete" >> "$GITHUB_OUTPUT"
+             echo "::warning title=not complete::$(grep -c 'not started: --until' build/gate-ci.log) row(s) were not started before the limit; no row failed. Not a pass." ;;
+          *) echo "verdict=red" >> "$GITHUB_OUTPUT" ;;
+          esac
+          test "$rc" -eq 0
       - name: end the check's process group (cancel or timeout)
         if: always() && steps.seen.outputs.run == 'true'
         run: |
@@ -165,7 +206,9 @@ jobs:
   # same script, on a GitHub-hosted runner, with the issue token this job alone has.
   red-main:
     needs: check
-    if: failure() && github.ref == 'refs/heads/main'
+    # not after a run that only ran out of time (verdict `incomplete`): no
+    # row failed, so there is no fix to ask for
+    if: failure() && github.ref == 'refs/heads/main' && needs.check.outputs.verdict != 'incomplete'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
