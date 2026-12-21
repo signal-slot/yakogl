@@ -29,6 +29,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -178,6 +179,11 @@ fn gm2_cf_loop_const_fs_matches_its_reference() {
 /// [`mali_ref::assert_matches_unset`].
 #[test]
 fn gm2_cf_ifelse_fs_compiles_and_still_differs() {
+    // The shader NIR path gives Mesa's words; the old walks still differ.
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches_unset("gm2_cf_ifelse_fs");
+        return;
+    }
     let r = mali_ref::Reference::load_unset("gm2_cf_ifelse_fs");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
