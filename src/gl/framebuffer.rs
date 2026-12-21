@@ -495,8 +495,11 @@ fn rgb10a2_texture_surface(texfmt: u8) -> Option<u8> {
     (texfmt == GLES_TEXFMT_RGB10A2 && rgb10a2_surface()).then_some(GLES_SURF_RGB10_A2)
 }
 
-/// The surface that has the memory layout of an integer texel class.
-fn integer_texture_surface(texfmt: u8) -> Option<u8> {
+/// The surface that has the memory layout of an integer texel class: the
+/// four-channel classes, and the R and RG classes a back end stores an R or
+/// RG integer texture in where it samples them (es3_formats' first storage
+/// choice). glBlitFramebuffer reads and writes a texture through the same map.
+pub(super) fn integer_texture_surface(texfmt: u8) -> Option<u8> {
     use backend::*;
     Some(match texfmt {
         GLES_TEXFMT_RGBA8I => GLES_SURF_RGBA8I,
@@ -509,6 +512,14 @@ fn integer_texture_surface(texfmt: u8) -> Option<u8> {
         GLES_TEXFMT_R32UI => GLES_SURF_R32UI,
         GLES_TEXFMT_RG32I => GLES_SURF_RG32I,
         GLES_TEXFMT_RG32UI => GLES_SURF_RG32UI,
+        GLES_TEXFMT_R8I => GLES_SURF_R8I,
+        GLES_TEXFMT_R8UI => GLES_SURF_R8UI,
+        GLES_TEXFMT_RG8I => GLES_SURF_RG8I,
+        GLES_TEXFMT_RG8UI => GLES_SURF_RG8UI,
+        GLES_TEXFMT_R16I => GLES_SURF_R16I,
+        GLES_TEXFMT_R16UI => GLES_SURF_R16UI,
+        GLES_TEXFMT_RG16I => GLES_SURF_RG16I,
+        GLES_TEXFMT_RG16UI => GLES_SURF_RG16UI,
         GLES_TEXFMT_RGB10A2UI => GLES_SURF_RGB10_A2UI,
         _ => return None,
     })
