@@ -38,6 +38,17 @@ pub(super) fn reads(_: Kind, k: usize) -> u8 {
     }
 }
 
+/// Whether GLSL grafts a local into the body's read of parameter `k`:
+/// never. `dot(Nref, I)` is inside the `if`'s condition, which
+/// `do_tree_grafting` does not enter unless the condition is the local
+/// itself (opt_tree_grafting.cpp `visit_enter(ir_if *)`:
+/// `visit_continue_with_parent`), and the `if` ends the basic block; `N`
+/// is read in the branches, other blocks. A local argument stays where
+/// its assignment is, and the body reads the variable.
+pub(super) fn grafts(_: Kind, _k: usize) -> bool {
+    false
+}
+
 /// Build the body at `s`: `if (dot(Nref, I) < 0.0) retval = N; else
 /// retval = -N;`, then the return variable's read.
 pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {

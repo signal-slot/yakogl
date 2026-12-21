@@ -137,6 +137,16 @@ bodies! {
     tan => Tan,
 }
 
+/// Whether GLSL grafts a local read once into the body's read of
+/// parameter `k` (opt_tree_grafting.cpp): every body but those that read
+/// it inside an `if`'s condition or in a branch.
+pub(super) fn grafts(body: Body, k: usize) -> bool {
+    match body {
+        Body::Faceforward(kind) => faceforward::grafts(kind, k),
+        _ => true,
+    }
+}
+
 /// The built-ins whose vector arguments are as wide as their dot product,
 /// not as their float result (length's and distance's).
 pub(super) const DOT_WIDE: &[&str] = &[distance::NAME, length::NAME];

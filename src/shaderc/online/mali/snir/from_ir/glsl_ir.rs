@@ -233,6 +233,12 @@ pub(super) fn grafts(
             Chain::Arg { call, .. } => calls.iter().any(|c| c.r == call),
             _ => false,
         };
+        /* a body that reads the parameter where GLSL does not graft (an
+         * `if`'s condition, a branch: builtins.rs `grafts`) reads the
+         * variable, its right-hand side stays at the store */
+        if in_body && !grafted_into_bodies(chain, calls, r) {
+            continue;
+        }
         let in_arg = in_look_up || in_body;
         let arg_refusal = || shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)");
         if matches!(chain[r], Chain::Arg { .. }) && !in_arg {
@@ -383,6 +389,21 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
         v = call as usize;
     }
     n
+}
+
+/// Whether every body the value `i` is an argument of, up to the
+/// outermost call, lets GLSL graft into its read of that parameter
+/// (builtins.rs [`builtins::grafts`]).
+fn grafted_into_bodies(chain: &[Chain], calls: &[Call], i: usize) -> bool {
+    let mut v = i;
+    while let Chain::Arg { call, k } = chain[v] {
+        let Some(c) = calls.iter().find(|c| c.r == call) else { break };
+        if !builtins::grafts(c.body, usize::from(k)) {
+            return false;
+        }
+        v = call as usize;
+    }
+    true
 }
 
 /// The constructors with a constant argument and another one: the stores
