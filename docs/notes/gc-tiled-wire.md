@@ -695,6 +695,28 @@ agree with `layout.rs`. It does not show what the hardware does.
   SUPER_TILED surface. W7 stays written for the 128B mode without
   compression; nothing the probe found asks for another mode. **W7 may
   follow.**
+- **Status (item w7-ts-color): wired on the host behind `gc_tiled_rt`,
+  which stays off by default.** `tiled_rt::shadow_of` allocates each W4
+  shadow with its TS buffer after the pixels (`tiled_rt::ts_offset`,
+  `0x100`-aligned; `tiled_rt::ts_bytes`, which is `ts::ts_size` of the TILED
+  surface) and zeroes it on the CPU, so every tile reads "not cleared". A
+  draw into that shadow writes `TS_COLOR_STATUS_BASE`,
+  `TS_COLOR_SURFACE_BASE` (the shadow), `TS_COLOR_CLEAR_VALUE` and its
+  `_EXT` half (both 0) after `PE_MEM_CONFIG` and `TS_MEM_CONFIG`, which stay
+  0: the 128B mode, no fast clear, no compression, so the TS is never valid
+  and the PE writes every tile as before. `pe_key` keys the TS base
+  (`tiled_rt::ts_of`). No other surface gets a TS: a draw that takes no
+  shadow, a level of a tiled mip chain (W11) and every draw with the knob
+  off write none of these registers, so their streams are unchanged. The
+  kick and RS job counts of terrain, shadow and refract do not move
+  (`tests/gc_scene_kicks_tiled.rs`). Host tests: `tests/gc_tiled_rt.rs`
+  (the `w7_` cases: the words, their order, the TS inside the shadow's
+  allocation and zeroed over poisoned memory, the pixels unchanged, no TS
+  without a shadow) and `tests/gc_tiled_ez_golden.rs` (the colour TS
+  against Mesa's golden of mode 30: the same surface and status shape and
+  clear words; `TS_MEM_CONFIG` differs only in Mesa's compression and
+  stencil bits). What the TS buys is W8's, not W7's; no board run was made
+  for W7.
 - **What**: every W4 shadow gets a TS buffer of `ts::ts_bytes(w * h * 4)`,
   aligned to `0x100` inside the shadow's allocation, after the pixels. The
   shadow's draws then program:

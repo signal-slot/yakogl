@@ -2598,8 +2598,17 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(GC_PE_ALPHA_COLOR_EXT0, blend_color_ext0(gl));
     c.state(GC_PE_ALPHA_COLOR_EXT1, blend_color_ext1(gl));
     c.state(GC_PE_STENCIL_CONFIG_EXT2, pe_stencil_mask_back(cmp_back) | pe_stencil_write_mask_back(mask_back));
-    c.state(GC_PE_MEM_CONFIG, 0); /* no tile status for either surface */
+    c.state(GC_PE_MEM_CONFIG, 0); /* COLOR_TS_MODE(0), the 128B mode; no depth TS */
     c.state(GC_TS_MEM_CONFIG, 0);
+    /* W7 (gc-tiled-wire.md): a 32-bit tiled shadow's colour tile status,
+     * programmed but never valid (TS_MEM_CONFIG 0 above, no compression),
+     * in Mesa's order (etnaviv_emit.c:586-597); no other surface has one */
+    if let Some((s, ts)) = trt.and_then(|s| tiled_rt::ts_of(s).map(|ts| (s, ts))) {
+        c.state(GC_TS_COLOR_STATUS_BASE, ts as u32);
+        c.state(GC_TS_COLOR_SURFACE_BASE, s as u32);
+        c.state(GC_TS_COLOR_CLEAR_VALUE, 0);
+        c.state(GC_TS_COLOR_CLEAR_VALUE_EXT, 0);
+    }
 }
 
 /// The rasteriser's early-depth decision.
@@ -2876,6 +2885,8 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
     let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     k.u64(trt.unwrap_or(0));
+    /* W7: the shadow's TS buffer (never valid, clear value 0) */
+    k.u64(trt.and_then(tiled_rt::ts_of).unwrap_or(0));
     let ez = draw_ez(d);
     k.u32(ez.pe_bits);
     k.u32(ez.ra_word);

@@ -161,11 +161,31 @@ pub fn spec_of(gl: &GlesDraw) -> Option<Spec> {
     Some(Spec { gpu: gl.target_gpu, w, h, pitch: crate::backend::draw_pitch(gl) * BPP })
 }
 
+/// W7 (docs/notes/gc-tiled-wire.md): where a shadow's colour tile-status
+/// buffer starts, in bytes from the shadow: after its pixels, at
+/// [`TS_ALIGN`] (Mesa's `align(.., 0x100 * pipes)`, `ts::ts_layer_stride`).
+pub const TS_ALIGN: u32 = 0x100;
+
+/// [`TS_ALIGN`]-aligned offset of the TS buffer of a shadow of `spec`.
+pub const fn ts_offset(spec: &Spec) -> u32 {
+    (stride(spec.w) * spec.h + (TS_ALIGN - 1)) & !(TS_ALIGN - 1)
+}
+
+/// Bytes of the TS buffer of a shadow of `spec`: one 4-bit entry per 128
+/// bytes of the TILED surface (the 128B mode, no compression), aligned to
+/// [`TS_ALIGN`] (`ts::ts_size`; `spec_of` makes the surface its padded size).
+pub const fn ts_bytes(spec: &Spec) -> u32 {
+    super::ts::ts_size(spec.w, spec.h, BPP, false)
+}
+
 struct Entry {
     spec: Spec,
     mem: OsalGpuMem,
     /// The first page boundary in `mem`.
     gpu: u64,
+    /// The shadow's TS buffer (W7): `gpu + ts_offset(spec)`, zeroed by the
+    /// CPU when the shadow is made (every tile "not cleared").
+    ts: u64,
     stamp: u32,
 }
 
@@ -213,15 +233,35 @@ pub fn shadow_of(spec: &Spec, busy: u64) -> u64 {
     if let Some(mut old) = s.entries[slot].take() {
         osal::gpu_free(&mut old.mem);
     }
-    let bytes = (stride(spec.w) * spec.h) as usize;
+    /* the pixels, then the TS buffer (W7) */
+    let (ts_off, ts_len) = (ts_offset(spec) as usize, ts_bytes(spec) as usize);
+    let bytes = ts_off + ts_len;
     let mut mem = OsalGpuMem::ZERO;
     if osal::gpu_alloc(super::backend::heap_data(), bytes + BASE_ALIGN - 1, OSAL_MEM_DATA, &mut mem) != 0 {
         crate::glog_once!("vivante: no GPU memory for a {bytes}-byte tiled colour target");
         return 0;
     }
     let gpu = mem.gpu + (mem.gpu.wrapping_neg() & (BASE_ALIGN as u64 - 1));
-    s.entries[slot] = Some(Entry { spec: *spec, mem, gpu, stamp: clock });
+    /* every TS entry 0, "not cleared": the PE writes every tile (W7 never
+     * makes the TS valid; W8's fast clear fills it with the RS) */
+    if !mem.cpu.is_null() {
+        // SAFETY: `gpu - mem.gpu + bytes` is inside the allocation of
+        // `bytes + BASE_ALIGN - 1` bytes; the CPU view is live.
+        unsafe {
+            let cpu = (mem.cpu as *mut u8).add((gpu - mem.gpu) as usize + ts_off);
+            core::ptr::write_bytes(cpu, 0, ts_len);
+            osal::cache_flush(cpu as *mut core::ffi::c_void, ts_len);
+        }
+    }
+    let ts = gpu + ts_off as u64;
+    s.entries[slot] = Some(Entry { spec: *spec, mem, gpu, ts, stamp: clock });
     gpu
+}
+
+/// The colour TS buffer of the shadow at `shadow` (W7), `None` for any other
+/// surface (a tiled mip chain's level, W11, has none).
+pub fn ts_of(shadow: u64) -> Option<u64> {
+    shadows().entries.iter().flatten().find(|e| e.gpu == shadow && shadow != 0).map(|e| e.ts)
 }
 
 /// The GL core drops the storage `[base, base + bytes)`
