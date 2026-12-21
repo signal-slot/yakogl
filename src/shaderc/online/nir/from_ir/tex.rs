@@ -39,6 +39,16 @@
 //! `const_temp`, is read before the array's deref (glsl_to_nir.cpp
 //! :2916-2929; [`Tx::index`]).
 //!
+//! A sampler in a structure (`u.m`, `u[1].m`, `u.s.a[2].m`) is the
+//! variable `gl_nir_lower_samplers_as_deref` splits out of the structure
+//! (gl_nir_lower_samplers_as_deref.c:144-230), made here at once
+//! ([`Tx::struct_samplers`], lower_samplers.rs): `lower@<path>`, an array
+//! over the structure array around it, and the deref chain without the
+//! structure's member derefs. The descriptor index of each is Mesa's,
+//! the structure's samplers numbered together, field by field; a
+//! structure some of whose samplers the stage does not read is refused
+//! ([`struct_read_whole`]).
+//!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
 //! built-in and its value arguments, from which the look-up is built here
 //! ([`look_ups`]); the front end's own projective divide of a projective
@@ -58,6 +68,7 @@
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 
+use super::super::lower_samplers;
 use super::super::{AluType, SampledType, SamplerDim, SamplerType, Tex, TexOp, TexSrcType};
 use super::call::constant_expr;
 use crate::shaderc::online::ir::{ScalarType, TexDim, TexLod};
@@ -289,15 +300,122 @@ fn sampler_of(m: &Module<'_>, unit: u8, dim: TexDim) -> Result<(u16, Option<u8>)
     };
     let k = m.uniforms.iter().position(|u| at(&u)).ok_or(shape("a look-up of no declared sampler"))?;
     let d = m.uniforms[k];
-    if d.name.contains('.') || d.inner > 1 {
+    if d.inner > 1 {
         return Err(shape("a sampler in a structure"));
     }
     let want = if dim == TexDim::Cube { GL_SAMPLER_CUBE } else { GL_SAMPLER_2D };
     if d.gl_type != want {
         return Err(shape("a look-up whose sampler's type is not its form's"));
     }
+    if d.name.contains('.') {
+        let s = member_of(m, k, unit)?;
+        return Ok((s.rep, s.elem));
+    }
     let elem = (d.array_len > 1).then(|| unit - d.binding);
     Ok((k as u16, elem))
+}
+
+/// The structure uniform a member row `name` is of: `u` of `u.m`, `u[1].m`.
+fn root_of(name: &str) -> &str {
+    name.find(['.', '[']).map_or(name, |i| &name[..i])
+}
+
+/// The front end's sampler rows of the structure uniform `root`.
+fn struct_rows<'m, 'a>(
+    m: &'m Module<'a>,
+    root: &'m str,
+) -> impl Iterator<Item = (usize, &'m crate::shaderc::online::ir::UniformDecl<'a>)> + 'm {
+    m.uniforms
+        .iter()
+        .enumerate()
+        .filter(move |(_, u)| u.dword_off == SHC_UNIFORM_NO_BLOCK && u.name.contains('.') && root_of(u.name) == root)
+}
+
+/// A sampler in a structure as `gl_nir_lower_samplers_as_deref` splits it
+/// out ([`lower_samplers::SPLIT_PREFIX`]): the variable of the member's
+/// path, an array over the structure arrays around the member or the
+/// member's own array ([`lower_samplers::member_binding`]).
+#[derive(Clone, Copy, Debug)]
+struct Member {
+    /// The first row of the path, which stands for the variable.
+    rep: u16,
+    /// The element of the variable, when it is an array.
+    elem: Option<u8>,
+    /// The variable's elements.
+    total: u16,
+}
+
+/// The split variable of the sampler at `unit` of the member row `k`.
+///
+/// Refused by name: a structure that holds a value of the block too (its
+/// variable is the whole structure until the split, whose uniform words
+/// the translation does not place), a member inside two arrays of
+/// structures, and a sampler array inside an array of structures (both
+/// arrays of arrays, `glsl_get_aoa_size`).
+fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
+    let d = m.uniforms[k];
+    let root = root_of(d.name);
+    let block = m
+        .uniforms
+        .iter()
+        .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && root_of(u.name) == root && u.name.len() > root.len());
+    if block {
+        return Err(shape("a structure holding a sampler and a value of the uniform block"));
+    }
+    let arrays = d.name.matches("].").count();
+    if arrays > 1 {
+        return Err(shape("a sampler in nested arrays of structures (an array of arrays)"));
+    }
+    let mut rep = None;
+    let (mut elem, mut total) = (0usize, 0usize);
+    for (j, u) in struct_rows(m, root).filter(|(_, u)| lower_samplers::same_member(u.name, d.name)) {
+        let n = usize::from(u.array_len.max(1));
+        if arrays == 1 && n > 1 {
+            return Err(shape("a sampler array in an array of structures (an array of arrays)"));
+        }
+        rep.get_or_insert(j);
+        if j == k {
+            elem = total + usize::from(unit - u.binding);
+        }
+        total += n;
+    }
+    let rep = rep.ok_or(shape("a look-up of no declared sampler"))?;
+    let total = u16::try_from(total).map_err(|_| shape("a structure's sampler array of more than 65535 elements"))?;
+    let elem = if total > 1 {
+        Some(u8::try_from(elem).map_err(|_| shape("a structure's sampler element past 255"))?)
+    } else {
+        None
+    };
+    Ok(Member { rep: rep as u16, elem, total })
+}
+
+/// The look-ups of a structure's samplers read every element of every one
+/// of them. `gl_nir_link_uniforms` gives a structure's samplers their
+/// indices all together where the structure stands, read or not
+/// (`get_next_index`), and `update_array_sizes` keeps an array of
+/// structures whole only when its last element is read; the split
+/// variables the translation makes are each one sampler variable
+/// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
+/// would shrink. So a structure some of whose samplers no look-up of the
+/// stage reads is refused, not numbered differently from Mesa.
+fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
+    for l in looks {
+        let d = m.uniforms[usize::from(l.uniform)];
+        if !d.name.contains('.') {
+            continue;
+        }
+        for (j, u) in struct_rows(m, root_of(d.name)) {
+            for unit in u.binding..u.binding.saturating_add(u.array_len.max(1) as u8) {
+                let s = member_of(m, j, unit)?;
+                if !looks.iter().any(|x| x.uniform == s.rep && x.elem == s.elem) {
+                    return Err(shape(
+                        "a structure some of whose samplers no look-up of the stage reads (Mesa numbers them all)",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Mark the values of argument `k` of the look-up `r`, from `v` down:
@@ -487,6 +605,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if self.uniforms[u].is_none() {
             let m = self.m;
             let d = m.uniforms[u];
+            if d.name.contains('.') {
+                self.struct_samplers(u)?;
+                return Ok(self.uniforms[u]);
+            }
             if m.uniforms.iter().enumerate().any(|(k, e)| !self.uniforms[k].is_none() && e.binding > d.binding) {
                 return Err(shape("samplers looked up first in another order than their declarations' (#25284)"));
             }
@@ -509,5 +631,63 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             })?;
         }
         Ok(self.uniforms[u])
+    }
+
+    /// The split variables of the structure the sampler row `u` is a
+    /// member of ([`member_of`]), all made at its first look-up, in the
+    /// order of the fields (the front end's rows name them in that order;
+    /// an array of structures' later elements are elements of the first
+    /// one's variables): `gl_nir_link_uniforms` gives the structure's
+    /// samplers the next indices field by field where the structure
+    /// stands among the uniforms (`get_next_index`,
+    /// gl_nir_link_uniforms.c:798-829), as
+    /// [`lower_samplers::opaque_indices`] does to
+    /// these variables in their order. Named `lower@<path>` and of no
+    /// precision, as `gl_nir_lower_samplers_as_deref` makes them
+    /// (`lower_deref`, gl_nir_lower_samplers_as_deref.c:158-165, :201): a
+    /// look-up's own width is its value's (precision.rs).
+    fn struct_samplers(&mut self, u: usize) -> Result<(), PassError> {
+        let m = self.m;
+        struct_read_whole(m, self.looks)?;
+        let root = root_of(m.uniforms[u].name);
+        let first = struct_rows(m, root).map(|(_, r)| r.binding).min().unwrap_or(0);
+        if m.uniforms.iter().enumerate().any(|(k, e)| !self.uniforms[k].is_none() && e.binding > first) {
+            return Err(shape("samplers looked up first in another order than their declarations' (#25284)"));
+        }
+        let mut rows = [0usize; 32];
+        let mut n = 0;
+        for (j, _) in struct_rows(m, root) {
+            if n == rows.len() {
+                return Err(shape("a structure of more than 32 sampler rows"));
+            }
+            rows[n] = j;
+            n += 1;
+        }
+        for &j in &rows[..n] {
+            let s = member_of(m, j, m.uniforms[j].binding)?;
+            let rep = usize::from(s.rep);
+            if !self.uniforms[rep].is_none() {
+                continue;
+            }
+            let name = lower_samplers::member_name(self.arena, lower_samplers::SPLIT_PREFIX, m.uniforms[rep].name)
+                .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+            let dim = if m.uniforms[rep].gl_type == GL_SAMPLER_CUBE { SamplerDim::Cube } else { SamplerDim::D2 };
+            let mut ty = Type::vec(
+                BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float }),
+                1,
+            );
+            ty.array = if s.total > 1 { u32::from(s.total) } else { 0 };
+            self.uniforms[rep] = self.b.sh.var_create(Var {
+                mode: mode::UNIFORM,
+                ty,
+                precision: 0,
+                location: -1,
+                location_frac: 0,
+                interpolation: 0,
+                driver_location: 0,
+                name,
+            })?;
+        }
+        Ok(())
     }
 }

@@ -34,12 +34,21 @@
 //! Then the pass is two (gl_nir_lower_samplers.c:30-39):
 //! `gl_nir_lower_samplers_as_deref` (gl_nir_lower_samplers_as_deref.c:
 //! 333-377) looks up each variable's binding and rewrites the two deref
-//! sources to the same derefs (a structure member would make a new
-//! variable, which is not ported: [`chain`] refuses it), and on progress
+//! sources to the same derefs, and on progress
 //! removes the derefs nothing uses (`nir_remove_dead_derefs`,
 //! nir_deref.c:384-410); `nir_lower_samplers` (nir_lower_samplers.c:
 //! 27-149) adds a constant array index to the binding and removes the
 //! deref sources.
+//!
+//! A sampler in a structure is not a variable of its own in Mesa until
+//! `gl_nir_lower_samplers_as_deref` splits it out (`lower_deref`,
+//! :144-230): a new variable `lower@<path>` of the member's type, an array
+//! over the structure arrays around it ([`SPLIT_PREFIX`],
+//! [`member_path_eq`]), whose binding is the opaque index the link gave the
+//! member. The translation makes that variable directly (from_ir/tex.rs
+//! `struct_samplers`), all of a structure's at its first look-up and in
+//! the order of the fields, which is the order `get_next_index` gives them
+//! their indices in; [`opaque_indices`] then numbers them as any sampler.
 //!
 //! Refused by name: a sampler array read at a run-time index (the
 //! `texture_offset` and `sampler_offset` sources), and a sampler the link
@@ -122,6 +131,80 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
         next += var.ty.array.max(1);
     }
     Ok(b)
+}
+
+/// The prefix of the variable `gl_nir_lower_samplers_as_deref` makes for
+/// a sampler in a structure (`lower_deref`, :158-165: `lower@`, then the
+/// members' names from `remove_struct_derefs_prep`).
+pub const SPLIT_PREFIX: &str = "lower@";
+
+/// The bytes of the path `remove_struct_derefs_prep` (:85-118) builds for
+/// the front end's sampler row `row` (reflect.rs `push_struct_members`:
+/// `u[1].s.m`): the names of the members, without the element of an array
+/// of structures (it stays an array deref of the new variable, :217-227).
+/// An element right before a `.` is such an element; a sampler array's own
+/// row has none (`u.m`, its elements are the row's).
+fn path_bytes(row: &str) -> impl Iterator<Item = u8> + '_ {
+    let b = row.as_bytes();
+    let mut i = 0;
+    core::iter::from_fn(move || loop {
+        let c = *b.get(i)?;
+        if c == b'[' {
+            if let Some(close) = b[i..].iter().position(|&x| x == b']') {
+                if b.get(i + close + 1) == Some(&b'.') {
+                    i += close + 1;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+        return Some(c);
+    })
+}
+
+/// Whether the front end's rows `a` and `b` are members of one split
+/// variable ([`path_bytes`]).
+pub fn same_member(a: &str, b: &str) -> bool {
+    path_bytes(a).eq(path_bytes(b))
+}
+
+/// Whether the front end's row `row` is a member of the split variable of
+/// path `path` (its name without [`SPLIT_PREFIX`]).
+pub fn member_path_eq(row: &str, path: &str) -> bool {
+    path_bytes(row).eq(path.bytes())
+}
+
+/// The path of the row `row` ([`path_bytes`]) after `prefix`, in the arena.
+pub fn member_name<'a>(
+    a: &crate::shaderc::online::arena::Arena<'a>,
+    prefix: &str,
+    row: &str,
+) -> Result<&'a str, crate::shaderc::online::arena::ArenaError> {
+    let n = prefix.len() + path_bytes(row).count();
+    let buf = a.alloc_filled::<u8>(n, 0)?;
+    for (d, c) in buf.iter_mut().zip(prefix.bytes().chain(path_bytes(row))) {
+        *d = c;
+    }
+    /* the bytes of two `str`s, cut only at ASCII brackets */
+    Ok(core::str::from_utf8(buf).unwrap_or(""))
+}
+
+/// The binding of element `e` of the split variable of path `path`: the
+/// front end's sampler rows of that path, in their order (an array of
+/// structures' element k is its k-th row), each as many elements as its
+/// array has.
+pub fn member_binding(rows: &[crate::shaderc::online::ir::UniformDecl<'_>], path: &str, e: usize) -> Option<u8> {
+    let mut e = e;
+    for r in rows.iter().filter(|r| {
+        r.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && r.name.contains('.') && member_path_eq(r.name, path)
+    }) {
+        let n = usize::from(r.array_len.max(1));
+        if e < n {
+            return u8::try_from(usize::from(r.binding) + e).ok();
+        }
+        e -= n;
+    }
+    None
 }
 
 /// `nir_deref_instr_remove_if_unused` (nir_deref.c:107-122): the deref
