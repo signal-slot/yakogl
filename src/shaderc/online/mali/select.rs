@@ -771,6 +771,7 @@ impl UboLayout {
         use crate::gl::consts::{
             GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4, GL_FLOAT, GL_FLOAT_MAT2, GL_FLOAT_MAT3, GL_FLOAT_MAT4,
             GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4, GL_INT, GL_INT_VEC2, GL_INT_VEC3, GL_INT_VEC4,
+            GL_UNSIGNED_INT, GL_UNSIGNED_INT_VEC2, GL_UNSIGNED_INT_VEC3, GL_UNSIGNED_INT_VEC4,
         };
         let mut l = UboLayout::NONE;
         for u in m.uniforms.iter().filter(|u| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
@@ -793,6 +794,13 @@ impl UboLayout {
                 GL_BOOL_VEC2 | GL_INT_VEC2 => (2, false),
                 GL_BOOL_VEC3 | GL_INT_VEC3 => (3, false),
                 GL_BOOL_VEC4 | GL_INT_VEC4 => (4, false),
+                /* a uint and a uvec the same 32-bit words as an int's
+                 * (deqp_sweep226_negapi_uni's `uniform uvec4 uvec4_f`:
+                 * `U32_TO_F32 r4, u5.w0`) */
+                GL_UNSIGNED_INT => (1, false),
+                GL_UNSIGNED_INT_VEC2 => (2, false),
+                GL_UNSIGNED_INT_VEC3 => (3, false),
+                GL_UNSIGNED_INT_VEC4 => (4, false),
                 GL_FLOAT => (1, true),
                 /* an array of them too, one element from a word of its own
                  * (deqp_uniarray_vec2_const_fs, vec3_const_fs) */

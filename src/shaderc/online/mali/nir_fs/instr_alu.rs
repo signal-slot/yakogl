@@ -20,6 +20,49 @@ pub(super) fn uniform_const16(f: &Fs<'_>, v: Val) -> bool {
     }
 }
 
+/// The fp32 widenings (`f2f32`) of an fp16 uniform's lanes that are the
+/// first operand of an fp32 sum or product whose second operand is the
+/// float of an integer (`vec4_v + vec4(ivec4_f)`), placed before that
+/// conversion: glsl_to_nir emits the first operand's `f162f` (from
+/// lower_precision) before the second operand's `i2f32`, and the vector
+/// stays one block of four of each after `nir_lower_alu_width`
+/// (deqp_sweep226_negapi_uni: the four `F16_TO_F32` of `u2`, then the four
+/// `S32_TO_F32` of `u3` / `u4`, then the four `FADD.f32`). `None` per lane
+/// where the shape is other: the arm widens it in place, as before (the
+/// integer first, deqp_mixprec2_struct_nested). Only a conversion that is
+/// the operation's own operand moves, not one a local held before.
+fn widen_first(f: &mut Fs<'_>, s: &[ir::Src; 3], vals: &[[Val; 4]], w: usize) -> Result<[Option<Val>; 4], MaliError> {
+    let mut out = [None; 4];
+    let u16 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
+    let conv = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, _) => {
+            matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f), bits: 32, .. })
+                && u32::from(f.origin[n as usize]) == s[1].val.0
+        }
+        _ => false,
+    };
+    let lanes = (0..w).map(|i| (lane(vals, s[0], i), lane(vals, s[1], i)));
+    if w == 0 || f.prec.highp || !lanes.clone().all(|(x, y)| u16(f, x) && conv(f, y)) {
+        return Ok(out);
+    }
+    let pos = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, _) => f.nir.order[..f.nir.len].iter().position(|&x| x == n),
+        _ => None,
+    };
+    let Some(mut k) = lanes.clone().map(|(_, y)| pos(f, y)).min().flatten() else { return Ok(out) };
+    let u = Val::Undef;
+    for (i, (x, _)) in lanes.enumerate() {
+        let nd = NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, u, u], bits: 32, width: 1 };
+        let id = f.nir.insert_before(k, nd)?;
+        /* the conversion's place in the program order: the key of the
+         * selection's events ([`select_highp`]), before it by position */
+        f.origin[id as usize] = s[1].val.0 as u16;
+        out[i] = Some(Val::Lane(id, 0));
+        k += 1;
+    }
+    Ok(out)
+}
+
 /// The fp16 uniform lane `v` is the `f2i32` of (`int(o)` of a mediump
 /// `uniform float o`), when it is one.
 pub(super) fn uniform_f2i32(f: &Fs<'_>, v: Val) -> Option<Val> {
@@ -544,6 +587,7 @@ pub(super) fn instr_alu_forms(
                 f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
             };
             let mut lone16 = [None::<(Val, u32)>; 4];
+            let early = widen_first(f, &s, vals, w)?;
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
                 let u16 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
@@ -561,9 +605,22 @@ pub(super) fn instr_alu_forms(
                         || raw(f, v)
                         || (u16(f, v) && intish(f, o))
                         || (op == Alu::Fmul && u16(f, v) && matches!(o, Val::Const(_)))
+                        || (f.texel(v).is_some() && intish(f, o))
                 };
                 if !ok(x, y) || !ok(y, x) {
                     return Err(MaliError::MixedPrecision);
+                }
+                /* a texel beside an integer's float or a sum of one:
+                 * lower_precision lowers no operation that reads an
+                 * integer's conversion, so the texture's mediump result
+                 * is read at fp32 and the look-up stays fp32
+                 * (deqp_sweep226_negapi_uni's `... + vec4(uvec4_f) +
+                 * texture(sampler_f, ..)`: `TEX_SINGLE .. .32.2d`, then
+                 * `FADD.f32 r0, r0^, r4^`) */
+                for (v, o) in [(x, y), (y, x)] {
+                    if let (Some((j, _)), true) = (f.texel(v), intish(f, o)) {
+                        f.tex32(f.look_ups[j].node)?;
+                    }
                 }
                 /* a product by a constant -0.0 (a folded constant
                  * expression's, not GLSL's `-0.0`, which is `fneg(0.0)`)
@@ -640,7 +697,11 @@ pub(super) fn instr_alu_forms(
                         continue;
                     }
                 }
-                let (x, y) = if intish(f, x) || intish(f, y) { (wide(f, x)?, wide(f, y)?) } else { (x, y) };
+                let (x, y) = match early[i] {
+                    Some(e) => (e, y),
+                    None if intish(f, x) || intish(f, y) => (wide(f, x)?, wide(f, y)?),
+                    None => (x, y),
+                };
                 *o = match (pz(x), pz(y)) {
                     (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
                     (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
