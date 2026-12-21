@@ -701,6 +701,28 @@ pub const SRGB_RT: bool = cfg!(any(feature = "gpu-powervr", feature = "gpu-vivan
 #[cfg(feature = "host-test")]
 pub static HOST_SRGB_RT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// A `test-knobs` build's probe switch for RGBA32I/UI colour targets on the
+/// GC7000 (`gc_debug_set_rt128_probe`, src/vivante/debug.rs): while set,
+/// [`rt_format_drawable`] and the back end's own refusal let those two
+/// surfaces through, so gl_test case 255 (rt128probe) can draw one as the two
+/// G32R32F planes of docs/notes/gc-128bit-render-targets.md. Off by default;
+/// only the probe sets it, for its own draws.
+#[cfg(feature = "test-knobs")]
+pub static KNOB_RT128_PROBE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Is the RGBA32I/UI probe switch ([`KNOB_RT128_PROBE`]) on? Always false in
+/// a build without `test-knobs`.
+pub fn rt128_probe() -> bool {
+    #[cfg(feature = "test-knobs")]
+    {
+        KNOB_RT128_PROBE.load(core::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
+    }
+}
+
 /// Can this build's back end render into the surface? Everything but the
 /// integer, sRGB and RGB10_A2 surfaces is a yes (those were always in); an
 /// integer one needs its bit in [`INTEGER_RT_FORMATS`], the sRGB one
@@ -708,6 +730,10 @@ pub static HOST_SRGB_RT: core::sync::atomic::AtomicBool = core::sync::atomic::At
 /// set ([`sampled_texfmts`]): a back end that samples the class renders it,
 /// and one that cannot render it keeps the class out of its set.
 pub fn rt_format_drawable(format: u8) -> bool {
+    #[cfg(feature = "test-knobs")]
+    if rt128_probe() && (format == GLES_SURF_RGBA32I || format == GLES_SURF_RGBA32UI) {
+        return true;
+    }
     if gles_surf_is_srgb(format) {
         #[cfg(feature = "host-test")]
         if HOST_SRGB_RT.load(core::sync::atomic::Ordering::Relaxed) {

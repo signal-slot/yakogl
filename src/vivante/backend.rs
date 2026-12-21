@@ -4371,7 +4371,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             return false;
         }
         let bit = 1u32 << (f - GLES_SURF_INT_FIRST);
-        GC_INTEGER_RT_FORMATS & bit == 0 || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
+        (GC_INTEGER_RT_FORMATS & bit == 0 && !(crate::backend::rt128_probe() && GC_INT_RT_128BPP & bit != 0))
+            || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
     }) {
         return -crate::util::ENOTSUP;
     }
