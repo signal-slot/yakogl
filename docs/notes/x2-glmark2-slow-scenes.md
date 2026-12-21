@@ -276,6 +276,7 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
   `textures` and `gc frame` are.
 - `gc_tiled_rt` itself (session A): no scene moved beyond the spread; see
   `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`.
+- gl_test cases 3 and 44 with `gc_tiled_rt` off and on, one boot, both passing: `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/` (it replaces the written stop above).
 
 ## Results
 
