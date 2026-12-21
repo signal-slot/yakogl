@@ -57,6 +57,9 @@ mod admitted;
 mod asincos;
 mod builtin_pair;
 mod builtins;
+/* matrix colour pairs Mesa computes a lane at a time (plan #494
+ * fix-s3b-cf6m, S3b C-S3B-CF6M) */
+mod cf6m_pairs;
 /* a mat4 over a float whose swizzled column sums are the colour: the
  * sums Mesa leaves unfactored (S3b C-S3B-CF9B) */
 mod cf9b_divcols;
