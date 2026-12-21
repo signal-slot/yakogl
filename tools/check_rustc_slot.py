@@ -171,6 +171,19 @@ UNIT_MB = 128
 # Both are above `other`. The code generator's own compiles fell in the
 # same builds (its unit test 1,806 MB, its library 1,465 MB) and stay
 # booked as they were.
+#
+# `gl-unit-test` (yakogl-gl's unit-test binary) was measured again on main
+# (2026-12-21, a 64-thread host, rustc 1.99.1, the same rules), because the
+# gate found it over: 1,676 MB in the GC7000 tier set's row (pull request
+# run 50792619464; the other rows of that run peaked at 1,391 MB at most).
+# The set is `cargo test -p yakogl-gl --no-run --lib` in each of the 21
+# feature sets the gate builds it in: src/gl/check.rows, the tier sets
+# and the sets without a compiler (precompiled-shaders), the test-knobs
+# sets, the V3D and Mali sets (with mali-shader-nir too). The largest was
+# the PowerVR test-knobs set's, at 1,618 MB; the tier sets' peaked at
+# 1,609 MB (PowerVR) and 1,608 MB (GC7000), the smallest (report-es2 sets)
+# at about 1,300 MB. The other classes these builds reach peaked inside
+# what they book, and are left as they were.
 CLASSES = (
     # name                    kind            crate                  feature measured  books
     ("shaderc-mali-unit-test", "unit-test", "yakogl_shaderc_mali", "*", 2159, 2816),
@@ -179,7 +192,7 @@ CLASSES = (
     ("shaderc-nir", "crate", "yakogl_shaderc_nir", "*", 1049, 1408),
     ("shaderc-unit-test", "unit-test", "yakogl_shaderc", "*", 1551, 2048),
     ("shaderc", "crate", "yakogl_shaderc", "*", 1460, 1920),
-    ("gl-unit-test", "unit-test", "yakogl_gl", "*", 1311, 1664),
+    ("gl-unit-test", "unit-test", "yakogl_gl", "*", 1618, 2048),
     ("gl", "crate", "yakogl_gl", "*", 565, 768),
     ("mali-unit-test", "unit-test", "yakogl_mali", "*", 712, 896),
     ("vivante-unit-test", "unit-test", "yakogl_vivante", "*", 539, 768),
