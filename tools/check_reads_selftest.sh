@@ -529,6 +529,125 @@ has "check.sh: an added test target does not reach a recorded tools row" "skip  
 grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) cargo would find as a target' <<<"$out"
 check "check.sh: it counts the added path cargo would find" $?
 
+# What a change of the gate's machinery reaches (rows_changed_by_script,
+# row_defs_end in tools/gate/defs.sh): the set-up's flow (`setup`) reaches
+# every row; its comments and layout reach none; the value of a constant it
+# assigns reaches the rows that read it (`data:<name>` when the machinery
+# reads it: every row). The merge base's script (YAKOGL_CHECK_BASE_SCRIPT)
+# is this one with the text of its parts in their places (as
+# gate_script_text reads it), edited; the change is the edit undone. Each
+# case is modelled on a real diff:
+#   comment  a trailing comment, a blank line and another indentation of
+#            set-up statements: no row's definition changes and no
+#            machinery; the rows whose program reads tools/check.sh (the
+#            gate's self-tests) run, a recorded row that did not read the
+#            change is skipped
+#   data     one row's list in the set-up (TREE_KEY_SCAN_DIRS, which only
+#            the tree key row's tree_key_scan names) one entry short: that
+#            row runs, not every row
+#   feature  #23638's shape, one row's feature list, today in a check.rows
+#            file (the merge base is a commit with tools/precompile/check.rows
+#            edited, in an object directory of its own whose alternates are
+#            the repository's objects, so nothing is written into them):
+#            that row runs
+#   flow     a statement of the set-up (another default of --jobs): every row
+#   machdata a constant the machinery reads (ROW_DEF_VOLATILE, fn_tokens):
+#            every row
+notice="tools   tools/notice_selftest.py"
+treekey="tools   tree key: every path a test names is under TEST_TREE_PATHS"
+IFS=$'\x1f' read -r -a pc_block < <(python3 -I tools/check_rows.py --blocks |
+  awk -F'\x1f' '$1 == "row" && $2 == "tools/precompile/check.rows" && $3 ~ /^test / { print; exit }')
+pcrow=${pc_block[2]-}
+python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+r["rows"][sys.argv[2]] = {"files": ["tools/notice_selftest.py"], "dirs": [], "git": []}
+r["rows"][sys.argv[3]] = {"files": ["tools/check_tree_key_scan.py"], "dirs": [], "git": []}
+r["rows"][sys.argv[4]] = {"files": ["tools/precompile/Cargo.toml"], "dirs": [], "git": []}
+json.dump(r, open(sys.argv[5], "w"))' "$tmp/here.json" "$notice" "$treekey" "$pcrow" "$tmp/machinery.json" || exit 1
+# machinery_case <case> <python expression of s, the script with its parts> [<env>...]
+machinery_case() {
+  local c=$1 expr=$2
+  shift 2
+  python3 -I -c '
+import re, sys
+s = re.sub(r"(?m)^gate_file=(tools/gate/[a-z_]+\.sh); eval \"\$GATE_PART\"\n", lambda m: open(m.group(1)).read(), open("tools/check.sh").read())
+t = eval(sys.argv[1])
+assert t != s or sys.argv[1] == "s", "the edit changed nothing"
+open(sys.argv[2], "w").write(t)' "$expr" "$tmp/base-$c.sh" || { echo "FAIL: machinery case $c: the edit of the base does not apply"; fails=$((fails + 1)); return; }
+  env "$@" YAKOGL_CHECK_BASE_SCRIPT="$tmp/base-$c.sh" YAKOGL_CHECK_READS="$tmp/machinery.json" YAKOGL_CHECK_READS_SCRIPT="$tmp/record-check.sh" \
+    YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="${MACHINERY_PATHS:-tools/check.sh}" tools/check.sh --no-clippy --changed HEAD 2>&1 |
+    sed 's/\x1b\[[0-9;]*m//g' > "$tmp/machinery.$c" &
+}
+machinery_case comment 's.replace("NO_CLIPPY=0\n", "NO_CLIPPY=0  # until --no-clippy\n\n", 1).replace("\n  { echo \"check.sh: a line that loads a part", "\n      { echo \"check.sh: a line that loads a part", 1).replace("\n  tools/shaders ", "\n  tools/shaders  # the corpus\n  ", 1)'
+machinery_case data 's.replace(" driver/rust/src ", " ", 1) if "TREE_KEY_SCAN_DIRS=(src tests tools/yakogl-tools/src tools/precompile/src driver/rust/src " in s else s'
+machinery_case flow 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-2}\n", 1)'
+machinery_case machdata 's.replace("ROW_DEF_VOLATILE=\" ROW_FNS_RAN ", "ROW_DEF_VOLATILE=\" ROW_FNS_RAN ROW_X ", 1)'
+objs=$tmp/objects
+mkdir -p "$objs" || exit 1
+git_objs=(GIT_OBJECT_DIRECTORY="$objs" GIT_ALTERNATE_OBJECT_DIRECTORIES="$(git rev-parse --path-format=absolute --git-path objects)")
+pc_file=tools/precompile/check.rows
+pc_commit=
+if [ -n "$pcrow" ] && pc_blob=$(python3 -I -c '
+import sys
+s = open(sys.argv[1]).read()
+row = "\nrow: %s\nrun: " % sys.argv[2]
+assert row in s, "no row %r" % sys.argv[2]
+head, _, rest = s.partition(row)
+run, nl, tail = rest.partition("\n")
+assert "--features " in run, "no feature list in the run line"
+sys.stdout.write(head + row + run + ",report-es2" + nl + tail)' "$pc_file" "$pcrow" | env "${git_objs[@]}" git hash-object -w --stdin) &&
+  cp "$(git rev-parse --git-path index)" "$tmp/pc-index" &&
+  pc_tree=$(env "${git_objs[@]}" GIT_INDEX_FILE="$tmp/pc-index" sh -c \
+    'git read-tree HEAD && git add -u && git update-index --cacheinfo "100644,$1,$2" && git write-tree' - "$pc_blob" "$pc_file") &&
+  pc_commit=$(env "${git_objs[@]}" GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@invalid GIT_COMMITTER_NAME=selftest \
+    GIT_COMMITTER_EMAIL=selftest@invalid git commit-tree "$pc_tree" -m "machinery case feature"); then
+  MACHINERY_PATHS=$pc_file machinery_case feature s "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
+else
+  echo "FAIL: machinery case feature: no base commit with $pc_file edited (row '${pcrow}')"
+  fails=$((fails + 1))
+fi
+wait
+every_line='^      every row: tools/check\.sh'
+changed_rows() { sed -n 's/^      changed: //p' "$tmp/machinery.$1"; }
+out=$(cat "$tmp/machinery.comment")
+! grep -qE "$every_line" <<<"$out" && grep -q '^check\.sh: tools/check\.sh and the check\.rows files changed the definition of ' <<<"$out"
+check "machinery, a comment and the layout of the set-up: no machinery, not every row" $?
+[ -z "$(changed_rows comment)" ]
+st=$?
+check "machinery, a comment and the layout of the set-up: no row's definition changes ($(changed_rows comment | tr '\n' ';'))" $st
+has "machinery, a comment of the set-up: a self-test that reads tools/check.sh runs" "plan  $reader" "$out"
+has "machinery, a comment of the set-up: a recorded row that does not read it is skipped" "skip  $notice" "$out"
+has "machinery, a comment of the set-up: a recorded test row is skipped" "skip  $testrow" "$out"
+out=$(cat "$tmp/machinery.data")
+! grep -qE "$every_line" <<<"$out"
+st=$?
+check "machinery, one row's list in the set-up: not every row ($(grep -E "$every_line" <<<"$out"))" $st
+[ "$(changed_rows data)" = "$treekey" ]
+st=$?
+check "machinery, one row's list in the set-up: the row that reads it is the one changed ($(changed_rows data | tr '\n' ';'))" $st
+has "machinery, one row's list in the set-up: that row runs" "plan  $treekey" "$out"
+has "machinery, one row's list in the set-up: a recorded row that does not read it is skipped" "skip  $notice" "$out"
+has "machinery, one row's list in the set-up: a recorded test row is skipped" "skip  $testrow" "$out"
+if [ -n "$pc_commit" ]; then
+  out=$(cat "$tmp/machinery.feature")
+  ! grep -qE "$every_line" <<<"$out"
+  st=$?
+  check "machinery, one row's feature list in a check.rows file (#23638's shape): not every row ($(grep -E "$every_line" <<<"$out"))" $st
+  [ "$(changed_rows feature)" = "$pcrow" ]
+  st=$?
+  check "machinery, one row's feature list: that row is the one changed ($(changed_rows feature | tr '\n' ';'))" $st
+  has "machinery, one row's feature list: that row runs" "plan  $pcrow" "$out"
+  has "machinery, one row's feature list: a recorded row that does not read it is skipped" "skip  $notice" "$out"
+fi
+out=$(cat "$tmp/machinery.flow")
+has "machinery, a statement of the set-up: every row, by the set-up" "      every row: tools/check.sh (outside the row definitions: setup)" "$out"
+has "machinery, a statement of the set-up: a recorded row that does not read it runs" "plan  $notice" "$out"
+has "machinery, a statement of the set-up: a recorded test row runs" "plan  $testrow" "$out"
+out=$(cat "$tmp/machinery.machdata")
+has "machinery, a constant the machinery reads: every row, by that constant" "      every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)" "$out"
+has "machinery, a constant the machinery reads: a recorded row that does not read it runs" "plan  $notice" "$out"
+
 # A recording run of a real test row (the small package yakogl-tools): a
 # binary that passed before is run again, so the record names what it reads
 # at run time (driver/tools/pvrlab/gl_test.c, which its tests open), and

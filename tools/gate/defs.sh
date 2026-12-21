@@ -221,20 +221,27 @@ row_def() {
   } >&"$ROW_DEFS_FD" 2>/dev/null
 }
 # row_defs_end: the machinery, one line per part: `setup` (the set-up's
-# statements outside its functions), `shell` (the statements below the
+# statements outside its functions, as bash parses them, with the value of
+# each constant they assign left out: setup_split), `data:<name>` for each
+# such constant that the machinery reads or whose readers are not known
+# (setup_data_keys), `shell` (the statements below the
 # rows line, a part's there included, that change the shell itself) and `fn:<name>` for each function
 # no row's closure holds. The commit the rows are listed at (YAKOGL_CHECK_ROWS_AT) is not
 # part of a row's environment: the two scripts compared differ in it.
 row_defs_end() {
-  local f src=$SELF line st
+  local f src=$SELF line st mach=()
   line=$(grep -n '^# ==== the rows ====$' "$src" | cut -d: -f1)
   [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || { echo "row_defs_end: no single rows line in $src" >&2; exit 1; }
   # the set-up: this script above the rows line, its parts in their places
   st=$(set -o pipefail; gate_script_text "$line" | setup_statements) || exit 1
-  printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$st" | sha256sum | cut -c1-64)"
+  setup_split "$st" || { echo "row_defs_end: the set-up of $src does not parse" >&2; exit 1; }
+  printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$SETUP_FLOW" | sha256sum | cut -c1-64)"
   printf 'machinery\tshell\t%s\n' "$(gate_script_text | sed -n '/^# ==== the rows ====$/,$p' | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
   for f in $(compgen -A function | sort); do
-    [ -n "${ROW_DEF_FNS[$f]-}" ] && continue
+    [ -n "${ROW_DEF_FNS[$f]-}" ] || mach+=("$f")
+  done
+  setup_data_keys "${mach[@]}" || exit 1
+  for f in "${mach[@]}"; do
     printf '\036machinery\t%s\t%s\n' "${JS_DIR-/nonexistent-js}" "$f"
     declare -f -- "$f"
   done >&"$ROW_DEFS_FD"
@@ -261,4 +268,151 @@ setup_statements() {
   else
     printf '%s\n' "$text" | grep -vE '^[[:space:]]*(#|$)'
   fi
+}
+# setup_split <statements>: the set-up's statements (setup_statements) as
+# two parts. SETUP_DATA[<name>]: each constant the set-up assigns at its top
+# level, a line `<name>=<value>` or `<name>=(` ... `)` whose value bash
+# parses into words with no expansion in them (no `$`, no backquote, no
+# unquoted glob), as bash prints it. SETUP_FLOW: the rest, with each such
+# assignment in its place as `<name>=` (or `<name>=()`), as bash prints it
+# (gate_parsed_text): what the set-up does, without its comments, its
+# blank lines, its layout and the values of its constants. So a change of a
+# comment or of the layout changes neither part; a change of a constant's
+# value changes only SETUP_DATA, which reaches the rows that read it
+# (setup_data_keys); an assignment added, removed or moved, and any other
+# statement, change SETUP_FLOW, which reaches every row.
+#
+# Whether a line is an assignment at the set-up's top level (not a line of a
+# multi-line string, not inside an `if`, a loop or a group) is bash's to
+# say (setup_probe): the text is parsed, not run, with each such line (and
+# its array's lines) set apart as a function of its own, nested in one
+# function that holds the whole text; only a line at the top level makes a
+# function at the top level of that one, holding the one assignment.
+# Nothing of the text is run: eval only defines the outer function, which
+# is never called.
+declare -A SETUP_DATA=()
+SETUP_FLOW=
+setup_split() {
+  local -a l flow=() cand=()
+  local -A stmts=() top=()
+  local i j n name stmt IFS=$'\n'
+  local word='([A-Za-z0-9_./,:=+@%-]|'\''[^'\'']*'\''|"[^"$`\\]*")+'
+  mapfile -t l <<<"$1"
+  n=${#l[@]}
+  SETUP_DATA=()
+  # the candidates: a line in column 0 that assigns (not the continuation
+  # of the line before) and, with its array's lines, parses alone as one
+  # assignment of a constant
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    if [[ ${l[i]} =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]] && { [ "$i" -eq 0 ] || [[ ${l[i - 1]} != *\\ ]]; }; then
+      name=${BASH_REMATCH[1]}
+      j=$i
+      if [ "${l[i]}" = "$name=(" ]; then
+        j=$((i + 1))
+        while [ "$j" -lt "$n" ] && [ "${l[j]}" != ")" ]; do j=$((j + 1)); done
+      fi
+      if [ "$j" -lt "$n" ] && stmt=$(gate_parsed_text "${l[*]:i:j-i+1}"); then
+        stmt=${stmt#*$'\n    :;\n    '}
+        stmt=${stmt%$'\n}'}
+        if [[ $stmt =~ ^$name=($word)?$ || $stmt =~ ^$name=\((($word)( $word)*)?\)$ ]]; then
+          cand+=("$i $j $name")
+          stmts[$i]=$stmt
+          i=$((j + 1))
+          continue
+        fi
+      fi
+    fi
+    i=$((i + 1))
+  done
+  # which of them are at the top level: all in one parse, or, when that one
+  # does not parse (a candidate inside a block), each alone
+  if [ "${#cand[@]}" -gt 0 ] && ! setup_probe "${cand[@]}"; then
+    for i in "${cand[@]}"; do setup_probe "$i" || :; done
+  fi
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    if [ -n "${top[$i]-}" ]; then
+      IFS=" " read -r i j name <<<"${top[$i]}"
+      SETUP_DATA[$name]+=${stmts[$i]}$'\n'
+      case "${stmts[$i]#"$name="}" in "("*) flow+=("$name=()") ;; *) flow+=("$name=") ;; esac
+      i=$((j + 1))
+    else
+      flow+=("${l[i]}")
+      i=$((i + 1))
+    fi
+  done
+  SETUP_FLOW=$(gate_parsed_text "${flow[*]}") || return 1
+}
+# setup_probe "<first line> <last line> <name>"...: with setup_split's l,
+# stmts and top (bash's dynamic scope), top[<first line>] for each of the
+# candidates that is an assignment at the top level of the text: the text
+# parsed with each candidate's lines in a function of its own
+# (gate_probe_d<first line>), the lines between them in others, all inside
+# gate_probe_outer; a candidate is at the top level when bash prints its
+# function at the top level of gate_probe_outer with the candidate's
+# statement alone in it. 1 when the text does not parse so. No line of this
+# function's own text is a `}` alone, which setup_statements would take for
+# its end: the text's lines are joined by IFS, a newline.
+setup_probe() {
+  local -a text=() out=() body
+  local c i j name at=0 x y
+  for c in "$@"; do
+    IFS=" " read -r i j name <<<"$c"
+    text+=("${l[@]:at:i-at}" "}" "gate_probe_d$i() {" ":" "${l[@]:i:j-i+1}" "}" "gate_probe_r$i() {" ":")
+    at=$((j + 1))
+  done
+  text+=("${l[@]:at}")
+  eval "gate_probe_outer() {${IFS}gate_probe_h() {${IFS}:${IFS}${text[*]}${IFS}}${IFS}}" 2> /dev/null || return 1
+  mapfile -t out < <(declare -f gate_probe_outer)
+  unset -f gate_probe_outer
+  for ((x = 0; x < ${#out[@]}; x++)); do
+    [[ ${out[x]} =~ ^"    function gate_probe_d"([0-9]+)" () "$ ]] || continue
+    i=${BASH_REMATCH[1]}
+    [ "${out[x + 1]-}" = "    { " ] && [ "${out[x + 2]-}" = "        :;" ] || continue
+    body=()
+    for ((y = x + 3; y < ${#out[@]}; y++)); do
+      [ "${out[y]}" != "    };" ] || break
+      body+=("${out[y]}")
+    done
+    for c in "$@"; do
+      IFS=" " read -r j _ _ <<<"$c"
+      [ "$j" = "$i" ] || continue
+      [ "${body[*]-}" != "        ${stmts[$i]}" ] || top[$i]=$c
+    done
+  done
+  return 0
+}
+# gate_parsed_text <statements>: the statements as bash prints them, once
+# parsed as the body of a function (comments, blank lines and layout gone;
+# a here-document's lines and a string's are kept as they are); 1 when they
+# do not parse. Nothing of them is run.
+gate_parsed_text() {
+  local nl=$'\n'
+  eval "gate_parsed_body() {$nl:$nl$1$nl}" 2> /dev/null || return 1
+  declare -f gate_parsed_body
+  unset -f gate_parsed_body
+}
+# setup_data_keys <machinery function>...: a line
+# `machinery<TAB>data:<name><TAB><sha256>` for each constant of the set-up
+# (SETUP_DATA) that is not only the rows' to read: its name is a word of
+# the set-up's other statements (SETUP_FLOW, its own `<name>=` aside), of
+# the statements below the rows line outside the functions, or of a
+# function of the machinery; or no function of any row's closure names it
+# (its readers are not known). A constant only the functions of rows name
+# is no line: its value is part of each of those rows' definitions
+# (closure_vars, row_def), so a change of it runs those rows, not every row.
+setup_data_keys() {
+  local name f words rows=" "
+  [ "${#SETUP_DATA[@]}" -gt 0 ] || return 0
+  words=" $(set -o pipefail; {
+    printf '%s\n' "$SETUP_FLOW" | grep -vE '^    [A-Za-z_][A-Za-z0-9_]*=(\(\))?;?$'
+    gate_script_text | sed -n '/^# ==== the rows ====$/,$p' | setup_statements || exit 1
+    [ "$#" -eq 0 ] || declare -f -- "$@"
+  } | grep -oE '[A-Za-z_][A-Za-z0-9_]*' | sort -u | tr '\n' ' ') " || return 1
+  for f in "${!ROW_DEF_FNS[@]}"; do rows+="${FN_VARS[$f]-} "; done
+  for name in $(printf '%s\n' "${!SETUP_DATA[@]}" | LC_ALL=C sort); do
+    case "$words" in *" $name "*) ;; *) case "$rows" in *" $name "*) continue ;; esac ;; esac
+    printf 'machinery\tdata:%s\t%s\n' "$name" "$(printf '%s' "${SETUP_DATA[$name]}" | sha256sum | cut -c1-64)"
+  done
 }
