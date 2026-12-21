@@ -934,16 +934,94 @@ fn mark_operands(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32) {
 /// The built-in calls inside a condition's expression: GLSL's inlining
 /// (lower_builtins.cpp) leaves `<name>_retval = <body>` before the `if`,
 /// which tree grafting does not move into the condition ([`cond_marks`]).
-pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
+/// Built ([`Tx::cond_retval`]) for a highp call that is one operation of
+/// the IR (`cos(m)`, ir_unop_cos), read once, whose argument holds no
+/// other call and whose values the IR makes together, right before it;
+/// any other is refused by name.
+pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8], uses: &[u16], calls: &[Call]) -> Result<(), PassError> {
+    let builtin = |v: ValueId| matches!(m.origin_of(v), Some(Origin::Builtin { .. }));
     for (i, &k) in marks.iter().enumerate() {
-        if k == IN_COND && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Builtin { .. })) {
+        let v = ValueId(i as u32);
+        if k != IN_COND || !builtin(v) {
+            continue;
+        }
+        if calls.iter().any(|c| c.r == v.0) || !matches!(m.def(v), Some(Op::Alu(..))) {
             return Err(shape(
-                "a built-in's call inside an if's condition (GLSL keeps its _retval variable: no graft into the \
-                 condition's expression; not built)",
+                "a built-in's call inside an if's condition whose body is built (GLSL keeps its _retval variable: no \
+                 graft into the condition's expression; not built)",
+            ));
+        }
+        if m.prec_of(v) != Prec::High || uses.get(i) != Some(&1) {
+            return Err(shape(
+                "a built-in's call inside an if's condition, mediump or read more than once (its _retval; not built)",
+            ));
+        }
+        /* the argument's values: no other call, and every value the IR
+         * makes from the first of them to the call is one of them */
+        let mut tree = [ValueId(0); 64];
+        let mut n = 0;
+        let mut stack = [v; 64];
+        let mut sp = 1;
+        let mut low = i;
+        while sp > 0 {
+            sp -= 1;
+            let w = stack[sp];
+            if n == tree.len() || tree[..n].contains(&w) {
+                continue;
+            }
+            tree[n] = w;
+            n += 1;
+            low = low.min(w.0 as usize);
+            if w != v && builtin(w) {
+                return Err(shape("a built-in's call inside another's argument in an if's condition (not built)"));
+            }
+            if let Some(&Op::Alu(a, srcs)) = m.def(w) {
+                for x in &srcs[..a.arity()] {
+                    if int_bool::is_konst(m, x.val) || matches!(m.def(x.val), Some(Op::ConstF32(_))) {
+                        continue;
+                    }
+                    if sp == stack.len() {
+                        return Err(shape("a built-in's argument of more than 64 values"));
+                    }
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+        }
+        let apart = (low..i).any(|j| {
+            let w = ValueId(j as u32);
+            !tree[..n].contains(&w) && !matches!(m.def(w), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
+        });
+        if apart {
+            return Err(shape(
+                "a built-in's call inside an if's condition whose argument the IR makes apart (its _retval; not built)",
             ));
         }
     }
     Ok(())
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The call `v`, made as `def` (its tree from `first[v]`), inside an
+    /// `if`'s condition ([`calls_in_conds`]): GLSL's `<name>_retval =
+    /// <call>` (ast_function.cpp:667-687, inlined by lower_builtins.cpp)
+    /// stays a statement before the `if`, since do_tree_grafting does not
+    /// graft into a condition's expression (opt_tree_grafting.cpp
+    /// :243-252), and the condition reads the variable. glsl_to_nir makes
+    /// the left-hand side's deref first (glsl_to_nir.cpp:1922-1924). `def`
+    /// itself for any other value.
+    pub(super) fn cond_retval(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
+        let i = v.0 as usize;
+        if self.conds.get(i) != Some(&IN_COND) || !matches!(self.m.origin_of(v), Some(Origin::Builtin { .. })) {
+            return Ok(def);
+        }
+        let first = self.first[i];
+        let first = if first.is_none() { self.b.sh.def_instr(def) } else { first };
+        let mark = self.mark(self.b.cursor);
+        let out = self.hoist(first, def, true, "builtin_retval", false)?;
+        self.first[i] = self.made_since(mark);
+        Ok(out)
+    }
 }
 
 /// The IR values a condition reads (its `Cond::Ir` leaves), at most 8.

@@ -432,6 +432,16 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         if lanes.iter().enumerate().any(|(k, c)| lanes[..k].contains(c)) {
             return Err(shape("a swizzle of a swizzle that names a lane twice (the reader's lanes are not known)"));
         }
+        /* a third level (`c.zxwy.wzyx.zywx`): its lanes among the first
+         * level's, each once */
+        if let Some((mid, k)) = m.splat_of(v).and_then(Splat::chain_mid) {
+            let mid = &mid[..usize::from(k)];
+            if mid.iter().enumerate().any(|(j, c)| mid[..j].contains(c) || !lanes.contains(c)) {
+                return Err(shape(
+                    "a swizzle of a swizzle of a swizzle that names a lane twice (the reader's lanes are not known)",
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -440,6 +450,9 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
 /// front end recorded it ([`Splat::Chain`] of its own lanes in order: a
 /// constructor of constants read through a swizzle).
 pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
+    if m.splat_of(v)?.chain_mid().is_some() {
+        return None;
+    }
     let (lanes, n) = m.splat_of(v)?.chain_lanes()?;
     lanes[..usize::from(n)].iter().enumerate().all(|(k, &c)| usize::from(c) == k).then_some(n)
 }
@@ -801,7 +814,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// ([`chains`]), of its value `val`: a `mov` of the inner lanes at the
     /// inner width, which the reader's own swizzle then reads
     /// (glsl_to_nir.cpp:2623-2628, one `mov` each). The value's lanes map
-    /// to their places in the inner `mov`.
+    /// to their places in the inner `mov`. A chain of three swizzles has a
+    /// second inner `mov` ([`Splat::chain_mid`]) of the first, which the
+    /// reader reads.
     pub(super) fn inner_swizzle(&mut self, v: ValueId, val: Val) -> Result<Val, PassError> {
         let Some((lanes, n)) = self.m.splat_of(v).and_then(Splat::chain_lanes) else { return Ok(val) };
         let inner = lanes.map(|c| val.swz[usize::from(c)]);
@@ -809,6 +824,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut swz = [0u8; 4];
         for (k, &c) in lanes[..usize::from(n)].iter().enumerate() {
             swz[usize::from(c)] = k as u8;
+        }
+        let Some((mid, k)) = self.m.splat_of(v).and_then(Splat::chain_mid) else { return Ok(Val { def, swz }) };
+        /* each lane of the second `mov` read from its place in the first
+         * (`chains` holds it there, once) */
+        let outer = mid.map(|c| swz[usize::from(c)]);
+        let def = self.swizzle(AluSrc::swz(def, &outer[..usize::from(k)]), k)?;
+        let mut swz = [0u8; 4];
+        for (j, &c) in mid[..usize::from(k)].iter().enumerate() {
+            swz[usize::from(c)] = j as u8;
         }
         Ok(Val { def, swz })
     }

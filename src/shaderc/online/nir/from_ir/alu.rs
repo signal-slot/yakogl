@@ -150,6 +150,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(());
                 }
                 let made = self.alu(v, a, s)?;
+                /* a call in an if's condition: its `_retval` (cf.rs) */
+                let made = self.cond_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
             Op::LoadUniform { .. }

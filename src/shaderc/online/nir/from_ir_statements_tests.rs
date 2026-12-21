@@ -816,3 +816,15 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
         }
     }
 }
+
+/// A swizzle of a swizzle of a swizzle whose second level names a lane
+/// twice is refused by name (statements.rs `chains`); one whose levels
+/// name each lane once is built (tests/mali_snir_random_vertex55.rs).
+#[test]
+fn a_third_swizzle_level_naming_a_lane_twice_is_refused_by_name() {
+    super::from_ir_tests::refused(
+        SHC_STAGE_VERTEX,
+        &super::from_ir_tests::vs("gl_Position = a.zyxw.xxyz.yxzw;"),
+        "a swizzle of a swizzle of a swizzle that names a lane twice",
+    );
+}
