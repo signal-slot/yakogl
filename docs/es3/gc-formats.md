@@ -96,7 +96,7 @@ but the 128-bit ones (refused when not identity, section 3).
 | `GLES_TEXFMT_LA8` | `TEXTURE_FORMAT_A8L8` | RGBA | - | yes | yes (no gate) | yes | - | linear; none | - | `F:111`; `X:47` |
 | `GLES_TEXFMT_R11G11B10F` | `TEXTURE_FORMAT_EXT_B10G11R11F` | RGBA | - | no | yes (HALTI2: float) | yes | - | linear; none | - (R in the low 11 bits, GL's 10F_11F_11F_REV word) | `F:187`; `S:419-421`; `X:91` |
 | `GLES_TEXFMT_RGB9E5` | `TEXTURE_FORMAT_E5B9G9R9` | RGBA | - | no | yes (HALTI2: float) | yes | - | linear; none | - (a CONFIG0 format, not an extended one) | `F:186`; `S:419-421`; `X:64` |
-| `GLES_TEXFMT_RGB10A2` | `TEXTURE_FORMAT_EXT_A2B10G10R10` | RGBA | - | no | yes (HALTI0) | no | - | linear; none | - (no INT_FILTER by name, `F:330-331`) | `F:167`; `S:409-410`; `X:78` |
+| `GLES_TEXFMT_RGB10A2` | `TEXTURE_FORMAT_EXT_A2B10G10R10` | RGBA | - | no | yes (HALTI0) | yes | - | linear; none | - (no INT_FILTER by name, `F:330-331`) | `F:167`; `S:409-410`; `X:78` |
 | `GLES_TEXFMT_RGB10A2UI` | `TEXTURE_FORMAT_EXT_A2B10G10R10UI` | RGBA | - | no | yes (HALTI2: integer) | yes | `usampler*`: the raw 10/10/10/2-bit integers | linear; none | - | `F:170`; `S:419-421`; `X:92` |
 | `GLES_TEXFMT_RGBA8_SNORM` | `TEXTURE_FORMAT_EXT_A8B8G8R8_SNORM` | RGBA | - | no | yes (HALTI1: snorm) | yes | - | linear; none | - (R8/RG8 snorm have their own EXT formats, `F:89,119`; the GL core widens them to RGBA) | `F:156`; `S:416-417`; `X:83` |
 | `GLES_TEXFMT_RGBA8UI` | `TEXTURE_FORMAT_EXT_A8B8G8R8I` | RGBA | - | no | yes (HALTI2: integer) | yes | `usampler*`: the bytes, zero-extended | linear; none | - (one format for both signs; R8/RG8 have EXT_R8I/EXT_G8R8I, `F:90-91,120-121`) | `F:159`; `D:187-189`; `X:87` |
@@ -202,8 +202,8 @@ Built (host only; nothing here has run on the GPU):
 
 **In `GC_SAMPLED_TEXFMTS`** (`src/core/backend.rs`): the eight classes above and
 R32UI, R32I, RG32UI, RG32I (`b5e04b14`) are in the mask, so the GL core
-stores them natively on this back end; `GLES_TEXFMT_RGB10A2` stays out for
-the reason `PVR_SAMPLED_TEXFMTS` gives. RGBA32F, RGBA32UI and RGBA32I are
+stores them natively on this back end; `GLES_TEXFMT_RGB10A2` is in it too
+(`gc-rgb10a2`): the class is a drawable surface, `GLES_SURF_RGB10_A2`, PE format A2B10G10R10 (0x16). RGBA32F, RGBA32UI and RGBA32I are
 in the mask as two planes (`8f019dae`, section 3), and so are the ten
 narrow classes, R8/RG8 snorm, R8/RG8 and R16/RG16 integer (classes 30-39,
 `gc-narrow-flip`; the words are those of `F:89-91,102-103,119-121,147-148`,
