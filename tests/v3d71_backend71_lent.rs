@@ -685,6 +685,7 @@ fn framebuffer(colors: &[ColorBuffer]) -> Framebuffer<'_> {
         address: ZS,
         memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
         height_in_ub: 8,
+        stencil_address: 0,
     });
     Framebuffer { width: SIZE, height: SIZE, tile_alloc: TILE_ALLOC, flip_y: false, colors, ds }
 }

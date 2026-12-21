@@ -259,6 +259,27 @@ context is destroyed (`shutdown` `:842` -> `free_all` `:717-735`;
 `:239`) buffers are held at once; a draw needing a 17th gets the read-lost
 refusal. The rest of this section is the expectation before that change.
 
+**Update (zs-d16-s8):** a kept buffer belongs to one GL object, not to a
+framebuffer's `ds_id` (the (depth name, stencil name) pair): `ds_keys` in
+`src/v3d/table71.rs` keys each plane by the object at its attachment point
+(`GlesDraw::depth_id`, `stencil_id`), and the history is kept per object and
+per plane. One object holding both planes (a D24S8 renderbuffer on both
+points, a window's own) is one buffer as before. A depth object and a
+stencil object are two: the depth's buffer is the job's Z/S image as depth
+only (D24 in a D24S8 image) and the stencil's is the separate stencil
+surface (`fill71::DsBuffer::stencil_address`, v3d_job71's `t->s`, zskeep71's
+`Split`), as the 4.2 table's split keys (`zs_keys`, `src/v3d/backend.rs`)
+and Mesa's separate stencil keep them. Keyed by `ds_id`, two framebuffers
+sharing a depth renderbuffer beside stencils of their own had two buffers,
+so the second never tested against the depth the first drew (dEQP
+fbo.render.shared_depthbuffer), and a stencil renderbuffer deleted while
+attached to an unbound framebuffer and made again is renamed by the GL core,
+so `ds_id` moved while both objects stayed and the next frame drew against
+a new, undefined depth (recreate_stencilbuffer.no_rebind_*). Neither raised
+a GL error; the picture was wrong. `attachment_gone` of an object now frees
+that object's buffer and history only. `tests/v3d71_zs_split.rs` replays both
+dEQP sequences and reads each job's Z and stencil loads and stores.
+
 Expectation on the 7.1 host table: **4 of 6 pass (5, 58, 66, 102), 59 and 67
 refused by the 4.2 stencil name** ("the draw reads stencil an earlier job
 wrote, and the target has no depth/stencil buffer to keep it in",

@@ -949,6 +949,7 @@ impl Gl {
             address: ZS,
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub: 8,
+            stencil_address: 0,
         });
         let fb =
             Framebuffer { width: SIZE, height: SIZE, tile_alloc: p.tile_alloc, flip_y: false, colors: &colors, ds };

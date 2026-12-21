@@ -613,6 +613,7 @@ impl Gl {
             address: if self.fb.ds_kept { G_ZS } else { 0 },
             memory_format: V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub: 8,
+            stencil_address: 0,
         });
         (colors, ds)
     }

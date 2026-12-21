@@ -236,6 +236,7 @@ fn case66_jobs() -> Result<Vec<FilledJob>, fill71::Refusal> {
         address: ZS,
         memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
         height_in_ub: 8,
+        stencil_address: 0,
     });
     let fb = Framebuffer { width: SIZE, height: SIZE, tile_alloc: TILE, flip_y: false, colors: &colors, ds };
     let q = ClearQuad { program: &clear_program().0, attr: QUAD_ATTR, dummy_addr: VTX };
