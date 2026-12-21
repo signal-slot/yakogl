@@ -982,7 +982,11 @@ instruction reads; both put the descriptor in slot 0.
    `GL_UNSIGNED_BYTE` colour array, so silicon will confirm it in passing.)
 6. **The two magic shader words**: `VS_HALTI5_OUTPUT_COUNT`'s second field
    (`count * 0x10`) and `VS_HALTI5_UNK008A0`'s `0x110 / count`. Copied from
-   Mesa; the hardware may be more or less forgiving.
+   Mesa; the hardware may be more or less forgiving. *`VS_HALTI5_UNK008A0`
+   is answered for the GC7000UL:* its field C sets how fast a vertex shader
+   with varyings runs, and that part takes a quarter of Mesa's value from two
+   outputs on; the STM32MP257F keeps Mesa's word until it is measured there
+   (`vs_halti5_unk008a0` in `shader.rs`, docs/notes/gc-vs-output-unk008a0.md).
 7. **How much flushing a draw really needs.** Every draw currently flushes
    colour, depth, texture and shader caches and stalls twice. Getting this
    wrong is the likeliest first class of bug: the picture is right but stale.

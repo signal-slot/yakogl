@@ -3,10 +3,10 @@
 # GC7000UL: VS_HALTI5_UNK008A0 and the cost of vertex outputs
 
 How `src/vivante/shader.rs` `vs_halti5_unk008a0` sets field C of
-`VS_HALTI5_UNK008A0` (0x008A0), and why it is not Mesa's word for two
-outputs or more. Measured with gl_test case 262 `vsfscost` on the
-Armadillo-X2 (i.MX 8M Plus, GC7000UL), record slice
-`tools/cts/log/2026-12-21-x2-gltest-1bf2360a-vsfscost/`.
+`VS_HALTI5_UNK008A0` (0x008A0), and why on the GC7000UL it is not Mesa's
+word for two outputs or more (the STM32MP257F keeps Mesa's, section 3).
+Measured with gl_test case 262 `vsfscost` on the Armadillo-X2 (i.MX 8M
+Plus, GC7000UL), record slice `tools/cts/log/2026-12-21-x2-gltest-1bf2360a-vsfscost/`.
 
 ## 1. The word
 
@@ -51,7 +51,18 @@ output keeps Mesa's `0x110`; two or more take `0x44 / count`, at least 1.
 C at twice Mesa's was not run: the trend made it slower, and it would
 have moved C away from every value seen to work.
 
-## 3. What this is not
+## 3. Which part gets which word
+
+- The GC7000UL (the i.MX8MP; the default build): the rule of section 2,
+  Mesa's word for one output and `0x44 / count` from two outputs on.
+- The STM32MP257F (the `vivante-st` build): Mesa's word,
+  `0x110 / count`, for every count. What field C means is not known and the
+  rule was measured on the GC7000UL only, so this part keeps Mesa's word
+  until someone measures the rule on it (case 262 runs there unchanged).
+- The C bring-up path (`driver/src/vivante/gc_draw.c`) writes Mesa's word
+  for its one triangle; it is not a measure of shader speed.
+
+## 4. What this is not
 
 - Not a vertex-fragment interaction. Without varyings the vertex time and
   the fragment time add up within 0.5 % in every arm of the grid (vertex
@@ -65,10 +76,11 @@ have moved C away from every value seen to work.
   quads along their length), and an 8x2 strip of two triangles shades 6
   quads where 4 would cover it.
 
-## 4. Checks
+## 5. Checks
 
-- `shader.rs` `unk008a0_tests`: the word for every output count 1..17,
-  and fields A and B as Mesa's.
+- `shader.rs` `unk008a0_tests`: the word for every output count 1..17
+  of the part the build is for (the GC7000UL's table by default, Mesa's
+  table under `vivante-st`), and fields A and B as Mesa's.
 - On the X2 with C at a quarter for every count, gl_test case 97
   (`varyings15`, 16 outputs, C 4) and the default gl_test list were run;
   their results are in the slice.
