@@ -4,10 +4,12 @@
 //! references `tools/mali/testdata/deqp_fsarr_*` (plan #435, item
 //! fsarr-refs): the `_both` and `initial.get_uniform` pairs of the
 //! dEQP-GLES2 `uniform_api` cases whose struct holds arrays of `sampler2D`
-//! and `samplerCube`, refused as `TexArrayElement` at
-//! `nir_fs/instr_tex.rs` (`textureCube(u_var.m3[k])`, k != 0): Mesa numbers
-//! the elements of an array together, `nir_fs/layout.rs` ranks only the
-//! samplers that are read. The pairs are verbatim from the program set of
+//! and `samplerCube`. They were refused as `TexArrayElement`
+//! (`textureCube(u_var.m3[k])`, k != 0); since plan #494 item
+//! fix-tex-arrayelem the look-up reads Mesa's descriptor index, the
+//! elements of an array numbered together (`nir_fs/instr_tex.rs`
+//! `sampler_desc_index`), and the pairs meet the compare harness's
+//! `gl_FragColor` lane refusal. The pairs are verbatim from the program set of
 //! `tools/cts/deqp-es2-programs.sh` (`tools/mali/testdata/deqp_shapes/fsarr_*`);
 //! every reference was drawn with `tools/mali/deqp_ref.sh --instrument shim`
 //! (Mesa 26.2.1's G610 drm-shim, each struct-member sampler its own unit).
@@ -37,14 +39,14 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arrstruct_both", TEXT_ARRAY),
-    ("init_arrstruct_both", TEXT_ARRAY),
-    ("init_arrstruct_frag", TEXT_ARRAY),
-    ("unused_both", TEXT_ARRAY),
+    ("arrstruct_both", FRAG_LANE),
+    ("init_arrstruct_both", FRAG_LANE),
+    ("init_arrstruct_frag", FRAG_LANE),
+    ("unused_both", FRAG_LANE),
 ];
 
-const TEXT_ARRAY: &str =
-    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
+const FRAG_LANE: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// Per reference: the region, one line of Mesa's disassembly that decides
 /// the form and how often it stands there.
