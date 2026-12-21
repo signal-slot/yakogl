@@ -55,6 +55,8 @@ The rule is the GC7000UL's. The STM32MP257F's GCNANOULTRA31_VIP2
 (`vivante-st`) keeps Mesa's word for every count: nothing was measured
 there, and a value that helps one part's vertex stage is no evidence for
 another's.
+The C bring-up path (`driver/src/vivante/gc_draw.c`) writes Mesa's word
+for its one triangle; it is not a measure of shader speed.
 
 ## 3. What this is not
 
