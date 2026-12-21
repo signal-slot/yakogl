@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YakoGL status: board support and measured results</title>
-<meta name="description" content="Measured OpenGL ES results on Zephyr for Toradex Verdin AM62P, Toradex Verdin iMX8M Plus and Raspberry Pi 4, with public records, test conditions and development status.">
+<meta name="description" content="Measured OpenGL ES results on Zephyr for Toradex Verdin AM62P, Toradex Verdin iMX8M Plus, Raspberry Pi 4 and Atmark Techno Armadillo-X2, with public records, test conditions and development status.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://yako.gl/status.html">
 <meta property="og:type" content="website">
@@ -42,8 +42,8 @@
 
 <main class="wrap" id="main-content">
 <h1>What runs today</h1>
-<p class="lead">OpenGL ES 2.0 runs on three boards under Zephyr.
-Five more boards are in progress.</p>
+<p class="lead">OpenGL ES 2.0 runs on four boards under Zephyr.
+Four more boards are in progress.</p>
 <noscript><p class="note">The table requires JavaScript. The same information is in
 <a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">the board run records</a>,
 and the board list is in <a href="data.js">data.js</a>.</p></noscript>
@@ -75,10 +75,6 @@ Our own display path now shows pictures on HDMI: the triangle example, two glmar
 It is a development result: the image is still started from the board's Linux, and booting from the board's own storage has not run.
 The record is under <code>tools/cts/log/</code>.
 <a href="https://github.com/signal-slot/yakogl/blob/main/driver/docs/nanopc-t6-mali.md">Details</a></td></tr>
-<tr id="x2"><th scope="row"><a href="https://armadillo.atmark-techno.com/armadillo-x2">Atmark Techno Armadillo-X2</a></th><td>Vivante GC7000UL</td>
-<td>The same SoC and GPU as the Verdin iMX8M Plus. Zephyr starts from the board's
-Linux for development. Booting from the board's own loader has not run yet.
-<a href="https://github.com/signal-slot/yakogl/blob/main/docs/notes/x2-direct-boot.md">Details</a></td></tr>
 <tr id="stm32mp2"><th scope="row"><a href="https://www.st.com/en/evaluation-tools/stm32mp257f-dk.html">STM32MP257F-DK</a></th><td>Vivante GCNANOULTRA31</td>
 <td>Board files and a GPU identity probe are in the tree.
 No image has run on the board yet.
@@ -127,6 +123,11 @@ failures in two regression cases. The latest run passes; the record does not sho
 <h3 id="pi4"><a href="https://www.raspberrypi.com/products/raspberry-pi-4-model-b/">Raspberry Pi 4</a> <span class="muted">· Broadcom V3D 4.2</span></h3>
 <div class="scroll"><table class="status-table">
 <tbody data-status="pi4"></tbody>
+</table></div>
+
+<h3 id="x2"><a href="https://armadillo.atmark-techno.com/armadillo-x2">Atmark Techno Armadillo-X2</a> <span class="muted">· Vivante GC7000UL</span></h3>
+<div class="scroll"><table class="status-table">
+<tbody data-status="x2"></tbody>
 </table></div>
 
 <p class="muted">The Verdin iMX8M Plus's later records were measured on the Armadillo-X2, which has the same SoC and GPU.

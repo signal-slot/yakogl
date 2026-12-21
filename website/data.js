@@ -105,9 +105,9 @@ window.YAKOGL_DATA = {
       "url": "https://armadillo.atmark-techno.com/armadillo-x2",
       "soc": "NXP i.MX 8M Plus",
       "gpu": "Vivante GC7000UL",
-      "storage": "started from the board's Linux (kexec)",
-      "support": "wip",
-      "note": "Work in progress: the same SoC and GPU as the Verdin iMX8M Plus, used for its later records. Booting from its own loader has not run.",
+      "storage": "eMMC (U-Boot)",
+      "support": "supported",
+      "note": "The same SoC and GPU as the Verdin iMX8M Plus, a second board for the Vivante back end. The image boots once from the eMMC through the board's own U-Boot; the next boot is Armadillo Base OS again.",
       "record": "tools/cts/log/",
       "state": "python3 -I tools/cts/slices.py state --board x2"
     },

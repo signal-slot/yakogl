@@ -22,21 +22,23 @@ One GPU per build, chosen by exactly one Cargo feature (none or two is a compile
 | Toradex Verdin AM62P | TI AM62P | Imagination PowerVR BXS-4-64 | `gpu-powervr` |
 | Toradex Verdin iMX8M Plus | NXP i.MX 8M Plus | Vivante GC7000UL | `gpu-vivante` |
 | Raspberry Pi 4 | Broadcom BCM2711 | Broadcom V3D 4.2 | `gpu-v3d` |
+| Atmark Techno Armadillo-X2 | NXP i.MX 8M Plus | Vivante GC7000UL | `gpu-vivante` |
 
 Tests boot a Zephyr image once from the bootloader: U-Boot on the two Verdin boards
 (from the eMMC, where Linux stages it, or over TFTP), the firmware's tryboot on the
-Raspberry Pi 4. Each board also boots standalone,
+Raspberry Pi 4, and U-Boot on the Armadillo-X2 (from its eMMC, where its Linux
+stages it; the next boot is Armadillo Base OS again). Each board also boots standalone,
 from its own eMMC or SD card with no host and no network, as `docs/standalone-boot.md`
 describes. Software rendering is out of scope: every result here comes from the real GPU.
 
 A fourth back end, `gpu-mali`, is in progress for the Arm Mali-G610 of the
 FriendlyElec NanoPC-T6 (Rockchip RK3588) and the Verdin iMX95 (Mali-G310).
-They are not among the three boards above: their runs are development results
+They are not among the boards above: their runs are development results
 (`driver/docs/nanopc-t6-mali.md`, issue #7).
 
 ## Status
 
-YakoGL runs OpenGL ES 2.0 on the three boards above. It is measured with
+YakoGL runs OpenGL ES 2.0 on the four boards above. It is measured with
 dEQP-GLES2 and dEQP-GLES3 of the Khronos VK-GL-CTS, glmark2-es2 at 800x600,
 and our own `gl_test` regression set. YakoGL has not been through the Khronos
 Adopters Program, so it is not a conformant implementation; the results are
