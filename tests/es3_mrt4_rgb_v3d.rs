@@ -793,7 +793,6 @@ fn pin_load(at: usize) {
 }
 
 #[test]
-#[ignore = "defect: the alpha bit of RT 3's COLOR_WRITE_MASKS nibble is not set for GL_RGB8/GL_RGB565 (RT 0's alpha bits only)"]
 fn rt3_write_mask_disables_alpha() {
     pin_mask(3);
 }
@@ -810,7 +809,6 @@ fn rt3_load_forces_alpha_1() {
 }
 
 #[test]
-#[ignore = "defect: the alpha bit of RT 1's COLOR_WRITE_MASKS nibble is not set for GL_RGB8/GL_RGB565 (RT 0's alpha bits only)"]
 fn rt1_write_mask_disables_alpha() {
     pin_mask(1);
 }
