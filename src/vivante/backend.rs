@@ -158,6 +158,10 @@ pub(crate) struct GcState {
     pub(super) depth_layout: Layout,
     /// The tiled colour shadow the open stream tracks ([`tiled_rt`]).
     trt: Track,
+    /// W9: the depth surface whose tile status a fast clear made valid in
+    /// the open stream, with the depth/stencil pair it belongs to
+    /// ([`tiled_rt::DepthTs`]); `None` with `gc_tiled_rt` off.
+    ds_ts: Option<(super::ds_cache::DsKey, tiled_rt::DepthTs)>,
 
     /* The scratch surface a multisampled draw rasterises into, and where the
      * resolve engine has to copy it back to when the frame ends. */
@@ -248,6 +252,7 @@ impl GcState {
         depth_surface_off: 0,
         depth_layout: Layout::Linear,
         trt: Track::NONE,
+        ds_ts: None,
         msaa: OsalGpuMem::ZERO,
         msaa_bytes: 0,
         no_colour: OsalGpuMem::ZERO,
@@ -2625,7 +2630,13 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * updates it (fast clear with AUTO_DISABLE); otherwise 0, the PE writes
      * every tile and reads no TS */
     let ts_clear = trt_ts_clear(trt);
-    c.state(GC_TS_MEM_CONFIG, if ts_clear.is_some() { tiled_rt::TS_MEM_CONFIG_VALID } else { 0 });
+    /* W9: and the depth surface's, once a fast clear made it valid */
+    let ds_ts = ds_ts_at(depth_addr);
+    c.state(
+        GC_TS_MEM_CONFIG,
+        if ts_clear.is_some() { tiled_rt::TS_MEM_CONFIG_VALID } else { 0 }
+            | if ds_ts.is_some() { tiled_rt::TS_MEM_CONFIG_DEPTH_VALID } else { 0 },
+    );
     /* W7 (gc-tiled-wire.md): a 32-bit tiled shadow's colour tile status, in
      * Mesa's order (etnaviv_emit.c:586-597), its clear value W8's (0 while
      * not valid); no other surface has one */
@@ -2634,6 +2645,13 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         c.state(GC_TS_COLOR_SURFACE_BASE, s as u32);
         c.state(GC_TS_COLOR_CLEAR_VALUE, ts_clear.unwrap_or(0));
         c.state(GC_TS_COLOR_CLEAR_VALUE_EXT, ts_clear.unwrap_or(0));
+    }
+    /* W9: the depth TS after the colour's, Mesa's order; DEPTH_TS_MODE in
+     * PE_MEM_CONFIG is 0, the 128B mode */
+    if let Some(d) = ds_ts {
+        c.state(GC_TS_DEPTH_STATUS_BASE, d.ts as u32);
+        c.state(GC_TS_DEPTH_SURFACE_BASE, d.surface);
+        c.state(GC_TS_DEPTH_CLEAR_VALUE, d.clear);
     }
 }
 
@@ -2916,6 +2934,10 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     let ts_clear = trt_ts_clear(trt);
     k.u32(u32::from(ts_clear.is_some()));
     k.u32(ts_clear.unwrap_or(0));
+    /* W9: the depth surface's valid TS (its buffer) and clear word */
+    let ds_ts = ds_ts_at(depth_addr);
+    k.u32(ds_ts.map_or(0, |d| d.ts as u32));
+    k.u32(ds_ts.map_or(0, |d| d.clear));
     let ez = draw_ez(d);
     k.u32(ez.pe_bits);
     k.u32(ez.ra_word);
@@ -3380,6 +3402,8 @@ fn frame_submit() -> i32 {
      * docs/notes/gc-kick-continue.md D2). */
     /* a shadow that is level 0 of a tiled mip chain (W11) is the texture's
      * newest copy itself: nothing is copied back */
+    /* W9: a depth TS valid in this stream is resolved into its surface */
+    ds_ts_settle(&mut f.w, colour_ts_bits());
     if g.trt.phase.owes_copy_back() && !super::mipmap::chain_backed(&g.trt) {
         tiled_rt_untile(&mut f.w, &g.trt);
     }
@@ -3792,6 +3816,11 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
     let Ok(words) = rs_clear::rs_clear(&clear) else {
         return false;
     };
+    /* W9: a plain fill of a depth surface whose TS is valid: the surface is
+     * made whole first, and its TS stops being valid */
+    if clear.depth_stencil.is_some_and(|d| ds_ts_at(d.surface.addr).is_some()) {
+        ds_ts_settle(&mut f.w, colour_ts_bits());
+    }
     f.w.append(words.as_slice());
     /* a fill of the shadow's pixels themselves leaves no tile cleared in its
      * TS: the TS stops being valid (W8) */
@@ -3806,9 +3835,12 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
 /// TS: the colour becomes the fast clear of that TS
 /// ([`tiled_rt::fast_clear`], one RS fill of the TS buffer instead of the
 /// pixels), which makes the TS valid with the clear's pixel as its clear
-/// value; a depth/stencil plane of the same clear stays its RS fill, recorded
-/// first. False, nothing recorded, for any other clear. The TS state is
-/// written outside a draw, so the kept state groups are dropped.
+/// value. W9: a depth plane of the same clear, or of a clear without colour,
+/// that covers the whole D24S8 word of the shadow draw's super-tiled depth
+/// surface becomes the depth TS's fast clear ([`ds_fast_clear_of`]),
+/// recorded after the colour's; any other depth/stencil plane stays its RS
+/// fill, recorded first. False, nothing recorded, for any other clear. The TS
+/// state is written outside a draw, so the kept state groups are dropped.
 fn emit_ts_fast_clear(gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
     let g = g();
     let t = g.trt;
@@ -3818,24 +3850,109 @@ fn emit_ts_fast_clear(gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
     let Some(clear) = rs_clear_of(gl, ds) else {
         return false;
     };
-    let (Some(ts), Some(colour)) = (tiled_rt::ts_of(shadow), clear.colour) else {
-        return false;
+    let colour = match (tiled_rt::ts_of(shadow), clear.colour) {
+        (Some(ts), Some(c)) => Some((ts, c.pixel)),
+        (None, Some(_)) => return false, /* a colour plane without a TS */
+        (_, None) => None,
     };
-    let depth = match clear.depth_stencil {
-        Some(_) => match rs_clear::rs_clear(&rs_clear::Clear { colour: None, ..clear }) {
+    let depth_ts = ds_fast_clear_of(gl, &clear);
+    if colour.is_none() && depth_ts.is_none() {
+        return false;
+    }
+    let depth = match (clear.depth_stencil, depth_ts) {
+        (Some(_), None) => match rs_clear::rs_clear(&rs_clear::Clear { colour: None, ..clear }) {
             Ok(words) => Some(words),
             Err(_) => return false,
         },
-        None => None,
+        _ => None,
     };
     let w = &mut g.frames[g.cur].w;
     if let Some(d) = depth {
+        if ds_ts_at(ds.1).is_some() {
+            ds_ts_settle(w, colour_ts_bits());
+        }
         w.append(d.as_slice());
     }
-    w.append(tiled_rt::fast_clear(&t.spec, shadow, ts, colour.pixel).as_slice());
-    g.trt.ts_clear = Some(colour.pixel);
+    if let Some((ts, pixel)) = colour {
+        w.append(tiled_rt::fast_clear(&t.spec, shadow, ts, pixel).as_slice());
+        g.trt.ts_clear = Some(pixel);
+    }
+    if let Some(d) = depth_ts {
+        /* the stream's end keeps room for the depth TS's resolve */
+        if g.ds_ts.is_none() {
+            w.cap = w.cap.saturating_sub(tiled_rt::DS_RESERVE_WORDS);
+        }
+        w.append(tiled_rt::depth_fast_clear(&d, colour_ts_bits()).as_slice());
+        g.ds_ts = Some((super::ds_cache::key_of(gl, 1), d));
+    }
     dedup::invalidate();
     true
+}
+
+/// W9: the depth TS a depth clear `clear` ([`rs_clear_of`]) of a draw into
+/// the open stream's shadow gets ([`tiled_rt::depth_ts_for`]): only on the
+/// super-tiled surface such a draw has, which is PE-private.
+fn ds_fast_clear_of(gl: &GlesDraw, clear: &rs_clear::Clear) -> Option<tiled_rt::DepthTs> {
+    let g = g();
+    if g.depth_layout != Layout::SuperTiled {
+        return None;
+    }
+    tiled_rt::depth_ts_for(&clear.depth_stencil?, gl.stencil_id != 0, g.ds_ts.map_or(0, |(_, b)| b.ts))
+}
+
+/// W9: the depth TS valid in the open stream for the surface at
+/// `depth_addr`, if any; always `None` with `gc_tiled_rt` off.
+fn ds_ts_at(depth_addr: u32) -> Option<tiled_rt::DepthTs> {
+    g().ds_ts.map(|(_, d)| d).filter(|d| d.surface == depth_addr && depth_addr != 0)
+}
+
+/// `TS_MEM_CONFIG` bits of the shadow's colour TS while it is valid (W8),
+/// which a depth TS write keeps.
+fn colour_ts_bits() -> u32 {
+    if g().trt.ts_clear.is_some() {
+        tiled_rt::TS_MEM_CONFIG_VALID
+    } else {
+        0
+    }
+}
+
+/// W9: the open stream's valid depth TS ends here: the RS resolves the
+/// surface in place through it ([`tiled_rt::depth_resolve`], behind the
+/// colour and depth flush and the RA-PE stall), so every tile still marked
+/// cleared holds the clear word in memory, and the words kept free for it
+/// are given back. `keep`: [`colour_ts_bits`]. Nothing without one.
+fn ds_ts_settle(w: &mut GcCmd, keep: u32) {
+    let g = g();
+    let Some((_, d)) = g.ds_ts.take() else {
+        return;
+    };
+    w.cap += tiled_rt::DS_RESERVE_WORDS;
+    w.state(GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
+    w.stall(GC_SYNC_RA, GC_SYNC_PE);
+    w.append(tiled_rt::depth_resolve(&d, keep).as_slice());
+    dedup::invalidate();
+}
+
+/// W9, before `ds_cache::select_in` gives the draw the surface of `key` in
+/// `layout`: a depth TS valid for that pair's surface while the draw wants
+/// it linear is resolved first (the surface may change layout in place);
+/// [`ds_ts_selected`] after.
+fn ds_ts_before_select(key: super::ds_cache::DsKey, layout: Layout) {
+    let g = g();
+    if g.recording && layout != Layout::SuperTiled && g.ds_ts.is_some_and(|(k, _)| k == key) {
+        let keep = colour_ts_bits();
+        ds_ts_settle(&mut g.frames[g.cur].w, keep);
+    }
+}
+
+/// W9, after `ds_cache::select_in`: a surface of `key` (re)allocated holds
+/// nothing of the old one, so its depth TS stops being valid unresolved.
+fn ds_ts_selected(key: super::ds_cache::DsKey, fresh: bool) {
+    let g = g();
+    if fresh && g.ds_ts.is_some_and(|(k, _)| k == key) {
+        g.ds_ts = None;
+        g.frames[g.cur].w.cap += tiled_rt::DS_RESERVE_WORDS;
+    }
 }
 
 /* ---- the backend entry points ------------------------------------------- */
@@ -4571,6 +4688,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * them differ, and the pixel engine addresses it in target pixels */
     let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
     clock.lap(Step::BackRest);
+    ds_ts_before_select(key, ds_layout);
     let selected = match super::ds_cache::select_in(
         ds_layout,
         key,
@@ -4587,6 +4705,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         Ok(s) => s,
         Err(rc) => return rc,
     };
+    ds_ts_selected(key, selected.fresh);
     clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
         return -ENOMEM;
@@ -4969,6 +5088,8 @@ struct Mark {
     ms_dest: (u64, u32, u32, u32, u32, u8, u64),
     /// The tiled shadow the stream tracked.
     trt: Track,
+    /// The depth TS valid in the stream (W9).
+    ds_ts: Option<(super::ds_cache::DsKey, tiled_rt::DepthTs)>,
     /// The occlusion counter's state and the stream's capacity (the armed
     /// counter keeps room for its suspend): a draw taken back leaves the
     /// counter as it found it.
@@ -4996,6 +5117,7 @@ impl Mark {
                 g.ms_dest_scratch,
             ),
             trt: g.trt,
+            ds_ts: g.ds_ts,
             oq: *oq(),
             cap: f.w.cap,
         }
@@ -5012,6 +5134,7 @@ impl Mark {
         f.w.cap = self.cap;
         g.component_use_marked = self.component_use_marked;
         g.trt = self.trt;
+        g.ds_ts = self.ds_ts;
         *oq() = self.oq;
         /* the groups the draw kept are no longer in the stream */
         dedup::invalidate();

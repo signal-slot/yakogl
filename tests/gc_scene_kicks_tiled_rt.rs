@@ -110,10 +110,14 @@ fn check(name: &str, scene: Scene, added: StreamTally) {
 /// whole colour clear is W8's fast clear of the shadow's colour TS: the RS
 /// fill that was the shadow's colour fill (counted with the knob off as
 /// well) now fills the TS buffer, a TILED destination, so the knob adds one
-/// more RS job into a tiled destination but no RS job.
+/// more RS job into a tiled destination but no RS job. Its depth clear is
+/// W9's fast clear of the super-tiled depth surface's TS: the same, one more
+/// into a tiled destination and no RS job; the in-place resolve that ends
+/// the stream is an `RS_KICKER_INPLACE`, which `rs_kicks` does not count
+/// (gc_scene_kicks_tiled.rs `w9_` counts it).
 #[test]
 fn terrain_with_the_knob_takes_two_shadow_draws_and_no_kick_more() {
-    let added = StreamTally { rs_kicks: 3, rs_from_tiled: 2, rs_to_tiled: 2, draws: 0, early_z_draws: 2 };
+    let added = StreamTally { rs_kicks: 3, rs_from_tiled: 2, rs_to_tiled: 3, draws: 0, early_z_draws: 2 };
     check("terrain", terrain, added);
 }
 

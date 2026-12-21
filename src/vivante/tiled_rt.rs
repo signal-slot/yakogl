@@ -251,6 +251,201 @@ pub fn ts_resolve(spec: &Spec, shadow: u64, ts: u64, value: u32) -> rs_clear::Wo
     })
 }
 
+/* ---- W9: the depth tile status of a PE-private super-tiled depth surface ---- */
+
+/// W9 (docs/notes/gc-tiled-wire.md): a super-tiled depth surface whose tile
+/// status a fast clear made valid in the open stream. The surface is the
+/// D24S8 one `ds_cache` gave a draw into a shadow (PE-private: no CPU path
+/// reads it); its TS buffer is [`depth_ts_of`]'s, 128B mode, no compression.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DepthTs {
+    /// GPU address of the depth surface (`PE_DEPTH_ADDR`).
+    pub surface: u32,
+    /// GPU address of its TS buffer.
+    pub ts: u64,
+    /// `PE_DEPTH_STRIDE` of the surface: bytes of one row, 64-pixel aligned.
+    pub stride: u32,
+    /// Rows of the surface, 64 aligned.
+    pub rows: u32,
+    /// `TS_DEPTH_CLEAR_VALUE`: the D24S8 word of the fast clear.
+    pub clear: u32,
+}
+
+/// `TS_MEM_CONFIG` bits of a draw whose depth surface has a valid TS (W9):
+/// fast clear with the core's AUTO_DISABLE, D24S8 (no `DEPTH_16BPP`), no
+/// compression (`etna_blit_clear_zs_rs`, etnaviv_rs.c:467-480).
+pub const TS_MEM_CONFIG_DEPTH_VALID: u32 = GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR | GC_TS_MEM_CONFIG_DEPTH_AUTO_DISABLE;
+
+/// Words the depth TS's in-place resolve needs at the stream's end, kept free
+/// while a depth TS is valid: the colour and depth flush (2), the RA-PE stall
+/// (4) and [`depth_resolve`] (52), with room to spare.
+pub const DS_RESERVE_WORDS: u32 = 64;
+
+/// Bytes of the TS buffer of a `stride` x `rows` depth surface: one 4-bit
+/// entry per 128 bytes (the 128B mode), aligned to [`TS_ALIGN`]
+/// (`ts::ts_layer_stride` of the surface's bytes).
+pub const fn depth_ts_bytes(stride: u32, rows: u32) -> u32 {
+    super::ts::ts_layer_stride(stride * rows, super::ts::TS_MODE_128B)
+}
+
+/// The depth surface of `d` with its TS buffer, as the fast clear and the
+/// in-place resolve name it: the whole surface (`stride / 4` x `rows`,
+/// already 64x64-padded by `ds_cache`).
+pub const fn depth_ts_target(d: &DepthTs) -> rs_clear::TsTarget {
+    rs_clear::TsTarget {
+        ts_addr: d.ts as u32,
+        ts_layer_stride: depth_ts_bytes(d.stride, d.rows),
+        surface_addr: d.surface,
+        padded_width: d.stride / BPP,
+        padded_height: d.rows,
+    }
+}
+
+/// W9's fast depth clear: the RS fill of the depth TS buffer with the
+/// "cleared" code, then `TS_MEM_CONFIG` ([`TS_MEM_CONFIG_DEPTH_VALID`] and
+/// `keep`, the colour TS's bits), `TS_DEPTH_STATUS_BASE`, `_SURFACE_BASE`,
+/// `_CLEAR_VALUE` and `TS_DEPTH_AUTO_DISABLE_COUNT`
+/// ([`rs_clear::depth_fast_clear`], Mesa's order). The surface's bytes are
+/// not written. The clear covers the whole D24S8 word (RS bits 0xffff).
+pub fn depth_fast_clear(d: &DepthTs, keep: u32) -> rs_clear::Words {
+    rs_clear::depth_fast_clear(&rs_clear::DepthFastClear {
+        target: depth_ts_target(d),
+        bits: rs_clear::RS_CLEAR_BITS_ALL,
+        clear_word: d.clear,
+        depth_16bpp: false,
+        keep,
+        auto_disable: true,
+    })
+    .unwrap_or_default() /* bits 0xffff: always words */
+}
+
+/// W9: the depth TS a depth/stencil clear `d` of a PE-private super-tiled
+/// surface gets, or `None` when the TS cannot take it: the clear must write
+/// the whole D24S8 word, i.e. depth (with its write mask on) and either the
+/// stencil with every bit or no stencil object at all (`stencil_object`
+/// false: the stencil byte then belongs to no one and is cleared to 0, as
+/// Mesa clears X8Z24). A depth-only clear of a depth/stencil object is RS
+/// bits 0xeeee, which the TS cannot hold (`ts::depth_clear_uses_ts`). Also
+/// `None` with no memory for the TS buffer ([`depth_ts_of`], `busy` as
+/// there). The caller checks the surface is the super-tiled one of a shadow
+/// draw.
+pub fn depth_ts_for(d: &rs_clear::DepthStencilClear, stencil_object: bool, busy: u64) -> Option<DepthTs> {
+    if !d.clear_depth || !d.depth_write {
+        return None;
+    }
+    let stencil = match (stencil_object, d.clear_stencil && d.stencil_write_mask == 0xff) {
+        (_, true) => d.stencil,
+        (false, false) => 0,
+        (true, false) => return None,
+    };
+    let s = d.surface;
+    let (stride, rows) = (s.padded_width * BPP, s.padded_height);
+    let ts = depth_ts_of(s.addr, stride, rows, busy);
+    (ts != 0).then_some(DepthTs { surface: s.addr, ts, stride, rows, clear: rs_clear::d24s8_word(d.depth, stencil) })
+}
+
+/// `RS_KICKER_INPLACE` of [`depth_resolve`]: the TS tiles of the surface,
+/// its bytes over the 128B mode's tile size, as Mesa's `etna_try_rs_blit`
+/// gives `tile_count` (`layer_stride / etna_screen_get_tile_size`).
+/// `rs_clear::inplace_tile_count` (pixels / 16) is twice this for a 32-bit
+/// surface; no board has run either (gc-tiled-wire.md W9, "Gate answer").
+pub const fn depth_resolve_tiles(d: &DepthTs) -> u32 {
+    d.stride * d.rows / super::ts::tile_size(super::ts::TS_MODE_128B)
+}
+
+/// W9's resolve of a depth surface whose TS is valid: the RS in-place
+/// resolve of the super-tiled surface through its TS
+/// ([`rs_clear::inplace_resolve`], `etnaviv_rs.c:164-181`), so every tile
+/// still marked cleared gets the clear word in memory and the surface is
+/// whole for a draw, a copy or a CPU read that does not read the TS. `keep`
+/// are the colour TS's `TS_MEM_CONFIG` bits. The caller puts the colour
+/// and depth flush and the RA-PE stall first.
+pub fn depth_resolve(d: &DepthTs, keep: u32) -> rs_clear::Words {
+    rs_clear::inplace_resolve(&rs_clear::InplaceResolve {
+        target: depth_ts_target(d),
+        format: GC_RS_FORMAT_A8R8G8B8,
+        stride: d.stride,
+        tile_count: depth_resolve_tiles(d),
+        plane: rs_clear::InplacePlane::Depth { clear_value: d.clear, depth_16bpp: false },
+        keep,
+    })
+}
+
+/// Depth TS buffers kept at once.
+const DEPTH_TS_ENTRIES: usize = 4;
+
+struct DepthTsEntry {
+    surface: u32,
+    bytes: u32,
+    mem: OsalGpuMem,
+    /// The first [`TS_ALIGN`] boundary in `mem`: the TS buffer.
+    gpu: u64,
+    stamp: u32,
+}
+
+struct DepthTsPool {
+    entries: [Option<DepthTsEntry>; DEPTH_TS_ENTRIES],
+    clock: u32,
+}
+
+static DEPTH_TS: Global<DepthTsPool> =
+    Global::new(DepthTsPool { entries: [const { None }; DEPTH_TS_ENTRIES], clock: 0 });
+
+fn depth_ts_pool() -> &'static mut DepthTsPool {
+    // SAFETY: single-threaded by contract; each entry point takes it once.
+    unsafe { DEPTH_TS.get() }
+}
+
+/// The TS buffer of the `stride` x `rows` depth surface at `surface`, made
+/// if it is new (zeroed: every tile "not cleared"): its GPU address, 0 when
+/// there is no memory for it. `busy` is the TS buffer the open stream holds
+/// valid, which is never the one given up. A surface reallocated at the same
+/// address and size keeps its buffer: the TS is valid only after a fast
+/// clear filled all of it, in the same stream.
+pub fn depth_ts_of(surface: u32, stride: u32, rows: u32, busy: u64) -> u64 {
+    let p = depth_ts_pool();
+    p.clock = p.clock.wrapping_add(1);
+    let clock = p.clock;
+    let bytes = depth_ts_bytes(stride, rows);
+    if surface == 0 || bytes == 0 {
+        return 0;
+    }
+    if let Some(e) = p.entries.iter_mut().flatten().find(|e| e.surface == surface && e.bytes == bytes) {
+        e.stamp = clock;
+        return e.gpu;
+    }
+    let slot = p.entries.iter().position(|e| e.is_none()).or_else(|| {
+        p.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.as_ref().is_some_and(|e| e.gpu != busy))
+            .max_by_key(|(_, e)| e.as_ref().map_or(0, |e| clock.wrapping_sub(e.stamp)))
+            .map(|(i, _)| i)
+    });
+    let Some(slot) = slot else { return 0 };
+    if let Some(mut old) = p.entries[slot].take() {
+        osal::gpu_free(&mut old.mem);
+    }
+    let mut mem = OsalGpuMem::ZERO;
+    let align = TS_ALIGN as usize;
+    if osal::gpu_alloc(super::backend::heap_data(), bytes as usize + align - 1, OSAL_MEM_DATA, &mut mem) != 0 {
+        crate::glog_once!("vivante: no GPU memory for a {bytes}-byte depth tile status");
+        return 0;
+    }
+    let gpu = mem.gpu + (mem.gpu.wrapping_neg() & (align as u64 - 1));
+    if !mem.cpu.is_null() {
+        // SAFETY: `gpu - mem.gpu + bytes` is inside the allocation of
+        // `bytes + align - 1` bytes; the CPU view is live.
+        unsafe {
+            let cpu = (mem.cpu as *mut u8).add((gpu - mem.gpu) as usize);
+            core::ptr::write_bytes(cpu, 0, bytes as usize);
+            osal::cache_flush(cpu as *mut core::ffi::c_void, bytes as usize);
+        }
+    }
+    p.entries[slot] = Some(DepthTsEntry { surface, bytes, mem, gpu, stamp: clock });
+    gpu
+}
+
 struct Entry {
     spec: Spec,
     mem: OsalGpuMem,
@@ -358,6 +553,14 @@ pub fn release_all() {
         }
     }
     s.clock = 0;
+    /* and every depth TS buffer (W9) */
+    let p = depth_ts_pool();
+    for e in p.entries.iter_mut() {
+        if let Some(mut old) = e.take() {
+            osal::gpu_free(&mut old.mem);
+        }
+    }
+    p.clock = 0;
 }
 
 /// Shadows held (a test reads it).
@@ -745,6 +948,90 @@ mod tests {
         assert_eq!(last(GC_TS_COLOR_SURFACE_BASE), Some(shadow as u32));
         assert_eq!(last(GC_TS_COLOR_CLEAR_VALUE), Some(0x1234_5678));
         assert_eq!(writes.first(), Some(&(GC_TS_FLUSH_CACHE, GC_TS_FLUSH)), "the TS cache flushed first");
+    }
+
+    /// The 800x600 pass's depth surface (64x64-padded, D24S8).
+    const W9_DEPTH: DepthTs =
+        DepthTs { surface: 0x5000_0000, ts: 0x5800_0000, stride: 832 * 4, rows: 640, clear: 0xffff_ff00 };
+
+    #[test]
+    fn w9_the_depth_ts_is_one_byte_per_256_of_surface_aligned() {
+        assert_eq!(depth_ts_bytes(832 * 4, 640), 8448, "2 129 920 / 256 = 8 320, to 0x100");
+        assert_eq!(depth_ts_bytes(64 * 4, 64), super::super::ts::ts_size(64, 64, 4, true));
+        assert_eq!(depth_ts_bytes(832 * 4, 640), super::super::ts::ts_size(800, 600, 4, true));
+        let t = depth_ts_target(&W9_DEPTH);
+        assert_eq!((t.padded_width, t.padded_height, t.ts_layer_stride), (832, 640, 8448));
+        assert_eq!((t.surface_addr, t.ts_addr), (0x5000_0000, 0x5800_0000));
+    }
+
+    #[test]
+    fn w9_the_reserve_holds_the_depth_resolve() {
+        for (w, h) in [(64, 64), (832, 640), (1920, 1088), (4096, 4096)] {
+            let d = DepthTs { stride: w * 4, rows: h, ..W9_DEPTH };
+            let n = copy_back_words(&depth_resolve(&d, TS_MEM_CONFIG_VALID));
+            assert!(n <= DS_RESERVE_WORDS, "{w}x{h}: {n}");
+        }
+    }
+
+    #[test]
+    fn w9_the_fast_clear_fills_the_depth_ts_and_makes_it_valid() {
+        let w = depth_fast_clear(&W9_DEPTH, TS_MEM_CONFIG_VALID);
+        let writes: Vec<(u32, u32)> = rs_clear::state_writes(w.as_slice()).collect();
+        let last = |reg: u32| writes.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v);
+        assert_eq!(last(rs_pipe_dest_addr(0)), Some(0x5800_0000), "the RS fills the TS buffer, not the surface");
+        assert_eq!(last(rs_fill_value(0)), Some(super::super::ts::TS_CLEAR_VALUE));
+        let rows = super::super::ts::ts_clear_job(8448).height;
+        assert_eq!(16 * 4 * rows, 8448, "the fill covers the TS buffer exactly");
+        assert_eq!(last(GC_TS_MEM_CONFIG), Some(TS_MEM_CONFIG_DEPTH_VALID | TS_MEM_CONFIG_VALID), "the colour's kept");
+        assert_eq!(last(GC_TS_DEPTH_STATUS_BASE), Some(0x5800_0000));
+        assert_eq!(last(GC_TS_DEPTH_SURFACE_BASE), Some(0x5000_0000));
+        assert_eq!(last(GC_TS_DEPTH_CLEAR_VALUE), Some(0xffff_ff00));
+        assert_eq!(last(GC_TS_DEPTH_AUTO_DISABLE_COUNT), Some(super::super::ts::auto_disable_count(832, 640)));
+        assert!(writes.iter().all(|(r, _)| *r != GC_TS_COLOR_STATUS_BASE), "no colour TS word");
+    }
+
+    #[test]
+    fn w9_the_depth_resolve_is_in_place_through_the_depth_ts() {
+        let w = depth_resolve(&W9_DEPTH, 0);
+        let writes: Vec<(u32, u32)> = rs_clear::state_writes(w.as_slice()).collect();
+        let last = |reg: u32| writes.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v);
+        assert_eq!(writes.first(), Some(&(GC_TS_FLUSH_CACHE, GC_TS_FLUSH)), "the TS cache flushed first");
+        assert_eq!(last(GC_TS_MEM_CONFIG), Some(GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR));
+        assert_eq!(last(GC_TS_DEPTH_STATUS_BASE), Some(0x5800_0000));
+        assert_eq!(last(GC_TS_DEPTH_SURFACE_BASE), Some(0x5000_0000));
+        assert_eq!(last(GC_TS_DEPTH_CLEAR_VALUE), Some(0xffff_ff00));
+        assert_eq!(last(rs_pipe_source_addr(0)), Some(0x5000_0000));
+        assert_eq!(last(rs_pipe_dest_addr(0)), Some(0x5000_0000), "in place");
+        assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_width(832) | rs_window_height(640)));
+        assert_eq!(last(GC_RS_KICKER_INPLACE), Some(832 * 4 * 640 / 128), "one per 128-byte TS tile");
+        assert_eq!(last(GC_RS_KICKER), None, "no plain kick");
+    }
+
+    #[test]
+    fn w9_only_a_whole_word_depth_clear_takes_the_depth_ts() {
+        let d = rs_clear::DepthStencilClear {
+            surface: rs_clear::Surface { addr: 0, padded_width: 64, padded_height: 64, bpp: 4, pitch: 0 },
+            has_stencil: true,
+            clear_depth: true,
+            clear_stencil: false,
+            depth: 1.0,
+            stencil: 0x5a,
+            depth_write: true,
+            stencil_write_mask: 0xff,
+        };
+        /* the refusals come before the TS buffer is asked for (address 0
+         * would have none anyway) */
+        assert_eq!(depth_ts_for(&d, true, 0), None, "depth only of a depth/stencil object: 0xeeee");
+        assert_eq!(
+            depth_ts_for(&rs_clear::DepthStencilClear { clear_depth: false, clear_stencil: true, ..d }, true, 0),
+            None
+        );
+        assert_eq!(depth_ts_for(&rs_clear::DepthStencilClear { depth_write: false, ..d }, false, 0), None);
+        let masked = rs_clear::DepthStencilClear { clear_stencil: true, stencil_write_mask: 0x0f, ..d };
+        assert_eq!(depth_ts_for(&masked, true, 0), None, "a masked stencil clear");
+        /* whole words, refused here only for the missing buffer */
+        assert_eq!(depth_ts_for(&d, false, 0), None);
+        assert_eq!(depth_ts_of(0, 256, 64, 0), 0, "no surface, no buffer");
     }
 
     #[test]
