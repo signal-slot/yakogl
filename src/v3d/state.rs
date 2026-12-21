@@ -831,6 +831,19 @@ fn rt_masks(d: &GlesDraw, st: &mut V3dJobState) {
         st.rt_blend_mask = (0..GLES_MAX_TARGETS).filter(|&k| rt_blendable(d, k)).fold(0, |m, k| m | 1 << k);
     }
     let absent = |k: usize| k >= n || d.targets[k].gpu == 0;
+    /* An alpha-less target 1..3 (GL_RGB8, GL_RGB565: stored as RGBA8, reads
+     * alpha 1) keeps the alpha bit of its own COLOR_WRITE_MASKS nibble clear,
+     * as target 0 does above (`target_alpha_bits_rt[k]`). */
+    let alphaless = |k: usize| !absent(k) && d.target_alpha_bits_rt[k] == 0;
+    if (1..GLES_MAX_TARGETS).any(alphaless) {
+        if !st.rt_colormask_own {
+            st.rt_colormask_own = true;
+            st.rt_colormask = (1..GLES_MAX_TARGETS).fold(0, |a, k| a | (st.colormask & 0xf) << (4 * (k - 1)));
+        }
+        for k in (1..GLES_MAX_TARGETS).filter(|&k| alphaless(k)) {
+            st.rt_colormask &= !(0x8 << (4 * (k - 1)));
+        }
+    }
     if (1..GLES_MAX_TARGETS).any(absent) {
         if !st.rt_colormask_own {
             st.rt_colormask_own = true;
