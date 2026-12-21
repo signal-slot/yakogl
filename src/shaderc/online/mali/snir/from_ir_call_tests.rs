@@ -1297,10 +1297,12 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             fs("void split(float k, out float a) { a = k * 0.5; }", "vec4 c = u; split(u.x, c.y); gl_FragColor = c;"),
             "an out or inout argument that is not a whole variable",
         ),
-        /* a matrix parameter is a local of several slots (#25304) */
+        /* a matrix parameter's argument that is a constructor of no
+         * constants: ast_function.cpp's mat_ctor temporary
+         * (matrix_params.rs) */
         (
             fs("float f(mat2 m) { return m[0].x + m[1].y; }", "gl_FragColor = vec4(f(mat2(u)));"),
-            "a local of several slots",
+            "a matrix argument that is a constructor of no constants",
         ),
         /* return_tmp is never stored */
         (

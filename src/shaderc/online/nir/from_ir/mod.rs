@@ -261,6 +261,7 @@ mod local_arrays;
 mod locals;
 mod mat_ctor;
 mod matrix;
+mod matrix_params;
 mod precision;
 mod reassoc;
 mod statements;
@@ -410,7 +411,7 @@ fn translate<'r, 'a>(
     int_bool::int_bool(m, uses, chain, absorbed)?;
     cf::steps_by_one(m, uses, absorbed)?;
     named_locals(m, chain, user.roles)?;
-    locals::matrices(m, uses, chain)?;
+    locals::matrices(m, uses, chain, user.roles)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
@@ -492,6 +493,7 @@ fn translate<'r, 'a>(
             globals,
             wrapper_consts: 0,
             mat_consts: AVec::new(),
+            param_mat_consts: AVec::new(),
             conds,
             calls: call_list,
             looks,
@@ -683,6 +685,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The `const_temp`s of the global matrices' instructions (mat_ctor.rs
     /// [`Tx::global_matrix_instruction`]): the variable and its columns.
     mat_consts: AVec<'a, (VarId, [[u32; 4]; 4])>,
+    /// The `const_temp`s of the matrix parameters' constant arguments
+    /// (matrix_params.rs): the variable, its columns, its function.
+    param_mat_consts: AVec<'a, (VarId, [[u32; 4]; 4], u32)>,
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
     /// The texture look-ups ([`tex::look_ups`]).

@@ -132,6 +132,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         const LOCAL: u32 = 1 << 31;
         /* a global matrix instruction's `const_temp` (mat_ctor.rs) */
         const MAT: u32 = 1 << 30;
+        const PMAT: u32 = 1 << 29;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
@@ -143,6 +144,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the globals' are `main`'s */
         for (k, c) in self.mat_consts.as_slice().iter().enumerate().filter(|_| region == 0) {
             slot[c.0 .0 as usize] = MAT | k as u32;
+        }
+        /* a matrix parameter's constant argument (matrix_params.rs) */
+        for (k, c) in self.param_mat_consts.as_slice().iter().enumerate() {
+            if c.2 == region {
+                slot[c.0 .0 as usize] = PMAT | k as u32;
+            }
         }
         let mut order = AVec::<'a, u32>::new();
         /* every block, in program order (cf.rs) */
@@ -204,6 +211,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* main's own `const_temp`s here; the global instructions'
              * after the globals' constant initializers (statements.rs) */
             if e & MAT != 0 {
+                continue;
+            }
+            if e & PMAT != 0 {
+                let (var, values, _) = self.param_mat_consts.as_slice()[(e & !PMAT) as usize];
+                self.constant_matrix(var, &values)?;
                 continue;
             }
             if (e as usize) < self.wrapper_consts {
