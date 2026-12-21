@@ -33,18 +33,16 @@ const LOWERED: &[&str] = &["bool_bool", "int_int", "vec_vec"];
 
 /// The references the shader NIR path compiles byte-equal, which the old
 /// path refuses: `iter_count`, a `while` bound of a select of computed int
-/// arms, Mesa's control flow (M4).
-const SNIR_LOWERED: &[&str] = &["iter_count"];
+/// arms, Mesa's control flow (M4); `atan`, `atan(x)` of a mediump lane,
+/// GLSL's `ir_unop_atan` built as glsl_to_nir's `nir_atan`
+/// (nir_builtin_builder.c:251-298: fabs, fle, frcp, bcsel, the ffma
+/// polynomial, copysign; snir/builtins/atan.rs).
+const SNIR_LOWERED: &[&str] = &["iter_count", "atan"];
 
 /// The references no path gives Mesa's words for yet, and why. The old
 /// walks take no new shape (owner, 2026-12-20; issue #11251): each is
 /// lowered on the shader NIR path, whose refusal is named.
 const STAYS_REFUSED: &[&str] = &[
-    /* `atan(x)` of a mediump lane: GLSL's `ir_unop_atan`, glsl_to_nir's
-     * `nir_atan` (nir_builtin_builder.c:251-298: fabs, fle, frcp, bcsel,
-     * the ffma polynomial, copysign); snir: "a call to atan (Mesa's body
-     * is not translated yet, S10c)" */
-    "atan",
     /* `atan(y, x)`: `ir_binop_atan2`, `nir_atan2` (:301-) with its signed
      * zero and infinity math; the same snir refusal */
     "atan2",
@@ -89,6 +87,13 @@ fn vec_vec() {
 #[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the old path's; pinned by contract")]
 fn iter_count() {
     mali_ref::assert_matches("deqp_fssel_iter_count");
+}
+
+/// `atan(x)` of a mediump lane: the shader NIR path's `nir_atan`.
+#[test]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the old path's; pinned by contract")]
+fn atan() {
+    mali_ref::assert_matches("deqp_fssel_atan");
 }
 
 #[test]

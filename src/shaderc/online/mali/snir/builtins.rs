@@ -63,6 +63,7 @@ use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
  * line of `bodies!` below, both in name order. */
 pub(super) mod acos;
 pub(super) mod asin;
+pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
 pub(super) mod distance;
@@ -120,6 +121,7 @@ macro_rules! bodies {
 bodies! {
     acos => Acos,
     asin => Asin,
+    atan => Atan,
     clamp => Clamp,
     cross => Cross,
     distance => Distance,
@@ -220,6 +222,11 @@ pub(super) trait Site {
         then_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
         else_: impl FnOnce(&mut Self) -> Result<Val, PassError>,
     ) -> Result<VarId, PassError>;
+    /// A `load_const` of one component of `bits` bits whose value is `v`
+    /// (`nir_imm_intN_t`, `nir_imm_floatN_t` of a value made by
+    /// `atan::imm_float`): a constant glsl_to_nir's builder makes, not an
+    /// `ir_constant`.
+    fn load_const(&mut self, bits: u8, v: u64) -> Result<Val, PassError>;
     /// A read of the temporary `t`.
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
