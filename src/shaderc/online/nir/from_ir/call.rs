@@ -619,6 +619,10 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         Ok(var)
     }
 
+    fn load_const(&mut self, bits: u8, v: u64) -> Result<builtins::Val, PassError> {
+        Ok(builtins::Val { src: AluSrc::from(self.t.b.imm(bits, v)?), width: 1 })
+    }
+
     fn read(&mut self, var: VarId) -> Result<builtins::Val, PassError> {
         let t = &mut *self.t;
         let comps = t.b.sh.var(var).ty.vec;
