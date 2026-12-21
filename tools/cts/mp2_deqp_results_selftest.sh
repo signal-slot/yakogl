@@ -6,7 +6,8 @@
 #
 # Host-only check of tools/cts/mp2-deqp-results.py on small synthetic UART logs in
 # $TMPDIR: the last status of a repeated case, an excluded name, a group with no
-# logs, CR/NUL/time-stamp noise, and the output read back by mp2-p9-diff.py.
+# logs, CR/NUL/time-stamp noise, the DK image's lane-z lines (no case), and the
+# output read back by mp2-p9-diff.py.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d "${TMPDIR:-.}/mp2-results-selftest.XXXXXX") || exit 2
@@ -20,6 +21,10 @@ printf '%s\n' "$P.color_clear.*" "$P.fbo.*" "$P.clipping.*" > "$T/list"
 printf '%s\n' "$P.color_clear.a" "$P.color_clear.b" "$P.color_clear.c" "$P.fbo.x" "$P.fbo.y" "$P.clipping.line.wide" "$P.clipping.line.thin" > "$T/must"
 printf '%s\tpending\n' "$P.clipping.line.wide" > "$T/excl"
 {
+    # the DK image's lane-z lines before the first case (deqp sample, Kconfig
+    # DEQP_MP2_LANE_Z_LEVEL): no result, no case
+    printf 'deqp: lane-z level=low texel=0x80808080 even=2048/0/0/0 odd=0/2048/0/0\r\n'
+    printf 'deqp: lane-z mode=5 was=0 level=exact texel=0x80808080 even=2048/0/0/0 odd=2048/0/0/0\r\n'
     printf 'deqp: Fail %s.color_clear.a\r\n' "$P"
     printf 'deqp: Pass %s.color_clear.b\r\n' "$P"
     printf '12:00:01 deqp: Pass %s.color_clear.a\r\n' "$P"
