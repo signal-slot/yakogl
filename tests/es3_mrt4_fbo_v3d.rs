@@ -887,3 +887,73 @@ fn blit_of_read_buffer_3_reaches_a_single_attachment() {
     assert_eq!(e, GL_NO_ERROR);
     assert!(all_pixels(&p, bytes(3)), "attachment 3's colour reached the single target");
 }
+
+/// The RGBA / UNSIGNED_BYTE read-back of `n` after the clear colour `c` on a
+/// target of `fmt`: an alpha-less target reads alpha 1, R8 reads 0 in G and B.
+fn expect_px(fmt: GLenum, c: [f32; 4]) -> [u8; 4] {
+    let b = c.map(|v| (v * 255.0 + 0.5) as u8);
+    match fmt {
+        GL_RGB8 => [b[0], b[1], b[2], 255],
+        GL_R8 => [b[0], 0, 0, 255],
+        _ => b,
+    }
+}
+
+fn clear_all_mixed(c: [f32; 4]) {
+    for n in 0..4 {
+        // SAFETY: a four-element array.
+        unsafe { glClearBufferfv(GL_COLOR, n, c.as_ptr()) };
+        assert_eq!(err(), GL_NO_ERROR, "clear {n}: {:?}", logs());
+    }
+}
+
+/// A full glClearBufferfv: the RGB8 and R8 targets read back their colour
+/// with alpha 1 (rgb-load-fix, rgb-mask-fix).
+#[test]
+fn rgb8_and_r8_read_back_after_a_full_clear() {
+    let _g = rig();
+    for formats in [[RGBA8, RGB8, R8, RGBA8], [RGBA8, R8, RGB8, RGB8], [RGB8, RGBA8, R8, R8]] {
+        let _fb = Fb::new(&formats);
+        // alpha 0.25 in the clear colour: an alpha-less target must not show it
+        let c = [0.8, 0.4, 0.6, 0.25];
+        clear_all_mixed(c);
+        for (n, f) in formats.iter().enumerate() {
+            assert!(all_pixels(&px_at(n as u32), expect_px(*f, c)), "{formats:x?} attachment {n} ({f:#x})");
+        }
+    }
+}
+
+/// A masked and a scissored clear of the RGB8 and R8 targets are accepted.
+/// Their read-back is NOT checked: such a clear is a quad draw, and this
+/// rig's `v3d_job_draw` stand-in leaves memory alone (it would have to run
+/// the clear shader with the job's scissor and per-RT write masks, which the
+/// rig cannot do without a model of the QPU code). The alpha-1 rule for those
+/// draws is covered by the rgb-mask-fix tests of tests/es3_mrt4_rgb_v3d.rs.
+#[test]
+fn rgb8_and_r8_masked_and_scissored_clears_are_accepted() {
+    let _g = rig();
+    let formats = [RGBA8, RGB8, R8, RGB8];
+    let _fb = Fb::new(&formats);
+    clear_all_mixed([0.2, 0.4, 0.6, 0.8]);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glColorMask(0, 1, 0, 0);
+        glClearColor(1.0, 1.0, 1.0, 0.0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glColorMask(1, 1, 1, 1);
+        assert_eq!(glGetError(), GL_NO_ERROR, "masked: {:?}", logs());
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, W / 2, H);
+        glClearColor(0.9, 0.1, 0.3, 0.0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
+        assert_eq!(glGetError(), GL_NO_ERROR, "scissored: {:?}", logs());
+    }
+    for n in 0..4 {
+        let (e, _) = {
+            read_att(n);
+            read_bytes()
+        };
+        assert_eq!(e, GL_NO_ERROR, "read {n}: {:?}", logs());
+    }
+}
