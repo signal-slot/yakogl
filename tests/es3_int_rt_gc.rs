@@ -658,14 +658,18 @@ mod gl_path {
         });
     }
 
-    /// A 64-bit integer target beside another draw buffer is refused by the
-    /// back end: the 8-RT bank has no tiled bit of its own, so a draw with
-    /// more than one target would keep the linear path, where the PE
-    /// misplaces 64-bit pixels (gl_test case 44, wide_target.rs "Not
-    /// covered"). Each of the four, as first and as second target: nothing
-    /// reaches the pixel engine, no shadow is made.
+    /// A 64-bit integer target beside another draw buffer renders both
+    /// targets into tiled shadows of their own: the 8-RT bank has no tiled
+    /// bit of its own, so SINGLE_BUFFER(2) switches both, and the GL core
+    /// hands the back end a CPU view of every attachment
+    /// (`GlesDraw::target_cpus`) to untile each back into its storage. The
+    /// linear path, where the PE misplaces 64-bit pixels (gl_test case 44),
+    /// is not taken; the draw was refused while only attachment 0 had a
+    /// view. Each of the four, as first and as second target: drawn, the
+    /// second target reaches the PE, both shadows go back (16x16, 8 + 4
+    /// bytes a pixel).
     #[test]
-    fn a_64_bit_target_beside_another_refuses_the_draw() {
+    fn a_64_bit_target_beside_another_renders_both_into_shadows() {
         for (internal, ty) in [(GL_RGBA16I, "ivec4"), (GL_RGBA16UI, "uvec4"), (GL_RG32I, "ivec4"), (GL_RG32UI, "uvec4")]
         {
             for wide_first in [false, true] {
@@ -688,16 +692,13 @@ mod gl_path {
                     let untiled0 = untiled();
                     let (e, w) = draw(&fs);
                     let what = format!("{internal:#x} first={wide_first}");
-                    assert_eq!(e, GL_INVALID_OPERATION, "{what}");
-                    assert!(
-                        !w.iter().any(|&(r, _)| r == pe_rt_config_8(1)),
-                        "{what}: nothing reached the second target"
-                    );
-                    assert!(
-                        !w.iter().any(|&(r, _)| r == GC_PE_COLOR_FORMAT),
-                        "{what}: nothing reached the pixel engine"
-                    );
-                    assert_eq!(untiled(), untiled0, "{what}: no shadow");
+                    assert_eq!(e, GL_NO_ERROR, "{what}: drawn");
+                    assert!(w.iter().any(|&(r, _)| r == pe_rt_config_8(1)), "{what}: the second target reached the PE");
+                    assert!(w.iter().any(|&(r, _)| r == GC_PE_COLOR_FORMAT), "{what}: the draw reached the PE");
+                    let logic = last(&w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
+                    let single_mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
+                    assert_eq!((logic & single_mask) >> single_mask.trailing_zeros(), 2, "{what}: SINGLE_BUFFER(2)");
+                    assert_eq!(untiled() - untiled0, 16 * 16 * (8 + 4), "{what}: both shadows went back");
                 });
             }
         }

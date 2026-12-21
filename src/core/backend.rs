@@ -1655,6 +1655,14 @@ pub struct GlesDraw {
     /// target 1..3 read 1 (the V3D with four draw targets). In what was tail
     /// padding.
     pub target_alpha_bits_rt: [u8; GLES_MAX_TARGETS],
+    /// The CPU view of each `targets[k]`'s storage (the attached level,
+    /// face or layer, as [`GlesDraw::target_cpu`] is for the frame's own
+    /// target; `[0]` is `target_cpu`), null for a slot with no memory or no
+    /// CPU view and past `num_targets`: for a back end that renders several
+    /// targets into copies of its own and writes them back on the CPU (the
+    /// GC7000's draws with a 64-bit target among several,
+    /// `vivante/wide_target.rs`). Sits after the old tail.
+    pub target_cpus: [*mut c_void; GLES_MAX_TARGETS],
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1779,6 +1787,7 @@ impl GlesDraw {
         num_vs_ubos: 0,
         num_fs_ubos: 0,
         target_alpha_bits_rt: [8; GLES_MAX_TARGETS],
+        target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
     };
 }
 
