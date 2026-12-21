@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-20-am62p-gltest-8955c2da-tq: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=8955c2da1a48495364d5a7b66c11def3c4727f40
+date=2026-12-20
+result=cases
+variant=tqprobe
+scope=gl_test cases 219 kickpair then 252 tqprobe in one boot, CONFIG_GL_TEST_PVR_TQ=y and CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y (test-knobs, the pvr_debug_tq_* transfer context; candidate 8 of issue #1199), BOARD_BOOT=uboot-mmc; gl_test_pvr_tq_body is the weak default (no TQ_3D body), so no TQ job ran
