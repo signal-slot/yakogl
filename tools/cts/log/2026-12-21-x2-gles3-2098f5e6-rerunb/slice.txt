@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gles3-2098f5e6-rerunb: dEQP-GLES3 entries 8, 20 and 52 at 2098f5e6, the board rerun of rc10-limits-state and rc17-fbo-completeness, measured on the Armadillo-X2 standing in for the Verdin i.MX8MP (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=2098f5e685a4b7f76010f1bf6a34515f343cce85
+date=2026-12-21
+result=cases
+listed=notpass
+scope=rows 9, 21 and 53 of tools/cts/imx8mp-gles3-tree.txt (entry 8: fbo.completeness.renderable.texture, samples, size, fbo.depth, fbo.invalidate; 20: fragment_out.basic.int, fragment_out.basic.uint, fragment_out.random, implementation_limits; 52: state_query.floats, indexed, integers, integers64, internal_format, rbo, sampler, shader, string), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit 2098f5e685a4b7f76010f1bf6a34515f343cce85
