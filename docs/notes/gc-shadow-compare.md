@@ -589,3 +589,65 @@ Ordering against running work: `wide128-shader` (touches `src/gl/draw.rs`) and
 `gc-swizzle`/`gc-wrap-r` all edit `texture.rs` and should be merged one at a
 time; `gc-shadow-compiler` does not touch `texture.rs` and can run beside any of
 them.
+
+## 8. After the fixes (HOST-ONLY)
+
+What the tree does now, read from the code, not from a run. HOST-ONLY: the
+words are what the in-process compiler emits and what the sampler word
+holds on the host; no picture and no GPU judged them here. Any board verdict
+belongs to the Armadillo-X2 (the Verdin i.MX8MP being away) and is its own
+slice directory under `tools/cts/log/` (for the GC texture work,
+`2026-12-20-x2-gles3-gc-texfn-2ede3eda/`, which says it was measured on the
+X2). No count or score is repeated here.
+
+**Which look-ups compile.** The shadow family is `src/shaderc/online/select/tex_shadow.rs`;
+every `sampler2DShadow`, `samplerCubeShadow` and `sampler2DArrayShadow`
+look-up reaches it before the projective and offset families, and the
+by-name refusal of section 3 is gone. They select through
+`builtins::tex_instr`:
+
+- `texture(s, P)`: a plain `texld` with the reference (the comparator) in
+  SRC2, read broadcast. `texture(s, P, bias)` is `texldb`, bias in SRC1,
+  reference in SRC2.
+- `textureLod` (and `texture` in a vertex shader, level 0): `texldlpcf`,
+  the level in SRC1, the reference in SRC2.
+- `textureGrad`: `texldgpcf`. Following Mesa's `legalize_txd_derivatives`
+  and `legalize_txd_comparator`, SRC0 is the coordinate with the reference in
+  w, SRC1 is `P + dPdx`, SRC2 is `P + dPdy`. For a cube and a 2D array that
+  w is where the IR already has the reference; a 2D coordinate is read
+  `xyzz`. `sampler2DArrayShadow` carries the layer in its coordinate lane
+  and the reference in w.
+- `textureProj*` (the divide takes the comparator along, as `project_src`
+  does) and the offset forms run in the same family in Mesa's pass order,
+  then select one of the four above.
+
+**The sampler word.** The texture engine does the comparing; the
+instruction only hands it the reference. `samp_ctrl0_word`
+(`src/vivante/texture.rs`) sets `SAMP_CTRL0` COMPARE_ENABLE (bit 17,
+`GC_SAMP_COMPARE_ENABLE`) and COMPARE_FUNC (bits 18-20) from
+`GlesTextureBind::compare_op`, mapped by name through `GC_COMPARE_FUNC`
+(GL NEVER..ALWAYS to 7, 2, 4, 0, 3, 5, 1, 6). It does so only under
+GL_COMPARE_REF_TO_TEXTURE (`compare_op & 16 == 0`) and only for a depth
+binding (`compares_depth`); a LINEAR mip filter becomes NEAREST for it, as
+Mesa does for a depth view. With the compare off the word is bit for bit
+what it was before.
+
+**Reconciled with 7c35f9fb0.** That commit makes the depth-view route
+(`depth_sample.rs` `view_binding`) refuse, with -ENOTSUP, a binding for
+which `exact_depth_reader` holds: COMPARE_REF_TO_TEXTURE with a function
+other than NEVER and ALWAYS. The reason stands: a D24X8 view may return fewer
+than 24 bits, and a compare must read the depth's exact value. The two do not
+conflict. The compare is done by the texture engine on the sampler word above, and
+`compares_depth` accepts the R32F texels the CPU resolve produces and the
+depth view or copy alike. A binding that reads the depth (LESS .. NOTEQUAL)
+is refused on the view, so its exact 24 bits can only come from the resolve;
+NEVER and ALWAYS, constants whatever the depth, take the view and keep their
+compare bits in its word (`shadow_compare_through_the_depth_view`); with the
+compare off the view is taken with no compare bits. Both decisions read the
+same `compare_op`. Left open: `gc_depth_sampled` cannot see the
+compare mode, so a draw that does both is refused by name rather than routed
+to the resolve (needs the GL core to pass the binding's compare, #397).
+
+**Pinned by** `tests/es3_shadow_gc.rs`, `tests/es3_shadow_offset_proj_gc.rs`
+and the `shadow_compare` lib tests; the texture-function half is in
+`gc-texture-functions.md`.
