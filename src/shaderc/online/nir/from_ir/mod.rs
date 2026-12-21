@@ -349,8 +349,9 @@ pub fn shader_of<'r, 'a>(
     let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
      * rebalanced tree is of one type, a swapped constant moves only
-     * within one width), so the exact widths still hold */
-    let rewritten = rw.map(|(instrs, shape)| Module { lanes: m.lanes, ..shape.module(instrs, m) });
+     * within one width) but for the scalar `update_type` makes of two
+     * constants, whose exact width its shape gives */
+    let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
     translate(rewritten.as_ref().unwrap_or(m), place, user, arena)
 }
 
@@ -372,6 +373,7 @@ fn translate<'r, 'a>(
     let flat = arena.alloc_filled(n, VarId::NONE).map_err(oom)?;
     let first = arena.alloc_filled(n, InstrId::NONE).map_err(oom)?;
     let holder = arena.alloc_filled(n, (NO_HOLDER, 0u32)).map_err(oom)?;
+    let nested = arena.alloc_filled(n, NOT_NESTED).map_err(oom)?;
     let locals = arena.alloc_filled(m.locals.len(), VarId::NONE).map_err(oom)?;
     let uniforms = arena.alloc_filled(m.uniforms.len(), VarId::NONE).map_err(oom)?;
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
@@ -422,7 +424,7 @@ fn translate<'r, 'a>(
     user_calls::returned_builtins(m, user.roles)?;
     mat_ctor::global_constants(m)?;
     mat_vec_chains(m, uses, chain);
-    grafts(m, uses, chain, call_list, steps, conds, selects, user.roles)?;
+    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
     reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
@@ -482,6 +484,7 @@ fn translate<'r, 'a>(
             flat,
             first,
             holder,
+            nested,
             locals,
             uniforms,
             inputs,
@@ -622,6 +625,10 @@ enum Chain {
 /// [`Tx::holder`] of a value that is no matrix product's root.
 const NO_HOLDER: u32 = u32::MAX;
 
+/// [`Tx::nested`] of a value that is no grafted local's read inside
+/// another grafted local's right-hand side.
+const NOT_NESTED: u32 = u32::MAX;
+
 /// A value's part in a saturate GLSL's opt_algebraic makes of a min of a
 /// max ([`saturates`]).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -657,6 +664,10 @@ struct Tx<'m, 's, 'r, 'a> {
     /// (its value id, or [`NO_HOLDER`]) and the root's place in it, the
     /// order GLSL flattens the products in ([`defer_rhs`]).
     holder: &'a mut [(u32, u32)],
+    /// The read of a grafted local inside another grafted local's
+    /// right-hand side ([`grafts`]): the read of that other local, where
+    /// both right-hand sides are made; [`NOT_NESTED`] for any other value.
+    nested: &'a mut [u32],
     locals: &'a mut [VarId],
     uniforms: &'a mut [VarId],
     inputs: &'a mut [VarId],

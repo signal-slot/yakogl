@@ -76,8 +76,8 @@
 use super::mali_codegen::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
-    SWIZZLE_IDENTITY,
+    AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Splat, Src, ValueId,
+    VarDecl, SWIZZLE_IDENTITY,
 };
 use crate::shaderc::online::mesa_fold;
 use core::cell::Cell;
@@ -134,6 +134,12 @@ struct Tree<'m, 'a, 'f> {
     /// The module's [`Module::returns`] name its values: it has its
     /// precision tables and [`ilt_trees`] did not renumber it.
     returns: bool,
+    /// The splat table ([`Module::splat`]) carried through the rewrites
+    /// of the shader NIR's entry ([`passes_nir`]): a vector operation
+    /// [`Tree::reassociate_constant`] makes a scalar is read as a scalar
+    /// operand (`Splat::Scalar`). Empty for [`passes`] and for a stage
+    /// without the table.
+    splat: &'a mut [Splat],
 }
 
 /// The storage of a function's `in` parameter, which is what a value of
@@ -182,6 +188,9 @@ pub struct Shape<'s> {
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
+    /// The splat table as the passes left it ([`Tree::splat`]); empty:
+    /// the module's own.
+    pub splat: &'s [Splat],
     /// The module keeps its origin table (ir.rs `Module::origin`, with
     /// `origin_args` and `splat`): the shader NIR's entry
     /// ([`passes_nir`]), whose rewrites take only `Plain` additions and
@@ -214,7 +223,11 @@ impl<'s> Shape<'s> {
             local_prec: self.local_prec,
             origin: if self.keeps_origin { m.origin } else { &[] },
             origin_args: if self.keeps_origin { m.origin_args } else { &[] },
-            splat: if self.keeps_origin { m.splat } else { &[] },
+            splat: match (self.keeps_origin, self.splat.is_empty()) {
+                (false, _) => &[],
+                (true, true) => m.splat,
+                (true, false) => self.splat,
+            },
             ..*m
         }
     }
@@ -305,6 +318,7 @@ fn run<'s>(
     for (i, p) in prec.iter_mut().enumerate() {
         *p = m.prec_of(ValueId(i as u32));
     }
+    let splat = scratch.alloc_copy(if !walks && m.splat.len() == n { m.splat } else { &[] }).map_err(oom)?;
     let mut t = Tree {
         m,
         instrs,
@@ -321,6 +335,7 @@ fn run<'s>(
         call_var,
         fold: walks,
         returns: trees.is_none() && m.has_prec(),
+        splat,
     };
     t.count();
     if t.struct_array_reads() {
@@ -339,7 +354,7 @@ fn run<'s>(
     if !t.changed && trees.is_none() {
         return Ok(None);
     }
-    let Tree { instrs, comps, prec, .. } = t;
+    let Tree { instrs, comps, prec, splat, .. } = t;
     let local_prec = if prec.is_empty() { &[] } else { &*local_prec };
     /* every instruction the passes left alone (same op, same sources, same
      * width) keeps its exact width, as the stage without the passes has
@@ -352,12 +367,20 @@ fn run<'s>(
     let keep = m.lanes.len() == n;
     let lanes = scratch.alloc_filled(if keep { n } else { 0 }, 0u8).map_err(oom)?;
     for (i, l) in lanes.iter_mut().enumerate() {
-        if instrs[i] == m.instrs[i] && comps[i] == m.comps_of(ValueId(i as u32)) {
+        let same_width = comps[i] == m.comps_of(ValueId(i as u32));
+        if instrs[i] == m.instrs[i] && same_width {
             *l = m.lanes[i];
+        } else if !walks {
+            /* the shader NIR's entry: a rebalanced tree is of one type
+             * and a swapped constant moves within one width, except the
+             * operation of two scalar constants `update_type` makes a
+             * float ([`Tree::reassociate_constant`]), one lane */
+            *l = if same_width { m.lanes[i] } else { comps[i] };
         }
     }
     let nodes = trees.map(|t| (t.nodes, t.body));
-    let shape = Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec, keeps_origin: !walks };
+    let splat = &*splat;
+    let shape = Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec, splat, keeps_origin: !walks };
     Ok(Some((&*instrs, shape)))
 }
 
@@ -2198,7 +2221,27 @@ impl Tree<'_, '_, '_> {
                 let w2 = self.width(ir2);
                 let scalar = |s: Src| (0..w2 as usize).all(|i| s.swizzle[i] == s.swizzle[0]);
                 if w2 > 1 && scalar(s2[0]) && scalar(s2[1]) {
-                    return Err(MaliError::ArithConstant);
+                    /* `ir2` becomes a float of two scalar constants: its
+                     * one lane, which its reader reads in each of its
+                     * lanes (glsl_to_nir's vector-scalar operation) */
+                    if self.uses(ir2) != Use::Alu(parent.0) || parent == ir1 {
+                        return Err(MaliError::ArithConstant);
+                    }
+                    let Some(sp) = self.splat.get_mut(ir2.0 as usize) else {
+                        return Err(MaliError::ArithConstant);
+                    };
+                    *sp = Splat::Scalar;
+                    s2 = s2.map(|x| Src { swizzle: [x.swizzle[0]; 4], ..x });
+                    self.comps[ir2.0 as usize] = 1;
+                    let Some(IrOp::Alu(ap, mut sp)) = self.op(parent) else {
+                        return Err(MaliError::Defect(Defect::IrIndex));
+                    };
+                    for x in sp.iter_mut() {
+                        if x.val == ir2 {
+                            x.swizzle = [0; 4];
+                        }
+                    }
+                    self.instrs[parent.0 as usize] = IrOp::Alu(ap, sp);
                 }
             }
             s1[2] = s1[1];
