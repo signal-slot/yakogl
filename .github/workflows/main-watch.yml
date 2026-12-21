@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # A cheap check of main between the nightly runs (docs/ci.md, "The scheduled
-# check of main"). The gate runs on pull requests and once a night; a change
+# check of main"). Its question is the rows main's change reaches; whether
+# the tip builds is main-build.yml's, on every push, in minutes; every row
+# is the nightly's (docs/ci.md, section 9). The gate runs on pull requests and once a night; a change
 # that breaks a row it did not reach (the gate's `--changed` runs only the
 # rows a diff reaches) stays on main until the next night's run, and every pull
 # request that reaches the row fails meanwhile (2026-11-30: 15.5 h). This
@@ -17,6 +19,11 @@
 #     make together (each passed alone) is red here, before the environment
 #     step and whatever that step's state;
 #   - then it prepares the environment as gate.yml does and runs
+#     tools/ci/build_check.sh: `cargo check -p yakogl --lib` in each GPU's
+#     feature set (the same check as main-build.yml; seconds on a warm
+#     cache). A tree that does not compile is red here, and the rows do
+#     not run;
+#   - then it runs
 #     `tools/check.sh --no-clippy --changed <the record's commit>` with the
 #     newest reads record (tools/ci/fetch_reads_record.py): the rows main's
 #     change since the record reaches, the rows whose definition changed
@@ -108,6 +115,15 @@ jobs:
       - name: the gate host has every tool
         if: steps.seen.outputs.run == 'true'
         run: tools/setup-gate-host.sh --check
+      # The library in each GPU's feature set (tools/ci/build_check.sh, a few
+      # minutes): a tree that does not compile is red here, before the rows,
+      # and the steps after it do not run. Its output is in the artifact.
+      - name: the library builds for each GPU (tools/ci/build_check.sh)
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          mkdir -p build
+          tools/ci/build_check.sh 2>&1 | tee build/build-check.log
+          test "${PIPESTATUS[0]}" -eq 0
       # The diff from the record's commit: the rows main's change since it
       # reaches (tools/check_reads.py plan).
       - name: tools/check.sh, the rows main's change since the nightly reaches
@@ -141,6 +157,7 @@ jobs:
         with:
           name: main-watch-${{ github.sha }}
           path: |
+            build/build-check.log
             build/gate-ci.log
             build/check-fail/
           if-no-files-found: ignore

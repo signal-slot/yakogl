@@ -1324,6 +1324,13 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   only a run on main sees. A break that shows only inside a row of
   `check.sh` (a self-test that starts `check.sh`, a test) is not seen here:
   that is the next step's, or the nightly's.
+- **The build, before the rows.** After the environment steps,
+  `tools/ci/build_check.sh` (section 9): a tree that does not compile is
+  red at once, and the rows do not run. `red_main_issue.py` names the
+  failed step (it does so when there is no check.sh log). On the runner's
+  warm build cache it takes seconds. The nightly does not run this step:
+  its rows build every set, and a step that stopped its job would cost it
+  the rows' results and the reads record.
 - **Rows.** The environment steps are those of `gate.yml` (the entries
   `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
   list, in `deps.toml`), then `tools/check.sh --no-clippy --changed
@@ -1367,3 +1374,55 @@ What `main-watch.yml` does not run: the clippy rows, the prove mode, and any
 row when main's tip already has a successful `gate.yml` or `main-watch.yml`
 run (section 7). Those are the nightly's alone, so the nightly stays the
 backstop for the whole.
+
+## 9. The colour of main's tip (`main-build.yml`)
+
+Three runs check main, each for its own question:
+
+| Workflow | When | Question | Time |
+|---|---|---|---|
+| `main-build.yml` | every push to main, every pull request, by hand | does the tree build? | minutes |
+| `main-watch.yml` | three times a day (section 7) | the rows main's change reaches | up to 90 minutes |
+| `gate.yml` | pull requests, nightly | every row (the nightly: clippy too) | hours |
+
+Until 2026-12-22 no run completed on main's tip: `gate.yml` does not run
+on a push, and main-watch's runs were cut at their limit (issue #30776).
+connected takes main's colour from the push runs on main of the
+workflows it has also seen on pull requests, so it knew none for yakogl:
+its "stop landing while main is red" did nothing. On 2026-12-21 two pull
+requests, each green, together broke the Mali crate's build (one listed
+`tan` in `snir/builtins.rs`, the other lacked its `mod tan;`), and
+nothing said so for hours.
+
+- **Steps.** `tools/ci/whole_tree.sh` (section 7), then
+  `tools/ci/build_check.sh`: `cargo check -p yakogl --lib
+  --no-default-features --features <set>` for one set per GPU, each with
+  `shaderc-online` (Mali with `no-shader-table`), one after the other. The
+  GPU features exclude each other, so `--workspace` (which unifies the
+  members' features) always fails, and `--tests` or `--all-targets` fail
+  on test targets that need features of their own. The output is
+  `build/build-check.log` in the artifact.
+- **Runner.** GitHub-hosted (`ubuntu-latest`), with its own Rust toolchain
+  (reported, never pinned). The build scripts compile only the C the tree
+  vendors and read no firmware blob, no Mesa tree and no dependency
+  layout, so the gate's environment is not needed. So a run never queues
+  behind the gate's jobs on the `yakogl-gate` runners: connected waits for
+  the tip's answer before it lands the next change. A fork's pull request
+  runs here too: GitHub's runner, a token that only reads, no secret.
+- **Pull requests.** connected learns which workflows give main's colour
+  from the ones it sees on pull requests, and a pull request that does not
+  build is red in minutes instead of after the gate's hours.
+- **Concurrency.** One group per pull request and one for main; a newer
+  run cancels the older one. A cancelled run is no colour, neither red
+  nor green, and the newer run checks the older commit's change too, as
+  part of its tree. So the run of a commit X may be cancelled; the answer
+  for X is in the run of the next commit.
+- **Red.** A failed run of a push to main runs `red_main_issue.py` in a
+  job of its own (as `gate.yml`'s `red-main`): it names the failed steps
+  and the commits since the last green run of `main-build.yml` on main. A
+  pull request's run never reaches that job.
+- **Cost.** One run per push, about 110 to 170 a day, and one per push to
+  a pull request. A cold build of the four sets took 129 s on a busy
+  64-core host and seconds warm; the hosted runner builds cold each time
+  (no cache), on 4 cores.
+
