@@ -236,6 +236,8 @@ pub(super) fn int_bool(
             Op::Alu(Bcsel, _) if matches!(origin, Some(Origin::Select { .. })) => {}
             /* a vector's lane at a run-time index (lanes.rs) */
             Op::Alu(Bcsel, _) if super::lanes::lane_bcsel(m, v) => {}
+            /* `v[i] = x`: GLSL's vector_insert, the same select */
+            Op::Alu(Bcsel, _) if matches!(origin, Some(Origin::LaneStore)) => {}
             Op::Alu(Bcsel, _) => {
                 return Err(shape(
                     "a select (?: is an if in GLSL IR, ast_to_hir.cpp:1985-2010, M4; a matrix or struct == is a \
@@ -410,6 +412,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Imul => (NirOp::Imul, 0, comps),
             Idiv => (NirOp::Idiv, 0, comps),
             Ineg => (NirOp::Ineg, inf, comps),
+            /* `v[i] = x`: nir_vector_insert's select (ir.rs `LaneStore`) */
+            Bcsel if m.origin_of(v) == Some(Origin::LaneStore) => (NirOp::Bcsel, 0, comps),
             _ => return Err(shape("an operation outside the step-1 class")),
         })
     }
