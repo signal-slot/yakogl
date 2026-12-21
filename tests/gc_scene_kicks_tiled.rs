@@ -331,8 +331,80 @@ fn shadow_depth_only_pass_takes_the_tiled_arm() {
     }
 }
 
-/* RS byte figures (sa-host-predict's request (b)): none exists. The stand-in
- * OSAL reads a kick's stream length (`stream_bytes`) and counts RS jobs by
- * shape, but nothing in `common/gc_scenes.rs` or `tools/hostharness` decodes
- * an RS job's width, height or stride into bytes moved, so no byte column is
- * pinned here and the harness is not changed. */
+/* RS byte figures (sa-host-predict's request (b)): only the fills' bytes
+ * exist (`TsTally::fill_bytes`, added for W8 below); no column of the copies'
+ * bytes is pinned here. */
+
+/* ---- W8: the fast colour clear of a shadow, by scene ---------------------------------- */
+
+/// One warm frame's [`TsTally`] of `scene`, `gc_tiled_rt` on or off (the
+/// other knobs off), in the `Done` model (the stream is the same in both):
+/// every counted frame's tally, which must all be equal.
+fn ts_frame(on: bool, scene: fn() -> Box<dyn FnMut()>) -> TsTally {
+    use std::cell::RefCell;
+    let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
+    let tallies = RefCell::new(Vec::new());
+    let hooks = Hooks {
+        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        each_frame: Some(Box::new(|_| tallies.borrow_mut().push(ts_tally()))),
+        after_frame: Some(Box::new(|n| {
+            let mut t = tallies.borrow_mut();
+            let before = t.pop().expect("each_frame's mark");
+            t.push(ts_tally().since(&before));
+            if n == FRAMES {
+                gc_debug_set_tiled_rt(0);
+            }
+        })),
+    };
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_full(Gpu::Done, scene, hooks)));
+    gc_debug_set_tiled_rt(0);
+    r.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    let counted = tallies.into_inner().split_off(FIRST_COUNTED - 1);
+    assert!(counted.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {counted:?}");
+    counted[0]
+}
+
+/// W8 (docs/notes/gc-tiled-wire.md) by scene, measured at this commit
+/// (`TsTally`, the stand-in's reading of the streams): with the knob on,
+/// terrain's shadow has two spans a frame (`gc_scene_kicks_tiled_rt.rs`).
+/// The terrain pass's opens with a whole colour clear fused with its depth
+/// clear; its colour becomes the fast clear of the shadow's colour TS (the
+/// depth stays an RS fill): one TS fill, the pass's one draw reads and
+/// updates the TS, and the span's copy back is the TS-sourced resolve. The
+/// overlay's span is tiled in, so its TS is not valid and its copy back is
+/// the plain one. The RS job counts
+/// above do not move (the TS fill is a fill, the TS resolve a copy back);
+/// the bytes the fills write fall by the shadow's 800x600x4 and rise by its
+/// TS buffer's 7 680, the note's price (`gc-slow-host-counts.md`). Shadow
+/// and refract take no colour shadow, so W8 changes nothing there. With the
+/// knob off no stream has any TS work.
+#[test]
+fn w8_terrain_fast_clears_its_shadow_and_shadow_and_refract_do_not_change() {
+    const SHADOW_FILL: u64 = 800 * 600 * 4;
+    const TS_FILL: u64 = 7680;
+    for (name, scene, want) in [
+        (
+            "terrain",
+            terrain as fn() -> Box<dyn FnMut()>,
+            Some(TsTally { ts_fills: 1, ts_resolves: 1, ts_draws: 1, fill_bytes: 0 }),
+        ),
+        ("shadow", shadow, None),
+        ("refract", refract, None),
+    ] {
+        let off = ts_frame(false, scene);
+        let on = ts_frame(true, scene);
+        eprintln!("{name}: W8 knob off {off:?}, on {on:?}");
+        assert_eq!((off.ts_fills, off.ts_resolves, off.ts_draws), (0, 0, 0), "{name}: knob off has no TS work");
+        match want {
+            Some(w) => {
+                assert_eq!(
+                    (on.ts_fills, on.ts_resolves, on.ts_draws),
+                    (w.ts_fills, w.ts_resolves, w.ts_draws),
+                    "{name}"
+                );
+                assert_eq!(on.fill_bytes + SHADOW_FILL, off.fill_bytes + TS_FILL, "{name}: the fill bytes saved");
+            }
+            None => assert_eq!(on, off, "{name}: W8 changes nothing"),
+        }
+    }
+}

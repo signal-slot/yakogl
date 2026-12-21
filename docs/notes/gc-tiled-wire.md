@@ -757,6 +757,66 @@ agree with `layout.rs`. It does not show what the hardware does.
   (`gc-ts-probe.md`, "What each outcome means", row "`YES` and arm 1 `YES`").
   The probe does not cover the PE updating the TS on a draw into a cleared
   tile. That stays W8's own board check, after W7. **W8 may follow W7.**
+- **Status (item w8-ts-pe-update): built on the host behind `gc_tiled_rt`,
+  which stays off by default; the board check is still owed.** No board has
+  run it: the probe cannot check the PE updating the TS, so W8 waits for its
+  own X2 run (the "Board check" below) before W6 or W9 lean on it.
+  - Validity lives in the stream's shadow track (`tiled_rt::Track`,
+    `ts_clear`), not in the shadow, because nothing of a shadow carries over
+    a kick. A shadow tracked anew (tiled in, or after another shadow) has no
+    valid TS. A draw re-entering the same shadow in the same stream keeps it.
+    A draw that is recorded again in a new frame rolls it back with the
+    track.
+  - The fast clear (`backend.rs` `emit_ts_fast_clear`, words
+    `tiled_rt::fast_clear` = `rs_clear::colour_fast_clear` with
+    AUTO_DISABLE) takes the clears `rs_clear_of` already gives the RS:
+    whole, unscissored, every channel, the open stream's active shadow,
+    and a shadow that has a TS. The TS fill replaces the fill of the pixels,
+    with the fill's pixel as the clear value. A depth/stencil plane of the
+    same clear stays its RS fill, recorded first. Any other clear keeps
+    today's path, and the TS stays not valid.
+  - While the TS is valid, the shadow's draws write `TS_MEM_CONFIG`
+    `COLOR_FAST_CLEAR | COLOR_AUTO_DISABLE` and the clear value (`_EXT` the
+    same word). So the PE reads the TS and marks the tiles it writes.
+    `TS_COLOR_AUTO_DISABLE_COUNT` is written by the fast clear only, as
+    Mesa does. `pe_key` keys the valid bit and the clear value.
+  - The copy back of a shadow with a valid TS is the TS-sourced resolve
+    (`tiled_rt::ts_resolve` = `rs_clear::ts_resolve`: TILED, the 128B mode,
+    `RS_EXTRA_CONFIG` 0, probe arms 0 and 1). It sits behind the same flush
+    and RA-PE stall as the plain copy back. `tiled_rt::RESERVE_WORDS` grew
+    from 48 to 56 words so the longer resolve (50 words) fits; only a stream
+    that tracks a shadow keeps that room.
+  - The fast clear and the resolve write TS state outside a draw, so both
+    call `dedup::invalidate()`.
+  - Where the TS cannot be used, it is switched off instead. A tile-in, a
+    new shadow, and an RS fill of the shadow's own pixels leave it not
+    valid. W10's direct sampling (`gc_tiled_sample`) is refused while it is
+    valid, because the sampler reads no TS (TX_CTRL 0): the copy back is
+    made and the storage is sampled. On the GPU, AUTO_DISABLE stops the
+    fast-clear reads once every tile has been written.
+  - With the knob off no shadow is tracked, so no stream changes.
+  - Host tests:
+    - `tests/gc_tiled_rt.rs` (the `w8_` cases): the fast clear's and the
+      resolve's words in the stream; the draw's TS words; the TS after a
+      draw that covers half the target (left half written, right half still
+      cleared, in the test's TS model); and the pixels equal to the knob-off
+      run's over poisoned memory. Also: no valid TS for a scissored clear,
+      with the RS clear off, or for a depth-only clear; knob off equal to
+      the knob never set; a fresh fast clear in every frame.
+    - `src/vivante/backend_tests_tiled_rt.rs`: the resolve survives a
+      stream overflow, and no direct sampling with a valid TS.
+    - `src/vivante/tiled_rt.rs`: the reserve and the two word builders.
+    - `tests/gc_scene_kicks_tiled.rs` (`w8_`, the stand-in's
+      `common/gc_scenes.rs` `TsTally`): per frame, terrain has one TS fill,
+      one draw with a valid TS and one TS-sourced resolve. Its fill bytes
+      fall by 1 920 000 and rise by 7 680, as priced below. Shadow and
+      refract do not change. The RS job and kick counts do not move.
+    - The fill's and the TS registers' words are checked against Mesa's
+      in `tests/gc_ts_fast_clear.rs` (the ts-clear golden). Two differences
+      remain. The golden's `TS_MEM_CONFIG` carries compression and depth
+      bits ("Compression" below). The golden's core has no AUTO_DISABLE, so
+      the count and its bit are not in it; probe arm 1 is their board
+      answer.
 - **What it saves: bytes, not RS jobs.** At the tip a clear is already an RS
   fill (`rs_clear.rs`, plan #328), not a quad. `tests/gc_scene_kicks_tiled.rs`
   pins "RS other" (fills and linear copies) at **9, 3 and 4** a frame for
