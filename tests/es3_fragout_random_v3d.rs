@@ -756,7 +756,8 @@ fn every_render_target_writes_the_channels_deqp_compares() {
 
 /// The five image failures, one by one: RT 0 keeps its alpha rule (its
 /// format has no alpha, so the stored alpha is not written), and every RT
-/// past it writes all four channels.
+/// past it writes all four channels, except one without an alpha channel (alpha bits 0)
+/// one, which keeps its own alpha bit masked as RT 0 does.
 #[test]
 fn the_image_failures_write_alpha_past_attachment_0() {
     let _g = context();
@@ -766,7 +767,8 @@ fn the_image_failures_write_alpha_past_attachment_0() {
         assert_eq!(written(&j, 0), 0x7, "seed {seed}: RT 0 without alpha");
         assert!(j.rt_colormask_own, "seed {seed}: RT 1..3 have their own masks");
         for rt in 1..c.formats.len() {
-            assert_eq!(written(&j, rt), 0xf, "seed {seed}: RT {rt}");
+            let want = if channels(c.formats[rt]) < 4 { 0x7 } else { 0xf };
+            assert_eq!(written(&j, rt), want, "seed {seed}: RT {rt}");
         }
         for rt in c.formats.len()..GLES_MAX_TARGETS {
             assert_eq!(written(&j, rt), 0, "seed {seed}: RT {rt} has no colour buffer");
