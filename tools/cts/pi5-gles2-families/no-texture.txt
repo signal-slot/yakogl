@@ -9,7 +9,3 @@
 # S4, S5f, TF, U1 and the sampler cases of the rest. Fix: P10 texture wiring,
 # plan #384.
 dEQP-GLES2.functional.shaders.random.texture.*
-dEQP-GLES2.functional.shaders.discard.*_texture
-dEQP-GLES2.functional.shaders.struct.uniform.sampler_*
-dEQP-GLES2.functional.uniform_api.value.*.render.*sampler*
-dEQP-GLES2.functional.uniform_api.random.*

@@ -8,4 +8,3 @@
 # shared_colorbuffer.*_stencil_index8 cases, the same pending error at the
 # next glCreateProgram. The cases that only clear renderbuffers pass. Fix: P10
 # texture wiring, plan #384.
-dEQP-GLES2.functional.fbo.render.*	^(Got unexpected error|glCreateProgram\(\): glGetError\(\) returned GL_INVALID_OPERATION)
