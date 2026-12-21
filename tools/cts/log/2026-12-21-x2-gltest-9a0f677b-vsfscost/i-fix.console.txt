@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-9a0f677b-vsfscost: image I (the UNK008A0 change, from its commit), the arms read from the console
+gl_test: vsfscost L r0 k20 thin0: 16384 tris, 0 px, busy 8387 us min, 511.95 ns/tri, 6703080 cyc, wall 8 ms
+gl_test: vsfscost L r0 k20 thin1: 16384 tris, 65536 px, busy 26527 us min, 1619.11 ns/tri, 21213556 cyc, wall 26 ms
+gl_test: vsfscost L r0 k20 wide2: 16384 tris, 131072 px, busy 35598 us min, 2172.72 ns/tri, 28457288 cyc, wall 36 ms
+gl_test: vsfscost L r0 k20 big: 64 tris, 131072 px, busy 18723 us min, 292548.82 ns/tri, 14963820 cyc, wall 18 ms
+gl_test: vsfscost T r7 k0 zero: 16384 tris, 0 px, busy 779 us min, 47.55 ns/tri, 610246 cyc, wall 0 ms
+gl_test: vsfscost T r7 k0 wide2: 16384 tris, 131072 px, busy 2474 us min, 151.03 ns/tri, 1969166 cyc, wall 2 ms
+gl_test: vsfscost T r7 k10 zero: 16384 tris, 0 px, busy 787 us min, 48.03 ns/tri, 610290 cyc, wall 1 ms
+gl_test: vsfscost T r7 k10 wide2: 16384 tris, 131072 px, busy 15165 us min, 925.59 ns/tri, 12110220 cyc, wall 15 ms
+gl_test: vsfscost L r7 k0 zero: 16384 tris, 0 px, busy 9391 us min, 573.19 ns/tri, 7505088 cyc, wall 9 ms
+gl_test: vsfscost L r7 k0 wide2: 16384 tris, 131072 px, busy 9896 us min, 604.05 ns/tri, 7911476 cyc, wall 10 ms
+gl_test: vsfscost L r7 k10 zero: 16384 tris, 0 px, busy 9123 us min, 556.86 ns/tri, 7292420 cyc, wall 9 ms
+gl_test: vsfscost L r7 k10 wide2: 16384 tris, 131072 px, busy 23393 us min, 1427.79 ns/tri, 18691540 cyc, wall 23 ms
+gl_test: vsfscost T r1 k0 zero: 16384 tris, 0 px, busy 273 us min, 16.70 ns/tri, 214464 cyc, wall 0 ms
+gl_test: vsfscost T r3 k0 zero: 16384 tris, 0 px, busy 447 us min, 27.32 ns/tri, 345612 cyc, wall 0 ms
+gl_test: vsfscost L r1 k0 zero: 16384 tris, 0 px, busy 8465 us min, 516.67 ns/tri, 6768976 cyc, wall 8 ms
+gl_test: vsfscost L r3 k0 zero: 16384 tris, 0 px, busy 8662 us min, 528.70 ns/tri, 6926634 cyc, wall 8 ms
+gl_test: vsfscost C40 r7 k0 zero: 16384 tris, 0 px, busy 10091 us min, 615.93 ns/tri, 8071674 cyc, wall 10 ms
+gl_test: vsfscost C40 r7 k10 wide2: 16384 tris, 131072 px, busy 24180 us min, 1475.83 ns/tri, 19335782 cyc, wall 24 ms
+gl_test: vsfscost C10 r0 k0 zero: 16384 tris, 0 px, busy 2449 us min, 149.48 ns/tri, 1951366 cyc, wall 2 ms
+gl_test: vsfscost C10 r0 k10 wide2: 16384 tris, 131072 px, busy 16086 us min, 981.84 ns/tri, 12863128 cyc, wall 16 ms
+gl_test: vsfscost C10 r0 k20 wide2: 16384 tris, 131072 px, busy 29610 us min, 1807.30 ns/tri, 23676762 cyc, wall 29 ms
+gl_test: vsfscost C40 r0 k0 zero: 16384 tris, 0 px, busy 9211 us min, 562.23 ns/tri, 7359628 cyc, wall 9 ms
+gl_test: vsfscost C40 r0 k10 wide2: 16384 tris, 131072 px, busy 22863 us min, 1395.46 ns/tri, 18270436 cyc, wall 23 ms
+gl_test: vsfscost C40 r0 k20 wide2: 16384 tris, 131072 px, busy 36391 us min, 2221.16 ns/tri, 29102142 cyc, wall 36 ms
+gl_test: case 262 vsfscost: PASS

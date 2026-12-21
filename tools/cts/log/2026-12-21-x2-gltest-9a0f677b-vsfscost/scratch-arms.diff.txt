@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-9a0f677b-vsfscost: the one-line change of each scratch image (C, D, E, F; E's also built images G and H), not for main as it stands
+diff --git a/src/vivante/shader.rs b/src/vivante/shader.rs
+--- a/src/vivante/shader.rs
++++ b/src/vivante/shader.rs
+@@ -376 +376 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
+-    c.state(GC_VS_LOAD_BALANCING, vs.vs_load_balancing);
++    c.state(GC_VS_LOAD_BALANCING, 0x0f3f_0241); /* SCRATCH lb */
+diff --git a/src/vivante/shader.rs b/src/vivante/shader.rs
+--- a/src/vivante/shader.rs
++++ b/src/vivante/shader.rs
+@@ -378 +378 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
+-    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
++    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x88 / vs_output_count.max(1)) << 20) /* SCRATCH half */);
+diff --git a/src/vivante/shader.rs b/src/vivante/shader.rs
+--- a/src/vivante/shader.rs
++++ b/src/vivante/shader.rs
+@@ -378 +378 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
+-    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
++    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x44 / vs_output_count.max(1)).max(1) << 20) /* SCRATCH quarter */);
+diff --git a/src/vivante/shader.rs b/src/vivante/shader.rs
+--- a/src/vivante/shader.rs
++++ b/src/vivante/shader.rs
+@@ -378 +378 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
+-    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
++    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x22 / vs_output_count.max(1)).max(1) << 20) /* SCRATCH eighth */);
