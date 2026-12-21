@@ -14,6 +14,13 @@
 # gate-row: run: selftest_row tools/cts/deps-selftest.sh
 set -u
 
+# The inherited locale is not under test. A LC_ALL naming a locale this
+# machine lacks (ja_JP.UTF-8 on the owner's host) makes every bash child
+# print a setlocale warning on stderr; a build's log then holds one line more
+# than the case that counts its lines expects. The test sets its own.
+export LC_ALL=C.UTF-8
+unset LANGUAGE
+
 HERE=$(cd "$(dirname "$0")" && pwd)
 ENV_SH=$HERE/deps-env.sh
 # Every check line must run (tools/selftest_checks.sh): ok, check and absent
