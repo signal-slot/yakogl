@@ -130,21 +130,26 @@ if [ -n "$LEG" ]; then
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
-    [ -z "$CAP" ] || [ "$CAP" = 512 ] || die "--leg $LEG uses the 512-page cap; --cap-pages $CAP disagrees"
+    [ -z "$CAP" ] || die "--leg $LEG takes its cap from the fragment; drop --cap-pages"
     [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
-    KNOB=$LKNOB CAP=512 CASES=217
+    KNOB=$LKNOB CASES=217
     FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
     if [ ! -f "$FRAG" ]; then
         MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$FLEG.conf is missing; nothing was built"
         [ "$DRY" = 1 ] || die "$MSG"
         echo "pr-session.sh: warning: $MSG" >&2
+    else
+        # the cap is the fragment's own, stated there; no -D overrides it
+        CAP=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=//p' "$FRAG" | tail -1)
+        [ -n "$CAP" ] || die "fragment $FRAG does not state CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES"
     fi
+    CAP=${CAP:-fragment}
 fi
 CAP=${CAP:-0}
 CASES=${CASES:-175}
 case "$KNOB" in off) KCFG=n ;; on) KCFG=y ;; *) die "--knob off|on is required" ;; esac
-[[ $CAP =~ ^[0-9]+$ ]] || die "--cap-pages takes a number, not '$CAP'"
+[[ $CAP =~ ^[0-9]+$ ]] || [ -n "$LEG" ] || die "--cap-pages takes a number, not '$CAP'"
 CASES=$(tr -s ' ,' ',' <<< "$CASES" | sed 's/^,//; s/,$//')
 [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes case numbers, not '$CASES'"
 [ "$ONE" = 0 ] || [ "$GLM" = 1 ] || die "--one-in-flight is the glmark2 sample's option: add --glmark2"
@@ -173,7 +178,9 @@ if [ -n "$LEG" ]; then CMD="pr-session.sh $NAME --leg $LEG"; fi
 [ "$LOCAL" = 0 ] || CMD+=" --allow-local"
 
 # the Kconfig overlay, one -D per option (the knob and the cap are for both images)
-OVERLAY=("-DCONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+OVERLAY=("-DCONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG")
+# a leg's cap is its fragment's (-DEXTRA_CONF_FILE); a -D here would win over it
+[ -n "$LEG" ] || OVERLAY+=("-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
 # common-images.sh's am62p arguments
 ZBOARD=verdin_am62p/am62p54/a53
 ARM=(-DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n)
@@ -263,7 +270,9 @@ for i in "${!LABELS[@]}"; do
         "-DZEPHYR_MODULES=$MODS" "-DYAKOGL_DIR=$REPO" "${ARM[@]}" "${OVERLAY[@]}" ${!e}) > "$BUILD/$l.log" 2>&1 < /dev/null ||
         die "$l build failed ($BUILD/$l.log)" 1
     # the knob and cap in the image's .config, not only on the command line
-    CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+    CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG")
+    [ "$CAP" != fragment ] || die "fragment $FRAG states no cap" 1
+    CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
     [ -z "$PLACE" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$PLACE")
     for kv in "${CHK[@]}"; do
         want=$kv

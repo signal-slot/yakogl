@@ -50,14 +50,15 @@ has "$glm" 'tools/board.sh am62p run .*glmark2' "glmark2 run"
 # selftest points PR_CONFIGS_DIR at stand-ins
 FD=$(mktemp -d) || exit 1
 trap 'rm -rf "$FD"' EXIT
-: > "$FD/gl_test-217-off.conf"
-: > "$FD/gl_test-217-on.conf"
+echo CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512 > "$FD/gl_test-217-off.conf"
+echo CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512 > "$FD/gl_test-217-on.conf"
 leg() { PR_CONFIGS_DIR=$FD run "$@"; }
 for k in off on; do
     l=$(leg t --leg 217-$k) || fail "leg 217-$k failed"
     if [ $k = on ]; then K=y; ex=pr; else K=n; ex=stop; fi
     has "$l" "CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$K" "217-$k: knob"
-    has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512' "217-$k: cap"
+    has "$l" 'cap 512,' "217-$k: the fragment's cap"
+    lacks "$l" '-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES' "217-$k: no cap -D override"
     has "$l" 'CONFIG_GL_TEST_CASES="217"' "217-$k: case"
     has "$l" "-DEXTRA_CONF_FILE=$FD/gl_test-217-$k.conf" "217-$k: fragment"
     has "$l" 'CONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y' "217-$k: watchdog self-arm"
@@ -78,7 +79,10 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     l=$(real t --leg 217-$n) || { fail "leg 217-$n failed"; continue; }
     lacks "$l" 'warning|is missing' "217-$n: fragment found"
     has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y' "217-$n: knob"
-    has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512' "217-$n: cap"
+    lacks "$l" '-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES' "217-$n: no cap -D override"
+    fcap=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=//p' "$HERE/pr-configs/gl_test-$frag.conf")
+    [ -n "$fcap" ] || fail "217-$n: fragment states no FL_PROBE_MAX_PAGES"
+    has "$l" "cap $fcap," "217-$n: the fragment's cap"
     has "$l" 'CONFIG_GL_TEST_CASES="217"' "217-$n: case"
     has "$l" "-DEXTRA_CONF_FILE=$HERE/pr-configs/gl_test-$frag.conf" "217-$n: fragment"
     has "$l" 'pr-verdict.py --expect pr .*<label>[.]log 217' "217-$n: verdict command"
@@ -98,10 +102,18 @@ has "$miss" 'gl_test-217-on.conf is missing' "missing fragment"
 miss=$(PR_CONFIGS_DIR=$FD/none run t --leg 217-on) || fail "dry run with a missing fragment failed"
 has "$miss" 'warning: .*gl_test-217-on.conf is missing' "missing fragment warning"
 leg t --leg 217-on --knob off > /dev/null && fail "--leg with a disagreeing knob was accepted"
-leg t --leg 217-off --cap-pages 4 > /dev/null && fail "--leg with another cap was accepted"
+leg t --leg 217-off --cap-pages 512 > /dev/null && fail "--leg with a cap override was accepted"
+# every fragment a leg names states its cap (also the 175 and run C ones)
+for f in "$HERE"/pr-configs/gl_test-*.conf; do
+    grep -q '^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=[0-9]' "$f" || fail "$(basename "$f"): no explicit FL_PROBE_MAX_PAGES"
+done
+# a fragment without a cap is refused
+echo CONFIG_GL_TEST_CASES=217 > "$FD/gl_test-217-on.conf"
+leg t --leg 217-on > /dev/null && fail "a fragment without a cap was accepted"
+echo CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512 > "$FD/gl_test-217-on.conf"
 leg t --leg 217-on --cases 175 > /dev/null && fail "--leg with --cases was accepted"
 leg t --leg 218-on > /dev/null && fail "a bad leg was accepted"
-leg t --leg 217-on --knob on --cap-pages 512 > /dev/null || fail "--leg with agreeing options failed"
+leg t --leg 217-on --knob on > /dev/null || fail "--leg with agreeing options failed"
 
 run t --knob maybe > /dev/null && fail "a bad knob was accepted"
 run t > /dev/null && fail "a missing knob was accepted"
