@@ -375,7 +375,7 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
     c.state(GC_VS_LOAD_BALANCING, vs.vs_load_balancing);
     c.state(GC_VS_HALTI5_OUTPUT_COUNT, vs_output_count | ((vs_output_count * 0x10) << 8));
-    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
+    c.state(GC_VS_HALTI5_UNK008A0, vs_halti5_unk008a0(vs_output_count));
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
     c.state_multi(vs_halti5_output(0), &vs_output);
 
@@ -417,6 +417,30 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
         c.state_multi(gl_halti5_shader_attributes(0), &interp[..total_components.div_ceil(8)]);
     }
     true
+}
+
+/// The `VS_HALTI5_UNK008A0` word of a vertex shader with `vs_output_count`
+/// outputs (the position, the varyings and the point size, as
+/// `VS_OUTPUT_COUNT`).
+///
+/// Fields A (0xe) and B (0x10) are Mesa etnaviv 26.2.1's
+/// (`etnaviv_emit.c:140`, `0x0001000e | ((0x110/vs_output_count) << 20)`).
+/// Field C is Mesa's `0x110 / count` for one output only; from two outputs
+/// on it is `0x44 / count` (at least 1), a quarter of Mesa's.
+///
+/// What the field means is not known; what it does on the GC7000UL was
+/// measured (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
+/// Armadillo-X2). With Mesa's value a vertex shader with 7 varyings ran at
+/// less than half the speed of the same shader with none, with or without
+/// fragments, and for every shader length tried; with a quarter of it the
+/// same draw was ALU-bound like the shader without varyings. An eighth
+/// gained nothing more. VS_LOAD_BALANCING set to the one-output word changed
+/// nothing. With one output a smaller C gained nothing in the vertex stage
+/// and cost a fragment-heavy draw 1 to 2 %, so one output keeps Mesa's.
+pub fn vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
+    let n = vs_output_count.max(1);
+    let numerator = if n == 1 { 0x110 } else { 0x44 };
+    0x0001_000e | ((numerator / n).max(1) << 20)
 }
 
 /// The `SH_CONFIG` word: RTNE rounding, as Mesa writes it, on every part and
@@ -780,5 +804,51 @@ mod temp_limit_tests {
 
     fn check_temp_limits_for_test(vs: u32, fs: u32) -> bool {
         vs <= GC_MAX_TEMPS && fs <= GC_MAX_TEMPS
+    }
+}
+
+#[cfg(test)]
+mod unk008a0_tests {
+    use super::*;
+
+    /// The words for every output count a draw can have (the position, up
+    /// to 15 varyings, the point size). One output is Mesa's word; from two
+    /// on, field C is `0x44 / count` where Mesa's is `0x110 / count`.
+    #[test]
+    fn the_word_for_each_output_count() {
+        let want: [(u32, u32); 17] = [
+            (1, 0x1101_000e),  /* Mesa's: C 0x110 */
+            (2, 0x0221_000e),  /* Mesa 0x0881_000e */
+            (3, 0x0161_000e),  /* Mesa 0x05a1_000e */
+            (4, 0x0111_000e),  /* Mesa 0x0441_000e */
+            (5, 0x00d1_000e),  /* Mesa 0x0361_000e */
+            (6, 0x00b1_000e),  /* Mesa 0x02d1_000e */
+            (7, 0x0091_000e),  /* Mesa 0x0261_000e */
+            (8, 0x0081_000e),  /* Mesa 0x0221_000e: the case 262 arm with 7 varyings */
+            (9, 0x0071_000e),  /* Mesa 0x01e1_000e */
+            (10, 0x0061_000e), /* Mesa 0x01b1_000e */
+            (11, 0x0061_000e), /* Mesa 0x0181_000e */
+            (12, 0x0051_000e), /* Mesa 0x0161_000e */
+            (13, 0x0051_000e), /* Mesa 0x0141_000e */
+            (14, 0x0041_000e), /* Mesa 0x0131_000e */
+            (15, 0x0041_000e), /* Mesa 0x0121_000e */
+            (16, 0x0041_000e), /* Mesa 0x0111_000e: gl_test case 97, 15 varyings */
+            (17, 0x0041_000e), /* Mesa 0x0101_000e: 15 varyings and the point size */
+        ];
+        for (count, word) in want {
+            assert_eq!(vs_halti5_unk008a0(count), word, "{count} outputs");
+        }
+    }
+
+    /// Fields A and B are Mesa's in every word, and C never reaches 0 or
+    /// leaves its nine bits (VIVS_VS_HALTI5_UNK008A0_C__MASK 0x1ff00000).
+    #[test]
+    fn fields_a_and_b_are_mesas_and_c_stays_in_range() {
+        for count in 0..=17 {
+            let w = vs_halti5_unk008a0(count);
+            assert_eq!(w & 0x000f_ffff, 0x0001_000e, "{count}: A and B");
+            assert!((1..=0x1ff).contains(&(w >> 20)), "{count}: C {}", w >> 20);
+            assert_eq!(w & !0x1fff_ffff, 0, "{count}: bits above C");
+        }
     }
 }
