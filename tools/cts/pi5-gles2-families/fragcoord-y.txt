@@ -29,3 +29,17 @@ dEQP-GLES2.functional.texture.mipmap.cube.*	GL_INVALID_OPERATION
 dEQP-GLES2.functional.texture.completeness.cube.*	GL_INVALID_OPERATION
 dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube*	GL_INVALID_OPERATION
 dEQP-GLES2.functional.shaders.random.all_features.fragment.*	GL_INVALID_OPERATION
+#
+# Rows 1-16 slice at 05f6abccc (2026-12-20-pi5-gles2-05f6abcc-rows01-16):
+# image RT runs dEQP-GLES2.functional.shaders.random.texture.*: 37 Fail, 163
+# Pass. The only "draw refused" text in the whole console is this family's
+# "uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x10000): the
+# draw gives no framebuffer y transform", logged once for the kind right
+# before the first Fail (random.texture.fragment.0); the retired no-texture
+# text occurs nowhere in the slice. Each Fail ends "GL error 0x502 in
+# glDrawElements" and the group summary counts 37x "GL_INVALID_OPERATION at
+# glsRandomShaderCase.cpp:611". The rule moves here from no-texture, which
+# took these cases while the product table still sampled no texture; the y
+# transform is what these draws are refused for now. Fix: the framebuffer y
+# transform, as for the cases above.
+dEQP-GLES2.functional.shaders.random.texture.*
