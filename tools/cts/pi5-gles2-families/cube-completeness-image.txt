@@ -2,23 +2,29 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # cube-completeness-image: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
 #
-# Fail with no refusal and no GL error: 15 cases of texture.completeness.cube.*
+# Fail with no refusal and no GL error: texture.completeness.cube.*
 # (format_mismatch_*, missing_level_*, not_positive_level_0, npot_size_level_*;
 # "Image comparison failed", image T1) and shaders.texture_functions.vertex.
 # texturecubelod (image TF, message "Fail"). Slice 2026-12-20-pi5-gles2-
-# 05f6abcc-rows17-31. The consoles show no "draw refused" line and no GL error
-# for these cases: the draws were recorded and the picture differs from dEQP's
-# reference. THE CAUSE IS UNKNOWN; no measurement here tells whether the
-# incomplete-cube fallback or the cube level/face selection is wrong.
-# Issue to post (signal-slot/yakogl):
-#   Title: Pi 5 (V3D 7.1): 16 cube-map dEQP-GLES2 cases render a wrong picture without any refusal
-#   Body: At 05f6abccc on the Pi 5, texture.completeness.cube.{format_mismatch_*,
-#   missing_level_1*, missing_level_3*, not_positive_level_0, npot_size_level_*}
-#   (15 cases, image T1) and shaders.texture_functions.vertex.texturecubelod
-#   (image TF) end Fail ("Image comparison failed" / "Fail") while the draw is
-#   recorded (no "draw refused", no GL error). Find on the host with the
-#   gpu-v3d71 texture path whether the incomplete-cube fallback or the
-#   level/face selection is wrong; record the cause in docs/notes. Slice
-#   tools/cts/log/2026-12-20-pi5-gles2-05f6abcc-rows17-31.
+# 05f6abcc-rows17-31. The draws were recorded and the picture differs from
+# dEQP's reference. Two causes, both measured on the host with the gpu-v3d71
+# table (tests/v3d71_cube_complete.rs), neither in the level/face selection:
+#   1. completeness.cube.*: the GL core marks the cube incomplete and the
+#      table binds its black cube stand-in, but src/v3d/table71tex.rs's BLACK
+#      held six texels while the copy reads the GL core's layered storage,
+#      whose 1x1 rows are a pixel pair: faces 3..5 (-Y, +Z, -Z) were copied
+#      from the bytes after the array, not (0, 0, 0, 1). Fix: BLACK is six
+#      faces of tex_pitch(1) texels.
+#   2. vertex.texturecubelod: the texture, its chain, base level 0 and max
+#      level 8 are right; the sampler's wraps were not. The image reports ES
+#      2.0, so the look-up is the program's keyed face look-up, which wraps
+#      inside the face with the record's modes, and the 7.1 table forced
+#      every cube's wraps to CLAMP_TO_EDGE (the seamless rule) where dEQP's
+#      REPEAT takes the opposite edge. Fix: the table asks for seamless only
+#      in an ES 3.0 build (as Mesa's CubeMapSeamless), and sampler71 keeps
+#      GL's wraps for a non-seamless cube instead of refusing it.
+# Fixed by plan #570 item cube-complete (docs/notes/v3d71-texture-state.md
+# sections 1 and 7). The family stays until a Pi 5 slice built at or after
+# that fix shows these cases passing.
 dEQP-GLES2.functional.texture.completeness.cube.*	^Image comparison failed
 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod

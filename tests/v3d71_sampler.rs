@@ -296,11 +296,13 @@ fn seamless_cube() {
     for (n, _, _) in FIELDS {
         assert!(!n.to_lowercase().contains("seamless") && !n.to_lowercase().contains("cube"));
     }
-    // non-seamless is refused by name; a non-cube ignores the flag
+    // non-seamless (ES 2.0) is the program's keyed face look-up: the record
+    // is the one the wraps give, cube or not
     let ns = Input { seamless: false, ..cube };
-    assert_eq!(sampler71(&ns), Err(Refusal::CubeNonSeamless));
-    assert!(Refusal::CubeNonSeamless.message().contains("seamless"));
-    assert!(sampler71(&Input { seamless: false, ..flat }).is_ok());
+    assert_eq!(record(&ns), record(&flat));
+    assert_eq!(record(&Input { seamless: false, ..flat }), record(&flat));
+    let rep = sampler71(&Input { wrap_s: Wrap::Repeat, wrap_t: Wrap::Repeat, ..ns }).unwrap();
+    assert_eq!((rep.wrap_s, rep.wrap_t, rep.wrap_r), (WRAP_REPEAT, WRAP_REPEAT, WRAP_CLAMP));
 }
 
 #[test]
@@ -312,7 +314,6 @@ fn refusals_are_named() {
     assert_eq!(sampler71(&Input { lod_bias: 128.0, ..d }), Err(Refusal::BiasOutOfRange));
     assert!(sampler71(&Input { lod_bias: -128.0, ..d }).is_ok());
     for r in [
-        Refusal::CubeNonSeamless,
         Refusal::CompareFuncOutOfRange,
         Refusal::NanLod,
         Refusal::NanBias,

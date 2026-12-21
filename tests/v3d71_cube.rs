@@ -243,10 +243,13 @@ fn sampler_record_matches_the_reference_for_nearest_and_linear() {
     assert_eq!(d[0].smp[1], 0x0049_0000);
 }
 
+/// A non-seamless cube sampler (ES 2.0) is packed with the wraps it is
+/// given: the program's keyed face look-up applies them inside the face.
 #[test]
-fn a_cube_sampler_is_seamless_only() {
-    let i = Input { seamless: false, ..sampler_for(Filter::Linear) };
-    assert_eq!(sampler71::sampler71(&i), Err(sampler71::Refusal::CubeNonSeamless));
+fn a_non_seamless_cube_sampler_keeps_its_wraps() {
+    let i = Input { seamless: false, wrap_s: Wrap::Repeat, ..sampler_for(Filter::Linear) };
+    let smp = sampler71::sampler71(&i).unwrap();
+    assert_eq!((smp.wrap_s, smp.wrap_t, smp.wrap_r), (sampler71::WRAP_REPEAT, 1, 1));
 }
 
 #[test]

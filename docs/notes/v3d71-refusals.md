@@ -231,12 +231,11 @@ side halves `:144`, a stride that does not describe the image
 | texstate71 `BaseNotAligned` | `texstate71.rs:74` | not 64-byte aligned | | none |
 | texstate71 `TransferFunc{value}` | `texstate71.rs:79` | other than none or sRGB | | none |
 | texstate71 `TmuField{name,value}` | `texstate71.rs:83` | a TMU config field out of range | | none |
-| sampler71 `CubeNonSeamless` | `sampler71.rs:176` (msg `:193`, fires `:258`) | a cube map sampled non-seamlessly: 7.1 has no field to turn seamless off | GL ES 2.0 cube sampling the 4.2 emulation keys on the program | **115** only if the GL core asks for non-seamless; ES 3.0 is always seamless (`v3d71-cube-seamless.md`), so none is expected |
-| sampler71 `CompareFuncOutOfRange` | `sampler71.rs:178` | compare function above 7 | | none |
-| sampler71 `NanLod` / `NanBias` | `sampler71.rs:180`, `:182` | | | none |
-| sampler71 `BiasOutOfRange` | `sampler71.rs:185` | outside -128 <= bias < 128 | `GL_TEXTURE_LOD_BIAS` | none |
-| sampler71 `AnisotropyOutOfRange` | `sampler71.rs:187` | more than 16 taps | | none |
-| sampler71 `NanBorder` | `sampler71.rs:189` | | | none |
+| sampler71 `CompareFuncOutOfRange` | `sampler71.rs:179` | compare function above 7 | | none |
+| sampler71 `NanLod` / `NanBias` | `sampler71.rs:181`, `:183` | | | none |
+| sampler71 `BiasOutOfRange` | `sampler71.rs:186` | outside -128 <= bias < 128 | `GL_TEXTURE_LOD_BIAS` | none |
+| sampler71 `AnisotropyOutOfRange` | `sampler71.rs:188` | more than 16 taps | | none |
+| sampler71 `NanBorder` | `sampler71.rs:190` | | | none |
 | texfill71 `Texture(r)`, `Sampler(r)` | `texfill71.rs:46-47` (Display `:50-54`, built `:124-125`) | the module's refusal, passed through | | the two above |
 | tfuplan71 `UnsupportedType` | `tfuplan71.rs:43` (msg `:61`) | `v3d_tfu71_supports(ttype, true)` false | `glGenerateMipmap` of RGB9_E5, R32F, RG32F, RGBA32F | none of 118 (RGBA8) |
 | tfuplan71 `BadCpp` | `tfuplan71.rs:45` | bytes per texel not 1, 2, 4, 8, 16 | | none |
@@ -316,8 +315,9 @@ are wired since the table samples textures (section 10): on the host a 2D
 texture, a seamless cube map and a TFU mip chain are drawn with no refusal
 (`tests/v3d71_table_tex.rs`; the 64x64 RGBA8 chain is one TFU job with
 Mesa's `gl_mipgen` registers, so `tfuplan71::RasterDestination` is not met
-there). Case 115 shows `sampler71::CubeNonSeamless` only if the GL core
-asks for it; ES 3.0 never does.
+there). A non-seamless cube (an ES 2.0 build) is no refusal: the sampler
+keeps GL's wraps for the program's keyed face look-up
+(`docs/notes/v3d71-texture-state.md` section 7).
 
 Any other refusal text in the log is a defect of the 7.1 path or of the
 caller, and is a new cause for an issue, not an expected refusal.

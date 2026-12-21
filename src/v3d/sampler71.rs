@@ -12,10 +12,14 @@
 //! field layout is 4.2's, but a FOLLOWS border colour is four 32-bit words
 //! given as is (the 7.x TMU converts them itself, `:749-760`), where 4.2
 //! wants f16 values. Cube maps (`docs/notes/v3d71-cube-seamless.md`): the
-//! packet has no cube and no seamless field, a cube look-up (TMUSCM) is
+//! packet has no cube and no seamless field, and a cube look-up (TMUSCM) is
 //! seamless at 7.1 by prediction (U8, not measured) and ignores the wrap
-//! modes, and nothing can turn that off: a request for non-seamless
-//! filtering is refused by name.
+//! modes. A non-seamless cube (GL ES 2.0, where GL_TEXTURE_CUBE_MAP_SEAMLESS
+//! does not exist) is the program's: the GL core keys every cube look-up
+//! whose filters can see a seam (`LodKey::cube_noseam`), the compiler makes
+//! it a layer look-up of the face, and the TMU wraps that look-up inside
+//! the face with this record's wrap modes, so they are GL's, as given
+//! (docs/v3d-noseamless-cube.md; the 4.2 sampler keeps them the same way).
 //!
 //! Decisions (Mesa's sampler variant code is not vendored; these are this
 //! module's, not Mesa figures):
@@ -139,7 +143,8 @@ pub struct Input {
     /// The texture is a cube map.
     pub cube: bool,
     /// Seamless filtering wanted (read for a cube only). 7.1 has no control
-    /// for it: the TMU is seamless, so `false` on a cube is refused.
+    /// for it in the records: `false` (ES 2.0) leaves it to the program's
+    /// keyed face look-up, which reads the wrap modes (module docs).
     pub seamless: bool,
 }
 
@@ -170,10 +175,6 @@ impl Input {
 /// What 7.1 or the C packer cannot take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A cube map sampled non-seamlessly: no 7.1 sampler or texture field
-    /// turns the TMU's seamless filtering off (`v3d71-cube-seamless.md`
-    /// section 3); the 4.2 emulation keyed on the program is not available.
-    CubeNonSeamless,
     /// A compare function above 7.
     CompareFuncOutOfRange,
     /// A NaN level-of-detail limit.
@@ -192,9 +193,6 @@ pub enum Refusal {
 impl Refusal {
     pub const fn message(self) -> &'static str {
         match self {
-            Refusal::CubeNonSeamless => {
-                "V3D 7.1: a cube map is always filtered seamlessly, the sampler and texture records have no field to turn it off"
-            }
             Refusal::CompareFuncOutOfRange => "V3D 7.1 sampler: depth compare function above 7",
             Refusal::NanLod => "V3D 7.1 sampler: a NaN level-of-detail limit",
             Refusal::NanBias => "V3D 7.1 sampler: a NaN LOD bias",
@@ -254,9 +252,6 @@ fn bias_fixed(bias: f32) -> Option<i64> {
 /// are passed on as given: the clamp to 0..15, the mip-none rule and the
 /// rounding are the C packer's ([`pack`] repeats them).
 pub fn sampler71(i: &Input) -> Result<Sampler71, Refusal> {
-    if i.cube && !i.seamless {
-        return Err(Refusal::CubeNonSeamless);
-    }
     if i.compare_enabled && i.compare_func > 7 {
         return Err(Refusal::CompareFuncOutOfRange);
     }
