@@ -703,3 +703,21 @@ fn kept_jumps_pinned() {
     }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
+
+/// `loops.{do_while,for,while}_dynamic_iterations.select_iteration_count_fragment`
+/// (plan #494 item fix-fs-probe-bcsel, loop cause E): the bound `ub_true ?
+/// one*ui_three : 0` is an int select of a computed 32-bit lane on the bool
+/// uniform's word, `IMUL.i32` then `CSEL.u32.eq`. The shader NIR path gives
+/// Mesa's words but for the pass counter of the one kept loop; the old
+/// walks refuse the select as Arithmetic (nir_fs/instr_int.rs) and get no
+/// new shape, so `contract` holds them there as gaps. The while reference
+/// is drawn as the two others, its source rebuilt from the generator.
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn fs_dyn_select_iteration_count_is_mesa_with_the_loop_cap() {
+    for name in
+        ["fs_do_dyn_select_iteration_count", "fs_for_dyn_select_iteration_count", "fs_wh_dyn_select_iteration_count"]
+    {
+        mali_ref::assert_capped(&format!("deqp_loops2_{name}"), 1);
+    }
+}
