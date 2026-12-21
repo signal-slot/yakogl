@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-glmark2-1dd0e707: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=glmark2
+commit=1dd0e707b535da434beaaaa82f7e66d9388dd565
+date=2026-12-21
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's default 33-entry list, booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2
