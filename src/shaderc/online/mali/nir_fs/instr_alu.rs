@@ -672,9 +672,11 @@ pub(super) fn instr_alu_forms(
             /* one instruction per pair (`nir_lower_alu_width`), a lane
              * alone a scalar one ([`fold_group16`]'s zero product) */
             let fe = s[..2].iter().all(|x| front_end_constant(m, x.val, id.0 as usize, 0));
+            let link =
+                [0, 1].map(|k| matches!(m.def(s[k].val), Some(ir::Op::LoadInput { slot: IoSlot::Varying(_), .. })));
             for g in (0..w).step_by(2) {
                 let e = w.min(g + 2);
-                let r = fold_group16(a, &p[g..e], &q[g..e], fe)?;
+                let r = fold_group16(a, &p[g..e], &q[g..e], fe, link)?;
                 for i in g..e {
                     out[i] = Val::Const(r[i - g]);
                 }

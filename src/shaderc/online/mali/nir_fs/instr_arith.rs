@@ -239,7 +239,9 @@ pub(super) fn instr_arith(
                     /* the group is one instruction: [`fold_group16`]'s
                      * zero product (deqp_kfold_c_cmp29_fs's lane z) */
                     let fe = s[..2].iter().all(|x| front_end_constant(m, x.val, id.0 as usize, 0));
-                    let r = fold_group16(a, &p[..g1 - g0], &q[..g1 - g0], fe)?;
+                    let link = [0, 1]
+                        .map(|k| matches!(m.def(s[k].val), Some(ir::Op::LoadInput { slot: IoSlot::Varying(_), .. })));
+                    let r = fold_group16(a, &p[..g1 - g0], &q[..g1 - g0], fe, link)?;
                     for i in lanes.clone() {
                         out[i] = Val::Const(r[i - g0]);
                     }
