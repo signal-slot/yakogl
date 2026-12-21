@@ -52,6 +52,15 @@
 #                                    ok nor gap; a matching gap stays a gap.
 #   tools/check.sh --jobs N ...      up to N rows at once (YAKOGL_CHECK_JOBS);
 #                                    the log stays in the script's order
+#   tools/check.sh --until T ...     start no row at or after the Unix time T
+#                                    (seconds): the rows started before it
+#                                    end, every later one is `left ... (not
+#                                    started: --until)` and counted apart.
+#                                    Such a row is not run and not a pass:
+#                                    with no failure and no gap the exit
+#                                    status is 3, never 0. A run that must
+#                                    give a result within a limit uses it
+#                                    (.github/workflows/main-watch.yml).
 #
 # However many rows run at once, the compilers they start share one memory
 # budget sized by the host's free memory (the compilers' memory below,
@@ -243,8 +252,10 @@ if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 # below; YAKOGL_CHECK_JOBS=N does the same). --no-clippy, likewise before the
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
 # The two may come in either order. --only <ERE>, likewise: only the rows
-# whose title matches (only_left below).
+# whose title matches (only_left below). --until <T>, likewise: no row
+# starts at or after the Unix time T (until_passed below).
 ONLY=
+UNTIL=
 NO_CLIPPY=0
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
@@ -261,6 +272,11 @@ while :; do
     ONLY=${2:?usage: tools/check.sh --only <ERE> [...]}
     [[ "" =~ $ONLY ]]
     [ $? -ne 2 ] || { echo "check.sh: --only '$ONLY' is not an extended regex"; exit 2; }
+    shift 2
+    ;;
+  --until)
+    UNTIL=${2:?usage: tools/check.sh --until <Unix time in seconds> [...]}
+    case "$UNTIL" in *[!0-9]*) echo "check.sh: --until '$UNTIL' is not a Unix time in seconds"; exit 2 ;; esac
     shift 2
     ;;
   *) break ;;

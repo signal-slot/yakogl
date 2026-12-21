@@ -61,6 +61,19 @@ only_mark() {
   queue_line "$(printf '\033[2mleft  %s (--only)\033[0m' "$1")"
   only_left_n=$((only_left_n + 1))
 }
+# --until <T>: a row the mode selects that would start at or after T is
+# left out, counted apart (until_left_n). It is not run, so it is not a
+# pass: summary exits 3 when it is the only reason the run is not clean.
+# Time only moves on, so every row after it in the script's order is left
+# out too, and no row that started reads a lane such a row writes.
+until_left_n=0
+until_passed() {
+  [ -n "$UNTIL" ] && [ "$EPOCHSECONDS" -ge "$UNTIL" ]
+}
+until_mark() {
+  queue_line "$(printf '\033[33mleft  %s (not started: --until passed; not run, not a pass)\033[0m' "$1")"
+  until_left_n=$((until_left_n + 1))
+}
 skip() {
   local text
   printf -v text '\033[2mskip  %s\033[0m' "$*"

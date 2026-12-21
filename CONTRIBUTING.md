@@ -73,8 +73,11 @@ pull request (step 1 above).
     leaves out the other feature configurations, the Zephyr images and the
     glmark2 corpus.
   - `--jobs N`: up to N rows at once (`YAKOGL_CHECK_JOBS`).
-  The CI uses only `--no-clippy --changed` and the bare run; neither
-  `--quick` nor `--local` is the landing gate.
+  - `--until <Unix time>`: no row starts at or after that time; the rows
+    left are named and are not a pass (exit 3 when nothing else failed).
+    The scheduled check of main uses it to give a result within its limit.
+  The pull-request gate uses only `--no-clippy --changed` and the nightly
+  the bare run; neither `--quick` nor `--local` is the landing gate.
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI

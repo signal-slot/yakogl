@@ -1331,25 +1331,57 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   warm build cache it takes seconds. The nightly does not run this step:
   its rows build every set, and a step that stopped its job would cost it
   the rows' results and the reads record.
+- **What it must give.** A verdict on main's tip a few times a day, within
+  the job's limit: red with the rows that failed, green when every row it
+  had to run passed, or "not complete" with the rows it did not start. A
+  row not run is never a pass. Until 2026-12-19 its rows took most of the
+  limit, and from then on every run was cut by the limit and said nothing:
+  a cancelled run is neither red nor green (issue #30776). Two things made
+  the work too large. The rows a few hours of main reach are most of the
+  suite (the whole-suite test rows, the artefact rows and the images are
+  reached by almost any change of `src/`, and one changed line of a
+  function most rows call changes the definition of each of them), and
+  the runner's speed varies threefold with the load of its host. A shorter
+  change alone does not bound that work; a limit on when rows start does.
 - **Rows.** The environment steps are those of `gate.yml` (the entries
   `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
-  list, in `deps.toml`), then `tools/check.sh --no-clippy --changed
-  <the record's commit>` with the newest reads record: the rows main's
-  change since the record reaches, by the rule of a pull request's diff,
-  the rows whose definition changed since it and the rows the record has
-  no entry for; every row when there is no record. On a busy day that is
-  most rows. No clippy row.
+  list, in `deps.toml`), then `tools/check.sh --no-clippy --until <limit>
+  --changed <base>` with the newest reads record: the rows main's change
+  since `<base>` reaches, by the rule of a pull request's diff, the rows
+  whose definition changed since the record and the rows the record has
+  no entry for; every row when there is no record. No clippy row.
+- **The base.** `tools/ci/main_watch.py --base <the record's commit>`: the
+  newest of the record's commit and the commits of passed runs of
+  `gate.yml` or `main-watch.yml` on main (schedule or by hand) between it
+  and the tip. A passed run ran every row its change reached and every row
+  the record does not answer for, and the rows it did not run read nothing
+  that changed since its own base, where they had passed. So the change
+  since it is all the rows can differ by, and the change does not grow
+  with the days the nightly is red. Without such a run, or when the API
+  cannot be read, the base is the record's commit (the larger change).
+- **The limit.** `--until` is 50 minutes after the job's start: no row
+  starts later. The rows left are printed as `left  <row> (not started:
+  --until passed; not run, not a pass)` and counted in the summary, and
+  check.sh then exits 3 when no row failed and there is no gap (1 when one
+  did). The other 40 minutes are for the rows that started (the longest
+  row of the runs of 2026-12-18..21 took 35 minutes on a busy host) and
+  the steps after them. The job's limit stays 90 minutes and guards
+  against a hung row only. A run that left rows out did not pass: its tip
+  is checked again by the next run, and it is no base.
 - **Red.** A failed run calls `tools/ci/red_main_issue.py` in a job of its
   own, as the nightly does (section above): an issue labelled `nightly-red`,
   or a comment on the open one. The script's "last green run" is looked up in
   the workflow that is running (`--workflow`, by default the file named in
   `GITHUB_WORKFLOW_REF`; `gate.yml` only when that is unset), so a main-watch
-  red is measured from main-watch's own last green, not the nightly's.
-- **Cost per day.** At most 3 runs. A run's rows are what main changed
-  since the nightly reaches. `python3 -I tools/ci_stats.py --workflow
-  main-watch.yml --since <UTC> --until <UTC>` measures it: it prints
-  runner-hours per day, separately for skipped runs and for runs that ran
-  rows.
+  red is measured from main-watch's own last green, not the nightly's. A
+  run whose rows all passed but some were not started (the verdict
+  `incomplete` of the rows step) fails the job without calling it: no row
+  failed, so there is nothing to fix, and the job's warning says how many
+  rows were not started.
+- **Cost per day.** At most 3 runs, each at most the job's limit. `python3
+  -I tools/ci_stats.py --workflow main-watch.yml --since <UTC> --until
+  <UTC>` measures it: it prints runner-hours per day, separately for
+  skipped runs and for runs that ran rows.
 - Left alone: `gate.yml`'s pull-request path and every timeout.
 
 ## 8. Where each skipped row still runs
@@ -1360,7 +1392,7 @@ it. No run's count or id is written here; the mechanisms are named.
 
 | Skipped on a pull request | Why | Still runs in |
 |---|---|---|
-| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since the newest reads record reaches, and every row when there is no record |
+| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since its base (section 7) reaches, and every row when there is no record, as far as they start within its limit |
 | A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` run, which takes the record's commit as its base, and the nightly, which makes the next record |
 | A `clippy` row | the pull request passes `--no-clippy` (section 3.1a); counted as "clippy rows left to the nightly", not as a `--changed` skip | the nightly full run only: `main-watch.yml` passes `--no-clippy` too |
 | A test target of a whole-suite row left out by `@same-ran` or `--leave` (section 6.1, 6.4) | the same target is built and run once by another row of the same run | every such row in the nightly (`YAKOGL_CHECK_EMPTY_TARGETS=prove` runs them all in every row); `main-watch.yml` does not use the prove mode |
@@ -1373,9 +1405,10 @@ red, not skipped; a row the record has no entry for runs on the pull
 request (section 3.1); a diff that changes the engine part of `tools/check.sh`
 or adds a path `.gitignore` ignores runs every row.
 
-What `main-watch.yml` does not run: the clippy rows, the prove mode, and any
-row when main's tip already has a successful `gate.yml` or `main-watch.yml`
-run (section 7). Those are the nightly's alone, so the nightly stays the
+What `main-watch.yml` does not run: the clippy rows, the prove mode, the
+rows that would start after its limit (named in its log, and the run is not
+green), and any row when main's tip already has a successful `gate.yml` or
+`main-watch.yml` run (section 7). Those are the nightly's alone, so the nightly stays the
 backstop for the whole.
 
 ## 9. The colour of main's tip (`main-build.yml`)
