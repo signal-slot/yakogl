@@ -87,6 +87,7 @@ fn meta(stage: ShaderStage, ubo: &'static [UboRow]) -> ShaderMeta<'static> {
         writes_stencil: false,
         writes_coverage: false,
         writes_global: false,
+        uses_flat_shading: false,
         ubo,
     }
 }

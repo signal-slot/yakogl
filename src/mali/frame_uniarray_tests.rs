@@ -86,6 +86,7 @@ fn meta(stage: ShaderStage, ubo: &[UboRow]) -> ShaderMeta<'_> {
         writes_stencil: false,
         writes_coverage: false,
         writes_global: false,
+        uses_flat_shading: false,
         ubo,
     }
 }
@@ -473,6 +474,7 @@ fn vs_meta(ubo: &[crate::shaderc::online::mali::select::UboRow]) -> Result<super
         cube_layers: 0,
         helper_threads: false,
         can_discard: false,
+        uses_flat_shading: false,
         ubo,
         undef_inputs: false,
         forms_at_link: false,

@@ -75,6 +75,7 @@ fn meta(stage: ShaderStage, sysvals: &'static [Sysval], push: &'static [PushWord
         writes_stencil: false,
         writes_coverage: false,
         writes_global: false,
+        uses_flat_shading: false,
         ubo: &[],
     }
 }

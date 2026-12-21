@@ -698,6 +698,12 @@ pub struct ShaderMeta<'a> {
     /// Fragment: anything that changes the depth/stencil pass or has a side
     /// effect. Only none is built.
     pub can_discard: bool,
+    /// Fragment: the program loads a varying flat (Mesa's
+    /// `info.bifrost.uses_flat_shading`): the draw allows no rotating
+    /// primitives (`allow_rotating_primitives`, Mesa 26.2.1
+    /// pan_cmdstream.h:311-317), so a flat value comes from the provoking
+    /// vertex GL names.
+    pub uses_flat_shading: bool,
     pub writes_depth: bool,
     pub writes_stencil: bool,
     pub writes_coverage: bool,
@@ -4218,8 +4224,8 @@ fn emit_draw(
     cs.move64(reg::BLEND_DESC, tagged(blend.gpu, u64::from(blends), INVALID_BLEND_ALIGN)?)?;
     cs.move64(reg::ZSD, ds.gpu)?;
     /* the primitive flags: rotating allowed unless the
-     * draw makes lines (no flat shading; `allow_rotating_primitives`,
-     * pan_cmdstream.h:312-317; the board's Mesa writes r56 0x430000 for
+     * draw makes lines or the fragment shader loads a varying flat
+     * (`allow_rotating_primitives`, pan_cmdstream.h:311-317; the board's Mesa writes r56 0x430000 for
      * lines, strips and loops, 0x438000 for triangles), the basic position FIFO (pan_csf.c:1123-1140), and
      * GL's depth clipping on at both planes, written here and not left to
      * the descriptor's defaults. Mesa 26.2.1 takes both bits from the
@@ -4233,7 +4239,7 @@ fn emit_draw(
      * 0dce654a8:tools/mali/board-ref/2026-10-19-points) */
     let psiz = points && vs.meta.no_psiz_offset.is_some();
     let flags = PrimitiveFlags {
-        allow_rotating_primitives: !d.primitive.lines(),
+        allow_rotating_primitives: !d.primitive.lines() && !fs.meta.uses_flat_shading,
         point_size_array_format: if psiz { PointSizeArrayFormat::FP16 } else { PointSizeArrayFormat::NONE },
         position_fifo_format: if psiz { FifoFormat::EXTENDED } else { FifoFormat::BASIC },
         low_depth_cull: true,

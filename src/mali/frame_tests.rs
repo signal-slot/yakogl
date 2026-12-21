@@ -98,6 +98,7 @@ fn meta(stage: ShaderStage, preload: u32) -> ShaderMeta<'static> {
         writes_stencil: false,
         writes_coverage: false,
         writes_global: false,
+        uses_flat_shading: false,
         ubo: &[],
     }
 }
