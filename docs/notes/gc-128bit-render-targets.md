@@ -338,6 +338,17 @@ host-testable.
 
 ### The board probe: a gl_test case
 
+**Built (gl_test case 255, `rt128probe`).** `driver/tools/pvrlab/gl_test_es3_rt128probe.inc`
+draws one 16x4 RGBA32UI renderbuffer through the library's default GL path
+(the plane key, `hw_target_list`, the two-plane shadow), not a raw command
+stream, and needs no knob. It runs the two constants below and a masked
+redraw, reads back with `glReadPixels` and prints one verdict line with the
+expected and actual words of each plane. Build and run on the X2 (standing
+in for the Verdin):
+`IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh rt128probe-<sha> 255`, then
+`SEL=0 BOARD_BOOT=uboot-mmc tools/board.sh imx8mp run <zephyr.bin> <logdir> rt128probe`.
+Every pixel is drawn; the two-pass clear is not part of it.
+
 One RGBA32UI attachment as two `G32R32F` tiled targets with `UIF32`, a
 constant colour with values above 2^24 and negative ones, read back
 untiled, compared bit for bit. Hand-written in
