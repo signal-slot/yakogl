@@ -698,7 +698,10 @@ fn the_line_program_moves_seven_rows_not_fourteen() {
             (rows + 1) | ((rows + 1) * 0x10) << 8,
             "{what}: VS_HALTI5_OUTPUT_COUNT"
         );
-        assert_eq!(w[&GC_VS_HALTI5_UNK008A0] >> 20, 0x110 / (rows + 1), "{what}: VS_HALTI5_UNK008A0");
+        /* field C: a quarter of Mesa's 0x110 / count on the GC7000UL, Mesa's
+         * on the STM32MP257F (src/vivante/shader.rs vs_halti5_unk008a0) */
+        let c = if cfg!(feature = "vivante-st") { 0x110 } else { 0x44 };
+        assert_eq!(w[&GC_VS_HALTI5_UNK008A0] >> 20, c / (rows + 1), "{what}: VS_HALTI5_UNK008A0");
         assert_eq!(w[&GC_PA_ATTRIBUTE_ELEMENT_COUNT] >> 8 & 0xff, rows, "{what}: PA_ATTRIBUTE_ELEMENT_COUNT");
         assert_eq!(w[&GC_PS_INPUT_COUNT] & 0x1f, rows + 1, "{what}: PS_INPUT_COUNT");
         assert_eq!(w[&GC_PS_TEMP_REGISTER_CONTROL] & 0x3f, fs_temps, "{what}: PS_TEMP_REGISTER_CONTROL");

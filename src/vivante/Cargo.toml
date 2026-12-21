@@ -32,7 +32,8 @@ path = "lib.rs"
 #
 # The GPU: without it the crate is empty.
 gpu-vivante = ["yakogl-gl/gpu-vivante"]
-# The STM32MP257F's profile: the line width the back end programs.
+# The STM32MP257F's profile: the line width the back end programs, and
+# Mesa's VS_HALTI5_UNK008A0 word for every output count (shader.rs).
 vivante-st = ["gpu-vivante", "yakogl-gl/vivante-st"]
 # The depth canary.
 vivante-depth-guard = ["gpu-vivante"]
