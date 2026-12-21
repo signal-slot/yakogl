@@ -436,7 +436,10 @@ fn the_streams_are_those_before_the_tiled_work() {
         "RGB565 ScissoredClear: 0x37386451feff50aa",
         "RGB565 WholeClear: 0x27ece22d5c27602a",
         "RGB565 Draw: 0x6ff67652c67bf060",
-        "RGB565 ClearThenDraw: 0x8c72028078416380",
+        /* the draw after the clear's draw no longer writes VS_SAMPLER_BASE
+         * again: the texture state is a dedup group since issue #30666 (the
+         * one LOAD_STATE of 0x08a8 = 0 less, nothing else moved) */
+        "RGB565 ClearThenDraw: 0x6b617735f1ac4577",
     ];
     assert_eq!(got, want);
 }

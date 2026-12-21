@@ -3398,10 +3398,18 @@ fn wide128_sensitivity_of(stage: u32, source: &[u8]) -> u32 {
 /// variant. [`wide128::Planes::NONE`] when nothing is keyed.
 #[cfg(feature = "gpu-vivante")]
 pub fn wide128_planes(sense: u32, companion: &[Option<u8>]) -> wide128::Planes {
-    companion.iter().take(wide128::UNITS).enumerate().fold(wide128::Planes::NONE, |p, (b, c)| match *c {
-        Some(c) if sense & 1 << b != 0 => p.with(b as u8, c),
-        _ => p,
-    })
+    /* One key, changed in place. A fold that passed the key (about 170
+     * bytes) by value copied it twice a unit, 32 units a stage: 128 copies
+     * at every draw of a program that samples a texture (issue #30666). */
+    let mut p = wide128::Planes::NONE;
+    for (b, c) in companion.iter().take(wide128::UNITS).enumerate() {
+        if let Some(c) = *c {
+            if sense & 1 << b != 0 {
+                p = p.with(b as u8, c);
+            }
+        }
+    }
+    p
 }
 
 /// [`wide128_planes`], each keyed unit `b` also reading the lane sources
@@ -3414,10 +3422,16 @@ pub fn wide128_planes_swizzled(
     companion: &[Option<u8>],
     sources: &[[u8; 4]; wide128::UNITS],
 ) -> wide128::Planes {
-    companion.iter().take(wide128::UNITS).enumerate().fold(wide128::Planes::NONE, |p, (b, c)| match *c {
-        Some(c) if sense & 1 << b != 0 => p.with_swizzle(b as u8, c, sources[b]),
-        _ => p,
-    })
+    /* in place, as `wide128_planes` */
+    let mut p = wide128::Planes::NONE;
+    for (b, c) in companion.iter().take(wide128::UNITS).enumerate() {
+        if let Some(c) = *c {
+            if sense & 1 << b != 0 {
+                p = p.with_swizzle(b as u8, c, sources[b]);
+            }
+        }
+    }
+    p
 }
 
 /// Step 4 of [`wide128_sensitivity`]'s call contract: `sh` compiled again

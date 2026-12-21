@@ -64,12 +64,18 @@ struct Alloc {
     mem: Box<[u64]>,
 }
 
+/// One kick's texture descriptors: their words by address.
+type Descriptors = BTreeMap<u32, Vec<u32>>;
+
 #[derive(Default)]
 struct Platform {
     allocs: BTreeMap<u64, Alloc>,
     bump: BTreeMap<u64, u64>,
     fence: i64,
     kicks: Vec<Vec<u32>>,
+    /// Of each kick, the words of every texture descriptor its stream points
+    /// a slot at, by address, as they were at the submit.
+    descs: Vec<Descriptors>,
     faults: Vec<String>,
 }
 
@@ -142,10 +148,38 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
         let words: &[u32] =
             unsafe { core::slice::from_raw_parts(a.mem.as_ptr() as *const u32, k.stream_bytes as usize / 4) };
         let words = words.to_vec();
+        let mut descs = BTreeMap::new();
+        walk(
+            &words,
+            |r, v| {
+                if is_descriptor_addr(r) {
+                    descs.entry(v).or_insert_with(|| read_words(&p.allocs, u64::from(v), GC_TEXDESC_BYTES / 4));
+                }
+            },
+            || {},
+        );
         p.kicks.push(words);
+        p.descs.push(descs);
         p.fence += 1;
         p.fence
     })
+}
+
+/// Is `reg` one of the slots' NTE_DESCRIPTOR_ADDR?
+fn is_descriptor_addr(reg: u32) -> bool {
+    (0..32).any(|i| reg == nte_descriptor_addr(i))
+}
+
+/// `n` words of the stand-in's memory at `gpu` (empty if no allocation
+/// holds them all).
+fn read_words(allocs: &BTreeMap<u64, Alloc>, gpu: u64, n: usize) -> Vec<u32> {
+    let Some((base, a)) = allocs.range(..=gpu).next_back() else { return Vec::new() };
+    let off = (gpu - base) as usize;
+    if off + 4 * n > a.mem.len() * 8 {
+        return Vec::new();
+    }
+    // SAFETY: inside the allocation (checked just above).
+    unsafe { core::slice::from_raw_parts((a.mem.as_ptr() as *const u8).add(off) as *const u32, n) }.to_vec()
 }
 
 unsafe extern "C" fn p_wait(_fence: i64, _timeout_us: i64) -> i32 {
@@ -361,7 +395,15 @@ fn set_colour(prog: GLuint, rgba: [f32; 4]) {
 
 /// The streams submitted since the last call.
 fn take_kicks() -> Vec<Vec<u32>> {
-    with_platform(|p| core::mem::take(&mut p.kicks))
+    with_platform(|p| {
+        p.descs.clear();
+        core::mem::take(&mut p.kicks)
+    })
+}
+
+/// [`take_kicks`], with each kick's descriptors.
+fn take_kicks_and_descriptors() -> (Vec<Vec<u32>>, Vec<Descriptors>) {
+    with_platform(|p| (core::mem::take(&mut p.kicks), core::mem::take(&mut p.descs)))
 }
 
 /// Walk a stream's commands: `f(reg, value)` for every register a
@@ -420,7 +462,7 @@ fn draw_regs(words: &[u32]) -> Vec<BTreeMap<u32, u32>> {
 /// the groups do.
 const VERTEX: u32 = nfe_generic_attrib_config1(0);
 const STREAMS: u32 = nfe_vertex_streams_base_addr(0);
-const GROUP_REGS: [(Group, u32); 8] = [
+const GROUP_REGS: [(Group, u32); 9] = [
     (Group::Vertex, VERTEX),
     (Group::Streams, STREAMS),
     (Group::Raster, GC_PA_CONFIG),
@@ -429,6 +471,7 @@ const GROUP_REGS: [(Group, u32); 8] = [
     (Group::Pe, GC_PE_DEPTH_CONFIG),
     (Group::Shader, GC_VS_OUTPUT_COUNT),
     (Group::Program, GC_VS_INST_ADDR),
+    (Group::Textures, GC_VS_SAMPLER_BASE),
 ];
 const EVERY_DRAW: [u32; 2] = [GC_TS_FLUSH_CACHE, GC_VS_ICACHE_PREFETCH];
 
@@ -783,7 +826,7 @@ fn time_ideas_shaped_draws_with_and_without_the_skip() {
 
 /// glmark2's kinds of state changes in one sequence, with the skip `on` or
 /// off: the streams submitted.
-fn mixed_sequence(on: bool) -> Vec<Vec<u32>> {
+fn mixed_sequence(on: bool) -> (Vec<Vec<u32>>, Vec<Descriptors>) {
     with_backend(|| {
         dedup::set_enabled(on);
         render_target();
@@ -864,29 +907,39 @@ fn mixed_sequence(on: bool) -> Vec<Vec<u32>> {
             glFinish();
         }
         no_error("the mixed sequence");
-        take_kicks()
+        take_kicks_and_descriptors()
     })
 }
 
 /// Every draw of the mixed sequence sees the registers it sees with every
 /// group written at every draw, in the same streams; the streams are shorter.
+/// A slot's descriptor address is compared by the descriptor's words: with
+/// the skip an unchanged descriptor keeps its first copy (dedup.rs
+/// `descriptor`), without it each draw has its own.
 #[test]
 fn every_draw_sees_the_registers_it_did_with_every_group_written() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     /* once to settle what the library keeps across runs */
     let _ = mixed_sequence(true);
-    let all = mixed_sequence(false);
-    let skipped = mixed_sequence(true);
+    let (all, all_descs) = mixed_sequence(false);
+    let (skipped, skipped_descs) = mixed_sequence(true);
     assert_eq!(all.len(), skipped.len(), "the same streams");
     let (mut n, mut words_all, mut words_skipped) = (0, 0, 0);
     for (k, (a, s)) in all.iter().zip(&skipped).enumerate() {
         let (ra, rs) = (draw_regs(a), draw_regs(s));
         assert_eq!(ra.len(), rs.len(), "stream {k}: the same draws");
         for (i, (x, y)) in ra.iter().zip(&rs).enumerate() {
+            let same = |r: u32| match (x.get(&r), y.get(&r)) {
+                (Some(&va), Some(&vs)) if is_descriptor_addr(r) => {
+                    let (da, ds) = (all_descs[k].get(&va), skipped_descs[k].get(&vs));
+                    da.is_some_and(|d| !d.is_empty()) && da == ds
+                }
+                (va, vs) => va == vs,
+            };
             let differ: Vec<_> = x
                 .keys()
                 .chain(y.keys())
-                .filter(|r| x.get(r) != y.get(r))
+                .filter(|&&r| !same(r))
                 .map(|r| (*r, x.get(r).copied(), y.get(r).copied()))
                 .collect();
             assert!(differ.is_empty(), "stream {k} draw {i}: (register, every group, skipped) {differ:x?}");

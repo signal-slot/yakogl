@@ -33,13 +33,16 @@
 //!   mipmap chain's kicks (`mipmap.rs`), the depth resolve, `gc_init` and
 //!   `gc_shutdown`, and switching the skip off or on.
 //! * No two groups, and nothing else written between two draws of one
-//!   stream (the flushes, the stalls, the occlusion counter, the texture
-//!   descriptors and samplers), write the same register. The groups'
+//!   stream (the flushes, the stalls, the occlusion counter), write the
+//!   same register. The groups'
 //!   registers are listed in `backend.rs` above `emit_draw`.
 //! * A group holds no register whose write does something beyond setting
 //!   its value: the cache flushes, the stalls and the two instruction-cache
 //!   prefetches stay outside every group and are written at every draw, as
-//!   before. The shader code and the constants are one group, so the order
+//!   before. The one exception is the texture descriptors' INVALIDATE in
+//!   [`Group::Textures`]: it is needed only when the descriptor a slot reads
+//!   changed, and equal words mean the same descriptor at the same address
+//!   ([`descriptor`]). The shader code and the constants are one group, so the order
 //!   the constant file's steering needs (`shader.rs` `emit_prefetch`) is
 //!   kept whenever either is written.
 //! * A key names a shader by its address and its code's GPU address: the
@@ -76,9 +79,15 @@ pub enum Group {
     /// The instruction ranges and the constant file
     /// (`shader::emit_shader_code`, `shader::emit_uniforms`).
     Program,
+    /// VS_SAMPLER_BASE, the samplers, the texture descriptors' addresses and
+    /// their INVALIDATEs (`texture::emit_textures`). Equal words name the same
+    /// descriptors: an address the stream gave a slot holds the same words
+    /// until the stream ends ([`descriptor`]), so the descriptor cache needs
+    /// no INVALIDATE for it.
+    Textures,
 }
 
-pub const GROUPS: usize = 9;
+pub const GROUPS: usize = 10;
 
 /// Room kept for each group's words, in group order. A group whose words
 /// are longer than its room is written whole and not kept (the next draw
@@ -94,12 +103,13 @@ const ROOM: [usize; GROUPS] = [
     160,  /* 68 x 2 with seven more hardware targets, plus the W7/W9 tile-status words the tests below count */
     160,  /* about 80 */
     1408, /* 12 x 2 + 2 x 2 + the constant file (1280) in 256-dword pieces */
+    528,  /* 2 + 32 slots x (7 x 2 + 2) */
 ];
 
 /// Room for each group's key; 0: the group has none. Program's holds both
 /// uniform blocks (at most the constant file, 1280 dwords) and 16 texture
 /// bindings a stage.
-const KEY_ROOM: [usize; GROUPS] = [0, 0, 0, 40, 0, 0, 112, 48, 1600];
+const KEY_ROOM: [usize; GROUPS] = [0, 0, 0, 40, 0, 0, 112, 48, 1600, 0];
 
 const fn offsets(room: [usize; GROUPS]) -> [usize; GROUPS] {
     let mut off = [0; GROUPS];
@@ -136,8 +146,15 @@ struct StateCache {
     keys: [u32; KEY_WORDS],
     key_len: [u16; GROUPS],
     scratch: [u32; SCRATCH_WORDS],
-    /// The key being built.
-    key_scratch: [u32; KEY_ROOM[GROUPS - 1]],
+    /// The key being built (Program's is the longest).
+    key_scratch: [u32; KEY_ROOM[Group::Program as usize]],
+    /// The texture descriptor each sampler slot was last given in the open
+    /// stream ([`descriptor`]): its address (0: none) and its words.
+    desc_gpu: [u64; DESC_SLOTS],
+    desc_words: [[u32; DESC_WORDS]; DESC_SLOTS],
+    /// Descriptors placed anew, and descriptors whose earlier copy was used.
+    desc_placed: u32,
+    desc_kept: u32,
     /// Groups written into the stream, and groups skipped as equal (by
     /// their words or by their key).
     written: u32,
@@ -152,7 +169,11 @@ static CACHE: Global<StateCache> = Global::new(StateCache {
     keys: [0; KEY_WORDS],
     key_len: [UNKNOWN; GROUPS],
     scratch: [0; SCRATCH_WORDS],
-    key_scratch: [0; KEY_ROOM[GROUPS - 1]],
+    key_scratch: [0; KEY_ROOM[Group::Program as usize]],
+    desc_gpu: [0; DESC_SLOTS],
+    desc_words: [[0; DESC_WORDS]; DESC_SLOTS],
+    desc_placed: 0,
+    desc_kept: 0,
     written: 0,
     skipped: 0,
 });
@@ -162,11 +183,14 @@ fn cache() -> &'static mut StateCache {
     unsafe { CACHE.get() }
 }
 
-/// Forget every group: the next draw writes each of them.
+/// Forget every group: the next draw writes each of them. The descriptors
+/// go too: the arena they are in is the stream's (a new stream starts it
+/// again, and `Mark::restore` takes a draw's allocations back).
 pub fn invalidate() {
     let c = cache();
     c.len = [UNKNOWN; GROUPS];
     c.key_len = [UNKNOWN; GROUPS];
+    c.desc_gpu = [0; DESC_SLOTS];
 }
 
 /// Skip equal groups (`true`, the default) or write every group at every
@@ -196,6 +220,42 @@ pub fn reset_counts() {
     let c = cache();
     c.written = 0;
     c.skipped = 0;
+    c.desc_placed = 0;
+    c.desc_kept = 0;
+}
+
+/// (texture descriptors placed in the arena, descriptors whose copy the
+/// stream already held was used) since the last [`reset_counts`].
+pub fn descriptor_counts() -> (u32, u32) {
+    let c = cache();
+    (c.desc_placed, c.desc_kept)
+}
+
+/// The sampler slots a descriptor is kept for (`GC_HW_SAMPLER_SLOTS`).
+const DESC_SLOTS: usize = super::texture::GC_HW_SAMPLER_SLOTS as usize;
+const DESC_WORDS: usize = super::regs::GC_TEXDESC_BYTES / 4;
+
+/// The GPU address of a texture descriptor with the words `words` for
+/// sampler slot `slot`: the copy the open stream last placed for that slot
+/// when its words are these, else `place`'s (a new copy in the frame arena;
+/// None, no room: 0 is returned and nothing kept). The copy stays where it
+/// is, unchanged, until the stream ends or a draw is taken back
+/// ([`invalidate`]), which is what lets [`Group::Textures`] skip equal words.
+/// With the skip off every descriptor is placed anew.
+pub fn descriptor(slot: u32, words: &[u32; DESC_WORDS], place: impl FnOnce() -> Option<u64>) -> Option<u64> {
+    let c = cache();
+    let i = slot as usize;
+    if !c.off && i < DESC_SLOTS && c.desc_gpu[i] != 0 && c.desc_words[i] == *words {
+        c.desc_kept = c.desc_kept.wrapping_add(1);
+        return Some(c.desc_gpu[i]);
+    }
+    let gpu = place()?;
+    c.desc_placed = c.desc_placed.wrapping_add(1);
+    if !c.off && i < DESC_SLOTS {
+        c.desc_gpu[i] = gpu;
+        c.desc_words[i] = *words;
+    }
+    Some(gpu)
 }
 
 /// Write group `g` into `w`, unless its words equal the ones the stream

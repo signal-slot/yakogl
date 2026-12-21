@@ -5593,7 +5593,11 @@ fn a_counted_draw_taken_back_leaves_the_counter_as_it_was() {
     let dp = r0 - room();
     let r1 = room();
     draw(&counted);
-    let dc = r1 - room() + OQ_SUSPEND_WORDS; /* and the room it keeps */
+    /* its words and the OQ_SUSPEND_WORDS of room it keeps: arming takes
+     * them off the capacity (`oq_arm`), so `room` already counts them. Adding
+     * them again made "too full" 6 words loose, and whether the counted
+     * draw then fitted hung on what a plain draw costs. */
+    let dc = r1 - room();
     assert_eq!(gc_flush(), 0);
     let kicks0 = rig.kicks();
     /* fill a frame with plain draws until a counted draw no longer fits */

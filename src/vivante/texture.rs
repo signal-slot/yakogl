@@ -5,9 +5,11 @@
 //! On HALTI5 a texture is a 256-byte descriptor in memory (addresses, format,
 //! size, mip chain) that NTE_DESCRIPTOR_ADDR points at, plus a handful of
 //! per-slot sampler registers (wrap, filters, LOD range). The descriptor cache
-//! has to be invalidated for a slot whose descriptor address changed, which is
-//! every draw here: descriptors are built into the frame arena, so each draw's
-//! are at a fresh address.
+//! has to be invalidated for a slot whose descriptor address changed.
+//! Descriptors are built into the frame arena; one whose words equal the
+//! ones its slot already has in the open stream keeps that copy and its
+//! address ([`super::dedup::descriptor`]), so a draw that changes no texture
+//! writes no texture state at all ([`emit_textures`]).
 //!
 //! The two stages share one 32-entry slot array on this part: the fragment
 //! stage takes the low slots and VS_SAMPLER_BASE tells the vertex stage where
@@ -25,7 +27,7 @@ use crate::backend::{
     GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_MIRRORED_REPEAT,
 };
 use crate::shaderc::{ShcShader, SHC_UNIFORM_NO_BLOCK};
-use crate::util::{Global, ENOMEM, ENOTSUP};
+use crate::util::{ENOMEM, ENOTSUP};
 
 use super::cmd::GcCmd;
 use super::regs::*;
@@ -410,11 +412,57 @@ fn base_lod(t: &GlesTextureBind, levels: u32) -> BaseLod {
     BaseLod { base, max: levels.saturating_sub(1).clamp(base, 15) }
 }
 
-/// Build one descriptor in the frame arena. Returns its GPU address, or 0.
-/// `plane` 1 is the companion of a 128-bit binding: the same words, its
-/// level addresses each the level's second plane (Mesa's companion,
-/// etnaviv_texture_desc.c:404-415); 0 is every other descriptor.
-fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
+/// The words of one texture descriptor.
+type DescWords = [u32; GC_TEXDESC_BYTES / 4];
+
+/// Build the descriptor hardware slot `slot` reads, and place it: the frame
+/// arena's copy the open stream already gave the slot when the words are the
+/// same ([`super::dedup::descriptor`]), else a new one. Returns its GPU
+/// address, or 0 when the arena has no room. `plane` 1 is the companion of a
+/// 128-bit binding: the same words, its level addresses each the level's
+/// second plane (Mesa's companion, etnaviv_texture_desc.c:404-415); 0 is
+/// every other descriptor.
+fn build_descriptor(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, plane: u32) -> u64 {
+    let mut desc: DescWords = [0; GC_TEXDESC_BYTES / 4];
+    fill_descriptor(&mut desc, t, plane);
+    super::dedup::descriptor(slot, &desc, || {
+        /* 64, not the descriptor's own 256 -- and the reason is "no measured
+         * reason to change it", which is weaker than what this comment used to
+         * claim. The claim it used to make was wrong, so it is written out here
+         * rather than quietly deleted.
+         *
+         * It said that aligning to 256 costs twenty gl_test cases (32 of 38 at 64,
+         * 12 of 38 at 256) by exhausting the frame arena. Both halves are false:
+         *
+         *   - The mechanism cannot happen. The allocation is GC_TEXDESC_BYTES
+         *     either way; only the padding before it changes, by at most 192
+         *     bytes. Exhausting the 1 MiB arena that way needs some 2,000 texture
+         *     descriptors in a single frame, and gl_test records tens. The
+         *     arithmetic was never done -- the explanation just sounded right.
+         *   - The measurement does not reproduce. 20 runs of each build,
+         *     alternating, offline shader table, nothing else holding the device:
+         *     align 64 gave 30 of 38 in 20 runs out of 20, align 256 gave 30 in 16
+         *     and 31 in 4, and the arena-full path below did not fire once in
+         *     either column. The original 12 of 38 was almost certainly a second
+         *     client running against a pool the previous one had left dirty (the
+         *     collapse fixed in be1bd17), which put every reading taken that
+         *     afternoon into the same trap -- a confound, not noise.
+         *
+         * So 64 stays because nothing measured asks for 256, not because 256 is
+         * dangerous. Raising it is a hardware-documentation question (etnaviv is
+         * said to align HALTI5 descriptors to their own size; unverified here),
+         * and the regression set says it would cost nothing. */
+        let (cpu, gpu) = f.arena_alloc(GC_TEXDESC_BYTES, 64)?;
+        // SAFETY: the arena handed out GC_TEXDESC_BYTES at `cpu`, 64-byte
+        // aligned, and nothing else refers to them.
+        unsafe { core::ptr::copy_nonoverlapping(desc.as_ptr(), cpu as *mut u32, desc.len()) };
+        Some(gpu)
+    })
+    .unwrap_or(0)
+}
+
+/// The words of `t`'s descriptor into `desc` (all zero on entry).
+fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
     let fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
     /* a mipmapped layered texture, and one with 64-bit texels, is sampled
      * from its tiled copy (tiled_copy.rs) */
@@ -446,40 +494,6 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     let (base_w, base_h) = ((t.width >> range.base).max(1), (t.height >> range.base).max(1));
     let base_depth = if t.type_ == GLES_TEXTYPE_3D { (depth >> range.base).max(1) } else { depth };
 
-    /* 64, not the descriptor's own 256 -- and the reason is "no measured
-     * reason to change it", which is weaker than what this comment used to
-     * claim. The claim it used to make was wrong, so it is written out here
-     * rather than quietly deleted.
-     *
-     * It said that aligning to 256 costs twenty gl_test cases (32 of 38 at 64,
-     * 12 of 38 at 256) by exhausting the frame arena. Both halves are false:
-     *
-     *   - The mechanism cannot happen. The allocation is GC_TEXDESC_BYTES
-     *     either way; only the padding before it changes, by at most 192
-     *     bytes. Exhausting the 1 MiB arena that way needs some 2,000 texture
-     *     descriptors in a single frame, and gl_test records tens. The
-     *     arithmetic was never done -- the explanation just sounded right.
-     *   - The measurement does not reproduce. 20 runs of each build,
-     *     alternating, offline shader table, nothing else holding the device:
-     *     align 64 gave 30 of 38 in 20 runs out of 20, align 256 gave 30 in 16
-     *     and 31 in 4, and the arena-full path below did not fire once in
-     *     either column. The original 12 of 38 was almost certainly a second
-     *     client running against a pool the previous one had left dirty (the
-     *     collapse fixed in be1bd17), which put every reading taken that
-     *     afternoon into the same trap -- a confound, not noise.
-     *
-     * So 64 stays because nothing measured asks for 256, not because 256 is
-     * dangerous. Raising it is a hardware-documentation question (etnaviv is
-     * said to align HALTI5 descriptors to their own size; unverified here),
-     * and the regression set says it would cost nothing. */
-    let Some((cpu, gpu)) = f.arena_alloc(GC_TEXDESC_BYTES, 64) else {
-        return 0;
-    };
-    // SAFETY: the arena handed out GC_TEXDESC_BYTES at `cpu`, aligned to that
-    // size, so it holds this many dwords and nothing else refers to them.
-    let desc: &mut [u32] = unsafe { core::slice::from_raw_parts_mut(cpu as *mut u32, GC_TEXDESC_BYTES / 4) };
-    desc.fill(0);
-
     /* W11 (`gc_tiled_chain`): a texture whose mip chain is held tiled, or a
      * level of such a chain a level draw samples, is read from the chain with
      * `tex_layout::tiled_chain`'s words (TILED, HALIGN SIXTEEN, each level's
@@ -500,7 +514,7 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
         for (lod, a) in c.lod.iter().enumerate().take(c.levels as usize) {
             desc[texdesc_lod_addr(lod as u32) as usize / 4] = *a as u32;
         }
-        return gpu;
+        return;
     }
 
     /* W10 (`gc_tiled_sample`): a single-level RGBA8 texture whose storage
@@ -521,7 +535,7 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
         desc[GC_TEXDESC_SLICE as usize / 4] = sw.slice;
         desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(1);
         desc[texdesc_lod_addr(0) as usize / 4] = sw.lod0 as u32;
-        return gpu;
+        return;
     }
 
     /* dtpu mode 3's SUPER_TILED copy of a depth surface (depth_sample.rs
@@ -599,7 +613,7 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
             let half = if plane == 1 { super::tiled_copy::second_plane_offset(t, lod as u32) } else { 0 };
             desc[texdesc_lod_addr(lod as u32) as usize / 4] = (copy_gpu + (*o + half) as u64) as u32;
         }
-        return gpu;
+        return;
     }
     let layers = t.layers.max(1) as u32;
     let (mut level_w, mut level_h) = (t.width, t.height);
@@ -623,7 +637,6 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
         level_w = if level_w > 1 { level_w / 2 } else { 1 };
         level_h = if level_h > 1 { level_h / 2 } else { 1 };
     }
-    gpu
 }
 
 /// Sampler state and the descriptor address for one hardware slot. Takes the
@@ -653,9 +666,54 @@ fn samp_ctrl1(t: &GlesTextureBind) -> u32 {
     GC_SAMP_CTRL1_UNK1 | if srgb { GC_SAMP_CTRL1_SRGB } else { 0 }
 }
 
+/// One hardware slot's sampler words and descriptor address, as
+/// [`emit_slot`] chose them; [`write_slots`] writes them into the stream.
+#[derive(Clone, Copy)]
+struct SlotWords {
+    slot: u32,
+    samp_ctrl0: u32,
+    samp_ctrl1: u32,
+    lod_minmax: u32,
+    desc_gpu: u32,
+}
+
+/// Every slot one draw programs, in the order they are written: each
+/// binding's slot then its companion's, the fragment stage's first, then
+/// the declared samplers with nothing bound. Each slot is programmed once
+/// and `stage_slots_fit` keeps them below GC_HW_SAMPLER_SLOTS.
+struct DrawSlots {
+    n: usize,
+    at: [SlotWords; GC_HW_SAMPLER_SLOTS as usize],
+}
+
+impl DrawSlots {
+    const fn new() -> Self {
+        DrawSlots {
+            n: 0,
+            at: [SlotWords { slot: 0, samp_ctrl0: 0, samp_ctrl1: 0, lod_minmax: 0, desc_gpu: 0 };
+                GC_HW_SAMPLER_SLOTS as usize],
+        }
+    }
+
+    /// False when the list is full, which `stage_slots_fit` rules out.
+    fn push(&mut self, w: SlotWords) -> bool {
+        let Some(at) = self.at.get_mut(self.n) else { return false };
+        *at = w;
+        self.n += 1;
+        true
+    }
+
+    fn as_slice(&self) -> &[SlotWords] {
+        &self.at[..self.n]
+    }
+}
+
 /// Program `slot` for `t`, and, for a 128-bit binding sampled as two planes,
-/// `companion` for its second plane ([`companion_slot`]).
-fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<u32>) -> i32 {
+/// `companion` for its second plane ([`companion_slot`]): their sampler
+/// words and descriptors chosen, the descriptors placed in the frame arena,
+/// and both listed in `out` for [`write_slots`]. 0, or -ENOMEM / -ENOTSUP: the draw is
+/// refused.
+fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBind, companion: Option<u32>) -> i32 {
     /* GL ES 2.0 section 3.7.10: a texture that is not complete samples
      * (0,0,0,1) everywhere, whatever its texels hold. The GL core decides
      * which those are; here the binding becomes the backend's own 1x1 opaque
@@ -716,17 +774,16 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
     } else {
         t
     };
-    let desc_gpu = build_descriptor(f, t, 0);
+    let desc_gpu = build_descriptor(f, slot, t, 0);
     /* The companion: plane 1's descriptor where there are planes; the black
      * texel's where a reserved companion has none, so the slot never keeps
      * the previous draw's descriptor. Built straight after plane 0's, as
      * Mesa allocates the two together (etnaviv_texture_desc.c:378-379). */
     let companion_gpu = match companion {
-        Some(_) if planes => build_descriptor(f, t, 1),
+        Some(y) if planes => build_descriptor(f, y, t, 1),
         Some(_) => desc_gpu,
         None => 1, /* nothing to build: never 0 */
     };
-    let c = &mut f.w;
     /* S and T wrap independently in GL, and this used to send the S mode on
      * both axes: a texture with S clamped and T repeating, which is how
      * gl_test's conic gradient and FemtoVG's stroke dash sample their ramps,
@@ -771,11 +828,13 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
     }
     let samp_ctrl0 = samp_ctrl0_word(t, uwrap, vwrap, wwrap);
     let lod_minmax = samp_lod_minmax_word(t);
-    write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), lod_minmax, desc_gpu as u32);
+    let words = SlotWords { slot, samp_ctrl0, samp_ctrl1: samp_ctrl1(t), lod_minmax, desc_gpu: desc_gpu as u32 };
     /* the companion takes the same sampler state, written right after its
      * binding's, as Mesa writes it (etnaviv_texture_desc.c:499-513) */
-    if let Some(y) = companion {
-        write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), lod_minmax, companion_gpu as u32);
+    let companion = companion.map(|y| SlotWords { slot: y, desc_gpu: companion_gpu as u32, ..words });
+    if !out.push(words) || companion.is_some_and(|w| !out.push(w)) {
+        crate::glog_once!("yakogl/vivante: a draw programs more sampler slots than the hardware has: draw refused");
+        return -ENOTSUP;
     }
     0
 }
@@ -876,10 +935,11 @@ fn samp_lod_minmax_word(t: &GlesTextureBind) -> u32 {
 }
 
 /// One slot's sampler registers and its descriptor address.
-fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, lod_minmax: u32, desc_gpu: u32) {
+fn write_sampler(c: &mut GcCmd, w: &SlotWords, inval: &mut u32) {
+    let slot = w.slot;
     c.state(nte_descriptor_tx_ctrl(slot), 0); /* no tile status */
-    c.state(nte_descriptor_samp_ctrl0(slot), samp_ctrl0);
-    c.state(nte_descriptor_samp_ctrl1(slot), samp_ctrl1);
+    c.state(nte_descriptor_samp_ctrl0(slot), w.samp_ctrl0);
+    c.state(nte_descriptor_samp_ctrl1(slot), w.samp_ctrl1);
     /*
      * The sampler's own LOD range, GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD
      * ([`samp_lod_minmax_word`]); ES 2.0 has no way to set either, so there
@@ -894,15 +954,11 @@ fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, lod
      * fetched and level 2 could not. Mesa writes the sampler's range here and
      * nothing else.
      */
-    c.state(nte_descriptor_samp_lod_minmax(slot), lod_minmax);
+    c.state(nte_descriptor_samp_lod_minmax(slot), w.lod_minmax);
     c.state(nte_descriptor_samp_lod_bias(slot), 0);
     c.state(nte_descriptor_samp_anisotropy(slot), 0);
-    write_desc_addr(c, slot, desc_gpu);
+    write_desc_addr(c, slot, w.desc_gpu, inval);
 }
-
-/// The slots whose INVALIDATE waits for the end of the draw's descriptor
-/// writes ([`emit_invalidates`]), one bit a slot.
-static INVAL_PENDING: Global<u32> = Global::new(0);
 
 /// Point `slot` at the descriptor at `addr`, and mark the slot's cached copy
 /// for invalidation once every address of the draw is written, as Mesa does
@@ -917,22 +973,20 @@ static INVAL_PENDING: Global<u32> = Global::new(0);
 /// recoveries, and uniform_api went from 1250 pass / 2 fail to 1252 / 0
 /// (records/imx8mp/sampler-desc-seq/). A slot past the 32-bit mask (none
 /// exists: GC_MAX_SAMPLERS slots a stage) is invalidated at once.
-fn write_desc_addr(c: &mut GcCmd, slot: u32, addr: u32) {
+fn write_desc_addr(c: &mut GcCmd, slot: u32, addr: u32, inval: &mut u32) {
     c.state(nte_descriptor_addr(slot), addr);
     let bit = 1u32.checked_shl(slot).unwrap_or(0);
     if bit != 0 {
-        // SAFETY: single-threaded by contract; no caller holds INVAL_PENDING.
-        unsafe { *INVAL_PENDING.get() |= bit };
+        *inval |= bit;
     } else {
         c.state(GC_NTE_DESCRIPTOR_INVALIDATE, GC_NTE_INVALIDATE_UNK29 | nte_invalidate_idx(slot));
     }
 }
 
-/// The end of a draw's descriptor writes: the deferred INVALIDATEs, in slot
-/// order. Nothing when the draw wrote no descriptor.
-fn emit_invalidates(c: &mut GcCmd) {
-    // SAFETY: single-threaded by contract; no caller holds INVAL_PENDING.
-    let pending = core::mem::take(unsafe { INVAL_PENDING.get() });
+/// The end of a draw's descriptor writes: the deferred INVALIDATEs of the
+/// slots in `pending`, in slot order. Nothing when the draw wrote no
+/// descriptor.
+fn emit_invalidates(c: &mut GcCmd, pending: u32) {
     for slot in 0..u32::BITS {
         if pending & (1 << slot) != 0 {
             c.state(GC_NTE_DESCRIPTOR_INVALIDATE, GC_NTE_INVALIDATE_UNK29 | nte_invalidate_idx(slot));
@@ -940,19 +994,44 @@ fn emit_invalidates(c: &mut GcCmd) {
     }
 }
 
+/// The draw's texture state: VS_SAMPLER_BASE, each slot's sampler words and
+/// descriptor address, and the slots' INVALIDATEs. It is one state group
+/// ([`super::dedup::Group::Textures`]): a draw whose textures, sampler
+/// state and descriptors are the ones the stream's last draw wrote writes
+/// none of it (Mesa's etnaviv writes them only under ETNA_DIRTY_SAMPLERS and
+/// ETNA_DIRTY_SAMPLER_VIEWS). That holds because an unchanged descriptor
+/// keeps its place in the arena ([`super::dedup::descriptor`]), so its
+/// address, and the words the descriptor cache holds for the slot, are the
+/// same. A texture whose texels changed keeps its descriptor: the texture
+/// cache is flushed before every draw (`backend.rs` `emit_flushes`), which
+/// is what makes the new texels visible.
+///
 /// `-ENOMEM` when a descriptor did not fit; the draw is then refused rather
-/// than emitted without its texture.
+/// than emitted without its texture, and nothing was written.
 pub fn emit_textures(f: &mut GcFrame, d: &GcDraw) -> i32 {
-    // SAFETY: single-threaded by contract; nothing else holds INVAL_PENDING.
-    unsafe { *INVAL_PENDING.get() = 0 };
-    let rc = emit_textures_inner(f, d);
-    if rc == 0 {
-        emit_invalidates(&mut f.w);
-    }
-    rc
+    let mut slots = DrawSlots::new();
+    let vs_base = match choose_slots(f, d, &mut slots) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    super::dedup::group(&mut f.w, super::dedup::Group::Textures, |c| write_slots(c, vs_base, slots.as_slice()));
+    0
 }
 
-fn emit_textures_inner(f: &mut GcFrame, d: &GcDraw) -> i32 {
+/// [`emit_textures`]'s words: VS_SAMPLER_BASE, each slot in `slots` in order,
+/// then the INVALIDATEs.
+fn write_slots(c: &mut GcCmd, vs_base: u32, slots: &[SlotWords]) {
+    c.state(GC_VS_SAMPLER_BASE, vs_base);
+    let mut inval = 0u32;
+    for w in slots {
+        write_sampler(c, w, &mut inval);
+    }
+    emit_invalidates(c, inval);
+}
+
+/// Every slot draw `d` programs, into `slots`, with their descriptors built;
+/// Ok: the vertex stage's first slot (VS_SAMPLER_BASE).
+fn choose_slots(f: &mut GcFrame, d: &GcDraw, slots: &mut DrawSlots) -> Result<u32, i32> {
     /* The vertex stage's slots start after every fragment slot: the ones the
      * draw binds and the ones the shader declares with nothing bound, which
      * get the black texel below -- counting only the bound ones put vertex
@@ -981,11 +1060,10 @@ fn emit_textures_inner(f: &mut GcFrame, d: &GcDraw) -> i32 {
             slot,
             GC_HW_SAMPLER_SLOTS
         );
-        return -ENOTSUP;
+        return Err(-ENOTSUP);
     }
 
     /* the fragment stage owns slots 0.., the vertex stage the ones after */
-    f.w.state(GC_VS_SAMPLER_BASE, vs_base);
     for (bound, base, count) in [(d.textures, 0u32, fs_count), (d.vs_textures, vs_base, vs_count)] {
         let bound = &bound[..bound.len().min(GC_MAX_SAMPLERS)];
         for t in bound {
@@ -997,9 +1075,9 @@ fn emit_textures_inner(f: &mut GcFrame, d: &GcDraw) -> i32 {
                 None
             };
             /* -ENOMEM, or the depth experiment's -ENOTSUP (depth_sample.rs) */
-            let rc = emit_slot(f, base + t.unit as u32, t, companion);
+            let rc = emit_slot(f, slots, base + t.unit as u32, t, companion);
             if rc != 0 {
-                return rc;
+                return Err(rc);
             }
         }
     }
@@ -1017,12 +1095,13 @@ fn emit_textures_inner(f: &mut GcFrame, d: &GcDraw) -> i32 {
             if bound.iter().any(|t| t.unit == binding) || binding as usize >= GC_MAX_SAMPLERS {
                 continue;
             }
-            if emit_slot(f, base + binding as u32, &GlesTextureBind { unit: binding, ..black }, None) != 0 {
-                return -ENOMEM;
+            let rc = emit_slot(f, slots, base + binding as u32, &GlesTextureBind { unit: binding, ..black }, None);
+            if rc != 0 {
+                return Err(rc);
             }
         }
     }
-    0
+    Ok(vs_base)
 }
 
 /// The sampler bindings a shader declares: one per sampler uniform, and one
