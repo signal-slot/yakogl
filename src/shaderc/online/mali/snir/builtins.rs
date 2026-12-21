@@ -133,6 +133,7 @@ bodies! {
     refract => Refract,
     smoothstep => Smoothstep,
     step => Step,
+    tan => Tan,
 }
 
 /// The built-ins whose vector arguments are as wide as their dot product,
