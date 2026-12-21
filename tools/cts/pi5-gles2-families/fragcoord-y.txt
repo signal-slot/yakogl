@@ -4,7 +4,15 @@
 #
 # Fail, GL_INVALID_OPERATION. Cause uniform71::Refusal::FragCoordY: the table
 # refuses the gl_FragCoord / gl_PointCoord y transform (src/v3d uniform71;
-# pi5-family-refusals.txt fragcoord-y). Fix stays with plan #384.
+# pi5-family-refusals.txt fragcoord-y).
+#
+# Fixed on the host by plan #570's fragcoord-y item: the draw-time fills
+# (src/v3d/fill71.rs build_draw, src/v3d/backend71.rs plan_core,
+# src/v3d/backend71tex.rs plan_own) fill these words with the draw's
+# uniform71::Wpos (word_y) instead of uniform71::word, and fill71 gives the
+# job state the same wpos for v3d_job71.c. Host test:
+# tests/v3d71_fragcoord_draw.rs. The rule stays for the slices at 05f6abcc
+# and before; a slice from a commit with the fix should match no case here.
 dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
 dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
 #
@@ -22,7 +30,11 @@ dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
 # random.all_features.fragment.0. Counts: filtering.cube 81, size.cube 24,
 # mipmap.cube 6, completeness.cube (empty_object, extra_level) 2,
 # texture_functions.fragment.texturecube and _bias 2, random all_features
-# fragment 13. Fix stays with plan #384.
+# fragment 13. The cube draws carry contents 0x10000 without reading
+# gl_FragCoord: an ES 2.0 cube with LINEAR filters is keyed
+# LodKey::cube_noseam, its per-face level is computed from FDX/FDY of the
+# direction, and FDY scales by FB_WPOS_Y_SCALE (Mesa's lower_ddy). That word
+# is right; the fill that gave it no transform was the fault (fix above).
 dEQP-GLES2.functional.texture.filtering.cube.*	GL_INVALID_OPERATION
 dEQP-GLES2.functional.texture.size.cube.*	GL_INVALID_OPERATION
 dEQP-GLES2.functional.texture.mipmap.cube.*	GL_INVALID_OPERATION

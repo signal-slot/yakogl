@@ -1128,8 +1128,13 @@ fn build_draw<'a>(
     let rt = per_rt(fb, fr, &st, &pk, colormask);
 
     let (scale, translate) = draw71::viewport_xform(&st);
+    /* the y transform of gl_FragCoord, gl_PointCoord and dFdy on this
+     * framebuffer (v3d_wpos_gl; state::wpos on 4.2): v3d_job71.c fills the
+     * FB_* words of the streams from the job state's copy */
+    let wpos = uniform71::Wpos::gl(fb.flip_y, fb.height);
     let mut s = V3dJob71State {
         vp: ffi71::V3dViewport { scale, translate },
+        wpos: ffi71::V3dWpos { y_scale: wpos.y_scale, y_offset: wpos.y_offset },
         front_ccw: pk.cfg.clockwise_primitives,
         cull_front: polygon && matches!(st.cull, draw71::Cull::Front | draw71::Cull::FrontAndBack),
         cull_back: polygon && matches!(st.cull, draw71::Cull::Back | draw71::Cull::FrontAndBack),
@@ -1218,7 +1223,7 @@ fn build_draw<'a>(
             /* fill: the texture words are uniform71's refusal */
             None => {
                 for w in list {
-                    uniform71::word(*w, &vp, words).map_err(named("uniform71"))?;
+                    uniform71::word_y(*w, &vp, &wpos, fb.height, words).map_err(named("uniform71"))?;
                 }
             }
             /* fill_textured: each texture word of the list is checked
@@ -1235,7 +1240,7 @@ fn build_draw<'a>(
                         None => *w,
                         Some(v) => uniform71::Word { contents: uniform71::CONSTANT, data: v? },
                     };
-                    uniform71::word(w, &vp, words).map_err(named("uniform71"))?;
+                    uniform71::word_y(w, &vp, &wpos, fb.height, words).map_err(named("uniform71"))?;
                 }
             }
         }
