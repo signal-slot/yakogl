@@ -62,7 +62,7 @@ fn marked(d: &IoDecl<'_>) -> bool {
 }
 
 /// Whether the stage has an output Mesa makes invariant.
-pub(in super::super) fn any(m: &Module<'_>) -> bool {
+pub fn any(m: &Module<'_>) -> bool {
     m.outputs.iter().any(marked)
 }
 

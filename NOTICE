@@ -31,9 +31,9 @@ SPDX-FileCopyrightText line names the upstream holder, and a "Ported from" or
 "Derived from" line names the upstream file and version. The upstream part
 stays under the upstream licence; our changes are Apache-2.0. A file that
 states its provenance in Upstream: lines instead (the files of
-src/shaderc/online/mali/ written by hand) has its entry in the per-file
-provenance at the end of this file, which tools/notice.py makes from those
-lines.
+src/shaderc/online/mali/ and src/shaderc/online/nir/ written by hand) has
+its entry in the per-file provenance at the end of this file, which
+tools/notice.py makes from those lines.
 
 docs/source-form.md describes where each of these is going (third_party/ with
 the upstream files unmodified). Vendored so far: third_party/mesa-26.2.1/
@@ -161,11 +161,11 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       unchanged) and Mesa 26.2.1's disassembly of the same words.
 
    e4. Panfrost Bifrost/Valhall compiler and the shader NIR
-      (src/shaderc/online/mali/)
-      A file of src/shaderc/online/mali/ that carries Mesa text and is written
-      by hand names its upstream files and their copyright lines in its header
+      (src/shaderc/online/mali/, src/shaderc/online/nir/)
+      A file of these directories that carries Mesa text and is written by
+      hand names its upstream files and their copyright lines in its header
       (Upstream: lines); its entry is in the per-file provenance at the end of
-      this file. The generated files of that directory are these:
+      this file. The generated files of these directories are these:
       src/shaderc/online/mali/blend_nir_rules.rs: generated from
       src/compiler/nir/nir_opt_algebraic.py and
       src/panfrost/compiler/bifrost/bifrost_nir_algebraic.py by our
@@ -177,8 +177,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Collabora, Ltd. (nir_lower_blend.c, pan_blend.c, pan_blend_cso.c,
       pan_nir.h, bifrost_nir.c, bifrost_compile.c, bi_lower_swizzle.c,
       bi_lower_mkvec_swz.c, bifrost_nir_algebraic.py); Apache-2.0 AND MIT.
-      src/shaderc/online/mali/snir/opcodes.rs and
-      src/shaderc/online/mali/snir/intrinsics.rs: generated from
+      src/shaderc/online/nir/opcodes.rs and
+      src/shaderc/online/nir/intrinsics.rs: generated from
       src/compiler/nir/nir_opcodes.py, nir_intrinsics.py and the constants of
       nir.h, nir_defines.h and nir_search.c by our
       tools/mali/gen_nir_tables.py. Copyright (C) 2014, 2019 Intel Corporation
@@ -187,16 +187,16 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Copyright (C) 2014 Connor Abbott (nir.h, nir_opcodes.py,
       nir_opt_dead_cf.c); Copyright (C) 2015, 2018 Red Hat (shader_enums.c,
       nir_intrinsics.py, nir_clone.c); Apache-2.0 AND MIT.
-      src/shaderc/online/mali/snir/fold.rs: generated from
+      src/shaderc/online/nir/fold.rs: generated from
       src/compiler/nir/nir_opcodes.py (the const_expr of each opcode),
       rendered as nir_constant_expressions.py renders them, by our
       tools/mali/gen_nir_tables.py. Copyright (C) 2014 Connor Abbott
       (nir_opcodes.py); Copyright (C) 2014 Intel Corporation
       (nir_constant_expressions.py); Apache-2.0 AND MIT.
-      src/shaderc/online/mali/snir/rules.rs,
+      src/shaderc/online/nir/rules.rs,
       src/shaderc/online/mali/snir/rules_bifrost.rs,
-      src/shaderc/online/mali/snir/rules_late.rs and
-      src/shaderc/online/mali/snir/rules_opt.rs: generated from
+      src/shaderc/online/nir/rules_late.rs and
+      src/shaderc/online/nir/rules_opt.rs: generated from
       src/compiler/nir/nir_opt_algebraic.py and
       src/panfrost/compiler/bifrost/bifrost_nir_algebraic.py, read with
       nir_algebraic.py (rules.rs: also the constants of nir_search.h and
@@ -207,7 +207,7 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       tools/mali/pan_shc.c's lower_blend_constants: pan_blend_cso.c,
       Copyright (C) 2018 Alyssa Rosenzweig, Copyright (C) 2019-2025
       Collabora, Ltd.
-      src/shaderc/online/mali/snir/from_ir/ and scope.rs: our own code, no
+      src/shaderc/online/nir/from_ir/ and scope.rs: our own code, no
       upstream text; they build the NIR that src/compiler/glsl/
       glsl_to_nir.cpp, ast_to_hir.cpp, ast_function.cpp,
       ir_expression_flattening.cpp, lower_mat_op_to_vec.cpp,
@@ -448,7 +448,7 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
     65e4fd942f72; GPL-2.0-or-later OR MIT, Copyright NXP and Toradex), used
     under MIT as facts, no text copied.
 15. Arm optimized-routines and CORE-MATH: binary32 math functions.
-    src/shaderc/online/mali/snir/fold_libm.rs translates sinf, cosf,
+    src/shaderc/online/nir/fold_libm.rs translates sinf, cosf,
     exp2f, log2f, powf, expf, logf, asinf, acosf, atanf and atan2f from the
     MIT texts below. Mesa's constant folds call the host's libm, so the
     results must equal the bits of glibc 2.44's libm; glibc is run as that

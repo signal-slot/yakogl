@@ -24,11 +24,14 @@
 # through a table), its instruction set `yakogl-mali-isa`
 # (src/shaderc/online/mali/isa) and the descriptor packers
 # `yakogl-mali-genxml` (src/mali/genxml, which `yakogl-mali` reads), all
-# taken by `gpu-mali`. Their
+# taken by `gpu-mali`, and the shader NIR `yakogl-shaderc-nir`
+# (src/shaderc/online/nir, Mesa's NIR and its generic passes, between
+# `yakogl-shaderc` and the code generator), taken by `gpu-mali` with
+# `host-test` or `mali-shader-nir`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
 # src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
 # src/vivante/check.rows, src/v3d/check.rows, src/mali/check.rows,
-# src/shaderc/online/mali/check.rows;
+# src/shaderc/online/mali/check.rows, src/shaderc/online/nir/check.rows;
 # tools/check.sh, the tier and Mali rows). Host tools
 # join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
@@ -57,6 +60,7 @@ members = [
     "src/core",
     "src/shaderc",
     "src/shaderc/online/mali",
+    "src/shaderc/online/nir",
     "src/gl",
     "src/pvr",
     "src/vivante",

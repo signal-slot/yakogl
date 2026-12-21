@@ -65,13 +65,11 @@ pub mod builtins;
 #[cfg(test)]
 mod cf_tests;
 pub mod clone;
-#[cfg(test)]
-mod deqp_measure_tests;
 pub mod deref;
 pub mod divergence_analysis;
 pub mod fold;
 mod fold_helpers;
-pub(crate) mod fold_libm;
+pub mod fold_libm;
 #[cfg(test)]
 mod fold_tests;
 pub mod fp_class;
@@ -86,8 +84,6 @@ mod from_ir_alu_tests;
 mod from_ir_builtin_call_tests;
 #[cfg(test)]
 mod from_ir_builtinconst_tests;
-#[cfg(test)]
-mod from_ir_call_tests;
 #[cfg(test)]
 mod from_ir_cf_tests;
 #[cfg(test)]
@@ -108,8 +104,12 @@ mod from_ir_locals_tests;
 mod from_ir_precision_tests;
 #[cfg(test)]
 mod from_ir_statements_tests;
-#[cfg(test)]
-mod from_ir_tests;
+// Test support the Mali code generator's tests read too: a `host-test`
+// build compiles it, its tests only in this crate's own.
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), allow(unused))]
+#[doc(hidden)]
+pub mod from_ir_tests;
 #[cfg(test)]
 mod from_ir_tex_tests;
 #[cfg(test)]
@@ -129,10 +129,13 @@ mod io_vs_tests;
 pub mod lcssa;
 pub mod link_uniforms;
 pub mod link_varyings;
-#[cfg(test)]
-mod link_varyings_tests;
+// Test support the Mali code generator's tests read too: a `host-test`
+// build compiles it, its tests only in this crate's own.
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), allow(unused))]
+#[doc(hidden)]
+pub mod link_varyings_tests;
 pub mod loop_analyze;
-pub mod loop_cap;
 #[cfg(test)]
 mod loop_tests;
 pub mod lower_alu_width;
@@ -187,44 +190,33 @@ pub mod opt_sink;
 pub mod opt_undef;
 pub mod opt_varyings;
 pub mod opt_vectorize;
-pub mod pan_lower_tex;
-#[cfg(test)]
-mod parse;
-pub mod pipeline;
-#[cfg(test)]
-mod pipeline_tests;
+// Test support the Mali code generator's tests read too: a `host-test`
+// build compiles it, its tests only in this crate's own.
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), allow(unused))]
+#[doc(hidden)]
+pub mod parse;
 pub mod print;
-#[cfg(feature = "mali-shader-nir")]
-pub mod product;
 pub mod range_analysis;
 pub mod regs;
 pub mod remove_dead_variables;
-pub mod rows;
 pub mod rules;
-pub mod rules_bifrost;
 pub mod rules_late;
 pub mod rules_opt;
-#[cfg(test)]
-mod rules_tests;
 pub mod scope;
 pub mod search;
-#[cfg(test)]
-mod search_tests;
-pub mod select;
-#[cfg(test)]
-mod select_alu_tests;
-#[cfg(test)]
-mod select_tests;
 mod shader;
 pub mod split_vars;
 #[cfg(test)]
 mod split_vars_tests;
 #[cfg(test)]
 mod tables_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod uniform_index_tests;
+// Test support the Mali code generator's tests read too: a `host-test`
+// build compiles it, its tests only in this crate's own.
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), allow(unused))]
+#[doc(hidden)]
+pub mod tests;
 #[cfg(test)]
 mod vars_tests;
 

@@ -26,26 +26,31 @@ path = "lib.rs"
 [features]
 # Each is the library's feature of the same name (the root Cargo.toml says
 # what it is); this crate has no default feature. The first three are read
-# here and forwarded to yakogl-shaderc, which reads them too.
+# here and forwarded to yakogl-shaderc, which reads them too. Each is also
+# forwarded to yakogl-shaderc-nir where the build takes it.
 #
 # Host tests: std, the shader NIR and its tools, the compiler's test lock.
-host-test = ["yakogl-shaderc/host-test"]
+host-test = ["yakogl-shaderc/host-test", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/host-test"]
 # The ES 2.0 report: what an ES 2.0 context's shaders may be compiled as.
-report-es2 = ["yakogl-shaderc/report-es2"]
+report-es2 = ["yakogl-shaderc/report-es2", "yakogl-shaderc-nir?/report-es2"]
 # The shader NIR compile path in the link.
-mali-shader-nir = ["yakogl-shaderc/mali-shader-nir"]
+mali-shader-nir = ["yakogl-shaderc/mali-shader-nir", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/mali-shader-nir"]
 # What yakogl-shaderc needs of a Mali build, so that a build of this
 # package alone names its features as the library's does (`cargo test -p
 # yakogl-shaderc-mali --no-default-features --features
 # host-test,gpu-mali,shaderc-online,no-shader-table`). The code generator
 # reads none of the three; the front end's tests that are compiled into this
 # crate's test binary (lib.rs) read `gpu-mali` and `no-shader-table`.
-gpu-mali = ["yakogl-shaderc/gpu-mali"]
-shaderc-online = ["yakogl-shaderc/shaderc-online"]
-no-shader-table = ["yakogl-shaderc/no-shader-table"]
+gpu-mali = ["yakogl-shaderc/gpu-mali", "yakogl-shaderc-nir?/gpu-mali"]
+shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-shaderc-nir?/shaderc-online"]
+no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-shaderc-nir?/no-shader-table"]
 
 [dependencies]
 yakogl-shaderc = { path = "../.." }
+# The shader NIR, `shaderc::online::nir`, which the shader NIR path
+# (snir/) runs: taken where that path is built, with host-test or
+# mali-shader-nir (mod.rs).
+yakogl-shaderc-nir = { path = "../nir", optional = true }
 # The instruction set, `shaderc::online::mali::isa`.
 yakogl-mali-isa = { path = "isa" }
 

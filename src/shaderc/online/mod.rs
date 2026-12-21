@@ -127,6 +127,13 @@ pub mod fmath;
 /// USC's `select`).
 #[doc(hidden)]
 pub mod fold;
+/// Mesa's GLSL compiler passes that reshape an expression tree before NIR
+/// sees it (`do_rebalance_tree`, `reassociate_constant`), on the IR: the
+/// Mali's code generator and the shader NIR's `from_ir` run them. Only in a
+/// `gpu-mali` build, as the error they return (`mali_codegen::MaliError`).
+#[cfg(feature = "gpu-mali")]
+#[doc(hidden)]
+pub mod glsl;
 /// The contract between the front end and the code generator.
 pub mod ir;
 pub mod lexer;

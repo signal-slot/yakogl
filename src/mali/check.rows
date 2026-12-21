@@ -5,11 +5,12 @@
 # (the back end's), yakogl-gl's (the GL suite), yakogl-shaderc's (the
 # compiler's front end)
 # and yakogl-shaderc-mali's (the code generator's, and the front end's tests
-# that compile shaders), a test binary each, of the report-es2 build, every
-# test (the mali:: ones too). A test the Mali fails today for a defect with
+# that compile shaders) and yakogl-shaderc-nir's (the shader NIR's), a test
+# binary each, of the report-es2 build, every test (the mali:: ones too). A test the Mali fails today for a defect with
 # an open issue is `ignore = "<issue>: <reason>"` at the test.
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (--lib)
 run: cargo_test --no-fail-fast -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali
+  -p yakogl-shaderc-nir
   --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --lib
 scope: local
 
@@ -55,14 +56,15 @@ scope: local
 
 # The library as an image takes it (no `host-test`, the bare-metal target),
 # without and with the shader NIR path: see the GC7000's row in
-# src/vivante/check.rows.
+# src/vivante/check.rows. The shader NIR's crate (yakogl-shaderc-nir) is
+# built with the path only, so the second row names it.
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
 
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features
-  --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali -p yakogl-shaderc-nir
+  --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
   --target aarch64-unknown-none --lib
 
 # yakogl-mali is a package of its own, so its unit tests (the back end's,

@@ -431,7 +431,7 @@ fn register_variable_uses<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>) -> R<
 /// `nir_deref_instr_has_complex_use` (nir_deref.c) with no options: a use
 /// other than as the deref a load reads or a store writes, through
 /// element derefs.
-pub(super) fn deref_instr_has_complex_use(sh: &Shader, deref: InstrId) -> bool {
+pub fn deref_instr_has_complex_use(sh: &Shader, deref: InstrId) -> bool {
     let d = sh.instr(deref).def;
     for s in sh.foreach_use_including_if(d) {
         let Parent::Instr(user) = sh.src_parent(s) else { return true };

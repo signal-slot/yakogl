@@ -274,10 +274,11 @@ mod vars;
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
-pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
-#[cfg(test)]
-pub(super) use invariant::any as has_invariant_output;
-pub(super) use locals::is_matrix_local;
+pub use int_bool::int_or_bool;
+pub(super) use int_bool::{const_op, constant_value, is_konst};
+#[cfg(any(test, feature = "host-test"))]
+pub use invariant::any as has_invariant_output;
+pub use locals::is_matrix_local;
 
 /// Whether local `l` is a slot of an array or structure of the source, or
 /// of an array output the front end holds in locals (aggregates.rs): the
@@ -286,10 +287,10 @@ pub(super) fn is_aggregate_slot(m: &Module<'_>, l: usize) -> bool {
     aggregates::local_slot(m, l).is_some()
 }
 use matrix::mat_vec_chains;
-#[cfg(test)]
-pub(super) use precision::mesa_classes;
+#[cfg(any(test, feature = "host-test"))]
+pub use precision::mesa_classes;
 use tex::LookUp;
-pub(super) use user_calls::{is_param_slot, same_body};
+pub use user_calls::{is_param_slot, same_body};
 pub(super) use user_calls::{Body as CallBody, Role};
 
 /// The NIR of the stage `m` (the front end's module) at the point before

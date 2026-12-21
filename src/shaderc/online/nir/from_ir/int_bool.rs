@@ -161,7 +161,7 @@ pub(super) fn base_of(m: &Module<'_>, v: ValueId) -> BaseType {
 }
 
 /// The value `v` is an int or a bool (no float), from its operation alone.
-pub(in super::super) fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
+pub fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
     matches!(kind(m, v, 0), Some(ValueKind::Int | ValueKind::Bool))
 }
 

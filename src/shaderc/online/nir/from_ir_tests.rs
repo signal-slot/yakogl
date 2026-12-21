@@ -35,7 +35,7 @@ use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The uniforms of `src` declared mediump or lowp (mod.rs
 /// `lowered_vs_constants`'s test).
-pub(super) fn fp16_names(stage: u32, src: &str) -> Vec<String> {
+pub fn fp16_names(stage: u32, src: &str) -> Vec<String> {
     use crate::shaderc::online::{ast::Precision, reflect, sema};
     let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
     store::with_scratch(|s| {
@@ -77,7 +77,7 @@ pub(super) fn nir_texts(stage: u32, src: &str, partner: Option<&str>) -> Result<
 /// The other stage a hand case was drawn with (this file's head): for a
 /// vertex shader `gl_FragColor = vec4(1.0)`, for a fragment shader
 /// `gl_Position = a_pos` with its varyings written, in its order.
-pub(super) fn hand_partner(stage: u32, src: &str) -> String {
+pub fn hand_partner(stage: u32, src: &str) -> String {
     if stage == SHC_STAGE_VERTEX {
         return "precision highp float; void main() { gl_FragColor = vec4(1.0); }".to_string();
     }
@@ -97,7 +97,7 @@ pub(super) fn hand_partner(stage: u32, src: &str) -> String {
 }
 
 /// The reference script's normalisation of one function body.
-pub(super) fn normalise(text: &str) -> String {
+pub fn normalise(text: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut temps: Vec<String> = Vec::new();
     for line in text.lines() {
@@ -2594,8 +2594,8 @@ fn the_classifier_counts_the_committed_pairs() {
                 /* the GLSL passes' refusal of a tree no class takes, by
                  * name (glsl.rs; from_ir_join_tests.rs reads it so too) */
                 Err(PassError::Mali(
-                    e @ (crate::shaderc::online::mali::MaliError::ArithConstant
-                    | crate::shaderc::online::mali::MaliError::Rebalance),
+                    e @ (crate::shaderc::online::mali_codegen::MaliError::ArithConstant
+                    | crate::shaderc::online::mali_codegen::MaliError::Rebalance),
                 )) => count(e.message()),
                 Err(PassError::Mali(e)) => panic!("{n}: the translation's own error {e:?}"),
             }

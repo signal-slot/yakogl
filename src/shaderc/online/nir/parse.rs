@@ -38,7 +38,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub(super) const INTRINSICS: [NirIntrinsic; 49] = [
+pub const INTRINSICS: [NirIntrinsic; 49] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
@@ -748,7 +748,7 @@ const VAR_QUALIFIERS: [&str; 10] = [
 
 /// A `decl_var` line's text after `decl_var `, split into its qualifier
 /// words (each followed by a space) and the rest from the mode on.
-pub(super) fn decl_qualifiers(rest: &str) -> (&str, &str) {
+pub fn decl_qualifiers(rest: &str) -> (&str, &str) {
     let mut at = 0;
     for q in VAR_QUALIFIERS {
         if rest[at..].starts_with(q) && rest[at + q.len()..].starts_with(' ') {

@@ -75,7 +75,7 @@ fn algebraic_late(sh: &mut Shader) -> R<bool> {
 }
 
 fn bifrost_algebraic_late(sh: &mut Shader) -> R<bool> {
-    searched(search::bifrost_nir_lower_algebraic_late(sh))
+    searched(super::super::bifrost_nir_lower_algebraic_late(sh))
 }
 
 /// `nir_opt_peephole_select`'s options in `gl_nir_opts`

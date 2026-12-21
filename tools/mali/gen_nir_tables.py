@@ -5,8 +5,9 @@
 
     tools/mali/gen_nir_tables.py <mesa-26.2.1 tree> --out <dir>
 
-The shader NIR (src/shaderc/online/mali/snir/, docs/notes/mali-shader-nir.md
-section 3.3) runs Mesa's NIR passes. This reads, from the Mesa tree given and
+The shader NIR (src/shaderc/online/nir/, docs/notes/mali-shader-nir.md
+section 3.3) runs Mesa's NIR passes; the Mali's own table, rules_bifrost.rs,
+is the code generator's (src/shaderc/online/mali/snir/). This reads, from the Mesa tree given and
 unmodified, nir_opcodes.py, nir_intrinsics.py, nir_algebraic.py,
 nir_opt_algebraic.py and bifrost_nir_algebraic.py (imported, so Mesa's own
 parser reads them), and the C headers that hold the compiler options of the
@@ -2328,7 +2329,7 @@ def fold_case(op, bit_size):
 
 # The functions fold_helpers.rs defines (read from the file, so a call of a
 # function it lacks is a refusal, not a build failure).
-FOLD_HELPERS_FILE = os.path.join(HERE, '..', '..', 'src', 'shaderc', 'online', 'mali', 'snir', 'fold_helpers.rs')
+FOLD_HELPERS_FILE = os.path.join(HERE, '..', '..', 'src', 'shaderc', 'online', 'nir', 'fold_helpers.rs')
 FOLD_HELPER_FNS = set()
 
 

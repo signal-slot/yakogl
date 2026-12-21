@@ -434,7 +434,7 @@ fn fbload(sh: &mut Shader) {
 /// 21-50), from the NIR above.
 #[test]
 fn the_printer_writes_fbload_as_mesa_printed_it() {
-    let text = include_str!("../../../../../tools/mali/testdata/fbload_fbload.stderr");
+    let text = include_str!("../../../../tools/mali/testdata/fbload_fbload.stderr");
     let start = text.find("\nimpl main {\n").unwrap();
     let end = start + text[start..].find("}\n\n").unwrap() + 3;
     let want = &text[start..end];
@@ -698,7 +698,7 @@ fn alu_create_keeps_a_swizzle_inside_the_source() {
 }
 
 /// A variable of `mode` for the drawn cases.
-pub(super) fn var<'a>(sh: &mut Shader<'_, 'a>, mode: u32, vec: u8, precision: u8, name: &'a str) -> VarId {
+pub fn var<'a>(sh: &mut Shader<'_, 'a>, mode: u32, vec: u8, precision: u8, name: &'a str) -> VarId {
     let location = if mode == mode::FUNCTION_TEMP { 0 } else { -1 };
     sh.var_create(Var {
         mode,
@@ -714,13 +714,13 @@ pub(super) fn var<'a>(sh: &mut Shader<'_, 'a>, mode: u32, vec: u8, precision: u8
 }
 
 /// `store_deref` with Mesa's indices.
-pub(super) fn store(b: &mut Builder, deref: DefId, value: DefId, comps: u8, wrmask: i32) {
+pub fn store(b: &mut Builder, deref: DefId, value: DefId, comps: u8, wrmask: i32) {
     let ix = [Ix::Set(NirIndex::WriteMask, wrmask), Ix::Set(NirIndex::Access, 0)];
     b.intrinsic(NirIntrinsic::StoreDeref, comps, 0, &[deref, value], &ix).unwrap();
 }
 
 /// `load_deref` with Mesa's indices.
-pub(super) fn load(b: &mut Builder, deref: DefId, comps: u8) -> DefId {
+pub fn load(b: &mut Builder, deref: DefId, comps: u8) -> DefId {
     b.intrinsic(NirIntrinsic::LoadDeref, comps, 32, &[deref], &[Ix::Set(NirIndex::Access, 0)]).unwrap()
 }
 

@@ -31,7 +31,7 @@ use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 /// variable at location -1 is not written. For the stages here only: ES
 /// 1.00 has no interpolation qualifier (`INTERP_MODE_NONE`), and every
 /// IO variable is a float scalar or vector.
-pub(super) fn io_decls(sh: &Shader) -> String {
+pub fn io_decls(sh: &Shader) -> String {
     let mut out = String::new();
     for (m, word) in [(mode::SHADER_IN, "shader_in"), (mode::SHADER_OUT, "shader_out")] {
         let mut vars: Vec<_> = (0..sh.num_vars())
@@ -711,24 +711,24 @@ fn finals(vs: &str, fs: &str) -> Result<Places4, &'static str> {
 #[test]
 fn the_final_places_are_mesa_s() {
     let v3v4v3 = (
-        include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.vert"),
-        include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.frag"),
+        include_str!("../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.vert"),
+        include_str!("../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.frag"),
     );
     let mat3 = (
-        include_str!("../../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.vert"),
-        include_str!("../../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.frag"),
+        include_str!("../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.vert"),
+        include_str!("../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.frag"),
     );
     let mat4 = (
-        include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.vert"),
-        include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.frag"),
+        include_str!("../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.vert"),
+        include_str!("../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.frag"),
     );
     let vec3s = (
-        include_str!("../../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.vert"),
-        include_str!("../../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.frag"),
+        include_str!("../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.vert"),
+        include_str!("../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.frag"),
     );
     let vec4s = (
-        include_str!("../../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.vert"),
-        include_str!("../../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.frag"),
+        include_str!("../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.vert"),
+        include_str!("../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.frag"),
     );
     for (vs, fs, mesa) in [
         (

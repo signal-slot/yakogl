@@ -161,10 +161,22 @@ UNIT_MB = 128
 # 1,196 MB (PowerVR) and 2,195 MB (the Mali with mali-shader-nir).
 # The other classes these builds reach peaked inside what they book, and
 # are left as they were.
+#
+# `shaderc-nir` (the shader NIR, yakogl_shaderc_nir) was measured when it
+# left the Mali's code generator (2026-12-21, a 64-thread host, the same
+# rules, issue #30694): its unit-test build peaked at 1,110 MB (the Mali
+# set with mali-shader-nir; 1,069 MB without), its library at 1,049 MB in
+# the release archive's build for aarch64-unknown-none with
+# mali-shader-nir (1,047 MB for the host, 932 MB in the test profile).
+# Both are above `other`. The code generator's own compiles fell in the
+# same builds (its unit test 1,806 MB, its library 1,465 MB) and stay
+# booked as they were.
 CLASSES = (
     # name                    kind            crate                  feature measured  books
     ("shaderc-mali-unit-test", "unit-test", "yakogl_shaderc_mali", "*", 2159, 2816),
     ("shaderc-mali", "crate", "yakogl_shaderc_mali", "*", 1973, 2560),
+    ("shaderc-nir-unit-test", "unit-test", "yakogl_shaderc_nir", "*", 1110, 1408),
+    ("shaderc-nir", "crate", "yakogl_shaderc_nir", "*", 1049, 1408),
     ("shaderc-unit-test", "unit-test", "yakogl_shaderc", "*", 1551, 2048),
     ("shaderc", "crate", "yakogl_shaderc", "*", 1460, 1920),
     ("gl-unit-test", "unit-test", "yakogl_gl", "*", 1311, 1664),
