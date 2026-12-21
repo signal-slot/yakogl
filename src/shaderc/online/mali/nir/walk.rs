@@ -121,6 +121,14 @@ pub(super) fn walk<'s>(
     let origins = scratch.alloc_filled(MAX_VALUES, [0u16; 4]).map_err(|_| MaliError::OutOfScratch)?;
     let mut local_origins = [[0u16; 4]; MAX_LOCALS];
     let mut varying_origins = [[0u16; 4]; MAX_VARYINGS];
+    /* the `if` (its index in `ifs`) whose side being walked the fold drops
+     * (`nir_opt_dead_cf` on a constant condition), the outermost such one:
+     * the stores of that side leave no origin, as the side leaves no code
+     * (random.all_features.vertex.88: `v_color`'s lanes stayed keyed to the
+     * dropped side's `log(log(d + ..))`, uniforms alone, which made its
+     * constant lanes flat beside `-m`; Mesa's are interpolated,
+     * deqp_sncf2_af_vertex_88). A kept `if` is not looked at here */
+    let mut dropped: Option<usize> = None;
     /* the loop being walked ([`Step::LoopBegin`]) */
     let mut lp = VsLoop::None;
     /* the loops around it, innermost last (a nested counted loop,
@@ -752,11 +760,22 @@ pub(super) fn walk<'s>(
                     varyings: &mut varyings,
                 };
                 vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, vs.n, &live);
+                if let (Val::Const(0), None) = (cond, dropped) {
+                    dropped = Some(nifs);
+                }
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                /* a folded `if`'s else side is the other of its then side */
+                if let Val::Const(c) = f.cond {
+                    if dropped == Some(nifs - 1) {
+                        dropped = None;
+                    } else if dropped.is_none() && c != 0 {
+                        dropped = Some(nifs - 1);
+                    }
+                }
                 let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
@@ -768,6 +787,9 @@ pub(super) fn walk<'s>(
             }
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                if dropped == Some(nifs) {
+                    dropped = None;
+                }
                 let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
@@ -1220,7 +1242,7 @@ pub(super) fn walk<'s>(
                 made = local_origins.get(local.0 as usize).copied().unwrap_or([0; 4]);
             }
             IrOp::StoreLocal { local, index: None, src, write_mask } => {
-                if let Some(t) = local_origins.get_mut(local.0 as usize) {
+                if let Some(t) = local_origins.get_mut(local.0 as usize).filter(|_| dropped.is_none()) {
                     for (i, t) in t.iter_mut().enumerate() {
                         if write_mask & (1 << i) != 0 {
                             *t = origin(origins, src, i);
@@ -1229,7 +1251,7 @@ pub(super) fn walk<'s>(
                 }
             }
             IrOp::StoreOutput { slot: IoSlot::Varying(loc), src } => {
-                if let Some(t) = varying_origins.get_mut(loc as usize) {
+                if let Some(t) = varying_origins.get_mut(loc as usize).filter(|_| dropped.is_none()) {
                     for (i, t) in t.iter_mut().enumerate() {
                         *t = origin(origins, src, i);
                         /* a lane of no vector operation that is an fp16
