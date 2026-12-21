@@ -30,6 +30,12 @@
 //! the back end untiles it and the test reads it with glReadPixels. That
 //! checks the tiling, the padding and the copy-back at any size, not that the
 //! PE stores integers (the board's, docs/es3/int-rt-gc.md "For the board").
+//! For an MRT draw the model stores a pattern of each target's own pixel size
+//! into every shadow the stream names (RT0's PE_PIPE_COLOR_ADDR and
+//! PE_COLOR_STRIDE, the 8-RT bank's PE_RT_ADDR and RT_CONFIG stride for RT1
+//! and up), skipping a target whose channel mask is 0, and every attachment
+//! is read back on its own (`glReadBuffer`). The clears of one attachment of
+//! such a framebuffer check that the other keeps what was drawn into it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_int_rt_mrt_gc
@@ -85,7 +91,17 @@ struct Platform {
     /// While set, every kick that names a colour surface gets `(w, h,
     /// pattern)` stored into it, in 4x4 tiles at the stream's stride.
     model: Option<(u32, u32, Pattern)>,
+    /// While set, every kick stores `(bytes a pixel, pattern)` `k` into
+    /// hardware target `k` (RT0 at PE_PIPE_COLOR_ADDR and PE_COLOR_STRIDE,
+    /// RT1.. at the 8-RT bank's address and RT_CONFIG stride), in 4x4 tiles
+    /// of its own pixel size, `w` x `h` pixels of it, the low bytes of each
+    /// pattern value; a target whose channel mask the stream leaves 0 is not
+    /// written (a clear of another draw buffer).
+    mrt_model: Option<MrtModel>,
 }
+
+/// `(w, h, [(bytes a pixel, pattern)])` of [`Platform::mrt_model`].
+type MrtModel = (u32, u32, Vec<(u32, Pattern)>);
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 
@@ -127,7 +143,29 @@ unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 /// bytes a pixel: written here from the hardware's layout, not taken from
 /// `wide_target.rs`, so that a wrong copy there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
-    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
+    tiled_byte_bpp(x, y, tw, 8)
+}
+
+/// [`tiled_byte`] at `bpp` bytes a pixel.
+fn tiled_byte_bpp(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
+    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
+}
+
+/// Store `pat` into the `w` x `h` 4x4-tiled surface at `addr`, `stride`
+/// bytes a row of tiles' pixels, `bpp` bytes a pixel.
+fn store_tiled(p: &mut Platform, addr: u64, stride: u32, bpp: u32, (w, h): (u32, u32), pat: Pattern) {
+    let tw = stride / bpp;
+    if let Some((base, mem)) = p.allocs.range_mut(..=addr).next_back().map(|(g, m)| (*g, m)) {
+        let off = (addr - base) as usize;
+        // SAFETY: the allocation is `mem.len() * 8` bytes.
+        let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
+        for y in 0..h {
+            for x in 0..w {
+                let at = off + tiled_byte_bpp(x, y, tw, bpp);
+                bytes[at..at + bpp as usize].copy_from_slice(&pat(x, y).to_le_bytes()[..bpp as usize]);
+            }
+        }
+    }
 }
 
 /// Every `(register, value)` a LOAD_STATE of the stream writes, in order.
@@ -190,6 +228,31 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                 }
             }
         }
+        if let Some((w, h, pats)) = p.mrt_model.clone() {
+            let ws = writes(&stream);
+            let get = |reg: u32| ws.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v);
+            for (k, &(bpp, pat)) in pats.iter().enumerate() {
+                let rt = k as u32;
+                let (addr, stride, mask) = if rt == 0 {
+                    (
+                        get(pe_pipe_color_addr(0)),
+                        get(GC_PE_COLOR_STRIDE),
+                        get(GC_PE_COLOR_FORMAT).map(|f| (f >> 8) & 0xf),
+                    )
+                } else {
+                    (
+                        get(pe_rt_addr_8_pipe(rt, 0)),
+                        get(pe_rt_config_8(rt)).map(|c| c & 0xffff),
+                        get(pe_halti5_rt_colormask(rt)).map(|m| (m >> 4) & 0xf),
+                    )
+                };
+                if let (Some(addr), Some(stride), Some(mask)) = (addr, stride, mask) {
+                    if mask != 0 {
+                        store_tiled(p, u64::from(addr), stride, bpp, (w, h), pat);
+                    }
+                }
+            }
+        }
         p.kicks.push(stream);
         p.fence += 1;
         p.fence
@@ -242,7 +305,7 @@ static OSAL: OsalOps = OsalOps {
 /// 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    with_platform(|p| p.model = None);
+    with_platform(|p| (p.model, p.mrt_model) = (None, None));
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
         osal_set_ops(&OSAL);
@@ -520,6 +583,169 @@ impl Wide {
     }
 }
 
+/* ---- every target of an MRT draw, read back ------------------------------- */
+
+/// A colour attachment of an MRT draw as the modelled PE writes it and as
+/// glReadPixels returns it: the GL format, the fragment output type, bytes a
+/// pixel, the raw pixel the model stores at (x, y), the read-back format and
+/// type, and the four words (or bytes, for GL_UNSIGNED_BYTE) a pixel reads.
+struct Att {
+    name: String,
+    internal: GLenum,
+    ty: &'static str,
+    bpp: u32,
+    pattern: Pattern,
+    read_format: GLenum,
+    read_type: GLenum,
+    expect: Expect,
+}
+
+/// The words (or bytes) pixel (x, y) of an [`Att`] reads back.
+type Expect = Box<dyn Fn(u32, u32) -> Vec<u32>>;
+
+/// A 4-byte pixel the model stores in a 32-bit target: distinct per pixel,
+/// with high bits set so a signed channel reads negative.
+fn pattern_n32(x: u32, y: u32) -> u64 {
+    u64::from(0x8100_0000u32 ^ x.wrapping_mul(0x0001_0203) ^ y.wrapping_mul(0x0307_0b00))
+}
+
+/// A second 4-byte pattern, for a draw after the first.
+fn pattern_n32b(x: u32, y: u32) -> u64 {
+    pattern_n32(x + 5, y + 9) ^ 0x00ff_00ff
+}
+
+/// A second 16-bit-channel pattern, for a draw after the first.
+fn pattern16b(x: u32, y: u32) -> u64 {
+    pattern16(x + 3, y + 2) ^ 0x0f0f_0f0f_0f0f_0f0f
+}
+
+impl Wide {
+    /// This target as an MRT attachment, storing `pattern`.
+    fn att(&self, pattern: Pattern) -> Att {
+        let (channels, signed) = (self.channels, self.signed);
+        Att {
+            name: gles_surf_name(self.surf).to_string(),
+            internal: self.internal,
+            ty: self.ty,
+            bpp: 8,
+            pattern,
+            read_format: self.read_format,
+            read_type: self.read_type,
+            expect: Box::new(move |x, y| {
+                let raw = pattern(x, y);
+                if channels == 4 {
+                    (0..4)
+                        .map(|c| {
+                            let v = ((raw >> (16 * c)) & 0xffff) as u32;
+                            if signed {
+                                v as u16 as i16 as i32 as u32
+                            } else {
+                                v
+                            }
+                        })
+                        .collect()
+                } else {
+                    vec![raw as u32, (raw >> 32) as u32, 0, 1]
+                }
+            }),
+        }
+    }
+}
+
+/// A 32-bit attachment beside the 64-bit ones, storing `pattern`: RGBA8
+/// (the GC's A8R8G8B8, B in the low byte, read back as R, G, B, A),
+/// RGBA8UI, RG16UI, R32I or RGB10_A2UI.
+fn narrow(internal: GLenum, pattern: Pattern) -> Att {
+    let w = move |x, y| pattern(x, y) as u32;
+    let (name, ty, read_format, read_type, expect): (&str, _, _, _, Expect) = match internal {
+        GL_RGBA8 => (
+            "RGBA8",
+            "vec4",
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            Box::new(move |x, y| {
+                let b = w(x, y).to_le_bytes();
+                vec![b[2].into(), b[1].into(), b[0].into(), b[3].into()]
+            }),
+        ),
+        GL_RGBA8UI => (
+            "RGBA8UI",
+            "uvec4",
+            GL_RGBA_INTEGER,
+            GL_UNSIGNED_INT,
+            Box::new(move |x, y| w(x, y).to_le_bytes().iter().map(|&b| u32::from(b)).collect()),
+        ),
+        GL_RG16UI => (
+            "RG16UI",
+            "uvec4",
+            GL_RGBA_INTEGER,
+            GL_UNSIGNED_INT,
+            Box::new(move |x, y| vec![w(x, y) & 0xffff, w(x, y) >> 16, 0, 1]),
+        ),
+        GL_R32I => ("R32I", "ivec4", GL_RGBA_INTEGER, GL_INT, Box::new(move |x, y| vec![w(x, y), 0, 0, 1])),
+        GL_RGB10_A2UI => (
+            "RGB10_A2UI",
+            "uvec4",
+            GL_RGBA_INTEGER,
+            GL_UNSIGNED_INT,
+            Box::new(move |x, y| {
+                let v = w(x, y);
+                vec![v & 0x3ff, (v >> 10) & 0x3ff, (v >> 20) & 0x3ff, v >> 30]
+            }),
+        ),
+        f => panic!("no narrow attachment 0x{f:x}"),
+    };
+    Att { name: name.to_string(), internal, ty, bpp: 4, pattern, read_format, read_type, expect }
+}
+
+/// Every target of the draw stores its own pattern in the model.
+fn model_mrt(atts: &[&Att], w: u32, h: u32) {
+    let pats: Vec<(u32, Pattern)> = atts.iter().map(|a| (a.bpp, a.pattern)).collect();
+    with_platform(|p| p.mrt_model = Some((w, h, pats)));
+}
+
+/// Attachment `slot`, `w` x `h`, read back through glReadBuffer: what the
+/// model stored for it, every pixel at its own place.
+fn assert_att_reads_back(what: &str, slot: u32, a: &Att, w: u32, h: u32) {
+    let n = (w * h) as usize * 4;
+    let got: Vec<u32> = if a.read_type == GL_UNSIGNED_BYTE {
+        let mut buf = vec![0xa5u8; n];
+        // SAFETY: the buffer holds w * h pixels of four bytes.
+        unsafe {
+            glReadBuffer(GL_COLOR_ATTACHMENT0 + slot);
+            glReadPixels(0, 0, w as GLsizei, h as GLsizei, a.read_format, a.read_type, buf.as_mut_ptr() as *mut _);
+        }
+        buf.into_iter().map(u32::from).collect()
+    } else {
+        let mut buf = vec![0xdead_beefu32; n];
+        // SAFETY: the buffer holds w * h pixels of four 32-bit words.
+        unsafe {
+            glReadBuffer(GL_COLOR_ATTACHMENT0 + slot);
+            glReadPixels(0, 0, w as GLsizei, h as GLsizei, a.read_format, a.read_type, buf.as_mut_ptr() as *mut _);
+        }
+        buf
+    };
+    assert_eq!(err(), GL_NO_ERROR, "{what}: glReadPixels of attachment {slot} ({})", a.name);
+    for y in 0..h {
+        for x in 0..w {
+            let at = ((y * w + x) as usize) * 4;
+            assert_eq!(
+                &got[at..at + 4],
+                &(a.expect)(x, y)[..],
+                "{what}: attachment {slot} ({}) pixel ({x}, {y})",
+                a.name
+            );
+        }
+    }
+}
+
+/// Each attachment `k` of `atts` reads back what the model stored for it.
+fn assert_each_reads_back(what: &str, atts: &[&Att], w: u32, h: u32) {
+    for (k, a) in atts.iter().enumerate() {
+        assert_att_reads_back(what, k as u32, a, w, h);
+    }
+}
+
 /// Tile-aligned or not, a one-target draw's surface words: the shadow's page
 /// address, its padded stride, SINGLE_BUFFER(2), and the copy-back size.
 fn assert_shadow(name: &str, w: &[(u32, u32)], width: u32, height: u32, copied_back: u64) {
@@ -637,62 +863,51 @@ fn a_clear_of_a_64_bit_target_at_an_unaligned_size_goes_through_the_shadow() {
     }
 }
 
-/// glClearBuffer of the 64-bit attachment 1 of an MRT framebuffer. ES 3.0
-/// 4.2.3: it clears that one buffer and no other. Here the clear is drawn
-/// with every attachment in its draw record, which the back end refuses as it
-/// refuses any 64-bit target beside another (`draw_one`, "alone"): the flush
-/// reports GL_INVALID_OPERATION and the clear is lost.
-#[test]
-#[ignore = "defect: a clear of one attachment is drawn with every attachment of the framebuffer in its draw record, \
-            so a 64-bit target beside another is refused (src/vivante/backend.rs:2794) and the clear is lost"]
-fn a_clear_of_a_64_bit_attachment_beside_another_clears_it() {
+/// glClearBuffer(GL_COLOR, `slot`) of one attachment of an RGBA8UI +
+/// RGBA16UI framebuffer at 17x13, after a draw that wrote both. ES 3.0
+/// 4.2.3: it clears that one buffer and no other. The clear is drawn with
+/// both attachments in its draw record, so both go through shadows
+/// (SINGLE_BUFFER(2)); the other attachment's channel mask is 0, so the
+/// (modelled) PE leaves its shadow as it was tiled in, and it reads back what
+/// the draw wrote, while the cleared one reads back what the clear stored.
+fn clear_one_attachment_beside_a_64_bit_one(slot: u32) {
     on_gc7000(|| {
         let (w, h) = (17, 13);
-        let a = renderbuffer(GL_RGBA8UI, w, h);
-        let b = renderbuffer(GL_RGBA16UI, w, h);
-        framebuffer(&[a, b]);
-        with_platform(|p| p.model = Some((w, h, pattern16)));
+        let first = [narrow(GL_RGBA8UI, pattern_n32), wide(GL_RGBA16UI).att(pattern16)];
+        let first: Vec<&Att> = first.iter().collect();
+        draw_mrt_and_read_back("the draw before the clear", &first, w, h, w * h * (8 + 4));
+        let cleared = [narrow(GL_RGBA8UI, pattern_n32b), wide(GL_RGBA16UI).att(pattern16b)];
+        model_mrt(&[&cleared[0], &cleared[1]], w, h);
         let kicks0 = with_platform(|p| p.kicks.len());
         let untiled0 = untiled();
-        let bits: [u32; 4] = [1, 2, 3, 65535];
-        // SAFETY: four values; plain GL calls.
-        unsafe {
-            glClearBufferuiv(GL_COLOR, 1, bits.as_ptr());
-            assert_eq!(glGetError(), GL_NO_ERROR, "clear of the 64-bit attachment 1");
-            glFinish();
-            assert_eq!(glGetError(), GL_NO_ERROR, "the flushed clear");
-        }
-        let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
-        assert_shadow("RGBA16UI", &ws, w, h, untiled() - untiled0);
-        // SAFETY: a plain GL call.
-        unsafe { glReadBuffer(GL_COLOR_ATTACHMENT0 + 1) };
-        WIDE[1].assert_read_back(w, h);
-    });
-}
-
-/// glClearBuffer of the 32-bit attachment 0 with a 64-bit attachment 1
-/// beside it: the same flush, the same refusal.
-#[test]
-#[ignore = "defect: as a_clear_of_a_64_bit_attachment_beside_another_clears_it, the 64-bit attachment is in the \
-            clear's draw record (src/vivante/backend.rs:2794)"]
-fn a_clear_of_a_32_bit_attachment_beside_a_64_bit_one_clears_it() {
-    on_gc7000(|| {
-        let (w, h) = (17, 13);
-        let a = renderbuffer(GL_RGBA8UI, w, h);
-        let b = renderbuffer(GL_RGBA16UI, w, h);
-        framebuffer(&[a, b]);
-        let kicks0 = with_platform(|p| p.kicks.len());
         let bits: [u32; 4] = [1, 2, 3, 255];
         // SAFETY: four values; plain GL calls.
         unsafe {
-            glClearBufferuiv(GL_COLOR, 0, bits.as_ptr());
-            assert_eq!(glGetError(), GL_NO_ERROR, "clear of the 32-bit attachment 0");
+            glClearBufferuiv(GL_COLOR, slot as GLint, bits.as_ptr());
+            assert_eq!(glGetError(), GL_NO_ERROR, "clear of attachment {slot}");
             glFinish();
             assert_eq!(glGetError(), GL_NO_ERROR, "the flushed clear");
         }
         let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
-        assert!(last(&ws, GC_PE_COLOR_FORMAT).is_some(), "the clear reached the PE");
+        let what = format!("clear of attachment {slot}");
+        assert_shadowed_mrt(&what, GL_NO_ERROR, &ws, untiled0, w * h * (8 + 4));
+        let other = 1 - slot;
+        assert_att_reads_back(&what, slot, &cleared[slot as usize], w, h);
+        assert_att_reads_back(&format!("{what}, the other"), other, first[other as usize], w, h);
     });
+}
+
+/// glClearBuffer of the 64-bit attachment 1 beside a 32-bit attachment 0.
+#[test]
+fn a_clear_of_a_64_bit_attachment_beside_another_clears_it() {
+    clear_one_attachment_beside_a_64_bit_one(1);
+}
+
+/// glClearBuffer of the 32-bit attachment 0 with a 64-bit attachment 1
+/// beside it.
+#[test]
+fn a_clear_of_a_32_bit_attachment_beside_a_64_bit_one_clears_it() {
+    clear_one_attachment_beside_a_64_bit_one(0);
 }
 
 /* ---- MRT ------------------------------------------------------------------- */
@@ -731,27 +946,51 @@ fn assert_shadowed_mrt(what: &str, e: GLenum, ws: &[(u32, u32)], untiled0: u64, 
     assert_eq!(untiled() - untiled0, u64::from(bytes), "{what}: every target went back");
 }
 
+/// Draw `atts` as attachments 0.. of one framebuffer at `w` x `h`, the
+/// model storing each one's pattern into its shadow: drawn through the
+/// shadows (`bytes` copied back), and every attachment reads back its own
+/// pattern, linear, at its own places.
+fn draw_mrt_and_read_back(what: &str, atts: &[&Att], w: u32, h: u32, bytes: u32) {
+    let rbs: Vec<GLuint> = atts.iter().map(|a| renderbuffer(a.internal, w, h)).collect();
+    framebuffer(&rbs);
+    let outs: Vec<(u32, &str)> = atts.iter().enumerate().map(|(k, a)| (k as u32, a.ty)).collect();
+    model_mrt(atts, w, h);
+    let untiled0 = untiled();
+    let (e, ws) = draw(&mrt_fs(&outs), w, h);
+    assert_shadowed_mrt(what, e, &ws, untiled0, bytes);
+    assert_each_reads_back(what, atts, w, h);
+}
+
+/// The 64-bit integer target of [`WIDE`] with this GL format.
+fn wide(internal: GLenum) -> &'static Wide {
+    WIDE.iter().find(|t| t.internal == internal).expect("a 64-bit integer format")
+}
+
+/// A second pattern for a 64-bit target beside one of the same kind.
+fn second_pattern(t: &Wide) -> Pattern {
+    if t.channels == 4 {
+        pattern16b
+    } else {
+        |x, y| pattern32(x + 7, y + 1) ^ 0x0055_aa00_00aa_5500
+    }
+}
+
 /// A 64-bit integer target beside a 32-bit one, in either order, with the
 /// 32-bit one RGBA8, RG16UI, R32I and RGB10_A2UI, at 17x13: the draw renders
-/// both into shadows and both go back into their storages.
+/// both into shadows, both go back into their storages, and each reads back
+/// the words drawn into it.
 #[test]
-fn a_64_bit_target_beside_a_32_bit_one_renders_both_into_shadows_at_an_unaligned_size() {
-    let narrow: [(GLenum, &str); 4] =
-        [(GL_RGBA8, "vec4"), (GL_RG16UI, "uvec4"), (GL_R32I, "ivec4"), (GL_RGB10_A2UI, "uvec4")];
+fn a_64_bit_target_beside_a_32_bit_one_draws_both_at_an_unaligned_size() {
     for t in &WIDE {
-        for (n_internal, n_ty) in narrow {
+        for n_internal in [GL_RGBA8, GL_RG16UI, GL_R32I, GL_RGB10_A2UI] {
             for wide_first in [false, true] {
                 on_gc7000(|| {
                     let (w, h) = (17, 13);
                     let what = format!("{} + {n_internal:#x} first={wide_first}", gles_surf_name(t.surf));
-                    let a = renderbuffer(t.internal, w, h);
-                    let b = renderbuffer(n_internal, w, h);
-                    let (rbs, outs) =
-                        if wide_first { ([a, b], [(0, t.ty), (1, n_ty)]) } else { ([b, a], [(0, n_ty), (1, t.ty)]) };
-                    framebuffer(&rbs);
-                    let untiled0 = untiled();
-                    let (e, ws) = draw(&mrt_fs(&outs), w, h);
-                    assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 4));
+                    let a = t.att(t.pattern());
+                    let b = narrow(n_internal, pattern_n32);
+                    let atts = if wide_first { [&a, &b] } else { [&b, &a] };
+                    draw_mrt_and_read_back(&what, &atts, w, h, w * h * (8 + 4));
                 });
             }
         }
@@ -760,9 +999,10 @@ fn a_64_bit_target_beside_a_32_bit_one_renders_both_into_shadows_at_an_unaligned
 
 /// Two 64-bit targets, the same format twice or two formats (16-bit and
 /// 32-bit channels), and three targets with one 64-bit among them: each
-/// target renders into a shadow of its own and goes back.
+/// target renders into a shadow of its own, goes back, and reads back the
+/// words drawn into it.
 #[test]
-fn two_64_bit_targets_render_into_shadows() {
+fn two_64_bit_targets_and_three_targets_draw_each_target() {
     let pairs: [(GLenum, &str, GLenum, &str); 6] = [
         (GL_RGBA16I, "ivec4", GL_RGBA16I, "ivec4"),
         (GL_RGBA16UI, "uvec4", GL_RGBA16UI, "uvec4"),
@@ -775,26 +1015,25 @@ fn two_64_bit_targets_render_into_shadows() {
         on_gc7000(|| {
             let (w, h) = (17, 13);
             let what = format!("{ia:#x} + {ib:#x}");
-            let a = renderbuffer(ia, w, h);
-            let b = renderbuffer(ib, w, h);
-            framebuffer(&[a, b]);
-            let untiled0 = untiled();
-            let (e, ws) = draw(&mrt_fs(&[(0, ta), (1, tb)]), w, h);
-            assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 8));
+            let (wa, wb) = (wide(ia), wide(ib));
+            assert_eq!((wa.ty, wb.ty), (ta, tb));
+            let a = wa.att(wa.pattern());
+            let b = wb.att(second_pattern(wb));
+            draw_mrt_and_read_back(&what, &[&a, &b], w, h, w * h * (8 + 8));
         });
     }
     for wide_at in 0..3usize {
         on_gc7000(|| {
             let (w, h) = (17, 13);
-            let rbs: Vec<GLuint> =
-                (0..3).map(|i| renderbuffer(if i == wide_at { GL_RGBA16UI } else { GL_RGBA8 }, w, h)).collect();
-            framebuffer(&rbs);
-            let outs: Vec<(u32, &str)> =
-                (0..3).map(|i| (i as u32, if i == wide_at { "uvec4" } else { "vec4" })).collect();
-            let untiled0 = untiled();
-            let (e, ws) = draw(&mrt_fs(&outs), w, h);
+            let t = wide(GL_RGBA16UI);
+            let pats: [Pattern; 2] = [pattern_n32, pattern_n32b];
+            let mut narrow_pats = pats.iter();
+            let atts: Vec<Att> = (0..3)
+                .map(|i| if i == wide_at { t.att(t.pattern()) } else { narrow(GL_RGBA8, *narrow_pats.next().unwrap()) })
+                .collect();
+            let refs: Vec<&Att> = atts.iter().collect();
             let what = format!("three targets, 64-bit at {wide_at}");
-            assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 4 + 4));
+            draw_mrt_and_read_back(&what, &refs, w, h, w * h * (8 + 4 + 4));
         });
     }
 }
@@ -810,8 +1049,12 @@ fn an_mrt_draw_leaves_a_one_target_draw_working() {
             let a = renderbuffer(t.internal, w, h);
             let b = renderbuffer(GL_RGBA8, w, h);
             let mrt = framebuffer(&[a, b]);
+            let (wa, nb) = (t.att(second_pattern(t)), narrow(GL_RGBA8, pattern_n32));
+            model_mrt(&[&wa, &nb], w, h);
             let (e, _) = draw(&mrt_fs(&[(0, t.ty), (1, "vec4")]), w, h);
             assert_eq!(e, GL_NO_ERROR, "{}: the MRT draw", gles_surf_name(t.surf));
+            assert_each_reads_back(&format!("{}: the MRT draw", gles_surf_name(t.surf)), &[&wa, &nb], w, h);
+            with_platform(|p| p.mrt_model = None);
             // SAFETY: plain GL calls.
             unsafe {
                 assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);

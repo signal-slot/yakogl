@@ -533,6 +533,13 @@ struct gles_draw {
 	 * of its own and writes them back on the CPU (the GC7000's draws with a
 	 * 64-bit target among several). Sits after the old tail. */
 	void *target_cpus[GLES_MAX_TARGETS];
+	/* The row pitch in pixels of each targets[k]'s storage where it is not
+	 * the pair-padded tex_pitch(targets[k].w), as target_pitch is for the
+	 * frame's own target ([0] is target_pitch); 0: the packed pitch, which
+	 * every attachment the linear 8-RT bank draws has. For the back end
+	 * that reads a target through target_cpus (the GC7000's tiled
+	 * shadows). After target_cpus. */
+	uint32_t target_pitches[GLES_MAX_TARGETS];
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,
