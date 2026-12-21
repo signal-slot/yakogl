@@ -9,8 +9,8 @@ Zephyr takes the place of U-Boot proper as TF-A's BL33. The target is about
 0.5 s from power-on to the first frame.
 
 Status (2026-10-11): an unrun plan, moved from `docs/direct-boot.md` (not in the tree: removed or never committed). The
-Armadillo-X2 is not one of the three boards of `README.md`, and
-`381b0f09e:tools/cts/RESULTS.md` (the direct-boot rows) has it as NOT RUN. The board
+Armadillo-X2 is one of the boards of `README.md`, supported through its own U-Boot
+(`docs/notes/x2-uboot-boot.md`); this direct route below has still not run on the board. The board
 variant, the flash tool and the sample configuration it describes are in the
 tree: `driver/boards/atmark/armadillo_x2/`, `tools/x2-mkflash.py`,
 `driver/samples/zephyr/gl_test/boards/armadillo_x2_direct.conf`.
@@ -23,7 +23,7 @@ PVI -> DW-HDMI) is written, with host tests, but has never run and is not
 part of this chain (`driver/drivers/display/display_yakogl_imx8mp_hdmi.c`,
 `driver/docs/x2-hdmi-cold.md`).
 
-The three boards of `README.md` boot standalone through their own boot
+The boards of `README.md` boot standalone through their own boot
 loaders instead (`docs/standalone-boot.md`).
 
 ## The chain
