@@ -896,9 +896,9 @@ fn wide_any(gl: &GlesDraw) -> bool {
 /// The CPU view of GL slot `slot`'s storage and its row pitch in bytes.
 /// Slot 0 is the colour surface (`target_cpu`, `draw_pitch`). A later slot
 /// is `GlesDraw::target_cpus[slot]`, which the GL core fills for each
-/// attachment it hands over (`gl/draw.rs` `resolve_targets`), at the
-/// pair-padded pitch its storage and the linear bank surface
-/// ([`hw_target_surface`]) both have. Without it a draw of several targets
+/// attachment it hands over (`gl/draw.rs` `resolve_targets`), at the row
+/// pitch `GlesDraw::target_pitches[slot]` names, 0 being the pair-padded
+/// pitch the linear bank surface ([`hw_target_surface`]) assumes. Without it a draw of several targets
 /// with a 64-bit one among them would keep the linear path, where the PE
 /// misplaces the 64-bit pixels (dEQP `fragment_out.array.float.rgba16f_*`,
 /// gc-16f-target). The unit tests may supply views through `test_views`
@@ -912,7 +912,11 @@ fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
         return Some((gl.target_cpu as *mut u8, crate::backend::draw_pitch(gl) * bpp));
     }
     let a = gl.targets[slot as usize];
-    let pitch = target_pitch(a.w, gles_surf_bytes_per_pixel(a.format));
+    let bpp = gles_surf_bytes_per_pixel(a.format);
+    let pitch = match gl.target_pitches[slot as usize] {
+        0 => target_pitch(a.w, bpp),
+        px => px * bpp,
+    };
     let cpu = gl.target_cpus[slot as usize] as *mut u8;
     if !cpu.is_null() {
         return Some((cpu, pitch));

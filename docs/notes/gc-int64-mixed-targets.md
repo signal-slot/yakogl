@@ -359,18 +359,26 @@ this path without one.
   consecutive draws into the same mixed framebuffer share one kick.
 
 **Done on the host: the GL core hands the views over.** `GlesDraw`
-carries a CPU view for every target, `target_cpus` (`src/core/backend.rs`,
-`src/backend.h`, the offsets in `src/abi_layout.rs` and
-`src/abi_layout_check.c`); `src/gl/draw.rs` `resolve_targets` fills it from
-each attachment's memory at the attached level's offset
-(`framebuffer::fb_target_cpu_n`), as `resolve_target` does for slot 0, and
-`backend::attachment_view` reads it. A draw that comes through the GL core
-now takes the path: the family's, and the draws of several RGBA16F targets
-(gc-16f-target, `tests/gc_16f_array_targets.rs`), which ran linear before.
-The refusal tests of `tests/es3_int_rt_mrt_gc.rs` became draw tests. The
-row pitch of slots 1 and up is taken as the packed even-width pitch
-(`target_pitch`), which is what the linear bank already assumes and what
-`framebuffer::fb_target_n` requires of the storage (`slot_pitch_ok`).
+carries a CPU view and a row pitch for every target, `target_cpus` and
+`target_pitches` (`src/core/backend.rs`, `src/backend.h`, the offsets in
+`src/abi_layout.rs` and `src/abi_layout_check.c`; both after the old tail,
+`[0]` mirroring `target_cpu` and `target_pitch`). `src/gl/draw.rs`
+`resolve_targets` fills them from each attachment's memory at the attached
+level's offset (`framebuffer::fb_target_cpu_n`, `fb_target_pitch_n`), as
+`resolve_target` does for slot 0, and `backend::attachment_view` reads
+them. A pitch of 0 is the packed even-width pitch (the vivante
+`target_pitch`), which is what the linear bank already assumes and what
+every attachment `framebuffer::fb_target_n` hands over has on this back
+end; a non-zero one is the storage's own row pitch in pixels, as
+`GlesDraw::target_pitch` is for slot 0. A draw that comes through the GL
+core now takes the path: the family's, and the draws of several RGBA16F
+targets (gc-16f-target, `tests/gc_16f_array_targets.rs`), which ran
+linear before. The refusal tests of `tests/es3_int_rt_mrt_gc.rs` became draw tests that read every attachment
+back from a stand-in PE that stores each target into the shadow the stream
+names (RT0's address and stride, the 8-RT bank's for RT1 and up), and its
+two clear tests run: a `glClearBuffer` of one attachment is drawn with every
+attachment through the shadows, the other attachment's channel mask is 0,
+and that attachment keeps what was drawn into it.
 
 **Open in the back end.** Section 3's step 5 (slot 0 blends when it is an
 integer target and a float target beside it wants blending) and step 6

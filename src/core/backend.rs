@@ -1663,6 +1663,14 @@ pub struct GlesDraw {
     /// GC7000's draws with a 64-bit target among several,
     /// `vivante/wide_target.rs`). Sits after the old tail.
     pub target_cpus: [*mut c_void; GLES_MAX_TARGETS],
+    /// The row pitch in pixels of each `targets[k]`'s storage where it is
+    /// not the pair-padded `tex_pitch(targets[k].w)`, as
+    /// [`GlesDraw::target_pitch`] is for the frame's own target (`[0]` is
+    /// `target_pitch`); 0: the packed pitch, which every attachment the
+    /// linear 8-RT bank draws has. For the back end that reads a target
+    /// through `target_cpus` (the GC7000's tiled shadows). After
+    /// `target_cpus`.
+    pub target_pitches: [u32; GLES_MAX_TARGETS],
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1788,6 +1796,7 @@ impl GlesDraw {
         num_fs_ubos: 0,
         target_alpha_bits_rt: [8; GLES_MAX_TARGETS],
         target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
+        target_pitches: [0; GLES_MAX_TARGETS],
     };
 }
 

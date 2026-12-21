@@ -3318,6 +3318,8 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
         GlesDrawTarget { gpu: d.target_gpu, w: d.target_w, h: d.target_h, format: d.target_format, out_shift: shift };
     d.target_cpus = [core::ptr::null_mut(); GLES_MAX_TARGETS];
     d.target_cpus[0] = d.target_cpu;
+    d.target_pitches = [0; GLES_MAX_TARGETS];
+    d.target_pitches[0] = d.target_pitch;
     if shift == 0 && framebuffer::draw_buffer0_none(c) && !framebuffer::colour_writes_off(c) {
         d.targets[0].gpu = 0;
         d.target_cpus[0] = core::ptr::null_mut();
@@ -3327,6 +3329,7 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
         if let Some((gpu, w, h, format)) = framebuffer::fb_target_n(c, (i + lead) as u8) {
             d.targets[i] = GlesDrawTarget { gpu, w, h, format, out_shift: 0 };
             d.target_cpus[i] = framebuffer::fb_target_cpu_n(c, (i + lead) as u8);
+            d.target_pitches[i] = framebuffer::fb_target_pitch_n(c, (i + lead) as u8);
             d.num_targets = i as u8 + 1;
         }
     }

@@ -1766,6 +1766,21 @@ pub fn fb_target_cpu_n(c: &GlContext, n: u8) -> *mut c_void {
     cpu().unwrap_or(core::ptr::null_mut())
 }
 
+/// The row pitch in pixels of colour attachment `n`'s storage (n >= 1)
+/// where it is not `tex_pitch` of its width, 0 where it is (the packed
+/// pitch), as [`fb_target_pitched_n`] gives it for the frame's own target:
+/// `GlesDraw::target_pitches`. The caller asks only for a slot
+/// [`fb_target_n`] gave.
+pub fn fb_target_pitch_n(c: &GlContext, n: u8) -> u32 {
+    let pitch = || {
+        let fb = c.framebuffer_ref(c.bound_framebuffer)?;
+        let st = attachment_storage(c, fb.color_n.get(usize::from(n).checked_sub(1)?)?)?;
+        let p = loc_pitch(c, st.mem?, st.w);
+        Some(if p != tex_pitch(st.w) { p } else { 0 })
+    };
+    pitch().unwrap_or(0)
+}
+
 /// The GL object behind colour attachment `n` of the bound (draw)
 /// framebuffer, for `GlesDraw::target_id` / `target_gen`: a renderbuffer's
 /// `ds_object_id(serial, false)` and its `storage_gen`. (0, 0) for the
