@@ -234,6 +234,11 @@ extern "C" int pvr_debug_set_draw_targets(int n);
 #if defined(CONFIG_GC_DEQP_MRT4)
 extern "C" int gc_debug_set_draw_targets(int n);
 #endif
+/* the lane-z literal mode (src/vivante/knobs_lane_z.rs): CONFIG_DEQP_MP2_LANE_Z
+ * defaults n, so a default image compiles out the declaration and the call */
+#if defined(CONFIG_DEQP_MP2_LANE_Z)
+extern "C" int gc_debug_set_lane_z_literals(int mode);
+#endif
 
 extern "C" int main(void)
 {
@@ -301,6 +306,14 @@ extern "C" int main(void)
 #if defined(CONFIG_GC_DEQP_MRT4)
     printk("deqp: gc_debug_set_draw_targets(4) -> %d (CONFIG_GC_DEQP_MRT4=y)\n",
            gc_debug_set_draw_targets(4));
+#endif
+#if defined(CONFIG_DEQP_MP2_LANE_Z)
+    if (CONFIG_DEQP_MP2_LANE_Z_MODE != 0)
+    {
+        /* once, before the first context; the log names the mode */
+        gc_debug_set_lane_z_literals(CONFIG_DEQP_MP2_LANE_Z_MODE);
+        printk("deqp: lane-z mode %d\n", CONFIG_DEQP_MP2_LANE_Z_MODE);
+    }
 #endif
     try
     {
