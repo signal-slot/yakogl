@@ -174,7 +174,7 @@ pub(super) fn instr_builtin(
                 let negation = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::Alu(AluOp::Fneg, _)));
                 let second = negation(1) && !negation(0);
                 let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
-                let (p, q) = f.dot_operands(p, q, second);
+                let (p, q) = f.dot_operands(m, p, q, second);
                 let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
                 let last = acc;
                 let mut negated = false;
@@ -188,7 +188,7 @@ pub(super) fn instr_builtin(
                      * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
                     let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
                         (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
-                        _ => f.dot_operands(p, q, second),
+                        _ => f.dot_operands(m, p, q, second),
                     };
                     negated |= matches!(f.alu_of(p), Some((Alu::Fneg, _)));
                     acc = f.node(Alu::Ffma, [p, q, acc], at)?;

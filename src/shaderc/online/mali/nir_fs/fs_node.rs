@@ -56,30 +56,67 @@ impl<'s> Fs<'s> {
     /// does not (docs/notes/mali-lower6-dot.md, "Not lowered"), and a
     /// negated lane that took an earlier product's order says so
     /// ([`Self::dot_read`]).
-    pub(super) fn dot_operands(&mut self, p: Val, q: Val, second: bool) -> (Val, Val) {
+    pub(super) fn dot_operands(&mut self, m: &Module<'_>, p: Val, q: Val, second: bool) -> (Val, Val) {
         let inner = |v: Val| match self.alu_of(v) {
             Some((Alu::Fneg, [a, ..])) => (a, true),
             _ => (v, false),
         };
         let ((a, np), (b, nq)) = (inner(p), inner(q));
-        /* Some(the earlier product has `b` first) */
-        let earlier = self.nir.nodes[..self.nir.n].iter().find_map(|nd| match *nd {
+        /* Some(the earlier product's node, it has `b` first) */
+        let found = self.nir.nodes[..self.nir.n].iter().enumerate().find_map(|(k, nd)| match *nd {
             NirNode { kind: Kind::Alu(Alu::Fmul | Alu::Ffma), src, bits: 16, width: 1 } => {
                 let (x, y) = (inner(src[0]).0, inner(src[1]).0);
-                ((x, y) == (a, b) || (x, y) == (b, a)).then_some((x, y) == (b, a))
+                ((x, y) == (a, b) || (x, y) == (b, a)).then_some((k, (x, y) == (b, a)))
             }
             _ => None,
         });
+        let earlier = found.map(|(_, first)| first);
         let negated_first = (second && !np) || (nq && !np);
         let swap = earlier.unwrap_or(negated_first);
         /* a negated lane in an earlier product's order, not its own
          * ([`Self::dot_read`]) */
         self.dot_read |= (second || np != nq) && swap != negated_first;
-        if swap {
-            (q, p)
-        } else {
-            (p, q)
+        let (x, y) = if swap { (q, p) } else { (p, q) };
+        /* a negated lane CSE'd into an earlier product that is not: the
+         * rule's `fneg(fmul(a, b))` is that product in its own order, and
+         * the late fusion negates its first factor, `ffma(fneg(a), b, c)`
+         * (cel fs fea0's `reflect(-L, N)` after `dot(N, L)`, gm2_fsarith_5:
+         * `FMA.v2f16 r8, r3.neg.h11, r0.h11, r7.neg.h00` of N and L). Only
+         * where the earlier dot stands before this one in Mesa too
+         * ([`Self::dot_kept`]); else the walk's order, as before */
+        if found.is_some_and(|(k, _)| self.dot_kept(m, k)) && np != nq {
+            if let (Some((Alu::Fneg, [b, ..])), Val::Lane(n, _)) = (self.alu_of(y), y) {
+                let at = self.origin[n as usize] as usize;
+                if let Ok(na) = self.node(Alu::Fneg, [x, Val::Undef, Val::Undef], at) {
+                    return (na, b);
+                }
+            }
         }
+        (x, y)
+    }
+
+    /// The dot product that made node `k` is held in a local the shader
+    /// reads more than once (`float ndl = dot(N, L)`, read by a `max` and
+    /// by an `if`'s compare): GLSL's tree grafting moves only a value read
+    /// once into its reader's expression, so this dot stays in its own
+    /// statement, before every later one, and the walk's order of the two
+    /// dots is Mesa's. A dot read once may be grafted behind a later one
+    /// (tests/mali_lower6_dot.rs `the_plain_dot_written_first_keeps_its_own_order`).
+    fn dot_kept(&self, m: &Module<'_>, k: usize) -> bool {
+        let dot = ir::ValueId(self.origin[k] as u32);
+        if !matches!(m.def(dot), Some(ir::Op::Alu(AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4, _))) {
+            return false;
+        }
+        let live = |i: usize| self.ir_live.get(i).copied().unwrap_or(false);
+        m.instrs.iter().any(|op| match *op {
+            ir::Op::StoreLocal { local, index: None, src, .. } if src.val == dot => {
+                let loads = m.instrs.iter().enumerate().filter(|&(i, o)| {
+                    matches!(*o, ir::Op::LoadLocal { local: l, index: None, .. } if l == local) && live(i)
+                });
+                loads.count() > 1
+            }
+            _ => false,
+        })
     }
 
     /// Node `n` is one lane of a vector operation: its IR instruction made
