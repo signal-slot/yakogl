@@ -27,7 +27,10 @@
 //! - the VS words vs-outputs-14-cause found equal to Mesa's for it
 //!   (VS_OUTPUT_COUNT 0xa, VS_INPUT_COUNT 0x10a, VS_TEMP_REGISTER_CONTROL
 //!   0xa, VS_LOAD_BALANCING 0x0f3f030e, VS_HALTI5_OUTPUT_COUNT 0xa00a,
-//!   VS_HALTI5_UNK008A0 0x01b1000e, PA_VS_OUTPUT_COUNT 0xa) stay as they were;
+//!   PA_VS_OUTPUT_COUNT 0xa) stay as they were; VS_HALTI5_UNK008A0 is the
+//!   built part's word for ten outputs (src/vivante/shader.rs
+//!   vs_halti5_unk008a0: Mesa's 0x01b1000e then, field C a quarter of it on
+//!   the GC7000UL since);
 //! - the mat2x3 shape (seven inputs, seven outputs, which passes on the X2):
 //!   its VS words are unchanged (VS_LOAD_BALANCING 0x0f3f0311 as etna_shc
 //!   gives) and its seven elements are one stream of stride 88;
@@ -62,6 +65,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_init, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
+use yakogl::vivante::shader::vs_halti5_unk008a0;
 
 /* ---- the stand-in OSAL: host memory, the register file modelled -------------------- */
 
@@ -423,10 +427,10 @@ fn mat3_ten_inputs_one_stream_as_mesa() {
             (GC_VS_TEMP_REGISTER_CONTROL, 0x0a),
             (GC_VS_LOAD_BALANCING, 0x0f3f_030e),
             (GC_VS_HALTI5_OUTPUT_COUNT, 0xa00a),
-            (GC_VS_HALTI5_UNK008A0, 0x01b1_000e),
+            (GC_VS_HALTI5_UNK008A0, vs_halti5_unk008a0(10)),
             (GC_PA_VS_OUTPUT_COUNT, 0x0a),
         ],
-        "mat3: the VS words Mesa gives for ten inputs and ten outputs"
+        "mat3: the VS words for ten inputs and ten outputs (Mesa's, but UNK008A0's field C: the built part's)"
     );
 }
 
