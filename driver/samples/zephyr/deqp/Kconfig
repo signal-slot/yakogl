@@ -346,5 +346,56 @@ config YAKOGL_RAMLOG_ADDR
 config YAKOGL_RAMLOG_SIZE
 	default DEQP_AM62P_RAMLOG_SIZE if DEQP_AM62P_RAMLOG && DEQP_AM62P_RAMLOG_SIZE >= 0x1000 && DEQP_AM62P_RAMLOG_SIZE <= 0x10000000
 endmenu
+menu "deqp on the STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2): the lane-z level"
+	depends on YAKOGL_VIVANTE_ST
+
+config DEQP_MP2_LANE_Z_LEVEL
+	bool "Print the boot's lane-z level before the first case"
+	default n
+	help
+	  Before the first case the image draws mp2_bootstate's scaled texel
+	  frame (tools/probes/stm32mp257f_dk/mp2_bootstate/src/lanez_level.c,
+	  the probe's own draw and classifier, compiled into
+	  src/mp2_lane_z.c) on a 64x64 EGL pbuffer and prints one line
+	  "deqp: lane-z level=<exact|low|high|other|n/a> texel=0x... even=...
+	  odd=...": the gain this boot's GPU power-on landed in
+	  (docs/notes/stm32mp257f-dk-lane-z.md sections 5 and 6.4), so each
+	  shard's console names its boot's level. Then one "deqp: lane-z
+	  mode=..." line (DEQP_MP2_LANE_Z_MODE). The DK's board conf turns it
+	  on. The menu needs YAKOGL_VIVANTE_ST (the DK's profile), so no
+	  other board's image has either symbol.
+
+config DEQP_MP2_LANE_Z_MODE
+	int "The lane-z knob mode every case runs under (test knob), 0 = none"
+	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
+	range 0 6
+	default 0
+	help
+	  Non-zero calls the library's test knob
+	  gc_debug_set_lane_z_literals(mode) once before the first case (after
+	  the level line of DEQP_MP2_LANE_Z_LEVEL, which is read under mode 0)
+	  and prints "deqp: lane-z mode=<n> was=<previous> level=..." with
+	  the texel frame drawn again under the mode. The modes are the
+	  knob's (src/core/gpu/vivante/knobs_lane_z.rs): 1 every float
+	  literal an f20 immediate, 2 in the constant file, 3 with the
+	  wide-mask integer literals too, 4 mode 3 with no fragment mul/mad
+	  result in lanes z and w, 5 the dual16 SH_CONFIG bits on the ST row,
+	  6 Mesa's context-init PS_MSAA_CONFIG word. 0 (the default) calls
+	  nothing and prints "deqp: lane-z mode=0". A board session builds
+	  one image per mode, e.g. -DCONFIG_DEQP_MP2_LANE_Z_MODE=6 in the
+	  image's build. A test knob: a product never sets it.
+
+config DEQP_MP2_LANE_Z_KNOB
+	bool
+	default y if DEQP_MP2_LANE_Z_MODE != 0
+	default n
+	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
+	help
+	  Set by DEQP_MP2_LANE_Z_MODE other than 0, never by hand: the guard
+	  of the knob call in src/mp2_lane_z.c (a probe symbol for
+	  tools/cts/check-deqp-images.py: default n, depends on
+	  DEQP_TEST_KNOBS, set by no conformance configuration).
+
+endmenu
 rsource "../common/Kconfig"
 source "Kconfig.zephyr"
