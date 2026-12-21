@@ -539,6 +539,22 @@ pub(super) fn vectorise(
                 P::Leaf(Leaf::Lane { x, half, first: false })
             }
         }
+        /* one lane of a vector negation, then a constant that is the next
+         * lane of the same negation, folded (the walk's `v - w` is `fadd(v,
+         * fneg(w))`, a constant lane of `w` negated in place): NIR's
+         * `fneg(vec2(x, c))`, the `vec2` made first and the negation a
+         * source modifier of its reader, the mirror of the constant-first
+         * arm below (deqp_fsopform_two_rnd_tex112's `l - vec4(k, 2.0, c, j)
+         * + i`: `MKVEC.v2i16 r3, r0.h0, u2.w0.h0` of `(k, 2.0)`, then
+         * `FADD.v2f16 r1, r1^, r3^.neg`), of a varying's lane as loaded. A
+         * constant outside the negation (gm2_cprod_1's `vec4(normalize(-p),
+         * 1.0)`) and a negation with one lane that is no constant (`lone_neg`)
+         * are the arm after this one's */
+        (Some((Alu::Fneg, [x, ..])), None) if negated_lane_const(f, a, b) && lane(x) => {
+            let Val::Const(c) = b else { return Err(MaliError::Defect(Defect::IrIndex)) };
+            let v = vectorise(f, pr, x, Val::Const(c ^ 0x8000_0000), pair, ubo)?;
+            return pr.push(P::Op(Alu::Fneg, [v, PairId::NONE, PairId::NONE]), place);
+        }
         /* a computed lane then a constant (dEQP's operator colour, `vec4(res,
          * 0.0, 0.0, 1.0) * scale + bias`: the pair a vec2 of the lane and the
          * constant). `vec2(fneg@16(x), b)` is `fmul(vec2(x, b), vec2(-1.0,
@@ -1471,4 +1487,20 @@ fn square_sums(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
         && lone(b)
         && super::instr_float::non_negative(f, a, 4)
         && super::instr_float::non_negative(f, b, 4)
+}
+
+/// `a` and `b` are lanes `2i` and `2i + 1` of one vector `fneg`
+/// instruction, `a` its node, one of two or more
+/// ([`Fs::is_vector_node`]), and `b` a constant the walk folded the
+/// negation into: Mesa's `nir_lower_alu_width` leaves that pair one
+/// `fneg` of a `vec2` ([`vectorise`]).
+fn negated_lane_const(f: &Fs<'_>, a: Val, b: Val) -> bool {
+    let (Val::Lane(n, _), Val::Const(_)) = (a, b) else { return false };
+    if !f.is_vector_node(n) {
+        return false;
+    }
+    let o = f.origin[n as usize] as usize;
+    let (Some(lanes), Some(&w)) = (f.ir_vals.get(o), f.ir_comps.get(o)) else { return false };
+    let w = usize::from(w).min(4);
+    (0..w / 2).any(|i| (lanes[2 * i], lanes[2 * i + 1]) == (a, b))
 }

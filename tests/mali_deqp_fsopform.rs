@@ -94,6 +94,13 @@ const LOWERED: &[&str] = &[
      * load at the product after the `i2f32` and `d.w` converted at the
      * store after it (nir_fs/conversions.rs `wide_colour_lanes`). */
     "ip_sconv_frag19",
+    /* Plan #336 pairneg-fix: one lane of a vector `fneg` beside the
+     * constant lane the walk folded is Mesa's `fneg(vec2(lane, k))`, the
+     * `vec2` made first and the negation a source modifier of its sum
+     * (nir_fs/vectorise.rs `negated_lane_const`), and the constant pair
+     * after that sum is added before it (nir_opt_algebraic.py:2400,
+     * nir_fs/selection.rs `negated_mk_sums`). */
+    "two_rnd_tex112",
     /* Plan #494 fix-c1-fofmab (c1 F-FO-FMAB): the two-lane `ffma` whose
      * second source is the `vec2` of two lanes, its other sources lanes of
      * one load in two words, split into one `ffma` per lane and their
@@ -207,7 +214,7 @@ fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
 const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["two_rnd_tex112"];
+const DIFFERS: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -588,14 +595,12 @@ fn sa_add_float_vec4() {
 }
 
 /// `shaders.random.texture.fragment.112`: `l - vec4(k, 2.0, c, j) + i` then
-/// products: two varyings' lanes taken apart by `vector_mates` with two
-/// loads (`two_loads && pr.apart`). Shape TV, step FO8 (`nir_fs.rs:15344`).
-/// It compiles at 877ee2aee (no row ran this file before), in
-/// 19 fragment words to Mesa's 20: the pair is converted unswapped, its
-/// lanes are negated apart, and the constants are added later than Mesa's
-/// two `FADD_IMM`.
+/// products, `k` and `c` float varyings beside constants under the vector
+/// negation. Shape TV, step FO8. Mesa makes each `vec2(lane, k)` first
+/// (`MKVEC.v2i16 r3, r0.h0, u2.w0.h0`), adds the constant pair to `l`'s
+/// pair (`FADD_IMM.v2f16 r1, r1^, #0xB4004600`) and then the negated
+/// `vec2` (`FADD.v2f16 r1, r1^, r3^.neg`): 20 fragment words.
 #[test]
-#[ignore = "differs: conversion order, lanes negated apart, constants added late (19 words, Mesa 20)"]
 fn two_rnd_tex112() {
     assert_matches("two_rnd_tex112");
 }
