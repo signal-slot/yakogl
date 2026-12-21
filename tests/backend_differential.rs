@@ -200,9 +200,8 @@ fn compare_modules(
                 let loc = i.slot + c;
                 io.push((if is_fs { IoSlot::Varying(loc) } else { IoSlot::Attrib(loc) }, v));
                 if shared {
-                    for k in 0..(i.components as usize).min(4 - lane.min(4)) {
-                        regs[i.reg as usize][lane + k] = v[k];
-                    }
+                    let n = (i.components as usize).min(4 - lane.min(4));
+                    regs[i.reg as usize][lane..lane + n].copy_from_slice(&v[..n]);
                 } else {
                     regs[(i.reg + c) as usize] = v;
                 }

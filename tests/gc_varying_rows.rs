@@ -492,9 +492,10 @@ fn model(vs: &ShcShader, fs: &ShcShader) -> Result<Modelled, String> {
         let at = |j: usize, c: usize| f32::from_bits(by_reg[j].get(&vr).map_or(0, |v| v[c]));
         for k in row.first..row.end {
             let lane = viv_lane(ins, k) as usize;
-            for c in lane..lane + ins[k].components as usize {
+            let n = ins[k].components as usize;
+            for (c, reg) in regs[row.reg as usize].iter_mut().enumerate().skip(lane).take(n) {
                 let v = if ins[k].interp == 2 { at(2, c) } else { (at(0, c) + at(1, c) + at(2, c)) / 3.0 };
-                regs[row.reg as usize][c] = v.to_bits();
+                *reg = v.to_bits();
             }
         }
     }
