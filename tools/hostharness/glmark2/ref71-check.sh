@@ -5,11 +5,9 @@
 # ref71-check.sh - the glmark2 host harness's expected outcomes through the
 # Pi 5's 7.1 table (P12 row R2, docs/notes/rpi5-gate-rows.md).
 #
-# Usage: tools/hostharness/glmark2/ref71-check.sh <report.txt> [<run dir>]
+# Usage: tools/hostharness/glmark2/ref71-check.sh <report.txt>
 #        tools/hostharness/glmark2/ref71-check.sh --run
 #   <report.txt>  report.py's output (run.sh's stdout for `v3d71`)
-#   <run dir>     run.sh's output directory; only read for a scene flagged
-#                 `nonblack`, whose picture line is in logs/v3d71/<#>.log
 #   --run         run `GM2_WRITE=0 GM2_OFFSCREEN=1 run.sh "$GLMARK2_SRC" <tmp> v3d71`
 #                 and check it (the gate row); exit 3 `gap: GLMARK2_SRC`
 #                 without a checkout
@@ -36,18 +34,18 @@ if [ "${1-}" = "--run" ]; then
     tail -20 "$work/err.txt" >&2
     exit 1
   }
-  exec "$0" "$work/report.txt" "$work/out"
+  exec "$0" "$work/report.txt"
 fi
 
-if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -f "$1" ] || [ ! -f "$EXPECT" ]; then
+if [ $# -ne 1 ] || [ ! -f "$1" ] || [ ! -f "$EXPECT" ]; then
   sed -n '5,9p' "$0" >&2
   exit 2
 fi
 
-exec python3 -I - "$1" "$EXPECT" "${2-}" <<'PY'
-import os, re, sys
+exec python3 -I - "$1" "$EXPECT" <<'PY'
+import re, sys
 
-report, expect, rundir = sys.argv[1:4]
+report, expect = sys.argv[1:3]
 
 # report.py's Scenes table: | # | `entry` | status, frames, draws, refused, GL errors, incomplete |
 scenes, in_scenes = {}, False
@@ -68,13 +66,13 @@ for line in open(expect):
         continue
     name, _, flag = line.rstrip("\n").partition("\t")
     flag = flag.strip()
-    if flag not in ("", "nonblack"):
+    if flag:
         sys.exit("ref71-check.sh: %s: unknown flag '%s' for %s" % (expect, flag, name))
     checked += 1
     if name not in scenes:
         fails.append((name, "not in the report's Scenes table"))
         continue
-    idx, cell = scenes[name]
+    _, cell = scenes[name]
     f = [x.strip() for x in cell.split(",")]
     if len(f) != 6 or f[0] != "ok":
         fails.append((name, "no ok end line (%s)" % cell))
@@ -83,15 +81,6 @@ for line in open(expect):
         fails.append((name, "refused=%s" % f[3]))
     if f[4] != "0":
         fails.append((name, "GL errors=%s" % f[4]))
-    if flag == "nonblack":
-        if not rundir:
-            sys.exit("ref71-check.sh: %s is flagged nonblack: give the run directory" % name)
-        log = os.path.join(rundir, "logs", "v3d71", "%d.log" % idx)
-        pic = [l for l in open(log, errors="replace") if l.startswith("glmark2-picture:")] if os.path.isfile(log) else []
-        if not pic:
-            fails.append((name, "no glmark2-picture line in %s" % log))
-        elif not pic[-1].rstrip().endswith("black no"):
-            fails.append((name, "the picture is black"))
 for name, why in fails:
     print("FAIL: %s: %s" % (name, why))
 if fails:

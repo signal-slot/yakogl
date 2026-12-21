@@ -7,15 +7,15 @@
 # A line is one scene, named as report.py's Scenes table names it (the entry
 # text, no backticks), then optionally a TAB and a flag:
 #   (none)     the scene comes out `ok` with refused=0 and GL errors=0
-#   nonblack   and its picture is not black (the run directory's
-#              logs/v3d71/<#>.log, glmark2-picture line `black no`)
 # A listed scene that stops meeting its line is a regression. A scene that is
 # not listed is not checked, so a scene that starts to pass is added here by
 # hand; the file holds no count.
 #
-# No scene carries `nonblack` yet: at the commit this file was made every
-# picture read back black (the draw does not reach the framebuffer through the
-# table yet). Add the flag to a scene when its picture is not black.
+# The file has no picture flag: the host harness cannot check a picture. The
+# host OSAL (src/osal/linux.c) completes every submit at once and executes no
+# command list ("Nothing is rendered"), so the window buffer keeps its initial
+# zero fill and every picture read back from it is black, whatever the table
+# emitted. A picture is checked on the board (rpi5_gl_scanout, the GM slices).
 build:use-vbo=false
 build:use-vbo=true
 texture:texture-filter=nearest
