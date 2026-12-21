@@ -80,6 +80,9 @@ struct Platform {
     faults: Vec<String>,
     /// Run the model over each stream; the PE paints a `w` x `h` window.
     paint: Option<(u32, u32)>,
+    /// Hand out memory filled with 0xa5, not zero (W7: the back end zeroes
+    /// a shadow's TS buffer itself).
+    poison: bool,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -97,7 +100,8 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
         return -12;
     }
     with_platform(|p| {
-        let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
+        let fill = if p.poison { 0xa5a5_a5a5_a5a5_a5a5 } else { 0 };
+        let mut mem = vec![fill; size.div_ceil(8)].into_boxed_slice();
         let at = p.bump.entry(heap_base).or_insert(0);
         let gpu = heap_base + 0x1000 + *at;
         *at += (size as u64).div_ceil(4096) * 4096;
@@ -425,6 +429,7 @@ fn on_gc7000<R>(w: u32, h: u32, paint: bool, rgb565: bool, case: impl FnOnce() -
             core::mem::forget(a.mem);
         }
         p.paint = None;
+        p.poison = false;
         core::mem::take(&mut p.faults)
     });
     let r = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
@@ -526,6 +531,13 @@ const SCENE: Scene =
 struct Run {
     frames: Vec<Vec<Vec<u32>>>,
     pixels: Vec<u8>,
+    /// W7: the bytes of the colour TS buffer the last frame's first draw
+    /// names (`TS_COLOR_STATUS_BASE`), read after that frame; empty when it
+    /// names none.
+    ts: Vec<u8>,
+    /// W7: that TS buffer lies whole in the allocation of the colour surface
+    /// the same draw names (`PE_PIPE_COLOR_ADDR[0]`, the shadow).
+    ts_in_shadow: bool,
 }
 
 impl Run {
@@ -621,8 +633,33 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
             }
             no_error("glReadPixels");
         }
-        Run { frames, pixels }
+        let last = frames.last().and_then(|f| f.first()).cloned().unwrap_or_default();
+        let at_draw = |reg| draws_at(&last).first().and_then(|_| at_first_draw(&last, reg));
+        let (ts, ts_in_shadow) = match (at_draw(GC_TS_COLOR_STATUS_BASE), at_draw(pe_pipe_color_addr(0))) {
+            (Some(base), Some(colour)) => with_platform(|p| {
+                let len = ts_len(w, h);
+                let holder = |a: u64| p.allocs.range(..=a).next_back().map(|(b, al)| (*b, al.size));
+                let inside = match (holder(u64::from(base)), holder(u64::from(colour))) {
+                    (Some((b, size)), Some((c, _))) => b == c && u64::from(base) + len as u64 <= b + size as u64,
+                    _ => false,
+                };
+                let bytes = (0..len)
+                    .step_by(4)
+                    .flat_map(|o| *word_at(p, u64::from(base), o).expect("the TS buffer is memory"))
+                    .collect();
+                (bytes, inside)
+            }),
+            _ => (Vec::new(), false),
+        };
+        Run { frames, pixels, ts, ts_in_shadow }
     })
+}
+
+/// Bytes of the colour TS buffer of a `w` x `h` RGBA8 shadow: one 4-bit
+/// entry per 128 bytes of the TILED surface, aligned to 0x100 (Mesa's
+/// `etna_screen_resource_alloc_ts` with CACHE128B256BPERLINE, one pipe).
+fn ts_len(w: u32, h: u32) -> usize {
+    ((w * h * 4 / 128 / 2) as usize).div_ceil(0x100) * 0x100
 }
 
 /* ---- what the tests read ------------------------------------------------------------ */
@@ -882,6 +919,127 @@ fn a_draw_without_the_depth_test_after_a_shadow_frame_is_drawn() {
     assert_eq!(reg_at_draw(k, GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_EARLY_Z, 0, "no early depth without the test");
     assert_eq!(rs_copies(k).len(), 2, "tile in, copy back");
     all_different(&r.pixels, 64 * 64);
+}
+
+/* ---- W7: the shadow's colour tile status, programmed but never valid ---------------- */
+
+/// The colour tile-status registers W7 writes (gc-tiled-wire.md W7).
+const TS_COLOUR: [u32; 4] =
+    [GC_TS_COLOR_STATUS_BASE, GC_TS_COLOR_SURFACE_BASE, GC_TS_COLOR_CLEAR_VALUE, GC_TS_COLOR_CLEAR_VALUE_EXT];
+
+/// Every write to one of [`TS_COLOUR`] in `words`, `(register, value, word index)`.
+fn ts_writes(words: &[u32]) -> Vec<(u32, u32, usize)> {
+    events(words).into_iter().filter(|(r, _, _)| TS_COLOUR.contains(r)).collect()
+}
+
+/// [`draw_scene`] with the stand-in's memory poisoned (0xa5 bytes, not zero).
+fn draw_scene_poisoned(w: u32, h: u32, s: Scene) -> Run {
+    with_platform(|p| p.poison = true);
+    draw_scene(w, h, s)
+}
+
+/// (W7) Knob on: the draw into the tiled shadow programs the shadow's colour
+/// tile status in the 128B mode with no compression, never valid: the TS
+/// buffer starts right after the shadow's pixels, 0x100-aligned, in the
+/// shadow's own allocation; TS_COLOR_SURFACE_BASE names the shadow; the clear
+/// value and its `_EXT` half are 0; PE_MEM_CONFIG (COLOR_TS_MODE 0, the 128B
+/// mode) and TS_MEM_CONFIG (no fast clear, no compression) stay 0. The words
+/// come in Mesa's order (etnaviv_emit.c:586-597): TS_MEM_CONFIG, then the
+/// colour TS, with a TS_FLUSH_CACHE before any of them. The back end zeroes
+/// the TS buffer itself (every tile "not cleared"), so the stand-in's
+/// poisoned memory does not reach it, and the pixels read back are the
+/// knob-off run's.
+///
+/// Deliberate break: drop the CPU zeroing in `tiled_rt::shadow_of` and the
+/// TS buffer reads 0xa5.
+#[test]
+fn w7_the_shadow_draw_programs_its_colour_tile_status_never_valid() {
+    let _g = serial();
+    for (w, h) in [(64, 64), (800, 600)] {
+        let off = draw_scene(w, h, Scene { knob: Some(false), ..SCENE });
+        let on = draw_scene_poisoned(w, h, Scene { knob: Some(true), ..SCENE });
+        let k = on.kick(0);
+        let shadow = reg_at_draw(k, pe_pipe_color_addr(0));
+        assert_eq!(single_buffer(k), 2, "{w}x{h}: the draw took the shadow");
+        let status = reg_at_draw(k, GC_TS_COLOR_STATUS_BASE);
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_SURFACE_BASE), shadow, "{w}x{h}: the TS covers the shadow");
+        assert_eq!(status, shadow + w * h * 4, "{w}x{h}: the TS buffer follows the shadow's pixels");
+        assert_eq!(status % 0x100, 0, "{w}x{h}: 0x100-aligned");
+        assert!(on.ts_in_shadow, "{w}x{h}: the TS buffer is not inside the shadow's allocation");
+        assert_eq!(on.ts.len(), ts_len(w, h));
+        assert_eq!(yakogl::vivante::ts::ts_size(w, h, 4, false) as usize, ts_len(w, h), "{w}x{h}: ts.rs's size");
+        assert!(on.ts.iter().all(|&b| b == 0), "{w}x{h}: a TS entry is not 'not cleared'");
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), 0);
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE_EXT), 0);
+        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), 0, "{w}x{h}: the TS is never valid, nothing compressed");
+        assert_eq!(reg_at_draw(k, GC_PE_MEM_CONFIG), 0, "{w}x{h}: COLOR_TS_MODE(0), the 128B mode");
+
+        let ev = events(k);
+        let draw = draws_at(k)[0];
+        let ts = ts_writes(k);
+        assert_eq!(ts.iter().map(|t| t.0).collect::<Vec<_>>(), TS_COLOUR, "{w}x{h}: one write each, in order");
+        let first = ts[0].2;
+        assert!(ts.iter().all(|t| t.2 < draw), "{w}x{h}: before the draw");
+        let mem_config = ev.iter().rev().find(|e| e.0 == GC_TS_MEM_CONFIG && e.2 < first).expect("TS_MEM_CONFIG");
+        let flush = ev.iter().rev().find(|e| e.0 == GC_TS_FLUSH_CACHE && e.2 < first).expect("a TS flush");
+        assert!(flush.2 < mem_config.2, "{w}x{h}: TS_FLUSH_CACHE, TS_MEM_CONFIG, then the colour TS");
+        assert!(ev.iter().all(|e| e.0 != GC_TS_MEM_CONFIG || e.1 == 0), "{w}x{h}: TS_MEM_CONFIG is always 0");
+
+        all_different(&on.pixels, (w * h) as usize);
+        assert!(on.pixels == off.pixels, "{w}x{h}: the pixels differ from the knob-off run's");
+    }
+}
+
+/// (W7) No other draw gets a tile status: with the knob off the scene's
+/// kicks write none of the colour TS registers (and TS_MEM_CONFIG and
+/// PE_MEM_CONFIG are 0 at every draw), and with it on neither do the draws
+/// that do not take a shadow (a 16-bit window, no depth test, the window),
+/// whose streams stay the knob-off ones word for word (test (4)).
+#[test]
+fn w7_no_tile_status_without_a_shadow() {
+    let _g = serial();
+    for (what, s) in [
+        ("knob off", Scene { knob: Some(false), ..SCENE }),
+        ("knob off, three frames", Scene { knob: Some(false), frames: 3, ..SCENE }),
+        ("an RGB565 window", Scene { knob: Some(true), target: Target::Window565, ..SCENE }),
+        ("no depth test", Scene { knob: Some(true), depth_test: false, ..SCENE }),
+        ("the window", Scene { knob: Some(true), target: Target::Window, ..SCENE }),
+    ] {
+        let r = draw_scene(64, 64, s);
+        for (f, frame) in r.frames.iter().enumerate() {
+            for k in frame {
+                assert!(ts_writes(k).is_empty(), "{what}, frame {f}: a colour TS write: {:x?}", ts_writes(k));
+                if !draws_at(k).is_empty() {
+                    assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), 0, "{what}");
+                    assert_eq!(reg_at_draw(k, GC_PE_MEM_CONFIG), 0, "{what}");
+                }
+            }
+        }
+        assert!(r.ts.is_empty(), "{what}");
+    }
+}
+
+/// (W7) Knob on, three frames: the shadow is kept, so every frame's draw
+/// names the same TS buffer, and every frame's kick writes the colour TS
+/// words again (a kick starts with the PE group unknown, `dedup`). Knob on
+/// only from the second frame (the depth stays linear, test (5)): no shadow,
+/// no TS words in any frame.
+#[test]
+fn w7_the_tile_status_follows_the_shadow_across_frames() {
+    let _g = serial();
+    let on = draw_scene(64, 64, Scene { knob: Some(true), frames: 3, ..SCENE });
+    let status = reg_at_draw(on.kick(0), GC_TS_COLOR_STATUS_BASE);
+    for f in 0..3 {
+        let k = on.kick(f);
+        assert_eq!(ts_writes(k).len(), TS_COLOUR.len(), "frame {f}: the colour TS words");
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_STATUS_BASE), status, "frame {f}: the same TS buffer");
+        assert_eq!(reg_at_draw(k, GC_TS_COLOR_SURFACE_BASE), reg_at_draw(k, pe_pipe_color_addr(0)), "frame {f}");
+    }
+    assert!(on.ts.iter().all(|&b| b == 0), "the TS stays 'not cleared': nothing makes it valid");
+    let late = draw_scene(64, 64, Scene { knob: Some(false), frames: 3, knob_at: Some((1, true)), ..SCENE });
+    for f in 0..3 {
+        assert!(ts_writes(late.kick(f)).is_empty(), "frame {f}: no shadow, no TS");
+    }
 }
 
 /* ---- W12a's no-colour arm: a depth-only pass ---------------------------------------- */

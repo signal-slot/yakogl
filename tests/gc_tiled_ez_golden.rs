@@ -16,7 +16,9 @@
 //! PE_DEPTH_CONFIG, PE_DEPTH_STRIDE, RA_EARLY_DEPTH and PE_MEM_CONFIG. Every
 //! bit that differs is named in [`EXPECTED`] with its reason, and the list is
 //! exact both ways: a bit that differs and is not listed fails, and so does a
-//! listed bit that no longer differs (the list is then stale).
+//! listed bit that no longer differs (the list is then stale). W7's colour
+//! tile status (the `TS_COLOR_*` words and `TS_MEM_CONFIG`) is compared on
+//! its own, in [`w7_knob_on_colour_tile_status_matches_mesas_but_compression`].
 //!
 //! How it runs: the real GL core and Vivante back end over a stand-in OSAL
 //! (the allocator and submit of tests/gc_tiled_rt.rs, without its model of
@@ -392,9 +394,10 @@ const EXPECTED: &[Expected] = &[
     Expected {
         reg: GC_PE_MEM_CONFIG,
         bits: PE_MEM_CONFIG_COLOR_TS_MODE | PE_MEM_CONFIG_DEPTH_TS_MODE,
-        why: "Mesa gives both surfaces a tile-status buffer (COLOR_TS_MODE, DEPTH_TS_MODE); the \
-              knob's W1-W5 have none: TS is W7-W9, gated on the X2's MMU-off probe \
-              (gc-tiled-wire.md W7)",
+        why: "Mesa gives both surfaces a tile-status buffer in the 256B mode (COLOR_TS_MODE, \
+              DEPTH_TS_MODE), the mode it takes with compression (etnaviv_resource.c:206-217); W7 \
+              gives the colour shadow one in the 128B mode, without compression (COLOR_TS_MODE 0), \
+              and the depth TS is W9's, not built (gc-tiled-wire.md W7, W9)",
     },
 ];
 
@@ -465,4 +468,46 @@ fn knob_off_is_further_from_mesa() {
     let extra: Vec<_> =
         COMPARED.iter().filter(|(r, _)| (off[r] ^ g[r]) & !expected_bits(*r) != 0).map(|(_, n)| *n).collect();
     assert!(extra.contains(&"PE_DEPTH_CONFIG") && extra.contains(&"RA_EARLY_DEPTH"), "{extra:?}");
+}
+
+/* ---- W7: the colour tile status at the draw ----------------------------------------- */
+
+/// TS_MEM_CONFIG's bits Mesa sets at the golden's draw (0x000043c0) and W7
+/// does not (state_3d.xml.h): DEPTH_COMPRESSION 0x40, COLOR_COMPRESSION 0x80,
+/// COLOR_COMPRESSION_FORMAT(3) 0x300 and STENCIL_ENABLE 0x4000. W7 compresses
+/// nothing, and the depth half (compression, stencil) is W9's.
+const TS_MEM_CONFIG_NOT_W7: u32 = 0x0000_0040 | 0x0000_0080 | 0x0000_0300 | 0x0000_4000;
+
+/// W7 against the golden: at the draw, both streams program a colour tile
+/// status whose surface base is the colour surface the PE writes
+/// (PE_PIPE_COLOR_ADDR[0]) and whose status base is a separate, 0x100-aligned
+/// buffer; the clear value and its `_EXT` half are equal (0); neither TS is
+/// valid at the draw (no COLOR_FAST_CLEAR: the golden clears depth only, by
+/// an RS fill). TS_MEM_CONFIG differs in exactly [`TS_MEM_CONFIG_NOT_W7`].
+/// With the knob off our stream writes no colour TS at all.
+#[test]
+fn w7_knob_on_colour_tile_status_matches_mesas_but_compression() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let g = golden_at_draw();
+    let on = mode30(true);
+    for (side, r) in [("Mesa", &g), ("ours", &on)] {
+        let reg = |a: u32| *r.get(&a).unwrap_or_else(|| panic!("{side}: register {a:#x} not written before the draw"));
+        let (status, surface) = (reg(GC_TS_COLOR_STATUS_BASE), reg(GC_TS_COLOR_SURFACE_BASE));
+        assert_eq!(surface, reg(pe_pipe_color_addr(0)), "{side}: the TS covers the colour surface the PE writes");
+        assert_ne!(status, 0, "{side}: a TS buffer");
+        assert_ne!(status, surface, "{side}: the TS buffer is not the surface");
+        assert_eq!(status % 0x100, 0, "{side}: 0x100-aligned");
+        assert_eq!(reg(GC_TS_MEM_CONFIG) & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR, 0, "{side}: not valid at the draw");
+    }
+    for a in [GC_TS_COLOR_CLEAR_VALUE, GC_TS_COLOR_CLEAR_VALUE_EXT] {
+        assert_eq!(on[&a], g[&a], "register {a:#x}");
+    }
+    assert_eq!(on[&GC_TS_MEM_CONFIG], 0);
+    assert_eq!(on[&GC_TS_MEM_CONFIG] ^ g[&GC_TS_MEM_CONFIG], TS_MEM_CONFIG_NOT_W7, "TS_MEM_CONFIG");
+    assert_eq!(on[&GC_PE_MEM_CONFIG] & PE_MEM_CONFIG_COLOR_TS_MODE, 0, "the 128B mode");
+
+    let off = mode30(false);
+    for a in [GC_TS_COLOR_STATUS_BASE, GC_TS_COLOR_SURFACE_BASE, GC_TS_COLOR_CLEAR_VALUE, GC_TS_COLOR_CLEAR_VALUE_EXT] {
+        assert!(!off.contains_key(&a), "knob off: register {a:#x} written");
+    }
 }
