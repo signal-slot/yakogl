@@ -326,7 +326,9 @@ report_row() {
     fail_log="build/check-fail/$$/$((fails + 1)).log"
     mkdir -p "build/check-fail/$$"
     cp "$out" "$fail_log" 2>/dev/null || : > "$fail_log"
-    grep -E '^test .* FAILED$|panicked at|^error(\[E[0-9]+\])?: ' "$out" | head -40
+    # A self-test's failed check is a line with the word FAIL, wherever it
+    # stands in the output: the tail alone shows the checks after it.
+    grep -E '^test .* FAILED$|panicked at|^error(\[E[0-9]+\])?: |(^|[^[:alnum:]_])FAIL([^[:alnum:]_]|$)' "$out" | head -40
     tail -40 "$out"
     echo "(whole output: $fail_log)"
     rc=1
