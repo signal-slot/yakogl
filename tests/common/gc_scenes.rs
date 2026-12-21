@@ -289,6 +289,16 @@ pub struct TsTally {
     pub ts_draws: u32,
     /// Bytes every RS fill writes (window x bytes a pixel of its format).
     pub fill_bytes: u64,
+    /// W9: depth fast clears, the writes of `TS_DEPTH_AUTO_DISABLE_COUNT`
+    /// that close one (`rs_clear::depth_fast_clear`); their TS fills are
+    /// among `ts_fills`.
+    pub ds_clears: u32,
+    /// W9: RS in-place resolves (`RS_KICKER_INPLACE`) with `TS_MEM_CONFIG`
+    /// `DEPTH_FAST_CLEAR`: a depth TS resolved into its surface. Not among
+    /// [`StreamTally::rs_kicks`], which counts `RS_KICKER`.
+    pub ds_resolves: u32,
+    /// W9: draws issued with `TS_MEM_CONFIG` `DEPTH_FAST_CLEAR`.
+    pub ds_draws: u32,
 }
 
 impl TsTally {
@@ -299,6 +309,9 @@ impl TsTally {
             ts_resolves: self.ts_resolves - before.ts_resolves,
             ts_draws: self.ts_draws - before.ts_draws,
             fill_bytes: self.fill_bytes - before.fill_bytes,
+            ds_clears: self.ds_clears - before.ds_clears,
+            ds_resolves: self.ds_resolves - before.ds_resolves,
+            ds_draws: self.ds_draws - before.ds_draws,
         }
     }
 }
@@ -340,6 +353,11 @@ fn tally_stream(p: &mut Platform, words: &[u32]) {
                         GC_RS_CLEAR_CONTROL => p.ts_regs.rs_clear = v,
                         r if r == rs_pipe_source_addr(0) => p.ts_regs.rs_source = v,
                         r if r == rs_fill_value(0) => p.ts_regs.rs_fill0 = v,
+                        GC_TS_DEPTH_AUTO_DISABLE_COUNT => p.ts.ds_clears += 1,
+                        GC_RS_KICKER_INPLACE => {
+                            p.ts.ds_resolves +=
+                                u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR != 0)
+                        }
                         GC_RS_KICKER => {
                             p.tally.rs_kicks += 1;
                             p.tally.rs_from_tiled += u32::from(p.rs_config & GC_RS_SOURCE_TILED != 0);
@@ -355,6 +373,7 @@ fn tally_stream(p: &mut Platform, words: &[u32]) {
                 p.tally.draws += 1;
                 p.tally.early_z_draws += u32::from(p.pe_depth_config & GC_PE_DEPTH_EARLY_Z != 0);
                 p.ts.ts_draws += u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0);
+                p.ts.ds_draws += u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR != 0);
                 i += 4;
             }
             GC_OP_STALL => i += 2,

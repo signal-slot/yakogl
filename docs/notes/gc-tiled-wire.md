@@ -925,6 +925,84 @@ agree with `layout.rs`. It does not show what the hardware does.
   is likely to work, but that is not proven. As with W8, it saves bytes,
   not RS jobs: terrain's pass's depth fill, 1.92 MB, becomes a 7 680-byte TS
   fill in the same job (0.24 to 0.96 ms). Shadow and refract get 0 without W12.
+- **Gate (item w9-ts-depth): host-only behind `gc_tiled_rt`, board check
+  not answered.** No probe selector covers the depth TS (`gc-ts-probe.md`,
+  "Not answered by any selector"), and no X2 run has drawn with it. So W9
+  is built on the host behind the knob, which stays off by default, and
+  goes no further (W6 does not take it) until an X2 run checks a depth fast
+  clear, a depth-tested draw through the valid depth TS and the in-place
+  resolve: gl_test's depth and stencil cases (3, 9, 12, 23, 169) with the
+  knob off and on, and terrain's pictures. If that run says no, the
+  fallback is to drop the depth fast clear (`emit_ts_fast_clear` asks
+  `ds_fast_clear_of`) and keep the plain RS fill.
+- **Status (item w9-ts-depth): built on the host behind `gc_tiled_rt`.**
+  - Which surfaces: the super-tiled depth surface of a draw into the open
+    stream's shadow (W4), which `ds_cache::pe_private` keeps to
+    renderbuffers no CPU path reads. W12a's no-colour arm (a depth texture)
+    gets none; that is W12b's.
+  - Which clears: one that `rs_clear_of` already gives the RS (whole,
+    unscissored) and that writes the whole D24S8 word: depth with its write
+    mask, and the stencil with every bit or no stencil object at all (the
+    stencil byte then belongs to no one and is cleared to 0, as Mesa clears
+    X8Z24). A depth-only clear of a depth/stencil object is bits 0xeeee and
+    stays the plain RS fill, as in Mesa. Any other clear keeps today's path.
+  - The fast clear (`tiled_rt::depth_fast_clear` =
+    `rs_clear::depth_fast_clear`, AUTO_DISABLE, 128B, no compression) is
+    recorded after the colour's fast clear of the same clear (W8) and keeps
+    its `TS_MEM_CONFIG` bits. The TS buffer is `tiled_rt::depth_ts_of`'s:
+    one per depth surface, `ts::ts_layer_stride` of its bytes (one byte per
+    256, `0x100`-aligned), zeroed, kept in a pool of four.
+  - Validity lives in the backend's `ds_ts` (with the depth/stencil key),
+    not in the shadow track, because the depth surface outlives the track.
+    While it is valid every draw whose `PE_DEPTH_ADDR` is that surface
+    writes `TS_MEM_CONFIG` `DEPTH_FAST_CLEAR | DEPTH_AUTO_DISABLE` (with the
+    colour's bits) and `TS_DEPTH_STATUS_BASE`, `_SURFACE_BASE` and
+    `_CLEAR_VALUE` after the colour TS words (Mesa's order); `pe_key` keys
+    them. `PE_MEM_CONFIG` stays 0 (`DEPTH_TS_MODE(0)`, the 128B mode).
+  - It ends with an RS in-place resolve of the surface through its TS
+    (`tiled_rt::depth_resolve` = `rs_clear::inplace_resolve`, behind the
+    colour and depth flush and the RA-PE stall), so the surface is whole for
+    everything that does not read the TS: at the stream's end (before the
+    colour copy back), before a plain RS fill of that surface, and before
+    `ds_cache::select_in` changes the surface's layout in place. The stream
+    keeps `tiled_rt::DS_RESERVE_WORDS` (64) free for it while the TS is
+    valid. A surface reallocated (`Selected::fresh`) drops it unresolved.
+    A draw recorded again in a new frame rolls it back with the `Mark`.
+  - `RS_KICKER_INPLACE` is given the surface's bytes over the 128-byte TS
+    tile (`tiled_rt::depth_resolve_tiles`, as Mesa's `etna_try_rs_blit`
+    passes `layer_stride / tile size`). `rs_clear::inplace_tile_count`
+    (pixels / 16) is twice that for a 32-bit surface; no board has run
+    either.
+  - With the knob off no shadow is drawn into, so no depth TS is made valid
+    and no stream changes.
+  - Host tests:
+    - `tests/gc_tiled_rt.rs` (the `w9_` cases, with a depth TS, a PE depth
+      write and the in-place resolve added to the test's GPU model): the
+      fast clear's and the resolve's words in the stream and their order,
+      the draw's TS words, the depth surface after a draw that covers half
+      the target (the PE's depth on the left, the clear word everywhere
+      else, over poisoned memory) for a depth clear, a colour and depth
+      clear and a depth and stencil clear; no valid depth TS for a
+      depth-only clear of a depth/stencil object, a scissored clear or the
+      RS clear off; a fresh fast clear and resolve every frame; the resolve
+      before a draw that wants the surface linear; the knob-off stream
+      without a depth TS word.
+    - the same file's `w9_the_depth_fast_clear_is_mesas_ts_clear_golden`:
+      `tiled_rt::depth_fast_clear` against Mesa's ts-clear golden (cs_golden
+      mode 29): the depth TS fill register for register, the depth TS
+      bases and clear word; `TS_MEM_CONFIG` with the compression bits masked
+      and the AUTO_DISABLE bit, which the golden's core lacks.
+    - `src/vivante/tiled_rt.rs` unit tests: the TS size, the reserve, both
+      word builders, the clear rule.
+    - `tests/gc_scene_kicks_tiled.rs` (`w9_`, `TsTally`'s `ds_clears`,
+      `ds_resolves`, `ds_draws`): terrain has one depth fast clear, one
+      draw with a valid depth TS and one in-place resolve a frame; its fill
+      bytes fall by 2 129 920 and rise by 8 448, the price below. Shadow and
+      refract do not change. No RS job, kick or knob-off count moves;
+      terrain's knob-on RS-to-tiled count is one more
+      (`gc_scene_kicks_tiled_rt.rs`: the depth TS fill is a DEST_TILED
+      fill). The in-place resolve is one RS job a frame that no RS column
+      counts (`RS_KICKER_INPLACE`, not `RS_KICKER`).
 - **Host-priced (commit 4a03e8bc, same run as W8's figures).** Depth fills
   (bits `0xeeee`: depth bytes only) a frame, window and padded surface size
   as the RS writes it:
@@ -1215,7 +1293,7 @@ window goes through `gpu_idle_for_cpu`'s `finish`.
 | W6 | session A | none | as W5 |
 | W7 | W4, gc-ts-words | gt-tiled-probe (iii): **go** (arms 0 to 3 `YES` on the Armadillo-X2; W7 keeps 128B TILED; `gc-ts-probe.md` "Result (item x2-ts-probe-c)" and "Result (item x2-ts-probe-d)") | none |
 | W8 | W7 | probe arms 0 and 1 `YES` (**met**, `AUTO_DISABLE` as written), then an X2 run of the PE updating the TS | RS-fill bytes, not jobs ("RS other" 9, 3, 4 a frame unchanged, `gc_scene_kicks_tiled`): terrain's 1.92 MB colour fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, plus 0 to 0.96 ms of resolve read, 0.24 to 1.9 ms as wired; -1.3 to +3.4 ms with W10 to W12; shadow, refract 0 as wired, refract -1.9 to +7.7 ms with W10 to W12 (`gc-slow-host-counts.md`) |
-| W9 | W3, W8 | W8's gate (probe half met, colour arms 0 to 3 `YES`), then an X2 run with a depth-TS check: **open** | RS-fill bytes, not jobs: terrain's 1.92 MB depth fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
+| W9 | W3, W8 | W8's gate (probe half met, colour arms 0 to 3 `YES`), then an X2 run with a depth-TS check: **open**; no probe selector covers the depth TS, so W9 is built host-only behind `gc_tiled_rt` (item w9-ts-depth) | RS-fill bytes, not jobs: terrain's 1.92 MB depth fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
 | W10 | W4, tiled-copy-rs | an X2 run | terrain 4 to 6 ms (the part tiled-copy-rs has not already taken) |
 | W11a, W11b | W10, mip-one-kick | an X2 run | the chains' resolves, and texture-cache locality (unmodelled) |
 | W12a, W12b | gt-tiled-probe (ii), depth-sample-design | gt-tiled-probe (ii) and (iii), then an X2 run: (iii) **met** for W12b (after W9); (ii) **answered** for W12a: the PE's super-tiled depth is `Interleaved`, so W12a follows a host fix of the CPU paths' order (`layout::SUPER_ORDER` is `Drm`) | shadow and refract 30 to 150 ms, if the CPU resolve stays |
@@ -1311,7 +1389,10 @@ session A stopped.** The rule for when a session runs (noise threshold
   hold; drop with W7. The probe half is met with `AUTO_DISABLE` (arm 1
   `YES`, item x2-ts-probe-d).
 - W9: go only after W8 and a depth-TS check on an X2 run; otherwise hold; drop
-  with W8. Session A moves only W6.
+  with W8. Session A moves only W6. **Host-only:** built behind
+  `gc_tiled_rt` (item w9-ts-depth); the depth-TS board check is not
+  answered by any probe selector (`gc-ts-probe.md`), so it stays behind the
+  knob until an X2 run answers it.
 - W12a: go only after the CPU depth paths use the order case 247 mode 1
   found (`Interleaved`, item x2-ts-probe-d); W12b with W9.
 

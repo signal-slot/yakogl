@@ -353,12 +353,91 @@ fn run_model(p: &mut Platform, words: &[u32], (w, h): (u32, u32)) {
                     }
                 }
             }
+            pe_depth_model(p, &regs, (w, h));
             continue;
         }
         regs.insert(reg, v);
         rs.note(reg, v);
         if reg == GC_RS_KICKER {
             rs_model(p, &rs, ts_of(&regs));
+        }
+        if reg == GC_RS_KICKER_INPLACE {
+            inplace_model(p, &rs, ds_ts_of(&regs), v);
+        }
+    }
+}
+
+/// W9: the depth tile status the registers name while `TS_MEM_CONFIG` has
+/// `DEPTH_FAST_CLEAR` (the colour's semantics, [`TsModel`]).
+fn ds_ts_of(regs: &BTreeMap<u32, u32>) -> Option<TsModel> {
+    let reg = |r: u32| regs.get(&r).copied().unwrap_or(0);
+    (reg(GC_TS_MEM_CONFIG) & GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR != 0).then(|| TsModel {
+        status: u64::from(reg(GC_TS_DEPTH_STATUS_BASE)),
+        surface: u64::from(reg(GC_TS_DEPTH_SURFACE_BASE)),
+        clear: reg(GC_TS_DEPTH_CLEAR_VALUE),
+    })
+}
+
+/// The depth word the model's PE writes where it paints, while the depth TS
+/// is valid (W9).
+const DEPTH_DRAWN: u32 = 0x1234_5600;
+
+/// W9: the model's PE and the depth surface. Only while a valid depth TS
+/// names the draw's super-tiled depth surface (nothing else of the model
+/// reads or writes depth) and `PE_DEPTH_CONFIG` has `WRITE_ENABLE`: each
+/// pixel it paints touches the depth TS ([`pe_ts_touch`]) at the pixel's
+/// super-tiled place (`layout::offset`, `PE_DEPTH_STRIDE` bytes a row) and
+/// writes [`DEPTH_DRAWN`] there.
+fn pe_depth_model(p: &mut Platform, regs: &BTreeMap<u32, u32>, (w, h): (u32, u32)) {
+    use yakogl::vivante::layout::{self, Layout};
+    let reg = |r: u32| regs.get(&r).copied().unwrap_or(0);
+    let addr = u64::from(reg(pe_pipe_depth_addr(0)));
+    let Some(t) = ds_ts_of(regs).filter(|t| t.surface == addr) else {
+        return;
+    };
+    if reg(GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_SUPER_TILED == 0 {
+        p.faults.push("a valid depth TS on a depth surface that is not super-tiled".into());
+        return;
+    }
+    if reg(GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_WRITE_ENABLE == 0 {
+        return;
+    }
+    let stride = reg(GC_PE_DEPTH_STRIDE);
+    for y in 0..h {
+        for x in 0..p.paint_cols.unwrap_or(w).min(w) {
+            let off = layout::offset(Layout::SuperTiled, x, y, 4, stride);
+            pe_ts_touch(p, &t, off);
+            match word_at(p, addr, off) {
+                Some(d) => *d = DEPTH_DRAWN.to_ne_bytes(),
+                None => {
+                    p.faults.push(format!("the PE wrote depth ({x},{y}) past its surface at 0x{addr:x}"));
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// W9: the RS in-place resolve (`RS_KICKER_INPLACE`, `tiles` its value): the
+/// source is the destination and the surface of the valid depth TS `ts`;
+/// every 128-byte tile of the job's window (bytes, 32-bit pixels) that the
+/// TS marks cleared gets the clear word, the others are left.
+fn inplace_model(p: &mut Platform, j: &RsJob, ts: Option<TsModel>, tiles: u32) {
+    let Some(t) = ts.filter(|t| t.surface == u64::from(j.src) && j.src == j.dst) else {
+        p.faults.push(format!("an in-place resolve of 0x{:x} without a valid depth TS of it", j.src));
+        return;
+    };
+    let bytes = (j.window & 0xffff) as usize * (j.window >> 16) as usize * 4;
+    if tiles as usize * TS_TILE != bytes {
+        p.faults.push(format!("RS_KICKER_INPLACE {tiles}: not the {} tiles of the window", bytes / TS_TILE));
+    }
+    for base in (0..bytes).step_by(TS_TILE) {
+        if ts_entry(p, &t, base).is_some_and(|(code, _, _)| code == TS_CLEARED) {
+            for o in (base..base + TS_TILE).step_by(4) {
+                if let Some(d) = word_at(p, t.surface, o) {
+                    *d = t.clear.to_ne_bytes();
+                }
+            }
         }
     }
 }
@@ -601,6 +680,11 @@ struct Scene {
     /// W8: the scissor test on (its box the whole target) for the clear and
     /// the draw.
     scissor: bool,
+    /// W9: the framebuffer object's depth is a DEPTH24_STENCIL8
+    /// renderbuffer attached as depth and stencil (not DEPTH_COMPONENT16).
+    stencil: bool,
+    /// W9: each frame's clear clears the stencil to this too.
+    clear_stencil: Option<i32>,
 }
 
 const SCENE: Scene = Scene {
@@ -612,6 +696,8 @@ const SCENE: Scene = Scene {
     depth_test_at: None,
     colour: None,
     scissor: false,
+    stencil: false,
+    clear_stencil: None,
 };
 
 /// What a scene left: each frame's kicks, and the target's pixels read back
@@ -626,6 +712,10 @@ struct Run {
     /// W7: that TS buffer lies whole in the allocation of the colour surface
     /// the same draw names (`PE_PIPE_COLOR_ADDR[0]`, the shadow).
     ts_in_shadow: bool,
+    /// W9: the words of the super-tiled depth surface the last frame's first
+    /// draw names (`PE_DEPTH_STRIDE` x the 64-aligned height), read after
+    /// that frame; empty when the draw's depth is not super-tiled.
+    depth: Vec<u32>,
 }
 
 impl Run {
@@ -668,8 +758,12 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
                 glGenRenderbuffers(1, &mut rb);
                 glBindRenderbuffer(GL_RENDERBUFFER, rb);
-                glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w as GLsizei, h as GLsizei);
+                let format = if s.stencil { GL_DEPTH24_STENCIL8 } else { GL_DEPTH_COMPONENT16 };
+                glRenderbufferStorage(GL_RENDERBUFFER, format, w as GLsizei, h as GLsizei);
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+                if s.stencil {
+                    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb);
+                }
                 assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
             }
             glViewport(0, 0, w as GLsizei, h as GLsizei);
@@ -687,6 +781,9 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
             if s.scissor {
                 glEnable(GL_SCISSOR_TEST);
                 glScissor(0, 0, w as GLsizei, h as GLsizei);
+            }
+            if let Some(v) = s.clear_stencil {
+                glClearStencil(v);
             }
         }
         no_error("setup");
@@ -712,7 +809,11 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
             let k0 = with_platform(|p| p.kicks.len());
             // SAFETY: plain GL calls.
             unsafe {
-                glClear(GL_DEPTH_BUFFER_BIT | if s.colour.is_some() { GL_COLOR_BUFFER_BIT } else { 0 });
+                glClear(
+                    GL_DEPTH_BUFFER_BIT
+                        | if s.colour.is_some() { GL_COLOR_BUFFER_BIT } else { 0 }
+                        | if s.clear_stencil.is_some() { GL_STENCIL_BUFFER_BIT } else { 0 },
+                );
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 glFinish();
             }
@@ -746,7 +847,17 @@ fn draw_scene(w: u32, h: u32, s: Scene) -> Run {
             }),
             _ => (Vec::new(), false),
         };
-        Run { frames, pixels, ts, ts_in_shadow }
+        let depth = match (at_draw(pe_pipe_depth_addr(0)), at_draw(GC_PE_DEPTH_CONFIG), at_draw(GC_PE_DEPTH_STRIDE)) {
+            (Some(addr), Some(cfg), Some(stride)) if cfg & GC_PE_DEPTH_SUPER_TILED != 0 => with_platform(|p| {
+                let bytes = stride as usize * h.next_multiple_of(64) as usize;
+                (0..bytes)
+                    .step_by(4)
+                    .map(|o| u32::from_ne_bytes(*word_at(p, u64::from(addr), o).expect("the depth surface is memory")))
+                    .collect()
+            }),
+            _ => Vec::new(),
+        };
+        Run { frames, pixels, ts, ts_in_shadow, depth }
     })
 }
 
@@ -1027,6 +1138,20 @@ fn ts_writes(words: &[u32]) -> Vec<(u32, u32, usize)> {
     events(words).into_iter().filter(|(r, _, _)| TS_COLOUR.contains(r)).collect()
 }
 
+/// `TS_MEM_CONFIG`'s depth bits (W9: `DEPTH_FAST_CLEAR`, `DEPTH_16BPP`,
+/// `DEPTH_AUTO_DISABLE`, and 0x40 `DEPTH_COMPRESSION`, which `regs.rs` does
+/// not name). The W7 and W8 scenes clear
+/// their DEPTH_COMPONENT16 renderbuffer, which W9 turns into a depth fast
+/// clear; the W7 and W8 cases read the colour bits only (`colour_bits`), and
+/// the `w9_` cases the depth ones.
+const TS_DEPTH_BITS: u32 =
+    GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR | GC_TS_MEM_CONFIG_DEPTH_16BPP | GC_TS_MEM_CONFIG_DEPTH_AUTO_DISABLE | 0x40;
+
+/// The colour TS's (and any other non-depth) bits of a `TS_MEM_CONFIG` value.
+fn colour_bits(v: u32) -> u32 {
+    v & !TS_DEPTH_BITS
+}
+
 /// [`draw_scene`] with the stand-in's memory poisoned (0xa5 bytes, not zero).
 fn draw_scene_poisoned(w: u32, h: u32, s: Scene) -> Run {
     with_platform(|p| p.poison = true);
@@ -1066,7 +1191,11 @@ fn w7_the_shadow_draw_programs_its_colour_tile_status_never_valid() {
         assert!(on.ts.iter().all(|&b| b == 0), "{w}x{h}: a TS entry is not 'not cleared'");
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), 0);
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE_EXT), 0);
-        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), 0, "{w}x{h}: the TS is never valid, nothing compressed");
+        assert_eq!(
+            colour_bits(reg_at_draw(k, GC_TS_MEM_CONFIG)),
+            0,
+            "{w}x{h}: the TS is never valid, nothing compressed"
+        );
         assert_eq!(reg_at_draw(k, GC_PE_MEM_CONFIG), 0, "{w}x{h}: COLOR_TS_MODE(0), the 128B mode");
 
         let ev = events(k);
@@ -1078,7 +1207,10 @@ fn w7_the_shadow_draw_programs_its_colour_tile_status_never_valid() {
         let mem_config = ev.iter().rev().find(|e| e.0 == GC_TS_MEM_CONFIG && e.2 < first).expect("TS_MEM_CONFIG");
         let flush = ev.iter().rev().find(|e| e.0 == GC_TS_FLUSH_CACHE && e.2 < first).expect("a TS flush");
         assert!(flush.2 < mem_config.2, "{w}x{h}: TS_FLUSH_CACHE, TS_MEM_CONFIG, then the colour TS");
-        assert!(ev.iter().all(|e| e.0 != GC_TS_MEM_CONFIG || e.1 == 0), "{w}x{h}: TS_MEM_CONFIG is always 0");
+        assert!(
+            ev.iter().all(|e| e.0 != GC_TS_MEM_CONFIG || colour_bits(e.1) == 0),
+            "{w}x{h}: TS_MEM_CONFIG's colour bits are always 0"
+        );
 
         all_different(&on.pixels, (w * h) as usize);
         assert!(on.pixels == off.pixels, "{w}x{h}: the pixels differ from the knob-off run's");
@@ -1223,7 +1355,7 @@ fn w8_a_whole_colour_clear_is_the_ts_fast_clear_and_the_copy_back_reads_the_ts()
 
         let valid = yakogl::vivante::tiled_rt::TS_MEM_CONFIG_VALID;
         assert_eq!(valid, GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR | GC_TS_MEM_CONFIG_COLOR_AUTO_DISABLE);
-        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), valid, "{w}x{h}: the PE reads and updates the TS");
+        assert_eq!(colour_bits(reg_at_draw(k, GC_TS_MEM_CONFIG)), valid, "{w}x{h}: the PE reads and updates the TS");
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), value);
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE_EXT), value);
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_SURFACE_BASE), shadow);
@@ -1279,7 +1411,11 @@ fn w8_no_fast_clear_no_valid_ts() {
         yakogl::vivante::backend::gc_debug_rs_clear(true);
         let k = on.kick(0);
         assert_eq!(single_buffer(k), 2, "{what}: the draw took the shadow");
-        assert!(ts_mem_configs(k).iter().all(|&v| v == 0), "{what}: a TS made valid: {:x?}", ts_mem_configs(k));
+        assert!(
+            ts_mem_configs(k).iter().all(|&v| colour_bits(v) == 0),
+            "{what}: a colour TS made valid: {:x?}",
+            ts_mem_configs(k)
+        );
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_CLEAR_VALUE), 0, "{what}");
         let ts = reg_at_draw(k, GC_TS_COLOR_STATUS_BASE);
         assert!(rs_jobs(k).iter().all(|j| j.dst != ts), "{what}: a TS fill");
@@ -1322,12 +1458,347 @@ fn w8_every_frame_fast_clears_again() {
     for f in 0..3 {
         let k = on.kick(f);
         assert_eq!(reg_at_draw(k, GC_TS_COLOR_STATUS_BASE), ts, "frame {f}: the same TS");
-        assert_eq!(reg_at_draw(k, GC_TS_MEM_CONFIG), yakogl::vivante::tiled_rt::TS_MEM_CONFIG_VALID, "frame {f}");
+        assert_eq!(
+            colour_bits(reg_at_draw(k, GC_TS_MEM_CONFIG)),
+            yakogl::vivante::tiled_rt::TS_MEM_CONFIG_VALID,
+            "frame {f}"
+        );
         let fills = rs_jobs(k).into_iter().filter(|j| j.dst == ts).count();
         assert_eq!(fills, 1, "frame {f}: one TS fill");
         assert_eq!(rs_copies(k).len(), 1, "frame {f}: the copy back only");
     }
     assert!(on.pixels == off.pixels);
+}
+
+/* ---- W9: the fast depth clear of the shadow draw's depth surface, its in-place resolve ---- */
+
+use yakogl::vivante::tiled_rt::{self as trt, DepthTs};
+
+/// The W9 scenes: what each clears, and the D24S8 word of its depth clear
+/// (depth 1.0; the stencil byte 0 with no stencil object, `glClearStencil`'s
+/// value with one).
+const W9_SCENES: [(&str, Scene, u32); 3] = [
+    ("a depth clear", Scene { ..SCENE }, 0xffff_ff00),
+    ("a colour and depth clear", Scene { ..W8 }, 0xffff_ff00),
+    ("a depth and stencil clear", Scene { stencil: true, clear_stencil: Some(0x5a), ..SCENE }, 0xffff_ff5a),
+];
+
+/// Write indices of `reg` in `words`.
+fn writes_of(words: &[u32], reg: u32) -> Vec<usize> {
+    events(words).into_iter().filter(|e| e.0 == reg).map(|e| e.2).collect()
+}
+
+/// The depth TS of the stream's first draw, as `tiled_rt` names it.
+fn depth_ts_at_draw(k: &[u32], h: u32) -> DepthTs {
+    DepthTs {
+        surface: reg_at_draw(k, pe_pipe_depth_addr(0)),
+        ts: u64::from(reg_at_draw(k, GC_TS_DEPTH_STATUS_BASE)),
+        stride: reg_at_draw(k, GC_PE_DEPTH_STRIDE),
+        rows: h.next_multiple_of(64),
+        clear: reg_at_draw(k, GC_TS_DEPTH_CLEAR_VALUE),
+    }
+}
+
+/// (W9) Knob on, a whole-word depth clear of the shadow draw's super-tiled,
+/// PE-private depth surface (a DEPTH_COMPONENT16 renderbuffer, no stencil
+/// object; or a DEPTH24_STENCIL8 one cleared with its stencil), and a draw
+/// that covers the left half only:
+///
+/// - the clear is the fast clear of the surface's depth TS, the words of
+///   `tiled_rt::depth_fast_clear` (`rs_clear::depth_fast_clear`, checked
+///   against Mesa's golden below): one RS fill of the TS buffer (one byte
+///   per 256 of surface, 0x100-aligned) with the "cleared" code, nothing
+///   written to the surface, then TS_MEM_CONFIG DEPTH_FAST_CLEAR |
+///   DEPTH_AUTO_DISABLE (with the colour TS's bits when the same clear made
+///   that valid, W8), the depth TS bases and the D24S8 clear word;
+/// - the draw carries the same TS_MEM_CONFIG bits and depth TS words, so the
+///   PE reads and updates the depth TS;
+/// - the stream's end resolves the surface in place through the TS
+///   (`tiled_rt::depth_resolve`, RS_KICKER_INPLACE) behind the colour and
+///   depth flush, before the colour copy back: after the frame every pixel
+///   the model's PE wrote holds its depth and every other pixel of the
+///   padded surface the clear word, though the stand-in's memory was
+///   poisoned and nothing filled the surface;
+/// - the pixels read back are the knob-off run's, and the knob-off stream
+///   has no depth TS word and no in-place resolve.
+///
+/// Deliberate breaks: drop `ds_ts_settle` from `frame_submit` and the right
+/// half keeps the poison; leave the depth bits out of the draw's
+/// TS_MEM_CONFIG and the resolve fills the left half's tiles with the clear
+/// word as well.
+#[test]
+fn w9_a_whole_depth_clear_is_the_depth_ts_fast_clear_and_the_stream_resolves_it() {
+    use yakogl::vivante::layout::{self, Layout};
+    let _g = serial();
+    for (w, h) in [(64, 64), (800, 600)] {
+        for (what, s, word) in W9_SCENES {
+            let off = draw_half(w, h, Scene { knob: Some(false), ..s }, false);
+            let on = draw_half(w, h, Scene { knob: Some(true), ..s }, true);
+            let (k, ko) = (on.kick(0), off.kick(0));
+            let draw = draws_at(k)[0];
+            assert_eq!(single_buffer(k), 2, "{w}x{h}, {what}: the draw took the shadow");
+            let d = depth_ts_at_draw(k, h);
+            assert_eq!(d.clear, word, "{w}x{h}, {what}: the clear word");
+            assert_eq!(d.stride, w.next_multiple_of(64) * 4, "{w}x{h}, {what}: the super-tiled stride");
+            assert_eq!(d.ts % 0x100, 0, "{w}x{h}, {what}: the TS buffer 0x100-aligned");
+            assert_eq!(reg_at_draw(k, GC_TS_DEPTH_SURFACE_BASE), d.surface, "{w}x{h}, {what}");
+            let colour = if s.colour.is_some() { trt::TS_MEM_CONFIG_VALID } else { 0 };
+            assert_eq!(
+                reg_at_draw(k, GC_TS_MEM_CONFIG),
+                colour | trt::TS_MEM_CONFIG_DEPTH_VALID,
+                "{w}x{h}, {what}: the PE reads and updates the depth TS"
+            );
+            assert_eq!(reg_at_draw(k, GC_PE_MEM_CONFIG), 0, "{w}x{h}, {what}: DEPTH_TS_MODE(0), the 128B mode");
+
+            let clear = trt::depth_fast_clear(&d, colour);
+            let at = find_run(k, clear.as_slice()).expect("the depth fast clear's words in the stream");
+            assert!(at < draw, "{w}x{h}, {what}: the fast clear before the draw");
+            let jobs = rs_jobs(k);
+            assert!(jobs.iter().all(|j| j.dst != d.surface), "{w}x{h}, {what}: an RS job writes the depth surface");
+            let fill = jobs.iter().find(|j| u64::from(j.dst) == d.ts).expect("the depth TS fill");
+            assert_eq!(fill.fill, yakogl::vivante::ts::TS_CLEAR_VALUE);
+            assert_eq!(
+                (fill.window & 0xffff) * (fill.window >> 16) * 4,
+                trt::depth_ts_bytes(d.stride, d.rows),
+                "{w}x{h}, {what}: the fill writes the TS buffer, not the {} bytes of the surface",
+                d.stride * d.rows
+            );
+
+            let resolve = trt::depth_resolve(&d, colour);
+            let r = find_run(k, resolve.as_slice()).expect("the depth TS's in-place resolve in the stream");
+            assert!(r > draw, "{w}x{h}, {what}: the resolve after the draw");
+            let ev = events(k);
+            let flush = ev.iter().rev().find(|e| e.2 < r && e.0 == GC_GL_FLUSH_CACHE).expect("a flush");
+            assert_eq!(flush.1 & (GC_FLUSH_COLOR | GC_FLUSH_DEPTH), GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
+            assert_eq!(writes_of(k, GC_RS_KICKER_INPLACE).len(), 1, "{w}x{h}, {what}: one in-place resolve");
+            let copy_back = rs_copies(k).last().expect("the copy back").at;
+            assert!(r < copy_back, "{w}x{h}, {what}: the depth resolved before the colour copy back");
+
+            /* the surface after the frame: the PE's depth where it drew, the
+             * clear word everywhere else of the padded surface */
+            assert_eq!(on.depth.len() as u32, d.stride * d.rows / 4);
+            for y in 0..d.rows {
+                for x in 0..d.stride / 4 {
+                    let at = layout::offset(Layout::SuperTiled, x, y, 4, d.stride) / 4;
+                    let want = if x < w / 2 && y < h { DEPTH_DRAWN } else { word };
+                    assert_eq!(on.depth[at], want, "{w}x{h}, {what}: depth ({x},{y})");
+                }
+            }
+
+            assert!(on.pixels == off.pixels, "{w}x{h}, {what}: the pixels differ from the knob-off run's");
+            for reg in
+                [GC_TS_DEPTH_STATUS_BASE, GC_TS_DEPTH_SURFACE_BASE, GC_TS_DEPTH_CLEAR_VALUE, GC_RS_KICKER_INPLACE]
+            {
+                assert!(writes_of(ko, reg).is_empty(), "{w}x{h}, {what}: knob off writes 0x{reg:x}");
+            }
+            assert!(ts_mem_configs(ko).iter().all(|&v| v == 0), "{w}x{h}, {what}: knob off");
+        }
+    }
+}
+
+/// (W9) No depth TS is made valid where the clear does not cover the whole
+/// D24S8 word, or does not go to the RS: a depth-only clear of a
+/// DEPTH24_STENCIL8 object (bits 0xeeee: the TS cannot keep the stencil
+/// byte, `ts::depth_clear_uses_ts`, as Mesa) stays the plain RS fill of the
+/// surface; a scissored clear and a clear with the RS clear off stay the
+/// quad. No depth TS word, no TS_MEM_CONFIG depth bit, no in-place resolve;
+/// the draw still takes the shadow, and the pixels are the knob-off run's.
+#[test]
+fn w9_no_depth_fast_clear_no_valid_depth_ts() {
+    let _g = serial();
+    for (what, s, rs_clear) in [
+        ("a depth-only clear of a depth/stencil object", Scene { stencil: true, ..SCENE }, true),
+        ("a scissored clear", Scene { scissor: true, ..SCENE }, true),
+        ("the RS clear off", SCENE, false),
+    ] {
+        yakogl::vivante::backend::gc_debug_rs_clear(rs_clear);
+        let off = draw_scene(64, 64, Scene { knob: Some(false), ..s });
+        let on = draw_scene(64, 64, Scene { knob: Some(true), ..s });
+        yakogl::vivante::backend::gc_debug_rs_clear(true);
+        let k = on.kick(0);
+        assert_eq!(single_buffer(k), 2, "{what}: the draw took the shadow");
+        assert!(
+            ts_mem_configs(k).iter().all(|&v| v & TS_DEPTH_BITS == 0),
+            "{what}: a depth TS made valid: {:x?}",
+            ts_mem_configs(k)
+        );
+        for reg in [GC_TS_DEPTH_STATUS_BASE, GC_TS_DEPTH_AUTO_DISABLE_COUNT, GC_RS_KICKER_INPLACE] {
+            assert!(writes_of(k, reg).is_empty(), "{what}: 0x{reg:x} written");
+        }
+        assert!(on.pixels == off.pixels, "{what}: the pixels differ from the knob-off run's");
+    }
+    /* the depth-only clear of the depth/stencil object: the plain fill, depth bytes only */
+    let on = draw_scene(64, 64, Scene { knob: Some(true), stencil: true, ..SCENE });
+    let k = on.kick(0);
+    let depth = reg_at_draw(k, pe_pipe_depth_addr(0));
+    let fill = rs_jobs(k).into_iter().find(|j| j.dst == depth).expect("the depth surface's RS fill");
+    assert_eq!(fill.clear_control & 0xffff, 0xeeee, "depth bytes only");
+}
+
+/// (W9) Knob on, three frames: every frame clears the depth again, so every
+/// frame's kick fast-clears the same depth TS buffer once and resolves it in
+/// place once (nothing of its validity carries over a kick).
+#[test]
+fn w9_every_frame_fast_clears_and_resolves_its_depth_again() {
+    let _g = serial();
+    let on = draw_scene(64, 64, Scene { knob: Some(true), frames: 3, ..SCENE });
+    let ts = reg_at_draw(on.kick(0), GC_TS_DEPTH_STATUS_BASE);
+    for f in 0..3 {
+        let k = on.kick(f);
+        assert_eq!(reg_at_draw(k, GC_TS_DEPTH_STATUS_BASE), ts, "frame {f}: the same depth TS");
+        assert_eq!(writes_of(k, GC_TS_DEPTH_AUTO_DISABLE_COUNT).len(), 1, "frame {f}: one depth fast clear");
+        assert_eq!(writes_of(k, GC_RS_KICKER_INPLACE).len(), 1, "frame {f}: one in-place resolve");
+    }
+    assert!(on.depth.iter().all(|&v| v == DEPTH_DRAWN), "the whole 64x64 target drawn");
+}
+
+/// (W9) The depth surface wanted linear after its fast clear: a depth clear
+/// and a depth-tested draw that writes no depth (`glDepthMask` off) into the
+/// shadow (the TS made valid, the plane still only the clear's value), then
+/// a draw into the same framebuffer object with the depth test off. That
+/// draw takes no shadow, and its depth surface changes layout in place
+/// (`ds_cache::select_in`); so the depth TS is resolved in place first
+/// (`backend::ds_ts_before_select`): one in-place resolve between the two
+/// draws, the second writes no depth TS bit, and the stream's end resolves
+/// nothing more. The surface holds the clear word everywhere though the
+/// stand-in's memory was poisoned, which is what the plane's "whole clear"
+/// state promises the linear draws after it.
+///
+/// Deliberate break: drop the call of `ds_ts_before_select` and the linear
+/// draw is given the still valid depth TS (the model faults it).
+#[test]
+fn w9_a_depth_surface_wanted_linear_is_resolved_first() {
+    let _g = serial();
+    with_platform(|p| p.poison = true);
+    let (k, depth) = on_gc7000(64, 64, true, false, || {
+        gc_debug_set_tiled_rt(1);
+        // SAFETY: plain GL calls; null texel data; QUAD is a static.
+        unsafe {
+            let (mut t, mut rb, mut fb) = (0, 0, 0);
+            glGenFramebuffers(1, &mut fb);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, core::ptr::null());
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+            glGenRenderbuffers(1, &mut rb);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, 64, 64);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+            glViewport(0, 0, 64, 64);
+            glUseProgram(program(VS, FS));
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+            glEnable(GL_DEPTH_TEST);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            glDepthMask(0);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_DEPTH_TEST);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glFinish();
+        }
+        no_error("the clear and the draw");
+        let k = with_platform(|p| p.kicks.last().cloned().expect("a kick"));
+        assert_eq!(with_platform(|p| p.kicks.len()), 1, "one kick");
+        let addr = reg_at_draw(&k, pe_pipe_depth_addr(0));
+        let bytes = 64 * 4 * 64;
+        let depth: Vec<u32> = with_platform(|p| {
+            (0..bytes)
+                .step_by(4)
+                .map(|o| u32::from_ne_bytes(*word_at(p, u64::from(addr), o).expect("memory")))
+                .collect()
+        });
+        (k, depth)
+    });
+    let clears = writes_of(&k, GC_TS_DEPTH_AUTO_DISABLE_COUNT);
+    let resolves = writes_of(&k, GC_RS_KICKER_INPLACE);
+    let draws = draws_at(&k);
+    assert_eq!((clears.len(), resolves.len(), draws.len()), (1, 1, 2), "one fast clear, one resolve, two draws");
+    assert!(clears[0] < draws[0] && draws[0] < resolves[0] && resolves[0] < draws[1], "clear, draw, resolve, draw");
+    let ev = events(&k);
+    let at = |reg: u32, before: usize| ev.iter().rev().find(|e| e.0 == reg && e.2 < before).map(|e| e.1).unwrap();
+    assert_eq!(at(GC_TS_MEM_CONFIG, draws[0]) & TS_DEPTH_BITS, trt::TS_MEM_CONFIG_DEPTH_VALID, "the first reads it");
+    assert_eq!(at(GC_TS_MEM_CONFIG, draws[1]) & TS_DEPTH_BITS, 0, "the second draw reads no depth TS");
+    assert_eq!(at(GC_PE_DEPTH_CONFIG, draws[1]) & GC_PE_DEPTH_SUPER_TILED, 0, "the depth surface linear now");
+    assert!(depth.iter().all(|&v| v == 0xffff_ff00), "the clear word everywhere: {:x?}", &depth[..8]);
+}
+
+/// Mesa's words for a 64x64 RGBA8 target and a 64x64 D24S8 one, both TS
+/// backed, cleared in one glClear (cs_golden mode 29, `ts-clear.golden`;
+/// tests/gc_ts_fast_clear.rs reads the same file).
+const TS_CLEAR_GOLDEN: &str = include_str!("../tools/vivante/testdata/ts-clear.golden");
+
+/// The golden's `(register, values)` records.
+fn golden_records() -> Vec<(u32, Vec<u32>)> {
+    TS_CLEAR_GOLDEN
+        .lines()
+        .filter(|l| l.starts_with("LOAD_STATE"))
+        .map(|l| {
+            let mut it = l.split_whitespace().skip(1);
+            let reg = u32::from_str_radix(it.next().unwrap().trim_start_matches("0x"), 16).unwrap();
+            let vals = it
+                .skip_while(|t| !t.starts_with("count="))
+                .skip(1)
+                .filter(|t| t.starts_with("0x"))
+                .map(|t| u32::from_str_radix(&t[2..], 16).unwrap())
+                .collect();
+            (reg, vals)
+        })
+        .collect()
+}
+
+/// (W9) The depth fast clear the back end records (`tiled_rt::depth_fast_clear`)
+/// against Mesa's, for the golden's 64x64 D24S8 target (TS at 0xffff1000,
+/// surface at 0xffff2000, depth 0.75, stencil 0x5a): the RS fill of the
+/// depth TS is the golden's second fill register for register; the depth TS
+/// bases and clear word are the golden's; TS_MEM_CONFIG is the golden's
+/// 0x43c3 without the compression bits (the compression open point of
+/// gc-tiled-wire.md W8: 0x40, 0x80, 0xf00, 0x4000 masked) and with the
+/// core's AUTO_DISABLE bit, which the golden's core lacks (as its
+/// TS_DEPTH_AUTO_DISABLE_COUNT: probe arm 1 is that half's board answer).
+#[test]
+fn w9_the_depth_fast_clear_is_mesas_ts_clear_golden() {
+    const COMPRESSION_BITS: u32 = 0x40 | 0x80 | 0xf00 | 0x4000;
+    let g = golden_records();
+    let golden_reg = |reg: u32| {
+        g.iter()
+            .flat_map(|(r, v)| v.iter().enumerate().map(move |(i, x)| (r + 4 * i as u32, *x)))
+            .find(|(r, _)| *r == reg)
+            .unwrap_or_else(|| panic!("the golden lacks 0x{reg:x}"))
+            .1
+    };
+    let d = DepthTs {
+        surface: 0xffff_2000,
+        ts: 0xffff_1000,
+        stride: 64 * 4,
+        rows: 64,
+        clear: yakogl::vivante::ts::depth_clear_word(yakogl::vivante::ts::DepthFormat::S8Z24, 0.75, 0x5a),
+    };
+    let words = trt::depth_fast_clear(&d, GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR);
+    let mine = events(words.as_slice());
+
+    /* the golden's second RS fill: from its RS_CONFIG after the GL_FLUSH_CACHE between the fills */
+    let fills: Vec<usize> = g.iter().enumerate().filter(|(_, r)| r.0 == GC_RS_CONFIG).map(|(i, _)| i).collect();
+    let end = fills[1] + g[fills[1]..].iter().position(|(r, v)| *r == GC_RS_SINGLE_BUFFER && v[0] == 0).unwrap();
+    let golden_fill: Vec<(u32, u32)> = g[fills[1]..=end]
+        .iter()
+        .flat_map(|(r, v)| v.iter().enumerate().map(move |(i, x)| (r + 4 * i as u32, *x)))
+        .collect();
+    assert_eq!(golden_fill[3], (rs_pipe_dest_addr(0), 0xffff_1000), "the golden's depth TS fill");
+    let start = mine.iter().position(|e| e.0 == GC_RS_CONFIG).expect("an RS fill");
+    let my_fill: Vec<(u32, u32)> = mine[start..start + golden_fill.len()].iter().map(|e| (e.0, e.1)).collect();
+    assert_eq!(my_fill, golden_fill, "the depth TS fill");
+
+    let last = |reg: u32| mine.iter().rev().find(|e| e.0 == reg).map(|e| e.1);
+    for reg in [GC_TS_DEPTH_STATUS_BASE, GC_TS_DEPTH_SURFACE_BASE, GC_TS_DEPTH_CLEAR_VALUE] {
+        assert_eq!(last(reg), Some(golden_reg(reg)), "0x{reg:x}");
+    }
+    assert_eq!(last(GC_TS_DEPTH_CLEAR_VALUE), Some(0xbfff_ff5a));
+    assert_eq!(
+        last(GC_TS_MEM_CONFIG).map(|v| v & !GC_TS_MEM_CONFIG_DEPTH_AUTO_DISABLE),
+        Some(golden_reg(GC_TS_MEM_CONFIG) & !COMPRESSION_BITS)
+    );
+    assert_eq!(last(GC_TS_DEPTH_AUTO_DISABLE_COUNT), Some(64 * 64 / 16));
 }
 
 /* ---- W12a's no-colour arm: a depth-only pass ---------------------------------------- */
