@@ -29,6 +29,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_v3d_coverage
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",
@@ -571,8 +573,6 @@ fn err() -> GLenum {
 struct Fbo {
     fb: GLuint,
     rb: GLuint,
-    w: GLsizei,
-    h: GLsizei,
 }
 
 impl Drop for Fbo {
@@ -601,7 +601,7 @@ fn fbo(samples: GLsizei, w: GLsizei, h: GLsizei) -> Fbo {
         assert_eq!(err(), GL_NO_ERROR, "{w}x{h} at {samples} samples");
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{w}x{h} at {samples}");
     }
-    Fbo { fb, rb, w, h }
+    Fbo { fb, rb }
 }
 
 fn shader(ty: GLenum, text: &str) -> GLuint {
