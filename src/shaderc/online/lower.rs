@@ -3513,11 +3513,19 @@ impl<'a> Lower<'_, 'a> {
                     let i = self.index_value(idx, out)?;
                     let x = value_of(self, 1, out)?;
                     let x = Src { val: x.val, swizzle: [x.swizzle[0]; 4] };
+                    /* both scalars, broadcast by nir_build_alu in GLSL's
+                     * nir_vector_insert too */
+                    self.set_splat(i.val, ir::Splat::Scalar);
+                    self.set_splat(x.val, ir::Splat::Scalar);
                     let lanes = self.int_const([0, 1, 2, 3], out)?;
                     let mask = self.alu_w(ir::AluOp::Ieq, [i, lanes, lanes], l.comps, out)?;
                     let old = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
                     out.push(self.a, Node::Instr(ir::InstrId(old.0)))?;
                     let new = self.alu_w(ir::AluOp::Bcsel, [mask, x, Src::id(old)], l.comps, out)?;
+                    /* GLSL's vector_insert ([`ir::Origin::LaneStore`]) */
+                    if matches!(self.instrs.as_slice().get(new.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
+                        self.set_origin(new.val, ir::Origin::LaneStore);
+                    }
                     return self.store_local(l, new, out);
                 };
                 if k < 0 || k as u32 >= u32::from(l.comps) {

@@ -994,6 +994,15 @@ pub enum Origin {
     /// left-hand side (the index's read first) before `v`
     /// (glsl_to_nir.cpp:1918-1919, :2916-2929).
     IndexStore,
+    /// This `Bcsel` is the front end's write of one lane of a vector at a
+    /// run-time index (`v[i] = x`): `bcsel(ieq(i, (0, 1, 2, 3)), x, v)`
+    /// and its store (lower.rs, the lane write of `assign`). GLSL makes
+    /// the same select: `lower_vector_derefs` turns the assignment into
+    /// `v = vector_insert(v, x, i)` (Mesa 26.2.1
+    /// lower_vector_derefs.cpp:129-134) and glsl_to_nir builds it with
+    /// `nir_vector_insert` (glsl_to_nir.cpp:2564-2565),
+    /// `nir_bcsel(nir_ieq(i, (0, 1, ..)), x, v)` (nir_builder.h:1010-1038).
+    LaneStore,
     /// This `StoreLocal` writes slot `slot` (counted from 0 in the order
     /// stored) of an assignment to a whole structure (`s = t`, `s =
     /// S(a, b)`, the initializer of `S s = ...`, `t.s = ...`). GLSL keeps

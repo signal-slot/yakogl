@@ -2518,8 +2518,9 @@ fn the_classifier_counts_the_committed_pairs() {
                         /* a built-in's step is no GLSL operation, an
                          * initializer, a matrix's column store, an
                          * indexed read, an assignment's or a step's value,
-                         * a run-time index's select or a structure's slot
-                         * store no operation at all */
+                         * a run-time index's select, a lane write's
+                         * vector_insert or a structure's slot store no
+                         * operation at all */
                         Origin::Plain
                         | Origin::Step
                         | Origin::Init { .. }
@@ -2533,6 +2534,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::LoopStep
                         | Origin::Index
                         | Origin::IndexStore
+                        | Origin::LaneStore
                         | Origin::Whole { .. }
                         | Origin::BuiltinConstant { .. }
                         | Origin::FoldedIndex { .. } => continue,
