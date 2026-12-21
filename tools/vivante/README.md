@@ -1025,3 +1025,26 @@ build that cannot run, or a `resolve_row` inlined away, is "not done", not a
 pass). `resolve-asm-check-selftest.sh` feeds the extractor canned `.s`
 snippets (pass, fail, not done) and needs no build. Not a `tools/check.sh`
 row yet.
+
+## linux_vsfscost.c: case 262 under another GL driver
+
+`linux_vsfscost.c` is gl_test case 262 `vsfscost`
+(driver/tools/pvrlab/gl_test_vsfscost.inc) as a Linux GLES 3.0 program:
+the same shaders, geometry, 512x512 texture target and arms, timed with
+glFinish around one draw and around a batch of draws. It answers whether a
+rate case 262 measures under YakoGL is the GPU's or ours, by running the
+same work under the board's own Linux driver (the Armadillo-X2's vendor
+galcore and libGLESv2; Mesa etnaviv where a board has it). Three extra arms
+(`k<K>f`) start the fragment chain from gl_FragCoord, so a driver that
+hoisted the uniform-only chain would show.
+
+It needs nothing installed on the board. Build it on the host for aarch64
+against the board's own headers and libraries (on the X2 they are under
+/opt/firmware/usr, the vendor userspace the at-debian-image container
+uses) and a glibc sysroot of the container's Debian release, with
+`-DEGL_NO_PLATFORM_SPECIFIC_TYPES`, linking `libEGL`, `libGLESv2` and
+`libgbm`; copy it to /tmp and run it in that container with
+`--device /dev/dri --device /dev/galcore`, /opt/firmware mounted and
+`LD_LIBRARY_PATH` set to its library directory. Arguments: the render node
+(default /dev/dri/renderD128) and an optional arm-name prefix. A run's
+output is a board result: it goes into a slice under tools/cts/log/.
