@@ -33,26 +33,29 @@ fn colour_attachments_one_and_two_are_their_own_slots() {
 
 /// The V3D and the GC7000 write every colour attachment a draw names
 /// (the V3D's MRT steps 1-3, docs/online-shaderc/v3d-backend.md; the
-/// GC7000's 8-RT bank, vivante/backend.rs `mrt_targets`): three draw
-/// buffers are taken, and a fourth is past GL_MAX_DRAW_BUFFERS
-/// (`backend::DRAW_TARGETS`, 3, until their four-target half lands).
+/// GC7000's 8-RT bank, vivante/backend.rs `mrt_targets`): every draw buffer
+/// up to GL_MAX_DRAW_BUFFERS (`backend::DRAW_TARGETS`: 3 on the V3D until
+/// its four-target half lands, 4 on the GC7000 in the ES 3.0 report and 3
+/// in its ES 2.0 report) is taken, and one more is past it.
 #[cfg(any(feature = "gpu-v3d", feature = "gpu-vivante"))]
 #[test]
 fn the_v3d_and_the_gc7000_take_every_draw_buffer() {
     let gl = TestGl::new(8, 8);
     bound_fb();
-    let atts = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
-    for a in atts {
+    let n = crate::backend::DRAW_TARGETS;
+    let atts = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
+    for &a in &atts[..n] {
         attach_tex(a, tex_with_storage(8, 8));
     }
-    // SAFETY: three readable enums.
-    unsafe { glDrawBuffers(3, atts.as_ptr()) };
-    assert_eq!(gl.error(), GL_NO_ERROR, "three draw buffers");
-    /* four buffers: n is checked first, whatever the fourth names */
-    let four = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_NONE];
-    // SAFETY: four readable enums.
-    unsafe { glDrawBuffers(4, four.as_ptr()) };
-    assert_eq!(gl.error(), GL_INVALID_VALUE, "past GL_MAX_DRAW_BUFFERS = 3");
+    // SAFETY: n readable enums.
+    unsafe { glDrawBuffers(n as GLsizei, atts.as_ptr()) };
+    assert_eq!(gl.error(), GL_NO_ERROR, "{n} draw buffers");
+    /* one more: n is checked first, whatever the last names */
+    let mut more = [GL_NONE; 5];
+    more[..n].copy_from_slice(&atts[..n]);
+    // SAFETY: n + 1 readable enums.
+    unsafe { glDrawBuffers(n as GLsizei + 1, more.as_ptr()) };
+    assert_eq!(gl.error(), GL_INVALID_VALUE, "past GL_MAX_DRAW_BUFFERS = {n}");
 }
 
 /// Where more than one output is written (PowerVR); the GC7000 writes one
