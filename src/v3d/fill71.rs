@@ -217,6 +217,16 @@ pub struct DsBuffer {
     pub memory_format: u32,
     /// UIF: the padded height in UIF blocks; raster: the stride.
     pub height_in_ub: u32,
+    /// 0: the stencil plane, when `gl_format` has one, is in this image.
+    /// Else the GPU address of a separate stencil surface (zskeep71's
+    /// `Split`, v3d_job71's `t->s`): a D24S8 image of this one's layout
+    /// (`memory_format`, `height_in_ub`) moved as buffer Stencil, while this
+    /// image holds the depth `gl_format` names. A depth renderbuffer and a
+    /// stencil renderbuffer of one framebuffer are two objects with
+    /// contents of their own (ES 2.0 4.4.3), so each has its own image, as
+    /// Mesa keeps a separate stencil (`v3dx_rcl.c` `v3d_rcl_emit_loads`).
+    /// Read only when `address` is not 0.
+    pub stencil_address: u32,
 }
 
 /// The framebuffer of a flush.
@@ -878,6 +888,7 @@ fn frame(fb: &Framebuffer<'_>) -> Result<Frame, Refusal> {
             return Err(refuse(REF_MEMORY_FORMAT));
         }
         t.depth_type = row.depth_type;
+        let split = d.address != 0 && d.stencil_address != 0;
         if d.address != 0 {
             t.zs = ffi71::V3dJob71Zs {
                 address: d.address,
@@ -886,10 +897,24 @@ fn frame(fb: &Framebuffer<'_>) -> Result<Frame, Refusal> {
                 height_in_ub: d.height_in_ub,
             };
         }
+        if split {
+            t.s = ffi71::V3dJob71Zs {
+                address: d.stencil_address,
+                format: ffi71::V3D_OUTPUT_IMAGE_FORMAT_D24S8,
+                memory_format: d.memory_format,
+                height_in_ub: d.height_in_ub,
+            };
+        }
         zs = zskeep71::Target71 {
-            layout: if d.address != 0 { zskeep71::Layout71::Combined } else { zskeep71::Layout71::TileOnly },
+            layout: match (d.address != 0, split) {
+                (false, _) => zskeep71::Layout71::TileOnly,
+                (true, false) => zskeep71::Layout71::Combined,
+                (true, true) => zskeep71::Layout71::Split,
+            },
             depth: row.depth,
-            stencil: row.stencil,
+            /* a split target's stencil is the separate surface's: zskeep71
+             * refuses a split whose depth image has no depth by name */
+            stencil: row.stencil || split,
         };
     }
     Ok(Frame { target: t, rows, nrows: fb.colors.len(), zs })
@@ -1401,6 +1426,9 @@ fn end_job(fr: &Frame, hist: &History, open: &Open) -> Result<(V3dJob71Clear, Hi
         c.zs_load_aspects = if c.zs_load { aspects(f.zs_load_z, f.zs_load_s) } else { 0 };
         c.zs_store_aspects = if c.zs_store { aspects(f.zs_store_z, f.zs_store_s) } else { 0 };
     }
+    if f.stencil_surface {
+        (c.s_load, c.s_store) = (f.stencil_load, f.stencil_store);
+    }
     /* the start values: a clear's, zskeep71's 1.0 for an undefined depth the
      * job uses, 0 (Mesa's zeroed job) for a plane loaded or unused */
     c.z = match dec.z.start {
@@ -1412,7 +1440,7 @@ fn end_job(fr: &Frame, hist: &History, open: &Open) -> Result<(V3dJob71Clear, Hi
         zskeep71::Start71::Clear(v) => v & 0xff,
         _ => 0,
     };
-    c.zs_cleared = (fr.zs.depth || fr.zs.stencil) && !c.zs_load;
+    c.zs_cleared = (fr.zs.depth || fr.zs.stencil) && !c.zs_load && !c.s_load;
     after.z = dec.z.next;
     after.s = dec.s.next;
     Ok((c, after))

@@ -8,7 +8,7 @@
 //! # What it records (plan items `table71-draw`, `table71-cases`)
 //!
 //! The table keeps the **open frame**: one framebuffer (`glue71::Frame71`
-//! and the depth/stencil identity `ds_id`) and the GL core's draws and
+//! and its depth/stencil objects, `rec::DsKeys`) and the GL core's draws and
 //! clears on it since the last flush, each as an owned copy (the GlesDraw's
 //! value fields, the program's description, the arrays staged into the data
 //! arena; the program's uniform lists and the GL uniform blocks copied into
@@ -83,16 +83,21 @@
 //!
 //! # Depth and stencil kept between jobs
 //!
-//! Each `GlesDraw::ds_id` gets a D24S8 buffer of its own on its first draw
-//! with depth/stencil (`rec::ds_place`, the 4.2 table's `zs_buf` without its
-//! lending and reclaiming): UIF without XOR, one level, at a 4 KiB boundary,
-//! the size of the depth/stencil attachment (`ds_w` x `ds_h`, else the
-//! target's), again at a new size when the id comes back resized (the queue
-//! submitted and the job in flight waited for first; the new one holds
-//! nothing). glue71 moves D24, S8 and D24S8 through it; zskeep71 decides per
-//! job what is loaded and stored (`Combined`), so a job that writes stencil
-//! stores it and the next job that tests it loads it. The buffers live until
-//! shutdown.
+//! Each depth/stencil object (`GlesDraw::depth_id`, `stencil_id`: a
+//! renderbuffer, a texture, a window's own) gets a D24S8 buffer of its own
+//! on its first draw with depth/stencil (`rec::ds_place`, the 4.2 table's
+//! `zs_buf` without its lending and reclaiming): UIF without XOR, one level,
+//! at a 4 KiB boundary, the size of the depth/stencil attachment (`ds_w` x
+//! `ds_h`, else the target's), again at a new size when the object comes
+//! back resized (the queue submitted and the job in flight waited for
+//! first; the new one holds nothing). One object on both points is one
+//! image: glue71 moves D24, S8 and D24S8 through it and zskeep71 decides per
+//! job what is loaded and stored (`Combined`). A depth object and a stencil
+//! object are two images, the depth's as depth only and the stencil's as
+//! the separate stencil surface (`Split`), so framebuffers sharing one of
+//! them share its contents (`rec::ds_keys`). A job that writes stencil
+//! stores it and the next job that tests it loads it. A buffer lives until
+//! its object's contents are gone (`attachment_gone`) or shutdown.
 //!
 //! # gl_test's six cases (P9; tests/v3d71_table_cases.rs runs them)
 //!
@@ -238,11 +243,13 @@ pub const REF_POOLS: &str = "the draw's uniforms do not fit the 7.1 table's pool
 /// fit beside the queue has the queue submitted first, as for [`REF_POOLS`].
 pub const TEX_BINDS: usize = 256;
 
-/// The depth/stencil buffers kept between jobs: one per `GlesDraw::ds_id`,
-/// as the 4.2 table keeps them (`ZsBuf`, src/v3d/backend.rs), each a D24S8
-/// image allocated on the id's first draw. An id that finds no free slot,
-/// or no memory, keeps its planes in the tile buffer as before (zskeep71's
-/// `TileOnly`, whose read across a kick is the named read-lost refusal).
+/// The depth/stencil buffers kept between jobs: one per depth/stencil
+/// object (`GlesDraw::depth_id`, `stencil_id`), as the 4.2 table's split
+/// keys keep them (`ZsBuf`, `zs_keys`, src/v3d/backend.rs), each a D24S8
+/// image allocated on the object's first draw. A draw whose object finds no
+/// free slot, or no memory, keeps its planes in the tile buffer as before
+/// (zskeep71's `TileOnly`, whose read across a kick is the named read-lost
+/// refusal).
 pub const ZS_BUFS: usize = 16;
 
 static INITED: AtomicBool = AtomicBool::new(false);
@@ -430,12 +437,28 @@ mod rec {
         }
     }
 
+    /// The kept buffers a frame's depth and stencil planes live in
+    /// ([`ds_keys`]): each the GL object's id (`GlesDraw::depth_id`,
+    /// `stencil_id`), 0 for a plane the frame does not have. One object
+    /// holding both planes (a D24S8 renderbuffer on both points, a window's
+    /// own) is both keys.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct DsKeys {
+        z: u32,
+        s: u32,
+    }
+
+    impl DsKeys {
+        const NONE: DsKeys = DsKeys { z: 0, s: 0 };
+    }
+
     /// The open frame.
     struct Open {
         frame: glue71::Frame71,
-        /// `GlesDraw::ds_id` of a frame with depth/stencil, else 0: two
-        /// framebuffers sharing a colour texture differ in it.
-        ds_id: u32,
+        /// The depth/stencil keys of a frame with depth/stencil, else
+        /// [`DsKeys::NONE`]: two framebuffers sharing a colour texture
+        /// differ in them.
+        keys: DsKeys,
         /// The queued draws: the first `queued` slots of [`Store::queue`].
         queued: usize,
         /// The jobs the queue fills into (the last dry run's count).
@@ -444,14 +467,13 @@ mod rec {
 
     /// One kept depth/stencil buffer: a D24S8 image (glue71 picks D24S8,
     /// D24 or S8 moved through it, all four bytes a pixel), UIF without
-    /// XOR, as the 4.2 table lays out its own (only the TLB reads it).
+    /// XOR, as the 4.2 table lays out its own (only the TLB reads it). It
+    /// belongs to one GL object, `id` (a [`DsKeys`] key): the planes that
+    /// object has live in it, whatever framebuffer the object is attached
+    /// to, and [`attachment_gone`] of `id` frees it.
     #[derive(Clone, Copy)]
     struct ZsBuf71 {
         id: u32,
-        /// `GlesDraw::depth_id` and `stencil_id` of the draw that made it
-        /// (0: that half's object is gone): what [`attachment_gone`] names.
-        depth_id: u32,
-        stencil_id: u32,
         w: u32,
         h: u32,
         mem: OsalGpuMem,
@@ -461,8 +483,6 @@ mod rec {
     impl ZsBuf71 {
         const NONE: ZsBuf71 = ZsBuf71 {
             id: 0,
-            depth_id: 0,
-            stencil_id: 0,
             w: 0,
             h: 0,
             mem: OsalGpuMem::ZERO,
@@ -519,7 +539,8 @@ mod rec {
         /// The colour buffers a job stored, by address: the first `nstored`.
         stored: [u32; HISTORY],
         nstored: usize,
-        /// What each depth/stencil identity holds: the first `nds`.
+        /// What each depth/stencil object ([`DsKeys`] key) holds, depth and
+        /// stencil: the first `nds`.
         ds: [(u32, Known71, Known71); HISTORY],
         nds: usize,
         /// The depth/stencil buffers kept between jobs ([`ZsBuf71`]).
@@ -900,7 +921,18 @@ mod rec {
 
     /* ---- the framebuffer's history ------------------------------------------------ */
 
-    fn history(g: &State, frame: &glue71::Frame71, ds_id: u32) -> fill71::History {
+    /// What object `key`'s planes hold: (depth, stencil).
+    fn known(g: &State, key: u32) -> (Known71, Known71) {
+        match g.ds[..g.nds].iter().find(|e| e.0 == key) {
+            Some(e) => (e.1, e.2),
+            /* not in a full list: written and not kept, the answer that
+             * refuses a read */
+            None if g.nds >= HISTORY => (Known71::Written, Known71::Written),
+            None => (Known71::Untouched, Known71::Untouched),
+        }
+    }
+
+    fn history(g: &State, frame: &glue71::Frame71, keys: DsKeys) -> fill71::History {
         let mut h = fill71::History::NEW;
         let stored = &g.stored[..g.nstored];
         /* a buffer not in a full list counts as stored: a load of contents
@@ -909,38 +941,50 @@ mod rec {
         for (n, c) in frame.colors[..frame.n].iter().enumerate() {
             h.colors[n] = unknown || stored.contains(&c.address);
         }
-        if frame.ds.is_some() {
-            (h.z, h.s) = match g.ds[..g.nds].iter().find(|e| e.0 == ds_id) {
-                Some(e) => (e.1, e.2),
-                /* not in a full list: written and not kept, the answer
-                 * that refuses a read */
-                None if g.nds >= HISTORY => (Known71::Written, Known71::Written),
-                None => (Known71::Untouched, Known71::Untouched),
-            };
+        if let Some(b) = frame.ds {
+            /* each plane from its own object's history; a plane the frame
+             * lacks is untouched here, whatever its object's other plane
+             * holds (a D24S8 renderbuffer attached as depth only) */
+            if keys.z != 0 {
+                h.z = known(g, keys.z).0;
+            }
+            if keys.s != 0 {
+                h.s = known(g, keys.s).1;
+            }
+            /* a tile-only frame of objects that have kept buffers (no slot
+             * for the other half): the contents are there but this job
+             * cannot reach them, the answer that refuses a read */
+            if b.address == 0 {
+                for k in [&mut h.z, &mut h.s] {
+                    if *k == Known71::Stored {
+                        *k = Known71::Written;
+                    }
+                }
+            }
         }
         h
     }
 
-    fn record_history(g: &mut State, frame: &glue71::Frame71, ds_id: u32, after: &fill71::History) {
+    fn record_history(g: &mut State, frame: &glue71::Frame71, keys: DsKeys, after: &fill71::History) {
         for (n, c) in frame.colors[..frame.n].iter().enumerate() {
             if after.colors[n] && !g.stored[..g.nstored].contains(&c.address) && g.nstored < HISTORY {
                 g.stored[g.nstored] = c.address;
                 g.nstored += 1;
             }
         }
-        if frame.ds.is_some() {
-            match g.ds[..g.nds].iter().position(|e| e.0 == ds_id) {
-                Some(i) => g.ds[i] = (ds_id, after.z, after.s),
-                None if g.nds < HISTORY => {
-                    g.ds[g.nds] = (ds_id, after.z, after.s);
-                    g.nds += 1;
-                }
-                None => {}
+        let Some(b) = frame.ds else { return };
+        for (key, depth) in [(keys.z, true), (keys.s, false)] {
+            /* a tile-only job leaves a kept buffer's memory as it was */
+            if key == 0 || (b.address == 0 && g.zs.iter().any(|z| z.live() && z.id == key)) {
+                continue;
             }
+            let (z, st) = known(g, key);
+            let (z, st) = if depth { (after.z, st) } else { (z, after.s) };
+            set_history(g, key, z, st);
         }
     }
 
-    /// Set depth/stencil identity `id`'s history. A kept buffer's id is
+    /// Set depth/stencil object `id`'s history. A kept buffer's id is
     /// always in the list: when it is full, an id with no kept buffer gives
     /// its place (unknown again, it is answered as written and not kept,
     /// the answer that refuses a read: what it was at most).
@@ -977,17 +1021,29 @@ mod rec {
         Some((bytes, ph / 8))
     }
 
-    /// Where the table keeps `d`'s depth/stencil (`d.ds_persist`): the kept
-    /// buffer of `d.ds_id`, allocated on its first use and again when the
-    /// id comes back at another size (its contents then undefined, ES 2.0
-    /// 4.4.3: new storage), or the tile buffer only
-    /// (`DsPlace::default()`) when no slot is free or there is no memory.
-    fn ds_place(g: &mut State, s: &mut Store, d: &GlesDraw) -> Result<glue71::DsPlace, Fail> {
-        let (w, h) = if d.ds_w != 0 && d.ds_h != 0 { (d.ds_w, d.ds_h) } else { (d.target_w, d.target_h) };
-        let id = d.ds_id;
+    /// The kept buffers `d`'s depth and stencil planes live in: each the
+    /// object at its attachment point (`GlesDraw::depth_id`, `stencil_id`),
+    /// not the framebuffer's names (`GlesDraw::ds_id`). A renderbuffer's
+    /// contents are its own (ES 2.0 4.4.3): two framebuffers sharing a depth
+    /// renderbuffer share its depth whatever their stencils (dEQP
+    /// fbo.render.shared_depthbuffer), and a framebuffer keeps its depth
+    /// when its stencil renderbuffer is recreated, which the GL core
+    /// renames, so `ds_id` moves while the depth object stays
+    /// (recreate_stencilbuffer.no_rebind_*). The 4.2 table's split keys
+    /// (`zs_keys`, src/v3d/backend.rs) and Mesa's separate stencil surface
+    /// (`v3dx_rcl.c` `v3d_rcl_emit_loads`) keep them so too.
+    fn ds_keys(d: &GlesDraw) -> DsKeys {
+        DsKeys { z: d.depth_id, s: d.stencil_id }
+    }
+
+    /// The kept buffer of object `id` at `w` x `h`: its slot, allocated on
+    /// the object's first use and again when it comes back at another size
+    /// (its contents then undefined, ES 2.0 4.4.3: new storage); `None`
+    /// when no slot is free or there is no memory.
+    fn kept_buf(g: &mut State, s: &mut Store, id: u32, w: u32, h: u32) -> Result<Option<usize>, Fail> {
         if let Some(i) = g.zs.iter().position(|b| b.live() && b.id == id) {
             if (g.zs[i].w, g.zs[i].h) == (w, h) {
-                return Ok(g.zs[i].place);
+                return Ok(Some(i));
             }
             /* resized under the same id: the queue and the job in flight
              * may name the old buffer */
@@ -1002,20 +1058,20 @@ mod rec {
             set_history(g, id, Known71::Untouched, Known71::Untouched);
         }
         let Some(i) = g.zs.iter().position(|b| !b.live()) else {
-            return Ok(glue71::DsPlace::default());
+            return Ok(None);
         };
         let Some((bytes, height_in_ub)) = zs_layout(w, h) else {
-            return Ok(glue71::DsPlace::default());
+            return Ok(None);
         };
         /* the image at a 4 KiB boundary, as a Mesa BO */
         let mut mem = OsalGpuMem::ZERO;
         if !alloc(&mut mem, bytes + 4096) {
             glog_once!("yakogl/v3d71: no GPU memory for a depth/stencil buffer: kept in the tile buffer only");
-            return Ok(glue71::DsPlace::default());
+            return Ok(None);
         }
         let Some(address) = gpu32(mem.gpu.next_multiple_of(4096)) else {
             osal::gpu_free(&mut mem);
-            return Ok(glue71::DsPlace::default());
+            return Ok(None);
         };
         let place = glue71::DsPlace {
             gl_format: None,
@@ -1023,22 +1079,62 @@ mod rec {
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub,
         };
-        g.zs[i] = ZsBuf71 { id, depth_id: d.depth_id, stencil_id: d.stencil_id, w, h, mem, place };
+        g.zs[i] = ZsBuf71 { id, w, h, mem, place };
         /* a new buffer holds nothing GL defines */
         set_history(g, id, Known71::Untouched, Known71::Untouched);
-        Ok(place)
+        Ok(Some(i))
+    }
+
+    /// Where the table keeps `d`'s depth/stencil (`d.ds_persist`), and the
+    /// separate stencil surface's address (0: none): the kept buffer of the
+    /// one object holding the planes the draw has ([`ds_keys`]), or, for a
+    /// depth object and a stencil object, the depth object's buffer as a
+    /// depth image (D24 in a D24S8 image) and the stencil object's as the
+    /// separate stencil (fill71's `DsBuffer::stencil_address`, zskeep71's
+    /// `Split`). The tile buffer only (`DsPlace::default()`) when a buffer
+    /// gets no slot or no memory.
+    fn ds_place(g: &mut State, s: &mut Store, d: &GlesDraw) -> Result<(glue71::DsPlace, u32), Fail> {
+        let (w, h) = if d.ds_w != 0 && d.ds_h != 0 { (d.ds_w, d.ds_h) } else { (d.target_w, d.target_h) };
+        let keys = ds_keys(d);
+        let tile_only = Ok((glue71::DsPlace::default(), 0));
+        if keys.z == 0 || keys.s == 0 || keys.z == keys.s {
+            let id = if keys.z != 0 { keys.z } else { keys.s };
+            if id == 0 {
+                return tile_only;
+            }
+            return Ok(match kept_buf(g, s, id, w, h)? {
+                Some(i) => (g.zs[i].place, 0),
+                None => (glue71::DsPlace::default(), 0),
+            });
+        }
+        let Some(zi) = kept_buf(g, s, keys.z, w, h)? else {
+            return tile_only;
+        };
+        let Some(si) = kept_buf(g, s, keys.s, w, h)? else {
+            return tile_only;
+        };
+        let place = glue71::DsPlace { gl_format: Some(fill71::GL_DEPTH_COMPONENT24), ..g.zs[zi].place };
+        Ok((place, g.zs[si].place.address))
     }
 
     /// The GL core says object `id`'s depth/stencil contents are gone (the
     /// renderbuffer or texture was deleted or respecified, a surface was
-    /// destroyed). A kept buffer left with no object is freed and its slot
-    /// is free again; one whose other half's object lives keeps that half.
-    /// The queue and the job in flight may name the buffer, so they go first.
+    /// destroyed): its kept buffer is freed and its slot is free again, and
+    /// its history is untouched again. Another object's buffer (the depth
+    /// beside a respecified stencil) keeps what it holds. The queue and the
+    /// job in flight may name the buffer, so they go first.
     pub fn attachment_gone(id: u32) {
         let g = g();
-        if !g.inited || id == 0 || !g.zs.iter().any(|b| b.live() && (b.depth_id == id || b.stencil_id == id)) {
+        if !g.inited || id == 0 {
             return;
         }
+        let Some(i) = g.zs.iter().position(|b| b.live() && b.id == id) else {
+            /* no buffer: what the object held is gone all the same */
+            if g.ds[..g.nds].iter().any(|e| e.0 == id) {
+                set_history(g, id, Known71::Untouched, Known71::Untouched);
+            }
+            return;
+        };
         let s = store();
         if flush_for_draw(g, s).is_err() {
             glog_once!("yakogl/v3d71: a kept depth/stencil buffer is not freed: its jobs did not go");
@@ -1049,27 +1145,9 @@ mod rec {
             glog_once!("yakogl/v3d71: a kept depth/stencil buffer is not freed: a job did not complete");
             return;
         }
-        for i in 0..g.zs.len() {
-            let b = g.zs[i];
-            if !b.live() || (b.depth_id != id && b.stencil_id != id) {
-                continue;
-            }
-            let depth_id = if b.depth_id == id { 0 } else { b.depth_id };
-            let stencil_id = if b.stencil_id == id { 0 } else { b.stencil_id };
-            if depth_id == 0 && stencil_id == 0 {
-                osal::gpu_free(&mut g.zs[i].mem);
-                g.zs[i] = ZsBuf71::NONE;
-                set_history(g, b.id, Known71::Untouched, Known71::Untouched);
-            } else {
-                g.zs[i].depth_id = depth_id;
-                g.zs[i].stencil_id = stencil_id;
-                let at = g.ds[..g.nds].iter().position(|e| e.0 == b.id);
-                let (z, st) = at.map_or((Known71::Untouched, Known71::Untouched), |a| (g.ds[a].1, g.ds[a].2));
-                let z = if depth_id == 0 { Known71::Untouched } else { z };
-                let st = if stencil_id == 0 { Known71::Untouched } else { st };
-                set_history(g, b.id, z, st);
-            }
-        }
+        osal::gpu_free(&mut g.zs[i].mem);
+        g.zs[i] = ZsBuf71::NONE;
+        set_history(g, id, Known71::Untouched, Known71::Untouched);
     }
 
     #[cfg(feature = "host-test")]
@@ -1651,12 +1729,12 @@ mod rec {
         g: &State,
         s: &mut Store,
         frame: &glue71::Frame71,
-        ds_id: u32,
+        keys: DsKeys,
         n: usize,
     ) -> Result<Tally, fill71::Refusal> {
         let dummy = g.data.gpu as u32;
         let rev = g.table.map_or(record71::BCM2712_D0, |t| t.rev);
-        let hist = history(g, frame, ds_id);
+        let hist = history(g, frame, keys);
         let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
         lend_clear_program(g, s);
         let built = s.quad.is_some();
@@ -1882,7 +1960,7 @@ mod rec {
         used: [usize; 3],
         recs_used: usize,
         frame: &glue71::Frame71,
-        ds_id: u32,
+        keys: DsKeys,
         after: &fill71::History,
     ) -> i32 {
         let (tile_alloc_size, tile_state_size) = built;
@@ -1927,7 +2005,7 @@ mod rec {
         }
         g.kicks += 1;
         g.in_flight = Some(InFlight { kick: g.kicks, fence, alias: core::mem::take(&mut g.open_alias) });
-        record_history(g, frame, ds_id, after);
+        record_history(g, frame, keys, after);
         0
     }
 
@@ -1936,14 +2014,14 @@ mod rec {
     /// job with a textured draw: `backend71tex::assemble_view_tex`) in the
     /// store's lent storage. 0, or the error of a job that was not
     /// submitted.
-    fn flush_lent(g: &mut State, s: &mut Store, frame: &glue71::Frame71, ds_id: u32, n: usize) -> i32 {
+    fn flush_lent(g: &mut State, s: &mut Store, frame: &glue71::Frame71, keys: DsKeys, n: usize) -> i32 {
         let Some(table) = g.table else {
             return -ENODEV;
         };
         let dummy = g.data.gpu as u32;
         /* every job's fill starts from the history before the flush; the
          * submits move g's */
-        let hist = history(g, frame, ds_id);
+        let hist = history(g, frame, keys);
         lend_clear_program(g, s);
         let r = with_ops(s, frame, n, dummy, |ops, quad, views, lent, tc| {
             let mut rc = 0;
@@ -2028,7 +2106,7 @@ mod rec {
                         return -EIO;
                     }
                 };
-                let sub = submit_job(g, built, used, recs_used, frame, ds_id, &after);
+                let sub = submit_job(g, built, used, recs_used, frame, keys, &after);
                 if sub < 0 {
                     return sub;
                 }
@@ -2055,12 +2133,12 @@ mod rec {
         };
         let n = core::mem::take(&mut open.queued);
         open.jobs = 0;
-        let (frame, ds_id) = (open.frame, open.ds_id);
+        let (frame, keys) = (open.frame, open.keys);
         if n == 0 {
             return 0;
         }
         job_open_to_osal(false);
-        flush_lent(g, s, &frame, ds_id, n)
+        flush_lent(g, s, &frame, keys, n)
     }
 
     /* ---- draw --------------------------------------------------------------------------- */
@@ -2164,10 +2242,16 @@ mod rec {
          * (`ds_place`), so a later job loads what an earlier one stored */
         let mut frame = glue71::frame(d, glue71::DsPlace::default())?;
         if frame.ds.is_some() {
-            frame = glue71::frame(d, ds_place(g, s, d)?)?;
+            let (place, stencil) = ds_place(g, s, d)?;
+            frame = glue71::frame(d, place)?;
+            /* a stencil object of its own: its kept buffer is the frame's
+             * separate stencil surface */
+            if let Some(b) = frame.ds.as_mut().filter(|b| b.address != 0) {
+                b.stencil_address = stencil;
+            }
         }
-        let ds_id = if frame.ds.is_some() { d.ds_id } else { 0 };
-        if g.open.as_ref().is_some_and(|o| o.frame != frame || o.ds_id != ds_id) {
+        let keys = if frame.ds.is_some() { ds_keys(d) } else { DsKeys::NONE };
+        if g.open.as_ref().is_some_and(|o| o.frame != frame || o.keys != keys) {
             flush_for_draw(g, s)?;
             g.open = None;
         }
@@ -2178,7 +2262,7 @@ mod rec {
                 rc if rc == -ENOMEM => return Err(refused("out of GPU memory for the binner's buffers", -ENOMEM)),
                 rc => return Err(Fail::Lost(rc)),
             }
-            g.open = Some(Open { frame, ds_id, queued: 0, jobs: 0 });
+            g.open = Some(Open { frame, keys, queued: 0, jobs: 0 });
         }
         if queued(g) >= g.draws_per_job {
             flush_for_draw(g, s)?;
@@ -2219,7 +2303,7 @@ mod rec {
         /* the dry run: the refusal is this call's, the queue is untouched */
         let mut tries = 0;
         let jobs = loop {
-            let t = match dry_run(g, s, &frame, ds_id, at + 1) {
+            let t = match dry_run(g, s, &frame, keys, at + 1) {
                 Ok(t) => t,
                 Err(r) if r.module == "table71" && r.reason == NEEDS_CLEAR_PROGRAM => {
                     /* the first clear quad: build its program, fill again */

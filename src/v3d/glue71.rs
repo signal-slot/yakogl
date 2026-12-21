@@ -301,6 +301,7 @@ pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {
                 address: ds.address,
                 memory_format: ds.memory_format,
                 height_in_ub: ds.height_in_ub,
+                stencil_address: 0,
             });
             let (w, h) = if d.ds_w != 0 && d.ds_h != 0 { (d.ds_w, d.ds_h) } else { (d.target_w, d.target_h) };
             (f.width, f.height) = (f.width.min(w), f.height.min(h));

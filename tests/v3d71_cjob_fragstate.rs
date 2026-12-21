@@ -295,6 +295,7 @@ fn state_of(mut st: draw71::DrawState) -> V3dJob71State {
         address: G_ZS,
         memory_format: V3D_MEMORY_FORMAT_UIF_NO_XOR,
         height_in_ub: 8,
+        stencil_address: 0,
     });
     let fb = Framebuffer { width: W, height: H, tile_alloc: G_TILE, flip_y: false, colors: &colors, ds };
     let quad = ClearQuad { program: &quad_prog, attr: float_attr(3, 36, G_VTX + 0x100), dummy_addr: G_VTX };

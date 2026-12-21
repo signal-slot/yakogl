@@ -350,7 +350,13 @@ fn color_buffer(gl_format: u32, address: u32) -> ColorBuffer {
 /// only (`glue71::DsPlace` at address 0, src/v3d/table71.rs module docs),
 /// so a read across a flush is zskeep71's refusal.
 fn ds_tile_only(gl_format: u32) -> Option<DsBuffer> {
-    Some(DsBuffer { gl_format, address: 0, memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR, height_in_ub: 8 })
+    Some(DsBuffer {
+        gl_format,
+        address: 0,
+        memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
+        height_in_ub: 8,
+        stencil_address: 0,
+    })
 }
 
 fn framebuffer(fb: Fb) -> Framebuffer<'static> {

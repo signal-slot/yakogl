@@ -481,6 +481,7 @@ impl Calls for Model {
             address: if fb.ds_kept { G_ZS } else { 0 },
             memory_format: V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub: 8,
+            stencil_address: 0,
         });
         let f = Framebuffer { width: G_SIZE, height: G_SIZE, tile_alloc: G_TILE, flip_y: false, colors: &colors, ds };
         self.out.fill(&fb, &f, &ops);
