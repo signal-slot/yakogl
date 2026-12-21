@@ -3066,10 +3066,12 @@ fn draw_parts(d: &GcDraw) -> Option<(u32, u32, u32)> {
 /// between two draws of a stream: each writer below owns its registers (the
 /// vertex elements, the index stream, the vertex streams, the rasteriser's
 /// viewport and scissor, RA_CONTROL and RA_EARLY_DEPTH, the multisample
-/// state, the pixel engine, the two stages' wiring, and the instruction
-/// ranges with the constant file). The flushes, the stalls, the occlusion
-/// counter, the texture descriptors and samplers and the prefetches are
-/// written at every draw, outside the groups; `emit_context_init` runs only
+/// state, the pixel engine, the two stages' wiring, the instruction ranges
+/// with the constant file, and the samplers with their descriptor addresses
+/// and INVALIDATEs, `texture::emit_textures`). The flushes (the texture
+/// cache's among them, which is what a texture whose texels changed under
+/// an unchanged descriptor needs), the stalls, the occlusion counter and the
+/// prefetches are written at every draw, outside the groups; `emit_context_init` runs only
 /// at the start of a stream, where the groups are forgotten (`frame_open`).
 fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) -> i32 {
     let Some((part_instances, part_vertices, vertex_step)) = draw_parts(d) else {

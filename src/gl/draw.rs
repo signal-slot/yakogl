@@ -2714,6 +2714,18 @@ fn wide128_select(
     Ok(())
 }
 
+/// Host tests: how many draws walked their bindings for a 128-bit plane key
+/// ([`wide128_planes_of`] past its early answer).
+#[cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
+static W128_KEY_WALKS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Host tests: the draws so far that walked their bindings for a 128-bit
+/// plane key: only a draw that binds a texture sampled as two planes does.
+#[cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
+pub fn wide128_key_walks() -> u32 {
+    W128_KEY_WALKS.load(Ordering::Relaxed)
+}
+
 /// The sampler plane keys ([vertex, fragment]) of draw `d` for a program
 /// whose stages are sensitive to one ([`wide128_select`]), kept as the last
 /// draw's; Err when a keyed binding's swizzle cannot be joined.
@@ -2723,6 +2735,21 @@ fn wide128_planes_of(
     p: &GlProgram,
     d: &GlesDraw,
 ) -> Result<[shaderc::Wide128Planes; 2], &'static str> {
+    /* No binding of either stage is two planes: no companion, no swizzle to
+     * refuse, so both keys are empty. Most draws of a sensitive program
+     * (any that samples a 2D texture) bind no 128-bit texture, and the
+     * walk below was most of their texture step's instructions on the host
+     * (issue #30666). */
+    let any_wide = d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())]
+        .iter()
+        .chain(&d.textures[..(d.num_textures as usize).min(d.textures.len())])
+        .any(crate::vivante::texture::wide128_sampled);
+    if !any_wide {
+        pg.w128_last = [shaderc::Wide128Planes::NONE; 2];
+        return Ok(pg.w128_last);
+    }
+    #[cfg(feature = "host-test")]
+    W128_KEY_WALKS.fetch_add(1, Ordering::Relaxed);
     let companion = wide128_companions(
         &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())],
         &p.rvs,
