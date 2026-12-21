@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The colour of main's tip, in minutes (docs/ci.md, "The colour of main's
+# tip"). Three runs check main, each for its own question:
+#
+#   main-build  (this file) on every push to main and every pull request:
+#               does the tree build? Minutes.
+#   main-watch  (main-watch.yml) a few times a day: the rows main's change
+#               reaches. Up to 90 minutes.
+#   gate        (gate.yml) on pull requests and nightly: every row.
+#
+# Why: no run used to complete on main's tip. gate.yml does not run on a
+# push, and main-watch's runs were cut at their limit (issue #30776), so
+# connected, which takes main's colour from the push runs on main, knew
+# none for yakogl, and its "stop landing while main is red" did nothing.
+# On 2026-12-21 two pull requests, each green, together broke the Mali
+# crate's build (`snir/builtins.rs` listed `tan` without `mod tan;`), and
+# nothing said so for hours.
+#
+# Steps: tools/ci/whole_tree.sh (python3 and git, seconds), then
+# tools/ci/build_check.sh (`cargo check -p yakogl --lib` in each GPU's
+# feature set). Neither needs the gate's environment: the build scripts
+# compile only the C the tree vendors (cc), and read no firmware blob, no
+# Mesa tree and no dependency layout. So the job runs on a GitHub-hosted
+# runner with its own Rust toolchain (reported, never pinned):
+#
+#   - it never queues behind the hours of gate jobs on the yakogl-gate
+#     runners. connected waits for the answer of the tip's run before it
+#     lands the next change, so the run must start at once and end fast;
+#   - a pull request from a fork runs here too: the runner is GitHub's, the
+#     token reads only, and no secret is used, so running that code
+#     exposes nothing of the project's machines (gate.yml's header,
+#     "Pull requests from a fork").
+#
+# The pull request runs are there for two reasons: connected takes main's
+# colour only from workflows it has also seen on pull requests, and a pull
+# request that does not build is red in minutes, before the gate's hours.
+#
+# Concurrency: one group per pull request and one for main, and a newer
+# run cancels the older one. Only the tip's colour matters: a cancelled run
+# is no colour (neither red nor green), and the newer run checks the older
+# commit's change too, as part of its tree. A reader who looks for "the run
+# of commit X" may therefore find a cancelled one; the answer for X is then
+# in the run of the next commit.
+#
+# A failed run on main (a push) opens or comments on the main-red issue
+# (tools/ci/red_main_issue.py, job red-main), as gate.yml and main-watch.yml
+# do. A pull request's run never reaches that job, which alone has the
+# token that writes issues.
+name: main-build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-build-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # A cold build of the four sets took 129 s on a 64-core host under load
+    # (2026-12-22); a GitHub-hosted runner has 4 cores. The limit guards
+    # against a hung step only.
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      LC_ALL: C
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - name: the whole-tree checks (python3 and git only, tools/ci/whole_tree.sh)
+        run: tools/ci/whole_tree.sh
+      - name: the Rust toolchain this run uses (reported, never installed or pinned)
+        run: |
+          rustc -V
+          cargo -V
+      - name: the library builds for each GPU (tools/ci/build_check.sh)
+        run: |
+          mkdir -p build
+          tools/ci/build_check.sh 2>&1 | tee build/build-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: the build's log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-build-${{ github.sha }}
+          path: build/build-check.log
+          if-no-files-found: ignore
+  # A red run on main is a fix task (gate.yml, job red-main): the failed
+  # steps of this run name what broke (there is no check.sh log), and the
+  # commits since the last green run of this workflow on main.
+  red-main:
+    needs: build
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: open or comment on the main-red issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ needs.build.result }}
+        run: python3 -I tools/ci/red_main_issue.py --job-status "$JOB_STATUS"

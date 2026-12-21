@@ -26,7 +26,10 @@ CI, a review, then the merge. Never push main by hand.
    request (the merge of the branch into main), and every row nightly on
    main's tip and when started by hand; main is not run on each merge. It
    runs on self-hosted runners that have the environment below. The file's
-   header says which rows each event runs. (`.github/workflows/pages.yml` only publishes the
+   header says which rows each event runs. `.github/workflows/main-build.yml`
+   checks in minutes that the tree builds, on every pull request and every
+   push to main: it is main's colour (docs/ci.md, section 9).
+   (`.github/workflows/pages.yml` only publishes the
    website on a push to main that touches `website/`; it checks nothing.)
    A pull request's run leaves out the clippy rows (owner, 2026-11-13: they
    doubled the build of each feature set); the nightly run on main runs
