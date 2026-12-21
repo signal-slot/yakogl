@@ -546,7 +546,15 @@ pub fn assemble_from_ir_named<'s>(
                 n_fixed += 1;
             }
         }
-        alloc::allocate_and_encode_placed(
+        /* The colour-output knob (`vivante::knob_colorout_t1`, a test knob,
+         * off by default): the fragment colour tries t1 first. Off, `None`,
+         * and the program is the one it was without the knob. */
+        let colour_t1 = (stage == alloc::Stage::Fragment && crate::vivante::knob_colorout_t1::on())
+            .then_some(sel.ps_color_out_reg)
+            .flatten()
+            .filter(|r| placeable[..n_placeable].contains(r))
+            .map(|r| (r, 1u8));
+        alloc::allocate_and_encode_placed_preferring(
             scratch,
             ordered,
             words,
@@ -555,6 +563,7 @@ pub fn assemble_from_ir_named<'s>(
             sel.io_in.iter().map(|io| io.reg).chain(sel.vs_id_in_reg),
             &placeable[..n_placeable],
             &mut placed,
+            colour_t1,
         )?
     };
     /* Copies of a register onto itself, which placing outputs and sharing

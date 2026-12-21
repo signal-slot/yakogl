@@ -383,6 +383,10 @@ fn switches_now() -> u8 {
     let pvr = 0u8;
     #[cfg(feature = "gpu-vivante")]
     let pvr = pvr | (lane_z_switch() << 3);
+    /* Bit 7: the colour-output knob (`vivante::knob_colorout_t1`), off
+     * unless a test or its setter turned it on. */
+    #[cfg(feature = "gpu-vivante")]
+    let pvr = pvr | (u8::from(crate::vivante::knob_colorout_t1::on()) << 7);
     pvr
 }
 
