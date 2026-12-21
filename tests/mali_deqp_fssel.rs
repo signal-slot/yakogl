@@ -32,9 +32,12 @@ mod mali_ref;
 const LOWERED: &[&str] = &["bool_bool", "int_int", "vec_vec"];
 
 /// The references the shader NIR path compiles byte-equal, which the old
-/// path refuses: `iter_count`, a `while` bound of a select of computed int
-/// arms, Mesa's control flow (M4).
-const SNIR_LOWERED: &[&str] = &["iter_count"];
+/// path refuses: `faceforward(N, I, Nref)` of vec2, an `if_tree` of two
+/// returns (builtin_functions.cpp:7203-7214), its I and Nref left locals
+/// as GLSL leaves them (no graft into an `if`'s condition); `iter_count`,
+/// a `while` bound of a select of computed int arms, Mesa's control flow
+/// (M4).
+const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count"];
 
 /// The references no path gives Mesa's words for yet, and why. The old
 /// walks take no new shape (owner, 2026-12-20; issue #11251): each is
@@ -48,11 +51,6 @@ const STAYS_REFUSED: &[&str] = &[
     /* `atan(y, x)`: `ir_binop_atan2`, `nir_atan2` (:301-) with its signed
      * zero and infinity math; the same snir refusal */
     "atan2",
-    /* `faceforward(N, I, Nref)` of vec2: an `if_tree` of two returns
-     * (builtin_functions.cpp:7203-7214), a select after GLSL's jump
-     * lowering; snir: "a call to faceforward (Mesa's body is not
-     * translated yet, S10c)" */
-    "faceforward",
 ];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
