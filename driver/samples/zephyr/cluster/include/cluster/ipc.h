@@ -47,11 +47,17 @@ struct cluster_frame {
 	uint32_t width;
 	uint32_t height;
 	uint32_t stride_bytes;
-	uint32_t format;          /* 0x3 RGB565, 0x7 ARGB8888 */
+	uint32_t format;          /* CLUSTER_FRAME_FMT_* */
 	uint32_t seq;
 	uint8_t app_alive;        /* 0 => hide the plane */
 	uint8_t pad[3];
 } __attribute__((packed));
+
+/* cluster_frame.format: the AM62P DSS's codes (DISPC_VID_ATTRIBUTES.FORMAT),
+ * which the R5F programs into its application plane as they come. */
+#define CLUSTER_FRAME_FMT_RGB565   0x3
+#define CLUSTER_FRAME_FMT_ARGB8888 0x7
+#define CLUSTER_FRAME_FMT_XRGB8888 0x27
 
 struct cluster_vsync {
 	uint32_t count;
@@ -112,7 +118,9 @@ struct cluster_snapshot {
 	uint32_t safety_frame;     /* R5F safety display frame counter */
 	uint8_t safety_bg_opaque;  /* 1 => R5F hides the A53 layer */
 	uint8_t a53_alive;
-	uint8_t pad[2];
+	uint8_t scene;             /* the design the safety layer draws: 0 meter
+				    * cluster, 1 medical monitor */
+	uint8_t pad;
 	struct cluster_sensor_value sensors[CLUSTER_SENSOR_COUNT];
 } __attribute__((packed));
 
