@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-1bf2360a-vsfscost: scratch image C (VS_LOAD_BALANCING 0x0f3f0241 for every shader), the arms read from the console
+gl_test: vsfscost: 72 arms, 8192 quads a draw, target 512x512 RGBA8 texture
+gl_test: vsfscost T r0 k0 zero: 16384 tris, 0 px, busy 195 us min, 11.94 ns/tri, 149036 cyc, wall 0 ms
+gl_test: vsfscost T r7 k0 zero: 16384 tris, 0 px, busy 2131 us min, 130.11 ns/tri, 1695824 cyc, wall 2 ms
+gl_test: vsfscost T r7 k0 wide2: 16384 tris, 131072 px, busy 2476 us min, 151.15 ns/tri, 1969056 cyc, wall 2 ms
+gl_test: vsfscost T r7 k10 zero: 16384 tris, 0 px, busy 2136 us min, 130.40 ns/tri, 1695888 cyc, wall 2 ms
+gl_test: vsfscost T r7 k10 wide2: 16384 tris, 131072 px, busy 15141 us min, 924.13 ns/tri, 12110094 cyc, wall 15 ms
+gl_test: vsfscost L r7 k0 zero: 16384 tris, 0 px, busy 21050 us min, 1284.81 ns/tri, 16823546 cyc, wall 21 ms
+gl_test: vsfscost L r7 k0 wide2: 16384 tris, 131072 px, busy 21344 us min, 1302.78 ns/tri, 17057256 cyc, wall 21 ms
+gl_test: vsfscost L r7 k10 zero: 16384 tris, 0 px, busy 20796 us min, 1269.31 ns/tri, 16620848 cyc, wall 21 ms
+gl_test: vsfscost L r7 k10 wide2: 16384 tris, 131072 px, busy 27116 us min, 1655.02 ns/tri, 21677160 cyc, wall 27 ms
+gl_test: vsfscost T r1 k0 zero: 16384 tris, 0 px, busy 278 us min, 16.98 ns/tri, 214582 cyc, wall 0 ms
+gl_test: vsfscost T r3 k0 zero: 16384 tris, 0 px, busy 725 us min, 44.26 ns/tri, 558088 cyc, wall 1 ms
+gl_test: vsfscost L r1 k0 zero: 16384 tris, 0 px, busy 8850 us min, 540.19 ns/tri, 7077018 cyc, wall 9 ms
+gl_test: vsfscost L r3 k0 zero: 16384 tris, 0 px, busy 10009 us min, 610.94 ns/tri, 7997606 cyc, wall 10 ms
+gl_test: vsfscost C40 r7 k0 zero: 16384 tris, 0 px, busy 20829 us min, 1271.33 ns/tri, 16657906 cyc, wall 21 ms
+gl_test: vsfscost C40 r7 k10 wide2: 16384 tris, 131072 px, busy 27064 us min, 1651.90 ns/tri, 21633172 cyc, wall 27 ms
+gl_test: vsfscost C40 r0 k0 zero: 16384 tris, 0 px, busy 9214 us min, 562.40 ns/tri, 7359946 cyc, wall 9 ms
+gl_test: vsfscost C40 r0 k20 wide2: 16384 tris, 131072 px, busy 36370 us min, 2219.85 ns/tri, 29094124 cyc, wall 36 ms
+gl_test: case 262 vsfscost: PASS

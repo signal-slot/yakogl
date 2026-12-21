@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-1bf2360a-vsfscost: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=1bf2360ac84387a62a866a08244d248b1a8d4732
+date=2026-12-21
+result=none
+variant=vsfscost
+scope=gl_test case 262 vsfscost (vertex and fragment shader cost together, 8192 quads a draw into 512x512) on main, scratch images with VS_LOAD_BALANCING and VS_HALTI5_UNK008A0 alternatives, case 97 and the default list with the quarter word, and the UNK008A0 change; measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)
