@@ -44,10 +44,19 @@ pub const G610: [(usize, u32); 10] = [
 ///   the "Features: L2:0x7110306 Tiler:0x809 Mem:0x1" of a boot log in the
 ///   same thread.
 ///
-/// Everything else is in [`G310_ASSUMED`]: the thread's log, as it could be
-/// read on 2026-11-20 (through a search engine's quotation; the archives
-/// themselves could not be fetched from the host that wrote this), gives no
-/// `MMU`, `AS` or `shader_present` value.
+/// - `CORE_FEATURES` 0x1, `SHADER_PRESENT` 0x1, `MMU_FEATURES` 0x2830,
+///   `AS_PRESENT` 0xff, `COHERENCY_FEATURES` 0: read on the i.MX 95 board
+///   (docs/notes/mali-g310-vs-g610.md, "Not measurable on the host"; the
+///   same note's `TILER_FEATURES` 0x809 and `L2_FEATURES` 0x0711_0306 agree
+///   with the thread's log above).
+/// - The OK3572-C's kbase (docs/notes/ok3572-c-board-reads.md U7/U8) read
+///   `RAW_GPU_ID` 0xacb4_1000 and core mask 0x1: also one core, so both G310
+///   boards agree on `SHADER_PRESENT` 0x1 (the mock keeps the i.MX 95's
+///   `GPU_ID`; the RK3572's is another revision of the same product).
+/// - `TILER_PRESENT` 1 and `L2_PRESENT` 1 are not read by name anywhere;
+///   they follow `TILER_FEATURES`/`MEM_FEATURES` (one tiler, one L2 slice).
+///
+/// All of them are in [`G310_ASSUMED`], which says where each came from.
 pub const G310: [(usize, u32); 10] = [
     (GPU_ID, G310_GPU_ID),
     (GPU_L2_FEATURES, 0x0711_0306),
@@ -65,38 +74,31 @@ pub const G310: [(usize, u32); 10] = [
 /// status 1.
 pub const G310_GPU_ID: u32 = 0xac74_0001;
 
-/// The G310 values no public source gives, in one place. Each is replaced on
-/// the first day on the i.MX 95 by one register read: panthor's probe
-/// lines under the NXP BSP or mainline (`dmesg | grep panthor`: "Features:
-/// L2:.. Tiler:.. Mem:.. MMU:.. AS:..", "shader_present=.. l2_present=..
-/// tiler_present=..") or our own [`super::ident`] dump of the same registers
-/// (`MMU_FEATURES` 0x0014, `AS_PRESENT` 0x0018, `SHADER_PRESENT` 0x0100,
-/// `TILER_PRESENT` 0x0110, `L2_PRESENT` 0x0120, `CORE_FEATURES` 0x0008).
+/// The G310 mock's register values and where each was measured (the name
+/// is kept from when they were guesses; none is a guess any more).
 pub struct Assumed {
-    /// `CORE_FEATURES`: variant 0, the G310v1 (Mesa's smaller tile buffer).
-    /// Which of the five G310 variants the i.MX 95 has is not known until
-    /// the board's register is read; the backend takes it from the GPU
-    /// (src/mali/model.rs), so this value decides nothing but the mock's.
+    /// `CORE_FEATURES` 0x1 (i.MX 95): variant 1, Mesa's G310v2 (the larger
+    /// tile buffer), not v1.
     pub core_features: u32,
-    /// `MMU_FEATURES`: the G610's 48 VA / 40 PA bits.
+    /// `MMU_FEATURES` 0x2830 (i.MX 95): 48 VA / 40 PA bits.
     pub mmu_features: u32,
-    /// `AS_PRESENT`: eight address spaces, as the G610.
+    /// `AS_PRESENT` 0xff (i.MX 95): eight address spaces.
     pub as_present: u32,
-    /// `SHADER_PRESENT`: two cores, 0x3 (not the G610's 0x50005, so a mask
-    /// copied from the T6 shows).
+    /// `SHADER_PRESENT` 0x1 (i.MX 95; the OK3572-C's core mask is 0x1 too):
+    /// one core, not the G610's 0x50005, so a mask copied from the T6 shows.
     pub shader_present: u32,
-    /// One tiler, one L2 (`MEM_FEATURES` 0x1 above says one L2 slice;
-    /// panthor powers one core group, panthor_gpu.c:229-247).
+    /// One tiler, one L2: inferred from `TILER_FEATURES`/`MEM_FEATURES`,
+    /// not read by name.
     pub tiler_present: u32,
     pub l2_present: u32,
 }
 
 /// See [`Assumed`].
 pub const G310_ASSUMED: Assumed = Assumed {
-    core_features: 0,
+    core_features: 0x1,
     mmu_features: 0x2830,
     as_present: 0xff,
-    shader_present: 0x3,
+    shader_present: 0x1,
     tiler_present: 1,
     l2_present: 1,
 };

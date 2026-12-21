@@ -686,8 +686,8 @@ mod tests {
         let i = ident(&g, BASE);
         assert_eq!(i.gpu_id >> 16, 0xac74); // the thread's "id 0xac74"
         assert_eq!(i.model(), Ok(Model::G310));
-        assert_eq!((i.shader_present, i.l2_present, i.tiler_present, i.as_present), (0x3, 1, 1, 0xff));
-        assert_eq!(i.core_features, mock::G310_ASSUMED.core_features, "the variant read from CORE_FEATURES");
+        assert_eq!((i.shader_present, i.l2_present, i.tiler_present, i.as_present), (0x1, 1, 1, 0xff));
+        assert_eq!(i.core_features, 0x1, "the variant read from CORE_FEATURES");
         assert_eq!(i.mmu_shape(), Some(pgtable::Shape { va_bits: 48, pa_bits: 40 }));
         assert!(g.writes.borrow().is_empty());
     }
@@ -697,7 +697,7 @@ mod tests {
     #[test]
     fn the_probe_runs_alike_on_the_g610_and_the_g310() {
         let mut seen = vec![];
-        for (regs, model, shaders) in [(&mock::G610, Model::G610, 0x50005), (&mock::G310, Model::G310, 0x3)] {
+        for (regs, model, shaders) in [(&mock::G610, Model::G610, 0x50005), (&mock::G310, Model::G310, 0x1)] {
             let g = Mali::with_regs(regs, 3);
             let mut p = Probe::default();
             assert_eq!(probe(&g, BASE, &mut |_| {}, &mut p), Ok(model));
