@@ -388,7 +388,7 @@ fn resolve_in(layout: Layout, (w, h, pitch): (u32, u32, u32), fill: impl FnOnce(
         let (tw, rows) = (stride / 4, px.len() as u32 / stride);
         for y in 0..rows {
             for x in 0..tw {
-                let at = layout::offset(layout, x, y, 4, stride);
+                let at = layout::depth_offset(layout, x, y, 4, stride);
                 px[at..at + 4].copy_from_slice(&pattern((y * tw + x) as usize).to_ne_bytes());
             }
         }
@@ -464,7 +464,7 @@ fn a_super_tiled_z16_surface_reads_bit_exact_with_the_linear_rule() {
                 let i = (y * pitch + x) as usize;
                 let inside = x < w && x < stride / 2 && y < rows;
                 let want = if inside {
-                    let at = layout::offset(Layout::SuperTiled, x, y, 2, stride);
+                    let at = layout::depth_offset(Layout::SuperTiled, x, y, 2, stride);
                     let half = u16::from_le_bytes([surface[at], surface[at + 1]]);
                     (half as f64 / 65535.0) as f32
                 } else {
@@ -512,7 +512,7 @@ fn a_plane_is_copied_super_tiled_to_linear_and_back() {
     let (w, h) = (90u32, 70u32);
     let (stride, rows) = (128 * 4u32, 128u32);
     let bytes = (stride * rows) as usize;
-    let at = |l: Layout, x: u32, y: u32| layout::offset(l, x, y, 4, stride);
+    let at = |l: Layout, x: u32, y: u32| layout::depth_offset(l, x, y, 4, stride);
     let word = |px: *const u8, a: usize| {
         assert!(a + 4 <= bytes);
         // SAFETY: four bytes inside a live surface's pixels.

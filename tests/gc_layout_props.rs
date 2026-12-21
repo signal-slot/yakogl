@@ -6,7 +6,7 @@
 //! multiple of the tile or the super-tile.
 //!
 //! For each layout (LINEAR, TILED, SUPER_TILED; both super-tile orders through
-//! `offset_in`, and `offset` itself), each bytes per pixel (1, 2, 4, 8, 16)
+//! `offset_in`, `offset` itself, and `depth_offset`), each bytes per pixel (1, 2, 4, 8, 16)
 //! and both `rs_align` settings:
 //!
 //! 1. every pixel of the padded surface (`aligned_width` x `aligned_height`)
@@ -96,6 +96,34 @@ fn offset_is_a_bijection_on_the_padded_surface() {
                     for &order in &ORDERS {
                         check_bijection(layout, order, w, h, bpp, rs);
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Depth surfaces take the order the PE writes (item x2-ts-probe-d, measured
+/// on the Armadillo-X2: `Interleaved`); colour and textures keep
+/// `SUPER_ORDER` (`Drm`, not decided by the board).
+#[test]
+fn depth_offset_uses_the_interleaved_order() {
+    assert_eq!(layout::DEPTH_SUPER_ORDER, SuperOrder::Interleaved);
+    assert_eq!(layout::SUPER_ORDER, SuperOrder::Drm, "the colour and texture order is unchanged");
+    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+    for &layout in &LAYOUTS {
+        for &(w, h) in &SIZES {
+            for &bpp in &BPPS {
+                let stride = layout::stride(layout, w, bpp, true);
+                for _ in 0..64 {
+                    let (x, y) = (
+                        rng.below(layout::aligned_width(layout, w, true)),
+                        rng.below(layout::aligned_height(layout, h, true)),
+                    );
+                    assert_eq!(
+                        layout::depth_offset(layout, x, y, bpp, stride),
+                        layout::offset_in(layout, SuperOrder::Interleaved, x, y, bpp, stride),
+                        "{layout:?} {w}x{h} bpp {bpp} ({x},{y})"
+                    );
                 }
             }
         }

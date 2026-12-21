@@ -931,16 +931,17 @@ What it means:
   probe goes: a resolve word with the compression bit does not break a
   fast-cleared tile. It does not show compressed tile data, which the probe
   never writes; W7 stays on 128B without compression, as written.
-- **`layout::SUPER_ORDER` is wrong for the PE's depth.** Mode 1 reads as
-  `Interleaved`; `layout.rs` has `Drm`. `ds_cache`'s CPU paths
-  (`resolve_depth`, `seed_depth`, `copy_plane`) reach a `SuperTiled` surface
-  through `layout::offset`, which is `SUPER_ORDER`, and that surface is the
-  one gc_tiled_rt's depth-only arm makes (`backend.rs`, the `ds_layout`
-  choice). With the knob on, a CPU read of that depth surface therefore puts
-  texels in the wrong places. The knob is off by default, so no default
-  answer changes; it is a defect for a host item, not a note change (the
-  order is a constant and its host tests, `tests/gc_layout_props.rs` and the
-  `depth_dump` decode, cover both orders).
+- **The PE's super-tiled depth is `Interleaved`, not `layout::SUPER_ORDER`
+  (`Drm`).** Mode 1 reads as `Interleaved`. `ds_cache`'s CPU paths
+  (`resolve_depth`, `seed_depth`, `copy_plane`) reach the `SuperTiled`
+  surface gc_tiled_rt's depth-only arm makes (`backend.rs`, the `ds_layout`
+  choice); they first did so through `layout::offset` (`Drm`), which put
+  texels in the wrong places with the knob on. Fixed by item
+  super-order-depth: they and `depth_format`'s super-tiled read and write go
+  through `layout::depth_offset`, in `layout::DEPTH_SUPER_ORDER`
+  (`Interleaved`); `tests/gc_depth_super_order.rs` writes the order out bit
+  by bit and `tests/gc_layout_props.rs` pins the constant. Colour and
+  textures keep `SUPER_ORDER`.
 - Arm 3 does not contradict this (both orders give its map), and it does not
   confirm it either.
 
