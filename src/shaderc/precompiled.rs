@@ -172,7 +172,8 @@ fn switches_at_boot() -> bool {
     let user = user
         && crate::shaderc::online::select::uniidx_knobs() == 0
         && !crate::shaderc::online::vivante::alloc::lane_moves_disabled()
-        && crate::vivante::knobs_lane_z::mode() == crate::vivante::knobs_lane_z::LANE_Z_LITERALS_PROFILE;
+        && crate::vivante::knobs_lane_z::mode() == crate::vivante::knobs_lane_z::LANE_Z_LITERALS_PROFILE
+        && !crate::vivante::knob_colorout_t1::on();
     #[cfg(all(test, feature = "shaderc-online"))]
     let user = user
         && !crate::shaderc::online::lower::RELOCATE_OFF.with(|o| o.get())
