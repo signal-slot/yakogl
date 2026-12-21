@@ -31,6 +31,7 @@ cc=${CC:-cc}
   -I"$top/driver/include" -I"$top/driver/rust/include" -I"$top/include" \
   -DCONFIG_YAKOGL_BOARD=1 -DCONFIG_YAKOGL_BOARD_STM32MP2=1 -DCONFIG_YAKOGL_STM32MP2_WDOG=1 \
   -DCONFIG_YAKOGL_STM32MP2_DISPLAY=1 -DCONFIG_YAKOGL_DRV_GPU_VIVANTE=1 \
+  -DCONFIG_YAKOGL_STM32MP2_SELECTOR=-1 \
   -o "$out/show_model" "$board" "$here/show_model.c"
 
 log=$("$out/show_model") || { printf '%s\n' "$log"; exit 1; }

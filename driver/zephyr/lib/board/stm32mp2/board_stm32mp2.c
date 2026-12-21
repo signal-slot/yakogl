@@ -243,9 +243,15 @@ int board_show(const struct board_window *win)
 #endif
 }
 
+/* The DK has no word that outlives the reset for a runner to write (the
+ * i.MX8MP reads its SNVS LPGPR, imx8mp/gc_result.c), and the GCNANOULTRA31_VIP2
+ * has no performance-counter page to select: the GM PERF page is glmark2's
+ * software record (gm_perf_page.h), asked for by YK_RECORD_PERF_SEL | page.
+ * So the selector is the image's (CONFIG_YAKOGL_STM32MP2_SELECTOR, -1 by
+ * default: none). */
 int board_selector(void)
 {
-	return -1;
+	return CONFIG_YAKOGL_STM32MP2_SELECTOR;
 }
 
 void board_sink_store(const uint32_t w[4])

@@ -27,6 +27,24 @@ config YAKOGL_STM32MP2_LIFETIME_S
 	  one before the kernel runs; the OP-TEE watchdog does, once the layer
 	  arms it.
 
+config YAKOGL_STM32MP2_SELECTOR
+	int "STM32MP257F-DK A35: the run's selector, what board_selector() returns (-1: none)"
+	default -1
+	range -1 65535
+	depends on YAKOGL_STM32MP2
+	help
+	  The DK has no register that survives the reset for a runner to
+	  write (the i.MX8MP's selector is an SNVS word, gc_result.c), and
+	  the Vivante GC part has no performance-counter page of its own to
+	  select: the "PERF page" is glmark2's software frame-breakdown record
+	  (src/gm_perf_page.h), asked for by the selector
+	  YK_RECORD_PERF_SEL | page (0x1000 | page, decimal 4096 + page).
+	  So the image carries it, as the other DK knobs do (GL_TEST_MP2_CASES,
+	  the dEQP patch slot). 4096 asks for page 0 (the frame: its swap and
+	  gl parts), 4097 for page 1 (the swap: the fence wait of
+	  gc_finish_previous apart from the present). -1, the default, leaves
+	  every sample as it was. gl_test reads 1..999 as a case number.
+
 config YAKOGL_STM32MP2_WDOG
 	bool "STM32MP257F-DK A35: arm OP-TEE's watchdog (arm,smc-wdt) at boot and feed it"
 	default n

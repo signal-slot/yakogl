@@ -37,8 +37,8 @@
  * buffer). With the default 0 none of that code runs and no line is printed
  * that was not before.
  *
- * A reader's selector (board_selector(), the i.MX8MP's SNVS index; -1 on
- * the DK today) from 1 to 999 except 7 runs that one case alone instead.
+ * A reader's selector (board_selector(), the i.MX8MP's SNVS index; on the DK
+ * CONFIG_YAKOGL_STM32MP2_SELECTOR, -1 by default) from 1 to 999 except 7 runs that one case alone instead.
  *
  * What runs: CONFIG_GL_TEST_MP2_CASE (7, the regression set, by default),
  * or with CONFIG_GL_TEST_MP2_SET_HEAD only the first
