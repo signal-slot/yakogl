@@ -260,6 +260,47 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # then more result lines, then the later directory) and, per case, the status
 # of the cleanest capture that has a result line for it; the rule board-rerun-2
 # used by hand. t6-console-row.py --merge does it; its header says the details.
+# t6_helpers: the two aarch64 helpers nanopc-t6.sh copies to the board, the
+# kexec loader (KEXEC_ZEPHYR) and the MMIO reader (MMIO_RD). Both set: used as
+# given. Else, with a cross gcc (CROSS_GCC, default aarch64-linux-gnu-gcc) on
+# PATH, nanopc-t6.sh builds them itself. Else (a farm task machine has none)
+# they are built on the board: the sources of driver/tools/kexec-zephyr are
+# copied over ssh, compiled there with the board's gcc (same flags as
+# nanopc-t6.sh's build_tool) and the binaries copied back into a directory
+# that is kept for the run. --dry-run only says which path it would take.
+t6_helpers() {
+	hdie() { echo "t6-deqp-images: --run: $*" >&2; exit 2; }
+	local dry=$1 repo=$2 cc=${CROSS_GCC:-aarch64-linux-gnu-gcc} d stage so=() n
+	if [ -n "${KEXEC_ZEPHYR:-}" ] && [ -n "${MMIO_RD:-}" ]; then
+		echo "t6-deqp-images: --run: helpers: KEXEC_ZEPHYR and MMIO_RD as given"
+		return 0
+	fi
+	if command -v "$cc" >/dev/null 2>&1; then
+		echo "t6-deqp-images: --run: helpers: built by nanopc-t6.sh with the cross gcc $cc"
+		return 0
+	fi
+	if [ "$dry" = 1 ]; then
+		echo "t6-deqp-images: --run: helpers: no cross gcc ($cc): would build kexec_zephyr and mmio_rd on the board with its gcc"
+		return 0
+	fi
+	if [ -n "${T6_BOARD_SH:-}" ]; then
+		echo "t6-deqp-images: --run: helpers: no cross gcc ($cc), but T6_BOARD_SH replaces board.sh (a self-test): not built"
+		return 0
+	fi
+	echo "t6-deqp-images: --run: helpers: no cross gcc ($cc): building kexec_zephyr and mmio_rd on the board with its gcc"
+	so=(${BOARD_SSH_OPTS:-})
+	d=$(mktemp -d "${TMPDIR:-/tmp}/t6helpers.XXXXXX") || hdie "cannot make a directory for the helpers"
+	stage=/tmp/yakogl-t6-helpers.$$
+	ssh "${so[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" "rm -rf $stage && mkdir -p $stage" </dev/null || hdie "cannot reach the board to build the helpers"
+	scp -q "${so[@]}" -o BatchMode=yes "$repo/driver/tools/kexec-zephyr/kexec_zephyr.c" "$repo/driver/tools/kexec-zephyr/mmio_rd.c" "$BOARD_HOST:$stage/" || hdie "cannot copy the helper sources to the board"
+	ssh "${so[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" "cd $stage && for n in kexec_zephyr mmio_rd; do gcc -O2 -static -nostdlib -ffreestanding -fno-stack-protector -o \$n \$n.c || exit 1; done" </dev/null || hdie "the board's gcc cannot build the helpers"
+	for n in kexec_zephyr mmio_rd; do
+		scp -q "${so[@]}" -o BatchMode=yes "$BOARD_HOST:$stage/$n" "$d/$n" || hdie "cannot copy $n back from the board"
+	done
+	ssh "${so[@]}" -o BatchMode=yes "$BOARD_HOST" "rm -rf $stage" </dev/null || true
+	export KEXEC_ZEPHYR=${KEXEC_ZEPHYR:-$d/kexec_zephyr} MMIO_RD=${MMIO_RD:-$d/mmio_rd}
+	echo "t6-deqp-images: --run: helpers: built on the board, in $d"
+}
 t6_run() {
 	local unatt=${T6_UNATTENDED:-} dry=() a pos=() table img out repo src p h q log rc attended=0
 	local rowsf= lostof= want=() prev=
@@ -373,6 +414,7 @@ t6_run() {
 	else
 		rdie "no console: set T6_CONSOLE_CMD, T6_UART or BOARD_UART, or lease target:nanopc-t6-console (RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT); or BOARD_SCREEN for the screen only"
 	fi
+	t6_helpers "${#dry[@]}" "$repo"
 	local bsh=${T6_BOARD_SH:-$repo/tools/board.sh}
 	local resume="$0 --run${rowsf:+ --rows $rowsf}${lostof:+ --rerun-lost-of $lostof} ${orig_table:-$table} $img $out"
 	[ "$attended" = 1 ] && resume="T6_HAND=<name> $resume"

@@ -1274,6 +1274,14 @@ tools/cts/t6-deqp-images.sh --run --unattended tools/cts/mali-gles2-tree.txt bui
 ```
 
 The record directory must lie outside the checkout (the runner's rule).
+The two aarch64 helpers each row copies to the board (the kexec loader
+`KEXEC_ZEPHYR` and the MMIO reader `MMIO_RD`) are cross-compiled with
+`CROSS_GCC` (default `aarch64-linux-gnu-gcc`). A farm task machine has no such
+compiler: when none is on `PATH` and the two variables are not both set,
+`--run` copies `driver/tools/kexec-zephyr/{kexec_zephyr,mmio_rd}.c` to the
+board over ssh, builds them there with the board's gcc, copies the binaries
+back and passes them as `KEXEC_ZEPHYR` and `MMIO_RD`. A dry run says which
+path it takes.
 Attended runs set `T6_HAND=<name>` instead of `--unattended`, as before.
 Unattended, the script gives `nanopc-t6.sh --go` a `T6_HAND` that says
 nobody is at the switch (`nobody (T6_UNATTENDED=1: ...)`, in each row's
