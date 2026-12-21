@@ -374,8 +374,16 @@ pub struct Textures {
     pub tfu_failed: u32,
 }
 
-/// The 1x1 black (0, 0, 0, 1) RGBA8 texels of the stand-in, six faces.
-static BLACK: [u8; 24] = [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255];
+/// The 1x1 black (0, 0, 0, 1) RGBA8 texels of the stand-in, six faces, in
+/// the GL core's storage that [`move_level`] reads them from: a row is a
+/// whole pixel pair (`tex_pitch(1)` = 2 texels), so face `f` starts at byte
+/// `8 * f` (`gl_level_layered(1, 1, 6, 4, 0)`). Six faces of 2 texels, not
+/// six texels: with 6 texels faces 3..5 (-Y, +Z, -Z) were read
+/// from the bytes after the array, and an incomplete cube sampled them
+/// instead of (0, 0, 0, 1) (docs/notes/v3d71-texture-state.md).
+static BLACK: [[u8; 4]; BLACK_TEXELS] = [[0, 0, 0, 255]; BLACK_TEXELS];
+/// Six layers of one row of `tex_pitch(1)` texels.
+const BLACK_TEXELS: usize = 6 * crate::gl::context::tex_pitch(1) as usize;
 
 /// The page a tiled copy starts on (module docs, "Tiled copies").
 pub const COPY_PAGE: u32 = 4096;
@@ -612,6 +620,10 @@ impl Textures {
             wrap_t: b.wrap_t,
             wrap_r: b.wrap_r,
             compare_op: b.compare_op,
+            /* GL_TEXTURE_CUBE_MAP_SEAMLESS is ES 3.0's, always on there; an
+             * ES 2.0 cube keeps GL's wraps for the program's keyed face
+             * look-up (sampler71's module docs) */
+            seamless: !crate::REPORT_ES2,
             ..texglue71::GlSampler71::filters(b.linear_filter != 0, b.min_linear != 0, b.mip_filter)
         };
         let stand_in = b.incomplete != 0;

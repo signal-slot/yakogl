@@ -46,8 +46,16 @@ copies; `MAX_COPIES` is `:89`). The copy is keyed on storage, size, levels,
 layers, type, class and the two write stamps (`content_gen`, `target_kick`),
 so it is kept across draws until the texels or the render-into stamp change.
 A binding the GL core marks incomplete gets a 1x1 black stand-in of the
-table's own, six faces for a cube (`:617-626`). The refusals before any copy
-(`:647-651`) are the glue's.
+table's own, six faces for a cube (`:629-640`). The refusals before any copy
+(`:647-651`) are the glue's. The stand-in is copied like any texture, from
+storage laid out as the GL core lays out its own (`move_level` reads layer
+`l` of level 0 at `gl_level_layered`'s offset), and the GL core's rows are
+whole pixel pairs (`tex_pitch(1)` is 2): a 1x1 face takes 8 bytes, and the
+six faces of the cube stand-in 48. `BLACK` (`table71tex.rs:384-386`) is
+sized from `tex_pitch`; at six texels, faces 3..5 (-Y, +Z, -Z) were read
+from the bytes after the array, so an incomplete cube sampled them instead
+of (0, 0, 0, 1) on three faces (dEQP `texture.completeness.cube.*`,
+`tests/v3d71_cube_complete.rs`).
 
 ## 2. The 7.1 record against 4.2
 
@@ -244,10 +252,22 @@ data format; the sampler has none), a cube look-up (`TMUSCM`) is seamless at
   `texstate71.rs:180-186` refuses a non-square cube or a layer count that is
   not a multiple of 6 by name.
 * The sampler wraps are forced to CLAMP_TO_EDGE for a seamless cube
-  (`texglue71.rs:621-625`; the same as Mesa's state tracker and Mesa's
+  (`texglue71.rs:625-629`; the same as Mesa's state tracker and Mesa's
   `gl_cube` reference, which shows wrap R 1 though GL left it at REPEAT,
-  `texglue71.rs:43-46`). A request for non-seamless filtering is refused by
-  name (`sampler71.rs:173-176`, `:257-258`, `CubeNonSeamless`).
+  `texglue71.rs:43-49`). Seamless is GL_TEXTURE_CUBE_MAP_SEAMLESS, which
+  is ES 3.0's: the table asks for it unless the build reports ES 2.0
+  (`table71tex.rs:626`, `seamless: !crate::REPORT_ES2`), as Mesa sets
+  `CubeMapSeamless` only for an ES 3 context. An ES 2.0 cube keeps GL's
+  wraps (`sampler71.rs:14-22`): the GL core keys every cube look-up whose
+  filters can see a seam (`LodKey::cube_noseam`), the compiler makes it a
+  layer look-up of the face (`docs/v3d-noseamless-cube.md`), and the TMU
+  wraps that look-up inside the face with the record's wrap modes. Forced to
+  CLAMP_TO_EDGE there, a REPEAT cube read the edge texel where dEQP's
+  non-seamless reference reads the opposite one (CLAMP and MIRROR agree at
+  an edge, so only REPEAT shows it: `shaders.texture_functions.vertex.
+  texturecubelod`, `texture.vertex.cube.wrap.repeat_repeat`). An unkeyed
+  look-up (NEAREST filters) is TMUSCM, which ignores the wraps. The 4.2
+  sampler keeps GL's wraps the same way (`src/v3d/texture.rs`, `sampler`).
 * The look-up in the shader is the compiler's: a cube look-up at an explicit
   level uses `TMU_P2_CUBE_LOD` (`select.rs:155`).
 
@@ -284,7 +304,6 @@ commit's.
 | `src/v3d/texglue71.rs:334-372` (`Refusal`) | 2D array (`:334`), 3D (`:337`), a cube without its six faces, `bgra` on a class other than RGBA8 (`:354`), unknown texel class (`:351`), swizzle code, the program's return size against the format's (`:372`, `check_return_size`) |
 | `src/v3d/texture71.rs:219-220` | compressed formats (`Compressed`, e.g. ETC2), separate stencil, texel size, zero size, levels beyond the chain, base level missing or above max, layout size, address overflow, texstate71's |
 | `src/v3d/texstate71.rs:107` and the enum at `:30-90` | not a V3D 7.1 hub, revision below 7.1.5, zero size, dimension over 4096, layers over 2048, cube not square, cube faces, level out of range, transfer function other than none and sRGB, array stride missing, not 64-byte aligned or too large |
-| `src/v3d/sampler71.rs:173-176` | a cube map sampled non-seamlessly |
 | `src/v3d/tfuplan71.rs:51-76`, `mip71.rs` | unsupported TFU type (depth, and 32-bit float types for mipmaps), level count, no level after the base, raster destination, source not the base; a refusal answers 0 and the GL core filters |
 | `driver/src/v3d/v3d_tex71.c`, `v3d_tfu71.c` | a value that does not fit its field, never masked |
 

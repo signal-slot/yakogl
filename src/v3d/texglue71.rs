@@ -40,10 +40,13 @@
 //!   GL's swizzle then picks from that (4.2's `tmu_swizzle`, Mesa's
 //!   `util_format_compose_swizzles`), and texture71 composes the result with
 //!   the format row's own swizzle;
-//! * a cube map is sampled seamlessly (sampler71: 7.1 cannot turn that off)
-//!   with wrap S, T and R all CLAMP_TO_EDGE, as Mesa's state tracker forces
-//!   them and the gl_cube references show (wrap R 1 though GL left it at
-//!   REPEAT; tests/v3d71_compose3.rs, `texfill71::sampler_input_for`);
+//! * a seamless cube map (ES 3.0) is sampled with wrap S, T and R all
+//!   CLAMP_TO_EDGE, as Mesa's state tracker forces them and the gl_cube
+//!   references show (wrap R 1 though GL left it at REPEAT;
+//!   tests/v3d71_compose3.rs, `texfill71::sampler_input_for`); a
+//!   non-seamless one (ES 2.0) keeps GL's wraps, which the program's keyed
+//!   face look-up reads (sampler71's module docs; Mesa's state tracker
+//!   forces the clamp only when `CubeMapSeamless`, never in ES 2.0);
 //! * the depth compare is applied to a depth texture only (the GL core's
 //!   R32F class, 4.2's `compare_op`), ES 3.0.6 3.8.15 bypasses it otherwise;
 //! * the size words are the base level's width and height minified
@@ -300,7 +303,7 @@ pub struct GlSampler71 {
     pub max_anisotropy: u32,
     /// GL_TEXTURE_BORDER_COLOR (read only under CLAMP_TO_BORDER)
     pub border: Border,
-    /// GL_TEXTURE_CUBE_MAP_SEAMLESS (ES 3.0: always)
+    /// GL_TEXTURE_CUBE_MAP_SEAMLESS (ES 3.0: always; ES 2.0: never)
     pub seamless: bool,
 }
 

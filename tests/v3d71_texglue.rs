@@ -385,6 +385,10 @@ fn a_seamless_cube_samples_with_every_wrap_clamp_to_edge() {
         assert!(g.sampler.cube);
         assert_eq!([g.sampler.wrap_s, g.sampler.wrap_t, g.sampler.wrap_r], [Wrap::ClampToEdge; 3]);
         assert_eq!(g.sampler_values.wrap_r, sampler71::WRAP_CLAMP);
+        /* non-seamless (ES 2.0): GL's modes, for the program's keyed face
+         * look-up (sampler71's module docs) */
+        let g = glue(&t, &GlSampler71 { seamless: false, ..s }, 71, 10).unwrap();
+        assert_eq!([g.sampler.wrap_s, g.sampler.wrap_t, g.sampler.wrap_r], [wrap_of(w).unwrap(); 3]);
     }
     // a 2D texture keeps GL's modes
     let s = GlSampler71 {
@@ -689,10 +693,9 @@ fn what_is_not_covered_is_refused_by_name() {
         assert!(m.contains(text), "{m} names {text:?}");
     }
     // the modules' own refusals come back wrapped, with their messages
-    let r = glue(&GlTexBind71::cube(GLES_TEXFMT_RGBA8, 4, 1, 0x10000), &GlSampler71 { seamless: false, ..s }, 71, 10)
-        .unwrap_err();
-    assert_eq!(r, Refusal::Sampler(sampler71::Refusal::CubeNonSeamless));
-    assert_eq!(r.to_string(), sampler71::Refusal::CubeNonSeamless.message());
+    let r = glue(&t, &GlSampler71 { lod_bias: f32::NAN, ..s }, 71, 10).unwrap_err();
+    assert_eq!(r, Refusal::Sampler(sampler71::Refusal::NanBias));
+    assert_eq!(r.to_string(), sampler71::Refusal::NanBias.message());
     let r = glue(&t, &s, 71, 2).unwrap_err();
     assert_eq!(r, Refusal::Texture(texture71::Refusal::State(texstate71::Refusal::RevisionBelow715 { iprev: 2 })));
     let r = glue(&t, &s, 42, 0).unwrap_err();

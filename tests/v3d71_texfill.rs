@@ -420,12 +420,13 @@ fn records_packed_by_the_c_packer_equal_mesa() {
 #[test]
 fn refusals_are_named_and_passed_through() {
     let (mut tex, mut smp) = case("gl_cube", 1);
+    /* a non-seamless cube (ES 2.0) is filled, with GL's wraps (the
+     * program's keyed face look-up reads them); a seamless one has CLAMP */
+    smp.wrap_s = Wrap::Repeat;
     smp.seamless = false;
-    assert_eq!(
-        texfill71::fill(&tex, &smp).unwrap_err(),
-        texfill71::Refusal::Sampler(sampler71::Refusal::CubeNonSeamless)
-    );
+    assert_eq!(texfill71::fill(&tex, &smp).unwrap().sampler.wrap_s, sampler71::WRAP_REPEAT);
     smp.seamless = true;
+    assert_eq!(texfill71::fill(&tex, &smp).unwrap().sampler.wrap_s, sampler71::WRAP_CLAMP);
     // a 2D texture needs no cube rule: its own wraps stay, and the target
     // decides `cube`, not the caller
     let (t2, mut s2) = case("gl_tex2d", 1);
