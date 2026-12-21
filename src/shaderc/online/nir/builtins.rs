@@ -63,6 +63,7 @@ use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
  * line of `bodies!` below, both in name order. */
 pub(super) mod acos;
 pub(super) mod asin;
+pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
 pub(super) mod distance;
@@ -120,6 +121,7 @@ macro_rules! bodies {
 bodies! {
     acos => Acos,
     asin => Asin,
+    atan => Atan,
     clamp => Clamp,
     cross => Cross,
     distance => Distance,
@@ -186,6 +188,11 @@ pub(super) trait Site {
     /// read, always one lane; the bit size follows `like` (a half when
     /// `like` is one), not the type of the body.
     fn nir_imm(&mut self, x: f64, like: Val) -> Result<Val, PassError>;
+    /// `nir_imm_intN_t(x, bit size of like)`: an integer `load_const` of
+    /// one lane, made here (nir_copysign's masks).
+    fn nir_imm_int(&mut self, x: u64, like: Val) -> Result<Val, PassError>;
+    /// The bit size of `v`.
+    fn bits(&self, v: Val) -> u8;
     /// The operation `op` of `comps` lanes over `srcs`, read as given.
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError>;
     /// `nir_swizzle` of `v` (an `ir_swizzle`, a `mov`).

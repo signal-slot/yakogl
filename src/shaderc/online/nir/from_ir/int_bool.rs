@@ -242,6 +242,13 @@ pub(super) fn int_bool(
             Op::Alu(Ball | Bany, _) if uses.get(i) == Some(&0) => {}
             Op::Alu(Ball | Bany, s) => {
                 let c = s[0].val;
+                /* a reduction nothing reads any more and its compare,
+                 * dropped with it (a constant `if` condition GLSL's
+                 * do_if_simplification removes, statements.rs `dropped`):
+                 * neither is made */
+                if uses.get(i) == Some(&0) && uses.get(c.0 as usize) == Some(&0) {
+                    continue;
+                }
                 let want = if matches!(op, Op::Alu(Ball, _)) { [Feq, Ieq] } else { [Fne, Ine] };
                 let ok = matches!(m.def(c), Some(&Op::Alu(a, _)) if want.contains(&a))
                     && uses.get(c.0 as usize) == Some(&1)

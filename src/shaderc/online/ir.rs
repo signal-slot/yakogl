@@ -1144,9 +1144,13 @@ pub enum Splat {
     /// swizzle. Recorded whatever the lanes read, and it absorbs any other
     /// form a value is also read in. `lanes` is the inner swizzle, two
     /// bits a lane, of `n` lanes (the inner value's width); `n` is 0 where
-    /// the value is read through two different inner swizzles. `form` is
-    /// the other form the value is also read in ([`Splat::chain_form`]).
-    Chain { lanes: u8, n: u8, form: u8 },
+    /// the value is read through inner swizzles the record does not hold.
+    /// `mid`, of `mid_n` lanes, is the second inner swizzle of a swizzle of
+    /// a swizzle of a swizzle (`c.zxwy.wzyx.zywx`, three `mov`s), as lanes
+    /// of the value like `lanes` (the two swizzles composed); `mid_n` is 0
+    /// where there is none. `form` is the other form the value is also
+    /// read in ([`Splat::chain_form`]).
+    Chain { lanes: u8, n: u8, form: u8, mid: u8, mid_n: u8 },
 }
 
 impl Splat {
@@ -1155,6 +1159,16 @@ impl Splat {
     pub fn chain_lanes(self) -> Option<([u8; 4], u8)> {
         match self {
             Splat::Chain { lanes, n: n @ 1..=4, .. } => Some(([0, 1, 2, 3].map(|k| lanes >> (2 * k) & 3), n)),
+            _ => None,
+        }
+    }
+
+    /// The second inner swizzle of a [`Splat::Chain`] of three swizzles
+    /// (`mid`, as lanes of the value), or `None` for a chain of two or
+    /// another form.
+    pub fn chain_mid(self) -> Option<([u8; 4], u8)> {
+        match self {
+            Splat::Chain { n: 1..=4, mid, mid_n: m @ 1..=4, .. } => Some(([0, 1, 2, 3].map(|k| mid >> (2 * k) & 3), m)),
             _ => None,
         }
     }

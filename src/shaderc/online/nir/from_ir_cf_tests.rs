@@ -1102,7 +1102,17 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         /* nir_lower_continue_constructs' jump flag */
         (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* no graft into a condition's expression: the call's _retval stays */
-        (fs("if (length(c.xy) > u) c.x = 0.0;"), "a built-in's call inside an if's condition"),
+        (fs("if (length(c.xy) > u) c.x = 0.0;"), "a built-in's call inside an if's condition whose body is built"),
+        /* a one-operation call's `_retval` is built (cf.rs `cond_retval`,
+         * tests/mali_snir_random_vertex55.rs): not with another call in
+         * its argument, nor mediump */
+        (fs("if (cos(sin(c.x)) > u) c.x = 0.0;"), "a built-in's call inside another's argument in an if's condition"),
+        (
+            "precision mediump float; uniform float u; varying vec4 v; void main() { vec4 c = v; if (cos(c.x) > u) \
+             c.x = 0.0; gl_FragColor = c; }"
+                .into(),
+            "a built-in's call inside an if's condition, mediump or read more than once",
+        ),
         /* `vec2(-0.0).x`: Mesa reads the vector and swizzles it */
         (
             fs("if (c.x == vec2(-0.0).x) c.y = 1.0; if (c.z == vec2(-0.0).y) c.w = 1.0;"),

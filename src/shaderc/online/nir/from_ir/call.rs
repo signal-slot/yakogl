@@ -498,6 +498,17 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
     }
 
+    fn nir_imm_int(&mut self, x: u64, like: builtins::Val) -> Result<builtins::Val, PassError> {
+        let b = &mut self.t.b;
+        let bits = b.sh.def(like.src.def).bits;
+        let x = if bits < 64 { x & ((1u64 << bits) - 1) } else { x };
+        Ok(builtins::Val { src: AluSrc::from(b.imm(bits, x)?), width: 1 })
+    }
+
+    fn bits(&self, v: builtins::Val) -> u8 {
+        self.t.b.sh.def(v.src.def).bits
+    }
+
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError> {
         let b = &mut self.t.b;
         b.fp_math_ctrl = ctrl;

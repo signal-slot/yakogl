@@ -8,6 +8,8 @@ use crate::shaderc::SHC_STAGE_VERTEX;
 #[test]
 fn shapes_outside_the_rules_are_refused_by_name() {
     refused(SHC_STAGE_VERTEX, &vs("gl_Position = radians(a);"), "a call to radians");
+    /* atan's nir_copysign at 16 bits (builtins/atan.rs) */
+    refused(SHC_STAGE_VERTEX, &vs("mediump vec4 m = a * u; gl_Position = atan(m);"), "a mediump atan");
     refused(
         SHC_STAGE_VERTEX,
         &vs("gl_Position = vec4(degrees(2.0));"),
