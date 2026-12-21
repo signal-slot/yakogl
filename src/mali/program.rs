@@ -59,6 +59,9 @@ pub struct StageMeta {
     helper_threads: bool,
     /// The fragment program discards ([`MaliShader::can_discard`]).
     can_discard: bool,
+    /// The fragment program loads a varying flat
+    /// ([`MaliShader::uses_flat_shading`]).
+    uses_flat_shading: bool,
     /// The fragment program's colour outputs, bit i = render target i
     /// ([`MaliShader::colour_outputs`]); 0 for a vertex shader.
     colour_outputs: u32,
@@ -141,6 +144,7 @@ impl StageMeta {
             samples_texture: record.sampler.is_some(),
             helper_threads: record.helper_threads,
             can_discard: record.can_discard,
+            uses_flat_shading: record.uses_flat_shading,
             /* target 0 always: the frame needs it (its alpha is ATEST's),
              * as the meta said before the record carried the others */
             colour_outputs: if stage == ShaderStage::FRAGMENT { record.colour_outputs | 1 } else { 0 },
@@ -173,6 +177,7 @@ impl StageMeta {
             samples_texture: self.samples_texture,
             requires_helper_threads: self.helper_threads,
             can_discard: self.can_discard,
+            uses_flat_shading: self.uses_flat_shading,
             writes_depth: false,
             writes_stencil: false,
             writes_coverage: false,

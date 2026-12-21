@@ -228,6 +228,13 @@ pub struct MaliShader<'k> {
     /// modified and updates depth/stencil late (src/mali/frame.rs,
     /// docs/notes/mali-discard.md).
     pub can_discard: bool,
+    /// Fragment: the program loads a varying flat (Mesa's
+    /// `info.bifrost.uses_flat_shading`, set by `bi_emit_load_vary` for a
+    /// `.src_flat32` load, bifrost_compile.c:745-747): the draw then allows
+    /// no rotating primitives, so the provoking vertex is the one GL names
+    /// (`allow_rotating_primitives`, pan_cmdstream.h:311-317;
+    /// src/mali/frame.rs). Only the shader NIR path sets it.
+    pub uses_flat_shading: bool,
     /// Fragment: the shader alone, refused for control flow, compiled with
     /// every varying lane it declares as an undef ([`compile_linked_blocks`]).
     /// The record only answers glCompileShader: its code is the program's
@@ -1231,6 +1238,7 @@ fn compile_stage<'s>(
         cube_layers: 0,
         helper_threads: false,
         can_discard: false,
+        uses_flat_shading: false,
         ubo: &[],
         undef_inputs: false,
         forms_at_link: false,

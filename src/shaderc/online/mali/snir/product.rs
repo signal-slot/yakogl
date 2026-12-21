@@ -554,6 +554,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             cube_layers: 0,
             helper_threads: false,
             can_discard: false,
+            uses_flat_shading: false,
             ubo: &[],
             undef_inputs: false,
             forms_at_link: false,
@@ -626,12 +627,16 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
 /// The fragment shader's stage code.
 fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCode<'s>> {
     let (fr, generic) = (&frag.fs, &frag.generic);
-    /* Mesa then allows no rotating primitives (pan_cmdstream.h:311-317),
-     * which the frame does not know of */
-    if fr.uses_flat_shading {
+    let mut sc = stage_code(SHC_STAGE_FRAGMENT, code, fau);
+    /* a flat load: Mesa then allows no rotating primitives
+     * (pan_cmdstream.h:311-317), as the frame does for a record with the
+     * flag (src/mali/frame.rs). The path's flat programs are not yet
+     * pinned to Mesa's words (plan #494 item flat-vary-b), so they are
+     * still refused, on the record's flag */
+    sc.info.uses_flat_shading = fr.uses_flat_shading;
+    if sc.info.uses_flat_shading {
         return refuse("a flat varying (the frame's provoking-vertex rule)");
     }
-    let mut sc = stage_code(SHC_STAGE_FRAGMENT, code, fau);
     sc.info.preload = frag.preload;
     sc.info.work_reg_count = frag.work_reg_count;
     sc.info.colour_f16 = fr.colour_f16;
