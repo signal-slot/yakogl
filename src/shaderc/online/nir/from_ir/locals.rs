@@ -642,6 +642,14 @@ fn constructor(m: &Module<'_>, first: usize, n: u8) -> PassError {
     })
 }
 
+/// The local the store `i` stores to (none: past the locals).
+fn first_local(m: &Module<'_>, i: usize) -> usize {
+    match m.instrs.get(i) {
+        Some(&Op::StoreLocal { local, .. }) => local.0 as usize,
+        _ => usize::MAX,
+    }
+}
+
 /// The value the column store `i` stores.
 fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
     match m.instrs.get(i) {
@@ -654,7 +662,12 @@ fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
 /// column store ([`Tx::matrix_store`]): marked [`Chain::Inner`], so the
 /// walk does not make them at their place. Refused: what the module says
 /// is not one of the forms built (the file's head).
-pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+pub(super) fn matrices(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    roles: &[super::user_calls::Role],
+) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         /* `++m`, `--m` (a step's column 0's store): `m = m + 1.0` */
         if let Some(x) = step_at(m, i).filter(|x| x.first + 2 == i) {
@@ -671,6 +684,8 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
         let Some(Origin::Column { col: 0, rhs, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
         lhs_of(m, first, n)?;
+        /* a call's matrix `param` (matrix_params.rs) */
+        super::matrix_params::check(m, roles, first, n, rhs)?;
         /* the value of `++m`: a copy of the step's assignment_tmp */
         if let (MatRhs::Expression, Some(_)) = (rhs, step_value(m, first, n)) {
             for j in 0..usize::from(n) {
@@ -685,6 +700,8 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
         match rhs {
             /* a global's initializer of constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
+            /* a constant argument (matrix_params.rs) */
+            MatRhs::Constructor if super::matrix_params::constant(m, roles, first, n).is_some() => {}
             MatRhs::Constructor => return Err(constructor(m, first, n)),
             MatRhs::Variable => {
                 variable_of(m, first, n)?;
@@ -973,6 +990,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * (precision.rs) */
         let var = match self.half_local_cols(x.base, d.name, x.cols)? {
             Some(v) => v,
+            /* a call's `param` under its parameter's word (matrix_params.rs) */
+            None if self.roles.get(x.base) == Some(&super::user_calls::Role::Param) => {
+                let precision = match self.m.local_word_of(ir::LocalId(x.base as u32)) {
+                    Some(w @ (GlslPrecision::High | GlslPrecision::Medium | GlslPrecision::Low)) => w as u8,
+                    _ => HIGHP,
+                };
+                self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, precision, -1, d.name)?
+            }
             None => self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, HIGHP, -1, d.name)?,
         };
         for j in 0..usize::from(x.cols) {
@@ -1113,7 +1138,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the values of the assignment were not made at their place
          * ([`matrices`]); anything made since the previous assignment
          * belongs to a later one, which GLSL makes after this one */
-        if self.b.sh.block_last_instr(self.start) != self.last_store {
+        if self.b.sh.block_last_instr(self.block) != self.last_store {
             return Err(shape("a matrix assignment after a value of a later statement"));
         }
         let dst = match lhs_of(m, first, n)? {
@@ -1150,6 +1175,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * it, an expression GLSL flattens (precision.rs) */
                 let src =
                     match (self.var_bits(src), want) {
+                        /* a 16-bit argument of a call's matrix `param`
+                         * (matrix_params.rs) */
+                        (16, 32) if self.roles.get(first_local(m, first)) == Some(&super::user_calls::Role::Param) => {
+                            self.matrix_param_lowerp(src, n)?
+                        }
                         (16, 32) => return Err(shape(
                             "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
                         )),
@@ -1168,6 +1198,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* a global's instruction (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {
                 return self.global_matrix_instruction(dst, first, n)
+            }
+            MatRhs::Constructor if super::matrix_params::constant(m, self.roles, first, n).is_some() => {
+                self.matrix_param_constant(dst, first, n)?;
             }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
@@ -1188,7 +1221,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if x.first + 2 != v.0 as usize {
             return Ok(());
         }
-        if self.b.sh.block_last_instr(self.start) != self.last_store {
+        if self.b.sh.block_last_instr(self.block) != self.last_store {
             return Err(shape("a matrix assignment after a value of a later statement"));
         }
         let n = x.cols;

@@ -5343,6 +5343,12 @@ impl<'a> Lower<'_, 'a> {
                         Run::Matrix(n) => {
                             let cols = self.matrix_value(arg, n, out)?;
                             self.store_columns(param, &cols, out)?;
+                            /* glsl_to_nir's `nir_copy_deref(param, argument)`:
+                             * an assignment to the whole matrix, of the
+                             * argument as the source wrote it */
+                            if self.origins {
+                                self.mark_columns(n, Some(arg));
+                            }
                         }
                         /* An array argument is copied element by element:
                          * ES 1.00 is call by value (section 6.1) and there
@@ -5656,6 +5662,11 @@ impl<'a> Lower<'_, 'a> {
                             ir::CallParam::Sampler
                         }
                     }
+                }
+                /* an `in` matrix: one variable `param` of its type,
+                 * copied whole from the argument */
+                (Run::Matrix(n), None) if !self.ast.es3 && p.direction == ParamDirection::In => {
+                    ir::CallParam::Matrix { first: b.param.id, cols: n, word }
                 }
                 _ => {
                     refused = Some("a parameter of several slots (a matrix, or an ES 3.00 array)");

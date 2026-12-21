@@ -76,8 +76,9 @@
 //!
 //! Refused by name: what the record names (a return in a loop or in a
 //! branch that returns on some paths, an if whose two branches return, a
-//! void function's early return, a matrix parameter (a structure or an
-//! array one is local_arrays.rs's: one `param` copied whole), an
+//! void function's early return, an `out` or `inout` matrix parameter
+//! (an `in` one is matrix_params.rs's, a structure or an array one
+//! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a matrix,
 //! structure or array, a function that ends without a `return`), a
 //! sampler parameter (glsl_to_nir derefs its uniform at the call), a body
@@ -240,7 +241,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         }
         /* a parameter is never lowered (lower_precision.cpp:1018-1030) */
         let param16 = c.params.iter().any(|p| match *p {
-            CallParam::Slot { local, .. } => m.local_prec_of(local) == Prec::Medium,
+            CallParam::Slot { local, .. } | CallParam::Matrix { first: local, .. } => {
+                m.local_prec_of(local) == Prec::Medium
+            }
             CallParam::Value { .. } | CallParam::Sampler | CallParam::Run { .. } => false,
         });
         if param16 {
@@ -318,6 +321,24 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     }
                     if out {
                         super::local_arrays::copy_back(m, arena, c, first, slots)?;
+                    }
+                }
+                /* an `in` matrix: the columns are one variable, its
+                 * copy in (an assignment to the whole matrix, locals.rs)
+                 * made with the other parameters' stores */
+                CallParam::Matrix { first, cols, word } => {
+                    /* an argument not built is refused here, before the
+                     * module is made again */
+                    let s0 = arg_store(m, c, list, at_body, first)?;
+                    super::matrix_params::check_argument(m, s0 as usize)?;
+                    words.push(arena, (first.0, word)).map_err(oom)?;
+                    let name = arena.alloc_str("param").map_err(oom)?;
+                    for j in 0..u32::from(cols) {
+                        let l = (first.0 + j) as usize;
+                        locals.as_mut_slice()[l].name = name;
+                        roles.as_mut_slice()[l] = Role::Param;
+                        let s = arg_store(m, c, list, at_body, LocalId(first.0 + j))?;
+                        moved[s as usize] = true;
                     }
                 }
                 /* glsl_to_nir derefs the uniform at the call
@@ -1263,6 +1284,15 @@ impl<'a> Emit<'_, 'a> {
                             for &(load, store) in pairs {
                                 self.instr(load, out)?;
                                 self.instr(store, out)?;
+                            }
+                        }
+                        /* `nir_copy_deref(param, argument)` of a matrix:
+                         * its column stores one after another, the
+                         * assignment locals.rs makes whole */
+                        CallParam::Matrix { first, cols, .. } => {
+                            for j in 0..u32::from(cols) {
+                                let s = arg_store(self.m, &c, p.list, p.at_body, LocalId(first.0 + j))?;
+                                self.instr(s, out)?;
                             }
                         }
                         CallParam::Slot { .. } | CallParam::Sampler | CallParam::Run { .. } => {}
