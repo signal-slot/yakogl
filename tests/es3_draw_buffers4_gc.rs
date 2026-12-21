@@ -404,7 +404,7 @@ fn geti(pname: GLenum) -> GLint {
 fn the_build_answers_four_draw_buffers() {
     on_gc7000(|| {
         assert_eq!(HOST_DRAW_TARGETS.load(std::sync::atomic::Ordering::Relaxed), 0, "no host stand-in");
-        assert!(DRAW_TARGETS >= 4, "DRAW_TARGETS {DRAW_TARGETS}");
+        const { assert!(DRAW_TARGETS >= 4, "DRAW_TARGETS is below 4") };
         assert!(draw_targets() >= 4);
         assert!(geti(GL_MAX_DRAW_BUFFERS) >= 4, "GL_MAX_DRAW_BUFFERS");
         assert!(geti(GL_MAX_COLOR_ATTACHMENTS) >= 4, "GL_MAX_COLOR_ATTACHMENTS");
