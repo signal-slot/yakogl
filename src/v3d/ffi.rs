@@ -665,6 +665,9 @@ pub struct V3dJobClear {
     /// use image format S8, as Mesa's separate stencil (v3dx_rcl.c:93,
     /// :140); else D24S8.
     pub s_s8: bool,
+    /// RT 1..3 have no alpha: their colour load reads alpha as 1, as
+    /// `force_alpha_1` does for RT 0 (v3dx_rcl.c:99).
+    pub force_alpha_1_rt: [bool; 3],
     /// With the target `typed`: RT n's clear colour as the tile buffer holds
     /// it, packed per internal type as `state::clear_words` packs it (word 0
     /// for 32 bpp, two words for 64, four for 128); `rgba8` and `rgba8_rt`
@@ -1017,6 +1020,7 @@ const _: () = assert!(offset_of!(V3dJobClear, zs_height_in_ub) == 24);
 const _: () = assert!(offset_of!(V3dJobClear, zs_load) == 28);
 const _: () = assert!(offset_of!(V3dJobClear, zs_store) == 29);
 const _: () = assert!(offset_of!(V3dJobClear, force_alpha_1) == 30);
+const _: () = assert!(offset_of!(V3dJobClear, force_alpha_1_rt) == 65);
 const _: () = assert!(offset_of!(V3dJobClear, r_b_swap) == 31);
 const _: () = assert!(offset_of!(V3dJobClear, s_address) == 32);
 const _: () = assert!(offset_of!(V3dJobClear, s_height_in_ub) == 40);

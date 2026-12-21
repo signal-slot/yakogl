@@ -1251,6 +1251,7 @@ static void emit_tile_list(const struct v3d_job *j, const struct v3d_job_clear *
 				ld.input_image_format = rt_fmt(&j->t, n);
 				ld.height_in_ub_or_stride = rt->stride;
 				ld.address = rt->address;
+				ld.force_alpha_1 = c->force_alpha_1_rt[n - 1];
 				ld.decimate_mode = V3D_DECIMATE_MODE_SAMPLE_0;
 			}
 		}

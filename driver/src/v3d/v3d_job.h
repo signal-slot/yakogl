@@ -357,6 +357,9 @@ struct v3d_job_clear {
 	 * separate stencil of a Z32F_S8X24 zsbuf (v3dx_rcl.c:92-93 load, :139-140
 	 * store); false: D24S8. */
 	bool s_s8;
+	/* RT 1..3 have no alpha: their colour load reads alpha as 1, as
+	 * force_alpha_1 does for RT 0 (v3dx_rcl.c:99). */
+	bool force_alpha_1_rt[3];
 	/* With the target `typed` (v3d_job_target): the clear colour of RT n as
 	 * the tile buffer holds it, packed per internal type the way
 	 * v3d_tlb_clear packs job->clear_color (v3dx_draw.c:1705-1760: 8I/8UI
