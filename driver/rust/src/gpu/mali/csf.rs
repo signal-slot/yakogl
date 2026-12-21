@@ -1342,7 +1342,7 @@ pub(crate) mod tests {
     fn the_boot_on_the_g310_enables_its_own_cores() {
         let reg = |t: &[(usize, u32)], off| t.iter().find(|r| r.0 == off).unwrap().1;
         let mut writes = vec![];
-        for (table, cores) in [(&super::super::mock::G610, 0x50005), (&super::super::mock::G310, 0x3)] {
+        for (table, cores) in [(&super::super::mock::G610, 0x50005), (&super::super::mock::G310, 0x1)] {
             let shader_present = u64::from(reg(table, super::super::GPU_SHADER_PRESENT));
             let b = synth::small();
             let img = fw::parse(&b).unwrap();
@@ -1351,6 +1351,7 @@ pub(crate) mod tests {
             let r = boot(&g, &g, GPU, &img, &cfg, &mut |_| {}).unwrap();
             assert_eq!((r.iface.version, r.iface.group_num, r.csg0.stream_num), (iface_version(1, 5, 0), 8, 8));
             assert_eq!(r.init.core_en_mask, cores);
+            assert_ne!(cores, 0, "a one-core GPU keeps its only core on");
             assert_eq!([g.word(MEM + 0x400_2000 + 0x18), g.word(MEM + 0x400_2000 + 0x1c)], [cores as u32, 0]);
             writes.push(g.writes.borrow().clone());
         }

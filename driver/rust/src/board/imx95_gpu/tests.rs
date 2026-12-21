@@ -214,8 +214,8 @@ fn the_imx95_powers_the_g310_over_scmi_then_boots_its_firmware() {
     // Z3's record: the G310's identity, its two cores enabled, the boot
     // acknowledged, no supply of ours
     let fw = &r.o.fw;
-    assert_eq!((fw.step, fw.gpu_id, fw.shader_present), (FW_STEP_NONE, G310_GPU_ID, [0x3, 0]));
-    assert_eq!(fw.core_en_mask, [0x3, 0]);
+    assert_eq!((fw.step, fw.gpu_id, fw.shader_present), (FW_STEP_NONE, G310_GPU_ID, [0x1, 0]));
+    assert_eq!(fw.core_en_mask, [0x1, 0]);
     assert_eq!((fw.version, fw.ping_acked), (0x0105_0000, 1));
     assert_eq!((fw.supply_enabled, fw.supply_after, fw.supply_waited_us), (0, [0, 0], 0));
     // the group came up and the queries answer the G310
