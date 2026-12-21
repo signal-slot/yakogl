@@ -131,6 +131,37 @@ check "only the clean case is not reproduced, by 'no refusal on the host'" \
 check "summary.md counts three refusals of the four cases" \
   grep -q '4 cases asked, 4 began on the host, 3 with a refusal on the host' "$out/summary.md"
 
+# MALI_HOST_GPU: the identity the shim reports. A fake runner writes the two
+# variables the script exports for the shim (host_osal.c reads them) into the
+# case's log; no dEQP, no library.
+cat > "$tmp/idrunner.sh" <<'EOF'
+#!/bin/bash
+echo "ident ${MALI_HOST_GPU_ID-unset} ${MALI_HOST_GPU_CORE_FEATURES-unset}" >> "$2"
+EOF
+chmod +x "$tmp/idrunner.sh"
+printf '%s\n' "$PASSC" > "$tmp/one.txt"
+idrun() { # <outdir> <env assignment...>
+  local o=$1
+  shift
+  env "$@" DEQP_RUNNER="$tmp/idrunner.sh" bash "$MEASURE" --out "$o" --slice "$tmp/slice" \
+    --cases "$tmp/one.txt" --jobs 1 --chunk 10 --stage run
+}
+check "the run stage with MALI_HOST_GPU unset exits 0" idrun "$tmp/id-default" -u MALI_HOST_GPU
+check "unset: the shim gets the G610 identity (0xa8670005, core_features 0x0)" \
+  grep -qx 'ident 0xa8670005 0x0' "$tmp/id-default/c_000.qpa"
+check "unset: the run records the G610 in commit" grep -q '^gpu=g610 ' "$tmp/id-default/commit"
+check "MALI_HOST_GPU=g610 exits 0" idrun "$tmp/id-g610" MALI_HOST_GPU=g610
+check "g610: the shim gets the G610 identity" grep -qx 'ident 0xa8670005 0x0' "$tmp/id-g610/c_000.qpa"
+check "MALI_HOST_GPU=g310v2 exits 0" idrun "$tmp/id-g310" MALI_HOST_GPU=g310v2
+check "g310v2: the shim gets gpu_id 0xacb41000 and core_features 0x1" \
+  grep -qx 'ident 0xacb41000 0x1' "$tmp/id-g310/c_000.qpa"
+check "g310v2: the run records the identity in commit" \
+  grep -q '^gpu=g310v2 gpu_id=0xacb41000 core_features=0x1$' "$tmp/id-g310/commit"
+check "an unknown identity stops with exit 2" \
+  bash -c "MALI_HOST_GPU=g52 bash '$MEASURE' --stage extract --out '$tmp/id-bad' >/dev/null 2>&1; [ \$? = 2 ]"
+check "the usage text names both identities" \
+  bash -c "bash '$MEASURE' --help | grep -q g310v2 && bash '$MEASURE' --help | grep -q g610"
+
 total=$((passed + failed))
 # checks_end names each check line that did not run
 if ! checks_end || [ "$failed" -ne 0 ]; then

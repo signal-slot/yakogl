@@ -16,6 +16,16 @@
 #                                   [--refusals FILE]
 #                                   [--stage all|build|deqp|lib|run|extract]
 #
+# GPU identity of the shim (environment, opt-in)
+# ----------------------------------------------
+#   MALI_HOST_GPU=g610     (default, also when unset) gpu_id 0xa8670005,
+#                          core_features 0x0: the NanoPC-T6's Mali-G610
+#   MALI_HOST_GPU=g310v2   gpu_id 0xacb41000, core_features 0x1: the
+#                          OK3572-C's Mali-G310v2 (docs/notes/mali-g310-vs-g610.md)
+# Any other value stops the script (exit 2). The run stage prints the identity
+# and writes it to the 'gpu=' line of OUT/commit. The tiler features and the
+# command stream register counts stay the G610's under both names.
+#
 # What it measures, and what it cannot
 # ------------------------------------
 # The library is the C pair (libGLESv2.so.2, libEGL.so.1) of the yakogl-capi
@@ -146,6 +156,15 @@ while [ $# -gt 0 ]; do
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done
+# the identity the shim reports (MALI_HOST_GPU); the numbers are the single
+# source: exported for the shim (host_osal.c) and recorded in OUT/commit
+case ${MALI_HOST_GPU:-g610} in
+g610) gpu_name=g610 MALI_HOST_GPU_ID=0xa8670005 MALI_HOST_GPU_CORE_FEATURES=0x0 ;;
+g310v2) gpu_name=g310v2 MALI_HOST_GPU_ID=0xacb41000 MALI_HOST_GPU_CORE_FEATURES=0x1 ;;
+*) echo "$me: MALI_HOST_GPU must be g610 or g310v2, not '$MALI_HOST_GPU'" >&2; exit 2 ;;
+esac
+export MALI_HOST_GPU_ID MALI_HOST_GPU_CORE_FEATURES
+
 case $stage in all | build | deqp | lib | run | extract) ;;
 *) echo "$me: --stage must be all|build|deqp|lib|run|extract" >&2; exit 2 ;; esac
 
@@ -375,9 +394,14 @@ static int64_t hm_completed(void)
 static int hm_query(uint32_t what, void *out, size_t out_sz)
 {
 	if (what == OSAL_QUERY_MALI_GPU) {
-		static const struct osal_mali_gpu gpu = {
-			.gpu_id = 0xa8670005u, .tiler_features = 0x809,
-			.cs_reg_count = 96, .unpreserved_cs_reg_count = 4, .core_features = 0,
+		/* the identity: MALI_HOST_GPU_ID and MALI_HOST_GPU_CORE_FEATURES, which
+		 * the script exports from MALI_HOST_GPU; unset gives the G610 */
+		const char *id = getenv("MALI_HOST_GPU_ID");
+		const char *cf = getenv("MALI_HOST_GPU_CORE_FEATURES");
+		struct osal_mali_gpu gpu = {
+			.gpu_id = id ? (uint32_t)strtoul(id, NULL, 0) : 0xa8670005u, .tiler_features = 0x809,
+			.cs_reg_count = 96, .unpreserved_cs_reg_count = 4,
+			.core_features = cf ? (uint32_t)strtoul(cf, NULL, 0) : 0,
 		};
 
 		if (!out || out_sz != sizeof(gpu))
@@ -545,7 +569,9 @@ run_cases() {
 		echo "command=$0 --out $out --cts $cts --jobs $jobs --chunk $chunk${caselist:+ --cases $caselist}${filter:+ --filter $filter}"
 		echo "slices=${slices[*]}"
 		echo "library=$LIB (osal-linux gpu-mali shaderc-online no-shader-table report-es2)"
+		echo "gpu=$gpu_name gpu_id=$MALI_HOST_GPU_ID core_features=$MALI_HOST_GPU_CORE_FEATURES"
 	} > "$out/commit"
+	echo "$me: shim GPU identity $gpu_name (gpu_id $MALI_HOST_GPU_ID, core_features $MALI_HOST_GPU_CORE_FEATURES)"
 	ls "$out"/c_??? | xargs -P "$jobs" -I{} bash -c 'run_chunk "$(realpath {})"' 2>/dev/null || true
 	echo "$me: $(cat "$out"/c_*.qpa 2>/dev/null | grep -c '^#beginTestCaseResult' || true) of $n cases began; process exits:"
 	grep -h '^exit=' "$out"/c_*.out | sort | uniq -c
