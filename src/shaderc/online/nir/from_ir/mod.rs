@@ -252,6 +252,7 @@ mod assign;
 mod builtin_consts;
 mod call;
 mod cf;
+mod cond_calls;
 mod folded_index;
 mod glsl_ir;
 mod int_bool;
@@ -416,7 +417,7 @@ fn translate<'r, 'a>(
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
-    cf::calls_in_conds(m, conds)?;
+    cf::calls_in_conds(m, cond_calls::cleared(m, tree, conds, arena)?)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     user_calls::returned_builtins(m, user.roles)?;

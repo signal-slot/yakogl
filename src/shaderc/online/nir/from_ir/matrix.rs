@@ -24,7 +24,12 @@ fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
 pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
     let term = |v: ValueId| m.origin_of(v) == Some(Origin::MatVec);
     for i in (0..m.instrs.len()).rev() {
-        if chain[i] != Chain::No || !matches!(m.instrs[i], Op::Alu(AluOp::Ffma, _)) || !term(ValueId(i as u32)) {
+        /* a product that is a built-in's argument (call.rs `mark_arg`) */
+        let arg = matches!(chain[i], Chain::Arg { .. });
+        if (chain[i] != Chain::No && !arg)
+            || !matches!(m.instrs[i], Op::Alu(AluOp::Ffma, _))
+            || !term(ValueId(i as u32))
+        {
             continue;
         }
         /* the terms from the root down: (column, vector source) */

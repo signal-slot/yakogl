@@ -54,16 +54,14 @@ const LOWERED: &[&str] = &[
     "deqp_glcel_ideas_paper",
     "deqp_glcel_ideas_table",
     "deqp_glcel_ideas_under_table",
+    /* a matrix product as a built-in's argument, and the calls of an if's
+     * condition (tests/mali_snir_glmark2_cel.rs) */
+    "deqp_glcel_cel",
 ];
 
 /// The programs the product still refuses, each with the product's gap;
 /// the path's own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: in the VS, a built-in's argument with a shared value
-     * (`normalize(vec3(NormalMatrix * vec4(normal, 1.0)))`: a matrix
-     * product inside a call's argument); in the FS, a built-in's call
-     * inside an if's condition */
-    ("deqp_glcel_cel", "a fragment shader operand of a form or in a place no reference draws"),
     /* the path: a call of a mediump result inside a branch (its 16-bit
      * _retval; not built) */
     ("deqp_glcel_ideas_lamp_lit", "a fragment colour of more than 255 vectorised operations and operands"),
