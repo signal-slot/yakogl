@@ -1,0 +1,4 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2010-2011 Linaro Limited
+SPDX-FileCopyrightText: 2011 Ashima Arts
+glmark2 data/shaders (glmark2 22c527cb; glmark2 is GPL-3.0-or-later upstream, taken here as GPL-3.0-only as docs/release/license-audit.md row 18 does, https://github.com/glmark2/glmark2), the frag shader of the terrain scene. The file is the text glmark2 passes to glShaderSource, with the defines ShaderSource::str() puts before it and the constants the scene adds, captured on the host harness (tools/hostharness/glmark2/run.sh, mali). The terrain fragment text carries Ashima Arts' webgl-noise (MIT, 2011) as glmark2 does; its one changed line is 'uniform mediump vec2 uvScale;' for glmark2's 'uniform MEDIUMP_OR_DEFAULT vec2 uvScale;' (the reference script's uniform filler does not read the macro; the fragment precision is mediump either way). Plan #435 item glsv-refs.
