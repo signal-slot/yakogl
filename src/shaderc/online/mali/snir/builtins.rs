@@ -59,11 +59,27 @@ use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
 
 /* One file of builtins/ per built-in: its name, its `Kind` (which of its
  * bodies), and `plan`, `reads` and `build` of it. A new built-in is its
- * file and its line here, in name order. */
+ * file, its `mod` line here (a plain one, which rustfmt follows) and its
+ * line of `bodies!` below, both in name order. */
+pub(super) mod acos;
+pub(super) mod asin;
+pub(super) mod clamp;
+pub(super) mod cross;
+pub(super) mod distance;
+pub(super) mod exp;
+pub(super) mod faceforward;
+pub(super) mod length;
+pub(super) mod log;
+pub(super) mod mix;
+pub(super) mod normalize;
+pub(super) mod pow;
+pub(super) mod reflect;
+pub(super) mod refract;
+pub(super) mod smoothstep;
+pub(super) mod step;
+
 macro_rules! bodies {
     ($($m:ident => $V:ident,)*) => {
-        $(pub(super) mod $m;)*
-
         /// The body built for a call: the built-in and which of its bodies.
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         pub(super) enum Body {
