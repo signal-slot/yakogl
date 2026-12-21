@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-7cf13d17-linuxcmp: the board's Linux, vendor galcore and libGLESv2 6.4.11.p4, tools/vivante/linux_vsfscost.c as committed, second run (after the two image runs), stdout
+vsfscost-linux: EGL 1.5 Vivante Corporation 1.5
+vsfscost-linux: surfaceless context
+vsfscost-linux: GL_VENDOR Vivante Corporation | GL_RENDERER Vivante GC7000UL | GL_VERSION OpenGL ES 3.1 V6.4.11.p4.1190909
+vsfscost-linux: GL_EXT_disjoint_timer_query absent
+vsfscost-linux: 75 arms, 8192 quads a draw, target 512x512 RGBA8 texture, batch 8, reps 3
+vsfscost-linux T r0 k0 zero: 16384 tris, 0 px, finish1 194 us min, batch 147 us/draw min, timer -1 us min, pixel 000000ff, error 0x0
+vsfscost-linux T r0 k0 thin0: 16384 tris, 0 px, finish1 217 us min, batch 150 us/draw min, timer -1 us min, pixel 000000ff, error 0x0
+vsfscost-linux T r0 k0 thin1: 16384 tris, 65536 px, finish1 308 us min, batch 260 us/draw min, timer -1 us min, pixel 000000ff, error 0x0
+vsfscost-linux T r0 k0 wide2: 16384 tris, 131072 px, finish1 401 us min, batch 285 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux T r0 k0 big: 64 tris, 131072 px, finish1 217 us min, batch 154 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux T r0 k3 zero: 16384 tris, 0 px, finish1 193 us min, batch 146 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux T r0 k3 thin0: 16384 tris, 0 px, finish1 205 us min, batch 150 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux T r0 k3 thin1: 16384 tris, 65536 px, finish1 2697 us min, batch 2428 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux T r0 k3 wide2: 16384 tris, 131072 px, finish1 4088 us min, batch 3477 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k3 big: 64 tris, 131072 px, finish1 2930 us min, batch 2324 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10 zero: 16384 tris, 0 px, finish1 194 us min, batch 145 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10 thin0: 16384 tris, 0 px, finish1 805 us min, batch 186 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10 thin1: 16384 tris, 65536 px, finish1 7803 us min, batch 7483 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10 wide2: 16384 tris, 131072 px, finish1 12002 us min, batch 11045 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10 big: 64 tris, 131072 px, finish1 8452 us min, batch 7535 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20 zero: 16384 tris, 0 px, finish1 193 us min, batch 146 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20 thin0: 16384 tris, 0 px, finish1 197 us min, batch 146 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20 thin1: 16384 tris, 65536 px, finish1 15030 us min, batch 14626 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20 wide2: 16384 tris, 131072 px, finish1 22241 us min, batch 21875 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20 big: 64 tris, 131072 px, finish1 15946 us min, batch 14980 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k0 zero: 16384 tris, 0 px, finish1 2594 us min, batch 1748 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k0 thin0: 16384 tris, 0 px, finish1 2900 us min, batch 1768 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k0 thin1: 16384 tris, 65536 px, finish1 2385 us min, batch 1802 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k0 wide2: 16384 tris, 131072 px, finish1 2168 us min, batch 1726 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux L r0 k0 big: 64 tris, 131072 px, finish1 1186 us min, batch 299 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux L r0 k3 zero: 16384 tris, 0 px, finish1 1688 us min, batch 1724 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux L r0 k3 thin0: 16384 tris, 0 px, finish1 2592 us min, batch 1732 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux L r0 k3 thin1: 16384 tris, 65536 px, finish1 4516 us min, batch 3830 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux L r0 k3 wide2: 16384 tris, 131072 px, finish1 6193 us min, batch 4983 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k3 big: 64 tris, 131072 px, finish1 3332 us min, batch 2426 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k10 zero: 16384 tris, 0 px, finish1 2866 us min, batch 1763 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k10 thin0: 16384 tris, 0 px, finish1 2324 us min, batch 1732 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k10 thin1: 16384 tris, 65536 px, finish1 10041 us min, batch 8943 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k10 wide2: 16384 tris, 131072 px, finish1 13463 us min, batch 12579 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k10 big: 64 tris, 131072 px, finish1 8334 us min, batch 7601 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k20 zero: 16384 tris, 0 px, finish1 2043 us min, batch 1738 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k20 thin0: 16384 tris, 0 px, finish1 2044 us min, batch 1699 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k20 thin1: 16384 tris, 65536 px, finish1 16798 us min, batch 16030 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k20 wide2: 16384 tris, 131072 px, finish1 24023 us min, batch 23334 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r0 k20 big: 64 tris, 131072 px, finish1 16016 us min, batch 15040 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r7 k0 zero: 16384 tris, 0 px, finish1 1714 us min, batch 882 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r7 k0 wide2: 16384 tris, 131072 px, finish1 3236 us min, batch 2137 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r7 k10 zero: 16384 tris, 0 px, finish1 2047 us min, batch 924 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r7 k10 wide2: 16384 tris, 131072 px, finish1 13305 us min, batch 12117 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r7 k0 zero: 16384 tris, 0 px, finish1 4312 us min, batch 3777 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r7 k0 wide2: 16384 tris, 131072 px, finish1 3976 us min, batch 3860 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r7 k10 zero: 16384 tris, 0 px, finish1 4642 us min, batch 3744 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r7 k10 wide2: 16384 tris, 131072 px, finish1 14526 us min, batch 13584 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r1 k0 zero: 16384 tris, 0 px, finish1 879 us min, batch 275 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r3 k0 zero: 16384 tris, 0 px, finish1 946 us min, batch 406 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r1 k0 zero: 16384 tris, 0 px, finish1 2044 us min, batch 1735 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux L r3 k0 zero: 16384 tris, 0 px, finish1 2288 us min, batch 1887 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r7 k0 zero: 16384 tris, 0 px, finish1 9433 us min, batch 8527 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r7 k10 wide2: 16384 tris, 131072 px, finish1 19931 us min, batch 19331 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C10 r0 k0 zero: 16384 tris, 0 px, finish1 2624 us min, batch 2064 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C10 r0 k0 wide2: 16384 tris, 131072 px, finish1 2718 us min, batch 2130 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C10 r0 k10 zero: 16384 tris, 0 px, finish1 2623 us min, batch 2062 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C10 r0 k10 wide2: 16384 tris, 131072 px, finish1 13806 us min, batch 12881 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C10 r0 k20 zero: 16384 tris, 0 px, finish1 2900 us min, batch 2102 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C10 r0 k20 wide2: 16384 tris, 131072 px, finish1 24874 us min, batch 23738 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C20 r0 k0 zero: 16384 tris, 0 px, finish1 4439 us min, batch 3840 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C20 r0 k0 wide2: 16384 tris, 131072 px, finish1 5126 us min, batch 3931 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C20 r0 k10 zero: 16384 tris, 0 px, finish1 4436 us min, batch 3875 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C20 r0 k10 wide2: 16384 tris, 131072 px, finish1 15869 us min, batch 14696 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C20 r0 k20 zero: 16384 tris, 0 px, finish1 4449 us min, batch 3876 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C20 r0 k20 wide2: 16384 tris, 131072 px, finish1 26598 us min, batch 25467 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r0 k0 zero: 16384 tris, 0 px, finish1 8057 us min, batch 7513 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r0 k0 wide2: 16384 tris, 131072 px, finish1 8489 us min, batch 7616 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C40 r0 k10 zero: 16384 tris, 0 px, finish1 8068 us min, batch 7444 us/draw min, timer -1 us min, pixel 336699cc, error 0x0
+vsfscost-linux C40 r0 k10 wide2: 16384 tris, 131072 px, finish1 19564 us min, batch 18345 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r0 k20 zero: 16384 tris, 0 px, finish1 8089 us min, batch 7513 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux C40 r0 k20 wide2: 16384 tris, 131072 px, finish1 30825 us min, batch 29179 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k10f wide2: 16384 tris, 131072 px, finish1 12177 us min, batch 11282 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20f thin1: 16384 tris, 65536 px, finish1 15710 us min, batch 14852 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux T r0 k20f wide2: 16384 tris, 131072 px, finish1 23285 us min, batch 22128 us/draw min, timer -1 us min, pixel ffffffff, error 0x0
+vsfscost-linux: done (0 failed)

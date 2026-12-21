@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-21-x2-gltest-7cf13d17-linuxcmp: image C1000 (main 7cf13d17, case 262, CONFIG_YAKOGL_DRV_GPU_VIVANTE_1000MHZ=y), the image's console lines of case 262
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+gl_test: vsfscost: 72 arms, 8192 quads a draw, target 512x512 RGBA8 texture
+gl_test: vsfscost T r0 k0 zero: 16384 tris, 0 px, busy 155 us min, 9.50 ns/tri, 150106 cyc, wall 0 ms
+gl_test: vsfscost T r0 k0 zero: pe_drawn 2881 sh_px 0 ra_px 0 | pe_killed 4294964415 sh_ps_inst 0 ra_quads 0 | pe_depth 33816578 sh_vs_inst 0 ra_prims 0
+gl_test: vsfscost T r0 k0 thin0: 16384 tris, 0 px, busy 164 us min, 10.04 ns/tri, 150144 cyc, wall 0 ms
+gl_test: vsfscost T r0 k0 thin0: pe_drawn 4261153599 sh_px 0 ra_px 0 | pe_killed 4294964415 sh_ps_inst 0 ra_quads 0 | pe_depth 33816578 sh_vs_inst 0 ra_prims 0
+gl_test: vsfscost T r0 k0 thin1: 16384 tris, 65536 px, busy 222 us min, 13.58 ns/tri, 217871 cyc, wall 0 ms
+gl_test: vsfscost T r0 k0 thin1: pe_drawn 4261153599 sh_px 0 ra_px 65536 | pe_killed 4294964415 sh_ps_inst 0 ra_quads 32768 | pe_depth 33816578 sh_vs_inst 0 ra_prims 16384
+gl_test: vsfscost T r0 k0 wide2: 16384 tris, 131072 px, busy 291 us min, 17.79 ns/tri, 273151 cyc, wall 0 ms
+gl_test: vsfscost T r0 k0 wide2: pe_drawn 4261153599 sh_px 0 ra_px 131072 | pe_killed 4294964415 sh_ps_inst 0 ra_quads 49152 | pe_depth 33816578 sh_vs_inst 0 ra_prims 16384
+gl_test: vsfscost T r0 k0 big: 64 tris, 131072 px, busy 150 us min, 2349.60 ns/tri, 148219 cyc, wall 0 ms
+gl_test: vsfscost T r0 k0 big: pe_drawn 4261153599 sh_px 0 ra_px 131072 | pe_killed 4294964415 sh_ps_inst 0 ra_quads 33792 | pe_depth 33816578 sh_vs_inst 0 ra_prims 64
+gl_test: vsfscost T r0 k3 zero: 16384 tris, 0 px, busy 162 us min, 9.93 ns/tri, 149559 cyc, wall 0 ms
+gl_test: vsfscost T r0 k3 thin0: 16384 tris, 0 px, busy 169 us min, 10.34 ns/tri, 149885 cyc, wall 0 ms
+gl_test: vsfscost T r0 k3 thin1: 16384 tris, 65536 px, busy 2391 us min, 145.98 ns/tri, 2377540 cyc, wall 2 ms
+gl_test: vsfscost T r0 k3 wide2: 16384 tris, 131072 px, busy 3493 us min, 213.23 ns/tri, 3491564 cyc, wall 3 ms
+gl_test: vsfscost T r0 k3 big: 64 tris, 131072 px, busy 2309 us min, 36082.03 ns/tri, 2300066 cyc, wall 2 ms
+gl_test: vsfscost T r0 k10 zero: 16384 tris, 0 px, busy 165 us min, 10.07 ns/tri, 149938 cyc, wall 0 ms
+gl_test: vsfscost T r0 k10 thin0: 16384 tris, 0 px, busy 165 us min, 10.09 ns/tri, 150420 cyc, wall 0 ms
+gl_test: vsfscost T r0 k10 thin1: 16384 tris, 65536 px, busy 7445 us min, 454.42 ns/tri, 7424009 cyc, wall 7 ms
+gl_test: vsfscost T r0 k10 wide2: 16384 tris, 131072 px, busy 11069 us min, 675.61 ns/tri, 11061209 cyc, wall 11 ms
+gl_test: vsfscost T r0 k10 big: 64 tris, 131072 px, busy 7507 us min, 117304.68 ns/tri, 7504115 cyc, wall 7 ms
+gl_test: vsfscost T r0 k20 zero: 16384 tris, 0 px, busy 162 us min, 9.93 ns/tri, 150182 cyc, wall 0 ms
+gl_test: vsfscost T r0 k20 thin0: 16384 tris, 0 px, busy 166 us min, 10.13 ns/tri, 150480 cyc, wall 0 ms
+gl_test: vsfscost T r0 k20 thin1: 16384 tris, 65536 px, busy 14636 us min, 893.31 ns/tri, 14633243 cyc, wall 14 ms
+gl_test: vsfscost T r0 k20 wide2: 16384 tris, 131072 px, busy 21893 us min, 1336.28 ns/tri, 21874613 cyc, wall 22 ms
+gl_test: vsfscost T r0 k20 big: 64 tris, 131072 px, busy 14945 us min, 233519.53 ns/tri, 14938434 cyc, wall 15 ms
+gl_test: vsfscost L r0 k0 zero: 16384 tris, 0 px, busy 6708 us min, 409.44 ns/tri, 6705978 cyc, wall 6 ms
+gl_test: vsfscost L r0 k0 thin0: 16384 tris, 0 px, busy 6712 us min, 409.72 ns/tri, 6706396 cyc, wall 7 ms
+gl_test: vsfscost L r0 k0 thin1: 16384 tris, 65536 px, busy 6799 us min, 414.99 ns/tri, 6796952 cyc, wall 7 ms
+gl_test: vsfscost L r0 k0 wide2: 16384 tris, 131072 px, busy 6832 us min, 417.03 ns/tri, 6828708 cyc, wall 7 ms
+gl_test: vsfscost L r0 k0 big: 64 tris, 131072 px, busy 176 us min, 2761.71 ns/tri, 170237 cyc, wall 0 ms
+gl_test: vsfscost L r0 k3 zero: 16384 tris, 0 px, busy 6709 us min, 409.53 ns/tri, 6705520 cyc, wall 6 ms
+gl_test: vsfscost L r0 k3 thin0: 16384 tris, 0 px, busy 6709 us min, 409.48 ns/tri, 6705543 cyc, wall 7 ms
+gl_test: vsfscost L r0 k3 thin1: 16384 tris, 65536 px, busy 8945 us min, 545.95 ns/tri, 8934595 cyc, wall 9 ms
+gl_test: vsfscost L r0 k3 wide2: 16384 tris, 131072 px, busy 10078 us min, 615.15 ns/tri, 10053554 cyc, wall 10 ms
+gl_test: vsfscost L r0 k3 big: 64 tris, 131072 px, busy 2338 us min, 36531.25 ns/tri, 2325968 cyc, wall 2 ms
+gl_test: vsfscost L r0 k10 zero: 16384 tris, 0 px, busy 6707 us min, 409.37 ns/tri, 6704535 cyc, wall 7 ms
+gl_test: vsfscost L r0 k10 thin0: 16384 tris, 0 px, busy 6707 us min, 409.40 ns/tri, 6704249 cyc, wall 6 ms
+gl_test: vsfscost L r0 k10 thin1: 16384 tris, 65536 px, busy 14007 us min, 854.92 ns/tri, 13988744 cyc, wall 14 ms
+gl_test: vsfscost L r0 k10 wide2: 16384 tris, 131072 px, busy 17625 us min, 1075.75 ns/tri, 17620509 cyc, wall 17 ms
+gl_test: vsfscost L r0 k10 big: 64 tris, 131072 px, busy 7537 us min, 117767.57 ns/tri, 7529691 cyc, wall 7 ms
+gl_test: vsfscost L r0 k20 zero: 16384 tris, 0 px, busy 6709 us min, 409.49 ns/tri, 6704701 cyc, wall 7 ms
+gl_test: vsfscost L r0 k20 thin0: 16384 tris, 0 px, busy 6708 us min, 409.43 ns/tri, 6704546 cyc, wall 6 ms
+gl_test: vsfscost L r0 k20 thin1: 16384 tris, 65536 px, busy 21209 us min, 1294.52 ns/tri, 21207663 cyc, wall 21 ms
+gl_test: vsfscost L r0 k20 wide2: 16384 tris, 131072 px, busy 28478 us min, 1738.18 ns/tri, 28461311 cyc, wall 28 ms
+gl_test: vsfscost L r0 k20 big: 64 tris, 131072 px, busy 14973 us min, 233964.84 ns/tri, 14963984 cyc, wall 15 ms
+gl_test: vsfscost T r7 k0 zero: 16384 tris, 0 px, busy 1698 us min, 103.63 ns/tri, 1695918 cyc, wall 2 ms
+gl_test: vsfscost T r7 k0 wide2: 16384 tris, 131072 px, busy 1973 us min, 120.44 ns/tri, 1969198 cyc, wall 2 ms
+gl_test: vsfscost T r7 k10 zero: 16384 tris, 0 px, busy 1719 us min, 104.91 ns/tri, 1695894 cyc, wall 2 ms
+gl_test: vsfscost T r7 k10 wide2: 16384 tris, 131072 px, busy 12131 us min, 740.41 ns/tri, 12110367 cyc, wall 12 ms
+gl_test: vsfscost L r7 k0 zero: 16384 tris, 0 px, busy 17297 us min, 1055.74 ns/tri, 17294860 cyc, wall 17 ms
+gl_test: vsfscost L r7 k0 wide2: 16384 tris, 131072 px, busy 17538 us min, 1070.46 ns/tri, 17535808 cyc, wall 17 ms
+gl_test: vsfscost L r7 k10 zero: 16384 tris, 0 px, busy 16921 us min, 1032.77 ns/tri, 16917225 cyc, wall 17 ms
+gl_test: vsfscost L r7 k10 wide2: 16384 tris, 131072 px, busy 22166 us min, 1352.91 ns/tri, 22147367 cyc, wall 22 ms
+gl_test: vsfscost T r1 k0 zero: 16384 tris, 0 px, busy 217 us min, 13.25 ns/tri, 214681 cyc, wall 0 ms
+gl_test: vsfscost T r3 k0 zero: 16384 tris, 0 px, busy 570 us min, 34.82 ns/tri, 558176 cyc, wall 0 ms
+gl_test: vsfscost L r1 k0 zero: 16384 tris, 0 px, busy 7110 us min, 433.96 ns/tri, 7083962 cyc, wall 7 ms
+gl_test: vsfscost L r3 k0 zero: 16384 tris, 0 px, busy 8134 us min, 496.45 ns/tri, 8130839 cyc, wall 8 ms
+gl_test: vsfscost C40 r7 k0 zero: 16384 tris, 0 px, busy 17094 us min, 1043.34 ns/tri, 17074174 cyc, wall 17 ms
+gl_test: vsfscost C40 r7 k10 wide2: 16384 tris, 131072 px, busy 22460 us min, 1370.88 ns/tri, 22452838 cyc, wall 23 ms
+gl_test: vsfscost C10 r0 k0 zero: 16384 tris, 0 px, busy 1956 us min, 119.40 ns/tri, 1951427 cyc, wall 2 ms
+gl_test: vsfscost C10 r0 k0 wide2: 16384 tris, 131072 px, busy 2059 us min, 125.67 ns/tri, 2050567 cyc, wall 2 ms
+gl_test: vsfscost C10 r0 k10 zero: 16384 tris, 0 px, busy 1960 us min, 119.62 ns/tri, 1951684 cyc, wall 2 ms
+gl_test: vsfscost C10 r0 k10 wide2: 16384 tris, 131072 px, busy 12865 us min, 785.24 ns/tri, 12863218 cyc, wall 13 ms
+gl_test: vsfscost C10 r0 k20 zero: 16384 tris, 0 px, busy 1967 us min, 120.07 ns/tri, 1951376 cyc, wall 2 ms
+gl_test: vsfscost C10 r0 k20 wide2: 16384 tris, 131072 px, busy 23693 us min, 1446.12 ns/tri, 23676735 cyc, wall 24 ms
+gl_test: vsfscost C20 r0 k0 zero: 16384 tris, 0 px, busy 3758 us min, 229.37 ns/tri, 3753628 cyc, wall 3 ms
+gl_test: vsfscost C20 r0 k0 wide2: 16384 tris, 131072 px, busy 3857 us min, 235.44 ns/tri, 3852376 cyc, wall 4 ms
+gl_test: vsfscost C20 r0 k10 zero: 16384 tris, 0 px, busy 3757 us min, 229.36 ns/tri, 3753671 cyc, wall 4 ms
+gl_test: vsfscost C20 r0 k10 wide2: 16384 tris, 131072 px, busy 14689 us min, 896.56 ns/tri, 14665378 cyc, wall 15 ms
+gl_test: vsfscost C20 r0 k20 zero: 16384 tris, 0 px, busy 3759 us min, 229.43 ns/tri, 3753656 cyc, wall 4 ms
+gl_test: vsfscost C20 r0 k20 wide2: 16384 tris, 131072 px, busy 25492 us min, 1555.93 ns/tri, 25479701 cyc, wall 25 ms
+gl_test: vsfscost C40 r0 k0 zero: 16384 tris, 0 px, busy 7369 us min, 449.82 ns/tri, 7361701 cyc, wall 7 ms
+gl_test: vsfscost C40 r0 k0 wide2: 16384 tris, 131072 px, busy 7486 us min, 456.90 ns/tri, 7467814 cyc, wall 7 ms
+gl_test: vsfscost C40 r0 k10 zero: 16384 tris, 0 px, busy 7369 us min, 449.79 ns/tri, 7358471 cyc, wall 7 ms
+gl_test: vsfscost C40 r0 k10 wide2: 16384 tris, 131072 px, busy 18297 us min, 1116.77 ns/tri, 18280552 cyc, wall 18 ms
+gl_test: vsfscost C40 r0 k20 zero: 16384 tris, 0 px, busy 7368 us min, 449.75 ns/tri, 7358227 cyc, wall 7 ms
+gl_test: vsfscost C40 r0 k20 wide2: 16384 tris, 131072 px, busy 29294 us min, 1787.98 ns/tri, 29289517 cyc, wall 29 ms
+gl_test: case 262 vsfscost: PASS
+I: gc_gl_test: PASS
