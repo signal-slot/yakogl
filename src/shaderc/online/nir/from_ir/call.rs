@@ -645,6 +645,14 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             Kind::Alu { op: NirOp::F2fmp | NirOp::F2f32 | NirOp::F2f16, .. }
         )
     }
+
+    fn nir_imm_sign(&mut self, like: builtins::Val, rest: bool) -> Result<builtins::Val, PassError> {
+        let b = &mut self.t.b;
+        let bits = b.sh.def(like.src.def).bits;
+        let sign = 1u64 << (bits - 1);
+        let def = b.imm(bits, if rest { sign - 1 } else { sign })?;
+        Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
+    }
 }
 
 impl CallSite<'_, '_, '_, '_, '_> {
