@@ -48,6 +48,7 @@ const LOWERED: &[&str] = &[
     /* plan #336 diff-row5: a slot of two scalars converted right after
      * its load, before the `.v4` load (selection.rs's LOAD flush) */
     "nsz_basic_expression_fragment_4",
+    "n3_cond_combined_10",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -138,7 +139,6 @@ fn n3_allfeat_vertex_87() {
 
 /// N3: `-0.0 * float(u)` and int constant globals (`conditionals.combined.10`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn n3_cond_combined_10() {
     mali_ref::assert_matches("deqp_constres_n3_cond_combined_10");
 }
