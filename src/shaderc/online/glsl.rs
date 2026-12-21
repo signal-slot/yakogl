@@ -2183,6 +2183,14 @@ impl Tree<'_, '_, '_> {
         };
         if let Some(k2) = swap {
             if mixed {
+                /* a constant expression whole (`exp(asin(0.0) * 1.25)`,
+                 * `exp(-0.5 * e)` of a `const float e`, the `* log2(e)` of
+                 * `exp` read in a vector): the GLSL front end folds it
+                 * before `do_algebraic` sees it, and so does the walk
+                 * (deqp_cfrand_r3_*) */
+                if self.const_tree(Src::id(ir1)) {
+                    return Ok(false);
+                }
                 return Err(MaliError::ArithConstant);
             }
             /* reassociate_operands(ir1, const_index, ir2, k2) */
@@ -2413,6 +2421,18 @@ impl Tree<'_, '_, '_> {
                     any = true;
                     continue;
                 }
+                /* a negated literal times a product of a constant
+                 * expression that is not of literals alone (`-16.0 * 1.0 *
+                 * sqrt(1.0) * -1.25`, `-3.75 * tan(vec2(..) * vec2(..)).t`,
+                 * a global's initializer): the GLSL front end folds it whole
+                 * before NIR (ast_to_hir.cpp:4793-4873), no rule of NIR
+                 * sees the product. Folded here when every lane folds
+                 * ([`Tree::fold_glsl_const`], Mesa's bits), else left to the walk
+                 * (deqp_cfrand_r4_*) */
+                if self.const_tree(other) {
+                    any |= self.fold_glsl_const(p, w);
+                    continue;
+                }
             }
             if clamped {
                 return Err(MaliError::ArithConstant);
@@ -2460,7 +2480,10 @@ impl Tree<'_, '_, '_> {
                      * folds the whole built-in call before NIR, and so
                      * does the walk; no rule of NIR sees the product
                      * (deqp_cfrand_r2_*) */
-                    None if self.const_tree(other) => continue,
+                    None if self.const_tree(other) => {
+                        any |= self.fold_glsl_const(p, w);
+                        continue;
+                    }
                     None => return Err(MaliError::ArithConstant),
                 },
             };
@@ -2495,6 +2518,18 @@ impl Tree<'_, '_, '_> {
             }
             match self.instrs.get(stack[top].0 as usize) {
                 Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => {}
+                /* a variable whose one store is a constant expression (a
+                 * `const` variable, or one GLSL's `do_constant_variable`
+                 * finds assigned a single constant): GLSL reads its folded
+                 * constant (ast_to_hir.cpp:4841-4873, ir_constant_variable.cpp) */
+                Some(&IrOp::LoadLocal { local, index: None, comps }) => {
+                    let Some(v) = self.const_store(local, stack[top], comps) else { return false };
+                    if top == MAX_TREE {
+                        return false;
+                    }
+                    stack[top] = v.val;
+                    top += 1;
+                }
                 Some(IrOp::Alu(_, srcs)) => {
                     /* each operand once (a unary or binary operation
                      * repeats its last one) */
@@ -2513,6 +2548,91 @@ impl Tree<'_, '_, '_> {
             }
         }
         true
+    }
+
+    /// The source of the one store of `local` (lane `l` of the local is
+    /// lane `l` of it), read whole by `load` (`comps` lanes): the store
+    /// writes no element, all the lanes the read reads, and stands in
+    /// `main`'s body before the read; nothing else writes the local.
+    fn const_store(&self, local: LocalId, load: ValueId, comps: u8) -> Option<Src> {
+        if self.m.locals.get(local.0 as usize).is_none_or(|d| d.array_len > 1) {
+            return None;
+        }
+        let mut stores = self
+            .instrs
+            .iter()
+            .enumerate()
+            .filter(|(_, op)| matches!(**op, IrOp::StoreLocal { local: x, .. } if x == local));
+        let (store, &IrOp::StoreLocal { index: None, src, write_mask, .. }) = stores.next()? else { return None };
+        let read = (1u8 << comps.min(4)) - 1;
+        let (ps, pr) = (*self.pos.get(store)?, *self.pos.get(load.0 as usize)?);
+        /* in `main`'s body, outside any `if` or loop */
+        let body = self.m.body;
+        let top = self.block_of(ps).is_some_and(|b| b.first == body.first && b.len == body.len);
+        (stores.next().is_none() && write_mask & read == read && top && pr != u32::MAX && ps < pr).then_some(src)
+    }
+
+    /// Value `p`, of `w` lanes, a constant expression, becomes its folded
+    /// literal when every lane folds ([`Tree::glsl_lane`]); false, and `p`
+    /// left as it is, otherwise.
+    fn fold_glsl_const(&mut self, p: usize, w: usize) -> bool {
+        let l: [Option<u32>; 4] = core::array::from_fn(|i| self.glsl_lane(Src::id(ValueId(p as u32)), i, 0));
+        if !l[..w].iter().all(Option::is_some) {
+            return false;
+        }
+        self.instrs[p] = IrOp::ConstF32(core::array::from_fn(|i| l[i.min(w - 1)].unwrap_or(0)));
+        true
+    }
+
+    /// Lane `i` of `s`, a constant expression ([`Tree::const_tree`]), as
+    /// the GLSL front end folds it before NIR (`ir_constant_expression.cpp`,
+    /// binary32): each operation as [`Tree::exact_lane`] computes it, the
+    /// built-ins with Mesa's bits ([`mesa_fold::fold_glsl`]), and a product
+    /// by a reciprocal, `fmul(a, frcp(b))`, as GLSL's `ir_binop_div`, one
+    /// rounding (`a / b`, and `tan` is `sin / cos`, builtin_functions.cpp
+    /// `_tan`). A local's lane is its one store's ([`Tree::const_store`]).
+    /// `None`: no constant, not finite, or not folded here.
+    fn glsl_lane(&self, s: Src, i: usize, depth: usize) -> Option<u32> {
+        if depth > MAX_TREE {
+            return None;
+        }
+        let l = s.swizzle[i & 3] as usize & 3;
+        let lane = |x: Src| self.glsl_lane(x, l, depth + 1);
+        let finite = |x: u32| f32::from_bits(x).is_finite().then_some(x);
+        match *self.instrs.get(s.val.0 as usize)? {
+            IrOp::ConstF32(v) => Some(v[l]),
+            IrOp::ConstI32(v) => Some(v[l] as u32),
+            IrOp::ConstBool(v) => Some(u32::from(v[l])),
+            IrOp::LoadLocal { local, index: None, comps } => lane(self.const_store(local, s.val, comps)?),
+            IrOp::Alu(AluOp::Fneg, [a, ..]) => Some(lane(a)? ^ F32_NEG_ZERO),
+            IrOp::Alu(AluOp::Fmul, [a, b, _]) => {
+                let rcp = |x: Src| match self.instrs.get(x.val.0 as usize) {
+                    Some(&IrOp::Alu(AluOp::Frcp, [d, ..])) => Some(Src {
+                        val: d.val,
+                        swizzle: core::array::from_fn(|k| d.swizzle[x.swizzle[k] as usize & 3]),
+                    }),
+                    _ => None,
+                };
+                let (x, y) = match (rcp(a), rcp(b)) {
+                    (None, Some(d)) => (lane(a)?, self.glsl_lane(d, l, depth + 1)?),
+                    (Some(d), None) => (lane(b)?, self.glsl_lane(d, l, depth + 1)?),
+                    _ => return finite((f32::from_bits(lane(a)?) * f32::from_bits(lane(b)?)).to_bits()),
+                };
+                finite((f32::from_bits(x) / f32::from_bits(y)).to_bits())
+            }
+            IrOp::Alu(op, srcs) => {
+                let n = op.arity();
+                let mut k = [Lane::Bot; 3];
+                for (d, x) in k.iter_mut().zip(&srcs[..n]) {
+                    *d = Lane::K(lane(*x)?);
+                }
+                match self.exact_lane(op, &k[..n])? {
+                    Lane::K(x) => Some(x),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// `nid`, a negated literal, is read by two or more products and by
