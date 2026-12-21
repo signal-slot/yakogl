@@ -68,7 +68,6 @@ BUILD_ASSERT(!DT_PROP_OR(DT_NODELABEL(display0), zephyr_deferred_init, 0),
 #define RING_FB_MAX      4u
 #define RING_W           1280u
 #define RING_H           800u
-#define RING_FORMAT_XRGB8888 0x7u
 /* What an M7 segment may be loaded into: its code, data, status and console,
  * below fb_app (nothing of ours is there). */
 #define M7_LOAD_LIMIT    M7_FB_APP_ADDR
@@ -987,7 +986,7 @@ static uint32_t publish(const struct board_window *win)
 		.width = RING_W,
 		.height = RING_H,
 		.stride_bytes = win->stride,
-		.format = RING_FORMAT_XRGB8888,
+		.format = CLUSTER_FRAME_RING_FMT_XRGB8888,
 		.app_alive = 1u,
 	};
 
