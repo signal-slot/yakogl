@@ -135,16 +135,17 @@ if [ -n "$LEG" ]; then
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
     KNOB=$LKNOB CASES=217
     FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
-    # the fragment is the only source of the leg's cap and no-reserve (an
-    # absent line is Kconfig's default: cap 0, reserve on)
+    # the fragment is the only source of the leg's cap (it must state it) and
+    # no-reserve (an absent line is Kconfig's default: reserve on)
     FRAGCAP=0 FRAGNORES=n
     if [ -f "$FRAG" ]; then
         v=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=\([0-9]*\)$/\1/p' "$FRAG" | tail -1)
-        FRAGCAP=${v:-0}
+        [ -n "$v" ] || die "fragment ${FRAG#"$HERE"/} states no CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES"
+        FRAGCAP=$v
         v=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=\([yn]\)$/\1/p' "$FRAG" | tail -1)
         FRAGNORES=${v:-n}
     fi
-    [ -z "$CAP" ] || [ "$CAP" = "$FRAGCAP" ] || die "--leg $LEG's fragment caps the list at $FRAGCAP pages; --cap-pages $CAP disagrees"
+    [ -z "$CAP" ] || die "--leg $LEG takes its cap from the fragment; drop --cap-pages"
     CAP=$FRAGCAP
     if [ ! -f "$FRAG" ]; then
         MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$FLEG.conf is missing; nothing was built"
