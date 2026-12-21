@@ -194,7 +194,9 @@ pub struct MaliShader<'k> {
     /// texture and sampler tables, one per sampler the program reads, in
     /// binding order (texmore_2: `u_tex0`, `u_tex1`; case149_vsunits:
     /// `u_s0` .. `u_s15` of a vertex shader; each look-up's handle names
-    /// its index, [`nir_fs::tex_handle`]).
+    /// its index, [`nir_fs::tex_handle`]). A fragment shader's index
+    /// nothing reads (the elements of a sampler array below the first one
+    /// read) names the binding of the next index read.
     pub samplers: &'k [u8],
     /// Bit i: the look-up at descriptor index i ([`MaliShader::samplers`]
     /// `[i]`) is a cube map's (`TEX_SINGLE ... .cube`), whose texture
@@ -1682,11 +1684,22 @@ fn compile_stage<'s>(
         sc.info.compacted = f.compacted;
         /* the bindings by descriptor index ([`nir_fs::layout`] numbers them:
          * a look-up's sampler, a `textureSize`'s) */
+        let mut read = 0u64;
         for (index, sampler) in f.bound_samplers() {
             let i = usize::from(index);
             let slot = sc.samplers.get_mut(i).ok_or(MaliError::Defect(Defect::IrIndex))?;
             *slot = sampler;
             sc.nsamplers = sc.nsamplers.max(i + 1);
+            read |= 1u64.checked_shl(u32::from(index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        }
+        /* an index nothing reads below one that is read (`sa[0]` of a
+         * sampler array read at `sa[1]` only, which Mesa numbers 1:
+         * [`nir_fs::sampler_desc_index`]): Mesa binds no texture there
+         * (st_atom_texture.c:118-120); the draw binds one at every index of
+         * the list, so the hole names the binding of the next index read,
+         * a texture the draw samples anyway */
+        for i in (0..sc.nsamplers.saturating_sub(1)).rev().filter(|&i| (read >> i) & 1 == 0) {
+            sc.samplers[i] = sc.samplers[i + 1];
         }
         sc.info.sampler = sc.samplers[..sc.nsamplers].first().copied();
         for (_, t) in f.live_look_ups().filter(|(_, t)| t.cube.is_some()) {

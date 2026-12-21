@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+texture2D(u_a[0], v_coord) + texture2D(u_b[1], v_coord) of two 'sampler2D [2]' arrays: the first array is cut after its last element read, so the second look-up is descriptor index 2 (plan #494 item fix-tex-arrayelem, cause TA1).
