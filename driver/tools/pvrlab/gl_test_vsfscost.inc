@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+/* ---- case 262: vertex and fragment shader cost together (vsfscost) --------
+ * Included by gl_test.c after the other .inc cases (it uses that file's static
+ * helpers and is built wherever gl_test.c is, with no build-file change).
+ *
+ * Map line layers on the GC7000UL cost much more with a long vertex shader
+ * and a fragment shader that does real work than with either alone, and
+ * making the lines thinner did not help. This case measures the GPU time of
+ * one draw of VFC_NQ quads (two triangles each, quad indices 0,1,2,1,3,2)
+ * into a 512x512 RGBA8 texture, over a grid of:
+ *
+ *   - the vertex shader: T, one matrix (a few instructions); L, a stand-in of
+ *     the Mapbox line shader's shape (header and property blocks, a branch
+ *     per property, int / 256 colour decode; the shape of
+ *     tests/pvr_line_vs_cost.rs, not Mapbox's text); C<n>, a chain of n
+ *     maths steps on a uniform (long and few temporaries);
+ *   - the fragment shader: a chain of K steps
+ *     a = sqrt(abs(a * a.yzwx + a.zwxy)) + 1.0 / (abs(a) + 1.5) on a uniform;
+ *   - 0, 1, 3 or 7 vec4 varyings (written by the vertex shader, read by
+ *     the fragment shader);
+ *   - the quad: zero (no area), thin0 (0.125 px tall, between pixel centres:
+ *     rasterised, no pixel), thin1 (0.125 px over the centres: one row of 8
+ *     pixels), wide2 (8x2 px), big (64x64 px, as many quads as give wide2's
+ *     pixels).
+ *
+ * Every vertex shader reads the same two attributes from one buffer
+ * (FLOAT2 position, SHORT2 integer) so the front end's work is the same in
+ * every arm. Each arm runs once to warm up, then VFC_REPS times, each between
+ * two glFinish calls, with the driver's counters read around it. One line an
+ * arm: "gl_test: vsfscost <vs> r<rows> k<K> <quad>: <tris> tris, <px> px,
+ * busy <us> us min, <ns> ns/tri, <cyc> cyc, ..." and the PE/SH/RA profile
+ * counters of each repetition. PASS when no GL error is raised; the numbers
+ * are a log only. GC7000UL (Zephyr) only, SKIP elsewhere. Not in the set; by
+ * number.
+ * ------------------------------------------------------------------------- */
+#if defined(GL_TEST_VIVANTE) && defined(__ZEPHYR__)
+#include <gc_render.h>
+#include "hw/state_hi.xml.h"
+
+#define VFC_W    512u   /* target width and height */
+#define VFC_NQ   8192u  /* quads a draw */
+#define VFC_QL   8u     /* quad length in pixels (zero, thin, wide2) */
+#define VFC_BIG  64u    /* big quad side */
+#define VFC_REPS 3u
+#define VFC_SRC  6144u  /* the longest source */
+
+enum vfc_vs { VFC_VS_T, VFC_VS_L, VFC_VS_C10, VFC_VS_C20, VFC_VS_C40, VFC_VS_COUNT };
+enum vfc_sz { VFC_ZERO, VFC_THIN0, VFC_THIN1, VFC_WIDE2, VFC_BIGQ, VFC_SZ_COUNT };
+static const char *const vfc_vs_name[VFC_VS_COUNT] = { "T", "L", "C10", "C20", "C40" };
+static const char *const vfc_sz_name[VFC_SZ_COUNT] = { "zero", "thin0", "thin1", "wide2", "big" };
+static const uint8_t vfc_ks[] = { 0, 3, 10, 20 };
+#define VFC_NK (sizeof(vfc_ks) / sizeof(vfc_ks[0]))
+
+struct vfc_vtx {
+	float x, y;
+	int16_t ax, ay;
+};
+static struct vfc_vtx vfc_v[VFC_NQ * 4u];
+static uint16_t vfc_i[VFC_NQ * 6u];
+static char vfc_vsrc[VFC_SRC], vfc_fsrc[VFC_SRC];
+
+static const char vfc_step[] = "    a = sqrt(abs(a * a.yzwx + a.zwxy)) + 1.0 / (abs(a) + 1.5);\n";
+
+static int vfc_cat(char *buf, int at, const char *s)
+{
+	int n = snprintf(buf + at, VFC_SRC - (size_t)at, "%s", s);
+
+	return n < 0 || at + n >= (int)VFC_SRC ? (int)VFC_SRC : at + n;
+}
+
+static void vfc_rows_decl(char *buf, int *at, const char *dir, unsigned rows)
+{
+	char line[40];
+
+	for (unsigned r = 0; r < rows; r++) {
+		snprintf(line, sizeof(line), "%s vec4 v%u;\n", dir, r);
+		*at = vfc_cat(buf, *at, line);
+	}
+}
+
+/* the line shader's stand-in: tests/pvr_line_vs_cost.rs LINE_VS's shape,
+ * its inputs taken from the common attributes */
+static const char vfc_line_body[] =
+	"layout(std140) uniform Header { uvec4 header[3]; } u_h;\n"
+	"layout(std140) uniform Props { vec4 props[64]; } u_p;\n"
+	"uniform vec4 u_fallback;\n"
+	"vec2 unpack_float(const float packedValue) {\n"
+	"    int packedIntValue = int(packedValue);\n"
+	"    int v0 = packedIntValue / 256;\n"
+	"    return vec2(v0, packedIntValue - v0 * 256);\n"
+	"}\n"
+	"vec4 decode_color(const vec2 e) { return vec4(unpack_float(e[0]), unpack_float(e[1])); }\n"
+	"vec4 readColor(uint base, bool dd, uint off, vec4 fb) {\n"
+	"    if (!dd) return fb;\n"
+	"    vec4 v = u_p.props[base + off];\n"
+	"    return decode_color(v.xy);\n"
+	"}\n"
+	"float readFloat(uint base, bool dd, uint off, float fb) {\n"
+	"    if (!dd) return fb;\n"
+	"    vec4 s = u_p.props[base + off];\n"
+	"    return s.x + s.y;\n"
+	"}\n";
+
+static const char vfc_line_main[] =
+	"    ivec2 a_pos = a_aux;\n"
+	"    float a_feature_index = float(a_aux.x & 7);\n"
+	"    uint mask = u_h.header[0][0];\n"
+	"    uint blockSize = u_h.header[0][2];\n"
+	"    uint base = uint(a_feature_index) * blockSize;\n"
+	"    vec4 c = readColor(base, (mask & (1u << 0u)) != 0u, u_h.header[0][3], u_fallback);\n"
+	"    vec4 f = vec4(\n"
+	"        readFloat(base, (mask & (1u << 1u)) != 0u, u_h.header[1][0], u_fallback.x),\n"
+	"        readFloat(base, (mask & (1u << 2u)) != 0u, u_h.header[1][1], u_fallback.y),\n"
+	"        readFloat(base, (mask & (1u << 3u)) != 0u, u_h.header[1][2], u_fallback.z),\n"
+	"        readFloat(base, (mask & (1u << 4u)) != 0u, u_h.header[1][3], u_fallback.w));\n"
+	"    uint p = uint(a_pos.y);\n"
+	"    vec4 i = vec4(float(a_pos.x / 256), float(a_pos.x / -256), float(p / 256u), float(p % 256u));\n"
+	"    vec4 m = vec4(float(a_pos.x % 256), float(a_pos.y / 3), float(a_pos.y % 3), float(a_pos.x / 1));\n"
+	"    vec4 a = (c + f + i + m) * float(u_h.header[2].x);\n";
+
+/* the vertex shader of kind vs with rows varyings */
+static void vfc_make_vs(unsigned vs, unsigned rows)
+{
+	char *b = vfc_vsrc;
+	int at = 0;
+
+	at = vfc_cat(b, at, "#version 300 es\nprecision highp float;\nuniform mat4 u_m;\nuniform float u_z;\n"
+			    "uniform vec4 u_a;\nin vec2 a_xy;\nin ivec2 a_aux;\n");
+	vfc_rows_decl(b, &at, "out", rows);
+	if (vs == VFC_VS_L)
+		at = vfc_cat(b, at, vfc_line_body);
+	at = vfc_cat(b, at, "void main() {\n");
+	if (vs == VFC_VS_L) {
+		at = vfc_cat(b, at, vfc_line_main);
+	} else {
+		const unsigned n = vs == VFC_VS_C10 ? 10u : vs == VFC_VS_C20 ? 20u : vs == VFC_VS_C40 ? 40u : 0u;
+
+		at = vfc_cat(b, at, "    vec4 a = u_a + u_z * vec4(vec2(a_aux), a_xy);\n");
+		for (unsigned k = 0; k < n; k++)
+			at = vfc_cat(b, at, vfc_step);
+	}
+	for (unsigned r = 0; r < rows; r++) {
+		char line[64];
+
+		snprintf(line, sizeof(line), "    v%u = a + vec4(%u.0, a_xy, 1.0);\n", r, r);
+		at = vfc_cat(b, at, line);
+	}
+	at = vfc_cat(b, at, "    gl_Position = u_m * vec4(a_xy, 0.0, 1.0) + u_z * a;\n}\n");
+	(void)at;
+}
+
+/* the fragment shader of K steps with rows varyings */
+static void vfc_make_fs(unsigned k, unsigned rows)
+{
+	char *b = vfc_fsrc;
+	int at = 0;
+
+	at = vfc_cat(b, at, "#version 300 es\nprecision highp float;\nuniform vec4 u_b;\n");
+	vfc_rows_decl(b, &at, "in", rows);
+	at = vfc_cat(b, at, "out vec4 o;\nvoid main() {\n    vec4 a = u_b");
+	for (unsigned r = 0; r < rows; r++) {
+		char t[16];
+
+		snprintf(t, sizeof(t), " + v%u", r);
+		at = vfc_cat(b, at, t);
+	}
+	at = vfc_cat(b, at, ";\n");
+	for (unsigned s = 0; s < k; s++)
+		at = vfc_cat(b, at, vfc_step);
+	at = vfc_cat(b, at, "    o = a;\n}\n");
+	(void)at;
+}
+
+static void vfc_quad(struct vfc_vtx *v, float x0, float y0, float x1, float y1, uint32_t q)
+{
+	const float xs[4] = { x0, x1, x0, x1 }, ys[4] = { y0, y0, y1, y1 };
+
+	for (unsigned c = 0; c < 4u; c++) {
+		v[c].x = xs[c];
+		v[c].y = ys[c];
+		v[c].ax = (int16_t)(q * 4u + c);
+		v[c].ay = (int16_t)(q >> 3);
+	}
+}
+
+/* quads of one kind; returns how many, *px the pixels they cover */
+static uint32_t vfc_geometry(unsigned sz, uint32_t *px)
+{
+	const uint32_t cols = VFC_W / VFC_QL;
+	uint32_t n = VFC_NQ;
+
+	for (uint32_t q = 0; q < VFC_NQ; q++) {
+		const float x = (float)((q % cols) * VFC_QL), y = (float)((q / cols) * 2u);
+		struct vfc_vtx *v = &vfc_v[4u * q];
+
+		switch (sz) {
+		case VFC_ZERO: vfc_quad(v, x, y + 0.5f, x + VFC_QL, y + 0.5f, q); break;
+		case VFC_THIN0: vfc_quad(v, x, y + 0.75f, x + VFC_QL, y + 0.875f, q); break;
+		case VFC_THIN1: vfc_quad(v, x, y + 0.4375f, x + VFC_QL, y + 0.5625f, q); break;
+		case VFC_WIDE2: vfc_quad(v, x, y, x + VFC_QL, y + 2.0f, q); break;
+		default: {
+			const uint32_t bc = VFC_W / VFC_BIG;
+			const float bx = (float)((q % bc) * VFC_BIG), by = (float)((q / bc % bc) * VFC_BIG);
+
+			vfc_quad(v, bx, by, bx + VFC_BIG, by + VFC_BIG, q);
+			break;
+		}
+		}
+	}
+	switch (sz) {
+	case VFC_ZERO:
+	case VFC_THIN0: *px = 0; break;
+	case VFC_THIN1: *px = VFC_NQ * VFC_QL; break;
+	case VFC_WIDE2: *px = VFC_NQ * VFC_QL * 2u; break;
+	default:
+		n = VFC_NQ * VFC_QL * 2u / (VFC_BIG * VFC_BIG);
+		*px = n * VFC_BIG * VFC_BIG;
+		break;
+	}
+	return n;
+}
+
+struct vfc_arm {
+	uint8_t vs, rows, k, sz;
+};
+
+/* the PE, SH and RA signals of each repetition (MC_PROFILE_CONFIG0/1) */
+static const struct {
+	const char *pe, *sh, *ra;
+	uint32_t config0, config1;
+} vfc_sig[VFC_REPS] = {
+	{ "pe_drawn", "sh_px", "ra_px",
+	  VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE | VIVS_MC_PROFILE_CONFIG0_SH_RENDERED_PIXEL_COUNTER,
+	  VIVS_MC_PROFILE_CONFIG1_RA_VALID_PIXEL_COUNT },
+	{ "pe_killed", "sh_ps_inst", "ra_quads",
+	  VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_KILLED_BY_COLOR_PIPE | VIVS_MC_PROFILE_CONFIG0_SH_PS_INST_COUNTER,
+	  VIVS_MC_PROFILE_CONFIG1_RA_TOTAL_QUAD_COUNT },
+	{ "pe_depth", "sh_vs_inst", "ra_prims",
+	  VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_DEPTH_PIPE | VIVS_MC_PROFILE_CONFIG0_SH_VS_INST_COUNTER,
+	  VIVS_MC_PROFILE_CONFIG1_RA_TOTAL_PRIMITIVE_COUNT },
+};
+
+static int case_vsfscost(void)
+{
+	/* pixels -> clip over the 512x512 target */
+	static const float m[16] = {
+		2.0f / VFC_W, 0, 0, 0, 0, 2.0f / VFC_W, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1,
+	};
+	static GLuint prog[VFC_VS_COUNT][4][VFC_NK];
+	static struct vfc_arm arms[96];
+	GLuint tex = 0, fbo = 0, ib = 0, vb[VFC_SZ_COUNT] = { 0 }, ubo[2] = { 0 };
+	uint32_t nq[VFC_SZ_COUNT], px[VFC_SZ_COUNT];
+	unsigned narms = 0;
+	bool ok = true;
+
+	free_all_objects();
+	memset(prog, 0, sizeof(prog));
+
+	/* the grid: A, both main vertex shaders x K x every quad, no varyings;
+	 * B, 7 varyings; C, the chain vertex shaders */
+	for (unsigned vs = VFC_VS_T; vs <= VFC_VS_L; vs++)
+		for (unsigned k = 0; k < VFC_NK; k++)
+			for (unsigned sz = 0; sz < VFC_SZ_COUNT; sz++)
+				arms[narms++] = (struct vfc_arm){ (uint8_t)vs, 0, (uint8_t)k, (uint8_t)sz };
+	for (unsigned vs = VFC_VS_T; vs <= VFC_VS_L; vs++)
+		for (unsigned k = 0; k < VFC_NK; k += 2u)
+			for (unsigned sz = VFC_ZERO; sz <= VFC_WIDE2; sz += VFC_WIDE2)
+				arms[narms++] = (struct vfc_arm){ (uint8_t)vs, 7, (uint8_t)k, (uint8_t)sz };
+	/* the output count alone: 1 and 3 varyings; the long chain with 7 */
+	for (unsigned vs = VFC_VS_T; vs <= VFC_VS_L; vs++)
+		for (unsigned rows = 1; rows <= 3u; rows += 2u)
+			arms[narms++] = (struct vfc_arm){ (uint8_t)vs, (uint8_t)rows, 0, VFC_ZERO };
+	arms[narms++] = (struct vfc_arm){ VFC_VS_C40, 7, 0, VFC_ZERO };
+	arms[narms++] = (struct vfc_arm){ VFC_VS_C40, 7, 2, VFC_WIDE2 };
+	for (unsigned vs = VFC_VS_C10; vs <= VFC_VS_C40; vs++)
+		for (unsigned k = 0; k < VFC_NK; k++)
+			if (k != 1u)
+				for (unsigned sz = VFC_ZERO; sz <= VFC_WIDE2; sz += VFC_WIDE2)
+					arms[narms++] = (struct vfc_arm){ (uint8_t)vs, 0, (uint8_t)k, (uint8_t)sz };
+
+	/* geometry: one vertex buffer per quad kind, one index buffer */
+	for (uint32_t q = 0; q < VFC_NQ; q++) {
+		static const uint8_t k6[6] = { 0, 1, 2, 1, 3, 2 };
+
+		for (unsigned c = 0; c < 6u; c++)
+			vfc_i[6u * q + c] = (uint16_t)(4u * q + k6[c]);
+	}
+	glGenBuffers(1, &ib);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(vfc_i), vfc_i, GL_STATIC_DRAW);
+	glGenBuffers(VFC_SZ_COUNT, vb);
+	for (unsigned sz = 0; sz < VFC_SZ_COUNT; sz++) {
+		nq[sz] = vfc_geometry(sz, &px[sz]);
+		glBindBuffer(GL_ARRAY_BUFFER, vb[sz]);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(nq[sz] * 4u * sizeof(struct vfc_vtx)), vfc_v, GL_STATIC_DRAW);
+	}
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+	/* the line shader's blocks: every mask bit set, block size 4, the
+	 * offsets 0..4, so every property is read */
+	{
+		static const uint32_t header[12] = { 0x1fu, 0, 4u, 0, 1u, 2u, 3u, 4u, 1u, 0, 0, 0 };
+		static float props[64 * 4];
+
+		for (unsigned i = 0; i < 64u * 4u; i++)
+			props[i] = (float)(i * 37u % 1000u);
+		glGenBuffers(2, ubo);
+		glBindBuffer(GL_UNIFORM_BUFFER, ubo[0]);
+		glBufferData(GL_UNIFORM_BUFFER, sizeof(header), header, GL_STATIC_DRAW);
+		glBindBuffer(GL_UNIFORM_BUFFER, ubo[1]);
+		glBufferData(GL_UNIFORM_BUFFER, sizeof(props), props, GL_STATIC_DRAW);
+		glBindBuffer(GL_UNIFORM_BUFFER, 0);
+		glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo[0]);
+		glBindBufferBase(GL_UNIFORM_BUFFER, 1, ubo[1]);
+	}
+
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VFC_W, VFC_W, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+		pr_err("gl_test: vsfscost: the target is not complete\n");
+		ok = false;
+		goto out;
+	}
+	glViewport(0, 0, VFC_W, VFC_W);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glFinish();
+	if (!check_gl_error("vsfscost setup")) {
+		ok = false;
+		goto out;
+	}
+	pr_info("gl_test: vsfscost: %u arms, %u quads a draw, target %ux%u RGBA8 texture\n", narms, VFC_NQ, VFC_W,
+		VFC_W);
+
+	for (unsigned ai = 0; ai < narms; ai++) {
+		const struct vfc_arm *a = &arms[ai];
+		const unsigned ri = a->rows == 7u ? 3u : a->rows == 3u ? 2u : a->rows;
+		GLuint *pp = &prog[a->vs][ri][a->k];
+		uint64_t busy_min = UINT64_MAX;
+		uint32_t cyc_min = UINT32_MAX, wall_min = UINT32_MAX;
+		uint32_t pe[VFC_REPS], sh[VFC_REPS], ra[VFC_REPS];
+		GLint loc;
+
+		if (!*pp) {
+			vfc_make_vs(a->vs, a->rows);
+			vfc_make_fs(vfc_ks[a->k], a->rows);
+			*pp = link_program(vfc_vsrc, vfc_fsrc);
+			if (!*pp) {
+				pr_err("gl_test: vsfscost %s r%u k%u: did not link\n", vfc_vs_name[a->vs], a->rows,
+				       vfc_ks[a->k]);
+				ok = false;
+				continue;
+			}
+			glUseProgram(*pp);
+			glUniformMatrix4fv(glGetUniformLocation(*pp, "u_m"), 1, GL_FALSE, m);
+			glUniform1f(glGetUniformLocation(*pp, "u_z"), 0.0f);
+			glUniform4f(glGetUniformLocation(*pp, "u_b"), 0.2f, 0.4f, 0.6f, 0.8f);
+			if (a->vs != VFC_VS_L) {
+				glUniform4f(glGetUniformLocation(*pp, "u_a"), 0.3f, 0.5f, 0.7f, 0.9f);
+			} else {
+				glUniform4f(glGetUniformLocation(*pp, "u_fallback"), 0.1f, 0.2f, 0.3f, 0.4f);
+				glUniformBlockBinding(*pp, glGetUniformBlockIndex(*pp, "Header"), 0);
+				glUniformBlockBinding(*pp, glGetUniformBlockIndex(*pp, "Props"), 1);
+			}
+		}
+		glUseProgram(*pp);
+		for (unsigned j = 0; j < 8u; j++)
+			glDisableVertexAttribArray(j);
+		glBindBuffer(GL_ARRAY_BUFFER, vb[a->sz]);
+		loc = glGetAttribLocation(*pp, "a_xy");
+		glVertexAttribPointer((GLuint)loc, 2, GL_FLOAT, GL_FALSE, sizeof(struct vfc_vtx), (const void *)0);
+		glEnableVertexAttribArray((GLuint)loc);
+		loc = glGetAttribLocation(*pp, "a_aux");
+		glVertexAttribIPointer((GLuint)loc, 2, GL_SHORT, sizeof(struct vfc_vtx), (const void *)8);
+		glEnableVertexAttribArray((GLuint)loc);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+
+		glDrawElements(GL_TRIANGLES, (GLsizei)(nq[a->sz] * 6u), GL_UNSIGNED_SHORT, NULL); /* warm-up */
+		glFinish();
+		for (unsigned r = 0; r < VFC_REPS; r++) {
+			struct gc_render_perf p0, p1;
+			uint32_t t0, wall, cyc;
+			uint64_t busy;
+
+			gc_render_perf_select(vfc_sig[r].config0, vfc_sig[r].config1);
+			gc_render_perf(&p0);
+			t0 = now_ms();
+			glDrawElements(GL_TRIANGLES, (GLsizei)(nq[a->sz] * 6u), GL_UNSIGNED_SHORT, NULL);
+			glFinish();
+			wall = now_ms() - t0;
+			gc_render_perf(&p1);
+			busy = p1.gpu_busy_ns - p0.gpu_busy_ns;
+			cyc = (p1.hi_total_cycles - p0.hi_total_cycles) - (p1.hi_idle_cycles - p0.hi_idle_cycles);
+			pe[r] = p1.mc_pe - p0.mc_pe;
+			sh[r] = p1.mc_sh - p0.mc_sh;
+			ra[r] = p1.mc_ra - p0.mc_ra;
+			if (busy < busy_min) {
+				busy_min = busy;
+				cyc_min = cyc;
+			}
+			if (wall < wall_min)
+				wall_min = wall;
+		}
+		{
+			const uint32_t tris = nq[a->sz] * 2u;
+			/* hundredths of a ns a triangle */
+			const uint32_t ns_c = (uint32_t)(busy_min * 100u / tris);
+
+			pr_info("gl_test: vsfscost %s r%u k%u %s: %u tris, %u px, busy %u us min, %u.%02u ns/tri, "
+				"%u cyc, wall %u ms\n",
+				vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], tris, px[a->sz],
+				(uint32_t)(busy_min / 1000u), ns_c / 100u, ns_c % 100u, cyc_min, wall_min);
+			/* the counters depend on the quad kind alone: printed with
+			 * the first arm of each */
+			if (ai < VFC_SZ_COUNT)
+				pr_info("gl_test: vsfscost %s r%u k%u %s: %s %u %s %u %s %u | %s %u %s %u %s %u | "
+					"%s %u %s %u %s %u\n",
+					vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], vfc_sig[0].pe,
+					pe[0], vfc_sig[0].sh, sh[0], vfc_sig[0].ra, ra[0], vfc_sig[1].pe, pe[1],
+					vfc_sig[1].sh, sh[1], vfc_sig[1].ra, ra[1], vfc_sig[2].pe, pe[2], vfc_sig[2].sh,
+					sh[2], vfc_sig[2].ra, ra[2]);
+		}
+		if (!check_gl_error("vsfscost arm"))
+			ok = false;
+	}
+	gc_render_perf_select(0, 0);
+
+out:
+	for (unsigned j = 0; j < 8u; j++)
+		glDisableVertexAttribArray(j);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glBindBufferBase(GL_UNIFORM_BUFFER, 0, 0);
+	glBindBufferBase(GL_UNIFORM_BUFFER, 1, 0);
+	glUseProgram(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &tex);
+	glDeleteBuffers(1, &ib);
+	glDeleteBuffers(VFC_SZ_COUNT, vb);
+	glDeleteBuffers(2, ubo);
+	for (unsigned vs = 0; vs < VFC_VS_COUNT; vs++)
+		for (unsigned ri = 0; ri < 4u; ri++)
+			for (unsigned k = 0; k < VFC_NK; k++)
+				if (prog[vs][ri][k])
+					glDeleteProgram(prog[vs][ri][k]);
+	return ok && check_gl_error("vsfscost teardown") ? 0 : -1;
+}
+#else
+static int case_vsfscost(void)
+{
+	return -3; /* skipped by name: the GC7000UL under Zephyr only */
+}
+#endif
