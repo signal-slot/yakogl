@@ -136,10 +136,19 @@ pub(super) fn named_locals(
 /// the store and the read must be in one block, the read possibly the
 /// condition of the `if` that ends it, read whole (`conds`, cf.rs
 /// `cond_marks`).
+///
+/// A local GLSL grafted already may be read in a later local's
+/// right-hand side (`float x = a * 0.2; vec4 g = x * b; p = g;`): the
+/// later graft moves that read with its tree, so the earlier right-hand
+/// side is made where the later local is read (`nested`, [`Tx::nested`]),
+/// and an assignment between the later store and its read must not write
+/// a variable either right-hand side reads.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn grafts(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
+    nested: &mut [u32],
     calls: &[Call],
     steps: &[Step],
     conds: &[u8],
@@ -320,10 +329,7 @@ pub(super) fn grafts(
         let killed = nodes[ps + 1..pr].iter().any(|node| {
             let Step::Instr(id) = *node else { return false };
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
-            tree[..n].iter().any(|&v| {
-                chain[v.0 as usize] != Chain::PostCopy
-                    && matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local)
-            })
+            tree[..n].iter().any(|&v| reads_local(m, chain, nested, v, local, 0))
         });
         if killed {
             if in_look_up {
@@ -351,6 +357,15 @@ pub(super) fn grafts(
             {
                 continue;
             }
+            /* an earlier grafted local's read: its right-hand side moves
+             * with this one (the walk makes it at this read, alu.rs) */
+            if uses[i] == 1 && matches!(chain[i], Chain::GraftRead(_)) && nested[i] == NOT_NESTED && !in_arg {
+                if nest_depth(nested, i, 0) >= MAX_NEST {
+                    return Err(shape("a grafted local nested in more than 16 grafted right-hand sides (not built)"));
+                }
+                nested[i] = r as u32;
+                continue;
+            }
             if uses[i] != 1 || chain[i] != Chain::No {
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
@@ -369,6 +384,56 @@ pub(super) fn grafts(
         chain[r] = Chain::GraftRead(s as u32);
     }
     Ok(())
+}
+
+/// How deep [`grafts`] nests grafted right-hand sides in one another: a
+/// read nested deeper is refused. The walk makes a nested right-hand side
+/// by recursion (alu.rs) and [`reads_local`] follows the nesting, both on
+/// the stack; a chain of copies (`a1 = a0; a2 = a1; ...`) would otherwise
+/// nest as deep as the shader is long.
+const MAX_NEST: u32 = 16;
+
+/// The levels of grafted right-hand sides at the grafted local's read `i`:
+/// its own and, below it, the deepest of the reads nested in it
+/// ([`Tx::nested`]), counted to [`MAX_NEST`] at most.
+fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
+    if depth >= MAX_NEST {
+        return MAX_NEST;
+    }
+    let below = (0..nested.len()).filter(|&k| nested[k] == i as u32).map(|k| nest_depth(nested, k, depth + 1)).max();
+    below.unwrap_or(depth + 1)
+}
+
+/// The value `v` of a grafted right-hand side reads the local `local`:
+/// it is a read of it, or a read of a grafted local whose right-hand side
+/// (its values marked [`Chain::Graft`] of that read, and the reads nested
+/// in it) does.
+fn reads_local(
+    m: &Module<'_>,
+    chain: &[Chain],
+    nested: &[u32],
+    v: ValueId,
+    local: crate::shaderc::online::ir::LocalId,
+    depth: u32,
+) -> bool {
+    let i = v.0 as usize;
+    if chain[i] == Chain::PostCopy {
+        return false;
+    }
+    if matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local) {
+        return true;
+    }
+    if !matches!(chain[i], Chain::GraftRead(_)) {
+        return false;
+    }
+    /* deeper than [`grafts`] nests: read as killed, never as free */
+    if depth > MAX_NEST {
+        return true;
+    }
+    (0..chain.len()).any(|k| {
+        (chain[k] == Chain::Graft(v.0) || nested[k] == v.0)
+            && reads_local(m, chain, nested, ValueId(k as u32), local, depth + 1)
+    })
 }
 
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's
