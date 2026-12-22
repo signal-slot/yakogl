@@ -7,13 +7,14 @@ use super::vars::{float_type, uniform_at};
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
 
-/// A matrix column the IR reads: `LoadUniform` of column `col` of the
-/// matrix uniform `u` (element `elem` of an array).
 /// The element of a column read at a run-time index (a matrix array's
 /// select, aggregates.rs `UniColumn`).
 const AT_INDEX: u16 = u16::MAX;
 
-fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
+/// A matrix column the IR reads: `LoadUniform` of column `col` of the
+/// matrix uniform `u` (element `elem` of an array). Also glsl_const.rs's
+/// (a matrix product's folded vector).
+pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
     if let Some(c) = super::aggregates::uniform_column_of(m, v) {
         return (c.base == BaseType::Float).then_some((c.u, AT_INDEX, c.col));
     }
