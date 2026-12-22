@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, step, smoothstep, pow, cross and clamp)
+//    reflect, mix, step, smoothstep, pow, cross, clamp and mod)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
 // Upstream-License: MIT
@@ -69,6 +69,7 @@ pub(super) mod cross;
 pub(super) mod distance;
 pub(super) mod exp;
 pub(super) mod faceforward;
+pub(super) mod fmod;
 pub(super) mod length;
 pub(super) mod log;
 pub(super) mod mix;
@@ -127,6 +128,7 @@ bodies! {
     distance => Distance,
     exp => Exp,
     faceforward => Faceforward,
+    fmod => Fmod,
     length => Length,
     log => Log,
     mix => Mix,

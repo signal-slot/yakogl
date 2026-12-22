@@ -448,6 +448,46 @@ minus a varying's lane as an operand is refused as `ColourForm` (the
 smallest form: `vec2 c = vec2(x.x, u.y - x.y); gl_FragColor = vec4(c *
 c, 0.0, 1.0);`). Rules 5 and 7 of 5.3 stay behind it.
 
+### 5.12 `mod` on the shader NIR path (snir-mod-body, cause 3 of 5.10's list)
+
+Cause 3 of the list that ends 5.10: the path refused every call to `mod`
+("a call to mod (Mesa's body is not translated yet, S10c)"). Mesa's body
+is one operation: builtin_functions.cpp `_mod` (:6672-6677) is `binop(..,
+ir_binop_mod, x_type, x_type, y_type)`, `return x % y` of x's type with a
+`y` of that type or a float. No GLSL pass rewrites it, and glsl_to_nir
+makes it one `fmod` (glsl_to_nir.cpp:2431-2434), the float `y` broadcast,
+16-bit in the copy `lower_precision` lowered. `x - y * floor(x / y)` is
+NIR's own, later: nir_opt_algebraic's `lower_fmod` rule, which bifrost
+sets (bifrost_compile.h:87) and the path already had (`rules_opt.rs`). So
+`src/shaderc/online/nir/builtins/fmod.rs` (`Body::Fmod`; the file is named
+for the opcode, `mod` being Rust's keyword) reads `x`, reads `y` and
+builds the `fmod`; the front end's own expansion (`frcp`, `fmul`,
+`ffloor`, `fneg`, `ffma`) is dropped as any built body's is. A call of
+constants alone stays GLSL's folding (`glsl_const`).
+
+The test is `tests/mali_gm2_terrain_mod.rs`. Byte-equal on the path, in
+the product too, four new references drawn on Mesa 26.2.1's drm-shim
+(`tools/mali/deqp_ref.sh --instrument shim`, `.nir.sha` by
+`tools/mali/nir_refs.sh`):
+
+| Reference | Form |
+|---|---|
+| gm2_terrmod_1 | 1637's `permute`: `mod(((x * 34.0) + 1.0) * x, 289.0)` of a highp `vec4` parameter in a mediump shader (all fp32) |
+| gm2_terrmod_2 | 1637's `i = mod(i, 289.0)`: a mediump `vec3` (a `floor`) by a float, the 16-bit lowered body |
+| gm2_terrmod_3 | mediump: a float by a uniform float, and a `vec2` by a `vec2` |
+| gm2_terrmod_4 | the same at highp |
+
+Of the committed references whose source calls `mod`, those the path
+refused only for `mod` now compile there and are byte-equal (the dEQP
+`mod` families, gm2_terrarith_2, _3 and _9, gm2_fma_6 among them); the
+others are refused on the path for another cause and keep the old walks'
+verdict. None compiles to other words; the test holds that for every
+reference on disk that calls `mod`.
+
+With causes 1 and 2 written out by hand (a local variant of the glmark2
+text, never committed), 1637 on the path now passes both `mod` calls and
+meets cause 4, the 256-variable guard.
+
 ### 5.10 `step` and its `min` / `max` on the shader NIR path (terrain-1637-finish, rule 5)
 
 Rule 5 of 5.3 was planned in the old walk's pair graph
