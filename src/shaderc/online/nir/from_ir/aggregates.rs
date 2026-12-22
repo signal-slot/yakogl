@@ -417,6 +417,57 @@ fn select(m: &Module<'_>, root: ValueId) -> Result<Select, PassError> {
     }
 }
 
+/// A select whose elements are one column `col` of every element of a
+/// matrix uniform array's variable: the uniform, the column, its rows and
+/// the base type. glsl_to_nir reads it as `deref_array(deref_array(var,
+/// index), col)`, and `nir_lower_io` gives that one `load_uniform` at
+/// `index * cols + col` columns (uniform_index.rs).
+pub(super) struct UniColumn {
+    pub(super) u: usize,
+    pub(super) col: u8,
+    pub(super) rows: u8,
+    pub(super) cols: u8,
+    pub(super) base: BaseType,
+}
+
+/// [`UniColumn`] of the select `s`, `None` when its elements are not that.
+fn uniform_select(m: &Module<'_>, s: &Select) -> Option<UniColumn> {
+    let mut found: Option<UniColumn> = None;
+    for (k, e) in s.els[..s.n].iter().enumerate() {
+        let Some(&Op::LoadUniform { dword_off, comps }) = m.def(e.val) else { return None };
+        let (u, at) = super::vars::uniform_at(m, dword_off)?;
+        let d = m.uniforms[u];
+        let (_, rows, cols, base) = super::vars::uniform_type(d.gl_type)?;
+        if cols < 2
+            || comps != rows
+            || usize::from(d.array_len) != s.n
+            || usize::from(at.elem) != k
+            || at.lane != 0
+            || d.name.contains('.')
+            || d.name.starts_with("gl_")
+            || usize::from(width(m, e.val)) != usize::from(rows)
+            || (0..usize::from(rows)).any(|c| usize::from(e.swizzle[c]) != c)
+        {
+            return None;
+        }
+        match &found {
+            None => found = Some(UniColumn { u, col: at.col, rows, cols, base }),
+            Some(f) if f.u != u || f.col != at.col => return None,
+            _ => {}
+        }
+    }
+    found
+}
+
+/// [`UniColumn`] of the run-time index's select whose last `Bcsel` is `v`
+/// (a matrix product's column, matrix.rs).
+pub(super) fn uniform_column_of(m: &Module<'_>, v: ValueId) -> Option<UniColumn> {
+    if m.origin_of(v) != Some(Origin::Index) || !matches!(m.def(v), Some(Op::Alu(AluOp::Bcsel, _))) {
+        return None;
+    }
+    uniform_select(m, &select(m, v).ok()?)
+}
+
 /// The holder, the place of the run-time index in the chain, and slot of
 /// element 0, of a select's elements: each a whole read of one slot of
 /// one holder ([`elements`]).
@@ -632,7 +683,9 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             continue;
         }
         let s = select(m, v)?;
-        select_elements(m, &s)?;
+        if uniform_select(m, &s).is_none() {
+            select_elements(m, &s)?;
+        }
         let one = |x: ValueId| uses.get(x.0 as usize) == Some(&1);
         if s.els[..s.n].iter().any(|e| !one(e.val) || chain[e.val.0 as usize] != Chain::No)
             || s.eqs[..s.n - 1].iter().any(|&e| !one(e))
@@ -1497,11 +1550,36 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.store_deref(dst, v, comps, (1 << comps) - 1)
     }
 
+    /// A matrix uniform array's column at a run-time index ([`UniColumn`]):
+    /// the column's constant index first, then the run-time index's read
+    /// (glsl_to_nir evaluates the last index first), `deref_var`, the
+    /// element's `deref_array`, the column's, and `load_deref`.
+    fn uniform_column_read(&mut self, root: ValueId, s: &Select, c: &UniColumn) -> Result<Val, PassError> {
+        let mark = self.mark(self.b.cursor);
+        let col = self.index(u32::from(c.col))?;
+        let i = self.dynamic_index(root, s.index)?;
+        let var = self.uniform_var(c.u, c.rows, c.cols, c.base)?;
+        let d = self.b.deref_var(var)?;
+        let e = self.b.sh.deref_array_create(d, i)?;
+        self.b.insert(e)?;
+        let e = self.b.sh.instr(e).def;
+        let x = self.b.sh.deref_array_create(e, col)?;
+        self.b.insert(x)?;
+        let x = self.b.sh.instr(x).def;
+        let def = self.load_deref(x, c.rows)?;
+        let def = self.narrow_read(root, def)?;
+        self.first[root.0 as usize] = self.made_since(mark);
+        Ok(Val { def, swz: [0, 1, 2, 3] })
+    }
+
     /// The read at a run-time index whose select's last `Bcsel` is `root`
     /// ([`index_reads`]): the element's chain with the index's read made
     /// at its place among the indices, then `load_deref`.
     pub(super) fn index_read(&mut self, root: ValueId) -> Result<Val, PassError> {
         let s = select(self.m, root)?;
+        if let Some(c) = uniform_select(self.m, &s) {
+            return self.uniform_column_read(root, &s, &c);
+        }
         let (s0, at) = select_elements(self.m, &s)?;
         let mark = self.mark(self.b.cursor);
         let d = self.slot_deref(s0, Some((at, root, s.index)))?;

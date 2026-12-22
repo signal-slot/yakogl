@@ -30,9 +30,8 @@
 //!   (src/shaderc/online/mali/snir/uniform_index_tests.rs
 //!   `an_int_or_bool_element_at_a_uniform_s_index_is_mesa_s_ld_pka`).
 //!
-//! Not taken yet, refused by name: a matrix array (the front end reads it
-//! as a select among every element's columns, from_ir/aggregates.rs) and
-//! a struct's array or an array of structs (no struct uniform is a
+//! A matrix array is tests/mali_snir_uniidx_mat.rs's. Not taken yet,
+//! refused by name: a struct's array or an array of structs (no struct uniform is a
 //! variable on the path yet).
 //!
 //! ```text

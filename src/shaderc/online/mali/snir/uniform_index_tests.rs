@@ -164,3 +164,35 @@ fn an_int_or_bool_element_at_a_uniform_s_index_is_mesa_s_ld_pka() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// The matrix array pairs (tests/fixtures/mali_snir_uniidx_mat, from
+/// aggregates.rs `uniform_select`).
+const MATRIX_PAIRS: &[&str] =
+    &["uniidx_mat2_fs", "uniidx_mat2_vs", "uniidx_mat3_fs", "uniidx_mat3_vs", "uniidx_mat4_fs", "uniidx_mat4_vs"];
+
+/// Both stages of every matrix array pair are Mesa's words: each column
+/// of the product is the element's `deref_array` at the index, read again
+/// per term.
+#[test]
+fn a_matrix_array_element_at_a_uniform_s_index_is_mesa_s_ld_pka() {
+    let fixture = |name: &str| {
+        let p = format!("{}/tests/fixtures/mali_snir_uniidx_mat/{name}", repo_root!());
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"))
+    };
+    let mut buf = std::vec![0u8; 32 << 20];
+    let mut bad = Vec::new();
+    for &name in MATRIX_PAIRS {
+        let (vs, fs, json) = (
+            fixture(&format!("{name}.vert")),
+            fixture(&format!("{name}.frag")),
+            fixture(&format!("{name}.expect.json")),
+        );
+        for (stage, what) in [(SHC_STAGE_VERTEX, "vs"), (SHC_STAGE_FRAGMENT, "fs")] {
+            let v = stage_verdict(&vs, &fs, &json, stage, &mut buf);
+            if v != Verdict::Equal {
+                bad.push(format!("{name} {what}: {v:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
