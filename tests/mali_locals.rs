@@ -86,8 +86,25 @@ fn the_cap_is_512_locals_in_both_stages() {
     mali_ref::compile_pair(&vs(512), FS).unwrap_or_else(|e| panic!("512 vertex locals: {e}"));
     mali_ref::compile_pair(VS, &fs(512)).unwrap_or_else(|e| panic!("512 fragment locals: {e}"));
     let text = "a shader with more than 256 local variables";
-    mali_ref::assert_refused(&vs(513), FS, text);
-    mali_ref::assert_refused(VS, &fs(513), text);
+    #[cfg(not(feature = "mali-shader-nir"))]
+    {
+        mali_ref::assert_refused(&vs(513), FS, text);
+        mali_ref::assert_refused(VS, &fs(513), text);
+    }
+    /* the shader NIR path grafts each local into the next as GLSL's tree
+     * grafting does (from_ir/glsl_ir.rs `grafts`): the program the old
+     * walks refuse is the one of no local, Mesa's */
+    #[cfg(feature = "mali-shader-nir")]
+    {
+        let _ = text;
+        let none = |vs: &str, fs: &str| mali_ref::compile_pair(vs, fs).unwrap_or_else(|e| panic!("no local: {e}"));
+        let vs_none = "attribute vec4 p; void main() { gl_Position = vec4(p.x); }";
+        let fs_none = "precision highp float; varying float v; void main() { gl_FragColor = vec4(v); }";
+        let got = mali_ref::compile_pair(&vs(513), FS).unwrap_or_else(|e| panic!("513 vertex locals: {e}"));
+        assert_eq!(got.vs.code, none(vs_none, FS).vs.code, "513 vertex locals grafted away");
+        let got = mali_ref::compile_pair(VS, &fs(513)).unwrap_or_else(|e| panic!("513 fragment locals: {e}"));
+        assert_eq!(got.fs.code, none(VS, fs_none).fs.code, "513 fragment locals grafted away");
+    }
 }
 
 /// `src` with `n` locals no one reads declared first in `main`.

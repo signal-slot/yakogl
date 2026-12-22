@@ -329,6 +329,7 @@ pub(super) fn grafts(
             tree[..n].iter().any(|&v| {
                 chain[v.0 as usize] != Chain::PostCopy
                     && matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local)
+                    || nested_reads(m, chain, v, local)
             })
         });
         if killed {
@@ -357,6 +358,16 @@ pub(super) fn grafts(
             {
                 continue;
             }
+            /* the read of a local grafted before: GLSL grafts its
+             * right-hand side into this one first (opt_tree_grafting.cpp
+             * visits the assignments in order, :384-398), so this graft
+             * moves both; the read is made with this one's ([`Tx::instr`]) */
+            if let (1, Chain::GraftRead(graft)) = (uses[i], chain[i]) {
+                if !in_arg {
+                    chain[i] = Chain::GraftNest { graft, read: r as u32 };
+                    continue;
+                }
+            }
             if uses[i] != 1 || chain[i] != Chain::No {
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
@@ -375,6 +386,39 @@ pub(super) fn grafts(
         chain[r] = Chain::GraftRead(s as u32);
     }
     Ok(())
+}
+
+/// The value `v` is a grafted local's read ([`Chain::GraftRead`] or
+/// [`Chain::GraftNest`]) whose right-hand side, its own nested grafts
+/// included, reads the local `local`.
+fn nested_reads(m: &Module<'_>, chain: &[Chain], v: ValueId, local: crate::shaderc::online::ir::LocalId) -> bool {
+    let mut todo = [ValueId(0); 64];
+    let mut n = 0;
+    if matches!(chain[v.0 as usize], Chain::GraftRead(_) | Chain::GraftNest { .. }) {
+        todo[0] = v;
+        n = 1;
+    }
+    while n > 0 {
+        n -= 1;
+        let r = todo[n].0;
+        for (k, c) in chain.iter().enumerate() {
+            let nested = matches!(*c, Chain::GraftNest { read, .. } if read == r);
+            if *c != Chain::Graft(r) && !nested {
+                continue;
+            }
+            if matches!(m.def(ValueId(k as u32)), Some(&Op::LoadLocal { local: x, .. }) if x == local) {
+                return true;
+            }
+            if nested {
+                if n == todo.len() {
+                    return true;
+                }
+                todo[n] = ValueId(k as u32);
+                n += 1;
+            }
+        }
+    }
+    false
 }
 
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's

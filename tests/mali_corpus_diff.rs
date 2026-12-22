@@ -85,9 +85,11 @@ fn the_corpus_programs_are_measured_against_mesa() {
     std::fs::create_dir_all(&tmp).expect("a scratch directory");
     let copy = |from: &str, to: &str| std::fs::copy(td.join(from), tmp.join(to)).expect("a testdata file");
     /* 513 locals: a table's limit on both paths (`tests/mali_ref_selftest.rs`
-     * `a_refused_shape_stays_refused`), with or without `mali-shader-nir` */
+     * `a_refused_shape_stays_refused`), with or without `mali-shader-nir`;
+     * each is read twice, so GLSL's tree grafting (which the shader NIR
+     * path does) removes none of them */
     let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{0} + a{0}", i - 1) }))
         .collect();
     let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
     std::fs::write(tmp.join("r.vert"), vs).expect("a scratch file");

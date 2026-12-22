@@ -733,9 +733,11 @@ fn refusal_leaves_the_context_usable() {
     // SAFETY: plain GL calls.
     unsafe { glUseProgram(good) };
     assert_eq!(err(), GL_NO_ERROR);
-    /* refused by construction: one local past the locals table's 512 */
+    /* refused by construction: one local past the locals table's 512, each
+     * read twice (a local copied once is grafted away by GLSL's tree
+     * grafting, which the shader NIR path does) */
     let locals: String = (0..513)
-        .map(|i| if i == 0 { "float a0 = v_uv.x; ".to_string() } else { format!("float a{i} = a{}; ", i - 1) })
+        .map(|i| if i == 0 { "float a0 = v_uv.x; ".to_string() } else { format!("float a{i} = a{0} + a{0}; ", i - 1) })
         .collect();
     let fs = format!(
         "precision highp float; varying highp vec2 v_uv; void main() {{ {locals} gl_FragColor = vec4(a512); }}"

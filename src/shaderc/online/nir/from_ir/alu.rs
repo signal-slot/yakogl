@@ -45,6 +45,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::CtorConst
             | Chain::Defer(_)
             | Chain::DeferGraft { .. }
+            | Chain::GraftNest { .. }
             | Chain::DeferVec(_)
             | Chain::Step
             | Chain::Arg { .. }
@@ -69,6 +70,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     if self.chain[k] == Chain::Graft(v.0) {
                         self.chain[k] = Chain::No;
                         self.instr(ValueId(k as u32))?;
+                    } else if let Chain::GraftNest { graft, read } = self.chain[k] {
+                        /* a grafted local's read in it ([`grafts`]) */
+                        if read == v.0 {
+                            self.chain[k] = Chain::GraftRead(graft);
+                            self.instr(ValueId(k as u32))?;
+                        }
                     }
                 }
                 let Some(&Op::StoreLocal { local, src, .. }) = self.m.instr(IrInstr(s)) else {

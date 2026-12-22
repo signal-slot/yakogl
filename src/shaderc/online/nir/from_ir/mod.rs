@@ -566,6 +566,13 @@ enum Chain {
     /// The read of a grafted local: its store's value, made here (the
     /// value id of the store).
     GraftRead(u32),
+    /// The read of a grafted local inside another grafted local's
+    /// right-hand side: made at that local's read `read`, as a
+    /// [`Chain::GraftRead`] of its own store `graft` ([`grafts`]).
+    GraftNest {
+        graft: u32,
+        read: u32,
+    },
     /// The first store to a constructor's temporary that has a constant
     /// argument and another one ([`ctors`]): the constant lanes are stored
     /// first (of the local `l`).

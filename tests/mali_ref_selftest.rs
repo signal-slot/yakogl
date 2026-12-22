@@ -54,11 +54,13 @@ fn a_point_size_shader_is_compared_by_its_no_psiz_program() {
 }
 
 /// A shape refused by construction: one local past the locals table's
-/// 512 (nir.rs `MAX_LOCALS`), whatever the back end lowers.
+/// 512 (nir.rs `MAX_LOCALS`), whatever the back end lowers. Each local is
+/// read twice: a local copied once is grafted into the next by GLSL's tree
+/// grafting, which the shader NIR path does, and the chain is gone.
 #[test]
 fn a_refused_shape_stays_refused() {
     let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{0} + a{0}", i - 1) }))
         .collect();
     let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
     let fs = "precision mediump float; void main(){ gl_FragColor = vec4(1.0); }";
@@ -287,13 +289,14 @@ fn the_measure_reads_a_list() {
     let m = measure(&tri.vs, &tri.fs, None, Rule::Values);
     assert_eq!((m.verdict, &m.vs, &m.fs), ("NOREF", &StageVerdict::NoRef, &StageVerdict::NoRef));
     /* a refused vertex shader (the 513 locals of
-     * `a_refused_shape_stays_refused`, a table's limit on both paths): its
+     * `a_refused_shape_stays_refused`, each read twice, a table's limit on
+     * both paths): its
      * stage REFUSED with the log, the other stage compiled and BLOCKED. The
      * step is glCompileShader's on the old walks; with `mali-shader-nir` the
      * vertex shader's record waits for its program and the old walks refuse
      * it at glLinkProgram (`vs_linked`) */
     let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{0} + a{0}", i - 1) }))
         .collect();
     let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
     let m = measure(&vs, &tri.fs, Some(&tri.json), Rule::Values);

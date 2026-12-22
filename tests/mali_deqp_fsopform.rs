@@ -178,6 +178,9 @@ const SNIR_LOWERED: &[&str] = &[
     "tw_rnd_expr15",
     "tw_rnd_expr98",
     "tw_rnd_sconv85",
+    /* snsi-lower: the program of deqp_snsi_sconv10, `int m = a; int k = m
+     * - l;` grafted twice (from_ir/glsl_ir.rs `grafts`, Chain::GraftNest) */
+    "tw_rnd_sconv10",
 ];
 
 /// The `fragment` and `combined` twins of `shaders.random` whose shared
