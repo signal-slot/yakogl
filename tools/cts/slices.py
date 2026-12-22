@@ -184,6 +184,10 @@ def check_keys(name, k):
         probs.append("the directory name does not start with date=%s" % k["date"])
     elif k["date"] >= NAME_RULE_FROM:
         stem = "%s-%s-%s-" % (k["date"], k["board"], k["set"])
+        # the i.MX8MP campaign measured on the Armadillo-X2 keeps the directory name
+        # <date>-imx8mp-gles3-x2-<sha8>-rows..; its slice.txt says board=x2
+        if k["board"] == "x2" and name.startswith("%s-imx8mp-%s-x2-" % (k["date"], k["set"])):
+            stem = "%s-imx8mp-%s-" % (k["date"], k["set"])
         sha8 = k["commit"][:8] if k["commit"] != "unknown" else None
         words = name[len(stem):].split("-") if name.startswith(stem) else []
         # <stem>[<variant>-]<sha8>[-<suffix>]: the optional first word is a board

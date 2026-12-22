@@ -64,6 +64,20 @@ mk "2026-12-08-pi4-gles3-x2-${B:0:8}-rows1" "$A" 2026-12-08 none
 expect_bad "a variant name with another commit's sha8" "is not 2026-12-08-pi4-gles3-" "$t/log/2026-12-08-pi4-gles3-x2-${B:0:8}-rows1"
 mk "2026-12-08-pi4-gles3-${B:0:8}-${A:0:8}-rows1" "$A" 2026-12-08 none
 expect_bad "an 8-hex word before the sha8" "is not 2026-12-08-pi4-gles3-" "$t/log/2026-12-08-pi4-gles3-${B:0:8}-${A:0:8}-rows1"
+# the i.MX8MP campaign measured on the Armadillo-X2 keeps the name <date>-imx8mp-gles3-x2-<sha8>-rows..: board=x2 is right there
+x2n="2026-12-08-imx8mp-gles3-x2-${A:0:8}-rows01-13"
+mk "$x2n" "$A" 2026-12-08 none
+sed -i 's/^board=pi4/board=x2/' "$t/log/$x2n/slice.txt"
+if python3 -I "$tool" check "$t/log/$x2n" >/dev/null; then ok "board=x2 in a *-imx8mp-gles3-x2-<sha8>-rows* slice is accepted"; else bad "board=x2 in a *-imx8mp-gles3-x2-<sha8>-rows* slice is accepted"; fi
+sed -i 's/^board=x2/board=imx8mp/' "$t/log/$x2n/slice.txt"
+if python3 -I "$tool" check "$t/log/$x2n" >/dev/null; then ok "board=imx8mp stays valid in that name"; else bad "board=imx8mp stays valid in that name"; fi
+sed -i 's/^board=imx8mp/board=pi4/' "$t/log/$x2n/slice.txt"
+expect_bad "any other board in that name" "is not 2026-12-08-pi4-gles3-" "$t/log/$x2n"
+y="2026-12-08-pi4-gles3-x2-${A:0:8}-rows1"
+mk "$y" "$A" 2026-12-08 none
+sed -i 's/^board=pi4/board=x2/' "$t/log/$y/slice.txt"
+expect_bad "board=x2 under another board's name" "is not 2026-12-08-x2-gles3-" "$t/log/$y"
+rm -rf "$t/log/$x2n" "$t/log/$y"
 rm -rf "$t"/log/2026-12-08-pi4-gles3-*
 mk "2026-11-09-x" "$A" 2026-11-09 none "speed=fast"
 expect_bad "an unknown key" "unknown key" "$t/log/2026-11-09-x"
