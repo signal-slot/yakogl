@@ -47,6 +47,14 @@ pub(super) fn vs_kept_end(
         if v == Val::Lane(id, 0) || v == Val::Undef {
             return Err(MaliError::LoopVertex);
         }
+        /* a 16-bit phi (kept.rs: a mediump float carried from a constant)
+         * takes a 16-bit value at the latch, as a pair's does below; a
+         * 32-bit one would be read as fp16 on the next pass (the sum of
+         * indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex
+         * at 9eaa091b, tests/mali_deqp_regress_tmparr.rs) */
+        if vs.nodes[id as usize].bits == 16 && matches!(v, Val::Lane(n, _) if vs.nodes[n as usize].bits == 32) {
+            return Err(MaliError::LoopVertex);
+        }
         vs.nodes[id as usize].src[1] = v;
     }
     vs.nodes[s.cap_phi as usize].src[1] = s.next;
