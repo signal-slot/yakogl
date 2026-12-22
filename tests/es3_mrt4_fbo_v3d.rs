@@ -41,6 +41,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
+use yakogl::v3d::backend::{v3d_debug_set_job_hook, V3dDebugJobEvent};
 use yakogl::v3d::ffi::*;
 
 /* ---- the real layout and packers, built from driver/src/v3d/v3d_tex.c ------ */
@@ -546,11 +547,41 @@ mod trampolines {
     static ONCE: Once = Once::new();
     static mut CTX: *mut GlContext = core::ptr::null_mut();
 
+    /// One job as the back end's job hook told it.
+    #[derive(Clone, Debug)]
+    pub struct HookJob {
+        pub target: V3dJobTarget,
+        pub no_alpha_rt: [bool; 3],
+        pub draws: Vec<V3dJobState>,
+        pub clear: Option<V3dJobClear>,
+    }
+
+    static HOOKED: Mutex<Vec<HookJob>> = Mutex::new(Vec::new());
+
+    fn job_hook(e: &V3dDebugJobEvent) {
+        let mut h = HOOKED.lock().unwrap_or_else(|e| e.into_inner());
+        match *e {
+            V3dDebugJobEvent::Begin { target, no_alpha_rt } => {
+                h.push(HookJob { target, no_alpha_rt, draws: Vec::new(), clear: None })
+            }
+            V3dDebugJobEvent::Draw { state } => h.last_mut().expect("a draw inside a begun job").draws.push(state),
+            V3dDebugJobEvent::End { clear } => h.last_mut().expect("an end of a begun job").clear = Some(clear),
+        }
+    }
+
+    /// The jobs the hook saw since the last call (flushing first).
+    pub fn hooked_jobs() -> Vec<HookJob> {
+        // SAFETY: a plain GL call.
+        unsafe { glFinish() };
+        core::mem::take(&mut *HOOKED.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
     /// The one context and backend of the file, set up once; the tests take
     /// turns, each starting with a clean error state and an empty log.
     pub fn rig() -> MutexGuard<'static, ()> {
         let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         ONCE.call_once(|| {
+            v3d_debug_set_job_hook(Some(job_hook));
             // SAFETY: statics; the lock serialises every GL call of the file.
             unsafe {
                 osal_set_ops(osal());
@@ -567,6 +598,7 @@ mod trampolines {
             while glGetError() != GL_NO_ERROR {}
         }
         with_platform(|p| p.log.clear());
+        HOOKED.lock().unwrap_or_else(|e| e.into_inner()).clear();
         yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
         g
     }
@@ -955,5 +987,109 @@ fn rgb8_and_r8_masked_and_scissored_clears_are_accepted() {
             read_bytes()
         };
         assert_eq!(e, GL_NO_ERROR, "read {n}: {:?}", logs());
+    }
+}
+
+/* ---- the job hook: masked and scissored clears over RGBA8, RGB8, RG8, R8 ---- */
+
+const MIXED: [GLenum; 4] = [RGBA8, RGB8, GL_RG8, R8];
+/// Each target's channels (R=1, G=2, B=4, A=8) in `MIXED`.
+const CHANNELS: [u32; 4] = [0xf, 0x7, 0x3, 0x1];
+
+/// RT `rt`'s COLOR_WRITE_MASKS nibble of a draw (set = written).
+fn rt_mask(st: &V3dJobState, rt: usize) -> u32 {
+    if rt > 0 && st.rt_colormask_own {
+        (st.rt_colormask >> (4 * (rt - 1))) & 0xf
+    } else {
+        st.colormask & 0xf
+    }
+}
+
+/// RT `rt`'s clear word of a job (RGBA8 words; a typed job's word 0).
+fn clear_word(t: &V3dJobTarget, c: &V3dJobClear, rt: usize) -> u32 {
+    match (t.typed, rt) {
+        (true, n) => c.clear_rt[n][0],
+        (false, 0) => c.rgba8,
+        (false, n) => c.rgba8_rt[n - 1],
+    }
+}
+
+/// A scissored clear under glColorMask(`m`) over RGBA8, RGB8, RG8 and R8 is
+/// one job with one quad: the GL's box, each target's mask the GL's mask
+/// limited to that format's channels, all four loaded (nothing TLB-cleared)
+/// and `no_alpha_rt` marks RT 1..3 (RGB8, RG8, R8), none of which has alpha.
+#[test]
+fn masked_scissored_clear_limits_each_rts_mask_to_its_format() {
+    let _g = rig();
+    for m in [[1u8, 1, 1, 1], [1, 1, 0, 1], [1, 0, 1, 1], [0, 1, 1, 1]] {
+        let _fb = Fb::new(&MIXED);
+        clear_all_mixed([0.1, 0.2, 0.3, 0.4]);
+        let _ = hooked_jobs();
+        // SAFETY: plain GL calls.
+        unsafe {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(2, 1, 3, 2);
+            glColorMask(m[0], m[1], m[2], m[3]);
+            glClearColor(0.9, 0.8, 0.7, 0.6);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glColorMask(1, 1, 1, 1);
+            glDisable(GL_SCISSOR_TEST);
+        }
+        assert_eq!(err(), GL_NO_ERROR, "{m:?}: {:?}", logs());
+        let jobs = hooked_jobs();
+        assert_eq!(jobs.len(), 1, "{m:?}: one job: {jobs:?}");
+        let j = &jobs[0];
+        assert_eq!(j.no_alpha_rt, [true; 3], "{m:?}: RGB8, RG8 and R8 have no alpha");
+        assert_eq!(j.draws.len(), 1, "{m:?}: one clear quad");
+        let st = &j.draws[0];
+        assert!(st.scissor, "{m:?}: scissor test on");
+        assert_eq!(
+            [st.scissor_minx, st.scissor_miny, st.scissor_maxx, st.scissor_maxy],
+            [2, 1, 5, 3],
+            "{m:?}: the GL's box"
+        );
+        let gl_mask = (m[0] as u32) | (m[1] as u32) << 1 | (m[2] as u32) << 2 | (m[3] as u32) << 3;
+        for rt in 0..4 {
+            assert_eq!(rt_mask(st, rt), gl_mask & CHANNELS[rt], "{m:?}: RT {rt}'s write mask");
+        }
+        let c = j.clear.as_ref().expect("the job ended");
+        assert!(c.load_rt0 && c.load_rt.iter().all(|&l| l), "{m:?}: all four loaded, none TLB-cleared");
+        assert_eq!(c.force_alpha_1_rt, [true; 3], "{m:?}: the alpha-less loads are forced");
+    }
+}
+
+/// An unmasked full glClear (no scissor) over the same four targets is the
+/// TLB's clear alone: one job, no draw, nothing loaded, each target's clear
+/// word the GL's colour in the target's own channels, the alpha-less
+/// targets marked and forced.
+#[test]
+fn unmasked_full_clear_is_a_tlb_clear_with_the_gl_colour() {
+    let _g = rig();
+    let _fb = Fb::new(&MIXED);
+    let _ = hooked_jobs();
+    // SAFETY: plain GL calls.
+    unsafe {
+        glClearColor(0.2, 0.4, 0.6, 0.8);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    let jobs = hooked_jobs();
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    let j = &jobs[0];
+    assert!(j.draws.is_empty(), "no quad: {:?}", j.draws);
+    assert_eq!(j.no_alpha_rt, [true; 3]);
+    let c = j.clear.as_ref().expect("the job ended");
+    assert!(!c.load_rt0 && c.load_rt.iter().all(|&l| !l), "nothing loaded: the TLB clears");
+    assert_eq!(c.force_alpha_1_rt, [true; 3]);
+    let b = [0.2f32, 0.4, 0.6, 0.8].map(|v| (v * 255.0 + 0.5) as u32);
+    for rt in 0..4 {
+        let w = clear_word(&j.target, c, rt);
+        let ch = CHANNELS[rt];
+        // the word's bytes: R in the low byte; only the target's channels count
+        for (i, &want) in b.iter().enumerate() {
+            if ch >> i & 1 == 1 {
+                assert_eq!((w >> (8 * i)) & 0xff, want, "RT {rt}: channel {i} of the clear word {w:#x}");
+            }
+        }
     }
 }
