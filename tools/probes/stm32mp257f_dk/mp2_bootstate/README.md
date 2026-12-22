@@ -69,11 +69,24 @@ before `main()`:
    `bootstate: fw ! ...` line (the probe goes on). Then the usual
    `gc_power: ...` power-on lines follow, and `bootstate: power-on level
    found <kHz> set <kHz>`.
-2. **Registers** (`bootstate_mp2.c`'s `documented` list, not the whole
-   window: no blind read of 0x200..0x7fc). Only offsets that
+2. **Registers** (`bootstate_mp2.c`'s `documented` table, not the whole
+   window: a word without a register can abort instead of answering
+   `0xdeadde..`, as GPU+0x200 did, docs/notes/stm32mp257f-dk-lane-z.md
+   section 6.5). Only offsets that are known to answer and that
    `driver/src/vivante/hw/state_hi.xml.h` (Mesa etnaviv's state_hi.xml)
    names: `VIVS_HI_*` 0x000..0x0e8 (including the cycle counters 0x078 and
-   0x07c), `VIVS_PM_*` 0x100..0x10c and `VIVS_MMUv2_AHB_CONTROL` 0x3a8.
+   0x07c) and `VIVS_PM_*` 0x100..0x10c, read clean on the bootstate
+   session's boots; above 0x1fc the words the driver itself reads on the DK:
+   `VIVS_MMUv2_SEC_CONTROL` 0x388, `VIVS_MMUv2_AHB_CONTROL` 0x3a8 and the
+   front end's `COMMAND_ADDRESS` 0x654, `DMA_DEBUG_STATE` 0x660,
+   `DMA_ADDRESS` 0x664, `DMA_LOW` 0x668 and `DMA_HIGH` 0x66c. With
+   `-DCONFIG_YAKOGL_STM32MP2_BOOTSTATE_UNCONFIRMED=y` the table adds the
+   named configuration words above 0x1fc that no DK boot has read yet: the
+   secure MMU's 0x38c..0x3a4, the memory controller's 0x414, 0x42c, 0x480,
+   0x554, 0x558 and 0x55c (`MC_L2_CACHE_CONFIG`, which galcore writes and
+   yakogl does not) and `FE_DMA_STATUS` 0x65c. If one of them aborts,
+   `FAR_ELn` names it. The header names no per-core or shader-core register
+   over MMIO.
    0x010, INTR_ACKNOWLEDGE, clears on read and is never read. They are read
    at three points: `rcc-release`
    (right after the power-on, from the driver's `gc_init_mark` IDENTIFY
