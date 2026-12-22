@@ -26,6 +26,15 @@
 # and writes it to the 'gpu=' line of OUT/commit. The tiler features and the
 # command stream register counts stay the G610's under both names.
 #
+# Shader NIR compiler path (environment, opt-in)
+# ----------------------------------------------
+#   MALI_SHADER_NIR=1      builds the library with the cargo feature
+#                          mali-shader-nir (issue #11251, docs/notes/mali-shader-nir.md),
+#                          the name the image scripts use, into build/host-deqp-mali/lib-snir
+#                          (the default library in lib stays as it is), and writes
+#                          'shader_nir=1' to OUT/commit after the gpu= line.
+# Unset (or any other value) builds and records exactly as before.
+#
 # What it measures, and what it cannot
 # ------------------------------------
 # The library is the C pair (libGLESv2.so.2, libEGL.so.1) of the yakogl-capi
@@ -165,6 +174,14 @@ g310v2) gpu_name=g310v2 MALI_HOST_GPU_ID=0xacb41000 MALI_HOST_GPU_CORE_FEATURES=
 esac
 export MALI_HOST_GPU_ID MALI_HOST_GPU_CORE_FEATURES
 
+# the library's cargo features; MALI_SHADER_NIR=1 adds mali-shader-nir
+LIB_FEATURES="osal-linux gpu-mali shaderc-online no-shader-table report-es2"
+shader_nir=
+if [ "${MALI_SHADER_NIR:-}" = 1 ]; then
+	shader_nir=1
+	LIB_FEATURES="$LIB_FEATURES mali-shader-nir"
+fi
+
 case $stage in all | build | deqp | lib | run | extract) ;;
 *) echo "$me: --stage must be all|build|deqp|lib|run|extract" >&2; exit 2 ;; esac
 
@@ -177,6 +194,7 @@ COMMIT=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
 BASE=$REPO/build/host-deqp-mali
 DEQP_DIR=$BASE/deqp
 LIB=$BASE/lib
+[ "${MALI_SHADER_NIR:-}" != 1 ] || LIB=$BASE/lib-snir
 out=${out:-${TMPDIR:-/tmp}/$me-$COMMIT}
 MUSTPASS=$REPO/tools/cts/gles2-mustpass.txt
 # 256x256 as tools/cts/mali-deqp-run.sh runs the board (DEQP_SURFACE): at
@@ -288,7 +306,7 @@ yakogl_add_rust_archive(
   CRATE yakogl-capi
   MANIFEST "\${YAKOGL_DIR}/capi/Cargo.toml"
   LIB_NAME yakogl_capi
-  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2
+  FEATURES $LIB_FEATURES
   OUTPUT "\${YAKOGL_ARCHIVE}"
   TARGET_NAME yakogl_archive
   C_OBJECT_LIBRARY yakogl_c)
@@ -452,13 +470,14 @@ EOF
 
 build_lib() {
 	local src=$BASE/lib-src
+	[ -z "$shader_nir" ] || src=$BASE/lib-snir-src
 	mkdir -p "$BASE"
 	write_lib_project "$src"
 	cmake -S "$src" -B "$LIB" > "$LIB-build.log" 2>&1 || { tail -20 "$LIB-build.log"; exit 1; }
 	cmake --build "$LIB" -j"$(nproc)" >> "$LIB-build.log" 2>&1 || { tail -20 "$LIB-build.log"; exit 1; }
 	[ -e "$LIB/libGLESv2.so.2" ] && [ -e "$LIB/libEGL.so.1" ] ||
 		{ echo "$me: no libGLESv2.so.2 and libEGL.so.1 in $LIB" >&2; exit 1; }
-	echo "$me: the Mali pair at $LIB (osal-linux gpu-mali shaderc-online no-shader-table report-es2)"
+	echo "$me: the Mali pair at $LIB ($LIB_FEATURES)"
 }
 
 # ---- 3. the case list and the run ------------------------------------------
@@ -569,8 +588,9 @@ run_cases() {
 		echo "cts=$(git -C "$cts" rev-parse HEAD 2>/dev/null || echo "$CTS_COMMIT")"
 		echo "command=$0 --out $out --cts $cts --jobs $jobs --chunk $chunk${caselist:+ --cases $caselist}${filter:+ --filter $filter}"
 		echo "slices=${slices[*]}"
-		echo "library=$LIB (osal-linux gpu-mali shaderc-online no-shader-table report-es2)"
+		echo "library=$LIB ($LIB_FEATURES)"
 		echo "gpu=$gpu_name gpu_id=$MALI_HOST_GPU_ID core_features=$MALI_HOST_GPU_CORE_FEATURES"
+		[ -z "$shader_nir" ] || echo "shader_nir=1"
 	} > "$out/commit"
 	echo "$me: shim GPU identity $gpu_name (gpu_id $MALI_HOST_GPU_ID, core_features $MALI_HOST_GPU_CORE_FEATURES)"
 	ls "$out"/c_??? | xargs -P "$jobs" -I{} bash -c 'run_chunk "$(realpath {})"' 2>/dev/null || true

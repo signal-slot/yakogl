@@ -162,6 +162,41 @@ check "an unknown identity stops with exit 2" \
 check "the usage text names both identities" \
   bash -c "bash '$MEASURE' --help | grep -q g310v2 && bash '$MEASURE' --help | grep -q g610"
 
+# MALI_SHADER_NIR: the cargo features the library build would pass and the
+# line in commit. A fake cmake in PATH copies the generated project and stops;
+# no library is built.
+mkdir -p "$tmp/fakebin"
+cat > "$tmp/fakebin/cmake" <<'EOF'
+#!/bin/bash
+# cmake -S <src> -B <build>: keep the generated project, then fail
+[ "$1" = -S ] && cp "$2/CMakeLists.txt" "$FAKE_CMAKE_KEEP"
+echo "fake cmake" >&2
+exit 1
+EOF
+chmod +x "$tmp/fakebin/cmake"
+libfeat() { # <keepfile> <env assignment...>
+  local k=$1
+  shift
+  env "$@" FAKE_CMAKE_KEEP="$k" PATH="$tmp/fakebin:$PATH" bash "$MEASURE" --out "$tmp/lib-out" --stage lib > /dev/null 2>&1
+  [ -s "$k" ]
+}
+check "unset: the library project is generated" libfeat "$tmp/feat-default.txt" -u MALI_SHADER_NIR
+check "MALI_SHADER_NIR=1: the library project is generated" libfeat "$tmp/feat-snir.txt" MALI_SHADER_NIR=1
+check "MALI_SHADER_NIR=0: the library project is generated" libfeat "$tmp/feat-zero.txt" MALI_SHADER_NIR=0
+check "unset: the library features are the old list, without mali-shader-nir" \
+  grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2' "$tmp/feat-default.txt"
+check "MALI_SHADER_NIR=1: the library features add mali-shader-nir" \
+  grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2 mali-shader-nir' "$tmp/feat-snir.txt"
+check "MALI_SHADER_NIR=0 is not the switch" \
+  bash -c "! grep -q mali-shader-nir '$tmp/feat-zero.txt'"
+check "MALI_SHADER_NIR=1 exits 0 in the run stage" idrun "$tmp/id-snir" MALI_SHADER_NIR=1
+check "MALI_SHADER_NIR=1: the run records shader_nir=1 in commit, after the gpu= line" \
+  bash -c "grep -A1 '^gpu=' '$tmp/id-snir/commit' | tail -1 | grep -qx 'shader_nir=1'"
+check "MALI_SHADER_NIR=1: the library line of commit names the feature" \
+  grep -q '^library=.*mali-shader-nir' "$tmp/id-snir/commit"
+check "unset: commit has no shader_nir line and the library line is the old one" \
+  bash -c "! grep -q 'shader_nir' '$tmp/id-default/commit' && ! grep -q 'mali-shader-nir' '$tmp/id-default/commit'"
+
 total=$((passed + failed))
 # checks_end names each check line that did not run
 if ! checks_end || [ "$failed" -ne 0 ]; then
