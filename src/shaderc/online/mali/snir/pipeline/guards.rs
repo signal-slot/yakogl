@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The walk the guards share, and the guards of the shader's form: no
-//! operation outside the tables, no halt or return, no copy or local
-//! variable left.
+//! operation outside the tables, no halt or return, no copy left.
 
 use super::super::mode;
 use super::super::opt_remove_phis;
@@ -102,13 +101,6 @@ pub(super) fn not_in_the_table(_sh: &Shader, _pass: &'static str) -> R<()> {
 pub(super) fn no_copy_deref(sh: &Shader, pass: &'static str) -> R<()> {
     if has_intrinsic(sh, NirIntrinsic::CopyDeref) {
         return refuse(pass, "a copy_deref");
-    }
-    Ok(())
-}
-
-pub(super) fn no_local_variables(sh: &Shader, pass: &'static str) -> R<()> {
-    if has_local_variables(sh) {
-        return refuse(pass, "a local variable left after nir_lower_vars_to_ssa");
     }
     Ok(())
 }

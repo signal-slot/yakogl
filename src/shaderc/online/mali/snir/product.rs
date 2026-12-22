@@ -155,6 +155,9 @@ struct Run {
     no_psiz: usize,
     preload: u64,
     work_reg_count: u8,
+    /// `nir->scratch_size` after the pipeline (Mesa's `info->tls_size`,
+    /// bifrost_nir.c:1289).
+    tls_size: u32,
     /// A vertex variant's record ([`VsRecord::NONE`] for the fragment
     /// shader's run).
     vs: VsRecord,
@@ -412,6 +415,7 @@ fn run<'a>(
                 no_psiz,
                 preload: c.preload,
                 work_reg_count: c.work_reg_count,
+                tls_size: vsh.scratch_size,
                 vs: rec,
                 fs: FsRecord::NONE,
                 generic: Generic::NONE,
@@ -437,6 +441,7 @@ fn run<'a>(
                 no_psiz: 0,
                 preload: c.preload,
                 work_reg_count: c.work_reg_count,
+                tls_size: fsh.scratch_size,
                 vs: VsRecord::NONE,
                 fs: rec,
                 generic,
@@ -567,6 +572,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             forms_at_link: false,
             program: 0,
             awaits_program: None,
+            tls_size: 0,
         },
         fau,
         ubo: old_select::UboLayout::NONE,
@@ -592,6 +598,7 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
     let mut sc = stage_code(SHC_STAGE_VERTEX, code, fau);
     sc.info.preload = pos.preload;
     sc.info.work_reg_count = pos.work_reg_count;
+    sc.info.tls_size = pos.tls_size.max(var.tls_size);
     if pos.no_psiz > 0 {
         sc.info.no_psiz_offset = Some((pos.words * 8) as u32);
     }
@@ -646,6 +653,7 @@ fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCo
     }
     sc.info.preload = frag.preload;
     sc.info.work_reg_count = frag.work_reg_count;
+    sc.info.tls_size = frag.tls_size;
     sc.info.colour_f16 = fr.colour_f16;
     sc.info.colour_outputs = fr.colour_outputs;
     sc.info.can_discard = fr.can_discard;

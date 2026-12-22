@@ -652,12 +652,41 @@ fn combined_align(align_mul: u32, align_offset: u32) -> u32 {
     }
 }
 
+/// `bytes_can_straddle_boundary` (bifrost_nir.c:662-674): whether
+/// `bytes` at `k * align_mul + align_off` may cross a multiple of
+/// `boundary`.
+fn bytes_can_straddle_boundary(bytes: u32, align_mul: u32, align_off: u32, boundary: u32) -> bool {
+    if align_mul >= boundary {
+        (align_off % boundary) + bytes > boundary
+    } else {
+        align_off + bytes > align_mul
+    }
+}
+
+/// `scratch_access_size_align_v9` (bifrost_nir.c:696-705) with
+/// `size_align_for_bytes` (:676-694): the G610 is v10, where a scratch
+/// access never straddles 16 bytes; the bit size is the largest power of
+/// two that divides the bytes, at most the access's own.
+fn scratch_access_size_align_v9(bytes: u32, bit_size: u32, align_mul: u32, align_off: u32) -> SizeAlign {
+    let mut bytes = bytes;
+    while bytes_can_straddle_boundary(bytes, align_mul, align_off, 16) {
+        bytes -= 1;
+    }
+    let bytes_max_bit_size = 8 << bytes.trailing_zeros();
+    let bit_size = bit_size.min(bytes_max_bit_size).min(64);
+    SizeAlign { num_components: bytes * 8 / bit_size, bit_size, align: combined_align(align_mul, align_off) }
+}
+
 /// `mem_access_size_align_cb` (bifrost_nir.c:775-845) for what is not
-/// scratch or push constants: at most 16 bytes, split to the alignment,
+/// push constants: at most 16 bytes; scratch by
+/// [`scratch_access_size_align_v9`]; the rest split to the alignment,
 /// 32-bit components when the size and alignment allow.
-fn mem_access_size_align(bytes: u32, bit_size: u32, align_mul: u32, align_offset: u32) -> SizeAlign {
+fn mem_access_size_align(op: NirIntrinsic, bytes: u32, bit_size: u32, align_mul: u32, align_offset: u32) -> SizeAlign {
     let align = combined_align(align_mul, align_offset);
     let mut bytes = bytes.min(16);
+    if matches!(op, NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch) {
+        return scratch_access_size_align_v9(bytes, bit_size, align_mul, align_offset);
+    }
     let mut required_align = bytes.next_power_of_two();
     if align < required_align {
         bytes = align;
@@ -750,7 +779,7 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     })?;
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
 
-    let requested = mem_access_size_align(bytes_read, bit_size, align_mul, whole_align_offset);
+    let requested = mem_access_size_align(op, bytes_read, bit_size, align_mul, whole_align_offset);
     if requested.num_components == num_components && requested.bit_size == bit_size && requested.align <= whole_align {
         return Ok(false);
     }
@@ -761,7 +790,7 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     while chunk_start < bytes_read {
         let bytes_left = bytes_read - chunk_start;
         let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
-        let requested = mem_access_size_align(bytes_left, bit_size, align_mul, chunk_align_offset);
+        let requested = mem_access_size_align(op, bytes_left, bit_size, align_mul, chunk_align_offset);
         if align_mul < requested.align {
             return Err(PassError::Refused {
                 pass: "nir_lower_mem_access_bit_sizes",
@@ -825,7 +854,7 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
     let writemask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
 
-    let requested = mem_access_size_align(bytes_written, bit_size, align_mul, whole_align_offset);
+    let requested = mem_access_size_align(op, bytes_written, bit_size, align_mul, whole_align_offset);
     if requested.num_components == num_components
         && requested.bit_size == bit_size
         && requested.align <= whole_align
@@ -850,7 +879,7 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
         let max_chunk_bytes = end - chunk_start;
         let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
         let chunk_align = combined_align(align_mul, chunk_align_offset);
-        let requested = mem_access_size_align(max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
+        let requested = mem_access_size_align(op, max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
         let chunk_bytes = requested.num_components * (requested.bit_size / 8);
         if chunk_align < requested.align || chunk_bytes > max_chunk_bytes {
             return Err(PassError::Refused {
@@ -894,8 +923,8 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
     intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
         let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
         match op {
-            NirIntrinsic::LoadUbo => lower_mem_load(sh, i),
-            NirIntrinsic::StoreGlobal => lower_mem_store(sh, i),
+            NirIntrinsic::LoadUbo | NirIntrinsic::LoadScratch => lower_mem_load(sh, i),
+            NirIntrinsic::StoreGlobal | NirIntrinsic::StoreScratch => lower_mem_store(sh, i),
             _ => Ok(false),
         }
     })

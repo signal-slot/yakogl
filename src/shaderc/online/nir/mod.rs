@@ -140,6 +140,7 @@ pub mod loop_analyze;
 mod loop_tests;
 pub mod lower_alu_width;
 pub mod lower_bit_size;
+pub mod lower_explicit_io;
 pub mod lower_flrp;
 pub mod lower_frag_coord;
 pub mod lower_indirect_derefs;
@@ -1003,6 +1004,11 @@ pub struct Shader<'r, 'a> {
     /// `shader_info::flrp_lowered` (shader_info.h:260): set by the first
     /// `nir_lower_flrp`, which makes every later call do nothing.
     pub flrp_lowered: bool,
+    /// `nir_shader::scratch_size` (nir.h): the bytes of scratch memory the
+    /// function-temp variables take, set by
+    /// [`lower_explicit_io::lower_vars_to_explicit_types`] (Panfrost's
+    /// `info->tls_size`, bifrost_nir.c:1289).
+    pub scratch_size: u32,
     defs: AVec<'a, Def>,
     instrs: AVec<'a, Instr>,
     srcs: AVec<'a, Src>,

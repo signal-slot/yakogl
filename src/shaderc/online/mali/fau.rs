@@ -1009,6 +1009,7 @@ pub(super) fn fau_page(idx: Idx) -> Option<u32> {
     match idx {
         Idx::Uniform(w) => Some((w as usize / FAU_PAGE_WORDS) as u32),
         Idx::Special(Special::LaneId | Special::ProgramCounter, _) => Some(3),
+        Idx::Special(Special::ThreadLocalPointer, _) => Some(1),
         Idx::Special(..) | Idx::Lut(_) => Some(0),
         _ => None,
     }

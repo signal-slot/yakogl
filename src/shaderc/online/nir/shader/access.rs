@@ -24,6 +24,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             arena,
             stage,
             flrp_lowered: false,
+            scratch_size: 0,
             imp: Impl {
                 body: CfList { first: CfId::NONE, last: CfId::NONE },
                 end_block: BlockId::NONE,

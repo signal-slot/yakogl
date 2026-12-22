@@ -36,6 +36,8 @@ fn src_byte(s: &Src) -> Result<u32, MaliError> {
         Idx::Special(Special::ProgramCounter, hi) => 0xc0 | (32 + 2 * 15 + hi as u32),
         /* page 3, entry 1 (assembler-cases.txt:5, `MOV.i32 r1, lane_id.w0`) */
         Idx::Special(Special::LaneId, hi) => 0xc0 | (32 + 2 + hi as u32),
+        /* page 1, entry 1 (`VA_FAU_SPECIAL_PAGE_1_THREAD_LOCAL_POINTER`) */
+        Idx::Special(Special::ThreadLocalPointer, hi) => 0xc0 | (32 + 2 + hi as u32),
         _ => return Err(MaliError::Defect(Defect::Operand)),
     })
 }
@@ -493,9 +495,9 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("src0", src_byte(&i.src[0])?)?.put("round", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::IaddS32 | Op::IaddU32Sat => {
+        Op::IaddS32 | Op::IaddU32Sat | Op::IaddU32 => {
             let sat = i.op == Op::IaddU32Sat;
-            f = Fill::new(if sat { IsaOp::IaddU32 } else { IsaOp::IaddS32 });
+            f = Fill::new(if i.op == Op::IaddS32 { IsaOp::IaddS32 } else { IsaOp::IaddU32 });
             for s in 0..2 {
                 f.put(["src0", "src1"][s], src_byte(&i.src[s])?)?
                     .put(["widen0", "widen1"][s], widen_int(i.src[s].swz)?)?;
@@ -687,6 +689,47 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
                 /* va_pack_store leaves the 16-bit lane 0 (the low half) */
                 f.put("lane", 0)?;
             }
+        }
+        /* `va_pack_store` (va_pack.c:773-784): the address pair (a
+         * register pair or the FAU pair, va_validate_register_pair), the
+         * access, the byte offset */
+        Op::StoreTls { bits, offset } => {
+            f = Fill::new(match bits {
+                16 => IsaOp::StoreI16,
+                32 => IsaOp::StoreI32,
+                48 => IsaOp::StoreI48,
+                64 => IsaOp::StoreI64,
+                96 => IsaOp::StoreI96,
+                128 => IsaOp::StoreI128,
+                _ => return Err(MaliError::Defect(Defect::Operand)),
+            });
+            f.put("src0", src_byte(&i.src[1])?)?.put("access", 3)?;
+            f.put("message_slot_index", i.slot as u32)?.put("staging_register_index", reg(i.src[0].idx)?)?;
+            f.put("offset", offset as i32 as u32)?;
+            if bits == 16 {
+                f.put("lane", 0)?;
+            }
+        }
+        /* `va_pack_load` (va_pack.c:746-771): the identity lane of the
+         * width, `.unsigned`, the byte offset, the address pair */
+        Op::LoadTls { bits, offset } => {
+            f = Fill::new(match bits {
+                16 => IsaOp::LoadI16,
+                32 => IsaOp::LoadI32,
+                48 => IsaOp::LoadI48,
+                64 => IsaOp::LoadI64,
+                96 => IsaOp::LoadI96,
+                128 => IsaOp::LoadI128,
+                _ => return Err(MaliError::Defect(Defect::Operand)),
+            });
+            if bits <= 32 {
+                /* lane h0 or w0; the extend the lane leaves (none) packs
+                 * as the unsigned bit */
+                f.put("lane", 0)?.put("extend", 2)?;
+            }
+            f.put("src0", src_byte(&i.src[0])?)?.put("access", 3)?;
+            f.put("message_slot_index", i.slot as u32)?.put("staging_register_index", reg(i.dest[0].idx)?)?;
+            f.put("offset", offset as i32 as u32)?;
         }
         Op::LdVarBufImmF32 { index, vecsize, .. } => {
             f = Fill::new(IsaOp::LdVarBufImmF32);

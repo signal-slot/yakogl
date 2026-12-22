@@ -267,6 +267,12 @@ pub struct MaliShader<'k> {
     /// through the shader NIR path, or refused there with this refusal
     /// (online/backend.rs `vs_for_fragment`). None for every other record.
     pub awaits_program: Option<MaliError>,
+    /// The bytes of thread-local storage one thread of the program uses
+    /// (Mesa's `info.tls_size`, `nir->scratch_size`, bifrost_nir.c:1289):
+    /// a local array the shader NIR path keeps in scratch memory
+    /// (`nir_lower_vars_to_explicit_types`). 0 for every record of the
+    /// old path, which spills nothing.
+    pub tls_size: u32,
 }
 
 impl MaliShader<'_> {
@@ -1244,6 +1250,7 @@ fn compile_stage<'s>(
         forms_at_link: false,
         program: 0,
         awaits_program: None,
+        tls_size: 0,
     };
     let none = VaryingSlot { varying: None, comps: 0, section: Section::Position, offset: 0, mask: 0 };
     let mut sc = StageCode {

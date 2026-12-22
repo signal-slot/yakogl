@@ -16,6 +16,7 @@
 use super::super::io_vs::{self, VaryingSlot};
 use super::super::lower_alu_width;
 use super::super::lower_bit_size;
+use super::super::lower_explicit_io;
 use super::super::lower_flrp;
 use super::super::lower_indirect_derefs;
 use super::super::lower_load_const_to_scalar;
@@ -30,7 +31,7 @@ use super::super::opt_sink::{self, move_options as mv};
 use super::super::pan_lower_tex;
 use super::super::remove_dead_variables;
 use super::super::Shader;
-use super::guards::{has_local_variables, no_local_variables, not_in_the_table};
+use super::guards::{has_local_variables, not_in_the_table};
 use super::guards_alu::{int64_native, no_int_division, no_lower_alu_op, no_wide_phi};
 use super::loops::bi_optimize_loop;
 use super::resize_varying_io::resize_varying_io;
@@ -68,8 +69,10 @@ pub(super) fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<(
         run.pass(sh, "nir_remove_dead_variables", |sh| {
             remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP)
         })?;
-        run.guard(sh, "nir_lower_vars_to_explicit_types", no_local_variables)?;
-        run.guard(sh, "nir_lower_explicit_io", no_local_variables)?;
+        /* bifrost_nir.c:998-1006: a 32-bit pointer size, so
+         * nir_address_format_32bit_offset */
+        run.pass(sh, "nir_lower_vars_to_explicit_types", lower_explicit_io::lower_vars_to_explicit_types)?;
+        run.pass(sh, "nir_lower_explicit_io", lower_explicit_io::lower_explicit_io)?;
     }
     run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
     run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
