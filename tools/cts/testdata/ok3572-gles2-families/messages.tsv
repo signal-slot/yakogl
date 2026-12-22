@@ -3,29 +3,57 @@
 # Fixture of tools/cts/ok3572-gles2-families-selftest.sh: <case> TAB <board message> TAB <family
 # the rules must give>. The first seven kinds are lines of the OK3572-C slices (cases.tsv); the
 # rest are the refusal and runner words the rules wait for.
-dEQP-GLES2.functional.attribute_location.bind.vec2	Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728	link-refused-text-missing
+dEQP-GLES2.functional.attribute_location.bind.vec2_unnamed	Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728	link-refused-text-missing
 dEQP-GLES2.functional.clip_control.depth_mode_one_to_one	Required extension EXT_clip_control is not supported	ns-allowed-extension
-dEQP-GLES2.functional.flush_finish.finish	Compile failed at es2fFlushFinishTests.cpp:201	compile-refused-text-missing
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.0	Compile failed at sglrGLContext.cpp:863	compile-refused-text-missing
+dEQP-GLES2.functional.flush_finish.finish_unnamed	Compile failed at es2fFlushFinishTests.cpp:201	compile-refused-text-missing
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.0_unnamed	Compile failed at sglrGLContext.cpp:863	compile-refused-text-missing
 dEQP-GLES2.functional.light_amount.10omni	LightAmountTest::iterate() end: glGetError() returned GL_INVALID_OPERATION at es2fLightAmountTest.cpp:174	gl-error
 dEQP-GLES2.functional.multisample.common_edge_big_quad	No multisample buffers	ns-allowed-multisample
 dEQP-GLES2.functional.multisampled_render_to_texture.readpixels	EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77	ns-allowed-multisample
 dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_size	No suitable compressed formats found	ns-allowed-extension
 dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds	qw-projected-interpolation
-dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment	Failed to compile shader program at glsShaderRenderCase.cpp:447	compile-refused-text-missing
-dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_w	Compile failed	compile-refused-text-missing
-dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_vertex	expected shaders to compile and link properly, but failed to compile.	compile-refused-text-missing
-dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_vertex	expected shaders to compile and link properly, but failed to link.	link-refused-text-missing
+dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment_unnamed	Failed to compile shader program at glsShaderRenderCase.cpp:447	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_w_unnamed	Compile failed	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_vertex_unnamed	expected shaders to compile and link properly, but failed to compile.	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_vertex_unnamed	expected shaders to compile and link properly, but failed to link.	link-refused-text-missing
 dEQP-GLES2.functional.shaders.discard.dynamic_loop_always	Dynamic loops not supported	ns-loop-not-supported
 dEQP-GLES2.functional.shaders.functions.control_flow.return_after_loop_sequence_vertex	Full GLSL ES 100 is not supported	ns-allowed-extension
 dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_vertex	Shader is not supported	ns-shader-not-supported
-dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_1	Test shader compile failed.	compile-refused-text-missing
-dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_2	expected linking to fail, but unable to compile.	link-refused-text-missing
+dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_1_unnamed	Test shader compile failed.	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_2_unnamed	expected linking to fail, but unable to compile.	link-refused-text-missing
 dEQP-GLES2.functional.shaders.loops.do_while_constant_iterations.101_iterations_fragment	Loop type is not supported	ns-loop-not-supported
-dEQP-GLES2.functional.shaders.random.all_features.fragment.0	Failed to compile shader	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.random.all_features.fragment.0_unnamed	Failed to compile shader	compile-refused-text-missing
 dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment	Dynamic indexing not supported	ns-dynamic-indexing
 dEQP-GLES2.functional.state_query.shader.program_active_uniform_types	got invalid value	render-failure
 dEQP-GLES2.functional.shaders.a	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet	FRAGCOLOR_LANE
 dEQP-GLES2.functional.shaders.b	ok3572_c: feeding stopped at 1200 ms after 40 feeds (x)	RESET_WDT
 dEQP-GLES2.functional.shaders.c	console lost	CONSOLE_LOST
 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2	Detected variance between two invariant values	INVARIANCE_VARIANCE
+# A case name ending _unnamed is one no CONSOLE_* rule names (the *-text-missing families).
+# CONSOLE_* families: the case's console names the refusal, dEQP's message does not.
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.61	Compile failed at sglrGLContext.cpp:863	CONSOLE_ALG_REWRITE
+dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_ARITH
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.10	Compile failed at sglrGLContext.cpp:863	CONSOLE_ARITH_OPFORM
+dEQP-GLES2.functional.shaders.random.all_features.vertex.38	Compile failed at sglrGLContext.cpp:863	CONSOLE_ATTR_FOLD
+dEQP-GLES2.functional.shaders.functions.datatypes.mat3_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_CONST_FOLD
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.85	Compile failed at sglrGLContext.cpp:863	CONSOLE_CONTROL_FLOW
+dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both	Compile failed at sglrGLContext.cpp:863	CONSOLE_CUBE_SAMPLER_ARRAY
+dEQP-GLES2.functional.uniform_api.random.21	Compile failed at sglrGLContext.cpp:863	CONSOLE_FAU_UNIFORM
+dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_lowp	Compile failed at sglrGLContext.cpp:863	CONSOLE_FMA
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.46	Compile failed at sglrGLContext.cpp:863	CONSOLE_FRAGCOLOR_LANE
+dEQP-GLES2.functional.shaders.functions.misc.argument_eval_order_1_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_FRAGCOORD_FP16
+dEQP-GLES2.functional.shaders.struct.local.array_member_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_FS_VARYING_LOAD
+dEQP-GLES2.functional.shaders.operator.sequence.side_effects.highp_vec4_ivec4_bvec4_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_INTVAL
+dEQP-GLES2.functional.shaders.random.all_features.fragment.64	Compile failed at sglrGLContext.cpp:863	CONSOLE_LINK_OFFSETS
+dEQP-GLES2.functional.flush_finish.finish	Compile failed at sglrGLContext.cpp:863	CONSOLE_MIXPREC
+dEQP-GLES2.functional.shaders.random.all_features.fragment.20	Compile failed at sglrGLContext.cpp:863	CONSOLE_PRECISION_UNKNOWN
+dEQP-GLES2.functional.shaders.random.all_features.vertex.62	Compile failed at sglrGLContext.cpp:863	CONSOLE_SCRATCH_ARENA
+dEQP-GLES2.functional.uniform_api.random.23	Compile failed at sglrGLContext.cpp:863	CONSOLE_TABLE_FULL
+dEQP-GLES2.functional.shaders.random.texture.fragment.10	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_COORD
+dEQP-GLES2.functional.shaders.random.texture.fragment.131	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_LANES
+dEQP-GLES2.functional.shaders.random.texture.fragment.74	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_SHARED
+dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.30	Compile failed at sglrGLContext.cpp:863	CONSOLE_UNITYPE
+dEQP-GLES2.functional.shaders.random.conditionals.vertex.79	Compile failed at sglrGLContext.cpp:863	CONSOLE_VARYLINK
+dEQP-GLES2.functional.shaders.random.all_features.vertex.64	Compile failed at sglrGLContext.cpp:863	CONSOLE_VARYUNIFORM
+dEQP-GLES2.functional.shaders.functions.control_flow.mixed_return_break_continue_vertex	Compile failed at sglrGLContext.cpp:863	CONSOLE_VSLOOP
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex		fail-no-message-no-refusal
