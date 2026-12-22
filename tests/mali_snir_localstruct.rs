@@ -178,10 +178,11 @@ fn what_is_not_built_is_refused_by_name() {
         )
     };
     let cases = [
-        /* glsl_to_nir copies a member through its deref chain */
+        /* glsl_to_nir copies a member through its deref chain; the path
+         * declares no structure uniform (matrix_params.rs) */
         (
             fs("struct S { mat2 a; float b; };\nuniform S s;", "f(s.a) * s.b"),
-            "a matrix argument that is a structure's member, an array's element or an expression",
+            "a matrix argument that is a structure uniform's member",
         ),
         /* ast_function.cpp's mat_ctor of a constructor of no constants */
         (fs("uniform vec4 u;", "f(mat2(u))"), "a matrix argument that is a constructor of no constants"),

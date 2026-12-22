@@ -229,6 +229,18 @@ pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
     Some(Slot { holder: Holder::Output { k: o as u16, len }, k: j as u16 })
 }
 
+/// The columns of the matrix whose column 0 is slot `s` of a local
+/// array or structure (a matrix element `a[1]`, a matrix member `s.m`),
+/// or `None` for a slot that is no matrix's column 0, or of a matrix that
+/// is the whole local (a matrix variable's argument is locals.rs's)
+/// (matrix_params.rs).
+pub(super) fn matrix_slot(m: &Module<'_>, s: Slot) -> Option<u8> {
+    let Holder::Local { ty, .. } = s.holder else { return None };
+    let (p, leaf) = path(m, ty, s.k)?;
+    let Aggregate::Leaf { cols, .. } = *m.aggregates.get(usize::from(leaf))? else { return None };
+    (cols > 1 && p.n >= 2 && p.steps[p.n - 1] == Step::Elem(0)).then_some(cols)
+}
+
 /// The output declaration of element `j` of the array output `k`.
 pub(super) fn output_element(m: &Module<'_>, s: Slot) -> Option<IoSlot> {
     let Holder::Output { k, .. } = s.holder else { return None };
@@ -1006,6 +1018,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     fn slot_deref(&mut self, s: Slot, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
         let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
         self.chain_deref(s, p.n, dynamic)
+    }
+
+    /// The dereference of the matrix whose column 0 is slot `s`
+    /// ([`matrix_slot`]): its chain without the column's step.
+    pub(super) fn matrix_slot_deref(&mut self, s: Slot) -> Result<DefId, PassError> {
+        let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
+        self.chain_deref(s, p.n.saturating_sub(1), None)
     }
 
     /// [`Tx::slot_deref`] of the store `v`; at an index the front end
