@@ -11,15 +11,17 @@ at `964f50f0`; glmark2 at the pinned `22c527cb` (`$GLMARK2_SRC`).
 question; this note replaces its terrain half with counts taken from the
 running code.
 
-**Status at `3df3adfc9` (plan #421).** The instruction counts and GPU
+**Status at `ec44588d6` (plans #421 and #370).** The instruction counts and GPU
 estimates of the sections below are those of `964f50f0` (noise 840, terrain
 fragment 148, ...). The compiler changes since then are in "Plan #421: what
 landed, what did not" (before `## Plan #355`): the noise
-shader is 471 instructions (etnaviv 414) and the ten other shaders are 234
-(etnaviv 279). The X2 results (the Armadillo-X2 standing in for the Verdin
+shader is 446 instructions (etnaviv 414) and the ten other shaders are 227
+(etnaviv 279). The counts of the table there up to `3df3adfc9` (471 and 234)
+were refreshed by plan #370's four commits, in "Plan #370: the counts at
+`ec44588d6`". The X2 results (the Armadillo-X2 standing in for the Verdin
 i.MX8MP, which is away) are slice directories
-`tools/cts/log/<date>-x2-glmark2-<sha8>/`; the model's gain from these
-commits is 23.2 ms (host model).
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`; the model's gain from the plan #421 commits is 23.2 ms (host model; plan
+#370's commits add about 3 ms more by the same model, not measured).
 
 ## Answer in short
 
@@ -380,6 +382,9 @@ Model figures are not measurements.
 | quad.vert, luminance.frag, overlay.frag | 7, 7, 2 | 7, 7, 2 | **4, 6, 2** | 4, 3, 2 |
 | the ten (without noise) | 475 | 338 | **234** | 279 |
 
+(The `3df3adfc9` column is the state when plan #421 closed. Today's counts,
+after plan #370, are in the next section.)
+
 Model GPU time of the drawn shaders, ten without noise: 101.5 ms
 (`964f50f0`), 70.1 (`85afd0cf`), **50.2** (today; etnaviv's 59.6). Noise
 pass: 32.8, 21.7, **18.4** ms. From the X2 before image to today the model
@@ -397,11 +402,18 @@ gives **about 23 ms** a frame (ten 19.9, noise 3.3), from `964f50f0` about
 | 3: a `mul` read once by an `add` is one `mad`, none toward an `invariant` output | `02b3bc2b` | ten 338 -> 305, noise 556 -> 509 | landed |
 | 2, rest: partial-mask copies read through (P), a producer writes its copy's lane (R), an output takes its dying source's register (B) | `965d678b` | ten 305 -> 294, noise 509 -> 471 | landed |
 | 5': a blur tap's offset is one `mad` | `148091b1` | tilt 48 -> 29, bloom 27 -> 16, ten 294 -> 234 | landed |
+| `step(a, b)` as one compare and one add | `f6bf771e6` | noise 471 -> 463 | landed (plan #370) |
+| a look-through of `mov w, -v` in `fuse_mul_add` (`x - a*b` is one `mad`) | `db3a85fd2` | noise 463 -> 455 | landed (plan #370) |
+| `sink_definitions` stops before a value live past its reader | `b2939140d` | temps: blurs 10 -> 5, bloom 6 -> 5, normalmap 6 -> 5, terrain.frag 12 -> 11, noise 14 -> 13 | landed (plan #370) |
+| `dead_branch`: a branch on a constant folded (#29232) | `dfab8f0b8` | terrain.frag 75 -> 71, noise 455 -> 454 | landed |
+| constant slot reads, an if-join's constant false operand | `4f3eb1d50` | terrain.frag 71 -> 68, noise 454 -> 446 | landed (plan #370) |
 | negate fold (noise 840 -> 767) and constant division by a run-time `rcp` | none | noise has 0 negate-only `mov`s and 0 `rcp` already: the sr patch and 4a, 4b removed them | superseded, no work |
 | coalescer past a branch | none | no shader of terrain has a branch after the unroll | no member, not written |
 
-Not landed, and why (no plan item owns them; at most about 3 ms of the
-frame together, from counts at `eae3ac95` and `02b3bc2b`):
+Not landed at `3df3adfc9`, and why (no plan item owned them; at most about
+3 ms of the frame together, from counts at `eae3ac95` and `02b3bc2b`). The
+first and third have landed since (plan #370, table above and "Plan #370"
+below); the others are open:
 
 - `step(a, b)` as one `set.lt`: 16 instructions of the noise shader, 0.6 ms.
 - Constant-lane fills with one const-vector `mov`: 21 instructions of noise,
@@ -427,6 +439,65 @@ Values: the host interpreter's outputs of the eleven shaders are unchanged
 interpreter's multiply then add, as Mesa models the GC `mad`; the
 GC7000's own `mad` rounding is not measured, so the X2 frames before and
 after are to be compared by eye too, not only by time.
+
+### Plan #370: the counts at `ec44588d6`
+
+Five commits since `3df3adfc9`, counts from `tests/gc_terrain_shader_count.rs`
+at `ec44588d6` (`GLMARK2_SRC` set; instructions / temporaries; etna is Mesa
+26.2.1's `etna_shc`):
+
+| commit | change | result |
+|---|---|---|
+| `f6bf771e6` | a `step`'s `cmp`/`not`/`and` is one compare and one add (`peephole.rs` `fold_step_masks`) | noise 471 -> 463 |
+| `db3a85fd2` | `x - a*b` through its negating copy is one `mad` (`select.rs` `fuse_mul_add`) | noise 463 -> 455 |
+| `b2939140d` | `sink_definitions` stops before a value live past its reader (`alloc.rs`) | temps only: tilt 10 -> 5, bloom 6 -> 5, normalmap 6 -> 5, terrain.frag 12 -> 11, noise 14 -> 13 |
+| `dfab8f0b8` (#29232) | `dead_branch` folds a branch on a constant and the code only it kept | terrain.frag 75 -> 71, noise 455 -> 454 |
+| `4f3eb1d50` | a read of a slot whose stores were constants reads as the constant; an if-join's false operand reads as the constant before the `if` (`select.rs` `fold_constants`, `if_convert`) | terrain.frag 71 -> 68, noise 454 -> 446 |
+
+| shader | `3df3adfc9` | `ec44588d6` | etna |
+|---|---:|---:|---:|
+| terrain-noise.frag | 471 / 14 | **446 / 13** | 414 / 12 |
+| terrain.frag | 75 / 12 | **68 / 11** | 72 / 11 |
+| terrain.vert | 40 / 9 | **40 / 9** | 39 / 9 |
+| tilt_h.frag, tilt_v.frag | 29 / 10 each | **29 / 5** each | 46 / 5 |
+| bloom_h.frag, bloom_v.frag | 16 / 6 each | **16 / 5** each | 24 / 5 |
+| normalmap.frag | 17 / 6 | **17 / 5** | 21 / 4 |
+| quad.vert, luminance.frag, overlay.frag | 4, 6, 2 | **4 / 3, 6 / 4, 2 / 2** | 4 / 2, 3 / 3, 2 / 2 |
+| the ten (without noise) | 234 | **227** | 279 |
+
+Model GPU time (the note's rates, not measured): terrain.frag 7 fewer at
+0.288 ms is 2.0 ms and noise 25 fewer at 0.039 ms is 1.0 ms, so the ten are
+about 48.2 ms (etnaviv's 59.6) and the noise pass about 17.4 ms. The
+temporaries moved no instruction count; their effect (below) is a thread
+occupancy model, not a measurement.
+
+**Temporaries.** The GC7000 runs more threads at once the fewer temporaries
+a shader keeps (the register file is shared); that effect is modelled from
+the counts, not measured on the board. `gc-temps-gap` found two causes of
+our excess over etna: `sink_definitions` (`alloc.rs`) moved a definition
+down to its first reader even across a definition whose value was still
+live there, so the moved instruction's sources stacked on top of it
+(the blurs' taps: 10 against 5). The same move also lowered
+terrain.frag from 12 to 11 and the noise shader from 14 to 13, so live
+ranges of values read late are part of the remainder (noise 13 against 12).
+`b2939140d` stops the move in that case (only for an instruction that
+writes more than one lane and keeps one of its own sources alive across
+it); the blurs and normalmap are now at 5 (etna 5, 4). Open: normalmap 5
+against 4, luminance 4 against 3, quad.vert 3 against 2, noise 13 against
+12.
+
+**Ranks still open** (counts above; the per-class split is that of
+`eae3ac95`/`02b3bc2b` in the list below and was not re-counted at the
+tip). Landed since: `step` as one compare and add and the `x - a*b` look-through (both
+listed below as not landed in the `3df3adfc9` text), the constant slot
+reads of terrain.frag and noise. Open: the noise shader's 32 instructions
+above etna (constant-lane fills with one const-vector `mov`, about 21 at
+`02b3bc2b`; the 72 gathers and splat copies, about 2; the rest unattributed);
+terrain.vert 40 against 39 (its `vUv` alias and a vec4 sum with a zero w
+that etna does not emit); luminance.frag 6 against 3 (`gc-lum-gap`; no fix
+landed); terrain.frag is now 4 under etna, and a duplicate-computation
+pass would take it lower still. No open rank is worth more than about 1.3
+ms a frame by the model (32 noise instructions, 1.2 ms; the rest under 0.3).
 
 ### X2 results of the compiler changes
 

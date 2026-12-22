@@ -16,22 +16,36 @@ the differences with that model.
 
 ## Answer in short
 
-- **Today (`3df3adfc9`, plan #421) the ten shaders are 234 instructions
-  against etnaviv's 279** (475 at `723a75c8`, 338 at `85afd0cf`), pinned by
+- **Today (`ec44588d6`, plans #421 and #370) the ten shaders are 227
+  instructions against etnaviv's 279** (475 at `723a75c8`, 338 at
+  `85afd0cf`, 234 at `3df3adfc9`), pinned by
   `tests/gc_terrain_shader_count.rs`. Instructions (temporaries), ours then
-  etnaviv: terrain.frag 75 (12) / 72 (11), terrain.vert 40 (9) / 39 (9),
-  tilt_h and tilt_v 29 (10) each / 46 (5), bloom_h and bloom_v 16 (6) each /
-  24 (5), normalmap 17 (6) / 21 (4), quad.vert 4 / 4, luminance 6 / 3,
-  overlay 2 / 2. The tilt and bloom blurs are shorter than etnaviv's; the
-  two heavy shaders are 3 and 1 above it.
-- The model's GPU time of the drawn ones is **50.2 ms** (101.5 at
-  `723a75c8`, 70.1 at `85afd0cf`, etnaviv's 59.6), at 0.6 ns, cover x
+  etnaviv: terrain.frag 68 (11) / 72 (11), terrain.vert 40 (9) / 39 (9),
+  tilt_h and tilt_v 29 (5) each / 46 (5), bloom_h and bloom_v 16 (5) each /
+  24 (5), normalmap 17 (5) / 21 (4), quad.vert 4 (3) / 4 (2), luminance 6 (4)
+  / 3 (3), overlay 2 (2) / 2 (2). The tilt and bloom blurs and terrain.frag
+  are shorter than etnaviv's; terrain.vert is 1 above it, luminance 3.
+- The model's GPU time of the drawn ones is **48.2 ms** (101.5 at
+  `723a75c8`, 70.1 at `85afd0cf`, 50.2 at `3df3adfc9`, etnaviv's 59.6), at 0.6 ns, cover x
   overdraw 1.0. Not measured per shader; terrain's frame before and after
   the ranks was measured on the Armadillo-X2 (standing in for the Verdin
   i.MX8MP) at `85afd0cf` and `7183f671`; the figures are in the X2 slices
   under `tools/cts/log/`, not here.
 - All five ranks below landed (state column of the ranked table). The text
-  from here on, up to "Landed", is the state at `723a75c8`.
+  from here on, up to "Landed", is the state at `723a75c8`. What stays open
+  at `ec44588d6`: terrain.vert 40 against 39 (its `vUv` alias and a vec4 sum
+  with a zero w), luminance.frag 6 against 3, quad.vert's third temporary,
+  normalmap's fifth (etna 4), and the noise shader's 32 instructions
+  (`gc-terrain-shaders.md`); about 1.3 ms a frame together by the model.
+- **Temporaries** (`b2939140d`; the thread-occupancy effect is modelled,
+  not measured): `sink_definitions` (`alloc.rs`) moved a definition down to
+  its first reader even across a definition whose value was still live
+  there, so the moved instruction's sources stacked on top of it. It now
+  stops there when the instruction writes more than one lane and keeps one
+  of its sources alive across the move. tilt 10 -> 5, bloom 6 -> 5,
+  normalmap 6 -> 5, terrain.frag 12 -> 11, noise 14 -> 13; no instruction
+  count moved. Fewer temporaries let more threads run at once; the counts
+  are now level with etnaviv's for the blurs and terrain.frag.
 
 - Ours is longer in every shader with real arithmetic: **terrain.frag 148
   against 72 (2.06x)**, terrain.vert 56 against 39 (1.44x), tilt-shift 66 and
@@ -344,7 +358,11 @@ etnaviv in brackets:
 | `f62bcfe1`, `6e498505`, `a0497f7e`, `27f2a036` (with `3ac0d82d`) | unroll, float folds, constant lanes | 44 / 9 | 80 / 12 | 57 / 12 each | 32 / 8 each | 20 / 6 | 338 | 556 / 14 |
 | `02b3bc2b` | rank 3: a `mul` read once by an `add` is one `mad` | 42 / 9 | 76 / 12 | 49 / 12 | 28 / 8 | 19 / 6 | 305 | 509 / 14 |
 | `965d678b` | rank 2, rest: P, R, B (below) | 40 / 9 | 75 / 12 | 48 / 12 | 27 / 8 | 17 / 6 | 294 | 471 / 14 |
-| `148091b1` | rank 5': a blur tap's offset is one `mad` | 40 / 9 | 75 / 12 | 29 / 10 | 16 / 6 | 17 / 6 | **234** | 471 / 14 |
+| `148091b1` | rank 5': a blur tap's offset is one `mad` | 40 / 9 | 75 / 12 | 29 / 10 | 16 / 6 | 17 / 6 | 234 | 471 / 14 |
+| `f6bf771e6`, `db3a85fd2` (plan #370) | a `step` is a compare and an add; `x - a*b` is one `mad` | 40 / 9 | 75 / 12 | 29 / 10 | 16 / 6 | 17 / 6 | 234 | 455 / 14 |
+| `b2939140d` (plan #370) | `sink_definitions` stops before a value live past its reader | 40 / 9 | 75 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 234 | 455 / 13 |
+| `dfab8f0b8` (#29232) | `dead_branch`: the two light sums' zero start read as the constant 0 | 40 / 9 | 71 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 230 | 454 / 13 |
+| `4f3eb1d50` (plan #370) | constant slot reads, an if-join's constant false operand | 40 / 9 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | **227** | 446 / 13 |
 | etnaviv | | [39 / 9] | [72 / 11] | [46 / 5] | [24 / 5] | [21 / 4] | [279] | [414 / 12] |
 
 - **Rank 3, `Sel::fuse_mul_add`** (`select.rs`, after `propagate_copies`):
