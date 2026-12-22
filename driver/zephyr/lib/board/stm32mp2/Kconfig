@@ -57,6 +57,36 @@ config YAKOGL_STM32MP2_WDOG
 	  1 s PET until the lifetime. Off by default; an image asks for it
 	  (tools/probes/stm32mp257f_dk/mp2_identify).
 
+config YAKOGL_STM32MP2_SDLOG
+	bool "STM32MP257F-DK A35: copy the printk RAM ring to raw sectors of the boot microSD before the PSCI reset"
+	default n
+	depends on YAKOGL_STM32MP2 && YAKOGL_RAMLOG
+	help
+	  sdlog_mp2.c, the console-free result channel (plan #548, #1281):
+	  the DK's warm reset does not keep DDR, so mp2_reset_to_linux()
+	  writes the ring (YAKOGL_RAMLOG_SIZE bytes from YAKOGL_RAMLOG_ADDR,
+	  exactly as they lie in RAM, in whole 512-byte sectors) to the card
+	  on SDMMC1, starting at YAKOGL_STM32MP2_SDLOG_SECTOR, after its
+	  "PSCI SYSTEM_RESET at" line and before the reset. Polled, no
+	  interrupt, every wait bounded. It writes nothing, and prints
+	  "mp2: sdlog refused: <why>", unless the card's primary GPT checks
+	  (signature, CRCs) and the range lies in its usable sectors, before
+	  the backup GPT, and overlaps no partition. It prints "mp2: sdlog
+	  wrote <n> sectors at <s>" when the ring is on the card. The eMMC
+	  (SDMMC2) is never touched. Off by default: no image has the file
+	  without it.
+
+config YAKOGL_STM32MP2_SDLOG_SECTOR
+	int "First 512-byte sector of the card the ring is written to"
+	default 10485760
+	range 34 2147483647
+	depends on YAKOGL_STM32MP2_SDLOG
+	help
+	  The host side reads the same sectors back (tools/board-stm32mp2.sh).
+	  The default is 2048-aligned and inside the unpartitioned sectors
+	  measured on the DK's card, between its last partition and the
+	  backup GPT; the image checks the card's GPT itself at each write.
+
 config YAKOGL_STM32MP2_GPU
 	bool "STM32MP257F-DK A35: the GPU power C ABI (stm32mp2_gpu.h) in libyakogl_drivers.a"
 	default y if YAKOGL_DRV_GPU_VIVANTE
