@@ -279,7 +279,8 @@ target_include_directories(yakogl_c PRIVATE
     "\${YAKOGL_DIR}/src/vivante"
     "\${YAKOGL_DIR}/driver/src")
 target_compile_definitions(yakogl_c PRIVATE YAKOGL_OSAL_LINUX YAKOGL_GPU_MALI
-    "GL_MAX_CONTEXTS=\${YAKOGL_MAX_CONTEXTS}" "GL_MAX_PROGRAMS=\${YAKOGL_MAX_PROGRAMS}")
+    "GL_MAX_CONTEXTS=\${YAKOGL_MAX_CONTEXTS}" "GL_MAX_PROGRAMS=\${YAKOGL_MAX_PROGRAMS}"
+    "GL_MAX_SHADERS=\${YAKOGL_MAX_SHADERS}")
 set_target_properties(yakogl_c PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(YAKOGL_ARCHIVE "\${CMAKE_CURRENT_BINARY_DIR}/libyakogl.a")

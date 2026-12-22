@@ -512,11 +512,11 @@ compiler (`CC`, default `cc`) and writes the numbers twice: `src/abi_layout_chec
 or a Rust struct that is not mirrored on the other side fails the build; re-run the
 tool when a shared struct changes. LP64 targets only.
 
-A table length that a build can set (`GL_MAX_PROGRAMS`, the crate's
-`YAKOGL_MAX_PROGRAMS`) moves the numbers behind the table. The tool measures
-with the setting at 1 and at 2 and writes such a pin as `base + step *
-<setting>`, so the files do not change with the setting and hold for every
-value of it.
+A table length that a build can set (`GL_MAX_PROGRAMS` and `GL_MAX_SHADERS`,
+the crate's `YAKOGL_MAX_PROGRAMS` and `YAKOGL_MAX_SHADERS`) moves the numbers
+behind the table. The tool measures with each setting at 1 and at 2 and
+writes such a pin as `base + step * <setting>`, so the files do not change
+with the settings and hold for every value of them.
 
 ## hostharness — host differential harness
 

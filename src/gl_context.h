@@ -29,7 +29,12 @@
  * of the texture table, past the names an application can hold. */
 #define GL_DEFAULT_TEXTURES   4
 #define GL_TEXTURE_SLOTS      (GL_MAX_TEXTURES + GL_DEFAULT_TEXTURES)
+/* The shader table's length (slot 0 is never a shader). A build sets it
+ * with YAKOGL_MAX_SHADERS (capi/yakogl_capi.cmake), which is the crate's
+ * MAX_SHADERS too; the layout pins are written with it. */
+#ifndef GL_MAX_SHADERS
 #define GL_MAX_SHADERS        512   /* Qt Quick 3D compiles hundreds of material variants */
+#endif
 /* The program table's length (slot 0 is never a program). A build sets it
  * with YAKOGL_MAX_PROGRAMS (capi/yakogl_capi.cmake), which is the crate's
  * MAX_PROGRAMS too; the layout pins are written with it. */
