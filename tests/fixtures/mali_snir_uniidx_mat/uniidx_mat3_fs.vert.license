@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The vertex shader of a program written for tests/mali_snir_uniidx_mat.rs (a matN uniform array read at a run-time index and multiplied by a vector).

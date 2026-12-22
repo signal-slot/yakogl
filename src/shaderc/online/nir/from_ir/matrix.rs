@@ -9,7 +9,14 @@ use super::*;
 
 /// A matrix column the IR reads: `LoadUniform` of column `col` of the
 /// matrix uniform `u` (element `elem` of an array).
+/// The element of a column read at a run-time index (a matrix array's
+/// select, aggregates.rs `UniColumn`).
+const AT_INDEX: u16 = u16::MAX;
+
 fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
+    if let Some(c) = super::aggregates::uniform_column_of(m, v) {
+        return (c.base == BaseType::Float).then_some((c.u, AT_INDEX, c.col));
+    }
     let Some(&Op::LoadUniform { dword_off, comps }) = m.def(v) else { return None };
     let (u, at) = uniform_at(m, dword_off)?;
     let (_, rows, cols) = float_type(m.uniforms[u].gl_type)?;
@@ -211,6 +218,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for (j, &c) in cols.iter().enumerate().take(n as usize) {
             let col = match wide {
                 Some(t) => Val { def: self.column(t, j as u8)?, swz: [0, 1, 2, 3] },
+                None if column_of(m, c).is_some_and(|x| x.1 == AT_INDEX) => self.index_read(c)?,
                 None => self.load(*m.def(c).ok_or(shape("a matrix product"))?)?,
             };
             let v = if reread {

@@ -26,9 +26,13 @@
 //! which `nir_lower_io` makes a 32-bit load narrowed by `b2b1`
 //! (nir_lower_io.c:543-549, io_link.rs `lower_uniforms`), and the front
 //! end's `I2b` of the block's word is that load's (int_bool.rs
-//! `bool_uniform`; tests/mali_snir_uniidx_types.rs). Refused by name: a
-//! matrix array (the front end reads its columns as a select among every
-//! element's, aggregates.rs).
+//! `bool_uniform`; tests/mali_snir_uniidx_types.rs).
+//!
+//! A matrix array is not a `LoadUniformIdx`: the front end reads each
+//! column as a select among every element's, which aggregates.rs
+//! (`uniform_select`, `Tx::uniform_column_read`) takes as the one
+//! `deref_array(deref_array(var, index), col)` Mesa reads, and matrix.rs
+//! takes as a matrix product's column (tests/mali_snir_uniidx_mat.rs).
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::vars::{uniform_at, uniform_type};
