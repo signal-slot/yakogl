@@ -38,6 +38,10 @@ on each merge, as the workflow's header says. How to read its log:
 
 - Green is "N ok, 0 failed, 0 gap(s)". A `gap` row (Zephyr images, hal_nxp,
   pco_shc, aarch64) is a step that could not run; it is not a pass.
+- A pull request's run starts no row after the first failed one
+  (`--stop-at-failure`, owner, 2026-12-22): the summary names the failed
+  rows ("check.sh: failed: <row>") and counts the "rows not started after a
+  failed row". A row left may fail too; the next run shows it.
 - `--quick` is most of the full plan's rows; `--local <base>` is the local
   set for a diff that reaches everything (`src/gl`, `src/shaderc`,
   `tools/check.sh`, `Cargo.toml`, ...). The CI does not use them.

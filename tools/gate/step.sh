@@ -94,12 +94,26 @@ step() {
     gap "$label: $NEEDS_MISSING: not built"
     return 0
   fi
-  if until_passed; then until_mark "$label"; return 0; fi
+  if not_started "$label"; then return 0; fi
+  local reached=$EPOCHREALTIME w=
+  if [ "$JOBS" -gt 1 ]; then
+    # In the script's order: this row waits until it fits, and no later row
+    # starts before it (the pool, above). It has no entry yet: a row that
+    # failed while this one waited leaves it out (--stop-at-failure), and
+    # so does the time (--until).
+    w=$(row_weight "$row_w" "$@")
+    while { [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || [ $(($(pool_weight) + w)) -gt "$POOL_CORES" ]; } &&
+      ! failure_seen; do
+      wait -n
+      flush_entries
+    done
+    if not_started "$label"; then return 0; fi
+  fi
   STEP_TAKEN=1
   entries=$((entries + 1))
   n=$entries
   printf '%s\n' "$label" > "$ROWS/$n.label"
-  echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.reached"
+  echo "${reached/,/.}" > "$ROWS/$n.reached"
   lane_deps "$n" "$row_uses"
   [ "$PRUNE" -eq 0 ] || printf '%s\n' "$row_uses" > "$ROWS/$n.uses"
   start_watch
@@ -107,15 +121,7 @@ step() {
     [ "$PRUNE" -eq 0 ] || prune_sets "$n"
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
   else
-    echo "queued $EPOCHREALTIME" > "$ROWS/$n.sched"
-    # In the script's order: this row waits until it fits, and no later row
-    # starts before it (the pool, above).
-    local w
-    w=$(row_weight "$row_w" "$@")
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || [ $(($(pool_weight) + w)) -gt "$POOL_CORES" ]; do
-      wait -n
-      flush_entries
-    done
+    echo "queued $reached" > "$ROWS/$n.sched"
     [ "$PRUNE" -eq 0 ] || prune_sets "$n"
     run_row "$n" "$ROW_DEPS" "$row_key" "$@" &
     POOL_W[$!]=$w
@@ -232,6 +238,9 @@ run_row() (
     env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n" "$READS_DIR/fns/$n"
   fi
   over_class "$n"
+  # --stop-at-failure reads this (failure_seen): written before the row's
+  # process ends, so the pool sees it when it sees the row's place free.
+  case "$(cat "$ROWS/$n.verdict")" in fail | warn\ *) : > "$ROWS/failed" ;; esac
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
   [ "$PRUNE" -eq 1 ] && [ "$JOBS" -eq 1 ] && prune_target "$n"
@@ -327,7 +336,9 @@ row_times() {
       $([ ! -e "$f.cpu" ] || echo "$f.cpu") /dev/null
 }
 
-# report_row <n>: print row <n>'s notes and verdict, and count it.
+# report_row <n>: print row <n>'s notes and verdict, and count it. The
+# failed rows' titles are kept for the summary's list (FAILED_ROWS).
+FAILED_ROWS=()
 report_row() {
   local n=$1 label verdict t out="$ROWS/$1.out"
   label=$(cat "$ROWS/$n.label")
@@ -359,6 +370,7 @@ report_row() {
     grep -E '^warning: |^ +--> ' "$out" | grep -vE 'generated [0-9]+ warning' | head -40
     rc=1
     fails=$((fails + 1))
+    FAILED_ROWS+=("$label")
     ;;
   *)
     red "FAIL  $label $t"
@@ -382,6 +394,7 @@ report_row() {
     echo "(whole output: $fail_log)"
     rc=1
     fails=$((fails + 1))
+    FAILED_ROWS+=("$label")
     ;;
   esac
 }

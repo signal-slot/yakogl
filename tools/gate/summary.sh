@@ -135,7 +135,15 @@ summary() {
   [ -z "$UNTIL" ] || until_n=", $until_left_n rows not started by --until (not run: not a pass)"
   local carry_n=
   [ -z "$CARRY_FILE" ] || carry_n=", $carried_n carried (passed in an earlier run at a commit the change since does not reach)"
-  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n$carry_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  local stop_n=
+  [ "$STOP_AT_FAILURE" -eq 0 ] || stop_n=", $stop_left_n rows not started after a failed row (not run: not a pass)"
+  # The failed rows again, by title: their FAIL lines stand anywhere in a
+  # long log.
+  local failed_row
+  for failed_row in ${FAILED_ROWS[@]+"${FAILED_ROWS[@]}"}; do red "check.sh: failed: $failed_row"; done
+  [ "$stop_left_n" -eq 0 ] ||
+    red "check.sh: $stop_left_n row(s) were not started after the first failed row (--stop-at-failure); one of them may fail too"
+  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n$carry_n$stop_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
   if [ "$rc" -eq 0 ] && [ "$until_left_n" -gt 0 ]; then
     red "check.sh: not complete: $until_left_n row(s) were not started before --until; they are not a pass"
     rc=3
