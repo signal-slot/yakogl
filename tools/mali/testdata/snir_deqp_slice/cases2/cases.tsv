@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# fixture: a second current slice, shares a.one with cases (same status)
+case	status	value	detail
+dEQP-GLES2.a.one	Pass	-	
+dEQP-GLES2.b.four	Fail	-	bad
