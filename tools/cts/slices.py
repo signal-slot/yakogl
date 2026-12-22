@@ -450,6 +450,9 @@ GLTEST_CASE = re.compile(r"(?<![A-Za-z0-9_])gl_test: case (\d+) ([^:\n]*): (PASS
 GLTEST_WORD = {"PASS": "Pass", "FAIL": "Fail", "TIMEOUT": "Timeout", "SKIP": "NotSupported"}
 
 
+# the one-boot gc_tiled_rt A/B image's per-arm verdict (after the case's own
+# 'gl_test: case N name: PASS' line): 'gc_gl_test: CASE <n> arm=off|on PASS'
+GLTEST_ARM = re.compile(r"(?<![A-Za-z0-9_])gc_gl_test: CASE (\d+) arm=(off|on) (PASS|FAIL|TIMEOUT|SKIP)\b ?(.*)$")
 V3D_GLTEST_CASE = re.compile(r"(?<![A-Za-z0-9_])v3d_gl_test: case (\d+) (PASS|FAIL|TIMEOUT|SKIP|no such case|\?)\s*$")
 V3D_GLTEST_WORD = dict(GLTEST_WORD, **{"no such case": "NoResult", "?": "NoResult"})
 
@@ -460,19 +463,35 @@ def from_gltest_consoles(paths):
     verdicts as 'v3d_gl_test: case N PASS' (no name): such a case is
     gl_test.<N>, unless a named line of the same N is in the consoles (then
     that one is the case, and the unnamed line adds nothing)."""
-    out, bare = {}, {}
+    out, bare, armed, folded = {}, {}, {}, set()
     for p in paths:
+        names = {}
         for line in open(p, encoding="utf-8", errors="replace"):
             line = line.rstrip("\r\n")
+            m = GLTEST_ARM.search(line)
+            if m:
+                n, arm = m.group(1), m.group(2)
+                base = names.get(n, "gl_test.%s" % n)
+                det = "arm=%s" % arm
+                if one_line(m.group(4)):
+                    det += "; " + one_line(m.group(4))
+                armed["%s gc_tiled_rt=%s" % (base, arm)] = (GLTEST_WORD[m.group(3)], "-", det)
+                folded.add(base)
+                continue
             m = GLTEST_CASE.search(line)
             if m:
                 det = one_line(m.group(4)).strip("()")
-                out["gl_test.%s.%s" % (m.group(1), m.group(2).strip())] = (GLTEST_WORD[m.group(3)], "-", det)
+                names[m.group(1)] = "gl_test.%s.%s" % (m.group(1), m.group(2).strip())
+                out[names[m.group(1)]] = (GLTEST_WORD[m.group(3)], "-", det)
                 continue
             m = V3D_GLTEST_CASE.search(line)
             if m:
                 det = m.group(2) if m.group(2) in ("no such case", "?") else ""
                 bare[m.group(1)] = (V3D_GLTEST_WORD[m.group(2)], "-", det)
+    # a case that has arm rows is those rows, not one folded row
+    for base in folded:
+        out.pop(base, None)
+    out.update(armed)
     named = {k.split(".")[1] for k in out}
     for n, v in bare.items():
         if n not in named:
