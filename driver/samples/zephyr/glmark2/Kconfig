@@ -144,6 +144,16 @@ config GLMARK2_PVR_WAIT_RERING
 	  (docs/notes/pvr-rering-knob.md), built from a main commit with no
 	  local patch. A measurement knob: off for a score.
 
+config GLMARK2_REATTACH_SAME_KEEPS
+	bool "gl: re-attaching the same texture to a framebuffer adds no clear kick (measurement)"
+	help
+	  Calls gl_set_reattach_same_keeps(1) (src/gl/framebuffer.rs) once
+	  right after the EGL/GL context is made current. glmark2 shadow
+	  re-attaches its depth texture to the framebuffer every frame, which
+	  adds a clear kick each time; with the guard on, attaching the same
+	  texture again keeps its contents and adds none. Off by default in
+	  the library too. A measurement knob: off for a score.
+
 config GLMARK2_FRAME_DUMP
 	bool "Print each scene's last frame as text on the console"
 	help

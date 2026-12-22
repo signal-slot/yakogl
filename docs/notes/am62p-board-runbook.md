@@ -391,6 +391,14 @@ overflows the buffer before the named scene starts (`fw_drops=` on the mark's
 drain says so). A scene named without `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF` makes
 no drain, and the options line says so. Neither option is for a score.
 
+**The re-attach guard arm.** `CONFIG_GLMARK2_REATTACH_SAME_KEEPS` (default n)
+makes the glmark2 sample call `gl_set_reattach_same_keeps(1)` once after the
+EGL/GL context is made current, so glmark2 shadow's per-frame re-attach of its
+depth texture adds no clear kick. An arm line for the staging:
+`PVR_ARM='shadow-guard:CONFIG_GLMARK2_REATTACH_SAME_KEEPS=y' tools/cts/board-stage.sh am62p common`.
+The image prints `glmark2: gl_set_reattach_same_keeps(1)` at start; not for a
+score.
+
 ### Lines to read
 
 In the gl_test log, after the case's drain call (`hwperf.rs:831-877`, `Inf`
