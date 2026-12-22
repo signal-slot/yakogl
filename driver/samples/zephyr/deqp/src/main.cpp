@@ -250,6 +250,12 @@ extern "C" int gc_debug_set_lane_z_literals(int mode);
 extern "C" void deqp_mp2_lane_z(void);
 #endif
 
+/* the vec3 colour-output-in-t1 compile option (Kconfig DEQP_MP2_COLOROUT_T1,
+ * a test knob, default n; src/core/gpu/vivante/knob_colorout_t1.rs) */
+#ifdef CONFIG_DEQP_MP2_COLOROUT_T1
+extern "C" int gc_debug_set_colorout_t1(int on);
+#endif
+
 extern "C" int main(void)
 {
 #if defined(CONFIG_GC_COMMON_RESULT_SNVS) || defined(CONFIG_DEQP_CASE_SLOT)
@@ -290,6 +296,15 @@ extern "C" int main(void)
 #ifdef CONFIG_DEQP_MP2_LANE_Z_LEVEL
     /* before the first context of the cases: the boot's level, then the mode */
     deqp_mp2_lane_z();
+#endif
+#ifdef CONFIG_YAKOGL_VIVANTE_ST
+    /* before any case compiles a shader: the colour-output arm, named on the console */
+#ifdef CONFIG_DEQP_MP2_COLOROUT_T1
+    gc_debug_set_colorout_t1(1);
+    printk("deqp: colorout-t1 on\n");
+#else
+    printk("deqp: colorout-t1 off\n");
+#endif
 #endif
 #ifdef CONFIG_YAKOGL_GPU_POWERVR
     /* the A/B switches: -1 leaves the library's default, and says so */

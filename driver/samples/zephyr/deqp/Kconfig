@@ -396,6 +396,20 @@ config DEQP_MP2_LANE_Z_KNOB
 	  tools/cts/check-deqp-images.py: default n, depends on
 	  DEQP_TEST_KNOBS, set by no conformance configuration).
 
+config DEQP_MP2_COLOROUT_T1
+	bool "Place the vec3 fragment colour output in t1 (test knob)"
+	depends on DEQP_TEST_KNOBS
+	default n
+	help
+	  Calls the library's test knob gc_debug_set_colorout_t1(1) once at
+	  start-up, before any case runs (so before any shader compiles), and
+	  prints "deqp: colorout-t1 on". Off (the default) calls nothing and
+	  prints "deqp: colorout-t1 off", so a slice records the arm. The
+	  vivante-st compile then places the vec3 fragment colour output in t1
+	  instead of t2 (tests/vivante_st_color_out_t1.rs). A build line adds
+	  -DCONFIG_DEQP_MP2_COLOROUT_T1=y. A test knob: a product never sets
+	  it.
+
 endmenu
 rsource "../common/Kconfig"
 source "Kconfig.zephyr"

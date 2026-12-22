@@ -180,6 +180,13 @@ again under the mode. The call compiles only then, under
 (`deqp-uart-tally.py`, `slices.py cases`, `mp2-deqp-results.py`,
 `mp2-deqp-sweep.sh`, `tools/board-stm32mp2.sh`) take them as no case.
 
+The vec3 fragment colour output can be placed in t1 instead of t2 (the
+`vivante-st` compile option of `tests/vivante_st_color_out_t1.rs`):
+`-DCONFIG_DEQP_MP2_COLOROUT_T1=y` in the build (it needs `DEQP_TEST_KNOBS`;
+default n). The image then calls `gc_debug_set_colorout_t1(1)` once before
+the first case and prints `deqp: colorout-t1 on`; the default DK build prints
+`deqp: colorout-t1 off` and changes nothing.
+
 ## NanoPC-T6 (Mali-G610)
 
 The image runs through YakoGL's GL core, its in-process compiler and its Mali
