@@ -134,6 +134,57 @@ struct Tree<'m, 'a, 'f> {
     /// The module's [`Module::returns`] name its values: it has its
     /// precision tables and [`ilt_trees`] did not renumber it.
     returns: bool,
+    /// Per local: `propagate_invariance` makes it invariant
+    /// ([`invariant_locals`]), so both passes skip its assignments.
+    invariant_local: &'a [bool],
+}
+
+/// Per local of `m`: GLSL's `propagate_invariance`
+/// (propagate_invariance.cpp, the first pass of the compile's
+/// optimizations, glsl_parser_extras.cpp:2597, before `do_rebalance_tree`
+/// and `do_algebraic`) makes it invariant. Every variable an assignment to
+/// an invariant variable reads becomes invariant, to a fixed point,
+/// starting from the invariant outputs ([`mesa_invariant`]). A read is any
+/// load under the store's value or index; an `if` condition is in no
+/// assignment and makes nothing invariant.
+fn invariant_locals<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliError> {
+    let oom = |_| MaliError::OutOfScratch;
+    let local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
+    let marked = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
+    for (x, op) in marked.iter_mut().zip(m.instrs) {
+        *x = matches!(*op, IrOp::StoreOutput { slot, .. }
+            if m.outputs.iter().any(|d| d.slot() == slot && mesa_invariant(d)));
+    }
+    loop {
+        let mut grew = false;
+        for i in (0..m.instrs.len()).rev() {
+            let op = &m.instrs[i];
+            if let IrOp::StoreLocal { local: l, .. } = *op {
+                if !marked[i] && local.get(l.0 as usize) == Some(&true) {
+                    marked[i] = true;
+                    grew = true;
+                }
+            }
+            if !marked[i] {
+                continue;
+            }
+            if let IrOp::LoadLocal { local: l, .. } = *op {
+                if let Some(x) = local.get_mut(l.0 as usize).filter(|x| !**x) {
+                    *x = true;
+                    grew = true;
+                }
+            }
+            op.for_each_src(|s| {
+                if let Some(x) = marked.get_mut(s.val.0 as usize).filter(|x| !**x) {
+                    *x = true;
+                    grew = true;
+                }
+            });
+        }
+        if !grew {
+            return Ok(local);
+        }
+    }
 }
 
 /// The storage of a function's `in` parameter, which is what a value of
@@ -325,6 +376,7 @@ fn run<'s>(
         call_var,
         fold: walks,
         returns: trees.is_none() && m.has_prec(),
+        invariant_local: invariant_locals(m, scratch)?,
     };
     t.count();
     if t.struct_array_reads() {
@@ -1757,7 +1809,8 @@ impl Tree<'_, '_, '_> {
         }
     }
 
-    /// The statement of the tree at `v` assigns an `invariant` output:
+    /// The statement of the tree at `v` assigns an `invariant` output, or
+    /// a local `propagate_invariance` made invariant ([`invariant_locals`]):
     /// both passes skip it (opt_rebalance_tree.cpp:151-163,
     /// opt_algebraic.cpp's `visit_enter(ir_assignment)`).
     fn invariant(&self, mut v: ValueId) -> bool {
@@ -1768,8 +1821,15 @@ impl Tree<'_, '_, '_> {
                     /* a grafted value is in its read's statement */
                     Some(load) => v = load,
                     None => {
-                        return matches!(self.op(ValueId(u)), Some(IrOp::StoreOutput { slot, .. })
-                            if self.m.outputs.iter().any(|d| d.slot() == slot && mesa_invariant(d)));
+                        return match self.op(ValueId(u)) {
+                            Some(IrOp::StoreOutput { slot, .. }) => {
+                                self.m.outputs.iter().any(|d| d.slot() == slot && mesa_invariant(d))
+                            }
+                            Some(IrOp::StoreLocal { local, .. }) => {
+                                self.invariant_local.get(local.0 as usize) == Some(&true)
+                            }
+                            _ => false,
+                        };
                     }
                 },
                 _ => return false,

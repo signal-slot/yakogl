@@ -260,7 +260,11 @@ the int and bool arrays have had rows since plan #377), `nir_fs.rs:11122`
   step, builds its mediump arithmetic at fp32 where Mesa's is fp16
   (`V2F32_TO_V2F16` of the attribute, then `FADD.v2f16`/`FMA.v2f16`). That
   is a vertex-walk hazard of `shaders.invariance.{mediump,lowp}.
-  common_subexpression_*`, not of this family.
+  common_subexpression_*`, not of this family. Since plan #543
+  after-regress that vertex shader is refused (the exact mediump
+  `c / 1.0e2 / 1.0e2` that `propagate_invariance` keeps unfolded,
+  tests/mali_deqp_regress_invcse.rs) and `DIFFERS` is empty; the fragment
+  program is checked beside the highp twin's vertex shader.
   Still refused with this text: `deqp_unifmp_rsg_expr10` and
   `deqp_unif2_fs_other` (a uniform half beside a constant's half as an
   operation's operand, `MKVEC.v2i16 r1, u2.w0.h0, u2.w1.h0`; with the arm
