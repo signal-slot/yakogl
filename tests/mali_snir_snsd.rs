@@ -18,9 +18,6 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product refuses the program at the gap it names; the
-//!   path refuses it at a step of its own, or, when it compiles the
-//!   program, gives Mesa's words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -44,18 +41,10 @@ const LOWERED: &[&str] = &[
     "deqp_snsd_cond_vs23",
     "deqp_snsd_comb_vs27",
     "deqp_snsd_comb_vs20",
-];
-
-/// The product's gap of each program it still refuses (the old walk's).
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: two built-ins' calls inside one if's condition (the
-     * order of their _retval statements; Mesa makes both `exp`s before
-     * the `log2`) */
-    ("deqp_snsd_allf_fs66", ARITH),
+    /* two built-ins' calls inside one if's condition, `log2(..) !=
+     * exp(vec2(h, exp(float(i))))`: the `exp`s' statement first, then the
+     * mediump `log2` in lower_precision's `lowerp` (cf.rs, glcfif) */
+    "deqp_snsd_allf_fs66",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -110,23 +99,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        if let Some(m) = mali_ref::refusal_change(name, gap) {
-            bad.push(m);
-        }
-        match path_differences(name) {
-            Err(e) => println!("{name}: the path refuses: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

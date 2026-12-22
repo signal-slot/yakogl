@@ -1127,6 +1127,70 @@ impl main {
 }
 ",
     },
+    /* two built-ins' calls inside an if's condition: each its `_retval` statement before the if, in the order of the expression (ast_function.cpp `generate_call`), the condition reading both (cf.rs `mark_condition`) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; precision highp int; uniform float u; varying vec4 v; void main() { vec4 c = v; if (length(c.xy) > abs(c.z)) c.x = 0.0; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none highp float length_retval
+    decl_var  INTERP_MODE_NONE none highp float abs_retval
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &c (function_temp highp vec4)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &length_retval (function_temp highp float)
+    32     %6 = deref_var &c (function_temp highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x2   %8 = mov %7.xy
+    32     %9 = deref_var &c (function_temp highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x2  %11 = mov %10.xy
+    32    %12 = fdot2 %8, %11
+    32    %13 = fsqrt %12
+                @store_deref (%5, %13) (wrmask=x, access=none)
+    32    %14 = deref_var &abs_retval (function_temp highp float)
+    32    %15 = deref_var &c (function_temp highp vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+    32    %17 = mov %16.z
+    32    %18 = fabs %17 // preserve:inf
+                @store_deref (%14, %18) (wrmask=x, access=none)
+    32    %19 = deref_var &abs_retval (function_temp highp float)
+    32    %20 = @load_deref (%19) (access=none)
+    32    %21 = deref_var &length_retval (function_temp highp float)
+    32    %22 = @load_deref (%21) (access=none)
+    1     %23 = flt %20, %22 // preserve:inf
+                // succs: b1 b2
+    if %23 {
+        block b1:   // preds: b0
+        32    %24 = deref_var &c (function_temp highp vec4)
+        32    %25 = deref_var &const_temp (function_temp float)
+        32    %26 = @load_deref (%25) (access=none)
+        32x4  %27 = mov %26.xxxx
+        32    %28 = mov %27.x
+        32x4  %29 = mov %28.xxxx
+                    @store_deref (%24, %29) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %30 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %31 = deref_var &c (function_temp highp vec4)
+    32x4  %32 = @load_deref (%31) (access=none)
+                @store_deref (%30, %32) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+",
+    },
     /* the same with an operand of the condition made before the call in the IR: the `_retval` statement still comes first */
     Case {
         stage: SHC_STAGE_FRAGMENT,
@@ -1270,8 +1334,18 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* a bool built-in's _retval inside a condition's expression: not built */
         (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of a look-up, an int or a bool"),
-        /* two calls' _retval statements: their order is not built */
-        (fs("if (length(c.xy) > abs(c.z)) c.x = 0.0;"), "two built-ins' calls inside one if's condition"),
+        /* two calls in a condition do_if_simplification turns (`!`): the order of their statements is not built */
+        (
+            fs("if (length(c.xy) > abs(c.z)) {} else c.x = 0.0;"),
+            "two built-ins' calls inside a condition of more than one if",
+        ),
+        /* two mediump calls a highp operation reads: the order of lower_precision's two lowerp temporaries */
+        (
+            "precision mediump float; uniform highp float u; varying vec4 v; void main() { vec4 c = v; \
+             if (length(c.xy) * u > abs(c.z) * u) c.x = 0.0; gl_FragColor = c; }"
+                .to_string(),
+            "two mediump built-ins' calls a highp operation of one if's condition reads",
+        ),
         /* `vec2(-0.0).x`: Mesa reads the vector and swizzles it */
         (
             fs("if (c.x == vec2(-0.0).x) c.y = 1.0; if (c.z == vec2(-0.0).y) c.w = 1.0;"),

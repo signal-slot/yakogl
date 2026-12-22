@@ -77,7 +77,8 @@
 //! jump flag of `nir_lower_continue_constructs`), a look-up's, an int's or
 //! a bool's built-in call inside a condition's expression (its `_retval`
 //! stays; a float one's is built, [`Tx::cond_retval`]), two built-ins'
-//! calls inside one condition (the order of their `_retval` statements), a
+//! calls inside a condition of more than one `if` (`&&` of a flattened
+//! nest, `!`) or two whose `lowerp` temporaries lower_precision orders, a
 //! `?:` of a constant condition, an increment read as a value in other
 //! shapes.
 
@@ -851,8 +852,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
 /// are its statement's, not the condition's.
 pub(super) fn cond_marks<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [u8], PassError> {
     let marks = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
-    let (in_place, n) = super::cond_calls::in_place(m, tree);
-    mark_list(m, tree, marks, 0, &in_place[..n])?;
+    mark_list(m, tree, marks, 0)?;
     Ok(marks)
 }
 
@@ -864,7 +864,7 @@ pub(super) const COND: u8 = 2;
 /// in its `<name>_retval` ([`calls_in_conds`]).
 pub(super) const RETVAL: u8 = 3;
 
-fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32, in_place: &[u32]) -> Result<(), PassError> {
+fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Result<(), PassError> {
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
@@ -872,75 +872,125 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32, in_pl
         match *l {
             L::Instr(_) | L::Break | L::Continue | L::Return | L::SetFlag(_) => {}
             L::If { cond, then_, else_ } => {
-                mark_condition(m, cond, marks, in_place)?;
-                mark_list(m, then_, marks, depth + 1, in_place)?;
-                mark_list(m, else_, marks, depth + 1, in_place)?;
+                mark_condition(m, cond, marks)?;
+                mark_list(m, then_, marks, depth + 1)?;
+                mark_list(m, else_, marks, depth + 1)?;
             }
             L::Loop { body, cont, .. } => {
-                mark_list(m, body, marks, depth + 1, in_place)?;
-                mark_list(m, cont, marks, depth + 1, in_place)?;
+                mark_list(m, body, marks, depth + 1)?;
+                mark_list(m, cont, marks, depth + 1)?;
             }
-            L::Call { list, .. } => mark_list(m, list, marks, depth + 1, in_place)?,
+            L::Call { list, .. } => mark_list(m, list, marks, depth + 1)?,
             L::Select { sel, then_, else_, .. } => {
-                mark_condition(m, &Cond::Ir(sel.cond), marks, in_place)?;
-                mark_list(m, then_, marks, depth + 1, in_place)?;
-                mark_list(m, else_, marks, depth + 1, in_place)?;
+                mark_condition(m, &Cond::Ir(sel.cond), marks)?;
+                mark_list(m, then_, marks, depth + 1)?;
+                mark_list(m, else_, marks, depth + 1)?;
             }
         }
     }
     Ok(())
 }
 
-/// The marks of one condition `c`. Of two or more built-ins' calls in it,
-/// those cond_calls.rs makes where they are (`in_place`, glmark2's cel fs)
-/// are marked again as values of the expression ([`IN_COND`]); any other
-/// pair is refused ([`one_retval`]).
-fn mark_condition(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8], in_place: &[u32]) -> Result<(), PassError> {
-    let mut calls = mark_one(m, c, marks, &[]);
-    if calls > 1 {
-        calls = mark_one(m, c, marks, in_place);
-    }
-    one_retval(calls)
-}
-
-/// [`mark_condition`]'s walk: the calls it marks [`RETVAL`], the ones in
-/// `in_place` left out.
-fn mark_one(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8], in_place: &[u32]) -> u32 {
+/// The marks of one condition `c`. Each built-in's call in it is its
+/// `<name>_retval` statement ([`RETVAL`]): GLSL makes the calls as
+/// statements of their own in the order of the expression
+/// (ast_function.cpp `generate_call`, inlined where it is made), and the
+/// translation makes them in that order as it walks the condition,
+/// operands first ([`Tx::cond_retval`]). Two or more are taken in one
+/// `if`'s own condition only ([`one_retval`]).
+fn mark_condition(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8]) -> Result<(), PassError> {
     let mut calls = 0;
     match *c {
         Cond::Ir(s) if s.swizzle[0] == 0 && width(m, s.val) == 1 => {
             if let Some(x) = marks.get_mut(s.val.0 as usize) {
                 *x = COND;
             }
-            mark_operands(m, s.val, marks, 0, &mut calls, in_place);
+            mark_operands(m, s.val, marks, 0, &mut calls);
         }
-        _ => mark_cond(m, c, marks, &mut calls, in_place),
+        _ => mark_cond(m, c, marks, &mut calls),
     }
-    calls
+    one_retval(m, c, marks, calls)
 }
 
-/// At most one built-in's call ([`RETVAL`]) inside one condition's
-/// expression: of two, the order Mesa gives their `<name>_retval`
-/// statements is not built (the reference `deqp_snsd_allf_fs66`,
-/// `log2(..) != exp(vec2(h, exp(float(i))))`:
-/// Mesa's program makes both `exp`s before the `log2`, the translation the
-/// `log2` between them).
-fn one_retval(calls: u32) -> Result<(), PassError> {
-    if calls > 1 {
+/// Of two or more built-ins' calls inside one condition, the shapes whose
+/// statements' order is not built: a condition of more than one `if`
+/// (`&&` of opt_flatten_nested_if_blocks, whose inner `if` keeps its
+/// statements in the outer one's branch, or `!` of
+/// do_if_simplification), and two mediump calls a highp operation of the
+/// condition reads: lower_precision puts a `lowerp` temporary of each
+/// ahead of the `if` (lower_precision.cpp:1257-1290), into which the
+/// graft moves the call's statement, after every other one
+/// ([`lowerp_call`]); the order of two of them is not built.
+fn one_retval(m: &Module<'_>, c: &Cond<'_>, marks: &[u8], calls: u32) -> Result<(), PassError> {
+    if calls <= 1 {
+        return Ok(());
+    }
+    if !matches!(c, Cond::Ir(_)) {
         return Err(shape(
-            "two built-ins' calls inside one if's condition (the order of their _retval statements is not built)",
+            "two built-ins' calls inside a condition of more than one if (the order of their _retval statements is \
+             not built)",
+        ));
+    }
+    let lowerp =
+        (0..marks.len()).filter(|&i| marks[i] == RETVAL && in_cond_of(m, c, i) && lowerp_call(m, ValueId(i as u32)));
+    if lowerp.count() > 1 {
+        return Err(shape(
+            "two mediump built-ins' calls a highp operation of one if's condition reads (the order of their lowerp \
+             temporaries is not built)",
         ));
     }
     Ok(())
 }
 
-fn mark_cond(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8], calls: &mut u32, in_place: &[u32]) {
+/// The value `i` is inside the expression of the condition `c` (its
+/// readers, up to a root of `c`).
+fn in_cond_of(m: &Module<'_>, c: &Cond<'_>, i: usize) -> bool {
+    let mut roots = [0u32; 8];
+    let mut n = 0;
+    cond_roots(c, &mut roots, &mut n);
+    let mut x = i;
+    for _ in 0..64 {
+        if roots[..n].contains(&(x as u32)) {
+            return true;
+        }
+        let Some(y) = (x + 1..m.instrs.len()).find(|&y| {
+            let mut reads = false;
+            m.instrs[y].for_each_src(|s| reads |= s.val.0 as usize == x);
+            reads
+        }) else {
+            return false;
+        };
+        x = y;
+    }
+    false
+}
+
+/// The built-in's call `v` inside a condition is a mediump one that a
+/// highp operation of the condition reads: lower_precision lowers the call
+/// and converts its value into a `lowerp` temporary ahead of the `if`
+/// (lower_precision.cpp:1257-1290), and the graft moves the call's
+/// `_retval` statement into that assignment, after the calls' other
+/// statements ([`Tx::cond_retval`]).
+fn lowerp_call(m: &Module<'_>, v: ValueId) -> bool {
+    if m.prec_of(v) != Prec::Medium {
+        return false;
+    }
+    let x = v.0 as usize;
+    let reader = (x + 1..m.instrs.len()).find(|&y| {
+        let mut reads = false;
+        m.instrs[y].for_each_src(|s| reads |= s.val.0 as usize == x);
+        reads
+    });
+    reader.is_some_and(|y| matches!(m.instrs[y], Op::Alu(..)) && m.prec_of(ValueId(y as u32)) == Prec::High)
+}
+
+fn mark_cond(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8], calls: &mut u32) {
     match *c {
-        Cond::Ir(s) => mark_in_cond(m, s.val, marks, 0, calls, in_place),
-        Cond::Not(x) => mark_cond(m, x, marks, calls, in_place),
+        Cond::Ir(s) => mark_in_cond(m, s.val, marks, 0, calls),
+        Cond::Not(x) => mark_cond(m, x, marks, calls),
         Cond::And(x, y) => {
-            mark_cond(m, x, marks, calls, in_place);
-            mark_cond(m, y, marks, calls, in_place);
+            mark_cond(m, x, marks, calls);
+            mark_cond(m, y, marks, calls);
         }
         Cond::Flag => {}
     }
@@ -948,29 +998,28 @@ fn mark_cond(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8], calls: &mut u32, in
 
 /// The operands of `v` (an operation's, down to the reads) are values of a
 /// condition's expression.
-fn mark_operands(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls: &mut u32, in_place: &[u32]) {
+fn mark_operands(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls: &mut u32) {
     let Some(&Op::Alu(a, s)) = m.def(v) else { return };
     if depth > 64 {
         return;
     }
     for x in &s[..a.arity()] {
-        mark_in_cond(m, x.val, marks, depth + 1, calls, in_place);
+        mark_in_cond(m, x.val, marks, depth + 1, calls);
     }
 }
 
 /// `v` is a value of a condition's expression: [`IN_COND`] and its
 /// operands too, or, for a built-in's call, [`RETVAL`] and its operands
 /// left as a statement's ([`calls_in_conds`]); `calls` counts the calls.
-/// A call in `in_place` ([`mark_condition`]) is a value like any other.
-fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls: &mut u32, in_place: &[u32]) {
-    let retval = matches!(m.origin_of(v), Some(Origin::Builtin { .. })) && !in_place.contains(&v.0);
+fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls: &mut u32) {
+    let retval = matches!(m.origin_of(v), Some(Origin::Builtin { .. }));
     if let Some(k) = marks.get_mut(v.0 as usize) {
         *k = if retval { RETVAL } else { IN_COND };
     }
     if retval {
         *calls += 1;
     } else {
-        mark_operands(m, v, marks, depth, calls, in_place);
+        mark_operands(m, v, marks, depth, calls);
     }
 }
 
@@ -982,7 +1031,7 @@ fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls:
 /// statement's tree: a built-in inside it is grafted there as in any
 /// assignment, so only the outermost one is [`RETVAL`]. A float operation's
 /// value is built; a look-up's, an int's or a bool's is refused by name,
-/// and so are two calls in one condition ([`mark_list`]).
+/// and so are the pairs of calls [`one_retval`] names.
 pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
     for (i, &k) in marks.iter().enumerate() {
         let v = ValueId(i as u32);
@@ -1065,9 +1114,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.cursor = Cursor::AfterInstr(back);
         }
         /* the condition reads the variable: an operand made after this
-         * one goes before its read, not before the statement */
+         * one goes before its read, not before the statement. A mediump
+         * call a highp operation reads is lower_precision's `lowerp`
+         * statement, the last ahead of the `if` ([`lowerp_call`]): the
+         * statement of a call made after it goes before it */
         let deref = self.b.deref_var(var)?;
-        self.first[v.0 as usize] = self.b.sh.def_instr(deref);
+        if !(bits == 16 && lowerp_call(self.m, v)) {
+            self.first[v.0 as usize] = self.b.sh.def_instr(deref);
+        }
         self.load_deref(deref, comps)
     }
 

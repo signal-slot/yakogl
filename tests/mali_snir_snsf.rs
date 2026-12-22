@@ -46,11 +46,14 @@ const LOWERED: &[&str] = &[
     "deqp_snsf_cond_frag94",
     "deqp_snsf_allf_frag23",
     "deqp_snsf_fops_bs10",
+    /* two built-ins' calls inside an if's condition (cf.rs, glcfif) */
+    "deqp_snsf_allf_frag66",
+    /* one call in an if's condition (cf.rs `Tx::cond_retval`); Mesa's
+     * words before glcfif already */
+    "deqp_snsf_allf_frag69",
 ];
 
 /// The product's gaps of the programs it still refuses (the old walk's).
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 const ALGEBRAIC: &str = "a shape Mesa's algebraic rules rewrite without a reference";
 
 /// The programs the path still refuses, each with the product's gap
@@ -60,10 +63,6 @@ const REFUSED: &[(&str, Option<&str>)] = &[
     /* the path: glsl_to_nir, a swizzle of a constant in a 16-bit tree
      * (the constant's GLSL form, item J2) */
     ("deqp_snsf_cond_comb10", None),
-    /* the path: glsl_to_nir, a built-in's call inside an if's condition
-     * (GLSL keeps its _retval variable; the cf.rs site of glcfif) */
-    ("deqp_snsf_allf_frag66", Some(ARITH)),
-    ("deqp_snsf_allf_frag69", Some(FRAGCOLOR_LANE)),
     /* the path: the product's shader NIR program, a flat varying (the
      * frame's provoking-vertex rule) */
     ("deqp_snsf_fops_bs61", Some(ALGEBRAIC)),

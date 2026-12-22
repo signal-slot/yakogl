@@ -898,16 +898,22 @@ refused, as "a matrix product outside an assignment's tree".
 **Built-in calls inside an `if`'s condition.** Tree grafting moves a
 `<name>_retval` into a condition only when the whole condition is the
 variable's read (opt_tree_grafting.cpp:243-253), so Mesa makes each call
-in the condition as a statement before the `if`. cf.rs `calls_in_conds`
-refuses such calls. `from_ir/cond_calls.rs` takes a condition's calls out
-of that refusal only when the translation already makes them in Mesa's
-order and precision. That means float operations, every call made before
-any other value of the condition (in operand order and in the IR's order),
-and the condition and its calls one 16-bit tree. glmark2's cel fragment
-shader (`dot(V, N) < mix(..)`) is such a condition. A full lowering that
-makes the `_retval` variable (`Tx::cond_retval`, plan #494 snir-s1-bcd)
-covers these too; once it lands, `cond_calls.rs` does nothing and can be
-removed.
+in the condition as a statement before the `if`, in the order of the
+expression (ast_function.cpp `generate_call` inlines the call where it
+makes it). A local read once inside such a statement is grafted into it
+as into any assignment, nested grafts included: glmark2's cel fragment
+shader computes `max(dot(N, L), 0.0)` inside `mix`'s statement, after
+`dot(V, N)`'s. cf.rs `mark_condition` marks every call of an `if`'s own
+condition `RETVAL` and `Tx::cond_retval` makes its statement ahead of the
+condition's other values, in the walk's order. One exception: a mediump
+call that a highp operation of the condition reads. lower_precision puts
+`lowerp = f162f(<name>_retval)` right before the `if`
+(lower_precision.cpp:1257-1290), and the graft moves the call's statement
+into it, so that statement comes after every other one (dEQP's
+`log2(..) != exp(vec2(h, exp(float(i))))`). Still refused by name: calls
+of a look-up, an int or a bool, two calls in a condition of more than one
+`if` (`&&` of a flattened nest, `!`), and two such mediump calls (the
+order of their `lowerp` temporaries is not built).
 
 ## 7. Shadow mode
 
