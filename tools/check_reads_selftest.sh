@@ -594,6 +594,144 @@ has "check.sh: an added test target does not reach a recorded tools row" "skip  
 grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) cargo would find as a target' <<<"$out"
 check "check.sh: it counts the added path cargo would find" $?
 
+# --carry (tools/gate/carry.sh): a run takes over from the one before it.
+# The passes of an earlier run, each row at the commit it passed at; the
+# change since that commit stands in (YAKOGL_CHECK_CARRY_PATHS). With the
+# record above, the change of this run reaches the reader and the other row
+# (both are planned without --carry); the change since the earlier run's
+# commit is docs/ci.md, which the reader read and the other row did not. A
+# cts-selftest.sh row has no record: by_message (before deqp_config in the
+# script's order) passed earlier, deqp_config has no pass (it failed, was a
+# gap or was not started). The earlier run's commit is this one, so no pass
+# is older than the record.
+head=$(git rev-parse HEAD)
+early="tools   cts-selftest.sh check by_message"
+late="tools   cts-selftest.sh check deqp_config"
+carry_json() { # <file> <commit> <label>...: the passes of an earlier run
+  python3 -I -c '
+import json, sys
+json.dump({"commit": sys.argv[2], "rows": {l: sys.argv[2] for l in sys.argv[3:]}}, open(sys.argv[1], "w"))' "$@"
+}
+carry_json "$tmp/carry.json" "$head" "$reader" "$other" "$early"
+printf '%s docs/ci.md\n' "$head" > "$tmp/carry.paths"
+echo 'not json' > "$tmp/carry-bad.json"
+carry_plan() { # <passes file or -> <out>
+  local c=()
+  [ "$1" = - ] || c=(--carry "$1")
+  YAKOGL_CHECK_READS=$tmp/here.json YAKOGL_CHECK_READS_SCRIPT=$tmp/record-check.sh YAKOGL_CHECK_PLAN=1 \
+    YAKOGL_CHECK_CARRY_PATHS=$tmp/carry.paths YAKOGL_CHECK_PATHS="docs/ci.md tools/check_selftests.py" \
+    tools/check.sh --no-clippy ${c[@]+"${c[@]}"} --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$2"
+}
+carry_plan "$tmp/carry.json" "$tmp/carry.out" &
+carry_plan - "$tmp/carry.none" &
+carry_plan "$tmp/carry-bad.json" "$tmp/carry.bad" &
+carry_plan "$tmp/carry-missing.json" "$tmp/carry.missing" &
+wait
+line_of() { grep -nxF -- "$1" "$2" | head -1 | cut -d: -f1; }
+out=$(cat "$tmp/carry.none")
+has "carry, the control: without --carry the change reaches the other row" "plan  $other" "$out"
+has "carry, the control: and the reader" "plan  $reader" "$out"
+[ "$(line_of "plan  $early" "$tmp/carry.none")" -lt "$(line_of "plan  $late" "$tmp/carry.none")" ]
+check "carry, the control: without --carry the rows run in the script's order" $?
+out=$(cat "$tmp/carry.out")
+has "carry: a row the earlier run passed and the change since does not reach is not run" \
+  "skip  $other (passed at ${head:0:10}; the change since does not reach it)" "$out"
+hasnt "carry: that row is not planned" "plan  $other" "$out"
+has "carry: a row the change since the earlier run's commit reaches runs" "plan  $reader" "$out"
+has "carry: it is put off where it stands" \
+  "later $reader (passed at ${head:0:10}; the change since reaches it: it runs after the rows with no pass)" "$out"
+has "carry: a row the record does not answer for runs again" "plan  $early" "$out"
+has "carry: a row with no pass (failed, a gap, not started) runs" "plan  $late" "$out"
+l_late=$(line_of "plan  $late" "$tmp/carry.out")
+[ -n "$l_late" ] && [ "$(line_of "plan  $early" "$tmp/carry.out")" -gt "$l_late" ] &&
+  [ "$(line_of "plan  $reader" "$tmp/carry.out")" -gt "$(grep -n '^plan  ' "$tmp/carry.out" | grep -vF -e "$early" -e "$reader" | tail -1 | cut -d: -f1)" ]
+check "carry: the rows with no pass run first, the rows whose pass the change reaches after every other row" $?
+grep -qE '^check\.sh: [0-9]+ ok, .*, 1 carried \(passed in an earlier run at a commit the change since does not reach\)' <<<"$out"
+check "carry: the summary counts the carried row" $?
+grep -qxF "check.sh: --carry: 3 row(s) passed at ${head:0:10}; the change since, 1 path(s), leaves 1 passed and reaches 2, which run after the rows with no pass" <<<"$out"
+check "carry: it says how many passes of each commit hold" $?
+for c in bad missing; do
+  out=$(cat "$tmp/carry.$c")
+  has "carry, an artifact $c: the other row runs" "plan  $other" "$out"
+  has "carry, an artifact $c: the reader runs" "plan  $reader" "$out"
+  hasnt "carry, an artifact $c: no row is put off" "later $reader (passed at ${head:0:10}; the change since reaches it: it runs after the rows with no pass)" "$out"
+  [ "$(grep -c '^plan  ' "$tmp/carry.$c")" -eq "$(grep -c '^plan  ' "$tmp/carry.none")" ]
+  check "carry, an artifact $c: every row the change reaches runs, as without --carry" $?
+done
+grep -q '^check\.sh: --carry .*: the passes of an earlier run are unreadable' "$tmp/carry.bad"
+check "carry: it says the artifact is unreadable" $?
+grep -q '^check\.sh: --carry .*: no passes of an earlier run' "$tmp/carry.missing"
+check "carry: it says there is no artifact" $?
+
+# --carry through real rows (the pool's demo rows, no reads record: a pass
+# holds only where nothing changed since its commit): a first run with no
+# artifact runs every row and writes the passes; a second one runs none of
+# the rows that passed and nothing changed for, and runs the failed row
+# again. Then an earlier run's passes at two commits: at the parent,
+# nothing changed (carried, kept at the parent); at this commit docs/ci.md
+# changed (the lane's reader runs after every other row, then passes, and
+# is kept at this commit); the failed row has no pass and runs where it
+# stands. With --until no row starts: the put-off row is left and loses its
+# pass, the carried one keeps it, and a run whose every row is carried is
+# clean.
+parent=$(git rev-parse -q --verify HEAD~1)
+check "carry demo: this checkout has the parent commit" $?
+demo_dir=$(mktemp -d "$top/build/check/carry-demo.XXXXXX") || exit 1
+mkdir -p "$demo_dir/target" || exit 1
+carry_demo() { # <passes> <paths file> [<arguments>...]
+  local f=$1 p=$2
+  shift 2
+  timeout 300 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS -u YAKOGL_CHECK_READS YAKOGL_CHECK_MEM_BUDGET_MB=999999 \
+    CARGO_TARGET_DIR="$demo_dir/target" YAKOGL_CHECK_CARRY_PATHS="$p" \
+    tools/check.sh --jobs 4 --carry "$f" "$@" --pool-demo "$demo_dir" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g'
+  echo "rc=${PIPESTATUS[0]}"
+}
+passes_of() { python3 -I -c '
+import json, sys
+for l, c in sorted(json.load(open(sys.argv[1]))["rows"].items()): print(c + " " + l)' "$1" 2>&1; }
+: > "$demo_dir/none.paths"
+printf '%s docs/ci.md\n' "$head" > "$demo_dir/head.paths"
+out=$(carry_demo "$demo_dir/chain.json" "$demo_dir/none.paths")
+has "carry demo, first run: a row that passes runs" "ok    demo    passes [0s]" "$(sed -E 's/ \[[0-9]+s\]$/ [0s]/' <<<"$out")"
+rec=$(passes_of "$demo_dir/chain.json")
+has "carry demo, first run: its pass is written at this commit" "$head demo    passes" "$rec"
+hasnt "carry demo, first run: a failed row has no pass" "$head demo    fails" "$rec"
+hasnt "carry demo, first run: a gap has no pass" "$head demo    was not run" "$rec"
+out=$(carry_demo "$demo_dir/chain.json" "$demo_dir/none.paths")
+has "carry demo, second run: a row the first passed is not run" \
+  "skip  demo    passes (passed at ${head:0:10}; the change since does not reach it)" "$out"
+grep -qxE 'FAIL  demo    fails \[[0-9]+s\]' <<<"$out"
+check "carry demo, second run: the row that failed runs again" $?
+has "carry demo, second run: still red" "rc=1" "$out"
+python3 -I -c '
+import json, sys
+json.dump({"commit": sys.argv[2], "rows": {"demo    passes": sys.argv[3], "demo    reads the lane'"'"'s file": sys.argv[2]}}, open(sys.argv[1], "w"))' \
+  "$demo_dir/two.json" "$head" "$parent"
+cp "$demo_dir/two.json" "$demo_dir/two-until.json" && cp "$demo_dir/two.json" "$demo_dir/one-until.json" || exit 1
+out=$(carry_demo "$demo_dir/two.json" "$demo_dir/head.paths")
+has "carry demo: a pass where nothing changed is carried" \
+  "skip  demo    passes (passed at ${parent:0:10}; the change since does not reach it)" "$out"
+has "carry demo: a pass the change reaches puts the row off" \
+  "later demo    reads the lane's file (passed at ${head:0:10}; the change since reaches it: it runs after the rows with no pass)" "$out"
+l_read=$(grep -nE "^ok    demo    reads the lane's file" <<<"$out" | cut -d: -f1)
+[ -n "$l_read" ] && [ "$l_read" -gt "$(grep -nE '^ok    demo    row b' <<<"$out" | cut -d: -f1)" ] &&
+  [ "$l_read" -gt "$(grep -nE '^FAIL  demo    fails' <<<"$out" | cut -d: -f1)" ]
+check "carry demo: the put-off row runs after every other row, the failed one where it stands" $?
+rec=$(passes_of "$demo_dir/two.json")
+has "carry demo: the carried row is kept at the commit it passed at" "$parent demo    passes" "$rec"
+has "carry demo: the put-off row that passed is kept at this commit" "$head demo    reads the lane's file" "$rec"
+hasnt "carry demo: the failed row has no pass" "$head demo    fails" "$rec"
+out=$(carry_demo "$demo_dir/two-until.json" "$demo_dir/head.paths" --until 1)
+has "carry demo, --until: the put-off row is not started" \
+  "left  demo    reads the lane's file (not started: --until passed; not run, not a pass)" "$out"
+rec=$(passes_of "$demo_dir/two-until.json")
+has "carry demo, --until: the carried row keeps its pass" "$parent demo    passes" "$rec"
+hasnt "carry demo, --until: the row not started loses its pass" "$head demo    reads the lane's file" "$rec"
+out=$(carry_demo "$demo_dir/one-until.json" "$demo_dir/head.paths" --until 1 --only 'demo    passes')
+has "carry demo, --until, every row carried: exit 0" "rc=0" "$out"
+has "carry demo, --until, every row carried: clean" "check.sh: clean" "$out"
+rm -rf "$demo_dir"
+
 # What a change of the gate's machinery reaches (rows_changed_by_script,
 # row_defs_end in tools/gate/defs.sh): the set-up's flow (`setup`) reaches
 # every row; its comments and layout reach none; the value of a constant it

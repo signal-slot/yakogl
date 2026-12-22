@@ -142,36 +142,63 @@ script_rows_changed() {
 # EVERY_ROW=1: no record answers (none given, or unusable), every row runs.
 declare -A READ_VALID=() READ_WANT=() READ_TESTS=()
 EVERY_ROW=0
-reads_plan() {
-  local commit base_sh stale fns line why drift= drift_new= wide=0 every=
-  EVERY_ROW=1
-  if [ -z "${YAKOGL_CHECK_READS-}" ]; then
-    echo "check.sh: no reads record (YAKOGL_CHECK_READS): every row"
-    return 0
+# The record and the record's script stand-in, kept for --carry
+# (tools/gate/carry.sh), which plans against the same record after the
+# environment's names are unset below.
+READS_FILE=${YAKOGL_CHECK_READS-}
+READS_SCRIPT=${YAKOGL_CHECK_READS_SCRIPT-}
+# reads_stale: 0 when the record can answer, with its commit in
+# READS_COMMIT and the rows whose definition differs from its script's in
+# the file READS_STALE (the same for every base the change is taken from;
+# tools/gate/carry.sh removes it); 1 when it cannot, with what reads_plan
+# says then in READS_WHY.
+READS_COMMIT=
+READS_STALE=
+READS_WHY=
+reads_stale() {
+  local commit base_sh stale fns why
+  [ -z "$READS_STALE" ] || return 0
+  [ -z "$READS_WHY" ] || return 1
+  if [ -z "$READS_FILE" ]; then
+    READS_WHY="check.sh: no reads record (YAKOGL_CHECK_READS): every row"
+    return 1
   fi
-  commit=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS" 2>/dev/null)
+  commit=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$READS_FILE" 2>/dev/null)
   if [ -z "$commit" ] || ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
-    echo "check.sh: reads record $YAKOGL_CHECK_READS: unreadable, or its commit is not here: every row"
-    return 0
+    READS_WHY="check.sh: reads record $READS_FILE: unreadable, or its commit is not here: every row"
+    return 1
   fi
-  base_sh=$(mktemp "$PWD/build/check/reads-check.XXXXXX") || return 0
+  mkdir -p build/check
+  base_sh=$(mktemp "$PWD/build/check/reads-check.XXXXXX") || { READS_WHY="check.sh: reads record: no temporary file: every row"; return 1; }
   stale=$base_sh.stale
   fns=$base_sh.fns
   # the functions each row ran, when the record has them; none, and every
   # row is defined by its command's words
-  python3 -I tools/check_reads.py fns "$YAKOGL_CHECK_READS" > "$fns" 2>/dev/null || : > "$fns"
+  python3 -I tools/check_reads.py fns "$READS_FILE" > "$fns" 2>/dev/null || : > "$fns"
   [ -s "$fns" ] || fns=
   # YAKOGL_CHECK_READS_SCRIPT=<file> stands in for the record's script (the
   # self-test, which records on a tree that is not committed), with the work
   # tree's check.rows files; else the record's commit's script and files
   local rows_at=$commit
-  [ -z "${YAKOGL_CHECK_READS_SCRIPT-}" ] || rows_at=
-  if ! { if [ -n "${YAKOGL_CHECK_READS_SCRIPT-}" ]; then cat "$YAKOGL_CHECK_READS_SCRIPT"; else git show "$commit:tools/check.sh"; fi; } > "$base_sh" 2>/dev/null ||
+  [ -z "$READS_SCRIPT" ] || rows_at=
+  if ! { if [ -n "$READS_SCRIPT" ]; then cat "$READS_SCRIPT"; else git show "$commit:tools/check.sh"; fi; } > "$base_sh" 2>/dev/null ||
     ! why=$(YAKOGL_CHECK_ROW_FNS=$fns script_rows_changed "$base_sh" "$stale" "$rows_at" rows); then
-    echo "check.sh: reads record of ${commit:0:10}: not used, every row: ${why#*every row: }"
+    READS_WHY="check.sh: reads record of ${commit:0:10}: not used, every row: ${why#*every row: }"
     rm -f "$base_sh" "$stale" "$base_sh.fns"
+    return 1
+  fi
+  rm -f "$base_sh" "$base_sh.fns"
+  READS_COMMIT=$commit
+  READS_STALE=$stale
+}
+reads_plan() {
+  local commit line drift= drift_new= wide=0 every=
+  EVERY_ROW=1
+  if ! reads_stale; then
+    echo "$READS_WHY"
     return 0
   fi
+  commit=$READS_COMMIT
   EVERY_ROW=0
   # shellcheck disable=SC2086  # the paths are words
   while IFS= read -r line; do
@@ -184,8 +211,7 @@ reads_plan() {
     "drift "*) drift=${line#drift } ;;
     "drift-new "*) drift_new=${line#drift-new } ;;
     esac
-  done < <(python3 -I tools/check_reads.py plan "$YAKOGL_CHECK_READS" "$stale" "$CHANGED_BASE" $changed_paths)
-  rm -f "$base_sh" "$stale" "$base_sh.fns"
+  done < <(python3 -I tools/check_reads.py plan "$READS_FILE" "$READS_STALE" "$CHANGED_BASE" $changed_paths)
   if [ -n "$every" ]; then
     echo "check.sh: reads record of ${commit:0:10}: every row: added path(s) .gitignore ignores:$every"
     EVERY_ROW=1
@@ -240,23 +266,27 @@ order_targets_of_change() {
   esac
   ORDER_TARGETS=$(printf '%s\n' $t | grep . | sort -u | tr '\n' ' ')
 }
+# paths_since <commit>: the paths of the change from <commit> to the work
+# tree. --no-renames: a moved file is its old path removed and its new one
+# added; a rename shows only the new path, and the old one's readers would
+# not be reached.
+paths_since() {
+  { git diff --no-renames --name-only "$1" HEAD
+    git status --porcelain --no-renames | cut -c4-; } | sort -u | grep .
+}
+# A change of this script, of one of its parts or of a check.rows file runs the rows whose
+# definition it changed, not every row (rows_changed_by_script below); when
+# it cannot tell, or the change is outside the row definitions, every row.
+defs_re='tools/check\.sh|(.*/)?check\.rows'
+# a part of this script is this script (GATE_PARTS)
+for gate_file in ${GATE_PARTS[@]+"${GATE_PARTS[@]}"}; do defs_re="$defs_re|${gate_file//./\\.}"; done
 if [ -n "$CHANGED_BASE" ]; then
   # YAKOGL_CHECK_PATHS="<path> ..." stands in for the diff (the self-test).
   if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
     changed_paths=$(printf '%s\n' $YAKOGL_CHECK_PATHS)
   else
-    # --no-renames: a moved file is its old path removed and its new one
-    # added; a rename shows only the new path, and the old one's readers
-    # would not be reached
-    changed_paths=$( { git diff --no-renames --name-only "$CHANGED_BASE" HEAD
-      git status --porcelain --no-renames | cut -c4-; } | sort -u | grep . )
+    changed_paths=$(paths_since "$CHANGED_BASE")
   fi
-  # A change of this script, of one of its parts or of a check.rows file runs the rows whose
-  # definition it changed, not every row (rows_changed_by_script below); when
-  # it cannot tell, or the change is outside the row definitions, every row.
-  defs_re='tools/check\.sh|(.*/)?check\.rows'
-  # a part of this script is this script (GATE_PARTS)
-  for gate_file in ${GATE_PARTS[@]+"${GATE_PARTS[@]}"}; do defs_re="$defs_re|${gate_file//./\\.}"; done
   defs_every=0
   if grep -qxE "$defs_re" <<<"$changed_paths" && ! rows_changed_by_script; then
     defs_every=1

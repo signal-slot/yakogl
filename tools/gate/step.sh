@@ -46,6 +46,12 @@ step() {
   fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
+  # --carry: a row whose earlier pass holds is not run, one whose pass does
+  # not hold runs after the others (carry.sh); a pulled writer runs here
+  if [ -n "$CARRY_FILE" ] && [ "$CARRY_REPLAY" -eq 0 ] && [ "$pull" -eq 0 ] &&
+    carry_step "$label" "$row_uses" "$row_key" "$row_needs" "$row_needs_how" "$row_w" "$@"; then
+    return 0
+  fi
   # --only: a row whose title does not match is left out, unless a matching
   # row pulled it in as the writer of a lane it reads. A left-out row still
   # pulls the writers it reads (left out too unless they match), and its own

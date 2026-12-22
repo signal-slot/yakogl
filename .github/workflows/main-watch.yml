@@ -7,7 +7,7 @@
 # is the nightly's (docs/ci.md, section 9). The gate runs on pull requests and once a night; a change
 # that breaks a row it did not reach (the gate's `--changed` runs only the
 # rows a diff reaches) stays on main until the next night's run, and every pull
-# request that reaches the row fails meanwhile (2026-11-30: 15.5 h). This
+# request that reaches the row fails meanwhile. This
 # workflow runs the rows main's commits since the nightly's reads record
 # reach, a few times a day, and only when main moved since the last green run:
 #
@@ -23,26 +23,38 @@
 #     feature set (the same check as main-build.yml; seconds on a warm
 #     cache). A tree that does not compile is red here, and the rows do
 #     not run;
-#   - then it runs `tools/check.sh --no-clippy --until <limit> --changed
-#     <base>` with the newest reads record (tools/ci/fetch_reads_record.py):
-#     the rows main's change since <base> reaches, the rows whose definition
-#     changed since the record and the rows the record has no entry for;
-#     every row when there is no record. <base> is the newest of the
-#     record's commit and the last passed run on main after it
-#     (tools/ci/main_watch.py --base), so the change does not grow while
-#     the nightly is red. No row starts after <limit> (50 minutes after the
-#     job's start): the rows left are named, and such a run is not green;
+#   - then it runs `tools/check.sh --no-clippy --until <limit> --carry
+#     <passes> --changed <record's commit>` with the newest reads record
+#     (tools/ci/fetch_reads_record.py): the rows main's change since the
+#     record's commit reaches, the rows whose definition changed since the
+#     record and the rows the record has no entry for; every row when there
+#     is no record. No row starts after <limit> (50 minutes after the job's
+#     start): the rows left are named;
+#   - each run takes over from the one before it (check.sh --carry,
+#     tools/gate/carry.sh). <passes> is the artifact `main-watch-passes`
+#     of the newest earlier run that kept one: each row it passed, with the
+#     commit it passed at. Of the rows this run would run, a row whose pass
+#     at <X> still holds (main's change from <X> to the tip does not reach
+#     it, by the rule `--changed <X>` uses with the same record) is not run;
+#     a row whose pass the change reaches runs after every row with no pass
+#     (failed, a gap, not started, new), which run first. The run keeps its
+#     own passes as the same artifact: the rows it passed at the tip, the
+#     carried ones at their commit. A missing or unreadable artifact: every
+#     row the change reaches runs. The run is green only when every row it
+#     had to run has a pass that holds for the tip, its own or carried; a
+#     row not started leaves it "not complete";
 #   - a red run (a row failed, a gap, or a step before the rows) calls
 #     tools/ci/red_main_issue.py, as the nightly does; a run whose only
 #     fault is rows not started does not (no row failed: nothing to fix).
 #
 # What it is for: a verdict on main's tip a few times a day, within the
-# job's limit: red with the rows that failed, green when every row it had
-# to run passed, or "not complete" with the rows it did not start. A row
-# not run is never a pass. Until 2026-12-19 its rows took most of the
-# limit and from then on every run was cut by it and said nothing (issue
-# #30776): the rows a few hours of main reach are most of the suite, and
-# the runner's speed varies threefold.
+# job's limit: red with the rows that failed, green when every row has a
+# pass that holds for the tip, or "not complete" with the rows it did not
+# start. A row not run is never a pass. The rows a few hours of main reach
+# are most of the suite, more than one run starts within its limit; the
+# passes one run hands to the next make the rows left by one run the first
+# of the next, so the rows at the end of the script's order get a verdict
+# too (docs/ci.md, section 7).
 #
 # It never runs a row the pull request path does not run, never raises a
 # timeout, and leaves gate.yml's pull-request path alone.
@@ -143,36 +155,38 @@ jobs:
           tools/ci/build_check.sh 2>&1 | tee build/build-check.log
           test "${PIPESTATUS[0]}" -eq 0
       # The diff from the record's commit: the rows main's change since it
-      # reaches (tools/check_reads.py plan).
-      # The base is the newest of the record's commit and the last passed
-      # run on main after it (tools/ci/main_watch.py --base). No row starts
-      # after MW_T0 + UNTIL_MIN minutes (check.sh --until): the rows left
-      # are named and counted, and the run is not green (check.sh exits 3).
-      # The minutes left after it are for the rows that started: the
-      # longest row of the runs of 2026-12-18..21 took 2106 s, on a busy
-      # host. The verdict: `red` (a row failed, a gap: red-main runs),
-      # `incomplete` (none failed, some not started: the job fails, so the
-      # tip is not passed and is no base, but it is no defect of main and
-      # red-main does not run) or `green`.
+      # reaches (tools/check_reads.py plan). The passes of the earlier runs
+      # (--carry, the artifact main-watch-passes; tools/gate/carry.sh): a
+      # row whose pass the change since its commit does not reach is not
+      # run, the rows with no pass run first. No row starts after MW_T0 +
+      # UNTIL_MIN minutes (check.sh --until): the rows left are named and
+      # counted, and the run is not green (check.sh exits 3). The minutes
+      # left after it are for the rows that started. The verdict: `red` (a
+      # row failed, a gap: red-main runs), `incomplete` (none failed, some
+      # not started: the job fails, so the tip is not passed, but it is no
+      # defect of main and red-main does not run) or `green`.
       - id: rows
-        name: tools/check.sh, the rows main's change since the last passed run reaches
+        name: tools/check.sh, the rows main's change reaches, taking over from the last run
         if: steps.seen.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           UNTIL_MIN: "50"
         run: |
-          mkdir -p build/reads-main
+          mkdir -p build/reads-main build/main-watch
           base=HEAD
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
             base=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS")
-            got=$(python3 -I tools/ci/main_watch.py --base "$base") && base=${got#base=}
           fi
+          # none (the first run, or every earlier one ended before its rows):
+          # no file, and every row the change reaches runs
+          python3 -I tools/ci/fetch_reads_record.py --workflow main-watch.yml --artifact main-watch-passes \
+            --member passes.json build/main-watch/passes.json || rm -f build/main-watch/passes.json
           until=$((MW_T0 + UNTIL_MIN * 60))
           echo "base $base; no row starts after $(date -u -d "@$until" +%H:%M:%SZ)"
           setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
-            tools/check.sh --no-clippy --until "$until" --changed "$base" 2>&1 | tee build/gate-ci.log
+            tools/check.sh --no-clippy --until "$until" --carry build/main-watch/passes.json --changed "$base" 2>&1 | tee build/gate-ci.log
           rc=${PIPESTATUS[0]}
           case "$rc" in
           0) echo "verdict=green" >> "$GITHUB_OUTPUT" ;;
@@ -192,6 +206,17 @@ jobs:
           for _ in $(seq 20); do kill -0 -- "-$pg" 2>/dev/null || { rm -f "$pgfile"; exit 0; }; sleep 1; done
           kill -KILL -- "-$pg" 2>/dev/null
           rm -f "$pgfile"
+      # The rows' passes for the next run (check.sh --carry wrote them; a
+      # run cut before its end keeps the passes it was given). One fact, in
+      # one place: the newest run's artifact.
+      - name: the rows' passes, for the next run
+        if: always() && steps.seen.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-watch-passes
+          path: build/main-watch/passes.json
+          retention-days: 30
+          if-no-files-found: ignore
       - name: the log and the whole output of each failed row
         if: always() && steps.seen.outputs.run == 'true'
         uses: actions/upload-artifact@v4

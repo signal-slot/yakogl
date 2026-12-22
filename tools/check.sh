@@ -61,6 +61,14 @@
 #                                    status is 3, never 0. A run that must
 #                                    give a result within a limit uses it
 #                                    (.github/workflows/main-watch.yml).
+#   tools/check.sh --carry F ...     take over from an earlier run: F holds
+#                                    the rows it passed, each at its
+#                                    commit; a row whose pass the change
+#                                    since does not reach is not run, one
+#                                    with a pass it reaches runs after the
+#                                    rows with no pass, and F is written
+#                                    again with this run's passes
+#                                    (tools/gate/carry.sh; main-watch.yml)
 #
 # However many rows run at once, the compilers they start share one memory
 # budget sized by the host's free memory (the compilers' memory below,
@@ -253,9 +261,11 @@ if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
 # The two may come in either order. --only <ERE>, likewise: only the rows
 # whose title matches (only_left below). --until <T>, likewise: no row
-# starts at or after the Unix time T (until_passed below).
+# starts at or after the Unix time T (until_passed below). --carry <file>,
+# likewise: the passes of an earlier run (tools/gate/carry.sh).
 ONLY=
 UNTIL=
+CARRY_FILE=
 NO_CLIPPY=0
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
@@ -277,6 +287,10 @@ while :; do
   --until)
     UNTIL=${2:?usage: tools/check.sh --until <Unix time in seconds> [...]}
     case "$UNTIL" in *[!0-9]*) echo "check.sh: --until '$UNTIL' is not a Unix time in seconds"; exit 2 ;; esac
+    shift 2
+    ;;
+  --carry)
+    CARRY_FILE=${2:?usage: tools/check.sh --carry <passes.json> [...]}
     shift 2
     ;;
   *) break ;;
@@ -315,6 +329,7 @@ gate_file=tools/gate/run_dirs.sh; eval "$GATE_PART"
 gate_file=tools/gate/log.sh; eval "$GATE_PART"
 gate_file=tools/gate/change.sh; eval "$GATE_PART"
 gate_file=tools/gate/select.sh; eval "$GATE_PART"
+gate_file=tools/gate/carry.sh; eval "$GATE_PART"
 gate_file=tools/gate/times.sh; eval "$GATE_PART"
 gate_file=tools/gate/pool.sh; eval "$GATE_PART"
 gate_file=tools/gate/declare.sh; eval "$GATE_PART"
