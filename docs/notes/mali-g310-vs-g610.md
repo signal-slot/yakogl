@@ -491,9 +491,11 @@ What stays G610-specific:
   row `imx95_ident` records GPU_ID 0xac740001, SHADER_PRESENT 0x1 and
   CORE_FEATURES 0x1, Mesa's G310v2 with one core. `G310_ASSUMED` is gone from
   `src/` and remains only as a fixture of the kernel side's mock
-  (`driver/rust/src/gpu/mali/mock.rs:95`, plan #401's tree): `core_features: 0`,
-  `mmu_features: 0x2830`, `as_present: 0xff`, `shader_present: 0x3`,
-  `tiler_present: 1`, `l2_present: 1`. It decides nothing but the mock.
+  (`driver/rust/src/gpu/mali/mock.rs`, the name is kept from when its values
+  were guesses): `core_features: 0x1`, `mmu_features: 0x2830`,
+  `as_present: 0xff`, `shader_present: 0x1` are the board's reads (the
+  OK3572-C's core mask is 0x1 too); `tiler_present: 1` and `l2_present: 1`
+  are the only two not read by name. It decides nothing but the mock.
 
 ### Not measurable on the host
 
@@ -508,10 +510,9 @@ reads, and the sweep's variant 1 (`g310v2`) is the board's variant.
 
 `G310_ASSUMED` is gone from `src/` (`grep -rn G310_ASSUMED src/` finds
 nothing). It remains in the kernel side's mock,
-`driver/rust/src/gpu/mali/mock.rs`, with `core_features: 0` and
-`shader_present: 0x3`; `imx95_ident` reports 1 of 9 mock words differing and
-reads `CORE_FEATURES` 0x1, so the mock's table is not the board's. It
-decides nothing but the mock.
+`driver/rust/src/gpu/mali/mock.rs`, with `core_features: 0x1` and
+`shader_present: 0x1`, the words `imx95_ident` reads, so the mock's table
+carries the board's values. It decides nothing but the mock.
 
 Still not measurable on the host, because the shim's G610 registers hide
 what a raw register decides and the board's reads above cover only the
