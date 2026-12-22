@@ -397,6 +397,8 @@ fn switches_now() -> u8 {
 fn lane_z_switch() -> u8 {
     use crate::vivante::knobs_lane_z as k;
     match k::mode() {
+        /* mode 11 (`vs-zw-split`) */
+        k::LANE_Z_VS_ZW_SPLIT => 6,
         k::LANE_Z_LITERALS_IMMEDIATE => 1,
         k::LANE_Z_LITERALS_CONSTANT_FILE => 2,
         k::LANE_Z_LITERALS_CONSTANT_FILE_INT => 3,
