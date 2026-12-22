@@ -18,11 +18,12 @@
  *
  * Console:
  *   deqp: lane-z level=<exact|low|high|other|n/a> texel=0x<centre pixel>
- *     even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o>
+ *     even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o> alpha=<none|excess|short>
  * <e>/<l>/<h>/<o> counts the frame's exact, low, high and other blues in the
  * even and the odd 2-pixel column pairs (2048 pixels each). The level is
  * mp2_bootstate's verdict word over the frame, its "none" printed as
- * "exact"; n/a when the frame was not drawn, with "step=<step> rc=<rc>".
+ * "exact"; alpha is mp2_bootstate's alpha word of the centre pixel
+ * (docs/notes/stm32mp257f-dk-lane-z.md), last on the line; n/a when the frame was not drawn, with "step=<step> rc=<rc>".
  * Then the knob mode the cases run under (CONFIG_DEQP_MP2_LANE_Z_MODE):
  *   deqp: lane-z mode=0
  * or, for a mode other than 0, set through gc_debug_set_lane_z_literals
@@ -47,6 +48,19 @@ int gc_debug_set_lane_z_literals(int mode);
 
 void deqp_mp2_lane_z(void);
 
+/* The alpha byte of the centre pixel against the want's, as mp2_bootstate's
+ * alpha_word (its main.c) words it: none within the tolerance, excess above,
+ * short below. */
+static const char *lane_z_alpha_word(uint32_t px)
+{
+	int d = (int)(px >> 24) - (int)(texel_scaled.want >> 24);
+
+	if (d >= -(int)texel_scaled.tol && d <= (int)texel_scaled.tol) {
+		return "none";
+	}
+	return d > 0 ? "excess" : "short";
+}
+
 /* One reading of the scaled texel frame drawn with `p`: the counts by
  * column-pair parity and the centre pixel into `line`, the word returned
  * (NULL when the frame was not drawn). */
@@ -67,9 +81,9 @@ static const char *lane_z_read(GLuint p, char *line, size_t size)
 			s_seen[c] = true;
 		}
 	}
-	snprintk(line, size, "texel=0x%08x even=%u/%u/%u/%u odd=%u/%u/%u/%u",
+	snprintk(line, size, "texel=0x%08x even=%u/%u/%u/%u odd=%u/%u/%u/%u alpha=%s",
 		 s_px[(TH / 2u) * TW + TW / 2u], n[0][0], n[0][1], n[0][2], n[0][3], n[1][0],
-		 n[1][1], n[1][2], n[1][3]);
+		 n[1][1], n[1][2], n[1][3], lane_z_alpha_word(s_px[(TH / 2u) * TW + TW / 2u]));
 	w = level_word(true);
 	return strcmp(w, "none") == 0 ? "exact" : w;
 }
