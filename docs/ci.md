@@ -1412,11 +1412,11 @@ nothing said so for hours.
 - **Pull requests.** connected learns which workflows give main's colour
   from the ones it sees on pull requests, and a pull request that does not
   build is red in minutes instead of after the gate's hours.
-- **Concurrency.** One group per pull request and one for main; a newer
-  run cancels the older one. A cancelled run is no colour, neither red
-  nor green, and the newer run checks the older commit's change too, as
-  part of its tree. So the run of a commit X may be cancelled; the answer
-  for X is in the run of the next commit.
+- **Concurrency.** On a pull request, one group per pull request: a newer
+  run cancels the older one. On main every commit keeps its own run to
+  the end. GitHub shows a cancelled run as a red cross beside the commit,
+  which reads as "landed red"; and the first red commit is the one to
+  revert, so each commit has its own answer.
 - **Red.** A failed run of a push to main runs `red_main_issue.py` in a
   job of its own (as `gate.yml`'s `red-main`): it names the failed steps
   and the commits since the last green run of `main-build.yml` on main. A
