@@ -37,7 +37,9 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            `# e<i>: unresolved N ...` comment with the cases nothing places (mustpass - pass - named fails -
            cases a source names; non-mustpass cases a wildcard also begins can hide some).
 --totals   per entry and overall: mustpass, begun, pass, fail, n.s., other, none (mustpass minus the
-           others, at least 0), then the entries with no usable record.
+           others, at least 0), then the entries with no usable record. An entry whose slice cases.tsv covers
+           it (Merge.slice_counts) takes its split from there, the per-case statuses --notpass lists, so both
+           modes and imx8mp-gles3-report.py give one figure; otherwise from the record's tally.
 --check    exit 1 when two inputs cover the same entry, the inputs name different commits (or none), a row
            does not fit the table (index, filter), or a case is listed twice. The other modes print the same
            problems on stderr and go on. Also exit 1 when an entry has no record ('no record: N of 133 entries
@@ -530,27 +532,32 @@ class Merge:
 
     def slice_counts(self, i, c):
         """counts() of entry i taken from the cases.tsv of the entry's slice (tools/cts/slices.py cases wrote it
-        from the same record), or None when the entry was not read from a console (no eNN.console.txt) or the
-        slice has no cases.tsv in that format. Only the entry's mustpass cases
+        from the same record), or None when the slice has no cases.tsv in that format or the cases.tsv does not
+        cover the entry. It covers the entry when the entry was read from a console (an eNN.console.txt beside
+        it), or when the cases.tsv lists every case (`listed=all`) and has a line for each mustpass case of the
+        entry (a slice that keeps only cases.tsv, as the 5b091df8 X2 slices do). Only the entry's mustpass cases
         count, so a row whose filter began cases outside the mustpass (its tally counts them) needs no guess
-        about which of them failed. A slice with `listed=notpass` names only the cases that are not Pass: the
-        cases it began and does not name passed. Fail is Fail; NotSupported is n.s.; every other status is other."""
+        about which of them failed; this is the split --notpass lists case by case, so both give one figure.
+        A slice with `listed=notpass` names only the cases that are not Pass: the
+        cases it began and does not name passed. Fail is Fail; NotSupported is n.s.; NoResult is none (the
+        case has no result); every other status is other."""
         if c is None:
             return None
         d = self.rec[i]['dir']
-        if not os.path.isfile(os.path.join(d, 'e%d.console.txt' % i)):
-            return None
         if d not in self.slice_status:
             self.slice_status[d] = read_slice_cases(d)
         got = self.slice_status[d]
         if got is None:
             return None
         listed, st = got
+        if not os.path.isfile(os.path.join(d, 'e%d.console.txt' % i)):
+            if listed != 'all' or not self.per[i] or any(case not in st for case in self.per[i]):
+                return None
         m, b = c[0], c[1]
         cnt = {'Pass': 0, 'Fail': 0, 'NotSupported': 0, 'other': 0}
         for case in self.per[i]:
             s = st.get(case)
-            if s is not None:
+            if s is not None and s != 'NoResult':
                 cnt[s if s in cnt else 'other'] += 1
         f, s, o = cnt['Fail'], cnt['NotSupported'], cnt['other']
         if listed == 'notpass':

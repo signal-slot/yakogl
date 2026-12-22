@@ -596,5 +596,32 @@ else
 	bad "--names: the three recorded 9bc82915 slices are not all present"
 fi
 
+echo "== one figure: merge --totals, merge --notpass and the report on a slice that keeps only cases.tsv"
+# testdata/imx8mp-gles3-report-totals/: an X2 slice (tally with '-' begun, cases.tsv listed=all, no console) whose
+# e0 filter also began a Pass and a Fail outside the mustpass and whose e1 stopped after its first case. The tally
+# alone cannot tell which begun cases were outside the mustpass; the per-case statuses can, and every path reads them.
+RT=$HERE/testdata/imx8mp-gles3-report-totals
+RTS=$RT/2026-12-14-imx8mp-gles3-x2-c29a5ffe-rows01-02
+MERGE=$HERE/imx8mp-gles3-merge.py
+tot=$(python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --totals "$RTS" 2>/dev/null \
+	| awk '$1 == "total" {print $4, $5, $6, $7, $8}')
+np=$(python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --notpass "$RTS" 2>/dev/null | awk '
+	/^#/ {next} {split($1, a, ":"); s = a[2]; if (s == "Fail") f++; else if (s == "NotSupported") n++;
+	else if (s == "NoResult") r++; else o++} END {print f + 0, n + 0, o + 0, r + 0}')
+mp_rt=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$RT/mustpass.txt")
+np=$(echo "$np" | awk -v m="$mp_rt" '{print m - $1 - $2 - $3 - $4, $1, $2, $3, $4}')
+rep=$(python3 "$REPORT" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --campaign c29a5ffe --date 2026-12-14 "$RTS" 2>/dev/null \
+	| awk -F'|' '/^\| [0-9]/ {gsub(/[ ,]/, "", $0); split($0, a, "|"); print a[2], a[3], a[4], a[5], a[6]; exit}')
+[ -n "$tot" ] && [ "$tot" = "$np" ]
+expect "one figure: merge --totals ($tot) equals the --notpass statuses ($np)" $?
+[ -n "$rep" ] && [ "$rep" = "$np" ]
+expect "one figure: the report's row ($rep) equals the --notpass statuses ($np)" $?
+python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --totals "$RTS" 2>/dev/null \
+	| grep -Eq '^e0 +4 +6 +2 +1 +0 +1 +0$'
+expect "one figure: the cases outside the mustpass (one Pass, one Fail) are taken from the right status" $?
+python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --totals "$RTS" 2>/dev/null \
+	| grep -Eq '^e1 +3 +2 +0 +1 +0 +0 +2$'
+expect "one figure: NoResult lines of cases.tsv are no result, not other" $?
+
 if [ "$fails" = 0 ]; then echo "report selftest: OK"; exit 0; fi
 echo "report selftest: FAILED ($fails)"; exit 1

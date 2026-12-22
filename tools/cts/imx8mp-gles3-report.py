@@ -14,7 +14,9 @@ The drafts count mustpass cases only, with merge's record rule (one record per e
 row is real; an entry in two inputs is a --check problem). A record can begin cases outside the mustpass
 list (an entry's wildcards select them too) or begin a case twice; those are left out of every number, so
 "begun" is capped per entry at its mustpass cases and the five-number row (Pass, Fail, NotSupported,
-Other, No result) sums to the mustpass count (see mustpass_counts). They are named in a note, and they
+Other, No result) sums to the mustpass count. An entry whose slice cases.tsv has a status for each of its
+mustpass cases takes its split from there (merge's Merge.slice_counts, the same split merge --totals prints and
+merge --notpass lists case by case); any other entry from its tally (see mustpass_counts). They are named in a note, and they
 never make the drafts PARTIAL: a campaign is complete when every entry has a record with a clean verdict
 (merge --check), whatever its records begin beyond the mustpass list.
 
@@ -169,6 +171,13 @@ def totals(args):
             raw = [a + b for a, b in zip(raw, (k, 0, 0, 0, 0, 0, k))]
             continue
         raw = [a + b for a, b in zip(raw, c)]
+        sc = mg.slice_counts(i, c)
+        if sc is not None:
+            # The slice's cases.tsv has a status for each mustpass case (merge --totals and --notpass read the
+            # same split): no guess from the tally; begun is the mustpass cases with a result.
+            m_, _, p, f, s, o, none = sc
+            rows.append([i, m_, m_ - none, p, f, s, o, none])
+            continue
         rows.append([i] + mustpass_counts(c, mg.rec[i])[0])
     tot = [sum(r[k] for r in rows) for k in range(1, 8)]
     missing = [i for i in range(len(table)) if mg.counts(i) is None]
