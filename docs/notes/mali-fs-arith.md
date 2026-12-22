@@ -413,6 +413,42 @@ vec4(dots), 0.0)` of an octave (gm2_terrarith_6). The test is
 is at hand, and holds four mediump shapes of 1536 to 2048 nodes, which the
 table refused before, as past the walk.
 
+### 5.8a The variables table of `nir_lower_const_arrays_to_uniforms` (snir-vars-table)
+
+Cause 4 of the shader NIR path's list in 5.10. The guard
+`no_constant_local_array` (`snir/pipeline/guards_vars.rs`) stands where
+glLinkProgram runs `nir_lower_const_arrays_to_uniforms`
+(gl_nir_linker.c:4141-4144). Its walk keeps, for each variable, what
+Mesa's `struct var_info` keeps (constant so far, read yet, the block of
+its stores), so that it can tell a constant local array, which Mesa makes
+a hidden uniform (issue #11939, not ported), from a temporary. That table
+was a 256-entry array on the stack, and a shader with more variables was
+refused as "more than 256 variables": a limit of the table, not a shape.
+Mesa has no such count: it allocates `var_infos` with one entry per
+local (`ralloc_array(NULL, struct var_info, num_locals)`, :254).
+
+The table is now sized from the shader, one entry per variable, in the
+scratch arena, and given back when the walk ends (the arena's last
+allocation). No count stands in the way, and the stack the guard takes
+no longer grows with a cap (it lost its 256 entries; the bound of
+`tests/mali_locals.rs` holds). A shader whose arena is too small for the
+table gets `OutOfScratch`, as every other pass's does.
+
+terrain fs 1637's inlined octaves leave 447 variables at the guard.
+Walked with a local variant (glmark2 text, never committed) changed only
+to get past causes 1 to 3 (`C` and `D` not `const`, the divisions
+`1.0 / 6.0`, `1.0 / 3.0`, `1.0 / 7.0` and `1.0 / 289.0` written as
+literals, each `mod(x, 289.0)` written as `x - 289.0 * floor(x *
+0.00346021)`), the path now goes past the guard and meets the next
+refusal: the Valhall back end's "a program defining more than the back
+end's 1536 SSA values is not lowered yet" (cause 5, not measured further).
+
+The test is `tests/mali_gm2_terrain_vars.rs`: a shader of our own (eight
+inlined octaves of three inlined helper calls, 321 variables at the
+guard, which the old table refused) compiles on the path. A unit test in
+`pipeline/guards_tests.rs` finds a constant array declared after 300
+locals and checks the table is given back.
+
 ### 5.9 `fmax(K - dot(v, v), 0.0)` as `fsat` (terrain-1637-fsat, rule 4)
 
 gm2_terrarith_6 is byte-equal (tests/mali_gm2_terrain_fsat.rs). Three

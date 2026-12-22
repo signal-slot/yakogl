@@ -3,11 +3,13 @@
 //! The guards on variables and derefs: no constant local array, no deref
 //! of a block.
 
+use super::super::super::MaliError;
 use super::super::lower_vars_to_ssa;
 use super::super::mode;
 use super::super::{BaseType, BlockId, DefId, DerefType, Kind, NirIntrinsic, Shader, VarId};
 use super::guards::each;
 use super::{refuse, R};
+use crate::shaderc::online::arena::AVec;
 
 /// `nir_lower_const_arrays_to_uniforms` (nir_lower_const_arrays_to_uniforms.c:
 /// 237-405; called at gl_nir_linker.c:4141-4144, `GLSLLowerConstArrays`
@@ -19,18 +21,37 @@ use super::{refuse, R};
 /// hidden uniform with an initializer (issue #11939, not ported). With
 /// more than one block the dominance of its loads (:346-350) is not
 /// modelled, so a candidate there is refused under its own name.
+///
+/// The table of what the walk learnt of each variable (Mesa's `var_infos`,
+/// :253-261) is sized from the shader, as Mesa's `ralloc_array(NULL,
+/// struct var_info, num_locals)` is, and lives in the scratch arena for
+/// the walk only: no count of variables stands in the way of a shader
+/// (terrain fs 1637's inlined noise octaves have hundreds of
+/// temporaries), and the stack the guard takes does not grow with it.
 pub(super) fn no_constant_local_array(sh: &Shader, pass: &'static str) -> R<()> {
-    #[derive(Clone, Copy)]
-    struct Info {
-        constant: bool,
-        found_read: bool,
-        block: BlockId,
-    }
     let n = sh.num_vars() as usize;
-    if n > 256 {
-        return refuse(pass, "more than 256 variables");
+    let mut table: AVec<Info> = AVec::with_capacity(sh.arena, n).map_err(|_| MaliError::OutOfScratch)?;
+    for _ in 0..n {
+        table
+            .push(sh.arena, Info { constant: true, found_read: false, block: BlockId::NONE })
+            .map_err(|_| MaliError::OutOfScratch)?;
     }
-    let mut info = [Info { constant: true, found_read: false, block: BlockId::NONE }; 256];
+    let got = constant_local_array(sh, pass, table.as_mut_slice());
+    table.release(sh.arena);
+    got
+}
+
+/// What the walk knows of one variable (`struct var_info`, :42-52).
+#[derive(Clone, Copy)]
+struct Info {
+    constant: bool,
+    found_read: bool,
+    block: BlockId,
+}
+
+/// The walk of [`no_constant_local_array`] over a table of one entry per
+/// variable of `sh`.
+fn constant_local_array(sh: &Shader, pass: &'static str, info: &mut [Info]) -> R<()> {
     let mut blocks = 0usize;
     let mut b = sh.start_block();
     while !b.is_none() {
@@ -80,7 +101,7 @@ pub(super) fn no_constant_local_array(sh: &Shader, pass: &'static str) -> R<()> 
         }
         b = sh.block_cf_tree_next(b);
     }
-    for (k, v) in info.iter().enumerate().take(n) {
+    for (k, v) in info.iter().enumerate() {
         let var = sh.var(VarId(k as u32));
         if var.mode != mode::FUNCTION_TEMP || var.ty.array == 0 || !v.constant {
             continue;

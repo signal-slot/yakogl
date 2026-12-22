@@ -72,6 +72,62 @@ impl main {{
     assert_eq!(guard(text("    32    %4 = fmul %1.y, %3\n")), Ok(()));
 }
 
+/// The guard's table is sized from the shader (Mesa's `var_infos`): with
+/// 300 locals declared before it, the constant array is still found, and
+/// so many variables alone are no refusal.
+#[test]
+fn the_constant_local_array_guard_walks_past_256_variables() {
+    let text = |value: &str| {
+        let mut locals = std::string::String::new();
+        for k in 0..300 {
+            locals.push_str(&std::format!("    decl_var  INTERP_MODE_NONE none highp float u{k}\n"));
+        }
+        let t = std::format!(
+            "decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {{
+{locals}    decl_var  INTERP_MODE_NONE none highp float[2] t
+    block b0:  // preds:
+    32    %0 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32    %3 = load_const (0x3f800000 = 1.000000)
+{value}    32    %5 = deref_var &t (function_temp highp float[2])
+    32    %6 = deref_array &(*%5)[0] (function_temp highp float)  // &t[0]
+               @store_deref (%6, %4) (wrmask=x, access=none)
+    32    %7 = f2i32 %1.x
+    32    %8 = deref_array &(*%5)[%7] (function_temp highp float)  // &t[%7]
+    32    %9 = @load_deref (%8) (access=none)
+    32x4 %10 = vec4 %9, %9, %9, %9
+    32   %11 = deref_var &gl_Position (shader_out highp vec4)
+               @store_deref (%11, %10) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}}
+"
+        );
+        std::boxed::Box::leak(t.into_boxed_str())
+    };
+    let guard = |t: &'static str| {
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let sh = parse::shader(&arena, Stage::Vertex, t);
+        assert!(sh.num_vars() > 300, "the locals are the shader's variables");
+        let used = arena.used();
+        let got = no_constant_local_array(&sh, "nir_lower_const_arrays_to_uniforms");
+        assert_eq!(arena.used(), used, "the table is given back to the arena");
+        got
+    };
+    assert_eq!(
+        guard(text("    32    %4 = load_const (0x40000000 = 2.000000)\n")),
+        refused(
+            "nir_lower_const_arrays_to_uniforms",
+            "a constant local array (it becomes a hidden uniform, issue #11939)"
+        )
+    );
+    assert_eq!(guard(text("    32    %4 = fmul %1.y, %3\n")), Ok(()));
+}
+
 #[test]
 fn the_deref_guards_name_their_triggers() {
     with_shader(&mut |sh| {
