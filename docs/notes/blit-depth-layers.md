@@ -157,7 +157,7 @@ order it):
   (`:242-251`) records `a.layer` with the level. The reuse rules in
   `gl-depth-target-reuse.md` stay as they are. If this has to land before
   #364, use a side table `DEPTH_LAYER: Global<[[u16; MAX_TEXTURES];
-  MAX_CONTEXTS]>` in `src/gl/texture.rs` with the same lifetime.
+  MAX_SHARE_GROUPS]>` in `src/gl/texture.rs` with the same lifetime.
 
 `src/gl/texture.rs`:
 

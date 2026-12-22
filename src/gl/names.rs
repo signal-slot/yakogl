@@ -34,7 +34,7 @@
 //! shared), so the `#[repr(C)]` structs that the C suite reads do not change.
 
 use super::buffer_table::MAX_BUFFER_NAMES;
-use super::context::{GlContext, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_TEXTURES};
+use super::context::{GlContext, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_SHARE_GROUPS, MAX_TEXTURES};
 use super::types::GLuint;
 use crate::util::Global;
 
@@ -86,7 +86,7 @@ const EMPTY: Far = Far { name: 0, slot: 0 };
 type Table = [Far; FAR_NAMES];
 
 /// Buffers, textures, renderbuffers of each share group (index = group).
-static GROUP_FAR: Global<[[Table; 3]; MAX_CONTEXTS]> = Global::zeroed();
+static GROUP_FAR: Global<[[Table; 3]; MAX_SHARE_GROUPS]> = Global::zeroed();
 /// Framebuffers of each context slot (index = `GlContext::index`).
 static CONTEXT_FAR: Global<[Table; MAX_CONTEXTS]> = Global::zeroed();
 

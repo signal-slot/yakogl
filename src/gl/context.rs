@@ -28,17 +28,42 @@ pub use yakogl_core::gl_limits::{
     MIN_PROGRAM_TEXEL_OFFSET,
 };
 
-/// Contexts that can exist at once (EGL contexts). Each one costs a few MB
-/// of static state -- the context pool, the program, shader and draw state
-/// are all arrays of this length -- so the default is the two an application
-/// with a worker context needs, and a build that needs more says so:
+/// Contexts that can exist at once (EGL contexts). Each one costs static
+/// state -- the context pool and the tables kept per context slot are
+/// arrays of this length -- so the default is the two an application with a
+/// worker context needs, and a build that needs more says so:
 /// `-DYAKOGL_MAX_CONTEXTS=<n>` (CMake), which is also `GL_MAX_CONTEXTS` for
-/// the C headers. dEQP's `color_clears.multi_context` makes three.
+/// the C headers. dEQP's `color_clears.multi_context` makes three. The
+/// objects the contexts share are counted by [`MAX_SHARE_GROUPS`].
 ///
 /// The C had this knob (`#ifndef GL_MAX_CONTEXTS` in `gl_context.h`); the
 /// first translation into Rust fixed the number instead, and a CTS run with
 /// three contexts ended in EGL_BAD_ALLOC.
 pub const MAX_CONTEXTS: usize = env_usize(option_env!("YAKOGL_MAX_CONTEXTS"), 2);
+
+/// Share groups that can exist at once. A context made with no share context
+/// is a group of its own; contexts made to share are one group between them
+/// (EGL 1.5 3.7.1). Each group costs a few MB of static state: the object
+/// tables (`GlObjects`) and every table kept per shared object (the program,
+/// shader and draw state, the buffer and texture side tables) are arrays of
+/// this length.
+///
+/// The default is `MAX_CONTEXTS`: every context may be its own group. An
+/// application whose contexts all share needs one group, and a build for it
+/// says so: `-DYAKOGL_MAX_SHARE_GROUPS=<n>` (CMake). `yakogl_high_water`
+/// reports the most groups a run had at once (`high_water.rs`).
+/// eglCreateContext refuses a context that would need one more
+/// (EGL_BAD_ALLOC).
+pub const MAX_SHARE_GROUPS: usize = env_usize(option_env!("YAKOGL_MAX_SHARE_GROUPS"), MAX_CONTEXTS);
+const _: () = assert!(
+    MAX_SHARE_GROUPS <= MAX_CONTEXTS,
+    "YAKOGL_MAX_SHARE_GROUPS is more than YAKOGL_MAX_CONTEXTS: every share group has a context at least"
+);
+/* a group's slot is a u8 (`GlContext::group`), and 0xff is no group */
+const _: () = assert!(
+    MAX_SHARE_GROUPS <= GROUP_NONE as usize,
+    "YAKOGL_MAX_SHARE_GROUPS is past 255: a share group's slot is kept in 8 bits"
+);
 
 /// A decimal build-time setting. `const`: the value sizes static arrays.
 pub(crate) const fn env_usize(v: Option<&str>, def: usize) -> usize {
@@ -84,7 +109,7 @@ pub const MAX_SHADERS: usize = 512;
 /// out of 160, so the default is 512.
 ///
 /// Every per-program static table has this length, for each of
-/// `MAX_CONTEXTS` (`GlObjects::programs`, the tables of `program.rs`,
+/// `MAX_SHARE_GROUPS` (`GlObjects::programs`, the tables of `program.rs`,
 /// `draw.rs`, `tf.rs` and `program_binary.rs`). A build for one application
 /// that needs fewer says so: `-DYAKOGL_MAX_PROGRAMS=<n>` (CMake), which is
 /// also `GL_MAX_PROGRAMS` for the C headers. `yakogl_high_water` reports the
@@ -845,9 +870,9 @@ pub struct GlVao {
 /// and neither do the bindings, which name a shared object per context.
 ///
 /// One record per group in `GROUPS`, and a context reaches its own through
-/// [`GlContext::objs`]. There are as many group slots as context slots, so
-/// a build where every context is its own group -- which is every build
-/// before sharing existed -- uses exactly the memory it used to.
+/// [`GlContext::objs`]. There are [`MAX_SHARE_GROUPS`] group slots: as many
+/// as context slots unless the build says fewer, so every context can be
+/// its own group, as before sharing existed.
 #[repr(C)]
 pub struct GlObjects {
     /// The records of buffer slots `0 .. MAX_BUFFERS - 1`; slot 0 is never a
@@ -1047,13 +1072,13 @@ pub fn dbi(c: &GlContext) -> &'static mut DrawBuffersIndexed {
     unsafe { &mut DRAW_BUFFERS_INDEXED.get()[usize::from(c.index) % MAX_CONTEXTS] }
 }
 static POOL_USED: Global<[bool; MAX_CONTEXTS]> = Global::zeroed();
-/// One share group per context slot: with no sharing every context has its
-/// own, which is the most that can be asked for.
-static GROUPS: Global<[GlObjects; MAX_CONTEXTS]> = Global::zeroed();
+/// The share groups. With no sharing every context has its own, which is
+/// the most that can be asked for and the default length.
+static GROUPS: Global<[GlObjects; MAX_SHARE_GROUPS]> = Global::zeroed();
 /// Contexts using each group. The group's objects are released when the
 /// last of them goes, not when the context that made them does -- that is
 /// the whole point of a share group.
-static GROUP_REFS: Global<[u8; MAX_CONTEXTS]> = Global::zeroed();
+static GROUP_REFS: Global<[u8; MAX_SHARE_GROUPS]> = Global::zeroed();
 static ERRORS_LOGGED: Global<u32> = Global::zeroed();
 
 /// The GL core's lines of the run-end owner report
@@ -1870,6 +1895,7 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     super::buffer_table::reset_group(g as u8);
     super::names::reset_group(g);
     super::framebuffer::reset_target_marks(g as u8);
+    super::texture::reset_depth_layers(g as u8);
     refs[g] = 1;
     high_water::took(Table::Groups, 0);
     g as u8
@@ -1886,7 +1912,7 @@ pub extern "C" fn gl_group_release(group: u8) {
 /// (EGL passes a function over the state it already holds, as it does for
 /// [`destroy_with`]).
 pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMem)) {
-    if group as usize >= MAX_CONTEXTS {
+    if group as usize >= MAX_SHARE_GROUPS {
         return;
     }
     // SAFETY: single-threaded by contract.
@@ -2377,7 +2403,7 @@ pub(crate) fn reset_for_tests() {
         *POOL_USED.get() = [false; MAX_CONTEXTS];
         /* the share groups go with the contexts that held them; a leaked
          * group would run the pool out one test at a time */
-        *GROUP_REFS.get() = [0; MAX_CONTEXTS];
+        *GROUP_REFS.get() = [0; MAX_SHARE_GROUPS];
         gl_ctx = core::ptr::null_mut();
     }
     high_water::reset_for_tests();
@@ -2416,6 +2442,10 @@ mod tests {
         /* the default; a build may set another length */
         if option_env!("YAKOGL_MAX_PROGRAMS").is_none() {
             assert_eq!(MAX_PROGRAMS, 512);
+        }
+        /* the default: every context can be a share group of its own */
+        if option_env!("YAKOGL_MAX_SHARE_GROUPS").is_none() {
+            assert_eq!(MAX_SHARE_GROUPS, MAX_CONTEXTS);
         }
         assert_eq!(super::super::buffer_table::MAX_BUFFER_NAMES, 16384);
         assert_eq!((MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS), (256, 64));

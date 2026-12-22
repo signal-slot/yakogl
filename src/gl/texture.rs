@@ -17,7 +17,7 @@ use core::ffi::c_void;
 use super::consts::*;
 use super::context::{
     self, gl_trace, heap_data, one_wide_level_pitch, pot_level_side, tex_pitch, GlAttachment, GlContext, GlTexture,
-    CAP_COMBINED_TEXTURE_UNITS, CAP_MIP_LEVELS, MAX_CONTEXTS, MAX_TEXTURES, RGBA8_BPP, TEXTURE_SLOTS,
+    CAP_COMBINED_TEXTURE_UNITS, CAP_MIP_LEVELS, MAX_SHARE_GROUPS, MAX_TEXTURES, RGBA8_BPP, TEXTURE_SLOTS,
 };
 use super::es3_formats;
 use super::high_water::{self, Table};
@@ -588,22 +588,23 @@ fn zero_texture(t: &mut GlTexture) {
 }
 
 /// GL_TEXTURE_SRGB_DECODE_EXT of a texture (EXT_texture_sRGB_decode): true
-/// is SKIP_DECODE_EXT. Per context slot and texture slot, with the texture's
-/// `serial` it was set for: an entry of another serial (the slot was freed and
-/// reused) reads as the default, DECODE_EXT. A table here rather than a field
-/// of `GlTexture` keeps that struct and its C view (`struct gl_texture`) as
-/// they are.
+/// is SKIP_DECODE_EXT. Per share group and texture slot, as the texture is
+/// (every context of the group reads what one of them set), with the
+/// texture's `serial` it was set for: an entry of another serial (the slot
+/// was freed and reused, or the group's slot was) reads as the default,
+/// DECODE_EXT. A table here rather than a field of `GlTexture` keeps that
+/// struct and its C view (`struct gl_texture`) as they are.
 #[derive(Clone, Copy)]
 struct SrgbSkip {
     serial: u32,
     skip: bool,
 }
-static SRGB_SKIP: Global<[[SrgbSkip; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
+static SRGB_SKIP: Global<[[SrgbSkip; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
-fn srgb_skip_row(index: u8) -> &'static mut [SrgbSkip; MAX_TEXTURES] {
+fn srgb_skip_row(group: u8) -> &'static mut [SrgbSkip; MAX_TEXTURES] {
     // SAFETY: single-threaded by contract; no other reference is live.
     let rows = unsafe { SRGB_SKIP.get() };
-    &mut rows[index as usize % MAX_CONTEXTS]
+    &mut rows[group as usize % MAX_SHARE_GROUPS]
 }
 
 /// Test knob: expose GL_EXT_texture_sRGB_decode on a build whose extension
@@ -622,11 +623,12 @@ pub(super) fn srgb_decode_exposed() -> bool {
     super::state::extension_listed("GL_EXT_texture_sRGB_decode")
 }
 
-/// GL_TEXTURE_SRGB_DECODE_EXT of texture slot `ti` of context `index` as the
-/// texture object holds it: GL_DECODE_EXT (the default) or GL_SKIP_DECODE_EXT.
-/// A bound sampler object overrides it ([`srgb_decode_for_unit`]).
-pub(super) fn srgb_decode_of(index: u8, t: &GlTexture, ti: usize) -> GLenum {
-    let skip = srgb_skip_row(index).get(ti).is_some_and(|e| e.serial == t.serial && e.skip);
+/// GL_TEXTURE_SRGB_DECODE_EXT of texture slot `ti` of share group `group` as
+/// the texture object holds it: GL_DECODE_EXT (the default) or
+/// GL_SKIP_DECODE_EXT. A bound sampler object overrides it
+/// ([`srgb_decode_for_unit`]).
+pub(super) fn srgb_decode_of(group: u8, t: &GlTexture, ti: usize) -> GLenum {
+    let skip = srgb_skip_row(group).get(ti).is_some_and(|e| e.serial == t.serial && e.skip);
     if skip {
         GL_SKIP_DECODE_EXT
     } else {
@@ -634,17 +636,19 @@ pub(super) fn srgb_decode_of(index: u8, t: &GlTexture, ti: usize) -> GLenum {
     }
 }
 
-/// The srgb_decode a draw uses for texture `t` (slot `ti`) on texture unit
-/// `unit` of context `index`: the bound sampler object's when one is bound
-/// (EXT_texture_sRGB_decode: the sampler's value overrides the texture's),
-/// else the texture's. GL_DECODE_EXT or GL_SKIP_DECODE_EXT; GL_DECODE_EXT on a
-/// build that does not expose the extension.
+/// The srgb_decode a draw uses for texture `t` (slot `ti` of `c`'s share
+/// group) on texture unit `unit` of context `c`: the bound sampler object's
+/// when one is bound (EXT_texture_sRGB_decode: the sampler's value overrides
+/// the texture's), else the texture's. The sampler and its binding are the
+/// context's, the texture's value its share group's. GL_DECODE_EXT or
+/// GL_SKIP_DECODE_EXT; GL_DECODE_EXT on a build that does not expose the
+/// extension.
 #[doc(hidden)]
-pub fn srgb_decode_for_unit(index: u8, unit: usize, t: &GlTexture, ti: usize) -> GLenum {
+pub fn srgb_decode_for_unit(c: &GlContext, unit: usize, t: &GlTexture, ti: usize) -> GLenum {
     if !srgb_decode_exposed() {
         return GL_DECODE_EXT;
     }
-    super::es3::sampler_srgb_decode(index, unit).unwrap_or_else(|| srgb_decode_of(index, t, ti))
+    super::es3::sampler_srgb_decode(c.index, unit).unwrap_or_else(|| srgb_decode_of(c.group, t, ti))
 }
 
 /// The srgb_decode a draw uses for the GL_TEXTURE_2D bound on texture unit
@@ -656,11 +660,11 @@ pub fn srgb_decode_bound_2d(unit: usize) -> GLenum {
     let Some(&name) = c.bound_texture_2d.get(unit) else { return GL_DECODE_EXT };
     let ti = if name == 0 { default_slot(GL_TEXTURE_2D) } else { c.texture_ref(name).map(|_| name as usize) };
     let Some(ti) = ti else { return GL_DECODE_EXT };
-    let (index, t) = (c.index, &c.objs_ref().textures[ti]);
+    let t = &c.objs_ref().textures[ti];
     if !t.used {
         return GL_DECODE_EXT;
     }
-    srgb_decode_for_unit(index, unit, t, ti)
+    srgb_decode_for_unit(c, unit, t, ti)
 }
 
 /// Free slot `t` of share group `group`'s names becomes a fresh texture
@@ -1119,25 +1123,34 @@ pub(crate) fn image_off(t: &GlTexture, level: u32, layer: u32) -> Option<usize> 
     (off.checked_add(image_bytes(t, level))? <= t.mem.size).then_some(off)
 }
 
-/// Per context slot and texture name, for a depth texture a draw renders
-/// depth into: the face or layer of the level [`framebuffer::depth_target`]
-/// records whose depth the backend's plane holds (the backend keeps one
-/// plane per texture, docs/notes/blit-depth-layers.md (b)), with the
-/// storage generation it was recorded for. An entry of another generation
-/// (the storage was specified again) reads as 0, as does a freed texture's
-/// ([`free_texture`]). A table here rather than a field of `DepthTarget`
-/// keeps framebuffer.rs as it is.
+/// Per share group and texture name (as the `DepthTarget` it goes with),
+/// for a depth texture a draw renders depth into: the face or layer of the
+/// level [`framebuffer::depth_target`] records whose depth the backend's
+/// plane holds (the backend keeps one plane per texture,
+/// docs/notes/blit-depth-layers.md (b)), with the storage generation it was
+/// recorded for. An entry of another generation (the storage was specified
+/// again, or the group's slot was taken again) reads as 0, as does a freed
+/// texture's ([`free_texture`]). A table here rather than a field of
+/// `DepthTarget` keeps framebuffer.rs as it is.
 #[derive(Clone, Copy)]
 struct DepthLayer {
     layer: u16,
     gen: u32,
 }
-static DEPTH_LAYER: Global<[[DepthLayer; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
+static DEPTH_LAYER: Global<[[DepthLayer; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 fn depth_layer_row(c: &GlContext) -> &'static mut [DepthLayer; MAX_TEXTURES] {
     // SAFETY: single-threaded by contract; no other reference is live.
     let rows = unsafe { DEPTH_LAYER.get() };
-    &mut rows[c.index as usize % MAX_CONTEXTS]
+    &mut rows[c.group as usize % MAX_SHARE_GROUPS]
+}
+
+/// A share group slot starts: no texture of it has a face or layer recorded
+/// (as `framebuffer::reset_target_marks` for the `DepthTarget`s).
+pub(super) fn reset_depth_layers(group: u8) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let rows = unsafe { DEPTH_LAYER.get() };
+    rows[group as usize % MAX_SHARE_GROUPS] = [DepthLayer { layer: 0, gen: 0 }; MAX_TEXTURES];
 }
 
 /// The face or layer the backend's plane of depth texture `ti` holds.
@@ -5622,7 +5635,7 @@ fn tex_parameter(c: &mut GlContext, target: GLenum, pname: GLenum, param: GLint,
         GL_TEXTURE_COMPARE_FUNC => t.compare_func = param as GLenum,
         GL_TEXTURE_SRGB_DECODE_EXT => {
             let serial = t.serial;
-            if let Some(e) = srgb_skip_row(c.index).get_mut(ti) {
+            if let Some(e) = srgb_skip_row(c.group).get_mut(ti) {
                 *e = SrgbSkip { serial, skip: param as GLenum == GL_SKIP_DECODE_EXT };
             }
         }
@@ -5737,7 +5750,7 @@ fn get_tex_parameter(c: &mut GlContext, target: GLenum, pname: GLenum) -> Option
         GL_TEXTURE_MAX_LEVEL => t.max_level_set,
         GL_TEXTURE_COMPARE_MODE => t.compare_mode as GLint,
         GL_TEXTURE_COMPARE_FUNC => t.compare_func as GLint,
-        GL_TEXTURE_SRGB_DECODE_EXT => srgb_decode_of(c.index, t, ti) as GLint,
+        GL_TEXTURE_SRGB_DECODE_EXT => srgb_decode_of(c.group, t, ti) as GLint,
         GL_TEXTURE_SWIZZLE_R => t.swizzle[0] as GLint,
         GL_TEXTURE_SWIZZLE_G => t.swizzle[1] as GLint,
         GL_TEXTURE_SWIZZLE_B => t.swizzle[2] as GLint,
@@ -7239,7 +7252,7 @@ pub unsafe extern "C" fn glTexStorage3D(
 #[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
-    unsafe { *DEPTH_LAYER.get() = [[DepthLayer { layer: 0, gen: 0 }; MAX_TEXTURES]; MAX_CONTEXTS] };
+    unsafe { *DEPTH_LAYER.get() = [[DepthLayer { layer: 0, gen: 0 }; MAX_TEXTURES]; MAX_SHARE_GROUPS] };
 }
 
 #[cfg(test)]

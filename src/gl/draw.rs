@@ -30,7 +30,8 @@ use super::compile_note;
 use super::consts::*;
 use super::context::{
     self, gl_trace, obj_index, tex_pitch, GlContext, GlProgram, GlTexture, GlVertexAttrib, CAP_COLOR_ATTACHMENTS,
-    CAP_SAMPLERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_TEXTURES, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS, TEXTURE_SLOTS,
+    CAP_SAMPLERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_TEXTURES, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS,
+    TEXTURE_SLOTS,
 };
 use super::framebuffer;
 use super::tf;
@@ -462,7 +463,7 @@ fn variant_tick() -> u32 {
 
 /// The file-static state of the draw path. Every field is valid when all-zero.
 struct DrawState {
-    pg: [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS],
+    pg: [[ProgGpu; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// Reusable scratch for client-side (non-VBO) index arrays.
     index_scratch: OsalGpuMem,
     /// ... and for client-side vertex arrays, one per attribute (uploaded per
@@ -765,7 +766,7 @@ struct StagingKicks<'a> {
     index: &'a mut u32,
     attrib: &'a mut [u32; MAX_VERTEX_ATTRIBS],
     dup: &'a mut [u32; MAX_DRAW_ATTRIBS],
-    pg: &'a mut [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS],
+    pg: &'a mut [[ProgGpu; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
 }
 
 /// The backend recorded a draw: every stamp the draw took ([`draw_stamp`])
@@ -6808,7 +6809,7 @@ pub(crate) fn reset_for_tests(also_programs: bool) {
                 pg.w128_var.free_block();
             }
             // every field of ProgGpu is valid when all-zero
-            core::ptr::write_bytes(&mut st.pg as *mut [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS], 0, 1);
+            core::ptr::write_bytes(&mut st.pg as *mut [[ProgGpu; MAX_PROGRAMS]; MAX_SHARE_GROUPS], 0, 1);
         }
         core::ptr::write_bytes(INSTANCED.as_ptr(), 0, 1); /* valid when all-zero */
         DRAW_INSTANCES.store(1, Ordering::Relaxed);

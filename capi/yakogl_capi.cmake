@@ -19,6 +19,9 @@
 #                           build, derived from the C toolchain for a cross build.
 #   YAKOGL_RUST_TARGET_CPU  -C target-cpu (empty: the target's default).
 #   YAKOGL_MAX_CONTEXTS     GL contexts that can exist at once (default 2).
+#   YAKOGL_MAX_SHARE_GROUPS Share groups that can exist at once (empty, the
+#                           default: YAKOGL_MAX_CONTEXTS). Contexts made with
+#                           a share context are one group between them.
 #   YAKOGL_MAX_PROGRAMS     Length of the program table (default 512); one
 #                           fewer programs can exist at once in a share group.
 #   YAKOGL_MAX_SURFACES     EGL surfaces that can exist at once (default 4).
@@ -52,6 +55,14 @@ set_property(CACHE YAKOGL_CARGO_PROFILE PROPERTY STRINGS release dev)
 # YAKOGL_MAX_CONTEXTS for the crate: one setting, so the two cannot disagree.
 # A few MB of static state per context (see src/gl/context.rs).
 set(YAKOGL_MAX_CONTEXTS "2" CACHE STRING "GL contexts that can exist at once")
+# The share groups: a context made with no share context is one of its own,
+# contexts made to share are one between them. The object tables and every
+# per-object static table exist once per group, a few MB each (see
+# src/gl/context.rs), so an application whose contexts all share sets 1.
+# Empty is YAKOGL_MAX_CONTEXTS, a group for every context. For the crate
+# only: no C header has a table of this length. yakogl_high_water() reports
+# the most groups a run had at once.
+set(YAKOGL_MAX_SHARE_GROUPS "" CACHE STRING "Share groups that can exist at once (empty: YAKOGL_MAX_CONTEXTS)")
 # The program table's length, GL_MAX_PROGRAMS for the C headers and
 # YAKOGL_MAX_PROGRAMS for the crate: one setting, as above. Slot 0 is never a
 # program, so one fewer can exist at once. Every per-program static table has
@@ -361,6 +372,13 @@ function(yakogl_add_rust_archive)
   endif()
   set(_env "YAKOGL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "YAKOGL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}"
     "YAKOGL_MAX_SURFACES=${YAKOGL_MAX_SURFACES}" ${A_ENV})
+  # Empty: the crate's default, YAKOGL_MAX_CONTEXTS, whatever the caller's
+  # environment holds.
+  if(YAKOGL_MAX_SHARE_GROUPS STREQUAL "")
+    list(APPEND _env "--unset=YAKOGL_MAX_SHARE_GROUPS")
+  else()
+    list(APPEND _env "YAKOGL_MAX_SHARE_GROUPS=${YAKOGL_MAX_SHARE_GROUPS}")
+  endif()
   if(A_RUSTUP_TOOLCHAIN)
     list(APPEND _env "RUSTUP_TOOLCHAIN=${A_RUSTUP_TOOLCHAIN}")
   endif()

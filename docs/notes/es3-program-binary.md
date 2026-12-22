@@ -251,7 +251,7 @@ header (80 + payload bytes).
 Every link is retrievable whatever the hint says: the persistence cases do
 not set the hint. The cost is one heap block (`util::malloc`) per linked
 program, about the size of its two sources. `program_binary.rs` keeps one
-pointer per `[MAX_CONTEXTS][MAX_PROGRAMS]` slot, in its own `Global`. At the
+pointer per `[MAX_SHARE_GROUPS][MAX_PROGRAMS]` slot, in its own `Global`. At the
 defaults (2 × 512) that is 8 KiB of BSS on a 64-bit target and 4 KiB on a
 32-bit one. The length lives in the block's header, so no length field is
 needed. If the allocation fails, the link still succeeds,

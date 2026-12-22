@@ -23,7 +23,8 @@
 
 use super::buffer_table::MAX_BUFFER_NAMES;
 use super::context::{
-    MAX_BUFFERS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_PROGRAMS, MAX_RENDERBUFFERS, MAX_SHADERS, MAX_TEXTURES, MAX_VAOS,
+    MAX_BUFFERS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_PROGRAMS, MAX_RENDERBUFFERS, MAX_SHADERS, MAX_SHARE_GROUPS,
+    MAX_TEXTURES, MAX_VAOS,
 };
 use super::es3::{MAX_QUERIES, MAX_SAMPLERS, MAX_SYNCS};
 use super::tf::MAX_FEEDBACKS;
@@ -74,7 +75,7 @@ struct Row {
 /// number a build changes to make the table smaller.
 const ROWS: [Row; TABLES] = [
     Row { name: c"contexts", capacity: MAX_CONTEXTS },
-    Row { name: c"share groups", capacity: MAX_CONTEXTS },
+    Row { name: c"share groups", capacity: MAX_SHARE_GROUPS },
     Row { name: c"buffers", capacity: MAX_BUFFERS },
     Row { name: c"textures", capacity: MAX_TEXTURES },
     Row { name: c"shaders", capacity: MAX_SHADERS },
@@ -98,7 +99,8 @@ const SCRATCH_ROW: usize = TABLES;
 
 struct Counts {
     /// Slots in use now, per table and owner (a group, a context slot, or 0
-    /// for a table that exists once).
+    /// for a table that exists once). A row is as long as the context pool:
+    /// there are no more groups than contexts (`MAX_SHARE_GROUPS`).
     live: [[u32; MAX_CONTEXTS]; TABLES],
     /// The largest `live` any one owner of the table has had.
     peak: [u32; TABLES],
@@ -168,7 +170,7 @@ pub(crate) fn reset_for_tests() {
 ///   a name the application holds, or a deleted object another object still
 ///   uses.
 /// - `capacity`: the length of the static table, `MAX_*` of gl/context.rs
-///   (`MAX_CONTEXTS` for the share groups too). Slot 0 of an object table is
+///   (`MAX_SHARE_GROUPS` for the share groups). Slot 0 of an object table is
 ///   never an object, so `peak` reaches `capacity - 1` at most; contexts,
 ///   share groups and syncs use every slot. Buffers and vertex arrays go on
 ///   in heap records past their static table, so their `peak` can pass
@@ -372,7 +374,7 @@ mod tests {
         assert_eq!(c_row(Table::VertexArrays), (2, MAX_VAOS));
         assert_eq!(live(Table::Framebuffers, gl.ctx().index), 3);
         assert_eq!(c_row(Table::Contexts), (1, MAX_CONTEXTS));
-        assert_eq!(c_row(Table::Groups), (1, MAX_CONTEXTS));
+        assert_eq!(c_row(Table::Groups), (1, MAX_SHARE_GROUPS));
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
@@ -394,7 +396,7 @@ mod tests {
             assert_eq!((*shared).group, group);
             let _ = gen(glGenTextures, 2);
             assert_eq!(c_row(Table::Contexts), (2, MAX_CONTEXTS));
-            assert_eq!(c_row(Table::Groups), (1, MAX_CONTEXTS), "two contexts, one group slot");
+            assert_eq!(c_row(Table::Groups), (1, MAX_SHARE_GROUPS), "two contexts, one group slot");
             assert_eq!(c_row(Table::Textures), (6, MAX_TEXTURES), "one table for both contexts");
             assert_counts_mirror_the_tables();
             context::gl_context_destroy(shared);
@@ -403,7 +405,7 @@ mod tests {
             assert!(!own.is_null());
             assert_ne!((*own).group, group);
             let _ = gen(glGenTextures, 5);
-            assert_eq!(c_row(Table::Groups), (2, MAX_CONTEXTS));
+            assert_eq!(c_row(Table::Groups), (2, MAX_SHARE_GROUPS));
             assert_eq!(c_row(Table::Textures), (6, MAX_TEXTURES), "the largest group, not the sum");
             assert_counts_mirror_the_tables();
             context::gl_context_destroy(own);
@@ -412,7 +414,7 @@ mod tests {
         osal::gpu_free(&mut surface);
         assert_eq!((live(Table::Contexts, 0), live(Table::Groups, 0)), (1, 1));
         assert_eq!(c_row(Table::Contexts), (2, MAX_CONTEXTS));
-        assert_eq!(c_row(Table::Groups), (2, MAX_CONTEXTS));
+        assert_eq!(c_row(Table::Groups), (2, MAX_SHARE_GROUPS));
     }
 
     /// An object that lost its name but lives on holds its slot: a deleted

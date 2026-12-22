@@ -24,7 +24,7 @@ use core::ffi::c_char;
 
 use super::buffer_table::MAX_BUFFER_NAMES;
 use super::consts::*;
-use super::context::{obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS};
+use super::context::{obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS};
 use super::high_water::{self, Table};
 use super::names::{self, Kind};
 use super::types::*;
@@ -537,11 +537,11 @@ impl TfProg {
     };
 }
 
-static PROGS: Global<[[TfProg; MAX_PROGRAMS]; MAX_CONTEXTS]> = Global::zeroed();
+static PROGS: Global<[[TfProg; MAX_PROGRAMS]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 fn prog(group: u8, program: GLuint) -> &'static mut TfProg {
     // SAFETY: single-threaded by contract; callers keep no other reference live.
-    unsafe { &mut PROGS.get()[group as usize % MAX_CONTEXTS][obj_index(program) % MAX_PROGRAMS] }
+    unsafe { &mut PROGS.get()[group as usize % MAX_SHARE_GROUPS][obj_index(program) % MAX_PROGRAMS] }
 }
 
 fn free_block<T>(p: &mut *mut T) {

@@ -11,7 +11,9 @@
 use core::ffi::{c_char, c_void};
 
 use super::consts::*;
-use super::context::{self, gl_trace, obj_index, obj_name, GlContext, GlShader, MAX_CONTEXTS, MAX_SHADERS, OBJ_SHADER};
+use super::context::{
+    self, gl_trace, obj_index, obj_name, GlContext, GlShader, MAX_SHADERS, MAX_SHARE_GROUPS, OBJ_SHADER,
+};
 use super::high_water::{self, Table};
 use super::program;
 use super::refusal::{self, Refused};
@@ -26,10 +28,10 @@ pub(super) const INFO_LOG_SIZE: usize = 256;
 /// File-static state of this module.
 struct ShaderState {
     /// Per-shader compile log (side storage; keeps `GlShader` small), per context.
-    log: [[[u8; INFO_LOG_SIZE]; MAX_SHADERS]; MAX_CONTEXTS],
+    log: [[[u8; INFO_LOG_SIZE]; MAX_SHADERS]; MAX_SHARE_GROUPS],
     /// glDeleteShader of an attached shader: flagged (DELETE_STATUS true,
     /// still a shader) until no program has it attached (GL ES 3.0 2.12.1).
-    delete_pending: [[bool; MAX_SHADERS]; MAX_CONTEXTS],
+    delete_pending: [[bool; MAX_SHADERS]; MAX_SHARE_GROUPS],
     /// The 16-hex-digit SHA prefixes whose text `log_missing_source` has
     /// already spelled out, and how many of them are in use.
     seen: [[u8; SHA16]; MAX_SEEN],

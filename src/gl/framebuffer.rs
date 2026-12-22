@@ -34,7 +34,7 @@ use core::ffi::c_void;
 use super::consts::*;
 use super::context::{
     self, gl_trace, tex_pitch, GlAttachment, GlContext, GlFramebuffer, GlRenderbuffer, CAP_COLOR_ATTACHMENTS,
-    CAP_MIP_LEVELS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_TEXTURES, RGBA8_BPP,
+    CAP_MIP_LEVELS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_SHARE_GROUPS, MAX_TEXTURES, RGBA8_BPP,
 };
 use super::high_water::{self, Table};
 use super::msaa;
@@ -113,7 +113,7 @@ const RENDERBUFFER_ZERO: GlRenderbuffer = GlRenderbuffer {
 /// context's render too, and eglMakeCurrent need not wait for the GPU when
 /// it switches contexts. (Kept per context, the table hid such a kick, and
 /// a finish at every switch stood in for it.)
-static TARGET_USE: Global<[[u32; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
+static TARGET_USE: Global<[[u32; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 /// Per share group and texture name (as [`TARGET_USE`]), for a depth texture a draw renders
 /// depth into: the level it rendered (the backend keeps one depth plane per
@@ -125,7 +125,7 @@ pub struct DepthTarget {
     pub level: u8,
     pub resolved: u32,
 }
-static DEPTH_TARGET: Global<[[DepthTarget; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
+static DEPTH_TARGET: Global<[[DepthTarget; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 /// Per context slot: `backend::gpu_work_lost()` as this context's last read
 /// of the framebuffer (glReadPixels, glCopyTex*) found it. A loss the read
@@ -151,7 +151,7 @@ pub(super) fn reset_loss_seen(index: u8) {
 /// resolved already: the draw would sample stale texels without the resolve
 /// or the depth view.
 pub(super) fn reset_target_marks(group: u8) {
-    let g = group as usize % MAX_CONTEXTS;
+    let g = group as usize % MAX_SHARE_GROUPS;
     // SAFETY: single-threaded by contract; no other reference is live.
     let used = unsafe { TARGET_USE.get() };
     used[g] = [0; MAX_TEXTURES];
@@ -163,7 +163,7 @@ pub(super) fn reset_target_marks(group: u8) {
 /// The row of [`TARGET_USE`] and [`DEPTH_TARGET`] that `c`'s textures use:
 /// its share group's.
 fn marks_row(c: &GlContext) -> usize {
-    c.group as usize % MAX_CONTEXTS
+    c.group as usize % MAX_SHARE_GROUPS
 }
 
 /// Per context slot: glDrawBuffers({GL_NONE}) on the default framebuffer.
@@ -248,7 +248,7 @@ fn stamp_target_use(c: &GlContext, loc: MemLoc) {
 pub(crate) fn set_target_use(group: usize, ti: usize, kick: u32) {
     // SAFETY: single-threaded by contract; no other reference is live.
     let t = unsafe { TARGET_USE.get() };
-    if let Some(e) = t.get_mut(group % MAX_CONTEXTS).and_then(|row| row.get_mut(ti)) {
+    if let Some(e) = t.get_mut(group % MAX_SHARE_GROUPS).and_then(|row| row.get_mut(ti)) {
         *e = kick;
     }
 }
@@ -4751,8 +4751,8 @@ pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe {
         *WARNED.get() = Warned { blit: false, storage_multisample: false };
-        *TARGET_USE.get() = [[0; MAX_TEXTURES]; MAX_CONTEXTS];
-        *DEPTH_TARGET.get() = [[DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES]; MAX_CONTEXTS];
+        *TARGET_USE.get() = [[0; MAX_TEXTURES]; MAX_SHARE_GROUPS];
+        *DEPTH_TARGET.get() = [[DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES]; MAX_SHARE_GROUPS];
     };
     HOST_R32F_RT.store(false, core::sync::atomic::Ordering::Relaxed);
     super::blit::reset_for_tests();
