@@ -246,6 +246,7 @@ use super::{
 };
 use crate::shaderc::online::arena::AVec;
 
+mod aggregate_select;
 mod aggregates;
 mod alu;
 mod assign;

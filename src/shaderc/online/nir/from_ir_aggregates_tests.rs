@@ -1357,8 +1357,12 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
     };
     let cases: &[(&str, &str)] = &[
         (
-            "S s = S(a_pos.x, a_pos.yz); S t; t = s; v_c = vec4(t.a);",
-            "a structure assigned whole once and copied whole once",
+            "S r = S(a_pos.x, a_pos.yz); S s = r; S t; t = s; v_c = vec4(t.a, r.a, 0.0, 0.0);",
+            "a structure assigned whole once from a variable or an expression and copied whole once",
+        ),
+        (
+            "S s = S(a_pos.x, a_pos.yz); float k = 0.0; if (u_i > 0) k = 1.0; S t; t = s; v_c = vec4(t.a, k, 0.0, 0.0);",
+            "a structure assigned whole once and copied whole once after control flow",
         ),
         ("S s = S(1.0, vec2(2.0)); v_c = vec4(s.a);", "a structure constructor of constants"),
         (
@@ -1372,5 +1376,23 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
             other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
         }
+    }
+}
+
+/// A structure assigned whole once by a constructor and copied whole once
+/// in the same block is grafted as GLSL's tree grafting does
+/// (aggregate_select.rs): no `s`, and `t` is copied from the
+/// constructor's `record_ctor` at `t = s`'s place, field by field.
+#[test]
+fn a_grafted_structure_is_copied_from_its_record_ctor() {
+    let src = "attribute vec4 a_pos; varying vec4 v_c; struct S { float a; vec2 b; }; \
+               void main() { S s = S(a_pos.x, a_pos.yz); S t; t = s; v_c = vec4(t.a, t.b, 1.0); gl_Position = a_pos; }";
+    let text = nir_text(SHC_STAGE_VERTEX, src, Some(CASES[0].partner)).expect("the path takes it");
+    assert!(!text.contains("&s "), "{text}");
+    assert!(!text.contains("&s."), "{text}");
+    let copy = ["deref_var &t ", "deref_var &record_ctor ", "&record_ctor.a", "&t.a", "&record_ctor.b", "&t.b"];
+    let mut at = text.find("&record_ctor.b").expect("the constructor's last field");
+    for x in copy {
+        at += text[at..].find(x).unwrap_or_else(|| panic!("`{x}` after the constructor's fields:\n{text}"));
     }
 }
