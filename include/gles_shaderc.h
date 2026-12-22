@@ -508,6 +508,42 @@ const char *shc_shader_source_name(const struct shc_shader *sh);
  * points local, and nothing that loads the shared library needs it. */
 int shc_online_keep_stats(size_t *in_use, size_t *peak);
 
+/* DIAGNOSTIC entry, not API: the high-water use of the GL core's static
+ * tables, for an application that sizes them from a real run. Row `row` of
+ * the report: returns the row's name (a static string) and writes `peak` and
+ * `capacity` (either pointer may be NULL), or returns NULL when `row` is past
+ * the last row, so one loop from 0 prints them all:
+ *
+ *	size_t peak, cap;
+ *	const char *name;
+ *	for (unsigned int i = 0; (name = yakogl_high_water(i, &peak, &cap)); i++)
+ *		printk("%s: %zu of %zu\n", name, peak, cap);
+ *
+ * The object rows are "contexts", "share groups", "buffers", "textures",
+ * "shaders", "programs", "renderbuffers", "framebuffers", "vertex arrays",
+ * "queries", "samplers", "transform feedbacks" and "syncs".
+ * peak: the most slots of the table in use at once since the library
+ * started. A table exists once per share group (buffers, textures, shaders,
+ * programs, renderbuffers) or once per context (framebuffers, vertex arrays,
+ * queries, samplers, transform feedbacks); the number is the largest count
+ * of ONE group or context, not a sum over them. Two contexts of one share
+ * group are one "share groups" slot. A slot in use is a name the application
+ * holds, or a deleted object another object still uses.
+ * capacity: the length of the static table (MAX_* of src/gl/context.rs;
+ * MAX_CONTEXTS for the share groups too). Slot 0 of an object table is never
+ * an object, so peak reaches capacity - 1 at most; contexts, share groups
+ * and syncs use every slot. Buffers and vertex arrays go on in heap records
+ * past their static table, so their peak can pass capacity.
+ *
+ * The last row, "shader compiler scratch bytes", exists only in a build with
+ * the online compiler: peak is the most scratch one compile has used,
+ * capacity the scratch region's size.
+ *
+ * The name is stable and there is no struct behind it; a new row is a new
+ * index. Static archive only, like shc_online_keep_stats, but in every
+ * build (it needs no compiler). */
+const char *yakogl_high_water(unsigned int row, size_t *peak, size_t *capacity);
+
 /* How many times the in-process compiler has run, wrapping: every run takes
  * its scratch arena (a whole compile, or the front end alone for a link's
  * source check or a draw's sampler-state question); a cache hit is not one.

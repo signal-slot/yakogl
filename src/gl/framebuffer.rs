@@ -36,6 +36,7 @@ use super::context::{
     self, gl_trace, tex_pitch, GlAttachment, GlContext, GlFramebuffer, GlRenderbuffer, CAP_COLOR_ATTACHMENTS,
     CAP_MIP_LEVELS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_TEXTURES, RGBA8_BPP,
 };
+use super::high_water::{self, Table};
 use super::msaa;
 use super::names::{self, Kind};
 use super::types::*;
@@ -2046,6 +2047,7 @@ fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
         c.bound_renderbuffer = 0;
     }
     c.objs().renderbuffers[h as usize] = RENDERBUFFER_ZERO;
+    high_water::gave(Table::Renderbuffers, c.group);
 }
 
 /// An attachment point let go of `name` of `type_` (replaced, or its
@@ -2282,6 +2284,7 @@ pub unsafe extern "C" fn glGenFramebuffers(n: GLsizei, framebuffers: *mut GLuint
         if !fb.used {
             *fb = FRAMEBUFFER_ZERO;
             fb.used = true;
+            high_water::took(Table::Framebuffers, c.index);
             // SAFETY: the application passes room for `n` names; GLuint
             // arrays are not assumed aligned.
             unsafe { framebuffers.add(made).write_unaligned(h as GLuint) };
@@ -2337,6 +2340,7 @@ pub unsafe extern "C" fn glDeleteFramebuffers(n: GLsizei, framebuffers: *const G
             held
         };
         c.framebuffers[h as usize] = FRAMEBUFFER_ZERO;
+        high_water::gave(Table::Framebuffers, c.index);
         for (t, n) in held {
             attachment_released(c, t, n); /* an orphan it alone still held */
         }
@@ -2374,6 +2378,7 @@ pub unsafe extern "C" fn glBindFramebuffer(target: GLenum, framebuffer: GLuint) 
             /* a name not from glGenFramebuffers: created on first bind */
             *fb = FRAMEBUFFER_ZERO;
             fb.used = true;
+            high_water::took(Table::Framebuffers, c.index);
         }
         fb.bound = true;
     }
@@ -3155,6 +3160,7 @@ pub unsafe extern "C" fn glGenRenderbuffers(n: GLsizei, renderbuffers: *mut GLui
         if !c.objs().renderbuffers[h].used {
             c.objs().renderbuffers[h] = RENDERBUFFER_ZERO;
             c.objs().renderbuffers[h].used = true;
+            high_water::took(Table::Renderbuffers, c.group);
             c.objs().renderbuffers[h].serial = context::next_object_stamp();
             // SAFETY: the application passes room for `n` names; GLuint
             // arrays are not assumed aligned.
@@ -3254,11 +3260,13 @@ pub unsafe extern "C" fn glBindRenderbuffer(target: GLenum, renderbuffer: GLuint
                 free_renderbuffer(c, renderbuffer);
             }
         }
+        let group = c.group;
         let rb = &mut c.objs().renderbuffers[renderbuffer as usize];
         if !rb.used {
             *rb = RENDERBUFFER_ZERO;
             rb.used = true;
             rb.serial = context::next_object_stamp();
+            high_water::took(Table::Renderbuffers, group);
         }
         rb.bound = true;
     }

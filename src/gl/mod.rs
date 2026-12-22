@@ -35,6 +35,7 @@ pub mod float_pack;
 pub mod framebuffer;
 pub(crate) mod heap_name;
 /// What the GL core asks the build's back end outside its table.
+pub mod high_water;
 pub mod hooks;
 pub mod limits;
 pub(crate) mod msaa;

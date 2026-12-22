@@ -12,6 +12,7 @@ use core::ffi::{c_char, c_void};
 
 use super::consts::*;
 use super::context::{self, gl_trace, obj_index, obj_name, GlContext, GlShader, MAX_CONTEXTS, MAX_SHADERS, OBJ_SHADER};
+use super::high_water::{self, Table};
 use super::program;
 use super::refusal::{self, Refused};
 use super::types::*;
@@ -68,6 +69,7 @@ fn destroy_shader(c: &mut GlContext, shader: GLuint) {
         util::free(s.source as *mut c_void);
         core::ptr::write_bytes(s as *mut GlShader, 0, 1);
     }
+    high_water::gave(Table::Shaders, c.group);
     // SAFETY: single-threaded by contract; the callers hold no other reference to STATE.
     unsafe { STATE.get() }.delete_pending[c.group as usize][obj_index(shader)] = false;
 }
@@ -124,6 +126,7 @@ pub unsafe extern "C" fn glCreateShader(type_: GLenum) -> GLuint {
             core::ptr::write_bytes(s as *mut GlShader, 0, 1);
             s.used = true;
             s.type_ = type_;
+            high_water::took(Table::Shaders, c.group);
             // SAFETY: single-threaded by contract; taken once in this entry point.
             let st = STATE.get();
             st.log[c.group as usize][h][0] = 0;

@@ -19,6 +19,7 @@
 //! stays the mirror of their `GlBuffer::used`.
 
 use super::context::{objects, GlBuffer, MAX_BUFFERS, MAX_CONTEXTS};
+use super::high_water::{self, Table};
 use super::types::GLuint;
 use crate::osal::OsalGpuMem;
 use crate::util::{self, Global};
@@ -150,6 +151,7 @@ pub fn create(group: u8, h: GLuint) -> Option<&'static mut GlBuffer> {
     *b = FREE;
     b.used = true;
     set_heap_bit(group, s, true);
+    high_water::took(Table::Buffers, group);
     Some(b)
 }
 
@@ -158,6 +160,9 @@ pub fn create(group: u8, h: GLuint) -> Option<&'static mut GlBuffer> {
 /// buffer made there.
 pub fn free(group: u8, h: GLuint) {
     if let Some(b) = record(group, h) {
+        if b.used {
+            high_water::gave(Table::Buffers, group);
+        }
         *b = FREE;
         set_heap_bit(group, h as usize, false);
     }
@@ -231,4 +236,5 @@ pub fn reset_group(group: u8) {
         *chunk = core::ptr::null_mut();
     }
     h.used = [0; USED_WORDS];
+    high_water::emptied(Table::Buffers, group);
 }
