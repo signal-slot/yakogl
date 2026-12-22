@@ -30,6 +30,9 @@
  *     uptime it resets the board through PSCI, whatever the sample does.
  *   A fatal error (k_sys_fatal_error_handler): printed, then PSCI reset.
  *   mp2_reset_to_linux(): the end of a run, PSCI SYSTEM_RESET.
+ *     With CONFIG_YAKOGL_STM32MP2_SDLOG, the printk RAM ring goes to raw
+ *     sectors of the boot microSD first (sdlog_mp2.c): a fatal error and the
+ *     lifetime's end take this way out too.
  * What this core does not cover: a hang before the system timer runs or
  * with interrupts locked, and a PSCI that returns. Only a watchdog covers
  * those; the board-read study found the OP-TEE watchdog (32 s) already
@@ -141,6 +144,10 @@ static int64_t mp2_smc(uint64_t fn, uint64_t a1, uint64_t a2, uint64_t a3)
 	return (int64_t)x0;
 }
 
+#ifdef CONFIG_YAKOGL_STM32MP2_SDLOG
+void mp2_sdlog_flush(void); /* sdlog_mp2.c */
+#endif
+
 static FUNC_NORETURN void halt(void)
 {
 	(void)arch_irq_lock();
@@ -154,6 +161,11 @@ FUNC_NORETURN void mp2_reset_to_linux(const char *why)
 	int32_t rc;
 
 	printk("mp2: %s: PSCI SYSTEM_RESET at %lld ms\n", why, (long long)k_uptime_get());
+#ifdef CONFIG_YAKOGL_STM32MP2_SDLOG
+	/* The printk ring to the boot card, with the line above in it; it
+	 * returns whatever happened (sdlog_mp2.c). */
+	mp2_sdlog_flush();
+#endif
 	rc = (int32_t)mp2_smc(PSCI_SYSTEM_RESET, 0, 0, 0);
 	printk("mp2: PSCI SYSTEM_RESET returned %d: halted\n", rc);
 	halt();

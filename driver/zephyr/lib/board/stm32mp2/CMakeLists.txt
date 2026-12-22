@@ -7,6 +7,9 @@ if(CONFIG_YAKOGL_STM32MP2)
   zephyr_library_named(yakogl_board_stm32mp2)
   zephyr_library_sources(stm32mp2.c stm32mp2_entry.S)
   zephyr_library_sources_ifdef(CONFIG_YAKOGL_STM32MP2_WDOG stm32mp2_wdog.c)
+  # The printk RAM ring copied to raw sectors of the boot microSD before the
+  # PSCI reset (off by default; stm32mp2.c calls it only with the option).
+  zephyr_library_sources_ifdef(CONFIG_YAKOGL_STM32MP2_SDLOG sdlog_mp2.c)
   # The board layer (yakogl_board.h) for gc_fence and gc_clear.
   zephyr_library_sources_ifdef(CONFIG_YAKOGL_BOARD_STM32MP2 board_stm32mp2.c)
   # The GPU powered for the Vivante driver (gc_board_power_on) through the
