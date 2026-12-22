@@ -6,8 +6,9 @@
  * assertion fails, a header and its #[repr(C)] mirror have drifted apart: fix
  * them together and re-run the tool. A number that depends on which GPU the
  * build is for sits behind that GPU's define (YAKOGL_GPU_VIVANTE,
- * YAKOGL_GPU_V3D, YAKOGL_GPU_MALI; the PowerVR is none of them). LP64
- * targets only. */
+ * YAKOGL_GPU_V3D, YAKOGL_GPU_MALI; the PowerVR is none of them). A number
+ * that a table length of the build moves (GL_MAX_PROGRAMS) is written with
+ * it. LP64 targets only. */
 #include <stddef.h>
 #include "gl_internal.h"
 #include "pvr/pvr_backend.h"
@@ -760,16 +761,16 @@ _Static_assert(offsetof(struct gl_vao, used) == 0, "struct gl_vao.used");
 _Static_assert(offsetof(struct gl_vao, attribs) == 8, "struct gl_vao.attribs");
 _Static_assert(offsetof(struct gl_vao, element_buffer) == 648, "struct gl_vao.element_buffer");
 #if !defined(YAKOGL_GPU_VIVANTE) && !defined(YAKOGL_GPU_V3D) && !defined(YAKOGL_GPU_MALI)
-_Static_assert(sizeof(struct gl_objects) == 2741760, "struct gl_objects");
+_Static_assert(sizeof(struct gl_objects) == 853504 + 3688 * GL_MAX_PROGRAMS, "struct gl_objects");
 #endif
 #if defined(YAKOGL_GPU_VIVANTE)
-_Static_assert(sizeof(struct gl_objects) == 4597248, "struct gl_objects");
+_Static_assert(sizeof(struct gl_objects) == 1472000 + 6104 * GL_MAX_PROGRAMS, "struct gl_objects");
 #endif
 #if defined(YAKOGL_GPU_V3D)
-_Static_assert(sizeof(struct gl_objects) == 3048960, "struct gl_objects");
+_Static_assert(sizeof(struct gl_objects) == 955904 + 4088 * GL_MAX_PROGRAMS, "struct gl_objects");
 #endif
 #if defined(YAKOGL_GPU_MALI)
-_Static_assert(sizeof(struct gl_objects) == 2741760, "struct gl_objects");
+_Static_assert(sizeof(struct gl_objects) == 853504 + 3688 * GL_MAX_PROGRAMS, "struct gl_objects");
 #endif
 _Static_assert(offsetof(struct gl_objects, buffers) == 0, "struct gl_objects.buffers");
 _Static_assert(offsetof(struct gl_objects, textures) == 53248, "struct gl_objects.textures");
@@ -787,16 +788,16 @@ _Static_assert(offsetof(struct gl_objects, programs) == 951296, "struct gl_objec
 _Static_assert(offsetof(struct gl_objects, programs) == 848896, "struct gl_objects.programs");
 #endif
 #if !defined(YAKOGL_GPU_VIVANTE) && !defined(YAKOGL_GPU_V3D) && !defined(YAKOGL_GPU_MALI)
-_Static_assert(offsetof(struct gl_objects, renderbuffers) == 2737152, "struct gl_objects.renderbuffers");
+_Static_assert(offsetof(struct gl_objects, renderbuffers) == 848896 + 3688 * GL_MAX_PROGRAMS, "struct gl_objects.renderbuffers");
 #endif
 #if defined(YAKOGL_GPU_VIVANTE)
-_Static_assert(offsetof(struct gl_objects, renderbuffers) == 4592640, "struct gl_objects.renderbuffers");
+_Static_assert(offsetof(struct gl_objects, renderbuffers) == 1467392 + 6104 * GL_MAX_PROGRAMS, "struct gl_objects.renderbuffers");
 #endif
 #if defined(YAKOGL_GPU_V3D)
-_Static_assert(offsetof(struct gl_objects, renderbuffers) == 3044352, "struct gl_objects.renderbuffers");
+_Static_assert(offsetof(struct gl_objects, renderbuffers) == 951296 + 4088 * GL_MAX_PROGRAMS, "struct gl_objects.renderbuffers");
 #endif
 #if defined(YAKOGL_GPU_MALI)
-_Static_assert(offsetof(struct gl_objects, renderbuffers) == 2737152, "struct gl_objects.renderbuffers");
+_Static_assert(offsetof(struct gl_objects, renderbuffers) == 848896 + 3688 * GL_MAX_PROGRAMS, "struct gl_objects.renderbuffers");
 #endif
 _Static_assert(sizeof(struct gl_context) == 39976, "struct gl_context");
 _Static_assert(offsetof(struct gl_context, group) == 0, "struct gl_context.group");

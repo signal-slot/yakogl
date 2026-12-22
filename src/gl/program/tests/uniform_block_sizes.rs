@@ -68,9 +68,8 @@ fn relink_and_delete_release_the_blocks() {
 }
 
 #[test]
-fn the_program_pool_has_512_slots() {
+fn the_program_pool_hands_out_every_slot_but_slot_0() {
     let gl = fresh();
-    assert_eq!(MAX_PROGRAMS, 512);
     // SAFETY: plain GL calls.
     unsafe {
         let handles: Vec<GLuint> = (1..MAX_PROGRAMS).map(|_| glCreateProgram()).collect();

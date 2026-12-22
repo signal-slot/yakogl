@@ -44,10 +44,23 @@ fn create_program_out_of_handles_is_out_of_memory() {
         let handles: Vec<GLuint> = (1..MAX_PROGRAMS).map(|_| glCreateProgram()).collect();
         assert!(handles.iter().all(|h| *h != 0));
         assert_eq!(gl.error(), GL_NO_ERROR);
+        assert!(gl.logs().iter().all(|l| !l.contains("YAKOGL_MAX_PROGRAMS")), "no line while there is room");
         assert_eq!(glCreateProgram(), 0);
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        glDeleteProgram(handles[5]);
-        assert_eq!(glCreateProgram(), handles[5]);
+        /* the line names the limit and the build option that sets it */
+        let want = format!(
+            "all {} programs are in use (the build option YAKOGL_MAX_PROGRAMS is {};",
+            MAX_PROGRAMS - 1,
+            MAX_PROGRAMS
+        );
+        let logs = gl.logs();
+        assert_eq!(logs.iter().filter(|l| l.contains(&want)).count(), 1, "{logs:?}");
+        /* a deleted program makes room for one more, in its slot */
+        let last = handles[handles.len() - 1];
+        glDeleteProgram(last);
+        assert_eq!(glCreateProgram(), last);
+        assert_eq!(glCreateProgram(), 0);
+        assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
 }

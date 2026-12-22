@@ -23,6 +23,10 @@
 //! is pinned once; where the builds differ, or where a field exists in some
 //! builds only, each GPU's number is pinned behind that GPU's cargo feature
 //! and C define (the PowerVR's C gate is "none of the other defines").
+//!
+//! A table length a build can set ([`SETTINGS`]) moves the numbers behind it.
+//! Such a pin is written as `base + step * <setting>`, from two measurements,
+//! so it holds for every value of the setting.
 
 use crate::py::{self, g, re};
 use crate::{Error, R};
@@ -91,6 +95,31 @@ const INCLUDES: &[&str] = &[
     "\"osal_internal.h\"",
     "\"pvr_render.h\"",
 ];
+
+/// A table length a build can set: the C macro (`#ifndef` in the header, so
+/// `-D` sets it) and the Rust constant with the same value.
+const SETTINGS: &[(&str, &str)] = &[("GL_MAX_PROGRAMS", "crate::gl::context::MAX_PROGRAMS")];
+
+/// One pinned number: `base`, plus `steps[k]` for each unit of
+/// `SETTINGS[k]`. Every step is 0 for a number no setting moves.
+#[derive(Clone, PartialEq, Eq)]
+struct Pin {
+    base: u64,
+    steps: Vec<u64>,
+}
+
+impl Pin {
+    /// The number as an expression; `c` picks each setting's C or Rust name.
+    fn expr(&self, c: bool) -> String {
+        let mut out = self.base.to_string();
+        for (step, (cname, rname)) in self.steps.iter().zip(SETTINGS) {
+            if *step != 0 {
+                out += &format!(" + {step} * {}", if c { cname } else { rname });
+            }
+        }
+        out
+    }
+}
 
 /// One GPU a build can be for: its name, its C define (`None` for the
 /// PowerVR, the C build with none of the others) and its cargo feature.
@@ -197,8 +226,15 @@ fn all_rows(root: &str) -> R<Vec<(Row, Option<&'static str>)>> {
 }
 
 /// Measure, with the host C compiler, every row that exists in `gpu`'s build;
-/// `None` for the rows that do not.
-fn probe(root: &str, drv: &str, gpu: &Gpu, rows: &[(Row, Option<&'static str>)]) -> R<Vec<Option<u64>>> {
+/// `None` for the rows that do not. `values[k]` is the value of `SETTINGS[k]`
+/// in this measurement.
+fn probe(
+    root: &str,
+    drv: &str,
+    gpu: &Gpu,
+    rows: &[(Row, Option<&'static str>)],
+    values: &[u64],
+) -> R<Vec<Option<u64>>> {
     let mut prog: Vec<String> = vec!["#include <stdio.h>".into(), "#include <stddef.h>".into()];
     prog.extend(INCLUDES.iter().map(|i| format!("#include {i}")));
     prog.push("int main(void) {".into());
@@ -222,6 +258,9 @@ fn probe(root: &str, drv: &str, gpu: &Gpu, rows: &[(Row, Option<&'static str>)])
     if let Some(d) = gpu.define {
         cmd.arg(format!("-D{d}"));
     }
+    for ((cname, _), v) in SETTINGS.iter().zip(values) {
+        cmd.arg(format!("-D{cname}={v}"));
+    }
     cmd.arg(format!("-I{drv}")).arg(&src).arg("-o").arg(&exe);
     let st = cmd.status().map_err(|e| Error::Fatal(format!("{cc}: {e}")))?;
     if !st.success() {
@@ -244,21 +283,46 @@ fn probe(root: &str, drv: &str, gpu: &Gpu, rows: &[(Row, Option<&'static str>)])
     Ok(present.iter().map(|p| if *p { it.next() } else { None }).collect())
 }
 
+/// Every row of `gpu`'s build as a [`Pin`]: measured with every setting at 1,
+/// then once more per setting with that one at 2. The difference is the
+/// setting's step, and the base is the number with every setting at 0.
+fn measure(root: &str, drv: &str, gpu: &Gpu, rows: &[(Row, Option<&'static str>)]) -> R<Vec<Option<Pin>>> {
+    let ones = vec![1u64; SETTINGS.len()];
+    let at_one = probe(root, drv, gpu, rows, &ones)?;
+    let mut pins: Vec<Option<Pin>> = at_one.iter().map(|n| n.map(|base| Pin { base, steps: Vec::new() })).collect();
+    for (k, (cname, _)) in SETTINGS.iter().enumerate() {
+        let mut values = ones.clone();
+        values[k] = 2;
+        let at_two = probe(root, drv, gpu, rows, &values)?;
+        for ((pin, one), two) in pins.iter_mut().zip(&at_one).zip(&at_two) {
+            let (Some(pin), Some(one), Some(two)) = (pin.as_mut(), one, two) else { continue };
+            let step = two.checked_sub(*one).filter(|step| *step <= pin.base);
+            let Some(step) = step else {
+                return Err(Error::Fatal(format!("a {} number does not grow with {cname} ({one} -> {two})", gpu.name)));
+            };
+            pin.base -= step;
+            pin.steps.push(step);
+        }
+    }
+    Ok(pins)
+}
+
 /// One assertion, in both languages, behind `gate` (a C condition and a Rust
 /// cfg predicate, or none). A backend module's struct is not in the other
 /// GPUs' builds at all, so its Rust pin always carries that module's cfg (the
 /// C header defines it either way).
-fn pins(row: &Row, n: u64, gate: Option<&Gpu>) -> (String, String) {
+fn pins(row: &Row, pin: &Pin, gate: Option<&Gpu>) -> (String, String) {
+    let (cn, rn) = (pin.expr(true), pin.expr(false));
     let gate = module_gpu(row.0).or(gate);
     let cfg = gate.map_or(String::new(), |g| format!("#[cfg({})] ", g.rust_cfg()));
     match &row.2 {
         None => (
-            format!("_Static_assert(sizeof({}) == {n}, \"{}\");", row.1, row.1),
-            format!("{cfg}const _: () = assert!(size_of::<{}>() == {n});", row.0),
+            format!("_Static_assert(sizeof({}) == {cn}, \"{}\");", row.1, row.1),
+            format!("{cfg}const _: () = assert!(size_of::<{}>() == {rn});", row.0),
         ),
         Some((rf, cf)) => (
-            format!("_Static_assert(offsetof({}, {cf}) == {n}, \"{}.{cf}\");", row.1, row.1),
-            format!("{cfg}const _: () = assert!(offset_of!({}, {rf}) == {n});", row.0),
+            format!("_Static_assert(offsetof({}, {cf}) == {cn}, \"{}.{cf}\");", row.1, row.1),
+            format!("{cfg}const _: () = assert!(offset_of!({}, {rf}) == {rn});", row.0),
         ),
     }
 }
@@ -270,7 +334,7 @@ pub fn main(argv: &[String]) -> R<()> {
     let root = crate::repo_root();
     let drv = &argv[0];
     let rows = all_rows(&root)?;
-    let nums: Vec<Vec<Option<u64>>> = GPUS.iter().map(|gpu| probe(&root, drv, gpu, &rows)).collect::<R<_>>()?;
+    let nums: Vec<Vec<Option<Pin>>> = GPUS.iter().map(|gpu| measure(&root, drv, gpu, &rows)).collect::<R<_>>()?;
 
     let mut c: Vec<String> = [
         "/* SPDX-License-Identifier: Apache-2.0 */",
@@ -281,8 +345,9 @@ pub fn main(argv: &[String]) -> R<()> {
         " * assertion fails, a header and its #[repr(C)] mirror have drifted apart: fix",
         " * them together and re-run the tool. A number that depends on which GPU the",
         " * build is for sits behind that GPU's define (YAKOGL_GPU_VIVANTE,",
-        " * YAKOGL_GPU_V3D, YAKOGL_GPU_MALI; the PowerVR is none of them). LP64",
-        " * targets only. */",
+        " * YAKOGL_GPU_V3D, YAKOGL_GPU_MALI; the PowerVR is none of them). A number",
+        " * that a table length of the build moves (GL_MAX_PROGRAMS) is written with",
+        " * it. LP64 targets only. */",
         "#include <stddef.h>",
     ]
     .map(String::from)
@@ -295,7 +360,8 @@ pub fn main(argv: &[String]) -> R<()> {
         "// GENERATED by `yakogl-tools abi-layout`. DO NOT EDIT.",
         "//! Pins the layout of every `#[repr(C)]` struct shared with the C headers",
         "//! (`src/abi_layout_check.c` asserts the same numbers on the C side). A",
-        "//! number that depends on which GPU the build is for is pinned once per GPU.",
+        "//! number that depends on which GPU the build is for is pinned once per GPU;",
+        "//! a number that a table length of the build moves is written with it.",
         "#![cfg(target_pointer_width = \"64\")]",
         "#![cfg_attr(rustfmt, rustfmt_skip)]",
         "",
@@ -307,7 +373,8 @@ pub fn main(argv: &[String]) -> R<()> {
 
     let mut gpu_specific = 0usize;
     for (k, (row, _)) in rows.iter().enumerate() {
-        let per_gpu: Vec<(&Gpu, u64)> = GPUS.iter().zip(&nums).filter_map(|(g, n)| n[k].map(|v| (g, v))).collect();
+        let per_gpu: Vec<(&Gpu, &Pin)> =
+            GPUS.iter().zip(&nums).filter_map(|(g, n)| n[k].as_ref().map(|v| (g, v))).collect();
         let every_build = per_gpu.len() == GPUS.len();
         let agree = per_gpu.windows(2).all(|w| w[0].1 == w[1].1);
         if every_build && agree {
@@ -318,7 +385,7 @@ pub fn main(argv: &[String]) -> R<()> {
         }
         /* one pin per build that has the row, each behind its GPU's gate */
         for (gpu, n) in &per_gpu {
-            let (cv, rv) = pins(row, *n, Some(gpu));
+            let (cv, rv) = pins(row, n, Some(gpu));
             c.push(format!("#if {}", gpu.c_cond()));
             c.push(cv);
             c.push("#endif".into());

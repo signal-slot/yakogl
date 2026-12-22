@@ -237,7 +237,10 @@ if(CONFIG_YAKOGL)
     "${YAKOGL_SRC}/abi_layout_check.c"
     ${_yakogl_shaderc_c}
     ${_yakogl_gpu_c})
-  zephyr_library_compile_definitions(YAKOGL_OSAL_ZEPHYR ${YAKOGL_GPU_DEF})
+  # GL_MAX_PROGRAMS is the crate's YAKOGL_MAX_PROGRAMS (capi/yakogl_capi.cmake
+  # passes it to cargo): the layout pins are written with it.
+  zephyr_library_compile_definitions(YAKOGL_OSAL_ZEPHYR ${YAKOGL_GPU_DEF}
+      "GL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}")
   # tools/check.sh builds the samples with -DYAKOGL_WERROR=ON: the OSAL
   # and the layout pins compile without a warning (off by default).
   if(YAKOGL_WERROR)

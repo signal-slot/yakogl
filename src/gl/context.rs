@@ -79,8 +79,19 @@ pub const DEFAULT_TEXTURES: usize = 4;
 pub const TEXTURE_SLOTS: usize = MAX_TEXTURES + DEFAULT_TEXTURES;
 /// Qt Quick 3D compiles hundreds of material variants.
 pub const MAX_SHADERS: usize = 512;
-/// A pipeline each: cascaded shadow maps ran out of 160.
-pub const MAX_PROGRAMS: usize = 512;
+/// The program table's length. Slot 0 is never a program, so one fewer can
+/// exist at once in a share group. A pipeline each: cascaded shadow maps ran
+/// out of 160, so the default is 512.
+///
+/// Every per-program static table has this length, for each of
+/// `MAX_CONTEXTS` (`GlObjects::programs`, the tables of `program.rs`,
+/// `draw.rs`, `tf.rs` and `program_binary.rs`). A build for one application
+/// that needs fewer says so: `-DYAKOGL_MAX_PROGRAMS=<n>` (CMake), which is
+/// also `GL_MAX_PROGRAMS` for the C headers. `yakogl_high_water` reports the
+/// most slots a run used (`high_water.rs`); the setting is that peak plus
+/// one at least, and 65536 at most (`draw.rs`, `StampAt::Uniforms`).
+pub const MAX_PROGRAMS: usize = env_usize(option_env!("YAKOGL_MAX_PROGRAMS"), 512);
+const _: () = assert!(MAX_PROGRAMS >= 2, "YAKOGL_MAX_PROGRAMS must be at least 2: slot 0 is never a program");
 /// Qt Quick 3D keeps one per render target of every pass (post-processing
 /// chains); 32 ran out and the demos with effects presented nothing.
 pub const MAX_FRAMEBUFFERS: usize = 256;
@@ -2401,7 +2412,11 @@ mod tests {
          * MAX_BUFFERS is the size of GlObjects::buffers, the C view's table;
          * the buffer names go further, their records on the heap (issue
          * #29184: Mapbox Streets holds 6457 buffers). */
-        assert_eq!((MAX_BUFFERS, MAX_TEXTURES, MAX_SHADERS, MAX_PROGRAMS), (512, 512, 512, 512));
+        assert_eq!((MAX_BUFFERS, MAX_TEXTURES, MAX_SHADERS), (512, 512, 512));
+        /* the default; a build may set another length */
+        if option_env!("YAKOGL_MAX_PROGRAMS").is_none() {
+            assert_eq!(MAX_PROGRAMS, 512);
+        }
         assert_eq!(super::super::buffer_table::MAX_BUFFER_NAMES, 16384);
         assert_eq!((MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS), (256, 64));
     }
