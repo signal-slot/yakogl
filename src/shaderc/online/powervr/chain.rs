@@ -313,7 +313,7 @@ fn invariant_slots<'a>(m: &ir::Module<'_>, a: &'a Arena<'a>) -> Result<&'a [ir::
 /// 64 KiB, until dEQP-GLES3 `uniform_api.random.83`'s vertex shader (50
 /// struct-array uniforms of matrices and samplers, each compared in line)
 /// built to 75,832 bytes and `encode_closed` refused it ("the shader does
-/// not fit the buffer"; tests/es3_pvr_random83.rs). Each compile takes the
+/// not fit the buffer"; tests/es3_uniform_random83_pvr.rs). Each compile takes the
 /// buffer from the 4 MiB scratch arena, which that program still fits.
 pub const MAX_IMAGE_BYTES: usize = 128 << 10;
 

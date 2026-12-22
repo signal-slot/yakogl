@@ -655,11 +655,11 @@ the analysis as written before the fix.
   `src/shaderc/online/powervr/chain.rs:277`
   `MAX_IMAGE_BYTES = 128 << 10`.
 - **Owner.** `src/shaderc/online/powervr`.
-- **Host test.** `tests/es3_pvr_random83.rs` `random_83_compiles_and_links`,
+- **Host test.** `tests/es3_uniform_random83_pvr.rs` `random_83_compiles_and_links`,
   features `host-test,gpu-powervr,shaderc-online`. Assert: the program
   compiles, links and reflects. It passed on this tip in this item: `cargo test
   --no-default-features --features host-test,gpu-powervr,shaderc-online
-  --test es3_pvr_random83` gave 1 passed. Left to do: the board confirms it.
+  --test es3_uniform_random83_pvr` gave 1 passed. Left to do: the board confirms it.
   Also check that the 128 KiB scratch fits the Zephyr heap of the AM62P
   image. That heap is the risk this fix adds.
 
