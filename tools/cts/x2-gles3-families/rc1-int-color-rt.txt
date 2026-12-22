@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # rc1-int-color-rt: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
-# Cause: RC1 integer colour render targets, not RC8: an RGBA32I renderbuffer is refused by name on the GC7000UL (no PE format, docs/es3/int-rt-gc.md section 2), so the draw into the blit source or destination raises GL_INVALID_OPERATION before the blit (host 5454be1b: Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154) (cause id rc1-int-color-rt of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# Cause: RC1 integer colour render targets, not RC8: an RGBA32I renderbuffer is refused by name on the GC7000UL (no PE format, docs/es3/int-rt-gc.md section 2), so the draw into the blit source or destination raises GL_INVALID_OPERATION before the blit (host 5454be1b: Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154) (cause id rc1-int-color-rt of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md). Fix (fix-gc-rgba32-int-target, with gc-derivate-float-surface's 89148efc0): the GC7000UL now draws RGBA32I/UI colour targets as two G32R32F planes in a tiled shadow (GC_INT_RT_PLANES, src/core/gpu/vivante.rs; rt_format_drawable lets them through), cleared and read back exactly on the host (tests/es3_rgba32_int_rt_gc.rs); the rule stays until an X2 rerun shows these cases pass.
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rgba32i

@@ -497,7 +497,7 @@ fn an_uploaded_texture_is_described_and_laid_out() {
 /// RC17 (dEQP fbo.completeness `renderable.texture.*32*`): the GL core no
 /// longer refuses the 32-bit integer formats of one and two channels as
 /// textures, nor (since gc-wide128-flip) the three- and four-channel ones,
-/// stored in RGBA32UI/I and sampled as two planes (docs/es3/gc-formats.md
+/// section 3), which are colour attachments too, drawn as two planes (`GC_INT_RT_PLANES`).
 /// section 3), which stay refused as a colour attachment (`GC_INT_RT_128BPP`).
 /// The mask holds the four classes, `storage_in` answers each format's own class, glTexImage2D
 /// and glTexStorage2D raise nothing, and a texture colour attachment is made

@@ -27,7 +27,7 @@
 use yakogl::backend::*;
 use yakogl::shaderc::{ShcViv, ShcVivIo};
 use yakogl::vivante::backend::{
-    hw_target_list, hw_target_mask, hw_target_surface, mrt_targets, HwTarget, GC_INTEGER_RT_FORMATS, GC_INT_RT_128BPP,
+    hw_target_list, hw_target_mask, hw_target_surface, mrt_targets, HwTarget, GC_INTEGER_RT_FORMATS, GC_INT_RT_PLANES,
     GC_MAX_HW_TARGETS,
 };
 use yakogl::vivante::regs::*;
@@ -86,7 +86,7 @@ const P: Option<u8> = Some(GLES_SURF_RGBA8888);
 /// has a plane (tests/gc_derivate_float_surface.rs drives one end to end).
 #[test]
 fn rgba32_targets_are_drawn() {
-    let bits = GC_INT_RT_128BPP;
+    let bits = GC_INT_RT_PLANES;
     assert_ne!(bits, 0);
     assert_eq!(GC_INTEGER_RT_FORMATS & bits, bits, "RGBA32I/UI are drawable on the GC");
     assert_eq!(bits.count_ones(), 2);
