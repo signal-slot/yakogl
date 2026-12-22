@@ -341,10 +341,11 @@ git -C "$tree" reset -q --hard || exit 1
 # The change from the record's commit to the base (the drift) reaches no
 # row by itself; a path of the change that is new since the record reaches
 # the readers of a file the drift modified whose text names it (a whole
-# word: the path, its basename, its stem, `mod <stem>`, or for mod.rs its
-# directory).
+# word: the path or its basename; for a Rust or Python file its stem too,
+# for Rust `mod <stem>`, or for mod.rs its directory). A data file's stem
+# is an ordinary word and names nothing.
 echo edited >> "$tree/tools/c.py"
-printf 'see tools/d.py\nmod zz;\nmod qq;\n' >> "$tree/docs/a.md"
+printf 'see tools/d.py\nmod zz;\nmod qq;\nthe cases of a slice\nimport pp\ncargo test --test tt\nread run/meta.txt\n' >> "$tree/docs/a.md"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD tools/b.sh)
 has "plan: the change since the record is counted, its added paths apart" "drift 2 0" "$out"
@@ -361,6 +362,15 @@ has "plan: a new path no modified file names reaches no reader of the drift" "dr
 hasnt "plan: so A does not run for it" "want A" "$out"
 out=$(plan "" HEAD src/zz.rs)
 has "plan: a new Rust file is named by its stem (mod zz in docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD tests/tt.rs)
+has "plan: a new Rust file is named by its bare stem (cargo test --test tt)" "want A" "$out"
+out=$(plan "" HEAD tools/pp.py)
+has "plan: a new Python file is named by its stem (import pp)" "want A" "$out"
+out=$(plan "" HEAD log/new/cases.tsv log/new/slice.txt)
+has "plan: a new data file is not named by its stem (the words cases and slice in docs/a.md)" "drift-new 2 0 0" "$out"
+hasnt "plan: so A does not run for the words" "want A" "$out"
+out=$(plan "" HEAD log/new/meta.txt)
+has "plan: a new data file is named by its basename (run/meta.txt in docs/a.md)" "want A" "$out"
 out=$(plan "" HEAD src/qq/mod.rs)
 has "plan: a new mod.rs is named by its directory (mod qq)" "want A" "$out"
 out=$(plan "" HEAD src/ww/mod.rs)

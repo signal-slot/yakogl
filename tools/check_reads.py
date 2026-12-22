@@ -111,8 +111,9 @@ path new since then as an added path. The change from the record's commit
 to <base> (the drift) reaches no row by itself: `drift <paths> <added>`
 counts it. When the change has a path new since the record, a file the
 drift modified may name it: the rows that read such a file are reached
-too (a whole word of the path, its basename or its stem, or for Rust
-`mod <stem>`, at <base>): `drift-new <new paths> <naming files> <rows>`. A row that started to read an existing
+too (a whole word of the path or its basename; for a Rust or Python file
+also its stem, as cargo names a target and `import` a module, and for Rust
+`mod <stem>`; at <base>): `drift-new <new paths> <naming files> <rows>`. A row that started to read an existing
 file through the drift is not seen until the next record. A row is
 reached by:
 
@@ -713,8 +714,12 @@ def builds_all(read, target_dirs):
 
 
 def name_terms(path):
-    """The words a file names a path by: the path, its basename and its stem;
-    for a Rust file `mod <stem>`, and for <dir>/mod.rs the directory's name."""
+    """The words a file names a path by: the path and its basename; for a
+    Rust or Python file also its stem (cargo names a target by it, `import`
+    a module), for a Rust file `mod <stem>`, and for <dir>/mod.rs the
+    directory's name. No other file is named by its stem: the stem of a data
+    file is an ordinary word (`cases` of cases.tsv, `slice` of slice.txt),
+    and the files that have that word do not name the file."""
     base = os.path.basename(path)
     stem, ext = os.path.splitext(base)
     terms = {path, base}
@@ -722,10 +727,10 @@ def name_terms(path):
         parent = os.path.basename(os.path.dirname(path))
         if parent:
             terms |= {parent, "mod " + parent}
-    else:
+    elif ext == ".rs":
+        terms |= {stem, "mod " + stem}
+    elif ext == ".py":
         terms.add(stem)
-        if ext == ".rs":
-            terms.add("mod " + stem)
     return {t for t in terms if t}
 
 
