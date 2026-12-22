@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-2darray-mip-filtering: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/texture.rs npot_mip_chains kept only level 0 of a NPOT
+# 2D array on the PowerVR (K4, docs/notes/pvr-npot-array-levels.md), so the
+# native array's bind had one level and no mipmap filter: every
+# texture.filtering.2d_array case with a mipmap min filter on a NPOT array
+# (combinations 123x107x7, sizes 3x7x5) failed, the POT and unmipmapped ones
+# passed. Fixed by abfff918 (packed_npot_array), which the build of these
+# cases (637c0dd5, tree row 21) does not have; at 5b557b96, which has it, the
+# row passed but for the two 3x7x5 *_mipmap_linear cases
+# (pvr-npot-array-level-twiddle, 167ed9cd5). Pinned by
+# tests/es3_2darray_mip_filtering_pvr.rs. Issue #313.
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.*_mipmap_*	^Image verification failed$
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_*_mipmap_nearest	^Image verification failed$
