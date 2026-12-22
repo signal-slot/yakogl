@@ -20,6 +20,7 @@ use super::context::{
     CAP_COMBINED_TEXTURE_UNITS, CAP_MIP_LEVELS, MAX_CONTEXTS, MAX_TEXTURES, RGBA8_BPP, TEXTURE_SLOTS,
 };
 use super::es3_formats;
+use super::high_water::{self, Table};
 use super::names::{self, Kind};
 use super::types::*;
 use super::{draw, framebuffer};
@@ -99,6 +100,7 @@ fn active_texture(c: &mut GlContext, target: GLenum) -> Option<usize> {
         let t = &mut c.objs().textures[i];
 
         if !t.used {
+            /* a default object is no name: not a slot of the name table */
             init_texture(t);
             t.target = if is_face_target(target) { GL_TEXTURE_CUBE_MAP } else { target };
             t.layers = if t.target == GL_TEXTURE_CUBE_MAP { 6 } else { 1 };
@@ -661,6 +663,14 @@ pub fn srgb_decode_bound_2d(unit: usize) -> GLenum {
     srgb_decode_for_unit(index, unit, t, ti)
 }
 
+/// Free slot `t` of share group `group`'s names becomes a fresh texture
+/// object: the one place a texture name is taken ([`free_texture`] gives it
+/// back).
+fn init_named_texture(group: u8, t: &mut GlTexture) {
+    init_texture(t);
+    high_water::took(Table::Textures, group);
+}
+
 /// A fresh texture object with the GL defaults.
 fn init_texture(t: &mut GlTexture) {
     zero_texture(t);
@@ -703,7 +713,7 @@ pub unsafe extern "C" fn glGenTextures(n: GLsizei, textures: *mut GLuint) {
             break;
         }
         if !c.objs().textures[h].used {
-            init_texture(&mut c.objs().textures[h]);
+            init_named_texture(c.group, &mut c.objs().textures[h]);
             // SAFETY: the application passes room for n names (GL
             // contract); a GLuint array is not assumed aligned.
             textures.add(made).write_unaligned(h as GLuint);
@@ -1353,9 +1363,10 @@ pub unsafe extern "C" fn glBindTexture(target: GLenum, texture: GLuint) {
                 free_texture(c, texture);
             }
         }
+        let group = c.group;
         let t = &mut c.objs().textures[texture as usize];
         if !t.used {
-            init_texture(t);
+            init_named_texture(group, t);
         }
         if t.target != 0 && t.target != target {
             c.set_error(GL_INVALID_OPERATION, "glBindTexture");
@@ -5954,6 +5965,7 @@ pub(super) fn free_texture(c: &mut GlContext, h: GLuint) {
     context::release_storage(&mut t.mem, &mut t.external);
     zero_texture(t);
     t.max_level = MAX_LEVEL_DEFAULT; /* GL's default is "no clamp" */
+    high_water::gave(Table::Textures, c.group);
     forget_depth_layer(c, h as usize);
 }
 

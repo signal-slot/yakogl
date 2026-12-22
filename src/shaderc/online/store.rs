@@ -612,17 +612,10 @@ pub fn with_scratch<R>(f: impl FnOnce(&Arena<'_>) -> R) -> Option<R> {
     }
     let _release = Release;
 
-    /* The lent region if there is one, else this build's own. With no table
-     * there is no built-in region, so a compile before the lend is refused --
-     * which the caller sees as an ordinary "the compiler has no scratch"
-     * failure naming the shader, not a crash. */
-    let (ptr, len) = match *unsafe { LENT.get() } {
-        Some(lent) => lent,
-        #[cfg(any(not(feature = "no-shader-table"), feature = "host-test"))]
-        None => (SCRATCH_MEM.0.get() as *mut u8, SCRATCH_BYTES),
-        #[cfg(all(feature = "no-shader-table", not(feature = "host-test")))]
-        None => return None,
-    };
+    /* With no table there is no built-in region, so a compile before the
+     * lend is refused -- which the caller sees as an ordinary "the compiler
+     * has no scratch" failure naming the shader, not a crash. */
+    let (ptr, len) = scratch_region()?;
     // SAFETY: the flag above makes this the only live borrow of the region.
     let buf = unsafe { core::slice::from_raw_parts_mut(ptr, len) };
     let arena = Arena::new(buf);
@@ -887,6 +880,26 @@ pub extern "C" fn shc_online_compiler_runs() -> u32 {
 /// lend fails and the OSAL says so with both numbers, rather than a build
 /// quietly producing an image whose every shader fails.
 pub const MIN_SCRATCH_BYTES: usize = 64 * 1024;
+
+/// The scratch region a compile uses now: the lent one if there is one, else
+/// this build's own. With no table there is no built-in region, so `None`
+/// before the lend.
+fn scratch_region() -> Option<(*mut u8, usize)> {
+    // SAFETY: single-threaded by contract.
+    match *unsafe { LENT.get() } {
+        Some(lent) => Some(lent),
+        #[cfg(any(not(feature = "no-shader-table"), feature = "host-test"))]
+        None => Some((SCRATCH_MEM.0.get() as *mut u8, SCRATCH_BYTES)),
+        #[cfg(all(feature = "no-shader-table", not(feature = "host-test")))]
+        None => None,
+    }
+}
+
+/// The size in bytes of the scratch region a compile uses now (0 when an
+/// image has lent none yet): what [`scratch_peak`] is read against.
+pub fn scratch_size() -> usize {
+    scratch_region().map_or(0, |(_, len)| len)
+}
 
 /// The most scratch any compile has used, for sizing [`SCRATCH_BYTES`] at M4.
 pub fn scratch_peak() -> usize {

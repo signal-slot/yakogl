@@ -2377,6 +2377,12 @@ impl TestGl {
 
 impl Drop for TestGl {
     fn drop(&mut self) {
+        /* every table's count of slots in use still mirrors the table
+         * (gl/high_water.rs): a path that took or freed a slot uncounted
+         * fails the test that reached it */
+        if !std::thread::panicking() {
+            crate::gl::high_water::assert_counts_mirror_the_tables();
+        }
         // SAFETY: the context is ours; tests are serialised.
         unsafe {
             context::gl_context_destroy(self.ctx);

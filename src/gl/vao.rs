@@ -20,6 +20,7 @@
 use super::buffer::debug_bind_hist;
 use super::consts::*;
 use super::context::{self, gl_trace, GlContext, GlVao, GlVertexAttrib, MAX_CONTEXTS, MAX_VAOS, MAX_VERTEX_ATTRIBS};
+use super::high_water::{self, Table};
 use super::types::*;
 use crate::util::{self, Global};
 use core::ffi::c_void;
@@ -135,6 +136,14 @@ pub(super) fn reset_context(index: u8) {
         *chunk = core::ptr::null_mut();
     }
     h.used = [0; USED_WORDS];
+    high_water::emptied(Table::VertexArrays, index);
+}
+
+/// The generated names of `c` in use: `GlContext::vaos` past the default
+/// object, then the heap records.
+#[cfg(any(test, feature = "testutil"))]
+pub(super) fn names_in_use(c: &GlContext) -> usize {
+    c.vaos[1..].iter().filter(|v| v.used).count() + heap_names(c.index).count()
 }
 
 /// A VAO slot as memset(0) leaves it.
@@ -276,6 +285,7 @@ pub unsafe extern "C" fn glGenVertexArraysOES(n: GLsizei, arrays: *mut GLuint) {
             *vao = zeroed_vao();
             vao.used = true;
             vao.element_buffer = VAO_NOT_YET_BOUND;
+            high_water::took(Table::VertexArrays, c.index);
         }
         // SAFETY: the application passes room for `n` names (n >= 0
         // checked above); written unaligned (see name_at).
@@ -341,6 +351,7 @@ pub unsafe extern "C" fn glDeleteVertexArraysOES(n: GLsizei, arrays: *const GLui
         if let Some(o) = record(c, h as usize) {
             *o = zeroed_vao();
         }
+        high_water::gave(Table::VertexArrays, c.index);
         if let Some(i) = (h as usize).checked_sub(MAX_VAOS) {
             heap(c.index).used[i / 64] &= !(1 << (i % 64));
         }

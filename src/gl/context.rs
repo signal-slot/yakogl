@@ -15,6 +15,7 @@ use core::ffi::{c_char, c_void, CStr};
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
 use super::consts::*;
+use super::high_water::{self, Table};
 use super::types::*;
 use crate::backend::{self, GLES_HEAP_DATA};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
@@ -1852,10 +1853,14 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     // of GlObjects is valid when all-zero (the pool hands out a slot as its
     // last group left it).
     unsafe { core::ptr::write_bytes(&mut GROUPS.get()[g] as *mut GlObjects, 0, 1) };
+    for t in [Table::Textures, Table::Shaders, Table::Programs, Table::Renderbuffers] {
+        high_water::emptied(t, g as u8);
+    }
     super::buffer_table::reset_group(g as u8);
     super::names::reset_group(g);
     super::framebuffer::reset_target_marks(g as u8);
     refs[g] = 1;
+    high_water::took(Table::Groups, 0);
     g as u8
 }
 
@@ -1875,9 +1880,13 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
     }
     // SAFETY: single-threaded by contract.
     let refs = unsafe { GROUP_REFS.get() };
-    refs[group as usize] = refs[group as usize].saturating_sub(1);
+    let held = refs[group as usize];
+    refs[group as usize] = held.saturating_sub(1);
     if refs[group as usize] != 0 {
         return;
+    }
+    if held != 0 {
+        high_water::gave(Table::Groups, 0);
     }
     /* the last holder: the objects and their GPU storage go. Storage an
      * EGLImage owns is only unreferenced -- the image, or a sibling in
@@ -1943,8 +1952,10 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
         g => g,
     };
     used[i] = true;
+    high_water::took(Table::Contexts, 0);
     let c = &mut pool[i];
     c.set_defaults(w, h);
+    high_water::emptied(Table::Framebuffers, i as u8);
     c.index = i as u8;
     super::names::reset_context(i);
     super::tf::reset_context(c.index);
@@ -2285,7 +2296,9 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     }
     ctx.default_surface_valid = false;
     ctx.default_surface_owned = false;
-    POOL_USED.get()[ctx.index as usize] = false;
+    if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {
+        high_water::gave(Table::Contexts, 0);
+    }
     gl_ctx = if prev == c { core::ptr::null_mut() } else { prev };
 }
 
@@ -2327,6 +2340,21 @@ c_lookup!(gl_lookup_program, program, GlProgram);
 c_lookup!(gl_lookup_framebuffer, framebuffer, GlFramebuffer, Framebuffer);
 c_lookup!(gl_lookup_renderbuffer, renderbuffer, GlRenderbuffer, Renderbuffer);
 
+/// Does a context or an EGLContext hold share group `group`?
+#[cfg(any(test, feature = "testutil"))]
+pub(crate) fn group_is_held(group: u8) -> bool {
+    // SAFETY: tests are serialised by testutil::TestGl; no GL call is running.
+    unsafe { GROUP_REFS.get() }.get(group as usize).is_some_and(|r| *r != 0)
+}
+
+/// The context in slot `index` of the pool, if the slot is in use.
+#[cfg(any(test, feature = "testutil"))]
+pub(crate) fn pool_context(index: u8) -> Option<&'static GlContext> {
+    // SAFETY: tests are serialised by testutil::TestGl; no GL call is running.
+    let (pool, used) = unsafe { (POOL.get(), POOL_USED.get()) };
+    used.get(index as usize).copied().unwrap_or(false).then(|| &pool[index as usize])
+}
+
 /// Unit tests: an empty context pool, no current context, the error log cap
 /// re-armed (process-global; testutil::TestGl calls this when it is created
 /// and dropped, so a test that panicked with contexts alive leaks no slot).
@@ -2341,6 +2369,7 @@ pub(crate) fn reset_for_tests() {
         *GROUP_REFS.get() = [0; MAX_CONTEXTS];
         gl_ctx = core::ptr::null_mut();
     }
+    high_water::reset_for_tests();
     owner_release();
     REFUSAL_LOGGED.store(false, Ordering::Relaxed);
     FIRST_KEPT.store(0, Ordering::Relaxed);

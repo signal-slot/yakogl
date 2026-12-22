@@ -28,6 +28,7 @@ use super::context::{
 };
 use super::draw;
 use super::heap_name::{self, HeapName};
+use super::high_water::{self, Table};
 use super::refusal::{self, Refused};
 use super::shader::{self, copy_out_text, log_text, INFO_LOG_SIZE};
 use super::types::*;
@@ -1111,6 +1112,7 @@ pub unsafe extern "C" fn glCreateProgram() -> GLuint {
             // SAFETY: every field of GlProgram is valid when all-zero.
             core::ptr::write_bytes(p as *mut GlProgram, 0, 1);
             p.used = true;
+            high_water::took(Table::Programs, c.group);
             // SAFETY: single-threaded by contract; taken once in this entry point.
             let st = STATE.get();
             st.loc_release(c.group as usize, h);
@@ -2753,6 +2755,7 @@ unsafe fn destroy_program(c: &mut GlContext, program: GLuint) {
     shaderc::release_shader(&c.objs().programs[obj_index(program)].rfs);
     // SAFETY: every field of GlProgram is valid when all-zero.
     core::ptr::write_bytes(&mut c.objs().programs[obj_index(program)] as *mut GlProgram, 0, 1);
+    high_water::gave(Table::Programs, c.group);
     /* destroying a program detaches its shaders: one glDeleteShader flagged may go now */
     for s in [vs, fs] {
         if s != 0 {

@@ -25,6 +25,7 @@ use core::ffi::c_char;
 use super::buffer_table::MAX_BUFFER_NAMES;
 use super::consts::*;
 use super::context::{obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS};
+use super::high_water::{self, Table};
 use super::names::{self, Kind};
 use super::types::*;
 use crate::util::{self, Global};
@@ -153,8 +154,16 @@ fn current(c: &GlContext) -> &'static mut TfObject {
 pub(super) fn reset_context(index: u8) {
     *objects(index) = [TfObject::FREE; MAX_FEEDBACKS];
     objects(index)[0] = TfObject::NEW;
+    high_water::emptied(Table::Feedbacks, index);
     *bound_name(index) = 0;
     *orphans(index) = [0; MAX_BUFFER_NAMES / 64];
+}
+
+/// The generated transform feedback names of context slot `index` in use
+/// (the default object, name 0, is not one).
+#[cfg(any(test, feature = "testutil"))]
+pub(super) fn feedbacks_in_use(index: u8) -> usize {
+    objects(index)[1..].iter().filter(|o| o.used).count()
 }
 
 /// Unit tests: empty everything, the default object included.
@@ -214,6 +223,7 @@ pub(super) unsafe fn gen(c: &mut GlContext, n: GLsizei, ids: *mut GLuint) {
         }
         if !slot.used {
             *slot = TfObject::NEW;
+            high_water::took(Table::Feedbacks, c.index);
             util::app_set(ids, made, h as GLuint);
             made += 1;
         }
@@ -278,6 +288,7 @@ pub(super) unsafe fn delete(c: &mut GlContext, n: GLsizei, ids: *const GLuint) {
         }
         let held = objects(c.index)[h].bind;
         objects(c.index)[h] = TfObject::FREE;
+        high_water::gave(Table::Feedbacks, c.index);
         if *bound_name(c.index) as usize == h {
             *bound_name(c.index) = 0;
         }

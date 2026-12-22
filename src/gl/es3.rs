@@ -40,12 +40,13 @@ use super::consts::*;
 use super::context::{self, gl_trace, GlContext, CAP_COMBINED_TEXTURE_UNITS, MAX_CONTEXTS};
 use super::draw;
 use super::framebuffer::{self, ColorKind};
+use super::high_water::{self, Table};
 use super::types::*;
 use crate::backend;
 use crate::util::{self, Global};
 
-const MAX_QUERIES: usize = 32;
-const MAX_SAMPLERS: usize = 32;
+pub(super) const MAX_QUERIES: usize = 32;
+pub(super) const MAX_SAMPLERS: usize = 32;
 
 /// A name handed out by glGen* is not an object until its first bind (ES 3.0
 /// 6.1.10), which is what glIs* reports; `used` is the name, `bound` the
@@ -181,11 +182,12 @@ pub(super) fn feedback_binding(c: &GlContext) -> GLuint {
 
 /// glGen*: fill `names` from the free slots of a pool, 0 where it is exhausted
 /// (0 is never a valid generated name, so a caller that checks sees the
-/// failure). Shared by every object kind here because the rule is the same.
+/// failure). Shared by every object kind here because the rule is the same;
+/// `table` is the kind's row of the high-water report.
 ///
 /// # Safety
 /// `names` must be null or valid for writing `n` GLuints (any alignment).
-unsafe fn gen_names(c: &mut GlContext, pool: &mut [Es3Name], n: GLsizei, names: *mut GLuint, func: &str) {
+unsafe fn gen_names(c: &mut GlContext, table: Table, pool: &mut [Es3Name], n: GLsizei, names: *mut GLuint, func: &str) {
     if names.is_null() {
         return;
     }
@@ -201,6 +203,7 @@ unsafe fn gen_names(c: &mut GlContext, pool: &mut [Es3Name], n: GLsizei, names: 
         }
         if !slot.used {
             *slot = Es3Name { used: true, bound: false };
+            high_water::took(table, c.index);
             util::app_set(names, made, h as GLuint);
             made += 1;
         }
@@ -215,7 +218,14 @@ unsafe fn gen_names(c: &mut GlContext, pool: &mut [Es3Name], n: GLsizei, names: 
 ///
 /// # Safety
 /// `names` must be null or valid for reading `n` GLuints (any alignment).
-unsafe fn delete_names(c: &mut GlContext, pool: &mut [Es3Name], n: GLsizei, names: *const GLuint, func: &str) {
+unsafe fn delete_names(
+    c: &mut GlContext,
+    table: Table,
+    pool: &mut [Es3Name],
+    n: GLsizei,
+    names: *const GLuint,
+    func: &str,
+) {
     if names.is_null() {
         return;
     }
@@ -226,6 +236,9 @@ unsafe fn delete_names(c: &mut GlContext, pool: &mut [Es3Name], n: GLsizei, name
     for i in 0..n as usize {
         let h = util::app_get(names, i) as usize;
         if h != 0 && h < pool.len() {
+            if pool[h].used {
+                high_water::gave(table, c.index);
+            }
             pool[h] = Es3Name::FREE;
         }
     }
@@ -415,6 +428,7 @@ pub(super) fn reset_context_queries(index: u8) {
     }
     *qstate(index) = [Es3Query::NONE; MAX_QUERIES];
     *queries(index) = [Es3Name::FREE; MAX_QUERIES];
+    high_water::emptied(Table::Queries, index);
 }
 
 /// A captured draw wrote `n` primitives: the active
@@ -440,7 +454,7 @@ pub unsafe extern "C" fn glGenQueries(n: GLsizei, ids: *mut GLuint) {
     gl_trace!(glGenQueries);
     let Some(c) = context::current() else { return };
     let pool = queries(c.index);
-    gen_names(c, pool, n, ids, "glGenQueries");
+    gen_names(c, Table::Queries, pool, n, ids, "glGenQueries");
 }
 
 #[no_mangle]
@@ -461,7 +475,7 @@ pub unsafe extern "C" fn glDeleteQueries(n: GLsizei, ids: *const GLuint) {
         }
     }
     let pool = queries(c.index);
-    delete_names(c, pool, n, ids, "glDeleteQueries");
+    delete_names(c, Table::Queries, pool, n, ids, "glDeleteQueries");
 }
 
 #[no_mangle]
@@ -801,6 +815,7 @@ pub unsafe extern "C" fn glGenSamplers(count: GLsizei, samplers_out: *mut GLuint
             continue;
         }
         *slot = Es3Sampler::NEW;
+        high_water::took(Table::Samplers, c.index);
         util::app_set(samplers_out, made, h as GLuint);
         made += 1;
     }
@@ -833,6 +848,9 @@ pub unsafe extern "C" fn glDeleteSamplers(count: GLsizei, samplers_in: *const GL
             if *u == h {
                 *u = 0;
             }
+        }
+        if samplers(index)[h as usize].n.used {
+            high_water::gave(Table::Samplers, index);
         }
         samplers(index)[h as usize] = Es3Sampler::FREE;
     }
@@ -1026,7 +1044,7 @@ pub unsafe extern "C" fn glGetSamplerParameterfv(sampler: GLuint, pname: GLenum,
  * that kick complete.
  */
 
-const MAX_SYNCS: usize = 8;
+pub(super) const MAX_SYNCS: usize = 8;
 
 #[derive(Clone, Copy)]
 struct Es3Sync {
@@ -1087,6 +1105,7 @@ pub unsafe extern "C" fn glFenceSync(condition: GLenum, flags: GLbitfield) -> GL
     }
     syncs()[i].kick = backend::kick_id().wrapping_sub(1);
     syncs()[i].used = true;
+    high_water::took(Table::Syncs, 0);
     sync_handle(i)
 }
 
@@ -1102,6 +1121,7 @@ pub unsafe extern "C" fn glDeleteSync(sync: GLsync) {
         return;
     };
     syncs()[i].used = false;
+    high_water::gave(Table::Syncs, 0);
 }
 
 #[no_mangle]
@@ -1702,6 +1722,24 @@ pub unsafe extern "C" fn glProgramBinary(
          * an info log, and raises no error */
         let _ = super::program_binary::load(c, program, bytes);
     }
+}
+
+/// The generated query names of context slot `index` in use.
+#[cfg(any(test, feature = "testutil"))]
+pub(super) fn queries_in_use(index: u8) -> usize {
+    queries(index)[1..].iter().filter(|q| q.used).count()
+}
+
+/// The sampler objects of context slot `index` in use.
+#[cfg(any(test, feature = "testutil"))]
+pub(super) fn samplers_in_use(index: u8) -> usize {
+    samplers(index)[1..].iter().filter(|s| s.n.used).count()
+}
+
+/// The sync objects in use.
+#[cfg(any(test, feature = "testutil"))]
+pub(super) fn syncs_in_use() -> usize {
+    syncs().iter().filter(|s| s.used).count()
 }
 
 /// Unit tests: empty the object pools and the sync table (process-global, like
