@@ -47,7 +47,7 @@ pub const GC_MAX_SAMPLERS: usize = 16;
 /// cannot serve it, it would keep the linear path (`wide_target.rs`, "Not
 /// covered"), so `draw_one` refuses it.
 ///
-/// The 128-bit ones ([`GC_INT_RT_128BPP`]: RGBA32I/UI), which the pixel
+/// The 128-bit ones ([`GC_INT_RT_PLANES`]: RGBA32I/UI), which the pixel
 /// engine has no format for, are drawn as Mesa's etnaviv draws them: two
 /// 64-bit `G32R32F` planes, two hardware targets, in the two-plane tiled
 /// shadow of `wide_target.rs` (docs/notes/gc-128bit-render-targets.md,
@@ -62,7 +62,7 @@ pub const fn int_rt_bit(format: u8) -> u32 {
 
 /// The integer surfaces the PE has no format for, drawn as two 64-bit
 /// planes (bits as [`GC_INTEGER_RT_FORMATS`]).
-pub const GC_INT_RT_128BPP: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLES_SURF_RGBA32UI);
+pub const GC_INT_RT_PLANES: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLES_SURF_RGBA32UI);
 
 /// The scratch surface for a 4x draw: twice the target on each axis, padded
 /// to 64x64 supertiles.

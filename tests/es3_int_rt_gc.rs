@@ -52,7 +52,7 @@ mod common;
 static STORE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 use yakogl::backend::*;
-use yakogl::vivante::backend::{pe_color_format, GC_INTEGER_RT_FORMATS, GC_INT_RT_128BPP, GC_INT_RT_64BPP};
+use yakogl::vivante::backend::{pe_color_format, GC_INTEGER_RT_FORMATS, GC_INT_RT_64BPP, GC_INT_RT_PLANES};
 use yakogl::vivante::regs::*;
 use yakogl::vivante::shader::ps_color_output_mode;
 
@@ -117,7 +117,7 @@ fn drawn(s: u8) -> bool {
 
 /// Is a 128-bit surface, drawn as two planes of its PE format?
 fn planes(s: u8) -> bool {
-    GC_INT_RT_128BPP & (1u32 << (s - GLES_SURF_INT_FIRST)) != 0
+    GC_INT_RT_PLANES & (1u32 << (s - GLES_SURF_INT_FIRST)) != 0
 }
 
 /// Is a single-attachment draw into the surface rendered through the tiled
@@ -159,7 +159,7 @@ fn every_integer_surface_takes_the_rnndb_pe_format_and_output_mode() {
     assert_eq!(INTEGER_RT_FORMATS, drawable, "the build's mask is the back end's");
     let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
     assert_eq!(drawable, all, "every integer surface is drawn");
-    assert_eq!(GC_INT_RT_128BPP & GC_INT_RT_64BPP, 0, "the 128-bit ones are not the 64-bit ones");
+    assert_eq!(GC_INT_RT_PLANES & GC_INT_RT_64BPP, 0, "the 128-bit ones are not the 64-bit ones");
 }
 
 /// The register constants the back end writes are the rnndb's.

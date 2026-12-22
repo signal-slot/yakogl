@@ -386,7 +386,7 @@ pub use yakogl_core::gpu::vivante::GC_INTEGER_RT_FORMATS;
 
 use yakogl_core::gpu::vivante::int_rt_bit;
 
-pub use yakogl_core::gpu::vivante::GC_INT_RT_128BPP;
+pub use yakogl_core::gpu::vivante::GC_INT_RT_PLANES;
 
 /// The 64-bit integer surfaces, drawn through the tiled shadow (see
 /// [`GC_INTEGER_RT_FORMATS`]).
@@ -681,7 +681,7 @@ pub fn mrt_targets(gl: &GlesDraw) -> usize {
 /// compacts null colour buffers (etnaviv_state.c, etna_set_framebuffer_state:
 /// `ps_output_remap[rt] = rt_output[i]`, RT_COUNT from the real targets only).
 ///
-/// A 128-bit attachment ([`GC_INT_RT_128BPP`]) is two hardware targets, as
+/// A 128-bit attachment ([`GC_INT_RT_PLANES`]) is two hardware targets, as
 /// Mesa draws one (etnaviv_state.c:140-163, `etna_fb_expand_128bit`): its
 /// R,G plane in the attachment's own place, its B,A plane (`plane` 1)
 /// appended after every ordinary target, in the order the 128-bit
@@ -768,7 +768,7 @@ pub fn attachment_format(gl: &GlesDraw, slot: u8) -> u8 {
 
 /// Is `format` a 128-bit colour surface, drawn as two 64-bit planes?
 pub fn is_128bpp_target(format: u8) -> bool {
-    gles_surf_is_integer(format) && GC_INT_RT_128BPP & int_rt_bit(format) != 0
+    gles_surf_is_integer(format) && GC_INT_RT_PLANES & int_rt_bit(format) != 0
 }
 
 /// The colour write mask of hardware target `t` from the draw's 4-bit RGBA
@@ -4703,7 +4703,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let bit = 1u32 << (f - GLES_SURF_INT_FIRST);
         GC_INTEGER_RT_FORMATS & bit == 0
             || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
-            || (!multi_wide && GC_INT_RT_128BPP & bit != 0)
+            || (!multi_wide && GC_INT_RT_PLANES & bit != 0)
     }) {
         return -crate::util::ENOTSUP;
     }

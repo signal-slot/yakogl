@@ -439,7 +439,7 @@ fn the_vivante_table_and_flags_are_pinned() {
      * are const-asserted below the test */
     // every integer surface is drawn; the 128-bit pair as two G32R32F planes
     assert_eq!(
-        gc::GC_INT_RT_128BPP,
+        gc::GC_INT_RT_PLANES,
         (1 << (GLES_SURF_RGBA32I - GLES_SURF_INT_FIRST)) | (1 << (GLES_SURF_RGBA32UI - GLES_SURF_INT_FIRST))
     );
     assert_eq!(gc::GC_INTEGER_RT_FORMATS, (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1);
