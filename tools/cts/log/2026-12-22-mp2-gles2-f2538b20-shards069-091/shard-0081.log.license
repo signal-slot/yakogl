@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Runner output and serial console capture of one STM32MP257F-DK dEQP-GLES2
+shard (the f2538b20 list-shard sweep, part 4), redacted (README.md).
