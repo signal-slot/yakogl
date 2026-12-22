@@ -7,7 +7,10 @@
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
-# (uboot-mmc: count table, stamped gl_test and glmark2 consoles). Host only, a second or two.
+# (uboot-mmc: count table, stamped gl_test and glmark2 consoles, a gc_tiled_rt
+# A/B gl_test console with per-arm CASE lines). Host only, a second or two.
+# gate-row: row: tools   tools/cts/slices.py (check, cases, state, families)
+# gate-row: run: tools/cts/slices-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/slices.py"
@@ -282,6 +285,22 @@ if python3 -I "$tool" cases "$t/x2/$xg" >/dev/null && python3 -I "$tool" check "
    diff <(tail -n +5 "$t/x2/$xg/cases.tsv") <(printf 'gl_test.1.uniform\tPass\t-\t\ngl_test.2.mrt\tNotSupported\t-\tno 4x msaa\ngl_test.3.blend\tFail\t-\t\n') >/dev/null; then
   ok "x2 gltest slice: cases from the stamped gl_test console (gc_gl_test: lines add no case), then check"
 else bad "x2 gltest slice: $(cat "$t/x2/$xg/cases.tsv" 2>&1)"; fi
+
+# a one-boot gc_tiled_rt A/B console: a row per case and arm; a case with no arm lines stays one row
+xa2="2026-12-09-x2-gltest-${B:0:8}-ab"; x2dir "$xa2" gltest variant=tiledrtab
+{ printf '%s\n' "$spdx" '# an X2 gl_test A/B console (synthetic)'
+  printf '%s\n' '12:00:01 gl_test: case 3 depth: PASS' '12:00:01 I: gc_gl_test: CASE 3 arm=off PASS' \
+    '12:00:01 yk-record: 594b0701 00000040' \
+    '12:00:02 gl_test: case 44 es3hdr: FAIL' '12:00:02 I: gc_gl_test: CASE 44 arm=off FAIL' \
+    '12:00:03 I: gc_gl_test: AB arm=off: 1 of 2 passed' \
+    '12:00:04 gl_test: case 3 depth: PASS' '12:00:04 I: gc_gl_test: CASE 3 arm=on PASS' \
+    '12:00:05 gl_test: case 44 es3hdr: PASS' '12:00:05 I: gc_gl_test: CASE 44 arm=on PASS' \
+    '12:00:06 gl_test: case 9 plain: PASS'
+} > "$t/x2/$xa2/console.txt"
+if python3 -I "$tool" cases "$t/x2/$xa2" >/dev/null && python3 -I "$tool" check "$t/x2/$xa2" >/dev/null &&
+   diff <(tail -n +5 "$t/x2/$xa2/cases.tsv") <(printf 'gl_test.3.depth gc_tiled_rt=off\tPass\t-\tarm=off\ngl_test.3.depth gc_tiled_rt=on\tPass\t-\tarm=on\ngl_test.44.es3hdr gc_tiled_rt=off\tFail\t-\tarm=off\ngl_test.44.es3hdr gc_tiled_rt=on\tPass\t-\tarm=on\ngl_test.9.plain\tPass\t-\t\n') >/dev/null; then
+  ok "x2 gltest A/B console: one row per case and arm with arm= in the detail, an arm-less case as before"
+else bad "x2 gltest A/B console: $(cat "$t/x2/$xa2/cases.tsv" 2>&1)"; fi
 
 xm="2026-12-09-x2-glmark2-${B:0:8}"; x2dir "$xm" glmark2 value=ms
 { printf '%s\n' "$spdx" '# an X2 glmark2 console (synthetic)'
