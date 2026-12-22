@@ -26,7 +26,10 @@
 # lease's console variables become an rfc2217:// BOARD_UART whose value is
 # never printed, each row's console-row.txt and the tree's console-rows.tsv,
 # and --help names the console and unattended options; --rows and
-# --rerun-lost-of cut the table to the listed rows (also in a dry run). The console parse
+# --rerun-lost-of cut the table to the listed rows (also in a dry run); with
+# no KEXEC_ZEPHYR/MMIO_RD and no cross gcc the helpers are built on a fake
+# board (an ssh that runs the command here, a gcc that wants every quoted
+# include beside the source), and a refusal there stops the run. The console parse
 # and the row timeout have their own self-test, t6-console-row-selftest.sh.
 # Every check line must run (tools/selftest_checks.sh). No network, no
 # board, about 20 s.
@@ -86,6 +89,7 @@ hand=${T6_HAND:+set}
 printf 'fake board.sh: BOARD_HOST=%s BOARD_UART=%s T6_HAND=%s T6_UNATTENDED=%s via=%s\n' \
 	"${BOARD_HOST:+set}" "${BOARD_UART%%://*}" "$hand" "${T6_UNATTENDED:-}" "${T6_UART_VIA:-}" > "$FAKE_LOG.env"
 [ -n "${T6_HAND:-}" ] && printf '%s' "$T6_HAND" > "$FAKE_LOG.hand"
+printf 'KEXEC_ZEPHYR=%s MMIO_RD=%s\n' "${KEXEC_ZEPHYR:-}" "${MMIO_RD:-}" > "$FAKE_LOG.helpers"
 [ -n "${BOARD_UART:-}" ] && printf '%s' "$BOARD_UART" > "$FAKE_LOG.uart"
 if [ "$dry" = 1 ]; then echo "DRY host\$ tree $table"; grep '^# image ' "$table" | sed 's/^# image \([^:]*\):.*/DRY row \1/'; exit 0; fi
 mkdir -p "$out"
@@ -139,6 +143,8 @@ echo TREE-EXIT
 EOF
 chmod +x "$W/board.sh"
 export T6_BOARD_SH=$W/board.sh FAKE_LOG=$W/fake BOARD_HOST=root@t6-selftest.invalid
+# built helpers stand in for nanopc-t6.sh's (section 13 takes them away)
+export KEXEC_ZEPHYR=$W/kz MMIO_RD=$W/mr
 R=$W/rec
 
 # 1. --help names the console and the unattended options
@@ -257,6 +263,48 @@ chk "--rows and --rerun-lost-of together: exit 2 (rc $rc)" '[ $rc = 2 ] && grep 
 out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --rows "$W/list.txt" "$T" "$W/img" "$W/rec7" 2>&1); rc=$?
 chk "--run --rows: board.sh runs R1 and R3 only; console-rows.tsv holds those two (rc $rc)" \
 	'[ $rc = 0 ] && [ "$(paste -sd" " "$FAKE_LOG.rows")" = "R1 R3" ] && [ "$(tail -n +2 "$W/rec7/console-rows.tsv" | cut -f1 | paste -sd" ")" = "R1 R3" ]'
+
+# 13. no KEXEC_ZEPHYR/MMIO_RD and no cross gcc: the helpers are built on the
+# board. The fake ssh is the board: it runs the command it is given under sh,
+# its stdin and stdout the session's, its mktemp in $W/board. The board's fake
+# gcc refuses a source whose #include "..." (or that header's own) is not
+# beside it, so a source sent without what it includes fails here; otherwise
+# it writes an aarch64 ELF header.
+mkdir -p "$W/fakebin" "$W/boardbin" "$W/board"
+cat > "$W/fakebin/ssh" <<'EOF'
+#!/bin/bash
+echo "ssh $#" >> "$FAKE_LOG.ssh"
+PATH=$FAKE_BOARD_BIN:$PATH TMPDIR=$FAKE_BOARD_TMP exec sh -c "${@: -1}"
+EOF
+cat > "$W/boardbin/gcc" <<'EOF'
+#!/bin/bash
+o= s=
+while [ $# != 0 ]; do case $1 in -o) o=$2; shift ;; *.c) s=$1 ;; esac; shift; done
+[ -z "${FAKE_GCC_FAIL:-}" ] || { echo "$s: error: refused (FAKE_GCC_FAIL)" >&2; exit 1; }
+todo=("$s") seen=" "
+while [ ${#todo[@]} != 0 ]; do
+	f=${todo[0]} todo=("${todo[@]:1}")
+	[ -f "$f" ] || { echo "$s: fatal error: $f: No such file or directory" >&2; exit 1; }
+	case $seen in *" $f "*) continue ;; esac
+	seen+="$f "
+	while read -r i; do todo+=("$i"); done < <(sed -n 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"\([^"]*\)".*/\1/p' "$f")
+done
+printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\002\000\267\000' > "$o"
+EOF
+chmod +x "$W/fakebin/ssh" "$W/boardbin/gcc"
+export FAKE_BOARD_BIN=$W/boardbin FAKE_BOARD_TMP=$W/board
+onboard() { env -u KEXEC_ZEPHYR -u MMIO_RD CROSS_GCC=no-such-cross-gcc PATH="$W/fakebin:$PATH" timeout -k 5 "$TO" "$@"; }
+rm -f "$FAKE_LOG.ssh" "$FAKE_LOG.helpers"
+out=$(BOARD_UART=/dev/null onboard "$S" --run --dry-run "$T" "$W/img" "$W/rec8" 2>&1); rc=$?
+chk "no helpers and no cross gcc, --dry-run: a run would build them on the board; no ssh, nothing made (rc $rc)" \
+	'[ $rc = 0 ] && grep -qF "helpers: no cross gcc (no-such-cross-gcc): a run builds kexec_zephyr mmio_rd on the board" <<<"$out" && [ ! -e "$FAKE_LOG.ssh" ] && [ ! -e "$W/rec8" ]'
+out=$(T6_CONSOLE_CMD="sh $W/console.sh" onboard "$S" --run "$T" "$W/img" "$W/rec8" 2>&1); rc=$?
+chk "no helpers and no cross gcc: one ssh session builds both from the sources and the headers they include; board.sh gets them from <out-dir>/helpers; the board's directory is gone (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(wc -l < "$FAKE_LOG.ssh")" = 1 ] && grep -qF "helpers: built on the board" <<<"$out" && [ "$(cat "$FAKE_LOG.helpers")" = "KEXEC_ZEPHYR=$W/rec8/helpers/kexec_zephyr MMIO_RD=$W/rec8/helpers/mmio_rd" ] && [ -x "$W/rec8/helpers/kexec_zephyr" ] && [ -x "$W/rec8/helpers/mmio_rd" ] && [ -z "$(ls -A "$W/board")" ]'
+rm -f "$FAKE_LOG.env"
+out=$(FAKE_GCC_FAIL=1 T6_CONSOLE_CMD="sh $W/console.sh" onboard "$S" --run "$T" "$W/img" "$W/rec9" 2>&1); rc=$?
+chk "the board's gcc refuses a helper: exit 2 naming it, board.sh not started, the board's directory gone (rc $rc)" \
+	'[ $rc = 2 ] && grep -qF "the helpers were not built on the board" <<<"$out" && grep -qF "refused (FAKE_GCC_FAIL)" <<<"$out" && [ ! -e "$FAKE_LOG.env" ] && [ -z "$(ls -A "$W/board")" ]'
 
 # 11. the bridge's own self-test (pty raw/no echo, drop while closed, restart, read only)
 pout=$(run python3 -I "$HERE/t6-console-pty.py" --self-test 2>&1); prc=$?

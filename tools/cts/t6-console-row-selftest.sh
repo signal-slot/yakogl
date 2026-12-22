@@ -153,6 +153,8 @@ done < "$out/tree.txt"
 EOF
 chmod +x "$W/board.sh"
 export T6_BOARD_SH=$W/board.sh FAKE_DIR=$W BOARD_HOST=root@t6-selftest.invalid BOARD_UART=/dev/null T6_POLL_S=1
+# built helpers stand in for nanopc-t6.sh's (the fake board.sh copies none)
+export KEXEC_ZEPHYR=$W/kz MMIO_RD=$W/mr
 R=$W/rec
 t0=$(date +%s)
 out=$(FAKE_STUCK=R3 T6_ROW_TIMEOUT=3 run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
