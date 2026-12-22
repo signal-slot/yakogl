@@ -125,3 +125,42 @@ fn an_element_at_a_uniform_s_index_is_mesa_s_ld_pka() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// The int, ivecN, bool and bvecN arrays read at a uniform's index
+/// (tests/fixtures/mali_snir_uniidx_types/, tests/mali_snir_uniidx_types.rs):
+/// the element's `LD_PKA`, a bool's narrowed by `nir_lower_io`'s `b2b1`.
+const TYPED_PAIRS: &[&str] = &[
+    "uniidx_int_fs",
+    "uniidx_int_vs",
+    "uniidx_ivec4_fs",
+    "uniidx_ivec4_vs",
+    "uniidx_bool_fs",
+    "uniidx_bool_vs",
+    "uniidx_bvec2_fs",
+    "uniidx_bvec2_vs",
+];
+
+/// Both stages of every typed pair are Mesa's words.
+#[test]
+fn an_int_or_bool_element_at_a_uniform_s_index_is_mesa_s_ld_pka() {
+    let fixture = |name: &str| {
+        let p = format!("{}/tests/fixtures/mali_snir_uniidx_types/{name}", repo_root!());
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"))
+    };
+    let mut buf = std::vec![0u8; 32 << 20];
+    let mut bad = Vec::new();
+    for &name in TYPED_PAIRS {
+        let (vs, fs, json) = (
+            fixture(&format!("{name}.vert")),
+            fixture(&format!("{name}.frag")),
+            fixture(&format!("{name}.expect.json")),
+        );
+        for (stage, what) in [(SHC_STAGE_VERTEX, "vs"), (SHC_STAGE_FRAGMENT, "fs")] {
+            let v = stage_verdict(&vs, &fs, &json, stage, &mut buf);
+            if v != Verdict::Equal {
+                bad.push(format!("{name} {what}: {v:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

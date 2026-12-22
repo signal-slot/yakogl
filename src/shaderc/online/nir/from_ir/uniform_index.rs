@@ -20,10 +20,15 @@
 //! UBO's descriptor bounds the load). The translation follows Mesa: the
 //! clamp is not made.
 //!
-//! In the class: an array of float scalars or vectors, a variable of its
-//! own (not a struct's member nor a built-in's). Refused by name: a matrix
-//! array (the front end reads its columns another way), an int or bool
-//! array (no reference reads one at a run-time index yet).
+//! In the class: an array of float, int or bool scalars or vectors, a
+//! variable of its own (not a struct's member nor a built-in's). An int's
+//! element is its dwords as a float's; a bool's `load_deref` is 1-bit,
+//! which `nir_lower_io` makes a 32-bit load narrowed by `b2b1`
+//! (nir_lower_io.c:543-549, io_link.rs `lower_uniforms`), and the front
+//! end's `I2b` of the block's word is that load's (int_bool.rs
+//! `bool_uniform`; tests/mali_snir_uniidx_types.rs). Refused by name: a
+//! matrix array (the front end reads its columns as a select among every
+//! element's, aggregates.rs).
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::vars::{uniform_at, uniform_type};
@@ -44,9 +49,6 @@ impl Tx<'_, '_, '_, '_> {
         }
         if cols > 1 {
             return Err(shape("a matrix uniform array read at a run-time index"));
-        }
-        if base != BaseType::Float {
-            return Err(shape("an int or bool uniform array read at a run-time index"));
         }
         if d.array_len <= 1 || at.elem != 0 || at.lane != 0 || at.col != 0 || comps != rows {
             return Err(shape("a uniform read at a run-time index other than a whole element of an array"));
