@@ -964,7 +964,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// `_nir_select_from_array_helper` (nir_builder.h:947-959) of
     /// `arr[start..]`.
-    fn select(&mut self, arr: &[DefId], index: DefId, start: usize) -> Result<DefId, PassError> {
+    pub(super) fn select(&mut self, arr: &[DefId], index: DefId, start: usize) -> Result<DefId, PassError> {
         if arr.len() == 1 {
             return Ok(arr[0]);
         }

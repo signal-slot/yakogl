@@ -87,7 +87,7 @@
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the three references of [`SNIR_EQUAL`] compile
+//! second gate row) the references of [`SNIR_EQUAL`] compile
 //! byte-equal to Mesa's words: [`design_pinned`] pins them `Ok(true)` and
 //! their tests run. The old walks alone keep their pinned states.
 //!
@@ -133,8 +133,10 @@ const DESIGN: &[(&str, Result<bool, &str>)] = &[
 /// The [`DESIGN`] references the shader NIR path (`mali-shader-nir`)
 /// compiles byte-equal: Mesa's fp16 `MUX.v2i16` trees and `lt` masks that
 /// the old walks give at 32 bits (steps V2, V3 of
-/// `docs/notes/mali-vsunif-lowering.md`).
-const SNIR_EQUAL: &[&str] = &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite"];
+/// `docs/notes/mali-vsunif-lowering.md`), and the vector's lane at a
+/// run-time index, GLSL's `vector_insert` and `vector_extract`
+/// (src/shaderc/online/nir/from_ir/lanes.rs).
+const SNIR_EQUAL: &[&str] = &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite", "vec2_dynwrite", "vec2_subscript"];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsunif_{name}"))
@@ -373,7 +375,10 @@ fn unif_struct_array() {
 /// `shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_vertex`:
 /// `tmp[ui_zero] = ..` of a local mediump vec2 (step V2).
 #[test]
-#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 10 words ours, 20 Mesa's (fp32 against Mesa's fp16 MUX.v2i16; step V3)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 10 words ours, 20 Mesa's (fp32 against Mesa's fp16 MUX.v2i16; step V3)"
+)]
 fn vec2_dynwrite() {
     assert_matches("vec2_dynwrite");
 }
@@ -383,7 +388,10 @@ fn vec2_dynwrite() {
 /// `FMA.f32`, Mesa's `V2F32_TO_V2F16` and the fp16 select (step V3); 9
 /// words ours, 20 Mesa's.
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and an fp16 select; step V3)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and an fp16 select; step V3)"
+)]
 fn vec2_subscript() {
     assert_matches("vec2_subscript");
 }
