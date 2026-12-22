@@ -80,6 +80,40 @@ against a fake board. With nothing running the opt-in does nothing but one
 extra readiness read. In each record, check `board_measured=` and, when the
 opt-in acted, the `undo=`, `app_stop=` and `app_back=` lines.
 
+## One terrain scene in one turn (plan #370)
+
+What fits a turn of a lent machine, from the sessions of plan #370:
+
+- **One jump a turn.** The lease key is lost at the board's reset, so only
+  the first `board.sh x2 run` of a turn has ssh. A before/after pair in one
+  turn cannot work: each of the two measurements is its own item, and the
+  device lease serialises them. A second jump needs a key re-install after
+  each reset, a node whose key persists on the board, or an owner decision on
+  `X2_KEEP_KEY` (see above).
+- **`tools/cts/x2-glmark2-scenes.sh` does not fit a turn.** It uses four
+  jumps a scene and waits up to 3300 s a run for ssh, which never comes back
+  after the reset. Do not use it from a lent machine.
+- **Recipe.** Build one image for the one scene (`-b terrain`) from a named
+  origin/main commit with the watchdog marker, record `podman ps` and the
+  as-found state, run one `X2_STOP_APPS=1 tools/board.sh x2 run`, and read the
+  result from the console (`yk-record:` line, `CASE ... status 1 (pass)`,
+  `PASS`). Quote every verdict line in the report, even a `not_back`, with
+  `podman ps` before and after. Records under `records/` do not survive a
+  turn, so the report carries the console lines verbatim.
+- **Who owns `not_back`.** Every X2 run from a lent machine ends `not_back`
+  (rc 5) after the 1500 s wait. The fix belongs to plans #396/#397
+  (`tools/board.sh`): a key route across the reset, or the console's PASS
+  accepted as the verdict. A session only names it; it does not edit
+  `board.sh`.
+- **`slint-launcher` rule.** It is the board's autostarting container. It has
+  been found Exited and broken (a DRM `EACCES` restart loop). Stop it only
+  for the session through `X2_STOP_APPS=1`, and leave it as found: if it was
+  Exited before, do not start it; if it was Up, start it back (`app_back=`);
+  never touch its autostart or config.
+- **Helper build.** The kexec-zephyr helper's build line with
+  `-fuse-ld=lld` fails on a machine without lld. The Zephyr SDK's
+  `aarch64-zephyr-elf-ld.bfd` with `--target=aarch64-none-elf` links it.
+
 ## The crash route's interrupt check
 
 Plan #417's first X2 sessions were refused at the jump by
