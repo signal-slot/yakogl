@@ -452,11 +452,11 @@ python3 -I "$here/slices.py" check "$cs" > "$tmp/sc.txt" 2>&1 && ok "campaign: s
 	|| bad "campaign: slices.py check: $(cat "$tmp/sc.txt")"
 case "$cs" in */log/*-imx8mp-gles3-*-rows*) ok "campaign: the name matches c1's glob *-imx8mp-gles3-*-rows*" ;;
 *) bad "campaign: the name misses c1's glob" ;; esac
-for kv in board=imx8mp set=gles3 commit=$cfull date=2026-12-10 result=cases listed=all; do
+for kv in board=x2 set=gles3 commit=$cfull date=2026-12-10 result=cases listed=all; do
 	grep -qx "$kv" "$cs/slice.txt" || bad "campaign: slice.txt has no $kv"
 done
 grep -q '^scope=rows 53-54 of tools/cts/imx8mp-gles3-tree.txt (entries 52-53), measured on the Armadillo-X2' "$cs/slice.txt" \
-	&& ok "campaign: slice.txt board=imx8mp listed=all, scope= says the Armadillo-X2" || bad "campaign: slice.txt scope"
+	&& ok "campaign: slice.txt board=x2 listed=all, scope= says the Armadillo-X2" || bad "campaign: slice.txt scope"
 grep -qF "measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)" "$cs/README.md" && grep -qF "\`$cname\`, rows 53-54 of" "$cs/README.md" \
 	&& grep -q 'tally-results.tsv' "$cs/README.md" && ok "campaign: the README says the Armadillo-X2, names the slice and tally-results.tsv" \
 	|| bad "campaign: README"
