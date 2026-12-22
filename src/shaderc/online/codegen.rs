@@ -587,6 +587,27 @@ pub fn assemble_from_ir_named<'s>(
         (kept, 0)
     };
 
+    /* The lane-z knob's mode 11 (`vs-zw-split`, a test mode): no `mul` or
+     * `mad` of this vertex program that writes a temporary writes lane z or
+     * w (`vivante::vs_split`); the outputs' writes stay as they are. Up to
+     * three instructions for one, so the program moves to a room three
+     * times its size; the lanes are computed in the first register above
+     * the allocator's count. */
+    let (words, kept, zw_temp) = if stage == alloc::Stage::Vertex && crate::vivante::knobs_lane_z::vs_zw_split() {
+        let room = scratch.alloc_filled(kept.max(1) * 12, 0u32)?;
+        room[..kept * 4].copy_from_slice(&words[..kept * 4]);
+        let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
+        let place = |r: u8| placed.get(r as usize).copied().filter(|p| *p != alloc::NOT_PLACED).unwrap_or(r);
+        let outputs = super::vivante::vs_split::Outputs::of(abi_outputs(&sel).map(place));
+        let added = super::vivante::vs_split::split_vs_encoded(scratch, room, kept, tmp, outputs, back_edges)?;
+        if added != 0 && out.temps >= alloc::MAX_TEMPS {
+            return Err(alloc::AllocError::OutOfRegisters(out.temps + 1).into());
+        }
+        (room, kept + added, zw_temp + u16::from(added != 0))
+    } else {
+        (words, kept, zw_temp)
+    };
+
     /* Four dwords per 128-bit instruction. */
     let n = if kept == 0 {
         /* A shader with nothing to do is still a program, and its program is

@@ -75,8 +75,9 @@ fn dst_bits(d: Dst) -> u32 {
 
 /// How many instructions `ins` becomes: 1 when it is not of the split's
 /// kind, 2 when it wrote z and w alone, 3 otherwise.
-fn lines_of(ins: &Instr) -> usize {
+fn lines_of(i: usize, ins: &Instr, pick: &dyn Fn(usize, &Instr) -> bool) -> usize {
     match (zw_written(ins), ins.dst()) {
+        (_, _) if !pick(i, ins) => 1,
         (0, _) | (_, None) => 1,
         (_, Some(d)) if d.write_mask & !ZW == 0 => 2,
         _ => 3,
@@ -85,9 +86,14 @@ fn lines_of(ins: &Instr) -> usize {
 
 /// The up to three instructions `ins` becomes, and how many: itself alone
 /// when it is not of the split's kind.
-fn expand(ins: Instr, tmp: u8) -> Result<([Instr; 3], usize), AllocError> {
+fn expand(
+    i: usize,
+    ins: Instr,
+    tmp: u8,
+    pick: &dyn Fn(usize, &Instr) -> bool,
+) -> Result<([Instr; 3], usize), AllocError> {
     let zw = zw_written(&ins);
-    if zw == 0 {
+    if zw == 0 || !pick(i, &ins) {
         return Ok(([ins; 3], 1));
     }
     let d = ins.dst().ok_or(AllocError::WrongDestination)?;
@@ -148,6 +154,22 @@ pub fn split_zw_encoded(
     tmp: u8,
     back_edges: &mut [usize],
 ) -> Result<usize, AllocError> {
+    split_zw_encoded_if(scratch, words, n, tmp, back_edges, &|_, _| true)
+}
+
+/// [`split_zw_encoded`] for the instructions `pick` accepts only (asked with
+/// the instruction's index among the `n` and the instruction): one of the
+/// split's kind that `pick` refuses is carried as it was.
+/// The vertex-stage split (`vs_split`) leaves the writes of the program's
+/// outputs this way.
+pub fn split_zw_encoded_if(
+    scratch: &Arena<'_>,
+    words: &mut [u32],
+    n: usize,
+    tmp: u8,
+    back_edges: &mut [usize],
+    pick: &dyn Fn(usize, &Instr) -> bool,
+) -> Result<usize, AllocError> {
     if words.len() < n * 4 {
         return Err(AllocError::OutputTooSmall);
     }
@@ -159,7 +181,7 @@ pub fn split_zw_encoded(
     /* new_at[i]: where instruction i starts afterwards; new_at[n] the end */
     let new_at = scratch.alloc_filled(n + 1, 0usize).map_err(|_| AllocError::OutOfScratch)?;
     for i in 0..n {
-        let lines = lines_of(&at(words, i)?);
+        let lines = lines_of(i, &at(words, i)?, pick);
         new_at[i + 1] = new_at[i] + lines;
     }
     let added = new_at[n] - n;
@@ -181,7 +203,7 @@ pub fn split_zw_encoded(
             }
             ins.vals[pos] = t as u32;
         }
-        let (lines, count) = expand(ins, tmp)?;
+        let (lines, count) = expand(i, ins, tmp, pick)?;
         debug_assert_eq!(count, new_at[i + 1] - new_at[i]);
         for (k, line) in lines[..count].iter().enumerate() {
             let j = (new_at[i] + k) * 4;

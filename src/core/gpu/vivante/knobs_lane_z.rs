@@ -50,6 +50,17 @@
 //!   internal shaders and the precompiled table are not compiled online,
 //!   so the mode does not reach them. Pinned in
 //!   tests/vivante_lane_z_zw_split.rs.
+//! - [`LANE_Z_VS_ZW_SPLIT`] (11, debug name `vs-zw-split`): mode 4, and no
+//!   vertex-shader `mul` or `mad` that writes a temporary writes lane z or
+//!   w either (plan #443's vs-split, for residual-study's vertex-stage
+//!   Fails: refract, side_effects, faceforward, the dynamic-loop `_vertex`
+//!   cases). The same rewrite as mode 4's on the encoded vertex program
+//!   (`shaderc::online::vivante::vs_split`); a write of the position, the
+//!   point size or a varying stays as it was. One more temporary when a
+//!   vertex shader has such an instruction. The plan named it mode 8, which
+//!   plan #548 had taken (and mode 10 is fs-dp-split). No profile does
+//!   this; a diagnostic A/B mode, no board run has checked it. Pinned in
+//!   tests/vivante_lane_z_vs_split.rs.
 //! - [`LANE_Z_DUAL16_SH_CONFIG`] (5): the shaders compile as under mode 0,
 //!   and on the ST row (`profile::GCNANOULTRA31_VIP2_ST`, GC8000 customer
 //!   0x15) the draw state sets the dual16 bits: `SH_CONFIG` = RTNE_ROUNDING
@@ -150,6 +161,10 @@ pub const LANE_Z_LITERALS_CONSTANT_FILE_INT: i32 = 3;
 /// `mad` writes lane z or w on any row. The ST row's default compile has the
 /// split too, with its own literal placement (mode 2's); a test mode.
 pub const LANE_Z_FS_ZW_SPLIT: i32 = 4;
+/// [`LANE_Z_FS_ZW_SPLIT`], and no vertex-shader `mul` or `mad` that writes a
+/// temporary writes lane z or w either (`vs-zw-split`). Never a profile's
+/// compile: a test mode only.
+pub const LANE_Z_VS_ZW_SPLIT: i32 = 11;
 /// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row the dual16
 /// bits of `SH_CONFIG` and `PS_INPUT_COUNT` (dual16-study H2). Never a
 /// profile's state: a test mode only.
@@ -233,6 +248,7 @@ pub const fn s20_literals_for(mode: i32) -> bool {
 /// [`LANE_Z_LITERALS_PROFILE`] and every other value.
 pub const fn fs_zw_split_for(mode: i32) -> bool {
     match mode {
+        LANE_Z_VS_ZW_SPLIT => true,
         LANE_Z_FS_ZW_SPLIT => true,
         LANE_Z_LITERALS_IMMEDIATE | LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
         _ => super::FS_ZW_SPLIT,
@@ -283,13 +299,13 @@ pub fn dual16_sh_config() -> bool {
 /// Whether a float literal compiled now may be an f20 immediate: what
 /// `shaderc::online::select::SelectOptions::now` hands selection.
 pub fn f20_literals() -> bool {
-    f20_literals_for(mode())
+    f20_literals_for(literal_mode_for(mode()))
 }
 
 /// Whether a wide-mask integer literal compiled now may be an s20
 /// immediate: what `SelectOptions::now` hands selection (`s20_literals`).
 pub fn s20_literals() -> bool {
-    s20_literals_for(mode())
+    s20_literals_for(literal_mode_for(mode()))
 }
 
 /// Whether a fragment shader compiled now keeps its `mul`s and `mad`s out
@@ -297,6 +313,32 @@ pub fn s20_literals() -> bool {
 /// (`fs_zw_split`), which splits after allocation.
 pub fn fs_zw_split() -> bool {
     fs_zw_split_for(mode())
+}
+
+/// The mode whose literal placement `mode` compiles with: mode 4
+/// ([`LANE_Z_FS_ZW_SPLIT`]) for [`LANE_Z_VS_ZW_SPLIT`], `mode` itself for
+/// every other value. [`f20_literals`] and [`s20_literals`] ask
+/// [`f20_literals_for`] and [`s20_literals_for`] with it, so those two
+/// answer for the literal modes and not for mode 11.
+pub const fn literal_mode_for(mode: i32) -> i32 {
+    if mode == LANE_Z_VS_ZW_SPLIT {
+        LANE_Z_FS_ZW_SPLIT
+    } else {
+        mode
+    }
+}
+
+/// Whether a vertex shader's `mul`s and `mad`s that write temporaries are
+/// kept out of lanes z and w under `mode`: true only for
+/// [`LANE_Z_VS_ZW_SPLIT`]; no profile does it.
+pub const fn vs_zw_split_for(mode: i32) -> bool {
+    mode == LANE_Z_VS_ZW_SPLIT
+}
+
+/// Whether a vertex shader compiled now keeps its temporaries' `mul`s and
+/// `mad`s out of lanes z and w: what codegen asks, after allocation.
+pub fn vs_zw_split() -> bool {
+    vs_zw_split_for(mode())
 }
 
 /// The knob as it stands: [`LANE_Z_LITERALS_PROFILE`] unless a test set it.
