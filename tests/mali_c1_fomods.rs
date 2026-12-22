@@ -60,7 +60,10 @@ macro_rules! pinned {
     };
 }
 
-/// One test per case left: refused, and the refusal says the text.
+/// One test per case left: held back on the old walks
+/// (`mali_ref::assert_held`: refused as a gap, the text expected; admitted
+/// with other words than Mesa's it fails, byte-equal it is printed), and
+/// byte-equal on the shader NIR path.
 macro_rules! refused {
     ($($(#[$doc:meta])* $test:ident => $name:literal, $text:expr;)*) => {
         $(
@@ -72,8 +75,7 @@ macro_rules! refused {
                     mali_ref::assert_matches($name);
                     return;
                 }
-                let r = mali_ref::Reference::load($name);
-                mali_ref::assert_refused(&r.vs, &r.fs, $text);
+                mali_ref::assert_held($name, $text);
             }
         )*
     };

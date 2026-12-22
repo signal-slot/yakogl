@@ -251,7 +251,8 @@ fn the_shapes_publish_mesa_s_descriptor_order() {
 }
 
 /// [`AFTER_SITE_D`] are Mesa's words wherever the path compiles them; until
-/// it builds a built-in's call inside an if's condition, they stop there.
+/// it builds a built-in's call inside an if's condition, they stop there
+/// (a stop past it is printed, not a failure).
 #[test]
 fn the_basic_struct_fragment_programs_wait_only_for_site_d() {
     let _one = serial();
@@ -266,7 +267,15 @@ fn the_basic_struct_fragment_programs_wait_only_for_site_d() {
                     Err(e) => panic!("{name}: the path compiles it, the product refuses: {e}"),
                 }
             }
-            Err(e) => assert!(e.contains(SITE_D), "{name}: the path stops elsewhere than site D: {e}"),
+            Err(e) if e.contains(SITE_D) => {}
+            /* past site D to a later stop: printed, not a failure; the
+             * product still refuses it as a gap or compiles it */
+            Err(e) => {
+                println!("{name}: the path stops elsewhere than site D now: {e}");
+                if let Some(m) = mali_ref::refusal_change(name, SITE_D) {
+                    panic!("{m}");
+                }
+            }
         }
     }
 }

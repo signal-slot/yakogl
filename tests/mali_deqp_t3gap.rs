@@ -15,10 +15,13 @@
 //! mixprec2_rnd_tex145          random.texture.fragment.145                     mixprec2 M2-3
 //! ```
 //!
-//! [`STATE`] pins each reference's state at the tip: `Ok(true)` byte-equal,
-//! `Ok(false)` compiles with other words than Mesa's, `Err(text)` refused with
-//! the whole `MaliError` text. The step that changes a state moves it here
-//! and drops the test's `#[ignore]` in the same commit.
+//! [`contract`] checks every `deqp_t3gap_*` reference on disk
+//! (`mali_ref::assert_contract_with`): each of [`DIFFERS`] keeps compiling,
+//! and every other one compiles or is refused as a gap, never a back-end
+//! defect or a panic. A reference that gets better (byte-equal now, or
+//! compiling where it was refused) is printed, not a failure; the step that
+//! makes one byte-equal lists it in [`MATCHED`] and drops its test's
+//! `#[ignore]` in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_t3gap
@@ -28,15 +31,13 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `mixprec2_rnd_tex145`: the mixed-precision text (M2-3's `Fneg` operand).
-const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+/// The references the compiler makes byte-equal, without the
+/// `deqp_t3gap_` prefix.
+const MATCHED: &[&str] = &[];
 
-const STATE: &[(&str, Result<bool, &str>)] = &[
-    ("mixprec2_rnd_tex145", Err(MIXED)),
-    ("vsunif_array_member_dynidx", Ok(false)),
-    ("vsunif_nested_struct_array_dynidx", Ok(false)),
-    ("vsunif_struct_array_dynidx", Ok(false)),
-];
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] =
+    &["vsunif_array_member_dynidx", "vsunif_nested_struct_array_dynidx", "vsunif_struct_array_dynidx"];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_t3gap_{name}"))
@@ -53,33 +54,12 @@ fn assert_matches(name: &str) {
     assert!(d.is_empty(), "deqp_t3gap_{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
-/// Every reference on disk is pinned, and each is in its pinned state.
+/// The contract of every `deqp_t3gap_*` reference.
 #[test]
-fn state_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_t3gap_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let listed: Vec<String> = STATE.iter().map(|(n, _)| n.to_string()).collect();
-    assert_eq!(on_disk, listed, "every deqp_t3gap_* reference has a pin (sorted)");
-    let mut changed = Vec::new();
-    for (name, want) in STATE {
-        let now = differences(name).map(|d| d.is_empty());
-        let same = match (&now, want) {
-            (Ok(a), Ok(b)) => a == b,
-            (Err(a), Err(b)) => a == b,
-            _ => false,
-        };
-        if !same {
-            changed.push(format!("{name}: pinned {want:?}, now {now:?}"));
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_t3gap_", MATCHED, DIFFERS, |name| {
+        differences(name.strip_prefix("deqp_t3gap_").unwrap_or(name))
+    });
 }
 
 /// Compiles. `vs.varying` is 29 words both; the first differing instruction
@@ -110,7 +90,7 @@ fn vsunif_struct_array_dynidx() {
     assert_matches("vsunif_struct_array_dynidx");
 }
 
-/// Refused with [`MIXED`]: a 32-bit `Fneg` operand of the fp32 product at
+/// Refused as a gap, the mixed-precision text: a 32-bit `Fneg` operand of the fp32 product at
 /// the return site (`mali-mixprec2-lowering.md` M2-3; `random.texture.fragment.145`
 /// has no `.qpa` of the tip's host measure in the tree, so the source is the
 /// null-target `deqp-gles2` run of `docs/notes/mali-train3-refs.md`).

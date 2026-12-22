@@ -141,19 +141,23 @@ const FORMS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The old walks refuse the [`FORMS`]: no reference of theirs is drawn by
-/// that path's rules.
+/// The old walks hold the [`FORMS`] back: each is its Mesa reference's
+/// pair (`gm2snir_terrtex_<name>`), refused as a gap or byte-equal to it
+/// (printed); admitted with other words than Mesa's, it fails
+/// (`mali_ref::held_change`).
 #[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let _one = one_at_a_time();
-    for (_, b) in FORMS {
-        let fs = format!("{HEAD} {b} }}");
-        match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
-            Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
-        }
+    let mut bad = Vec::new();
+    for (name, b) in FORMS {
+        let full = format!("gm2snir_terrtex_{name}");
+        let r = mali_ref::Reference::load(&full);
+        assert_eq!(r.vs.trim(), VS, "{name}: the reference is the form's pair");
+        assert_eq!(r.fs.trim(), format!("{HEAD} {b} }}"), "{name}: the reference is the form's pair");
+        bad.extend(mali_ref::held_change(&full, ""));
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The [`FORMS`] on the shader NIR path, against their Mesa references:
