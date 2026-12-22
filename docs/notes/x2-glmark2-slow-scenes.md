@@ -264,7 +264,9 @@ The cause is the one in "Causes": terrain's frame is the wait for the GPU's
 fragment shading, which the target layout does not change; refract has a colour
 target with a depth texture, which the tiled-target rule refuses, so it renders
 the same stream both ways; shadow's depth-only pass takes the no-colour arm but
-the frame stays the swap's fence wait, so its kick and RS counts do not move.
+the frame stays held by the display (shadow and refract are rounded to whole
+display periods at one screen buffer, and the copy to the screen runs in series
+with the GPU frame), so its kick and RS counts do not move.
 Every swap in the run includes a failed cold HDMI bring-up (the slice's README),
 so the swap share is inflated equally in both arms.
 
@@ -316,7 +318,9 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
   slices: a failed cold HDMI bring-up, -116). `swap` is not comparable;
   `textures` and `gc frame` are.
 - `gc_tiled_rt` itself (session A): no scene moved beyond the spread; see
-  `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`.
+  `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`. With W7 and W8 landed
+  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) they found no gain
+  either: terrain waits on GPU kicks, and shadow and refract wait on the display.
 - gl_test cases 3 and 44 with `gc_tiled_rt` off and on, one boot, both passing: `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/` (it replaces the written stop above).
 
 ## Results
@@ -328,7 +332,12 @@ the gl_test cases 3, 44 and 169 off and on. The first stage-2 common set on
 the X2 (`tools/cts/x2-common.sh`) is a separate record whose glmark2 row was
 `not_back`, so it is not a completed common record.
 
-Not answered by any session so far: `verdict=done` for a run, the PERF pages
-(and so the on arm's page 4 fallbacks against off's), gl_test cases 3, 44 and
-169 with the knob on, and whether tile status works with the MMU off. W6 (the
-knob on by default) stays undecided and W7 to W9 stay closed until they are.
+Answered since: a run ending `verdict=done` with both arms console-green and
+matching pictures is `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
+gl_test with the knob on is in `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/`
+and `tools/cts/log/2026-12-22-x2-gltest-4e6f7f14-ab169/`: case 169 fails
+identically in both arms, from a depth-view swizzle defect, not the knob. Tile
+status works with the MMU off (`docs/notes/gc-ts-probe.md`), and W7, W8, W9 and
+W12a are merged behind `gc_tiled_rt`. W6 (the knob on by default) is not blocked
+by these results; it waits for plan #351's i.MX8MP board run. Still not
+answered: the PERF pages (and so the on arm's page 4 fallbacks against off's).
