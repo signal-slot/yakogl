@@ -16,9 +16,9 @@
 //! - A program without a flat varying compiles on the shader NIR path with
 //!   the flag clear, and its triangle draw allows rotating primitives.
 //! - A program with one (dEQP-GLES2 basic_shader.61, whose uniform-only
-//!   varying Mesa's link makes flat) is refused on the flag the path set:
-//!   the path still refuses its flat programs until plan #494 item
-//!   flat-vary-b pins them to Mesa's words.
+//!   varying Mesa's link makes flat) compiles on the path with the flag set
+//!   (plan #494 item flat-vary-b; its words are pinned to Mesa's in
+//!   tests/mali_snir_m4forms.rs).
 //! - The same record with the flag set draws with rotating primitives off,
 //!   and nothing else in the stream moves.
 //!
@@ -201,13 +201,15 @@ fn a_program_without_a_flat_varying_leaves_the_flag_and_allows_rotating() {
 }
 
 #[test]
-fn a_program_with_a_flat_varying_is_refused_on_the_flag() {
+fn a_program_with_a_flat_varying_sets_the_flag() {
     let _one = serial();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let read =
         |ext: &str| std::fs::read_to_string(dir.join(format!("deqp_snir_m4f_bs61.{ext}"))).expect("the reference");
-    let e = fragment_record(&read("vert"), &read("frag")).expect_err("the path refuses a flat program for now");
-    assert_eq!(e, "the product's shader NIR program: a flat varying (the frame's provoking-vertex rule)");
+    let fs = fragment_record(&read("vert"), &read("frag")).expect("the path compiles a flat program");
+    assert!(fs.uses_flat_shading, "a flat load: the flag is set");
+    assert!(StageMeta::of(&fs).expect("meta").meta().uses_flat_shading, "the meta carries it");
+    assert!(!primitive_flags(&draw_words(&fs, Topology::Triangles)).allow_rotating_primitives);
 }
 
 #[test]

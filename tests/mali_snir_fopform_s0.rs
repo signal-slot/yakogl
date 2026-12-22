@@ -13,9 +13,12 @@
 //! The test pins the path's words byte for byte; the FAU words are the
 //! product's record's, made after the path, and are not compared. The
 //! product (the old walk) still refuses these programs, so only the path
-//! is pinned. A program the path stops giving Mesa's words for fails. Programs with a
-//! flat varying are left out: `product::compile_program` refuses them (the
-//! frame's provoking-vertex rule), so they are not pinned here.
+//! is pinned. A program the path stops giving Mesa's words for fails. The
+//! programs with a flat varying (Mesa's nir_opt_varyings makes the load of
+//! a varying of uniforms flat) were left out until plan #494 item
+//! flat-vary-b took away `product::compile_program`'s refusal of them; they
+//! are pinned in [`FLAT`], which also asserts the fragment stage's
+//! `uses_flat_shading` (the frame then allows no rotating primitives).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -191,6 +194,21 @@ const LOWERED_EARLIER: &[&str] = &[
     "deqp_unitype_other_cond55",
 ];
 
+/// The programs with a flat varying the path compiles to Mesa's words
+/// (plan #494 item flat-vary-b): the references made for it.
+const FLAT: &[&str] = &[
+    /* random.scalar_conversion.combined.31 */
+    "deqp_snir_fopform_261af24ddcba8ea3",
+    /* fragment_ops.interaction.basic_shader.51 */
+    "deqp_snir_fopform_2e18b6f486672096",
+    /* fragment_ops.interaction.basic_shader.46 */
+    "deqp_snir_fopform_549af34a5fcf594e",
+    /* random.conditionals.combined.89 */
+    "deqp_snir_fopform_a52f505c0fe78718",
+    /* random.basic_expression.combined.47 */
+    "deqp_snir_fopform_ca8b09f7458d4233",
+];
+
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
@@ -238,6 +256,30 @@ fn each_pinned_program_is_mesa_s_words_on_the_path() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn each_flat_program_is_mesa_s_words_on_the_path_and_sets_the_flag() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &name in FLAT {
+        match path_differences(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+        }
+        let r = mali_ref::Reference::load(name);
+        let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
+        let mut buf = vec![0u8; 64 << 20];
+        let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+        let src = product::Sources { vs: r.vs.as_bytes(), fs: r.fs.as_bytes(), map: None };
+        match product::compile_program(src, &a) {
+            Ok(p) if p.fs.info.uses_flat_shading => {}
+            Ok(_) => bad.push(format!("{name}: the fragment stage does not set uses_flat_shading")),
+            Err(_) => {} /* reported above */
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
