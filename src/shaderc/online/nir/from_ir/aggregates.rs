@@ -43,14 +43,25 @@
 //!   `nir_split_var_copies` and `nir_lower_var_copies` do
 //!   ([`Tx::whole_store`], [`Tx::split_copy`]).
 //!
+//! - A structure is never stored at 16 bits (`can_lower_type`,
+//!   lower_precision.cpp:153-182): its slots are 32-bit whatever its
+//!   members' qualifiers ([`in_structure`], precision.rs `local_bits`). A
+//!   read of a mediump or lowp member in a lowered tree is converted
+//!   where it is read (`f2fmp`, :728-733), and a lowered tree stored to
+//!   one converted back, as any 32-bit variable's.
+//! - A constructor of a structure ([`Tx::record_ctor_store`]) assigns its
+//!   `record_ctor` field by field after every argument is made
+//!   ([`record_ctor_fields`]); an argument that is a structure's
+//!   constructor fills a `record_ctor` of its own, copied into the field
+//!   ([`ctor_fields`]).
+//!
 //! What the IR does not say, or what is not built, is refused by name: an
 //! index that is no variable's read, a select among values that are not
 //! the elements of one array at one place of the chain, an array assigned
-//! whole (ES 3.00), a structure with a mediump or lowp float member (the
-//! conversions of its reads are not in the front end's record), a
-//! constructor of constants or of a nested structure, a structure GLSL
-//! grafts, a 16-bit local other than an array of floats (a mediump matrix
-//! is the precision work's).
+//! whole (ES 3.00), a constructor of constants, of a structure nested
+//! deeper than one field or whose last argument is a structure, a
+//! structure GLSL grafts, a 16-bit local other than an array of floats (a
+//! mediump matrix is the precision work's).
 
 use super::vars::float_type;
 /* the parent's imports and items, as the other files of the translation */
@@ -165,6 +176,64 @@ fn path(m: &Module<'_>, ty: u16, k: u16) -> Option<(Path, u16)> {
         }
     }
     None
+}
+
+/// The fields of a structure's compare whose leaves are the locals
+/// `leaves` (one operand's, in the order compared): `runs[i]` is (the
+/// first leaf, the number of leaves) of the field leaf `i` is of, the
+/// fields found as the first link after the chains' common part. A field
+/// is a leaf, or a structure of leaves (one more link). None for a deeper
+/// nesting, an array or a matrix member, or a leaf that is no slot of a
+/// local structure.
+pub(super) fn compare_fields(m: &Module<'_>, leaves: &[LocalId], runs: &mut [(usize, usize)]) -> Option<()> {
+    let n = leaves.len();
+    if n == 0 || n > runs.len() || n > 64 {
+        return None;
+    }
+    let mut paths = [Path { steps: [Step::Elem(0); 8], n: 0 }; 64];
+    for (i, &l) in leaves.iter().enumerate() {
+        let s = local_slot(m, l.0 as usize)?;
+        let Holder::Local { ty, .. } = s.holder else { return None };
+        paths[i] = path(m, ty, s.k)?.0;
+    }
+    let paths = &paths[..n];
+    let mut common = paths[0].n;
+    for p in &paths[1..] {
+        common = common.min((0..p.n.min(common)).find(|&j| p.steps[j] != paths[0].steps[j]).unwrap_or(p.n.min(common)));
+    }
+    let key = |p: &Path| -> Option<(Step, bool)> {
+        let rest = &p.steps[common..p.n];
+        if !rest.iter().all(|s| matches!(s, Step::Field(_))) {
+            return None;
+        }
+        match rest.len() {
+            1 => Some((rest[0], false)),
+            2 => Some((rest[0], true)),
+            _ => None,
+        }
+    };
+    let mut i = 0;
+    while i < n {
+        let (k, nested) = key(&paths[i])?;
+        let mut j = i + 1;
+        while j < n && key(&paths[j])? == (k, nested) {
+            j += 1;
+        }
+        if !nested && j - i != 1 {
+            return None;
+        }
+        for r in &mut runs[i..j] {
+            *r = (i, j - i);
+        }
+        i = j;
+    }
+    Some(())
+}
+
+/// Whether local `l` is a slot of a local structure, or of an array of
+/// structures.
+pub(super) fn in_structure(m: &Module<'_>, l: LocalId) -> bool {
+    matches!(local_slot(m, l.0 as usize), Some(Slot { holder: Holder::Local { ty, .. }, .. }) if holds_struct(m, ty))
 }
 
 /// Whether the type `ty` holds a structure.
@@ -778,36 +847,141 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
         if !holds_struct(m, ty) {
             continue;
         }
-        /* a structure is never stored at 16 bits (`can_lower_type`,
-         * lower_precision.cpp:153-182); a read of a mediump or lowp member
-         * is converted where it is read (`f2fmp`, :729-731), which the
-         * front end does not record */
-        if (first.0..first.0 + n).any(|l| m.local_prec_of(LocalId(l)) == crate::shaderc::online::ir::Prec::Medium)
-            || half_member(m, ty, 0)
-        {
-            return Err(shape(
-                "a structure with a mediump or lowp float member (lower_precision converts its reads: not built)",
-            ));
-        }
         grafted_structure(m, first.0, n)?;
     }
     Ok(())
 }
 
-/// Whether the type `ty` has a float leaf of a mediump or lowp word.
-fn half_member(m: &Module<'_>, ty: u16, depth: u32) -> bool {
-    if depth > MAX_DEPTH {
-        return true;
+/// The key bit of an argument's own `record_ctor` ([`Tx::record_ctor_var`]).
+const INNER_CTOR: u32 = 1 << 31;
+
+/// A field of a structure constructor: its stores (`start`, `len` of the
+/// constructor's, in order), its type entry, and whether it is a
+/// structure, which an argument's constructor of its own fills.
+#[derive(Clone, Copy)]
+struct CtorField {
+    start: usize,
+    len: usize,
+    ty: u16,
+    nested: bool,
+}
+
+/// The fields of the constructor `w` of the structure type `dty`: each a
+/// leaf of one slot, or a structure of such leaves that an argument's own
+/// constructor fills (`S(x, T(p, q), c)`). The last field a structure, a
+/// structure argument that is no constructor (a variable's copy), a
+/// deeper nesting, an array or a matrix member: refused.
+fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], usize), PassError> {
+    let nested_refusal = || {
+        shape("a constructor of a structure with a structure, array or matrix member (nested record_ctor: not built)")
+    };
+    let Some(&Aggregate::Struct { fields, .. }) = m.aggregates.get(usize::from(dty)) else {
+        return Err(shape("a structure constructor"));
+    };
+    let leaf = |t: u16| matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Leaf { cols: 1, .. }));
+    let mut out = [CtorField { start: 0, len: 0, ty: 0, nested: false }; 64];
+    let n = usize::from(fields);
+    if n > out.len() {
+        return Err(nested_refusal());
     }
-    match m.aggregates.get(usize::from(ty)) {
-        Some(&Aggregate::Leaf { ty: t, word, .. }) => {
-            t.scalar == ScalarType::F32 && matches!(word, ir::GlslPrecision::Medium | ir::GlslPrecision::Low)
+    let mut at = 0;
+    for (f, x) in out.iter_mut().enumerate().take(n) {
+        let Some(&Aggregate::Field { ty, .. }) = m.aggregates.get(usize::from(dty) + 1 + f) else {
+            return Err(shape("a structure constructor"));
+        };
+        *x = if leaf(ty) {
+            CtorField { start: at, len: 1, ty, nested: false }
+        } else {
+            let Some(&Aggregate::Struct { fields: g, .. }) = m.aggregates.get(usize::from(ty)) else {
+                return Err(nested_refusal());
+            };
+            if !(0..usize::from(g)).all(|j| {
+                matches!(m.aggregates.get(usize::from(ty) + 1 + j), Some(&Aggregate::Field { ty: t, .. }) if leaf(t))
+            }) {
+                return Err(nested_refusal());
+            }
+            CtorField { start: at, len: usize::from(g), ty, nested: true }
+        };
+        at += x.len;
+    }
+    if at != w.n {
+        return Err(nested_refusal());
+    }
+    if out[..n].last().is_some_and(|x| x.nested) {
+        return Err(shape("a structure constructor whose last argument is a structure (not built)"));
+    }
+    for x in out[..n].iter().filter(|x| x.nested) {
+        /* a structure variable as the argument: GLSL copies it whole into
+         * the field */
+        let copy = w.stores[x.start..x.start + x.len].iter().all(|s| {
+            matches!(m.def(*s), Some(&Op::StoreLocal { src, .. })
+                if matches!(m.def(src.val), Some(&Op::LoadLocal { local, index: None, .. }) if in_structure(m, local)))
+        });
+        if copy {
+            return Err(shape("a structure constructor with a structure variable as an argument (not built)"));
         }
-        Some(&Aggregate::Array { elem, .. }) => half_member(m, elem, depth + 1),
-        Some(&Aggregate::Struct { fields, .. }) => (0..usize::from(fields)).any(|f| {
-            matches!(m.aggregates.get(usize::from(ty) + 1 + f), Some(&Aggregate::Field { ty: t, .. }) if half_member(m, t, depth + 1))
-        }),
-        _ => true,
+    }
+    Ok((out, n))
+}
+
+/// The field stores of a structure constructor that GLSL makes after the
+/// statements of the constructor's later arguments: ast_function hirs
+/// every argument first (a vector constructor among them assigns its own
+/// temporary) and assigns the fields of its `record_ctor` after, in order
+/// (`process_parameters`, then emit_record_constructor,
+/// ast_function.cpp:1965-1992); the front end stores each field once its
+/// argument is made. When another variable's store stands between the
+/// first field's store and the last, each field's store before the last
+/// is [`Chain::CtorLater`] of the last, as glsl_ir.rs `later_lanes` makes
+/// a vector constructor's lanes: [`defer_rhs`] makes its right-hand side
+/// there, where GLSL's tree grafting leaves it.
+pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let v = ValueId(i as u32);
+        if !matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Constructor })) {
+            continue;
+        }
+        let Ok(w) = whole(m, v) else { continue };
+        let Ok(dst) = whole_slots(m, &w) else { continue };
+        let Ok((_, _, dty)) = structure_of(m, &dst[..w.n]) else { continue };
+        let Ok((groups, n)) = ctor_fields(m, &w, dty) else { continue };
+        let stores = &w.stores[..w.n];
+        /* another variable's store between the stores `a` and `b` */
+        let other = |a: ValueId, b: ValueId| {
+            (a.0 + 1..b.0).any(|k| {
+                !stores.contains(&ValueId(k))
+                    && matches!(m.instrs[k as usize], Op::StoreLocal { .. } | Op::StoreOutput { .. })
+            })
+        };
+        let mut later = |run: &[ValueId], last: ValueId| {
+            for s in run {
+                if chain[s.0 as usize] == Chain::No {
+                    chain[s.0 as usize] = Chain::CtorLater { last: last.0, first: false };
+                }
+            }
+        };
+        /* an argument's constructor: its fields after its arguments */
+        for x in groups[..n].iter().filter(|x| x.nested) {
+            let run = &stores[x.start..x.start + x.len];
+            if let (Some(&a), Some(&b)) = (run.first(), run.last()) {
+                if other(a, b) {
+                    later(&run[..run.len() - 1], b);
+                }
+            }
+        }
+        /* the plain fields after every argument (a structure argument's
+         * stores among them) */
+        let (Some(&first), Some(&last)) = (stores.first(), stores.last()) else { continue };
+        let nested = groups[..n].iter().any(|x| x.nested);
+        if !nested && !other(first, last) {
+            continue;
+        }
+        for x in groups[..n].iter().filter(|x| !x.nested) {
+            let s = stores[x.start];
+            if s != last && chain[s.0 as usize] == Chain::No {
+                chain[s.0 as usize] = Chain::CtorLater { last: last.0, first: false };
+            }
+        }
     }
 }
 
@@ -1157,37 +1331,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
     }
 
-    /// Field `k`'s assignment of the structure constructor `w`, to its
-    /// `record_ctor` (highp: an argument that is no constant and no
-    /// mediump value makes the temporary highp, lower_precision.cpp
-    /// :584-606), and after the last the copy of the temporary to the
-    /// destination (the structure at the first `dlen` steps of `d0`'s
-    /// chain, of type `dty`).
+    /// Store `k`'s assignment of the structure constructor `w` (of type
+    /// `dty`, to the structure at the first `dlen` steps of `d0`'s chain).
+    /// GLSL's `record_ctor` is assigned field by field after every
+    /// argument is made (ast_function.cpp:1965-1992; highp: an argument
+    /// that is no constant and no mediump value makes the temporary
+    /// highp, lower_precision.cpp:584-606), and copied to the destination
+    /// after its last field. An argument that is itself a structure's
+    /// constructor ([`ctor_fields`]) is made while the arguments are, into
+    /// a `record_ctor` of its own, each of its fields at its store; the
+    /// outer `record_ctor`'s field is then a copy of it, made in the
+    /// field's turn: before the next plain field's assignment
+    /// ([`record_ctor_fields`] makes those at the last store).
     fn record_ctor_store(&mut self, w: &Whole, k: usize, d0: Slot, dlen: usize, dty: u16) -> Result<(), PassError> {
         let m = self.m;
-        let Some(&Aggregate::Struct { name, fields }) = m.aggregates.get(usize::from(dty)) else {
-            return Err(shape("a structure constructor"));
-        };
-        let leaves = (0..usize::from(fields)).all(|f| {
-            matches!(m.aggregates.get(usize::from(dty) + 1 + f), Some(&Aggregate::Field { ty, .. })
-                if matches!(m.aggregates.get(usize::from(ty)), Some(Aggregate::Leaf { cols: 1, .. })))
-        });
-        if !leaves || usize::from(fields) != w.n {
-            return Err(shape(
-                "a constructor of a structure with a structure, array or matrix member (nested record_ctor: not built)",
-            ));
-        }
+        let (groups, n) = ctor_fields(m, w, dty)?;
         let mut constant = true;
         for s in &w.stores[..w.n] {
             let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(shape("a structure constructor")) };
-            if int_bool::is_konst(m, src.val) {
-                continue;
-            }
-            constant = false;
-            if m.prec_of(src.val) == crate::shaderc::online::ir::Prec::Medium {
-                return Err(shape(
-                    "a structure constructor of a mediump value (its record_ctor's precision: not built)",
-                ));
+            if !int_bool::is_konst(m, src.val) {
+                constant = false;
             }
         }
         if constant {
@@ -1195,41 +1358,37 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 "a structure constructor of constants (GLSL's constant of the structure type and its const_temp: not built)",
             ));
         }
-        let first = w.stores[0].0;
-        let rc = match self.record_ctors.as_slice().iter().find(|x| x.0 == first) {
-            Some(&(_, var)) => var,
-            None => {
-                let ty = self.aggregate_type(dty, false, 0)?;
-                let var = self.b.sh.var_create(Var {
-                    mode: mode::FUNCTION_TEMP,
-                    ty,
-                    precision: super::vars::HIGHP,
-                    location: -1,
-                    location_frac: 0,
-                    interpolation: 0,
-                    driver_location: 0,
-                    name: "record_ctor",
-                })?;
-                self.record_ctors
-                    .push(self.arena, (first, var))
-                    .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-                var
-            }
-        };
-        let _ = name;
+        let g = groups[..n]
+            .iter()
+            .position(|f| (f.start..f.start + f.len).contains(&k))
+            .ok_or(shape("a structure constructor"))?;
+        let field = groups[g];
         let Some(&Op::StoreLocal { src, write_mask, .. }) = m.def(w.stores[k]) else {
             return Err(shape("a structure constructor"));
         };
-        let at = self.statement_start();
-        let (lhs, _) = self.at(at, |t| {
-            let d = t.b.deref_var(rc)?;
-            let x = t.b.sh.deref_struct_create(d, k as u32)?;
-            t.b.insert(x)?;
-            Ok(t.b.sh.instr(x).def)
-        })?;
-        let comps = self.deref_comps(lhs);
-        let want = self.deref_bits(lhs);
-        self.store_to(None, lhs, want, comps, src, write_mask & ((1 << comps) - 1), false)?;
+        if field.nested {
+            /* the argument's own record_ctor, its field `k - start` */
+            let key = w.stores[field.start].0 | INNER_CTOR;
+            let rc = self.record_ctor_var(key, field.ty)?;
+            return self.ctor_field_store(rc, (k - field.start) as u32, src, write_mask);
+        }
+        let rc = self.record_ctor_var(w.stores[0].0, dty)?;
+        /* the copies of the structure arguments since the last plain field */
+        let mut f0 = g;
+        while f0 > 0 && groups[f0 - 1].nested {
+            f0 -= 1;
+        }
+        for (f, x) in groups.iter().enumerate().take(g).skip(f0) {
+            let inner = self.record_ctor_var(w.stores[x.start].0 | INNER_CTOR, x.ty)?;
+            let dd = self.b.deref_var(rc)?;
+            let dd = self.b.sh.deref_struct_create(dd, f as u32)?;
+            self.b.insert(dd)?;
+            let dd = self.b.sh.instr(dd).def;
+            let sd = self.b.deref_var(inner)?;
+            self.split_copy(dd, sd, x.ty, 1)?;
+            self.end_statement()?;
+        }
+        self.ctor_field_store(rc, g as u32, src, write_mask)?;
         if k + 1 < w.n {
             return Ok(());
         }
@@ -1237,6 +1396,42 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let sd = self.b.deref_var(rc)?;
         self.split_copy(dd, sd, dty, 0)?;
         self.end_statement()
+    }
+
+    /// The `record_ctor` of type `ty` of the constructor whose key is
+    /// `key` (its first store's value id, [`INNER_CTOR`] marking an
+    /// argument's), made at its first use.
+    fn record_ctor_var(&mut self, key: u32, ty: u16) -> Result<VarId, PassError> {
+        if let Some(&(_, var)) = self.record_ctors.as_slice().iter().find(|x| x.0 == key) {
+            return Ok(var);
+        }
+        let nty = self.aggregate_type(ty, false, 0)?;
+        let var = self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: nty,
+            precision: super::vars::HIGHP,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name: "record_ctor",
+        })?;
+        self.record_ctors.push(self.arena, (key, var)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        Ok(var)
+    }
+
+    /// The assignment of `src` to field `f` of the `record_ctor` `rc`.
+    fn ctor_field_store(&mut self, rc: VarId, f: u32, src: Src, write_mask: u8) -> Result<(), PassError> {
+        let at = self.statement_start();
+        let (lhs, _) = self.at(at, |t| {
+            let d = t.b.deref_var(rc)?;
+            let x = t.b.sh.deref_struct_create(d, f)?;
+            t.b.insert(x)?;
+            Ok(t.b.sh.instr(x).def)
+        })?;
+        let comps = self.deref_comps(lhs);
+        let want = self.deref_bits(lhs);
+        self.store_to(None, lhs, want, comps, src, write_mask & ((1 << comps) - 1), false)
     }
 
     /// The copy of a value of type `ty` from `src` to `dst`, as

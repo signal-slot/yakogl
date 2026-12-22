@@ -6834,6 +6834,57 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
+    /// Mesa's class of the compare of leaf `k` of two structures of
+    /// type `sname`, its reads from `x` on ([`ir::Module::mesa_prec`]):
+    /// ast_to_hir compares a structure field by field (`do_comparison`,
+    /// ast_to_hir.cpp:1208-1226), each an `all_equal` of two
+    /// `ir_dereference_record`s of the field's own precision
+    /// (lower_precision.cpp:361-369), so the compare of two mediump or
+    /// lowp float fields is a tree `lower_precision` lowers, its reads
+    /// converted (`f2fmp`, :728-733). The expression table classes the
+    /// compare by the structure, which has no precision. Only the new Mali
+    /// path reads this table.
+    fn leaf_compare_class(&mut self, sname: &'a str, k: usize, scalar: ir::ScalarType, x: ValueId) -> R<'a, ()> {
+        if !self.origins || scalar != ir::ScalarType::F32 {
+            return Ok(());
+        }
+        let mut words: AVec<ir::GlslPrecision> = AVec::new();
+        self.struct_leaf_words(sname, 0, &mut words)?;
+        if !matches!(words.as_slice().get(k), Some(ir::GlslPrecision::Medium | ir::GlslPrecision::Low)) {
+            return Ok(());
+        }
+        for p in self.mesa_prec.as_mut_slice().iter_mut().skip(x.0 as usize) {
+            *p = Prec::Medium;
+        }
+        Ok(())
+    }
+
+    /// The qualifier of each leaf of the structure `sname`, in the order
+    /// of [`Lower::struct_leaf_list`]: the innermost field's own
+    /// ([`Precs::member_word`]).
+    fn struct_leaf_words(&self, sname: &'a str, depth: u32, acc: &mut AVec<'a, ir::GlslPrecision>) -> R<'a, ()> {
+        let line = self.line;
+        if depth >= Self::MAX_STRUCT_DEPTH {
+            return Err(Error::new(line, sname, "this struct nests too deeply to give each member a slot"));
+        }
+        for m in self.struct_members(BaseType::Struct(sname)).unwrap_or(&[]) {
+            let n = match m.ty.array_len {
+                Some(e) => match reflect::const_int_expr(self.ast, e) {
+                    Some(n) if n > 0 && n <= i64::from(MAX_ARRAY_SLOTS) => n as u32,
+                    _ => return Err(Error::new(line, m.name, "a struct member that is an array is not lowered yet")),
+                },
+                None => 1,
+            };
+            for _ in 0..n {
+                match m.ty.base {
+                    BaseType::Struct(inner) => self.struct_leaf_words(inner, depth + 1, acc)?,
+                    _ => acc.push(self.a, self.precs.member_word(self.ast, sname, m.name))?,
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Mesa's class of a constructor's conversion `f` of a bool `b` to
     /// float ([`ir::Module::mesa_prec`]): ast_function converts each
     /// argument on its own (`convert_component`) and assigns it to the
@@ -7287,6 +7338,7 @@ impl<'a> Lower<'_, 'a> {
                         })?;
                         out.push(self.a, Node::Instr(ir::InstrId(y.0)))?;
                         let eq = self.all_equal(Src::id(x), Src::id(y), w, scalar, out)?;
+                        self.leaf_compare_class(sname, k, scalar, x)?;
                         acc = Some(self.and_bools(acc, eq, out)?);
                     }
                     acc
