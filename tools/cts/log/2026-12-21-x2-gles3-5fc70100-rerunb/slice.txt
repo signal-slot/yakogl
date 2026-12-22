@@ -7,4 +7,5 @@ commit=5fc7010014d201b6ed5e9777b774cc8ec59401be
 date=2026-12-21
 result=cases
 listed=notpass
+variant=rerun-5fc70100
 scope=rows 9, 21 and 53 of tools/cts/imx8mp-gles3-tree.txt (entry 8: fbo.completeness.renderable.texture, samples, size, fbo.depth, fbo.invalidate; 20: fragment_out.basic.int, fragment_out.basic.uint, fragment_out.random, implementation_limits; 52: state_query.floats, indexed, integers, integers64, internal_format, rbo, sampler, shader, string), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit 5fc7010014d201b6ed5e9777b774cc8ec59401be
