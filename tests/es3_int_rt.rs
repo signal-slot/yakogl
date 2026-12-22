@@ -426,9 +426,9 @@ mod es3 {
     /// The R and RG classes are held widened to four channels (`es3_formats`),
     /// a store that is not the layout of their surface: the PowerVR and the
     /// V3D draw them as the four-channel surface of the store
-    /// (tests/es3_pvr_fbo_int_rg.rs, tests/es3_v3d_fbo_int_rg.rs), the GC7000
-    /// keeps them incomplete, except the 32-bit classes it stores in their
-    /// own class (`integer_texture_surface` has their rows).
+    /// (tests/es3_pvr_fbo_int_rg.rs, tests/es3_v3d_fbo_int_rg.rs); the GC7000
+    /// stores each of them in its own class, which `integer_texture_surface`
+    /// has a row for (tests/gc_rg_int_attachment.rs).
     #[test]
     #[cfg_attr(
         feature = "gpu-mali",
@@ -438,11 +438,12 @@ mod es3 {
         let _g = context();
         let mut made = 0;
         backend::HOST_INTEGER_RT_FORMATS.store(ALL_SURFACES, Ordering::Relaxed);
-        for (f, name, channels, bits, _) in INT_FORMATS {
+        for (f, name, channels, _, _) in INT_FORMATS {
             let Some(tex) = int_texture(f) else { continue };
             made += 1;
-            // the GC samples and draws the 32-bit R and RG classes as their own surface (RC17)
-            let own = cfg!(feature = "gpu-vivante") && bits == 32;
+            // the GC samples and draws every R and RG integer class as its own
+            // surface (RC17; 8 and 16 bits since gc-rg-int-attachment)
+            let own = cfg!(feature = "gpu-vivante");
             let wide = cfg!(feature = "gpu-powervr") || cfg!(feature = "gpu-v3d");
             let want = if channels == 4 || own || wide {
                 GL_FRAMEBUFFER_COMPLETE
