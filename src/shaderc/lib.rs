@@ -122,6 +122,7 @@ pub mod vivante {
     pub use yakogl_core::gpu::vivante::{knob_colorout_t1, knobs_lane_z, profile};
     /// `yakogl::vivante::backend`.
     pub mod backend {
+        pub use yakogl_core::gpu::vivante::FS_ZW_SPLIT;
         pub use yakogl_core::gpu::vivante::READS_LANE_Z_LITERALS;
     }
     /// `yakogl::vivante::regs`.

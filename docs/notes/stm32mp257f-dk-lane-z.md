@@ -425,6 +425,43 @@ class A is left without a 6.1 reading.
 - A class-V or F-z failure that survives a boot read as low is not shown
   to be 6.1 either; the boot level has to be read per shard (6.4).
 
+### 6.8 The ST row splits fragment mul/mad z and w by default
+
+Lane-z knob mode 4 (`LANE_Z_FS_ZW_SPLIT`, `src/shaderc/online/vivante/zw_split.rs`)
+keeps every fragment-shader `mul` and `mad` result out of lanes z and w: such
+an instruction computes its z and w lanes in x and y of a spare temporary, the
+first above the allocator's count, and a `mov` copies them into place. Board
+session `dk-arith-mode3` (plan #443) ran it beside the literal arms on the
+DK, at both boot levels: the fragment arithmetic, colour-texture and
+`fragment_ops.interaction.basic_shader` cases of class F-z (6.7) passed under
+it and failed under the literal arms. The literal arms (modes 0-3) gave the
+same results at the same level.
+
+So the split is the ST row's default compile, not a knob:
+
+- `ChipProfile::fs_mul_zw_split` (`src/core/gpu/vivante/profile.rs`): true
+  on `GCNANOULTRA31_VIP2_ST`, false on the i.MX8MP's GC7000UL, whose output
+  does not change. `vivante::FS_ZW_SPLIT` is the built part's value.
+- `SelectOptions::fs_zw_split` carries it to codegen, as `f20_literals`
+  carries the literal placement, so one build can compile for either row.
+  `SelectOptions::now` takes `knobs_lane_z::fs_zw_split()`: the profile's
+  value under mode 0 and the modes that compile as mode 0 (5-9), always under
+  mode 4, never under the literal arms 1-3 (which keeps an A/B against the
+  split possible on one image).
+- The ST default keeps its own literal placement (floats in the constant
+  file, integer immediates as s20). Mode 3's integer placement is not part of
+  it: it fixed nothing on its own.
+- Vertex shaders are not split. The DK failures left under mode 4 are in the
+  vertex stage (class V) and are the next cause to look at, with a vertex
+  version of the split as the candidate. The driver's internal shaders
+  (`src/vivante/internal.rs`) and Mesa's reference tables are not compiled
+  online and are not touched.
+
+The cost on the ST row is one temporary per fragment program that has such an
+instruction and one or two instructions per rewritten `mul`/`mad`. A program
+already at the register limit is refused (`OutOfRegisters`), as under mode 4.
+Pinned in `tests/vivante_st_zw_split_default.rs`.
+
 ## 7. Stale wording
 
 Searched `docs/`, `README.md` and `ROADMAP.md` for "pending Q11": no file
@@ -440,4 +477,6 @@ row); that is `q11-linewidth`'s to reword, and was left alone here.
 - `tests/vivante_st_texture_renderer.rs`, `tests/vivante_st_int_literals.rs`,
   `tests/vivante_st_profile.rs`, `tests/vivante_lane_z_knob.rs`: what the host
   pins for the gate and the knob.
+- `tests/vivante_lane_z_zw_split.rs`, `tests/vivante_st_zw_split_default.rs`:
+  the z/w split under the knob and as the ST row's default (6.8).
 - `tools/probes/stm32mp257f_dk/mp2_bootstate`: the boot-state probe.

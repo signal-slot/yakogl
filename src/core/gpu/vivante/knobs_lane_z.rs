@@ -12,11 +12,15 @@
 //! false on the STM32MP257F (the constant file). The knob overrides it, for
 //! the shaders compiled after it is set:
 //!
-//! - [`LANE_Z_LITERALS_PROFILE`] (0, the default): the profile's placement;
+//! - [`LANE_Z_LITERALS_PROFILE`] (0, the default): the profile's placement,
+//!   and the profile's fragment `mul`/`mad` split
+//!   ([`super::profile::ChipProfile::fs_mul_zw_split`], through
+//!   [`super::FS_ZW_SPLIT`]: on the ST row only, see mode 4);
 //! - [`LANE_Z_LITERALS_IMMEDIATE`] (1): every float literal an f20
-//!   immediate, as on the i.MX8MP;
+//!   immediate, as on the i.MX8MP, and no split on any row;
 //! - [`LANE_Z_LITERALS_CONSTANT_FILE`] (2): every float literal in the
-//!   constant file, as on the ST row;
+//!   constant file, as on the ST row, and no split on any row (the ST row's
+//!   compile before the split became its default);
 //! - [`LANE_Z_LITERALS_CONSTANT_FILE_INT`] (3): mode 2, and the integer
 //!   literals of the wide-mask sites too (plan #375's lane-z-int-knob): a
 //!   `ConstI32` / `ConstBool` operand (`Sel::int_literal_src`) and the s20
@@ -38,8 +42,11 @@
 //!   register and a `mov` copies them into place
 //!   (`shaderc::online::vivante::zw_split`, after allocation, on the
 //!   encoded fragment program; one more temporary when a shader has such
-//!   an instruction). Vertex shaders compile as under mode 3. No profile
-//!   does this and no board run has checked it: an A/B mode. The driver's
+//!   an instruction). Vertex shaders compile as under mode 3. The board
+//!   session dk-arith-mode3 (plan #443) found that the split removes the
+//!   DK's fragment arithmetic, colour-texture and interaction Fails, so the
+//!   ST row's profile now splits by default (mode 0); mode 4 still forces
+//!   it on any row, with mode 3's literal placement. The driver's
 //!   internal shaders and the precompiled table are not compiled online,
 //!   so the mode does not reach them. Pinned in
 //!   tests/vivante_lane_z_zw_split.rs.
@@ -101,8 +108,9 @@
 //!   Pinned in tests/vivante_usc_vs_knob.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
-//! integer immediates are left as they are. Modes 0-3 leave every `mul` and
-//! `mad` where it was. Modes 0-4 write the draw state as it was before the
+//! integer immediates are left as they are. Modes 1-3 leave every `mul` and
+//! `mad` where it was on every row; mode 0 and modes 5-9 compile as the
+//! profile does (split on the ST row only). Modes 0-4 write the draw state as it was before the
 //! knob, every mode but 6 writes the context init as it was before it, and
 //! every mode but 7 opens a frame with the context init.
 //!
@@ -123,8 +131,8 @@
 //! aside while the knob is not 0.
 //!
 //! Without `test-knobs` nothing sets the knob outside the host tests, and
-//! [`f20_literals`] is the profile's constant: the library's output is the
-//! one it was before the knob. In the `host-test` build the mode is per
+//! [`f20_literals`] and [`fs_zw_split`] are the profile's constants: the
+//! library's output is the profile's. In the `host-test` build the mode is per
 //! thread ([`set_mode`]), so a test that sets it moves no other test's
 //! compile. The setter is pinned in tests/vivante_lane_z_knob.rs, a compile
 //! under each mode in tests/vivante_st_profile.rs.
@@ -139,7 +147,8 @@ pub const LANE_Z_LITERALS_CONSTANT_FILE: i32 = 2;
 /// file. Never a profile's placement: a test mode only.
 pub const LANE_Z_LITERALS_CONSTANT_FILE_INT: i32 = 3;
 /// [`LANE_Z_LITERALS_CONSTANT_FILE_INT`], and no fragment-shader `mul` or
-/// `mad` writes lane z or w. Never a profile's compile: a test mode only.
+/// `mad` writes lane z or w on any row. The ST row's default compile has the
+/// split too, with its own literal placement (mode 2's); a test mode.
 pub const LANE_Z_FS_ZW_SPLIT: i32 = 4;
 /// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row the dual16
 /// bits of `SH_CONFIG` and `PS_INPUT_COUNT` (dual16-study H2). Never a
@@ -218,9 +227,16 @@ pub const fn s20_literals_for(mode: i32) -> bool {
 }
 
 /// Whether a fragment shader's `mul`s and `mad`s are kept out of lanes z
-/// and w under `mode`: true only for [`LANE_Z_FS_ZW_SPLIT`].
+/// and w under `mode`: true for [`LANE_Z_FS_ZW_SPLIT`], false for the
+/// literal arms 1-3 (an A/B against the split), and the profile's answer
+/// ([`super::FS_ZW_SPLIT`], true on the ST row only) for
+/// [`LANE_Z_LITERALS_PROFILE`] and every other value.
 pub const fn fs_zw_split_for(mode: i32) -> bool {
-    mode == LANE_Z_FS_ZW_SPLIT
+    match mode {
+        LANE_Z_FS_ZW_SPLIT => true,
+        LANE_Z_LITERALS_IMMEDIATE | LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
+        _ => super::FS_ZW_SPLIT,
+    }
 }
 
 /// Whether the draw state of `part` sets the dual16 bits under `mode`: true
@@ -277,7 +293,8 @@ pub fn s20_literals() -> bool {
 }
 
 /// Whether a fragment shader compiled now keeps its `mul`s and `mad`s out
-/// of lanes z and w: what `shaderc::online::codegen` asks after allocation.
+/// of lanes z and w: what `SelectOptions::now` hands codegen
+/// (`fs_zw_split`), which splits after allocation.
 pub fn fs_zw_split() -> bool {
     fs_zw_split_for(mode())
 }

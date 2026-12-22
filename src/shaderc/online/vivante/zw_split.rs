@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The lane-z knob's mode 4 (`vivante::knobs_lane_z::LANE_Z_FS_ZW_SPLIT`):
-//! no fragment-shader `mul` or `mad` writes lane z or w.
+//! No fragment-shader `mul` or `mad` writes lane z or w: the ST row's
+//! default compile (`vivante::profile::ChipProfile::fs_mul_zw_split`) and
+//! the lane-z knob's mode 4 (`vivante::knobs_lane_z::LANE_Z_FS_ZW_SPLIT`) on
+//! any row.
 //!
 //! The host studies of the STM32MP257F-DK's dEQP-GLES2 Fails (plan #443)
 //! name one predicate for the DK-only ones: a fragment-shader `mul` or `mad`
 //! whose destination writes lane z or w. Moving literals (the knob's modes
 //! 1-3) does not touch such an instruction. Under mode 4 the compiler
 //! computes those lanes in x and y of a register nothing else uses and
-//! copies them into place, so a board run can A/B the predicate on one
-//! image. Not board-confirmed; no profile compiles this way.
+//! copies them into place. The board session dk-arith-mode3 (plan #443) ran
+//! mode 4 against the literal arms on the DK: the split removed the
+//! fragment arithmetic, colour-texture and interaction Fails, so the ST row
+//! compiles this way by default (docs/notes/stm32mp257f-dk-lane-z.md 6.8).
+//! The i.MX8MP's GC7000UL does not.
 //!
 //! [`split_zw_encoded`] runs over the encoded program, after allocation and
 //! after the identity copies are dropped, so no later step can fold the copy
@@ -30,7 +35,8 @@
 //! (`select::legal_copy`). `T` is one register for the whole program, the
 //! first above the allocator's count: it is dead after each copy.
 //!
-//! Pinned in tests/vivante_lane_z_zw_split.rs.
+//! Pinned in tests/vivante_lane_z_zw_split.rs (the knob) and
+//! tests/vivante_st_zw_split_default.rs (the ST default).
 
 use super::super::arena::Arena;
 use super::alloc::AllocError;

@@ -83,6 +83,17 @@ pub struct ChipProfile {
     /// instead (`select::SelectOptions`); the integer immediates are not
     /// changed by it.
     pub reads_lane_z_literals: bool,
+    /// No fragment-shader `mul` or `mad` writes lane z or w: the online
+    /// compiler computes those lanes in x and y of a spare temporary and a
+    /// `mov` copies them into place (`shaderc::online::vivante::zw_split`,
+    /// [`super::FS_ZW_SPLIT`]). A MEASURED BEHAVIOUR, not a hardware database
+    /// bit: on the STM32MP257F's core such an instruction's z and w lanes
+    /// come back with a per-power-on excess on one half of the pixels, and
+    /// the lane-z knob's mode 4 (the same lowering) removed the fragment
+    /// arithmetic, colour-texture and fragment_ops.interaction Fails on the
+    /// board (docs/notes/stm32mp257f-dk-lane-z.md, section 6.8). Vertex
+    /// shaders are not split.
+    pub fs_mul_zw_split: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
      * ETNA_FEATURE in etna_hwdb.c); nothing here reads them. They are kept
@@ -135,6 +146,7 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     wideline_triangle_emu: false,     // :19297
     no_oneconst_limit: false,         // :19246
     reads_lane_z_literals: true,      // measured: the board's runs read f20 literals right
+    fs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
     no_index_const_on_a0: false,      // :19245
     movai_movar_dirty_data_fix: true, // :19645
     texld_u_fix: false,               // :19272
@@ -172,6 +184,7 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     wideline_triangle_emu: true,       // :5182
     no_oneconst_limit: true,           // :5131
     reads_lane_z_literals: false,      // measured: the lane-z literal fault (stm32mp257f-dk-p9.md), no board run yet
+    fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157
