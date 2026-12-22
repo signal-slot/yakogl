@@ -232,10 +232,7 @@ pub fn stage_of(sh: &ShcShader) -> Stage {
 /// the link. Err is the first refusal: the code generator's message, or the
 /// log when it is not the code generator's.
 pub fn compile_pair(vs_src: &str, fs_src: &str) -> Result<Pair, String> {
-    route(vs_src, fs_src).program.map_err(|r| match r.step {
-        Step::Link => r.log,
-        _ => message(&r.log),
-    })
+    route(vs_src, fs_src).program.map_err(|r| r.text())
 }
 
 /// A step of glCompileShader and glLinkProgram on the Mali.
@@ -271,6 +268,17 @@ pub struct Refusal {
     pub step: Step,
     pub rc: i32,
     pub log: String,
+}
+
+impl Refusal {
+    /// The refusal's text as [`compile_pair`] gives it: the code
+    /// generator's message, or the link's log.
+    pub fn text(&self) -> String {
+        match self.step {
+            Step::Link => self.log.clone(),
+            _ => message(&self.log),
+        }
+    }
 }
 
 /// A program as the GL core builds it, with each stage's own compile.
@@ -990,6 +998,56 @@ pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
             println!("{name}: refused at another gap than {gap:?}: {e}");
             None
         }
+    }
+}
+
+/// What a program the product holds back gives now, as a failure or None:
+/// the reference `r`'s pair, measured to differ from Mesa's words, whose
+/// refusal keeps those words out of the product. Its `program` (from
+/// [`route`]) admitted with other words than the reference's
+/// ([`differences_but_cap`]) is Some: wrong words in the product. One
+/// admitted byte-equal is an improvement: printed, not a failure (the
+/// change that makes it moves the name to its byte-equal list). A refusal
+/// as a gap ([`is_gap`]) is None; any other refusal is Some. The caller
+/// checks what else its rule names (the step that refuses, the gap's text).
+pub fn admission_change(r: &Reference, program: &Result<Pair, Refusal>) -> Option<String> {
+    let name = &r.name;
+    match program {
+        Ok(pair) => match differences_but_cap(r, pair) {
+            d if d.is_empty() => {
+                println!("{name}: admitted byte-equal now (was held back: measured to differ); list it as byte-equal");
+                None
+            }
+            d => Some(format!("{name}: admitted with other words than its reference: {}", d[0])),
+        },
+        Err(e) if is_gap(&e.text()) => None,
+        Err(e) => Some(format!("{name}: refused with no gap's message ({:?}): {}", e.step, e.text())),
+    }
+}
+
+/// [`admission_change`] of the reference `name`'s pair as [`route`]
+/// builds it. `gap` is the gap that held it back when the test was written
+/// (a `MaliError::message` part): a refusal at another gap is printed, as
+/// [`refusal_change`] prints one.
+pub fn held_change(name: &str, gap: &str) -> Option<String> {
+    let r = Reference::load(name);
+    let program = route(&r.vs, &r.fs).program;
+    let change = admission_change(&r, &program);
+    if let (None, Err(e)) = (&change, &program) {
+        if !e.text().contains(gap) {
+            println!("{name}: refused at another gap than {gap:?}: {}", e.text());
+        }
+    }
+    change
+}
+
+/// The reference `name`'s pair, measured to differ from Mesa's words, is
+/// held back ([`held_change`]): refused as a gap, or admitted byte-equal
+/// (printed). Admitted with other words, or refused with no gap's message,
+/// it panics.
+pub fn assert_held(name: &str, gap: &str) {
+    if let Some(m) = held_change(name, gap) {
+        panic!("{m}");
     }
 }
 

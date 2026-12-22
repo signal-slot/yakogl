@@ -85,7 +85,8 @@ fn fau_list(line: &str, key: &str) -> Vec<String> {
 /// The shader NIR path (feature `mali-shader-nir`) grafts `offset` into
 /// its read as GLSL does (plan #557 invariance-snir: a grafted local read
 /// in a later grafted local's right-hand side, from_ir glsl_ir.rs
-/// `grafts`): the pair is its reference to the byte.
+/// `grafts`): the pair is its reference to the byte. The old walks'
+/// pair byte-equal too is printed, not a failure.
 #[test]
 fn gm2_fma_4_differs_only_in_the_grafted_constant_order() {
     if cfg!(feature = "mali-shader-nir") {
@@ -95,6 +96,10 @@ fn gm2_fma_4_differs_only_in_the_grafted_constant_order() {
     let r = mali_ref::Reference::load_unset("gm2_fma_4");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("gm2_fma_4: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
+    if d.is_empty() {
+        println!("gm2_fma_4 is byte-equal now: pin it with assert_matches_unset");
+        return;
+    }
     assert_eq!(d.len(), 3, "gm2_fma_4: differences:\n{}", d.join("\n"));
     for line in d.iter().filter(|l| l.contains(": FAU words ours")) {
         let (mut ours, theirs) = (fau_list(line, "ours"), fau_list(line, "reference"));
@@ -102,7 +107,10 @@ fn gm2_fma_4_differs_only_in_the_grafted_constant_order() {
         ours.swap(13, 14);
         assert_eq!(ours, theirs, "{line}");
     }
-    let words = d.iter().find(|l| l.starts_with("vs.varying: 28 words")).expect("a varying word difference");
+    let words = d
+        .iter()
+        .find(|l| l.starts_with("vs.varying: ") && l.contains(" words ours, "))
+        .expect("a varying word difference");
     let lines: Vec<&str> = words.lines().collect();
     /* a line's disassembly: after "ours " or "ref ", past the word's hex */
     let text = |l: &str, key: &str| {

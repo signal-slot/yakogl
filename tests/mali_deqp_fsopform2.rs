@@ -150,14 +150,19 @@ fn contract() {
     mali_ref::assert_contract("deqp_fsopform2_", &lowered(), &[]);
 }
 
-/// Each of [`STAYS_REFUSED`] is refused with the operand-form text: an
-/// admission that lets one through compiles other words than Mesa's. With
-/// the shader NIR path, those of [`SNIR_LOWERED`] are its, byte-equal.
+/// Each of [`STAYS_REFUSED`] is held back: an admission that lets one
+/// through compiles other words than Mesa's, which fails
+/// (`mali_ref::held_change`). Refused as a gap, it passes (another gap
+/// than the operand form's is printed); admitted byte-equal to its
+/// reference, it passes and is printed, and the change that makes it moves
+/// it to [`LOWERED`]. With the shader NIR path, those of [`SNIR_LOWERED`]
+/// are its, byte-equal.
 #[test]
 fn stays_refused() {
     let snir = if cfg!(feature = "mali-shader-nir") { SNIR_LOWERED } else { &[] };
+    let mut bad = Vec::new();
     for n in STAYS_REFUSED.iter().filter(|n| !snir.contains(n)) {
-        let r = mali_ref::Reference::load(&format!("deqp_fsopform2_{n}"));
-        mali_ref::assert_refused(&r.vs, &r.fs, OPERAND_FORM);
+        bad.extend(mali_ref::held_change(&format!("deqp_fsopform2_{n}"), OPERAND_FORM));
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

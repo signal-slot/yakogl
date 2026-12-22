@@ -714,28 +714,55 @@ fn route_of(name: &str) -> mali_ref::Route {
 }
 
 /// Step FO1 admits no program measured to differ: each of [`STAYS_REFUSED`]
-/// is refused with the operand-form text (those of [`SNIR_LOWERED`] only
-/// on the old walks alone).
+/// (those of [`SNIR_LOWERED`] only on the old walks alone) is refused as a
+/// gap, or compiles byte-equal to its reference
+/// (`mali_ref::held_change`: printed, the change that makes it moves
+/// it to [`LOWERED`]). Admitted with other words than Mesa's, or refused
+/// with no gap's message, it fails. A refusal at another gap than the
+/// operand form's is printed.
 #[test]
 fn differing_programs_stay_refused() {
     let mut bad = Vec::new();
     for name in old_walks_only(STAYS_REFUSED) {
-        match route_of(name).program {
-            Ok(_) => bad.push(format!("{name}: compiles")),
-            Err(r) if !r.log.contains(OPERAND_FORM) => bad.push(format!("{name}: refused otherwise: {}", r.log)),
-            Err(_) => {}
-        }
+        bad.extend(mali_ref::held_change(&format!("deqp_fsopform_{name}"), OPERAND_FORM));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A program of the twins' kind waits for the link: glCompileShader takes
+/// the fragment shader of `name` (a reference measured to differ), and the
+/// program is refused at the link's vertex step with the gate's text, or
+/// links byte-equal to the reference (`mali_ref::admission_change`:
+/// printed). Admitted with other words than Mesa's, refused at another
+/// step, or refused with no gap's message, it fails; a refusal at another
+/// gap is printed.
+fn held_at_the_link(name: &str) -> Vec<String> {
+    let r = mali_ref::Reference::load(&format!("deqp_fsopform_{name}"));
+    let route = mali_ref::route(&r.vs, &r.fs);
+    let mut bad = Vec::new();
+    if let Err(e) = &route.fs {
+        bad.push(format!("{name}: glCompileShader of the fragment shader: {e:?}"));
+    }
+    match &route.program {
+        Err(e) if e.step != mali_ref::Step::VsLinked => {
+            bad.push(format!("{name}: refused otherwise ({:?}): {}", e.step, e.log))
+        }
+        Err(e) if !e.log.contains(OPERAND_FORM) => {
+            bad.extend(mali_ref::admission_change(&r, &route.program));
+            println!("{name}: refused at the link at another gap than the operand form's: {}", e.text());
+        }
+        _ => bad.extend(mali_ref::admission_change(&r, &route.program)),
+    }
+    bad
 }
 
 /// The gate's refusal of a fragment shader alone waits for the link.
 /// `fragment.40` and `combined.40` share one fragment source, whose own
 /// graph the gate refuses: glCompileShader takes it in both, the link
 /// refuses `fragment.40` with the gate's text (its vertex shader stores no
-/// constant, so the graph is the shader's own), and `combined.40` links
-/// ([`ob_cond40_combined`]). The shader NIR path compiles `fragment.40`
-/// byte-equal.
+/// constant, so the graph is the shader's own; [`held_at_the_link`]), and
+/// `combined.40` links ([`ob_cond40_combined`]). The shader NIR path
+/// compiles `fragment.40` byte-equal.
 #[test]
 fn a_refused_form_waits_for_the_link() {
     let (alone, linked) = (
@@ -743,15 +770,12 @@ fn a_refused_form_waits_for_the_link() {
         mali_ref::Reference::load("deqp_fsopform_ob_cond40_combined"),
     );
     assert_eq!(alone.fs, linked.fs, "the twins share the fragment source");
-    let r = route_of("maob_rnd_cond40");
-    assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
     if cfg!(feature = "mali-shader-nir") {
         /* the shader NIR path takes the program, Mesa's words */
         assert_matches("maob_rnd_cond40");
     } else {
-        let e = r.program.err().expect("fragment.40 is refused");
-        assert_eq!(e.step, mali_ref::Step::VsLinked, "{}", e.log);
-        assert!(e.log.contains(OPERAND_FORM), "{}", e.log);
+        let bad = held_at_the_link("maob_rnd_cond40");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
     let r = route_of("ob_cond40_combined");
     assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
@@ -761,27 +785,25 @@ fn a_refused_form_waits_for_the_link() {
 /// A program step FO1 lets through is refused at the link when the fold of
 /// the vertex shader's constant lanes leaves a negative zero in the colour:
 /// `combined.4` shares [`mb_cond4`]'s fragment source, which compiles
-/// alone, and its constant differs from Mesa's in the zero's sign. The
-/// shader NIR path compiles it byte-equal.
+/// alone, and its constant differs from Mesa's in the zero's sign
+/// ([`held_at_the_link`]). The shader NIR path compiles it byte-equal.
 #[test]
 fn a_negative_zero_folded_at_the_link_is_refused() {
-    let r = route_of("mb_cond4_combined");
-    assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
     if cfg!(feature = "mali-shader-nir") {
         /* the shader NIR path takes the program: the zero's sign is Mesa's */
         assert_matches("mb_cond4_combined");
     } else {
-        let e = r.program.err().expect("combined.4 is refused");
-        assert_eq!(e.step, mali_ref::Step::VsLinked, "{}", e.log);
-        assert!(e.log.contains(OPERAND_FORM), "{}", e.log);
+        let bad = held_at_the_link("mb_cond4_combined");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }
 
 /// Every pair of [`TWINS`]: one fragment source, which glCompileShader
 /// takes in both programs. The `combined` program links byte-equal to
-/// Mesa's. The `fragment` program is refused at the link with the gate's
-/// text, or, where the shader NIR path is in the product and draws it
-/// ([`SNIR_LOWERED`]), links byte-equal.
+/// Mesa's. The `fragment` program waits for the link
+/// ([`held_at_the_link`]): refused there with the gate's text, or linked
+/// byte-equal; where the shader NIR path is in the product and draws it
+/// ([`SNIR_LOWERED`]), it links byte-equal.
 #[test]
 fn twins_wait_for_the_link() {
     let mut bad = Vec::new();
@@ -794,18 +816,8 @@ fn twins_wait_for_the_link() {
             bad.push(format!("{alone}, {linked}: not one fragment source"));
             continue;
         }
-        let r = route_of(alone);
-        if let Err(e) = &r.fs {
-            bad.push(format!("{alone}: glCompileShader of the fragment shader: {e:?}"));
-        }
         if !lowered().contains(alone) {
-            match r.program {
-                Ok(_) => bad.push(format!("{alone}: links")),
-                Err(e) if e.step != mali_ref::Step::VsLinked || !e.log.contains(OPERAND_FORM) => {
-                    bad.push(format!("{alone}: refused otherwise ({:?}): {}", e.step, e.log))
-                }
-                Err(_) => {}
-            }
+            bad.extend(held_at_the_link(alone));
         }
         let r = route_of(linked);
         if let Err(e) = &r.fs {

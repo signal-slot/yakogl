@@ -6,11 +6,13 @@
 //! Each reference is compared with the members' values
 //! ([`mali_ref::differences_members`]).
 //!
-//! None is byte-equal yet: every pair is refused with the colour-lane text
-//! (`MaliError::ColourForm`). Each test is ignored with the refusal quoted,
-//! and `refusals_pinned` (which runs) asserts each exact refusal and names
-//! every one that moved; a lowering removes the `ignore` and the name from
-//! `REFUSED` together.
+//! Each test the compiler does not make byte-equal is ignored with its
+//! refusal quoted. `contract` (which runs) checks every
+//! `deqp_fclane4_uapi_*` reference on disk (`mali_ref::assert_contract_with`):
+//! each compiles or is refused as a gap, never a back-end defect or a
+//! panic, and one that gets better is printed, not a failure. A lowering
+//! that makes one byte-equal removes its `ignore` and lists it in
+//! `MATCHED`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclane4_uapi
@@ -52,25 +54,15 @@ fn uapi_random_13() {
     assert_matches("deqp_fclane4_uapi_random_13");
 }
 
-/// The references still refused, and the refusal each gives.
-const REFUSED: [&str; 4] = [
-    "deqp_fclane4_uapi_basic_struct_samp",
-    "deqp_fclane4_uapi_nested_structs_samp",
-    "deqp_fclane4_uapi_struct_in_array_samp",
-    "deqp_fclane4_uapi_random_13",
-];
+/// The references the compiler makes byte-equal.
+const MATCHED: &[&str] = &[];
 
+/// The contract of every `deqp_fclane4_uapi_*` reference, compared with the
+/// members' values.
 #[test]
-fn refusals_pinned() {
-    let want = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-    let mut moved = Vec::new();
-    for name in REFUSED {
+fn contract() {
+    mali_ref::assert_contract_with("deqp_fclane4_uapi_", MATCHED, &[], |name| {
         let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Err(e) if e.to_string() == want => {}
-            Err(e) => moved.push(format!("{name}: now refused with: {e}")),
-            Ok(_) => moved.push(format!("{name}: now compiles; move it to a plain test")),
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }

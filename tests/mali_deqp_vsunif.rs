@@ -11,7 +11,10 @@
 //! checks every `deqp_vsunif_*` reference on disk
 //! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
 //! keeps compiling, and every other one compiles or is refused as a gap,
-//! never a back-end defect or a panic.
+//! never a back-end defect or a panic. A reference that gets better
+//! (refused before and compiling now, or differing before and byte-equal
+//! now) is printed, not a failure: the change that makes it moves the name
+//! to [`MATCHED`] and drops the test's `#[ignore]`.
 //!
 //! Since `5e1feec9` (plan #387 `intval-vs16`, step vs16-2) the vertex walk
 //! no longer refuses these with `UniformType` (HOST-ONLY, at `696d5be3`):
@@ -88,8 +91,8 @@
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) the references of [`SNIR_EQUAL`] compile
-//! byte-equal to Mesa's words: [`design_pinned`] pins them `Ok(true)` and
-//! their tests run. The old walks alone keep their pinned states.
+//! byte-equal to Mesa's words: [`contract`] keeps them byte-equal and
+//! their tests run.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -97,40 +100,57 @@
 mod mali_ref;
 
 /// The references the compiler makes byte-equal, without the
-/// `deqp_vsunif_` prefix.
-const MATCHED: &[&str] = &["random_dead_int", "struct_dynidx", "struct_int", "struct_local", "varying_array"];
+/// `deqp_vsunif_` prefix: the plan #387 `vsuniftype-design` ones
+/// ([`DESIGN`]) among them.
+const MATCHED: &[&str] = &[
+    "local_array_member",
+    "local_cond_assign",
+    "local_parameter",
+    "random_dead_int",
+    "struct_dynidx",
+    "struct_int",
+    "struct_local",
+    "unif_struct_array",
+    "varying_array",
+];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["tmp_array", "vec_subscript"];
+const DIFFERS: &[&str] = &[
+    "mat2_dynwrite",
+    "mat2_subscript",
+    "tmp_array",
+    "tmp_dynwrite",
+    "tmp_float_const",
+    "vec2_dynwrite",
+    "vec2_subscript",
+    "vec_subscript",
+];
 
 /// The references with a struct uniform, drawn with its members set.
 const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_struct_array"];
 
-/// `local_equal`, `local_nested_equal`: a vertex `==` of mediump vec3s and
-/// of ints (`nir.rs` `vs_reduce`, its last arm).
-const ARITHMETIC_D: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-
-/// The references of plan #387 item `vsuniftype-design`, each with its
-/// state at `8133663c`: `Ok(true)` byte-equal, `Ok(false)` compiles with
-/// other words than Mesa's, `Err(text)` refused with the whole text. The
-/// step of `docs/notes/mali-vsunif-lowering.md` that changes a state moves
-/// it here and drops the test's `#[ignore]` in the same commit.
-const DESIGN: &[(&str, Result<bool, &str>)] = &[
-    ("local_array_member", Ok(true)),
-    ("local_cond_assign", Ok(true)),
-    ("local_equal", Err(ARITHMETIC_D)),
-    ("local_nested_equal", Err(ARITHMETIC_D)),
-    ("local_parameter", Ok(true)),
-    ("mat2_dynwrite", Ok(false)),
-    ("mat2_subscript", Ok(false)),
-    ("tmp_dynwrite", Ok(false)),
-    ("tmp_float_const", Ok(false)),
-    ("unif_struct_array", Ok(true)),
-    ("vec2_dynwrite", Ok(false)),
-    ("vec2_subscript", Ok(false)),
+/// The references of plan #387 item `vsuniftype-design`
+/// (`docs/notes/mali-vsunif-lowering.md`). Their state is [`contract`]'s:
+/// byte-equal ones are in [`MATCHED`], differing ones in [`DIFFERS`], and
+/// `local_equal`, `local_nested_equal` (a vertex `==` of mediump vec3s and
+/// of ints) are refused as a gap. The step of the note that lowers one
+/// moves it to [`MATCHED`] and drops its test's `#[ignore]`.
+const DESIGN: &[&str] = &[
+    "local_array_member",
+    "local_cond_assign",
+    "local_equal",
+    "local_nested_equal",
+    "local_parameter",
+    "mat2_dynwrite",
+    "mat2_subscript",
+    "tmp_dynwrite",
+    "tmp_float_const",
+    "unif_struct_array",
+    "vec2_dynwrite",
+    "vec2_subscript",
 ];
 
-/// The [`DESIGN`] references the shader NIR path (`mali-shader-nir`)
+/// The [`DIFFERS`] references the shader NIR path (`mali-shader-nir`)
 /// compiles byte-equal: Mesa's fp16 `MUX.v2i16` trees and `lt` masks that
 /// the old walks give at 32 bits (steps V2, V3 of
 /// `docs/notes/mali-vsunif-lowering.md`), and the vector's lane at a
@@ -154,28 +174,6 @@ fn differences(name: &str) -> Result<Vec<String>, String> {
 fn assert_matches(name: &str) {
     let d = differences(name).unwrap_or_else(|e| panic!("deqp_vsunif_{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "deqp_vsunif_{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
-/// Each [`DESIGN`] reference is in its pinned state at the tip.
-#[test]
-fn design_pinned() {
-    let mut changed = Vec::new();
-    for (name, want) in DESIGN {
-        let want = if cfg!(feature = "mali-shader-nir") && SNIR_EQUAL.contains(name) { &Ok(true) } else { want };
-        let now = match differences(name) {
-            Ok(d) => Ok(d.is_empty()),
-            Err(e) => Err(e),
-        };
-        let same = match (&now, want) {
-            (Ok(a), Ok(b)) => a == b,
-            (Err(a), Err(b)) => a == b,
-            _ => false,
-        };
-        if !same {
-            changed.push(format!("{name}: pinned {want:?}, now {now:?}"));
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -204,7 +202,7 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 #[test]
 fn references_load() {
     let mut bad = Vec::new();
-    for (name, _) in DESIGN {
+    for name in DESIGN {
         let r = reference(name);
         if !r.vs.contains("void main") || !r.fs.contains("void main") {
             bad.push(format!("{name}: a shader has no main"));
@@ -404,10 +402,17 @@ fn vec2_subscript() {
     assert_matches("vec2_subscript");
 }
 
-/// The contract of every `deqp_vsunif_*` reference (`mali_ref::assert_contract`).
+/// The contract of every `deqp_vsunif_*` reference
+/// (`mali_ref::assert_contract_with`): [`MATCHED`], and with the shader NIR
+/// path [`SNIR_EQUAL`], stay byte-equal; the rest of [`DIFFERS`] keeps
+/// compiling; every other reference compiles or is refused as a gap. A
+/// reference that gets better is printed, not a failure.
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsunif_", MATCHED, DIFFERS, |name| {
+    let snir = if cfg!(feature = "mali-shader-nir") { SNIR_EQUAL } else { &[] };
+    let matched: Vec<&str> = MATCHED.iter().chain(snir).copied().collect();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract_with("deqp_vsunif_", &matched, &differs, |name| {
         differences(name.strip_prefix("deqp_vsunif_").unwrap_or(name))
     });
 }

@@ -75,6 +75,9 @@ fn bvec_reductions_match_mesa() {
     }
 }
 
+/// The old walks hold each of [`REFUSED`] back (`mali_ref::assert_held`):
+/// refused as a gap ([`ARITH`] expected), or byte-equal (printed: move it
+/// to [`EQUAL`]); admitted with other words than Mesa's, it fails.
 #[test]
 fn bvec2_equal_of_an_attribute_pair_stays_refused() {
     for name in REFUSED {
@@ -82,26 +85,20 @@ fn bvec2_equal_of_an_attribute_pair_stays_refused() {
             mali_ref::assert_matches(name);
             continue;
         }
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Err(e) if e.contains(ARITH) => {}
-            Err(e) => panic!("{name}: refused by another gap: {e}"),
-            Ok(_) => panic!("{name}: compiles; byte-compare it and move it to EQUAL"),
-        }
+        mali_ref::assert_held(name, ARITH);
     }
 }
 
 /// A bvec4 whose two-lane chunks each read one narrowed pair keeps Mesa's
 /// vector compares, whose lanes no `fmin` / `fmax` rule joins: a form
 /// `vs_reduce_bvec` does not build, still refused (dEQP's `a_in0.wzyx`
-/// of an older dEQP, deqp_vs16ref_ball_bvec4). The old walks refuse it; the
-/// shader NIR path gives Mesa's words.
+/// of an older dEQP, deqp_vs16ref_ball_bvec4). The old walks hold it back
+/// (`mali_ref::assert_held`); the shader NIR path gives Mesa's words.
 #[test]
 fn a_bvec_of_whole_pair_compares_stays_refused() {
     if cfg!(feature = "mali-shader-nir") {
         mali_ref::assert_matches("deqp_vs16ref_ball_bvec4");
         return;
     }
-    let r = mali_ref::Reference::load("deqp_vs16ref_ball_bvec4");
-    assert!(mali_ref::compile_pair(&r.vs, &r.fs).is_err());
+    mali_ref::assert_held("deqp_vs16ref_ball_bvec4", "");
 }

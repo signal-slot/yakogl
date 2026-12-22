@@ -72,7 +72,9 @@ macro_rules! pinned {
 }
 
 /// One test per case the old walks refuse with the text and the shader
-/// NIR path (`mali-shader-nir`) compiles byte-equal to its reference.
+/// NIR path (`mali-shader-nir`) compiles byte-equal to its reference. The
+/// old walks hold it back (`mali_ref::assert_held`): admitted with other
+/// words than Mesa's it fails; byte-equal, it is printed.
 macro_rules! snir_equal {
     ($($(#[$doc:meta])* $test:ident => $name:literal, $text:expr;)*) => {
         $(
@@ -85,10 +87,7 @@ macro_rules! snir_equal {
                     mali_ref::assert_matches($name);
                 }
                 #[cfg(not(feature = "mali-shader-nir"))]
-                {
-                    let r = mali_ref::Reference::load($name);
-                    mali_ref::assert_refused(&r.vs, &r.fs, $text);
-                }
+                mali_ref::assert_held($name, $text);
             }
         )*
     };
