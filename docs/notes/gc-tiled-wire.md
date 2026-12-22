@@ -67,9 +67,11 @@ host count, not a board measurement):
   target, draws into a super-tiled depth surface with early depth, and the
   window's draws sample it in place in dtpu modes 1 and 4
   (`depth_sample::tiled_view_binding`): one early-depth draw a frame more,
-  no RS job, kick or wait. Refract's distance pass has a colour target, so
-  nothing changes there; its gain has to come from depth-sample-gc
-  (`gc-depth-sample.md`). The texture unit reading a PE-written super-tiled
+  no RS job, kick or wait. Refract's distance pass has a colour target and
+  a depth texture: since W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok`
+  in `tiled_rt_spec`) it renders into a tiled colour shadow over a
+  super-tiled depth texture with early depth, its span ending with a copy
+  back, with no depth TS on the depth texture. The texture unit reading a PE-written super-tiled
   D24S8 surface is W12's open board question (the TS half is answered,
   "W12" below; the texture unit's read is not).
 
@@ -124,10 +126,10 @@ not run any of these knob settings green (`x2-glmark2-slow-scenes.md`).
 
 | item | landed | knob (default) | host counts and tests |
 |---|---|---|---|
-| W10, a single-level shadow sampled directly | `524344221` (groundwork: `ae54c4812`, the Vivante arm of `backend::storage_current`, `vivante::storage::gc_storage_current`) | `gc_tiled_sample`, `gc_debug_set_tiled_sample` (off; acts only with `gc_tiled_rt` on) | Terrain with rt + sample: RS 3 tile-in, 2 copy back, 9 other = 14, the same as rt alone (`gc_scene_kicks_tiled.rs:247`): sampling directly does not remove terrain's copy backs, which end the shadow's span at each of its two chains (plan #355's `terrain-copyback-cause`; the test header does not trace the `Sampled` path). Shadow and refract: no colour shadow, nothing to sample (`:275`, `:299`). Stream tests: `tests/gc_tiled_sample.rs:647`, `:666`, `:693`, `:730`, `:747`. |
+| W10, a single-level shadow sampled directly | `524344221` (groundwork: `ae54c4812`, the Vivante arm of `backend::storage_current`, `vivante::storage::gc_storage_current`) | `gc_tiled_sample`, `gc_debug_set_tiled_sample` (off; acts only with `gc_tiled_rt` on) | Terrain with rt + sample: RS 3 tile-in, 2 copy back, 9 other = 14, the same as rt alone (`gc_scene_kicks_tiled.rs:247`): sampling directly does not remove terrain's copy backs, which end the shadow's span at each of its two chains (plan #355's `terrain-copyback-cause`; the test header does not trace the `Sampled` path). Shadow: no colour shadow, nothing to sample (`:275`); refract's shadow (W12a's shadow arm) keeps its copy back, its colour texture being mipmapped (`:299`). Stream tests: `tests/gc_tiled_sample.rs:647`, `:666`, `:693`, `:730`, `:747`. |
 | C5, the mipmap chain in the open kick (`gc-kick-continue.md`) | `b83a1add8`; made a `test-knobs` C knob a board image can set by `a9653e46b` | `gc_chain_open_kick`, `gc_debug_set_chain_open_kick` (off) | Terrain 11 kicks to 1 and its 11 waits to 0 (`tests/gc_chain_open_kick.rs:110`); shadow 2 to 2 (`:116`); refract 3 to 2 kicks (`:124`). With rt + sample + C5 on, terrain's RS is 2 tile-in, 2 copy back, 9 other = **13** (`gc_scene_kicks_tiled.rs:248`; one tile-in less than without C5, the copy backs stay), refract 4 RS fills and 12 draws as before (`:300`). |
-| W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow and refract do not move (`:123`). |
-| W12 and W12a, depth textures tiled | W12a groundwork `9f77146da` (`ds_cache` resolves and seeds a `SuperTiled` surface through `depth_format`); the no-colour arm `44d81e41f` | `gc_tiled_rt` (off) | Shadow's depth pass takes the super-tiled depth surface and early depth: 1 draw in each of the tiled-shadow and early-depth columns, kicks, waits and RS jobs as off (`gc_scene_kicks_tiled.rs:274`, `:310`; `tests/gc_tiled_rt.rs:1032`). Refract's colour pass is not depth-only and stays linear (`:298`). |
+| W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow does not move, and refract's copy back (W12a's shadow arm) goes as terrain's do (`:123`). |
+| W12 and W12a, depth textures tiled | W12a groundwork `9f77146da` (`ds_cache` resolves and seeds a `SuperTiled` surface through `depth_format`); the no-colour arm `44d81e41f` | `gc_tiled_rt` (off) | Shadow's depth pass takes the super-tiled depth surface and early depth: 1 draw in each of the tiled-shadow and early-depth columns, kicks, waits and RS jobs as off (`gc_scene_kicks_tiled.rs:274`, `:310`; `tests/gc_tiled_rt.rs:1032`). **The shadow arm** (item w12a-depth-tiled, behind `gc_tiled_rt`): `tiled_rt_spec` takes a depth texture as well as a PE-private depth (`ds_cache::shadow_depth_tiled_ok`), so refract's distance pass renders into a tiled colour shadow over a super-tiled depth texture with early depth, its span ending with a copy back, and no kick or wait added; the depth texture gets no depth TS (`backend::ds_fast_clear_of`; W12b's). The window samples it in place in dtpu modes 1 and 4; the other modes take the CPU resolve through `layout::depth_offset` (`tests/gc_tiled_rt.rs` `w12a_*`, `tests/gc_scene_kicks_tiled.rs` refract). |
 | W12b, the TS-aware CPU depth read | `25674e9c8` (`depth_format::read_super_tiled_ts`), tests `6a3f36a5f` | none: **not wired**; `src/` has no caller | Bit-exact against the full read on synthetic and seeded random tile status (`tests/gc_depth_format_ts.rs:162`, `tests/gc_depth_format_ts_props.rs:102`). Needs W9's depth TS and the unanswered probe gate (W12's "Gate answer"). |
 
 Terrain's RS total by knob setting (tile-in / copy back / other), from the
@@ -142,8 +144,10 @@ tests above:
 
 So terrain keeps two copy backs with `gc_tiled_rt`, with `gc_tiled_sample` and
 with C5 (14, or 13 with C5); only W11's `gc_tiled_chain` removes them. Shadow
-and refract are the same in every setting but for shadow's one depth-only
-draw (W12a) and C5's refract kick. W6 (the knob on by default) and W7 to W9
+is the same in every setting but for its depth-only draw (W12a's no-colour
+arm); refract gains its tiled shadow draw and copy back with `gc_tiled_rt`
+(W12a's shadow arm), the copy back going with `gc_tiled_chain`, and C5's
+kick. W6 (the knob on by default) and W7 to W9
 are not decided here.
 
 ## Answer in short
@@ -1254,6 +1258,22 @@ agree with `layout.rs`. It does not show what the hardware does.
   its draws are shadow draws (refract's colour pass with W11), or when it has
   no colour target (shadow's depth pass, under SINGLE_BUFFER(2) with Mesa's
   dummy target, `etnaviv_state.c:397-407`).
+  - **Status: landed behind `gc_tiled_rt` (off), both arms, host-tested; no
+    board run.** The no-colour arm is `backend::depth_only_tiled`
+    (`ds_cache::depth_only_tiled_ok`); the shadow arm is `tiled_rt_spec`
+    asking `ds_cache::shadow_depth_tiled_ok` (a PE-private depth, or a depth
+    texture) instead of `pe_private` (item w12a-depth-tiled). The CPU paths
+    reach the surface in the PE's `Interleaved` order
+    (`layout::depth_offset`, item super-order-depth). A depth texture gets
+    no depth TS (`backend::ds_fast_clear_of` keeps W9 to PE-private
+    surfaces); that is W12b. Host tests: `tests/gc_tiled_rt.rs`
+    `w12a_a_depth_texture_under_a_tiled_shadow_is_super_tiled_resolved_and_sampled_as_linear`
+    (the CPU resolve gives the linear path's texels; dtpu mode 4 samples the
+    surface in place), `w12a_knob_off_a_depth_texture_pass_is_the_stream_of_before`,
+    `the_shadow_depth_predicate`, and refract's knob-on columns of
+    `tests/gc_scene_kicks_tiled.rs`. Open for a board: whether the texture
+    unit walks a PE-written super-tiled D24S8 surface in the same order,
+    and the knob-on refract picture.
   - `ds_cache::resolve_depth` and `seed_depth` read and write through
     `layout::offset(SuperTiled, ..)` instead of refusing (W3).
   - `copy_plane` converts between layouts on the CPU.
@@ -1396,7 +1416,10 @@ session A stopped.** The rule for when a session runs (noise threshold
   answered by any probe selector (`gc-ts-probe.md`), so it stays behind the
   knob until an X2 run answers it.
 - W12a: go only after the CPU depth paths use the order case 247 mode 1
-  found (`Interleaved`, item x2-ts-probe-d); W12b with W9.
+  found (`Interleaved`, item x2-ts-probe-d): **met** (item
+  super-order-depth), and W12a is built behind `gc_tiled_rt` (item
+  w12a-depth-tiled); an X2 A/B run of shadow and refract is next. W12b with
+  W9.
 
 The X2 session that W4 and W5 name ("Board check (session A ...)", above). It
 only measures: no code changes, and no default moves (W6 is a separate item,

@@ -147,7 +147,8 @@ fn view(id: u32, kick: u32) -> Option<DepthView> {
 }
 
 /// The live depth plane of GL object `id` when its surface is `SuperTiled`
-/// (a depth-only pass's with `gc_tiled_rt` on, `ds_cache::depth_only_tiled_ok`);
+/// (with `gc_tiled_rt` on, a depth-only pass's, `ds_cache::depth_only_tiled_ok`,
+/// or one under a tiled colour shadow's, `ds_cache::shadow_depth_tiled_ok`);
 /// `kick` != 0 keeps the surface until that kick completed. Only a depth
 /// texture's id (bit 30, `gl::context::ds_object_id(.., true)`) is answered:
 /// a renderbuffer cannot be sampled, and the super-tiled plane of one (a

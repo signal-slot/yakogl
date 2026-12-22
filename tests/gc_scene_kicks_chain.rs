@@ -12,7 +12,9 @@
 //! Terrain's 2 RS copy backs (the ends of the two tiled colour shadows' spans,
 //! `gc_scene_kicks_tiled.rs`) go away with the chain on: the shadow's storage
 //! is then sampled in place and no copy back is owed. They stay with the chain
-//! off, with C5 off and on alike. Shadow and refract do not move.
+//! off, with C5 off and on alike. So does refract's 1 (its 1600x1200 pass
+//! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
+//! does not move.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
@@ -116,10 +118,15 @@ fn shadow_chain_off_and_on() {
     );
 }
 
-/// refract: the chain changes nothing; only C5 does (3 kicks to 2).
+/// refract: the 1600x1200 pass takes a tiled colour shadow over its
+/// super-tiled depth texture (W12a's shadow arm, `ds_cache::
+/// shadow_depth_tiled_ok`), 1 draw with early depth; its 1 copy back goes
+/// with the chain on, as terrain's do. C5 merges 3 kicks to 2.
 #[test]
 fn refract_chain_off_and_on() {
-    let st = s(0, 0, 4, 12, 0, 0);
+    /* the pass's tiled shadow (W12a's shadow arm): its copy back, which the
+     * chain makes go */
+    let (st, st_chain) = (s(0, 1, 4, 12, 1, 1), s(0, 0, 4, 12, 1, 1));
     let (lag3, done3) = (c(3, 2, 1), c(3, 0, 0));
     let (lag2, done2) = (c(2, 0, 1), c(2, 0, 0));
     check(
@@ -128,8 +135,8 @@ fn refract_chain_off_and_on() {
         &[
             (false, false, lag3, done3, st),
             (false, true, lag2, done2, st),
-            (true, false, lag3, done3, st),
-            (true, true, lag2, done2, st),
+            (true, false, lag3, done3, st_chain),
+            (true, true, lag2, done2, st_chain),
         ],
     );
 }

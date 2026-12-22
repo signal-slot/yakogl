@@ -291,8 +291,8 @@ fn a_draw_into_a_tiled_shadow_takes_early_depth_and_nothing_else_does() {
 }
 
 /// Draws that do not qualify keep today's stream: a width the resolve engine
-/// cannot take, a depth texture, the window's depth, and a draw with no depth
-/// test.
+/// cannot take, the window's depth, and a draw with no depth test. A depth
+/// texture qualifies (W12a's shadow arm).
 #[cfg(feature = "test-knobs")]
 #[test]
 fn draws_that_do_not_qualify_for_a_shadow_are_drawn_as_before() {
@@ -310,9 +310,13 @@ fn draws_that_do_not_qualify_for_a_shadow_are_drawn_as_before() {
     e.targets[0].w = 60;
     e.targets[0].h = 60;
     plain(&rig.submit(&e), "60x60");
+    /* a depth texture qualifies since W12a's shadow arm
+     * (`ds_cache::shadow_depth_tiled_ok`): the draw takes the shadow */
     let mut e = d;
     (e.depth_id, e.stencil_id) = (0x4000_0065, 0x4000_0065);
-    plain(&rig.submit(&e), "a depth texture");
+    let s = rig.submit(&e);
+    assert_eq!((s.reg(GC_PE_LOGIC_OP) >> 8) & 3, 2, "a depth texture: the tiled shadow");
+    assert_ne!(s.reg(GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_SUPER_TILED, 0, "a depth texture: super-tiled");
     let mut e = d;
     (e.depth_id, e.stencil_id) = (0x8000_0065, 0x8000_0065);
     plain(&rig.submit(&e), "the window's depth");

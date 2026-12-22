@@ -23,9 +23,11 @@
 //! ```
 //!
 //! The knob-off column is `gc_scene_kicks_tiled.rs`'s (and the same with
-//! `gc_tiled_chain` set alone: the knob needs the other two). Shadow and
-//! refract make no chain of a shadowed texture, so their streams do not move;
-//! the knob-off and chain-alone runs of both are pinned equal.
+//! `gc_tiled_chain` set alone: the knob needs the other two). Shadow makes
+//! no chain of a shadowed texture, so its stream does not move. Refract's
+//! 1600x1200 pass takes a tiled shadow over its depth texture (W12a's
+//! shadow arm), and the chain drops its one copy back. The knob-off and
+//! chain-alone runs of both are pinned equal.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
@@ -118,16 +120,27 @@ fn terrain_tiled_chain_drops_the_copy_backs() {
     }
 }
 
-/// Shadow and refract make no chain of a shadowed texture: with every knob
-/// on their streams are the ones of rt+sample+C5, and knob off is what
-/// `gc_tiled_chain` alone gives.
+/// Shadow makes no chain of a shadowed texture: with every knob on its
+/// stream is the one of rt+sample+C5, and knob off is what `gc_tiled_chain`
+/// alone gives. Refract's 1600x1200 pass renders into a tiled shadow of its
+/// mipmapped colour texture (W12a's shadow arm: its depth is a depth
+/// texture, `ds_cache::shadow_depth_tiled_ok`), so with the chain on its one
+/// copy back goes, as terrain's do, and nothing else moves; `gc_tiled_chain`
+/// alone moves nothing.
 #[test]
-fn shadow_and_refract_do_not_move() {
+fn shadow_does_not_move_and_refract_drops_its_copy_back() {
     let base = Knobs { rt: true, sample: true, c5: true, chain: false };
     for scene in [shadow as fn() -> Box<dyn FnMut()>, refract] {
         for gpu in [Gpu::Lag, Gpu::Done] {
             assert_eq!(frame(Knobs { chain: true, ..OFF }, gpu, scene), frame(OFF, gpu, scene));
-            assert_eq!(frame(Knobs { chain: true, ..base }, gpu, scene), frame(base, gpu, scene));
         }
+    }
+    for gpu in [Gpu::Lag, Gpu::Done] {
+        assert_eq!(frame(Knobs { chain: true, ..base }, gpu, shadow), frame(base, gpu, shadow), "{gpu:?}: shadow");
+        let (before_c, before) = frame(base, gpu, refract);
+        let (on_c, on) = frame(Knobs { chain: true, ..base }, gpu, refract);
+        assert_eq!(on_c, before_c, "{gpu:?}: refract's GC counts");
+        assert_eq!((rs(&before), rs(&on)), ((0, 1, 4), (0, 0, 4)), "{gpu:?}: refract's RS kicks");
+        assert_eq!((on.draws, on.draws_tiled_shadow, on.draws_early_z), (12, 1, 1), "{gpu:?}: refract's draws");
     }
 }
