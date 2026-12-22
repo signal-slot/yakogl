@@ -5,7 +5,8 @@
 # malformed ones), cases (a dEQP console, a garbled T6 dEQP console and
 # --mustpass, a gl_test console, the Mali
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
-# one commit, a variant stays apart) and families (first rule wins, the
+# one commit, a variant stays apart, a listed=notpass rerun read over its scope's
+# rows, testdata/slices-notpass-overlay) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
 # (uboot-mmc: count table, stamped gl_test and glmark2 consoles, a gc_tiled_rt
 # A/B gl_test console with per-arm CASE lines). Host only, a second or two.
@@ -351,6 +352,40 @@ case "$out" in *"reterminal gles3"*"Fail 1"*) ok "state --board reterminal --set
 cn="2026-12-08-cm4-gles3-${B:0:8}-rows00-15"; cp -r "$t/rt/$rn" "$t/rt/$cn"; sed -i 's/^board=reterminal/board=cm4/' "$t/rt/$cn/slice.txt"
 expect_bad "a slice whose board is cm4 (the alias, not a slice board)" "board=cm4" "$t/rt/$cn"
 rm -rf "$t/rt/$cn"
+
+# --- a listed=notpass rerun newer than a listed=all slice (testdata/slices-notpass-overlay) ---
+# The rerun's scope= names row 9 of the i.MX8MP GLES3 tree: over that row it is a
+# whole result, so a case of the row it does not name passed at its commit and
+# replaces the older slice's Fail; a case it names keeps its own status; a case
+# of row 10 (not rerun) stays from the older slice. A rerun whose scope names
+# no tree rows, a row the tree lacks, or rows that miss a case it names is refused.
+ov="$here/testdata/slices-notpass-overlay/log"
+P=dEQP-GLES3.functional.fbo
+out=$(python3 -I "$tool" state --log "$ov" --board x2 --set gles3 --cases 2>&1); rc=$?
+if [ "$rc" = 0 ] &&
+   grep -q "^  Pass	$P.completeness.renderable.texture.color0.depth24_stencil8	bbbbbbbb	" <<<"$out" &&
+   grep -q "^  Fail	$P.completeness.renderable.texture.color0.r16i	bbbbbbbb	" <<<"$out" &&
+   grep -q "^  Fail	$P.msaa.2_samples.depth24_stencil8	aaaaaaaa	" <<<"$out" &&
+   grep -q "^  commits: bbbbbbbb (.*), aaaaaaaa (" <<<"$out" &&
+   grep -q "bbbbbbbb-rerun names only its not-pass cases (listed=notpass); its scope= is rows 9 of" <<<"$out" &&
+   ! grep -q "some slices name only" <<<"$out"; then
+  ok "state reads a listed=notpass rerun over its scope's rows: unnamed cases pass, row 10 stays, the output says why"
+else bad "notpass overlay (rc=$rc): $out"; fi
+if python3 -I "$tool" check "$ov"/*/ >/dev/null; then ok "the notpass-overlay fixture slices pass check"
+else bad "notpass-overlay fixture: $(python3 -I "$tool" check "$ov"/*/ 2>&1)"; fi
+ovr="2026-12-11-x2-gles3-bbbbbbbb-rerun"
+overlay_refused() {  # overlay_refused <what> <word in the message> <sed on the rerun's slice.txt> [case line to add]
+  rm -rf "$t/ov"; cp -r "$ov" "$t/ov"; sed -i "$3" "$t/ov/$ovr/slice.txt"
+  [ -n "${4:-}" ] && printf '%s\n' "$4" >> "$t/ov/$ovr/cases.tsv"
+  local o; o=$(python3 -I "$tool" state --log "$t/ov" --board x2 --set gles3 2>&1) && { bad "$1: exit 0"; return; }
+  case "$o" in *"$2"*) ok "$1";; *) bad "$1: $o";; esac
+}
+overlay_refused "a newer listed=notpass slice whose scope names no tree rows is refused" "is newer than" \
+  's/^scope=.*/scope=a rerun of some fbo cases/'
+overlay_refused "a newer listed=notpass slice whose scope names a row the tree lacks is refused" "has rows 1-" \
+  's/^scope=rows 9 /scope=rows 9, 999 /'
+overlay_refused "a newer listed=notpass slice naming a case outside its scope's rows is refused" "outside them" \
+  's/^x/x/' "$P.msaa.2_samples.depth24_stencil8	Fail	-	"
 
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
