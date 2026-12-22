@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-22-ok3572-gles2-L-02d37ba7: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_dynamic_write_dynamic_read_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.loops.do_while_constant_iterations.conditional_continue_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.loops.for_constant_iterations.conditional_continue_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.operator.common_functions.abs.mediump_vec4_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.state_query.shader.precision_vertex_mediump_int	Pass	-	
+dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1	Pass	-	
