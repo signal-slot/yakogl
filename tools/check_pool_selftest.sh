@@ -53,9 +53,22 @@ expect() {
 # with little free memory (runner C: 6 GB available = 1 slot of 3072 MB) the
 # rows ran one at a time, and the lane control below could not tell the lane
 # from the slots (CI run 39100532612).
+#
+# Each demo run is an outermost check.sh (no jobserver in its environment),
+# so it looks through its target directory for stored jobserver diagnostics
+# and edits the files that hold one (tools/gate/pool.sh,
+# purge_cached_jobserver_warnings). Its target directory is an empty one of
+# this self-test's: with the caller's, the gate's own, every demo run walked
+# the whole build of the gate beside the rows that write it, and could edit
+# a file a sibling row's cargo was writing. On a runner short of disk time
+# the walk took minutes: the row ran 619 to 1299 s instead of 105 to 170 s
+# with little CPU time, and the nested run below was cut at its 120 s (10
+# of 558 pull-request gates, 2026-12-19 to 12-22).
+demo_target=$PWD/$dir/no-target
+mkdir -p "$demo_target"
 demo() {
   rm -f "$dir/lane" "$dir"/slot.*
-  YAKOGL_CHECK_MEM_BUDGET_MB=${YAKOGL_CHECK_MEM_BUDGET_MB-999999} \
+  YAKOGL_CHECK_MEM_BUDGET_MB=${YAKOGL_CHECK_MEM_BUDGET_MB-999999} CARGO_TARGET_DIR=$demo_target \
   env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS tools/check.sh --jobs "$1" --pool-demo "$dir" ${2-} 2>&1 |
     sed -u 's/\x1b\[[0-9;]*m//g'
 }
@@ -99,7 +112,7 @@ expect "control: with many slots the probe sees two compilers at once" '^compile
 # gate, run 47630483538: no line for 3 h 56 min, until the job's limit).
 # The timeout makes that a failed check, not a hang.
 out=$(YAKOGL_DEMO_AT_ONCE=1 YAKOGL_CHECK_MEM_BUDGET_MB=1 RUSTC_WRAPPER="$PWD/tools/check_rustc_slot.py" \
-  timeout 120 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS tools/check.sh --jobs 4 --pool-demo "$dir" 2>&1 |
+  CARGO_TARGET_DIR=$demo_target timeout 120 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS tools/check.sh --jobs 4 --pool-demo "$dir" 2>&1 |
   sed 's/\x1b\[[0-9;]*m//g')
 expect "nested: compiler a ran under the outer run's wrapper" '^ok    demo    compiler a' "$out"
 expect "nested: compiler b ran under the outer run's wrapper" '^ok    demo    compiler b' "$out"
