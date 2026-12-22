@@ -745,18 +745,6 @@ took 2261 s. A document pull request's gate took 4 s there (#225).
 - The precompiled-table proofs run their four configurations in parallel
   (3.3) and skip when the list and the compiler did not change (3.2).
 
-## 4. What a pull request waits for after this
-
-Estimates from the runner A numbers (8 cores, no farm load), with 3.1 to 3.4 in
-place; to be replaced by measured runs as each step lands.
-
-| change | rows | today (runner A) | after |
-|---|---|---|---|
-| a document, a record | 2 | 36 min (every row ran) | under 1 min |
-| one GPU backend (`src/vivante/*`) | 38 | 36 min | 3 to 5 min |
-| a shared layer (`src/gl/*`, the online compiler) | 134 | 36 min | 10 to 15 min on one 8-core runner; 5 to 8 min sharded over two |
-| a test file | its binary | 36 min | 1 to 2 min |
-
 ### 3.5 A pull request from a fork gets no runner (2026-11-16)
 
 The runners are lab machines: they share their hosts with the farm's agents
@@ -1085,6 +1073,18 @@ a step of gate.yml that watches `build/check/tests-*/rows/*.verdict` for
 `fail` and marks the pull request's status red (or cancels the run) while
 the rest continues; check.sh needs no change for that. Not done: it is a
 policy choice (cancelling would lose the other rows' results).
+
+## 4. What a pull request waits for after this
+
+Estimates from the runner A numbers (8 cores, no farm load), with 3.1 to 3.4 in
+place; to be replaced by measured runs as each step lands.
+
+| change | rows | today (runner A) | after |
+|---|---|---|---|
+| a document, a record | 2 | 36 min (every row ran) | under 1 min |
+| one GPU backend (`src/vivante/*`) | 38 | 36 min | 3 to 5 min |
+| a shared layer (`src/gl/*`, the online compiler) | 134 | 36 min | 10 to 15 min on one 8-core runner; 5 to 8 min sharded over two |
+| a test file | its binary | 36 min | 1 to 2 min |
 
 ## 5. Steps, in order
 
