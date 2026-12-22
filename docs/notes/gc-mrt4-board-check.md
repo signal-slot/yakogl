@@ -15,6 +15,14 @@ targets while a product library stays at three, the board procedure and its
 verdict lines, and what must hold before the flip. **No code change comes with
 this note; it carries no run result (a result is its slice directory).**
 
+*Update, plan #497 (item gc-mrt4-note-flip).* The flip has landed
+(`a00c5fb9f`): `DRAW_TARGETS` in `src/core/backend.rs` is now **4 on
+`gpu-vivante` and 3 under the `report-es2` feature**, as on the PowerVR; the
+V3D arm stays 3. Read the text below as the design and the history that led to
+it: where it says "today" or "stays at 3", it describes the state before the
+flip. Section 5 is the history of what had to hold; the knobs' role after the
+flip is section 3, and the knob-free rerun is the end of section 4.
+
 *Update, plan #497 (item gc-mrt4-note).* The knobs this note designed now
 have names: the library setter `gc_debug_set_draw_targets(int)` (change
 gc-knob-lib, open), the gl_test image knob `CONFIG_GC_GL_TEST_MRT4` and the
@@ -215,6 +223,17 @@ case text.
 
 Two layers, each with an existing precedent:
 
+* **After the flip the knobs stay as test aids**, not as the way to get four.
+  A 0 argument means "no override", i.e. the build's default (4, or 3 under
+  `report-es2`); a value from 1 to 4 overrides it, so
+  `gc_debug_set_draw_targets(3)` forces the pre-flip count, for comparing a
+  three-target run against the four-target default on the same image
+  (`src/vivante/debug.rs`; `draw_targets()` reads `KNOB_DRAW_TARGETS` before
+  `DRAW_TARGETS`). `CONFIG_GC_GL_TEST_MRT4` and `CONFIG_GC_DEQP_MRT4` call the
+  setter with 4, which is now the default: they are an explicit four (and
+  keep the `-mrt4knob` runs reproducible), and an image built without them is
+  the product's answer. The rest of this section describes the knob's design
+  as it was written.
 * **Library test knob** `gc_debug_draw_targets` (an int; 0 = the product
   answer) with its setter `gc_debug_set_draw_targets(int) -> int`, behind the
   crate's `test-knobs` feature (`Cargo.toml:109-119`, `YAKOGL_TEST_KNOBS`
@@ -353,11 +372,33 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
    `draw_buffers_indexed`, `fragment_out`: `docs/es3-cts-failures.md:274-286`)
    to #316's next run.
 
-After the flip (`DRAW_TARGETS` 4 on `gpu-vivante`, 3 under `report-es2`) the
-same rows run again on the X2 *without* the knobs, as new slices ending
-`-mrt4flip`.
+### 4.1 After the flip: the knob-free X2 rerun
 
-## 5. (e) What must hold before DRAW_TARGETS goes to 4 on gpu-vivante
+`DRAW_TARGETS` is 4 on `gpu-vivante` (3 under `report-es2`), so a library with
+no knob already answers four, and the same rows run again on the X2 *without*
+the knobs. Use an origin/main commit that contains `a00c5fb9f`, and build both
+images as in step 1 with `IMX8MP_BOARD=x2`, leaving out the knob lines:
+
+* gl_test: `tools/cts/imx8mp-gltest-build.sh <name> 245` in its single-case
+  ES 3.0 form, with no `-DCONFIG_GC_GL_TEST_MRT4=y`. Case 245 then no longer
+  skips for want of the knob: it reads `GL_MAX_DRAW_BUFFERS` 4 from the
+  library itself.
+* dEQP: `tools/cts/imx8mp-deqp-build.sh` (gles3) with no
+  `CONFIG_GC_DEQP_MRT4` and no `CONFIG_DEQP_TEST_KNOBS` line, and the same
+  table `tools/cts/x2-mrt4-tree.txt`, run with `tools/board.sh x2 tree`.
+
+Boot, read and judge them as in steps 2-4. Each result is its own slice
+directory ending `-mrt4flip` (`tools/cts/log/<date>-x2-<set>-<sha8>-mrt4flip/`)
+and nothing else; the text says it was measured on the Armadillo-X2. Results,
+counts and commits live only in those slices, never in this note.
+
+## 5. (e) History: what had to hold before DRAW_TARGETS went to 4 on gpu-vivante
+
+The flip has landed (`a00c5fb9f`); the default is now 4 on `gpu-vivante`
+and 3 under `report-es2` (`src/core/backend.rs`, `DRAW_TARGETS`).
+`tests/es3_draw_buffers4_gc.rs` pins the GL_MAX_DRAW_BUFFERS answer. The list
+below is the condition set as it stood before the flip; it is kept as
+history, and the future tense in it is that of the time.
 
 1. **A board drew four.** Case 245 PASS on the Armadillo-X2 (standing in for
    the i.MX8MP), recorded as its `-mrt4knob` slice under `tools/cts/log/`. The flip is the
