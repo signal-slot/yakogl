@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-22-pi5-gles2-10f2c384-rows01-16: what ran, against what commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gles2
+commit=10f2c38462528f67092e2f3bab07e553802f6c91
+date=2026-12-22
+result=cases
+listed=all
+scope=the rows of rows 1-16 of tools/cts/pi5-full-tree.txt that plan #570's fixes change, counted from 1: D (2), FB2 (6), RT (13) (TREE_ROWS=1,5,12, 0-based)
