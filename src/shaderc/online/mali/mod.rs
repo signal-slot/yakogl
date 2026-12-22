@@ -472,10 +472,6 @@ fn finish_passes(
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// ([`finish_tail`]).
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
-#[cfg_attr(
-    not(any(test, feature = "mali-shader-nir")),
-    expect(dead_code, reason = "the shader NIR selector's tests (snir/select_tests.rs) call it")
-)]
 fn finish_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -2095,9 +2091,11 @@ fn lower_source<'a>(
 /// program's ([`program_reads`]). When the open gate does not lift the
 /// refusal, it stands.
 ///
-/// With `mali-shader-nir`, a shader object's compile (no zero list, no
-/// variant key) the old path refuses is kept for the link when the shader
-/// NIR path may own the stage ([`awaiting_record`]).
+/// On the route to the shader NIR path (`mali-shader-nir`, or a
+/// `host-test` thread that turned it on: `shader_nir_held_off`), a shader
+/// object's compile (no zero list, no variant key) the old path refuses is
+/// kept for the link when the shader NIR path may own the stage
+/// ([`awaiting_record`]).
 pub fn compile_linked_blocks<'s>(
     stage: u32,
     glsl: &[u8],
@@ -2106,10 +2104,10 @@ pub fn compile_linked_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     let mark = scratch.used();
     let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     if let Err(CompileError::BackEnd(super::codegen::BackEndError::Mali(e))) = r {
         if blend_key == 0 && zero.is_empty() && !shader_nir_held_off() {
             // SAFETY: nothing the refused compile made is referred to any
@@ -2134,21 +2132,24 @@ pub fn compile_linked_blocks<'s>(
     r
 }
 
-/// Whether a test holds the route to the old path alone (tests.rs
-/// `OldPathAlone`): never in the product.
-#[cfg(feature = "mali-shader-nir")]
+/// Whether the route to the shader NIR path is closed: a test holds the
+/// old path alone (tests.rs `OldPathAlone`), or the route is off
+/// (`mali_codegen::shader_nir_route`, always on with `mali-shader-nir`;
+/// a `host-test` build's per-thread switch otherwise).
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 fn shader_nir_held_off() -> bool {
+    let route = crate::shaderc::online::mali_codegen::shader_nir_route();
     #[cfg(test)]
-    return tests::old_path_alone();
+    return tests::old_path_alone() || !route;
     #[cfg(not(test))]
-    false
+    !route
 }
 
 /// The record of a stage alone that the old path refused with `e` and the
 /// shader NIR path may own ([`MaliShader::awaits_program`]): no code, the
 /// front end's reflection, so glCompileShader succeeds and the GL core
 /// asks for the program at glLinkProgram, as Mesa compiles there.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 #[inline(never)]
 fn awaiting_record<'s>(
     stage: u32,
@@ -2175,7 +2176,7 @@ fn awaiting_record<'s>(
 /// locations of `src.map` when the link decided them (as
 /// [`compile_vs_mapped_blocks`]), or the fragment shader. `Err`: the path's
 /// refusal, after which the old path compiles the program as before.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 pub fn compile_program_stage<'s>(
     stage: u32,
     src: snir::product::Sources<'_>,

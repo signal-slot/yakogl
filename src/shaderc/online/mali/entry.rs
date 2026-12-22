@@ -24,9 +24,9 @@ pub static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     fragment_reads,
     program_reads,
     reads_at_vertex_locations: super::reads_at_vertex_locations,
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     compile_program_stage,
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     awaits_program,
     #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     libm: {
@@ -62,7 +62,7 @@ fn program_reads(fs: &ShcShader, fs_glsl: &[u8]) -> Option<Result<ProgramReads, 
 
 /// [`super::compile_program_stage`], its refusal dropped: the old path
 /// compiles the program then.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 fn compile_program_stage<'s>(
     stage: u32,
     src: super::snir::product::Sources<'_>,
@@ -75,7 +75,7 @@ fn compile_program_stage<'s>(
 
 /// The refusal `sh`'s record waits for its program with
 /// ([`MaliShader::awaits_program`]).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 fn awaits_program(sh: &ShcShader) -> Option<MaliError> {
     MaliShader::of(sh).and_then(|r| r.awaits_program)
 }

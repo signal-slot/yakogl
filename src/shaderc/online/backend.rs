@@ -561,25 +561,27 @@ fn viv_rows_of(stage: u32, sh: &ShcShader) -> VivRows {
 }
 
 /// The program a stage was compiled for by the Mali's shader NIR path
-/// (feature `mali-shader-nir`, mali/snir/product.rs): the record key of
+/// (feature `mali-shader-nir`, or a `host-test` build's thread that turned
+/// the route on: `mali_codegen::shader_nir_route`; mali/snir/product.rs):
+/// the record key of
 /// the program's other stage as the link knew it, the vertex shader's for
 /// the fragment shader and the fragment shader object's for the vertex
 /// shader ([`snir_program_stage`]). Chained into the record key, so such
 /// a record is never an old path's; a record compiled again from it (a
 /// variant) is not made. None for every other compile.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner(Option<[u8; 32]>);
 
 /// Without the shader NIR path: nothing, in no bytes.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner;
 
 impl SnirPartner {
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
     const NONE: SnirPartner = SnirPartner(None);
-    #[cfg(not(feature = "mali-shader-nir"))]
+    #[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
     const NONE: SnirPartner = SnirPartner;
 }
 
@@ -1662,7 +1664,7 @@ fn record_key(
     }
     /* a stage of the shader NIR path's program: chained with its partner's
      * key, so it is never the record of the old path or of another program */
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
     if let SnirPartner(Some(k)) = facts.snir {
         let mut sha = sha;
         for extra in [&b"snir-program"[..], &k[..]] {
@@ -1728,7 +1730,7 @@ fn compile_and_publish_keyed(
         text_kept = compact_into_keep(scratch, source);
         /* a stage of a shader NIR program is made only with its program
          * ([`snir_program_stage`]); the old path does not compile it again */
-        #[cfg(feature = "mali-shader-nir")]
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
         if facts.snir != SnirPartner::NONE {
             return Err(CompileError::BackEnd(codegen::BackEndError::Mali(
                 super::mali_codegen::MaliError::ProgramVariant,
@@ -2527,8 +2529,8 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         /* a program whose vertex shader the shader NIR path built for this
          * fragment shader ([`vs_for_fragment`]): its fragment shader is the
          * same program's */
-        #[cfg(feature = "mali-shader-nir")]
-        if vr.snir == SnirPartner(Some(fr.sha)) {
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+        if super::mali_codegen::shader_nir_route() && vr.snir == SnirPartner(Some(fr.sha)) {
             let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
             return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, log) {
                 Some(Ok(sh)) => {
@@ -3053,7 +3055,7 @@ pub unsafe extern "C" fn online_compile_vs_linked(
 /// kept (the log written).
 /// Never inlined: its frame is not on the stack while the old path that
 /// follows it compiles (tests/mali_locals.rs bounds that stack).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
 #[inline(never)]
 fn snir_program_stage(
     stage: u32,
@@ -3106,7 +3108,7 @@ fn snir_program_stage(
 /// program's `fs`; the vertex shader's is its object's record, the one
 /// glCompileShader published (a cache hit; compiled again as the object
 /// was when the cache no longer holds it). None when neither waits.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
 #[inline(never)]
 fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
@@ -3156,8 +3158,10 @@ fn vs_for_fragment(
     /* the shader NIR path first: the program through it when it takes
      * both stages; else a stage that waits for the program has the old
      * path's refusal, and the old path builds the vertex shader below */
-    #[cfg(feature = "mali-shader-nir")]
-    if let Some(fr) = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT) {
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    let snir_fs = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT);
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    if let Some(fr) = snir_fs.filter(|_| super::mali_codegen::shader_nir_route()) {
         let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
         match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, log) {
             Some(Ok(sh)) => {

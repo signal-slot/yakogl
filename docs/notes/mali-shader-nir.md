@@ -918,6 +918,20 @@ removed.
   default). Without it `snir/` is not compiled outside `host-test`
   (decision 1), and the old path is the only path. With it the link
   compiles a program through the new path when the path takes it (7.4).
+- **The route as a run-time switch in a `host-test` build:** the product's
+  route (the waiting stage at glCompileShader, `vs_for_fragment` and
+  `link_by_sources` in `online/backend.rs`, `snir/product.rs`) is compiled
+  with `host-test` too, and taken where `mali_codegen::shader_nir_route()`
+  says so: always with `mali-shader-nir`; in a `host-test` build without
+  it, on a test thread that called `set_shader_nir_route(true)` (a
+  thread-local switch, off by default, so tests in parallel do not race
+  and every other test keeps the old path). `tests/mali_glmark2_corpus.rs`
+  turns it on, so its verdicts are those of the glmark2 board build (the
+  pair with `mali-shader-nir`) under both of its gate rows;
+  `tests/mali_snir_route_switch.rs` holds the switch to that. With the
+  switch off a record key is the old path's (`SnirPartner::NONE` adds no
+  bytes). Other Mali builds (the Zephyr and dEQP images) keep the old path
+  alone until the feature is their default.
 - **In host tests:** a new test file `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed) walks every
   committed pair (`tools/mali/testdata/<name>.{vert,frag,expect.json}`, the
   set `tests/mali_ref/mod.rs` reads). For each stage it runs the classifier;
