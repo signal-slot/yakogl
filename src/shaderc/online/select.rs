@@ -5873,6 +5873,13 @@ pub struct SelectOptions {
     /// which reads them from the constant file so that a board run can A/B
     /// the integer immediates against the lane-z fault.
     pub s20_literals: bool,
+    /// No fragment-shader `mul` or `mad` writes lane z or w: codegen splits
+    /// each such instruction after allocation (`vivante::zw_split`). The
+    /// built part's `ChipProfile::fs_mul_zw_split` (true on the STM32MP257F
+    /// only), through `vivante::backend::FS_ZW_SPLIT`, unless the lane-z
+    /// knob says otherwise (`vivante::knobs_lane_z::fs_zw_split`). Not read
+    /// by selection; a vertex compile ignores it.
+    pub fs_zw_split: bool,
     /// The constant registers the stage may take
     /// (`shaderc::compile_const_regs`): [`crate::shaderc::CONST_REGS_FILE`]
     /// for the whole file, or the share a link leaves it of the file the two
@@ -5887,6 +5894,7 @@ impl SelectOptions {
     pub const BUILT: SelectOptions = SelectOptions {
         f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS,
         s20_literals: true,
+        fs_zw_split: crate::vivante::backend::FS_ZW_SPLIT,
         const_regs: crate::shaderc::CONST_REGS_FILE,
     };
 
@@ -5901,6 +5909,7 @@ impl SelectOptions {
         SelectOptions {
             f20_literals: k::f20_literals(),
             s20_literals: k::s20_literals(),
+            fs_zw_split: k::fs_zw_split(),
             const_regs: crate::shaderc::compile_const_regs(),
         }
     }
@@ -8304,7 +8313,12 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 a,
                 false,
                 UboRows::EMPTY,
-                SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE },
+                SelectOptions {
+                    f20_literals: true,
+                    s20_literals: true,
+                    fs_zw_split: false,
+                    const_regs: crate::shaderc::CONST_REGS_FILE,
+                },
             )
             .expect("selects");
             let imm = s
@@ -8693,7 +8707,12 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 a,
                 false,
                 UboRows::EMPTY,
-                SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE },
+                SelectOptions {
+                    f20_literals: true,
+                    s20_literals: true,
+                    fs_zw_split: false,
+                    const_regs: crate::shaderc::CONST_REGS_FILE,
+                },
             )
             .expect("selects");
             assert!(s.consts.is_empty(), "an immediate needs no constant file");
@@ -9659,11 +9678,19 @@ mod lane_z_literal_tests {
     use crate::shaderc::online::abi::ConstSlot;
 
     /// The STM32MP257F's row (`reads_lane_z_literals` false).
-    const ST: SelectOptions =
-        SelectOptions { f20_literals: false, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE };
+    const ST: SelectOptions = SelectOptions {
+        f20_literals: false,
+        s20_literals: true,
+        fs_zw_split: true,
+        const_regs: crate::shaderc::CONST_REGS_FILE,
+    };
     /// The i.MX8MP's row.
-    const IMX8MP: SelectOptions =
-        SelectOptions { f20_literals: true, s20_literals: true, const_regs: crate::shaderc::CONST_REGS_FILE };
+    const IMX8MP: SelectOptions = SelectOptions {
+        f20_literals: true,
+        s20_literals: true,
+        fs_zw_split: false,
+        const_regs: crate::shaderc::CONST_REGS_FILE,
+    };
 
     fn is_f20(p: &build::Src) -> bool {
         p.is_immediate() && (p.amode >> 1) & 3 == 0

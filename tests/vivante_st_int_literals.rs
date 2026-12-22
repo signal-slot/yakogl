@@ -56,9 +56,10 @@ fn only_the_int_mode_moves_the_integer_literals() {
 /// the compare's all-ones true value, the
 /// values are literal constants, and the float literals stay in the
 /// constant file as under mode 2. The default compile is mode 2's word for
-/// word on the ST row (whose profile puts floats in the constant file) and
-/// mode 1's on the GC7000UL: the mode's existence changes no default
-/// compile. The compile cache keys the mode, so the same text is compiled
+/// word on the ST row (whose profile puts floats in the constant file), with
+/// the row's fragment z/w split applied (`fs_mul_zw_split`, pinned in
+/// tests/vivante_st_zw_split_default.rs), and mode 1's on the GC7000UL: the
+/// mode's existence changes no default compile. The compile cache keys the mode, so the same text is compiled
 /// anew under each. The only test of this file that compiles (the cache is
 /// single-threaded by contract; the mode is per thread in the host build),
 /// and it never resets the compiler (`forget_compiled`): no other test of
@@ -87,6 +88,7 @@ fn the_int_mode_puts_wide_mask_integers_in_the_constant_file() {
     /// (f20, s20, u20) and its literal constants.
     struct Out {
         words: Vec<u32>,
+        temps: u16,
         f20: Vec<u32>,
         s20: Vec<i32>,
         u20: Vec<u32>,
@@ -130,7 +132,7 @@ fn the_int_mode_puts_wide_mask_integers_in_the_constant_file() {
             let data = unsafe { core::slice::from_raw_parts(sh.viv.const_data, n) };
             literals = (0..n).filter(|&k| kinds[k] == SHC_VIV_CONST_LITERAL).map(|k| data[k]).collect();
         }
-        Out { words, f20, s20, u20, literals }
+        Out { words, temps: sh.temps, f20, s20, u20, literals }
     }
 
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE, "the knob starts at the profile's placement");
@@ -158,7 +160,23 @@ fn the_int_mode_puts_wide_mask_integers_in_the_constant_file() {
     let own = if READS_LANE_Z_LITERALS { knob::LANE_Z_LITERALS_IMMEDIATE } else { knob::LANE_Z_LITERALS_CONSTANT_FILE };
     assert_eq!(knob::set_mode(own), knob::LANE_Z_LITERALS_CONSTANT_FILE_INT);
     let forced = compile();
-    assert_eq!(forced.words, profile.words, "mode {own} is the default's compile");
+    if yakogl::vivante::profile::ACTIVE.fs_mul_zw_split {
+        /* the ST row's default splits the fragment mul/mad z and w lanes;
+         * the literals and immediates are mode 2's */
+        use yakogl::shaderc::online::arena::Arena;
+        use yakogl::shaderc::online::vivante::zw_split::split_zw_encoded;
+        let n = forced.words.len() / 4;
+        let mut want = forced.words.clone();
+        want.resize(n * 12, 0);
+        let mut room = vec![0u8; 16 * (n + 2)];
+        let tmp = u8::try_from(forced.temps).expect("a register number");
+        let added = split_zw_encoded(&Arena::new(&mut room), &mut want, n, tmp, &mut []).expect("the split");
+        want.truncate((n + added) * 4);
+        assert_eq!(profile.words, want, "the default is mode {own}'s compile, split");
+        assert_eq!(profile.temps, forced.temps + u16::from(added != 0));
+    } else {
+        assert_eq!(forced.words, profile.words, "mode {own} is the default's compile");
+    }
     assert_eq!(forced.literals, profile.literals);
     assert_eq!(forced.s20, profile.s20);
 

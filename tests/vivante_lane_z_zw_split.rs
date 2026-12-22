@@ -6,7 +6,10 @@
 //! the STM32MP257F-DK's DK-only dEQP-GLES2 Fails (plan #443) name that one
 //! predicate; mode 4 computes those lanes in x and y of a spare register and
 //! copies them into place (src/shaderc/online/vivante/zw_split.rs), so one
-//! image can A/B it. Not board-confirmed; no profile compiles this way.
+//! image can A/B it. The board session dk-arith-mode3 confirmed it on the
+//! DK, and the ST row's profile now splits by default (mode 0; pinned in
+//! tests/vivante_st_zw_split_default.rs); the literal arms 1-3 do not split
+//! on any row.
 //!
 //! Pinned here:
 //!
@@ -16,9 +19,10 @@
 //!   fragment_ops.interaction.basic_shader kind, one with a loop), and the
 //!   mode-4 program is the mode-3 program with the split applied, one
 //!   temporary more: mode 4 is mode 3 and the split, nothing else;
-//! - modes 0-3 keep those instructions (the default is the built row's own
-//!   placement word for word, as before the mode existed), and a vertex
-//!   shader compiles the same under modes 3 and 4;
+//! - modes 1-3 keep those instructions; mode 0 is the built row's own
+//!   placement word for word, split on the ST row (`fs_mul_zw_split`) and
+//!   not on the i.MX8MP's; a vertex shader compiles the same under modes 3
+//!   and 4;
 //! - the rewritten instructions compute what the original computed: there
 //!   is no interpreter of GC7000 code in the tree, so the test evaluates
 //!   `mul`, `mad` and `mov` itself over generated instructions (every write
@@ -72,11 +76,16 @@ const MODES: [i32; 5] = [
     knob::LANE_Z_FS_ZW_SPLIT,
 ];
 
-/// Mode 4 is mode 3's literal placement and the split; no other mode splits.
+/// Mode 4 is mode 3's literal placement and the split; the literal arms 1-3
+/// never split, and mode 0 and any other value split as the built row does.
 #[test]
 fn only_mode_4_splits_and_it_keeps_mode_3s_literal_placement() {
-    for m in [-1, 0, 1, 2, 3, 5, 7] {
+    for m in [1, 2, 3] {
         assert!(!knob::fs_zw_split_for(m), "mode {m} leaves the mul and mad where they are");
+    }
+    let row = yakogl::vivante::profile::ACTIVE.fs_mul_zw_split;
+    for m in [-1, 0, 5, 7] {
+        assert_eq!(knob::fs_zw_split_for(m), row, "mode {m} splits as the built row does");
     }
     assert!(knob::fs_zw_split_for(knob::LANE_Z_FS_ZW_SPLIT));
     assert_eq!(knob::LANE_Z_FS_ZW_SPLIT, 4);
@@ -100,7 +109,7 @@ fn the_c_setter_accepts_mode_4() {
     assert_eq!(set(knob::LANE_Z_LITERALS_CONSTANT_FILE_INT), knob::LANE_Z_FS_ZW_SPLIT);
     assert!(!knob::fs_zw_split());
     assert_eq!(set(knob::LANE_Z_LITERALS_PROFILE), knob::LANE_Z_LITERALS_CONSTANT_FILE_INT);
-    assert!(!knob::fs_zw_split());
+    assert_eq!(knob::fs_zw_split(), yakogl::vivante::profile::ACTIVE.fs_mul_zw_split);
 }
 
 /// A vec4 colour multiply.
@@ -191,12 +200,20 @@ fn under_mode_4_no_fragment_mul_or_mad_writes_z_or_w() {
             .collect();
         knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
 
-        /* modes 0-3: the instructions the predicate names are there, and
-         * the default is the built row's own placement word for word */
-        for (m, (words, _)) in by_mode.iter().enumerate().take(4) {
+        /* modes 1-3: the instructions the predicate names are there; the
+         * default is the built row's own placement word for word, split on
+         * the ST row (`fs_mul_zw_split`) */
+        for (m, (words, _)) in by_mode.iter().enumerate().take(4).skip(1) {
             assert!(zw_writers(words) > 0, "{name}: mode {m} has a mul or mad that writes z or w");
         }
-        assert_eq!(by_mode[0], by_mode[own as usize], "{name}: the default is mode {own}'s compile");
+        if yakogl::vivante::profile::ACTIVE.fs_mul_zw_split {
+            let (placed, temps) = &by_mode[own as usize];
+            let (want, added) = split(placed, u8::try_from(*temps).expect("a register number"), &mut []);
+            assert!(added > 0, "{name}");
+            assert_eq!(by_mode[0], (want, temps + 1), "{name}: the default is mode {own}'s compile, split");
+        } else {
+            assert_eq!(by_mode[0], by_mode[own as usize], "{name}: the default is mode {own}'s compile");
+        }
 
         /* mode 4: none, and nothing but the split differs from mode 3 */
         let (three, temps3) = &by_mode[3];

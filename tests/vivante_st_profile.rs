@@ -102,7 +102,9 @@ fn with_the_st_part_active_the_limits_are_its_row() {
 /// file; forced to the constant file, no source is an f20 immediate and both
 /// values are literal constants. The default (mode 0) compiles to the forced
 /// placement of the built row, word for word: the constant file with
-/// `vivante-st`, immediates on the i.MX8MP. The compile cache keys the mode:
+/// `vivante-st` (with the row's fragment z/w split applied,
+/// `fs_mul_zw_split`, tests/vivante_st_zw_split_default.rs), immediates on
+/// the i.MX8MP. The compile cache keys the mode:
 /// the same text compiled again under the other mode is compiled again, not
 /// handed back. The only test of this file that compiles (the cache is
 /// single-threaded by contract; the mode is per thread in the host build),
@@ -128,6 +130,7 @@ fn the_lane_z_knob_forces_each_placement() {
     /// its literal constants.
     struct Out {
         words: Vec<u32>,
+        temps: u16,
         f20: Vec<f32>,
         literals: Vec<u32>,
     }
@@ -163,7 +166,7 @@ fn the_lane_z_knob_forces_each_placement() {
             let data = unsafe { core::slice::from_raw_parts(sh.viv.const_data, n) };
             literals = (0..n).filter(|&k| kinds[k] == SHC_VIV_CONST_LITERAL).map(|k| data[k]).collect();
         }
-        Out { words, f20, literals }
+        Out { words, temps: sh.temps, f20, literals }
     }
 
     let (half, quarter) = (0.5f32.to_bits(), 0.25f32.to_bits());
@@ -184,7 +187,21 @@ fn the_lane_z_knob_forces_each_placement() {
     assert_eq!(knob::set_mode(LANE_Z_LITERALS_PROFILE), LANE_Z_LITERALS_CONSTANT_FILE);
     let profile = compile();
     let own = if READS_LANE_Z_LITERALS { &imm } else { &cf };
-    assert_eq!(profile.words, own.words, "the default is the row's own placement");
+    if yakogl::vivante::profile::ACTIVE.fs_mul_zw_split {
+        /* the ST row's default also splits the fragment mul/mad z/w lanes */
+        use yakogl::shaderc::online::arena::Arena;
+        use yakogl::shaderc::online::vivante::zw_split::split_zw_encoded;
+        let n = own.words.len() / 4;
+        let mut want = own.words.clone();
+        want.resize(n * 12, 0);
+        let mut room = vec![0u8; 16 * (n + 2)];
+        let tmp = u8::try_from(own.temps).expect("a register number");
+        let added = split_zw_encoded(&Arena::new(&mut room), &mut want, n, tmp, &mut []).expect("the split");
+        want.truncate((n + added) * 4);
+        assert_eq!(profile.words, want, "the default is the row's own placement, split");
+    } else {
+        assert_eq!(profile.words, own.words, "the default is the row's own placement");
+    }
     assert_eq!(profile.literals, own.literals);
     assert_eq!(READS_LANE_Z_LITERALS, !cfg!(feature = "vivante-st"));
 }
