@@ -41,6 +41,13 @@
 #            reused with it. The i.MX8MP rows are built for the Verdin i.MX8MP,
 #            which is away: run i.MX8MP images on the Armadillo-X2 (the x2
 #            names of tools/cts/board-stage.sh).
+# V3D_GL_TEST_MRT4=1 (environment, pi4, reterminal and pi5 only): every gl_test row also gets
+#            -DCONFIG_V3D_GL_TEST_MRT4=y (the image calls v3d_debug_set_draw_targets(4) at
+#            startup and case 245 'mrt4' runs; the symbol selects YAKOGL_TEST_KNOBS, see
+#            driver/samples/zephyr/gl_test/Kconfig and docs/notes/mrt4-v3d-pvr.md). glmark2 rows
+#            never get it. Unset or 0: the commands are exactly as without the switch. The
+#            argument is part of the row's args hash, so a directory built without it is
+#            refused (rc=exists), not reused. On am62p and imx8mp the script refuses it.
 # PVR_ARM_CONF=<file> (environment, am62p only; set by tools/cts/board-stage.sh
 #            am62p common from PVR_ARM): an absolute path to an overlay conf
 #            (Kconfig lines) added to the glmark2 and gl_test rows'
@@ -154,6 +161,7 @@ pi5)
     MARKER='board: PM watchdog resets' ;;   # rpi_wdog.c, shared with the Pi 4
 *) die "board must be am62p, pi4, reterminal, pi5 or imx8mp, not '$BOARD'" ;;
 esac
+[ "${V3D_GL_TEST_MRT4:-}" != 1 ] || case "$BOARD" in pi4 | reterminal | pi5) ;; *) die "V3D_GL_TEST_MRT4=1 is for the V3D boards (pi4, reterminal, pi5), not $BOARD" ;; esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
 NEW_MARKER='board: watchdog armed'
 # the printf format of the build line the image prints first ("sample: build
@@ -188,6 +196,7 @@ row_args() {
         if [ "${MSAA_FBO:-}" = 1 ] && [ -n "$PVR_ARM_CONF" ]; then ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf;$PVR_ARM_CONF")
         elif [ "${MSAA_FBO:-}" = 1 ]; then ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf")
         elif [ -n "$PVR_ARM_CONF" ]; then ARGS+=("-DEXTRA_CONF_FILE=$PVR_ARM_CONF"); fi
+        if [ "${V3D_GL_TEST_MRT4:-}" = 1 ]; then ARGS+=("-DCONFIG_V3D_GL_TEST_MRT4=y"); fi
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
