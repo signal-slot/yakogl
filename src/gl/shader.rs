@@ -983,6 +983,53 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
+    /// The heap count (`util::heap_stats`, the C entry `yakogl_heap_stats`)
+    /// follows what the objects hold: a source copy is its text and the
+    /// NUL, a new source replaces the old one, a link takes the program's
+    /// blocks, and the deletes give everything back. Read as this thread's
+    /// own count: a test without a context may take a block meanwhile.
+    #[test]
+    fn the_heap_count_follows_the_sources_and_returns_after_the_deletes() {
+        let gl = TestGl::new(8, 8);
+        let start = util::heap_thread_net();
+        let held = || util::heap_thread_net().wrapping_sub(start);
+        // SAFETY: plain GL calls.
+        unsafe {
+            let s = glCreateShader(GL_FRAGMENT_SHADER);
+            assert_eq!(held(), 0, "a shader without a source holds nothing");
+            set_source(s, "void main() {}");
+            assert_eq!(held(), 15, "the text and its NUL");
+            set_source(s, "void main() { gl_FragColor = vec4(1.0); }");
+            assert_eq!(held(), 42, "the new copy in place of the old one");
+            glDeleteShader(s);
+            assert_eq!(held(), 0);
+
+            let v = gl.shader(GL_VERTEX_SHADER, "passthrough.vert");
+            let f = gl.shader(GL_FRAGMENT_SHADER, "uniform_color.frag");
+            let sources = held();
+            let texts = crate::testutil::shader_source("passthrough.vert").len()
+                + crate::testutil::shader_source("uniform_color.frag").len();
+            assert!(sources >= texts, "the two source copies, and what a compile keeps");
+            let p = glCreateProgram();
+            glAttachShader(p, v);
+            glAttachShader(p, f);
+            glLinkProgram(p);
+            let mut linked: GLint = 0;
+            glGetProgramiv(p, GL_LINK_STATUS, &mut linked);
+            assert_eq!(linked, 1);
+            assert!(held() > sources, "a linked program holds its uniform blocks");
+            let (now, peak) = util::heap_stats();
+            assert!(now >= held() && peak >= now);
+
+            glDeleteProgram(p);
+            assert_eq!(held(), sources, "the program's blocks went with it");
+            glDeleteShader(v);
+            glDeleteShader(f);
+            assert_eq!(held(), 0, "the deletes gave back every block");
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
     #[test]
     fn deleting_a_detached_shader_is_immediate() {
         let gl = TestGl::new(8, 8);
