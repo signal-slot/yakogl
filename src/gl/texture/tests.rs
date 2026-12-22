@@ -30,6 +30,7 @@ mod negative_api_errors;
 mod no_cpu_view;
 mod parameters;
 mod round2_regressions;
+mod share_group;
 mod source_sizes;
 mod src_row_bytes;
 mod storage_reallocation;

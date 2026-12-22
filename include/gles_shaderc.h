@@ -530,7 +530,8 @@ int shc_online_keep_stats(size_t *in_use, size_t *peak);
  * group are one "share groups" slot. A slot in use is a name the application
  * holds, or a deleted object another object still uses.
  * capacity: the length of the static table (MAX_* of src/gl/context.rs;
- * MAX_CONTEXTS for the share groups too). Slot 0 of an object table is never
+ * MAX_SHARE_GROUPS for the share groups, which a build sets with
+ * YAKOGL_MAX_SHARE_GROUPS). Slot 0 of an object table is never
  * an object, so peak reaches capacity - 1 at most; contexts, share groups
  * and syncs use every slot. Buffers and vertex arrays go on in heap records
  * past their static table, so their peak can pass capacity.

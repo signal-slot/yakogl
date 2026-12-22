@@ -23,7 +23,7 @@ use core::iter::Peekable;
 use super::consts::*;
 use super::context::{
     self, gl_trace, obj_index, obj_name, GlAttribBind, GlContext, GlProgram, CAP_COMBINED_TEXTURE_UNITS, CAP_SAMPLERS,
-    CAP_TEXTURE_UNITS, MAX_ATTRIB_BINDS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS,
+    CAP_TEXTURE_UNITS, MAX_ATTRIB_BINDS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS,
     OBJ_PROGRAM,
 };
 use super::draw;
@@ -134,40 +134,40 @@ pub(super) struct ProgBlocks {
     pub count: u8,
 }
 
-/// File-static state of this module, per context and program.
+/// File-static state of this module, per share group and program.
 struct ProgState {
     /// Each program's range of its context's location pool.
-    loc: [[LocRange; MAX_PROGRAMS]; MAX_CONTEXTS],
-    pool: [LocPool; MAX_CONTEXTS],
+    loc: [[LocRange; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
+    pool: [LocPool; MAX_SHARE_GROUPS],
     /// The table the link in progress builds.
-    building: [ProgLocTable; MAX_CONTEXTS],
+    building: [ProgLocTable; MAX_SHARE_GROUPS],
     /// The active uniform blocks of each program (glLinkProgram).
-    blocks: [[ProgBlocks; MAX_PROGRAMS]; MAX_CONTEXTS],
-    log: [[[u8; INFO_LOG_SIZE]; MAX_PROGRAMS]; MAX_CONTEXTS],
+    blocks: [[ProgBlocks; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
+    log: [[[u8; INFO_LOG_SIZE]; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// glDeleteProgram of the current program: flagged (DELETE_STATUS true,
     /// still a program) until it stops being current (GL ES 3.0 2.12.3).
-    delete_pending: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    delete_pending: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// What the last glValidateProgram decided (GL_VALIDATE_STATUS). GL says
     /// the initial value is GL_FALSE and that a link resets it: it is the
     /// answer of a command that was run, not a property of the program, so it
     /// cannot be derived from the link status.
-    validated: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    validated: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// How many varyings glTransformFeedbackVaryings asked the next link
     /// to capture (interleaved). This GPU path captures none, so a link
     /// with any fails (`glLinkProgram`).
-    tf_varyings: [[u32; MAX_PROGRAMS]; MAX_CONTEXTS],
+    tf_varyings: [[u32; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// GL_PROGRAM_BINARY_RETRIEVABLE_HINT as glProgramParameteri last set
     /// it (GL_FALSE at creation); only stored and answered, as no binary
     /// format exists to retrieve into.
-    binary_retrievable: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    binary_retrievable: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// The last link compiled the vertex shader again with the attribute
     /// layout (`attrib_layout`): its record has one row per active location,
     /// so an aliased name may have no row, and glGetAttribLocation answers
     /// a bound name from the bindings.
-    relinked: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    relinked: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// The last link's vertex shader says `#version 300 es`: its uniforms
     /// follow ES 3.0 2.12.6 to the letter (`setter_accepts`).
-    es300: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    es300: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// With `relinked`: the program's own copy of the ACTIVE entries of the
     /// map the link decided (declared order, each with its location and
     /// declared type), from which GL_ACTIVE_ATTRIBUTES, glGetActiveAttrib,
@@ -176,12 +176,12 @@ struct ProgState {
     /// location have one row between them. A heap block (`util::malloc`),
     /// null when not relinked or when the compile did not describe its
     /// declared attributes (`gl_type` 0), in which case the rows answer.
-    active_attribs: [[*mut ActiveAttribs; MAX_PROGRAMS]; MAX_CONTEXTS],
+    active_attribs: [[*mut ActiveAttribs; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// glBindAttribLocation's names the 32-byte `GlAttribBind::name` field
     /// cannot hold whole, by bind index ([`Binds`]): a heap block
     /// (`util::malloc`) of [`MAX_ATTRIB_BINDS`] names, null while the
     /// program has no such name.
-    bind_longs: [[*mut [HeapName; MAX_ATTRIB_BINDS]; MAX_PROGRAMS]; MAX_CONTEXTS],
+    bind_longs: [[*mut [HeapName; MAX_ATTRIB_BINDS]; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// Bring-up: names an application asked for that the program does not
     /// have, still to be logged (see [`glGetUniformLocation`]); `!started`
     /// means the budget has not been handed out yet.

@@ -238,11 +238,11 @@ fn bound_srgb_decode(b: &GlesTextureBind) -> bool {
     let ti =
         if name == 0 { crate::gl::texture::default_slot(target) } else { c.texture_ref(name).map(|_| name as usize) };
     let Some(ti) = ti else { return true };
-    let (index, t) = (c.index, &c.objs_ref().textures[ti]);
+    let t = &c.objs_ref().textures[ti];
     if !t.used {
         return true;
     }
-    crate::gl::texture::srgb_decode_for_unit(index, unit, t, ti) != GL_SKIP_DECODE_EXT
+    crate::gl::texture::srgb_decode_for_unit(c, unit, t, ti) != GL_SKIP_DECODE_EXT
 }
 
 impl Key {

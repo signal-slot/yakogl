@@ -29,7 +29,7 @@ use super::consts::{
 };
 /// The largest native buffer side (the render-target limit).
 use super::context::MAX_SURFACE_SIDE as MAX_NATIVE_SIDE;
-use super::context::{self, gl_trace, GlContext, MAX_CONTEXTS};
+use super::context::{self, gl_trace, GlContext, MAX_CONTEXTS, MAX_SHARE_GROUPS};
 use super::egl_consts::*;
 use super::types::*;
 use super::{draw, framebuffer, texture};
@@ -600,6 +600,27 @@ impl EglState {
 
     fn lookup_context(&mut self, c: EGLContext) -> Option<usize> {
         (0..MAX_CONTEXTS).find(|&i| self.ctx[i].used && self.context_handle(i) == c)
+    }
+
+    /// The share groups the EGL contexts need between them: one for each
+    /// group they hold, and one for each context that holds none yet (its
+    /// first eglMakeCurrent, or a context made to share with it, takes a
+    /// new one).
+    fn groups_needed(&self) -> usize {
+        let held = (0..MAX_SHARE_GROUPS).filter(|&g| self.ctx.iter().any(|c| c.used && c.group as usize == g)).count();
+        held + self.ctx.iter().filter(|c| c.used && c.group == context::GROUP_NONE).count()
+    }
+
+    /// eglCreateContext fails because there is no share group left.
+    /// EGL_BAD_ALLOC alone reads as "out of memory", so the log names the
+    /// limit and the build option that sets it, as it does for contexts.
+    fn no_share_group(&mut self) -> EGLContext {
+        glog!(
+            "eglCreateContext: all {} share groups are in use (the limit is the build option YAKOGL_MAX_SHARE_GROUPS; a context with no share context needs one of its own): EGL_BAD_ALLOC",
+            MAX_SHARE_GROUPS
+        );
+        self.error = EGL_BAD_ALLOC;
+        NO_CONTEXT
     }
 
     fn lookup_surface(&mut self, s: EGLSurface) -> Option<usize> {
@@ -1961,8 +1982,8 @@ pub unsafe extern "C" fn eglCreateContext(
         if e.ctx[si].group == context::GROUP_NONE {
             let g = context::gl_group_alloc(context::GROUP_NONE);
             if g == context::GROUP_NONE {
-                e.error = EGL_BAD_ALLOC;
-                return NO_CONTEXT;
+                /* contexts made without EGL hold every group */
+                return e.no_share_group();
             }
             e.ctx[si].group = g;
         }
@@ -1982,6 +2003,15 @@ pub unsafe extern "C" fn eglCreateContext(
         return NO_CONTEXT;
     }
     if let Some(i) = e.ctx.iter().position(|c| !c.used) {
+        /* A context with no share context is a share group of its own. It
+         * takes the group at its first eglMakeCurrent, so the room is
+         * checked here: the application learns it from eglCreateContext,
+         * as EGL 1.5 3.7.1 says (EGL_BAD_ALLOC), and not from a context
+         * that can never be current. With YAKOGL_MAX_SHARE_GROUPS at its
+         * default there is a group for every context. */
+        if share == context::GROUP_NONE && e.groups_needed() >= MAX_SHARE_GROUPS {
+            return e.no_share_group();
+        }
         /* a handle on the group being shared, so that it outlives the
          * context that made it; GROUP_NONE until this context is current */
         let group = if share == context::GROUP_NONE { share } else { context::gl_group_alloc(share) };
@@ -4320,6 +4350,76 @@ mod tests {
             1,
             "{logs:?}"
         );
+    }
+
+    /// The share groups are a table of their own (`YAKOGL_MAX_SHARE_GROUPS`),
+    /// which may be shorter than the context pool. Every part holds for
+    /// every value of the two settings; a part a build's values cannot
+    /// reach is left out (the refusal needs fewer groups than contexts).
+    #[test]
+    fn a_share_group_past_the_limit_says_which_limit() {
+        let gl = TestGl::new(8, 8);
+        let mut egl = Egl::new(&gl);
+        egl.free_testgl_context();
+        let s = egl.pbuffer(CONFIG_1X, 4, 4);
+        let group_lines = |logs: &[String]| logs.iter().filter(|l| l.contains("YAKOGL_MAX_SHARE_GROUPS")).count();
+
+        /* a context with no share context for each group: the first is
+         * current and holds its group, the others take theirs later */
+        let own: Vec<EGLContext> = (0..MAX_SHARE_GROUPS).map(|_| egl.context(CONFIG_1X)).collect();
+        assert!(own.iter().all(|c| !c.is_null()), "0x{:x}", egl_error());
+        assert_eq!(egl.make_current(s, own[0]), TRUE);
+        let tex = texture(8, 2);
+        assert_eq!(group_lines(&gl.logs()), 0, "no line while there is room");
+
+        if MAX_SHARE_GROUPS < MAX_CONTEXTS {
+            /* a context slot is free, a group is not */
+            assert!(egl.context(CONFIG_1X).is_null());
+            assert_eq!(egl_error(), EGL_BAD_ALLOC);
+            let want = format!("all {} share groups are in use", MAX_SHARE_GROUPS);
+            let logs = gl.logs();
+            assert_eq!(logs.iter().filter(|l| l.contains(&want)).count(), 1, "{logs:?}");
+            assert_eq!(group_lines(&logs), 1, "one line a refusal: {logs:?}");
+            assert!(
+                logs.iter().all(|l| !l.contains("YAKOGL_MAX_CONTEXTS")),
+                "the contexts are not the limit: {logs:?}"
+            );
+        }
+
+        /* the contexts left over share the first group: each sees its objects */
+        let sharers: Vec<EGLContext> =
+            (MAX_SHARE_GROUPS..MAX_CONTEXTS).map(|_| egl.shared_context(CONFIG_1X, own[0])).collect();
+        assert!(sharers.iter().all(|c| !c.is_null()), "0x{:x}", egl_error());
+        assert_eq!(group_lines(&gl.logs()), 0, "a context that shares needs no group");
+        for c in &sharers {
+            assert_eq!(egl.make_current(s, *c), TRUE, "0x{:x}", egl_error());
+            // SAFETY: plain GL call.
+            assert_eq!(unsafe { glIsTexture(tex) }, 1, "the group's texture");
+            assert_eq!(context::current().unwrap().group, 0);
+        }
+        /* and a context of another group does not */
+        for c in &own[1..] {
+            assert_eq!(egl.make_current(s, *c), TRUE, "0x{:x}", egl_error());
+            // SAFETY: plain GL call.
+            assert_eq!(unsafe { glIsTexture(tex) }, 0, "another group's name is nothing here");
+        }
+        assert_eq!(state().groups_needed(), MAX_SHARE_GROUPS);
+
+        /* the first group goes with the last of its contexts, and its slot
+         * is a new context's */
+        assert_eq!(egl.release(), TRUE);
+        for c in sharers.iter().chain(&own[..1]) {
+            // SAFETY: a live context handle.
+            assert_eq!(unsafe { eglDestroyContext(egl.dpy, *c) }, TRUE);
+        }
+        assert!(!context::group_is_held(0));
+        let again = egl.context(CONFIG_1X);
+        assert!(!again.is_null(), "0x{:x}", egl_error());
+        assert_eq!(egl.make_current(s, again), TRUE, "0x{:x}", egl_error());
+        assert_eq!(context::current().unwrap().group, 0, "the slot is taken again");
+        // SAFETY: plain GL call.
+        assert_eq!(unsafe { glIsTexture(tex) }, 0, "a new group starts empty");
+        assert_eq!(group_lines(&gl.logs()), 0);
     }
 
     #[test]

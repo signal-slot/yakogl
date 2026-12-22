@@ -18,7 +18,7 @@
 //! through [`free`] or [`move_record`], so the bitmap of the heap slots in use
 //! stays the mirror of their `GlBuffer::used`.
 
-use super::context::{objects, GlBuffer, MAX_BUFFERS, MAX_CONTEXTS};
+use super::context::{objects, GlBuffer, MAX_BUFFERS, MAX_SHARE_GROUPS};
 use super::high_water::{self, Table};
 use super::types::GLuint;
 use crate::osal::OsalGpuMem;
@@ -61,12 +61,12 @@ struct BufferHeap {
 
 /// Per share group (index = `GlContext::group`), beside `GROUPS`, so that the
 /// `#[repr(C)]` objects the C suite reads do not change.
-static HEAPS: Global<[BufferHeap; MAX_CONTEXTS]> = Global::zeroed();
+static HEAPS: Global<[BufferHeap; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 fn heap(group: u8) -> &'static mut BufferHeap {
     // SAFETY: single-threaded by contract (util::Global); no caller keeps a
     // reference into HEAPS across a call to this module.
-    unsafe { &mut HEAPS.get()[group as usize % MAX_CONTEXTS] }
+    unsafe { &mut HEAPS.get()[group as usize % MAX_SHARE_GROUPS] }
 }
 
 /// A record as memset(0) leaves it: a free slot.

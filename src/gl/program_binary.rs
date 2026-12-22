@@ -14,7 +14,7 @@
 //! again and runs the normal link ([`program::link_with`]), which resets
 //! everything a link resets: link status, info log, uniforms, validation.
 //!
-//! The store is one heap block per `[MAX_CONTEXTS][MAX_PROGRAMS]` slot,
+//! The store is one heap block per `[MAX_SHARE_GROUPS][MAX_PROGRAMS]` slot,
 //! keyed by (share group, program name), holding the binary's bytes.
 //!
 //! Not in a `report-es2` build: `es3.rs` keeps the ES 2.0 answers there and
@@ -23,7 +23,7 @@
 use core::ffi::c_char;
 
 use super::consts::*;
-use super::context::{obj_index, GlAttribBind, GlContext, MAX_ATTRIB_BINDS, MAX_CONTEXTS, MAX_PROGRAMS};
+use super::context::{obj_index, GlAttribBind, GlContext, MAX_ATTRIB_BINDS, MAX_PROGRAMS, MAX_SHARE_GROUPS};
 use super::program::{self, LinkInputs};
 use super::program_binary_format as fmt;
 use super::shader::INFO_LOG_SIZE;
@@ -38,16 +38,16 @@ pub const GL_PROGRAM_BINARY_FORMAT_YAKOGL: GLenum = fmt::GL_PROGRAM_BINARY_FORMA
 struct Store {
     /// The kept binary of each program (`util::malloc`), or null. Its length
     /// is in its own header.
-    kept: [[*mut u8; MAX_PROGRAMS]; MAX_CONTEXTS],
+    kept: [[*mut u8; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// The program linked, but its binary could not be kept (out of
     /// memory): `glGetProgramBinary` answers GL_OUT_OF_MEMORY (design (d) 4).
-    lost: [[bool; MAX_PROGRAMS]; MAX_CONTEXTS],
+    lost: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
 }
 
 static STORE: Global<Store> = Global::zeroed();
 
 fn slot(group: u8, program: GLuint) -> (usize, usize) {
-    (group as usize % MAX_CONTEXTS, obj_index(program) % MAX_PROGRAMS)
+    (group as usize % MAX_SHARE_GROUPS, obj_index(program) % MAX_PROGRAMS)
 }
 
 /// The kept binary of `program`, if any.
@@ -420,7 +420,7 @@ pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> R
 /// Unit tests: free every kept binary.
 #[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
-    for g in 0..MAX_CONTEXTS {
+    for g in 0..MAX_SHARE_GROUPS {
         for h in 0..MAX_PROGRAMS {
             forget(g as u8, (h as GLuint) << 1);
         }

@@ -16,10 +16,12 @@
 #        [RUST_TARGET_CPU=cortex-a53] [CARGO_PROFILE=release|dev] \
 #        [CARGO=cargo] [RUSTUP_TOOLCHAIN=...] [BUILD_STD=1] \
 #        [RUST_LINKAGE=staticlib|external] \
-#        [YAKOGL_MAX_PROGRAMS=<n>] \
+#        [YAKOGL_MAX_PROGRAMS=<n>] [YAKOGL_MAX_SHARE_GROUPS=<n>] \
 #        [BOARD_CFLAGS='...']
 # YAKOGL_MAX_PROGRAMS is the program table's length (default 512; one fewer
 # programs can exist at once), for the crate and the C headers alike.
+# YAKOGL_MAX_SHARE_GROUPS is the share groups that can exist at once (default:
+# one for every context); an application whose contexts all share sets 1.
 # The board's register base, carveout and hooks are not build options: the
 # application registers them at run time (include/gles_osal_baremetal.h,
 # osal_bm_board_config()) and init refuses without them.
@@ -146,6 +148,11 @@ CARGO_ENV += CC_$(RUST_TARGET_US)='$(CC)' AR_$(RUST_TARGET_US)='$(AR)'
 ifneq ($(YAKOGL_MAX_PROGRAMS),)
 CARGO_ENV += YAKOGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
 CFLAGS += -DGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
+endif
+# For the crate only (src/gl/context.rs MAX_SHARE_GROUPS): no C header has a
+# table of this length.
+ifneq ($(YAKOGL_MAX_SHARE_GROUPS),)
+CARGO_ENV += YAKOGL_MAX_SHARE_GROUPS=$(YAKOGL_MAX_SHARE_GROUPS)
 endif
 
 empty :=
