@@ -1491,9 +1491,9 @@ fn shapes_met_on_the_line_are_refused_by_name() {
     let cases: &[(u32, &str, &str)] = &[
         (
             SHC_STAGE_FRAGMENT,
-            "precision mediump float; uniform int l; const int k = 1; void main() { int j = l * int(1) * k; \
-             gl_FragColor = vec4(float(j)); }",
-            "an integer sum or product GLSL's reassociate_constant reorders",
+            "precision mediump float; varying float v; void main() { int q = int(v) * 2 * 3; int p = q * 4; \
+             gl_FragColor = vec4(float(p)); }",
+            "an integer sum or product GLSL's reassociate_constant reorders (across a grafted local",
         ),
         (
             SHC_STAGE_FRAGMENT,

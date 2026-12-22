@@ -189,8 +189,11 @@ impl Walk<'_, '_> {
 /// (opt_algebraic.cpp:175-216, :265-284 take any type): a constant
 /// operand and the other operand a tree of the same operation, read once
 /// or a grafted local's right-hand side, with a constant in it
-/// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). The port of GLSL's passes
-/// (`glsl::passes_nir`, this file) moves float trees only: refused by
+/// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). `glsl::passes_nir` makes
+/// that swap inside the IR's trees (`Tree::reassoc_op`), before this runs,
+/// so the module this reads has a swap only where it moves nothing: what
+/// is left is a tree the port does not move, across a grafted local
+/// ([`across_grafts`] moves float trees only) or past a swizzle, refused by
 /// name.
 pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
@@ -231,8 +234,8 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
                 for x in &t[..2] {
                     if konst(x.val) {
                         return Err(shape(
-                            "an integer sum or product GLSL's reassociate_constant reorders (the port moves float \
-                             trees only)",
+                            "an integer sum or product GLSL's reassociate_constant reorders (across a grafted local \
+                             or a swizzle; not built)",
                         ));
                     }
                     if let Some(n) = node(x.val, a) {

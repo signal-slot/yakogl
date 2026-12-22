@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #494 item snir-cr1-nested2, not a dEQP file: an integer sum or product with constants (a const variable among them) that GLSL's reassociate_constant reorders, under a nested fragment if (CR1), the blocker class of random.conditionals.fragment.88.

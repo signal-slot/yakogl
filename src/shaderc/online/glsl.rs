@@ -1255,6 +1255,15 @@ fn is_const(op: &IrOp) -> bool {
     matches!(op, IrOp::ConstF32(_))
 }
 
+/// `x` is a literal operand of a tree of operation `op`: an integer one
+/// for an integer sum or product ([`Tree::reassoc_op`]), else [`is_const`].
+fn literal_of(op: AluOp, x: &IrOp) -> bool {
+    match op {
+        AluOp::Iadd | AluOp::Imul => matches!(x, IrOp::ConstI32(_)),
+        _ => is_const(x),
+    }
+}
+
 /// `gl_type` names a float matrix.
 fn is_matrix(gl_type: u16) -> bool {
     use crate::gl::consts as gl;
@@ -1488,6 +1497,20 @@ impl Tree<'_, '_, '_> {
             IrOp::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) => Some(a),
             _ => None,
         }
+    }
+
+    /// The operation of a node `reassociate_constant` walks: [`Tree::tree_op`]'s,
+    /// and for the shader NIR's entry also a `Plain` integer sum or product
+    /// (opt_algebraic.cpp:175-216, :266-283 take any type; the walks'
+    /// entry keeps floats only). Panfrost has no `int16` (pan_screen.c), so
+    /// `lower_precision` puts no conversion inside an integer tree.
+    fn reassoc_op(&self, v: ValueId) -> Option<AluOp> {
+        if !self.fold && self.m.origin_of(v) == Some(Origin::Plain) {
+            if let Some(IrOp::Alu(a @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
+                return Some(a);
+            }
+        }
+        self.tree_op(v)
     }
 
     /// The operand `s` of `parent` is read whole, lane for lane: no
@@ -2200,12 +2223,12 @@ impl Tree<'_, '_, '_> {
     fn reassociate(&mut self) -> Result<(), MaliError> {
         for i in 0..self.instrs.len() {
             let v = ValueId(i as u32);
-            let Some(op) = self.tree_op(v) else { continue };
+            let Some(op) = self.reassoc_op(v) else { continue };
             let Some(IrOp::Alu(_, s)) = self.op(v) else { continue };
             if self.invariant(v) {
                 continue;
             }
-            let c = [0, 1].map(|k| self.op(s[k].val).as_ref().is_some_and(is_const));
+            let c = [0, 1].map(|k| self.op(s[k].val).as_ref().is_some_and(|x| literal_of(op, x)));
             let at = match c {
                 [true, false] => 0,
                 [false, true] => 1,
@@ -2242,14 +2265,16 @@ impl Tree<'_, '_, '_> {
         depth: usize,
     ) -> Result<bool, MaliError> {
         let ir2 = ir2s.val;
-        if depth > MAX_TREE || !self.inline(ir2) || self.tree_op(ir2) != Some(op) {
+        if depth > MAX_TREE || !self.inline(ir2) || self.reassoc_op(ir2) != Some(op) {
             return Ok(false);
         }
         /* `lower_precision` ran first: where `ir2` is of another class
          * than `ir1`, Mesa's tree holds a conversion between them, an
          * expression of another operation, and the walk stops there
-         * (:179-180); a class not known: refused */
+         * (:179-180); a class not known: refused. An integer tree has no
+         * class and no conversion in it ([`Tree::reassoc_op`]) */
         match (self.class(ir1), self.class(ir2)) {
+            _ if matches!(op, AluOp::Iadd | AluOp::Imul) => {}
             (Prec::High, Prec::High) | (Prec::Medium, Prec::Medium) => {}
             (Prec::High | Prec::Medium, Prec::High | Prec::Medium) => return Ok(false),
             _ => return Err(MaliError::ArithConstant),
@@ -2268,7 +2293,7 @@ impl Tree<'_, '_, '_> {
             }
             mixed = true;
         }
-        let c2 = [0, 1].map(|k| self.op(s2[k].val).as_ref().is_some_and(is_const));
+        let c2 = [0, 1].map(|k| self.op(s2[k].val).as_ref().is_some_and(|x| literal_of(op, x)));
         let swap = match c2 {
             [true, true] => return Ok(false),
             [true, false] => Some(1),
