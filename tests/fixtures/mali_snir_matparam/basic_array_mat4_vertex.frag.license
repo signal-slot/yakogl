@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_vertex as dEQP-GLES2 writes it: taken verbatim from the DEQP_ES2_PROGRAMS harvest (tools/cts/deqp-es2-programs.sh, program 21aba46d9ee3ef51) at VK-GL-CTS 93bca01.

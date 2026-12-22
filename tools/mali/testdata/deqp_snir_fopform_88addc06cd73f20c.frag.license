@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of a program of dEQP-GLES2 case dEQP-GLES2.functional.shaders.random.exponential.fragment.13 (VK-GL-CTS 93bca01, NOTICE 5), from the DEQP_ES2_PROGRAMS harvest (tools/cts/deps.toml); plan #494 item snir-pin-fopform-s0 (tests/mali_snir_fopform_s0.rs).

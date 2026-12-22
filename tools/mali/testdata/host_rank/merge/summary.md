@@ -1,1 +1,0 @@
-HOST-ONLY: synthetic fixture.

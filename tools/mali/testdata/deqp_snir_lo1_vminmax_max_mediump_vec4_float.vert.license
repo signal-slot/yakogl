@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vert shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.operator.common_functions.max.mediump_vec4_float_vertex (VK-GL-CTS 93bca01), verbatim from tools/mali/testdata/deqp_c1_vminmax_max_mediump_vec4_float.vert; reference by tools/mali/deqp_ref.sh --instrument shim (plan #494 item snir-leftopen-c1).

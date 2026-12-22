@@ -1,1 +1,0 @@
-gl_test: case 252 tqprobe: SKIP (CONFIG_GL_TEST_PVR_TQ off)

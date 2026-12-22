@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# tri run: the LPGPR1..3 record words
-594b0414 ff403f80 35706c4e

@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_fragment as dEQP-GLES2 (VK-GL-CTS 93bca01, NOTICE 5) writes it, verbatim from the dEQP-GLES2 case program sources (HOST-ONLY; plan #435 item fssel-refs).

@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gc-pool-oom-cube4: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slice rows103-115 (Armadillo-X2).
-# Cause: texture.units.all_units.only_cube.4 uploads cube map data until the 128 MiB GPU pool is full (glGetError GL_OUT_OF_MEMORY, ResourceError); dEQP then stops the entry, so the 39 texture.vertex.2d filtering and wrap cases behind it in the same table entry have no result (NoResult). Reproduced twice at 5b091df8.
-# issue: new (text in final1)
-dEQP-GLES3.functional.texture.units.all_units.only_cube.4
-dEQP-GLES3.functional.texture.vertex.2d.filtering.*
-dEQP-GLES3.functional.texture.vertex.2d.wrap.*

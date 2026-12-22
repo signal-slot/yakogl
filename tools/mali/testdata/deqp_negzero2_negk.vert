@@ -1,9 +1,0 @@
-attribute vec4 dEQP_Position;
-uniform mediump float o;
-varying mediump float g;
-
-void main()
-{
-	gl_Position = dEQP_Position;
-	g = 1.0 < -0.0 * o ? 2.0 : o;
-}

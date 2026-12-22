@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vert shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_mat3_fragment (VK-GL-CTS 93bca01), verbatim from the host dEQP-GLES2 program dump at da11eb6b (tools/cts/deqp-es2-programs.sh); reference by tools/mali/deqp_ref.sh --instrument shim (plan #494 item fix-s3b-cf6m).

@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of an item snir-fail-loops pair (plan #557, issue #11251): dEQP-GLES2.functional.shaders.loops.do_while_uniform_iterations.mixed_break_continue_vertex (VK-GL-CTS 93bca01) as deqp_s3b_vsloop_dwexits_mixed_uni has it, the vertex shader declaring `highp vec4 res = coords;` (tests/mali_s3b_vsloop_dwexits.rs a_highp_mixed_loop_is_a_gap).

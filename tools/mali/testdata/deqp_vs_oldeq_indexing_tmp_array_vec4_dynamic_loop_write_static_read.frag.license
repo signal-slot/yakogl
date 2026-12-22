@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of the program of dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_dynamic_loop_write_static_read_vertex (and 0 other case(s) with the same text) as dEQP-GLES2 (VK-GL-CTS 93bca01) writes it; plan #494 item pin-vs-oldpath-equal.

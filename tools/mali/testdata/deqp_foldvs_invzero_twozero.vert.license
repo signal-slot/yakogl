@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-Written by hand for plan #336 item vs-invzero-fix2, not a dEQP file: an invariant gl_Position of u_mat * vec4(a_position.x, 0.0, 0.0, a_position.w): two terms fold away, Mesa's head is column 3, then column 0; tests/mali_deqp_foldvs_invzero.rs.

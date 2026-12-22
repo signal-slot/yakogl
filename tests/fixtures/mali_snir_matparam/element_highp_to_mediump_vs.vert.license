@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-Written for tests/mali_snir_matparam.rs after the form of the dEQP-GLES2 uniform_api cases (an element of a uniform matrix array passed to a function's matrix parameter), with a highp array and a mediump parameter: the element copied to the parameter at one bit size, no lower_precision temporary.

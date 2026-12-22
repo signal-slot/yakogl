@@ -1,1 +1,0 @@
-attribute highp vec4 a_pos; attribute highp vec3 a_n; varying vec2 v_uv; varying vec3 v_n; void main() { gl_Position = a_pos; v_uv = a_pos.xy * 0.5; v_n = a_n; }

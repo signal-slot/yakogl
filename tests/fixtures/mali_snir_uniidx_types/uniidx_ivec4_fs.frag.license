@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-The fragment shader of a program written for tests/mali_snir_uniidx_types.rs in the form of dEQP-GLES2's shaders.indexing.uniform_array cases (an int, ivecN, bool or bvecN uniform array read at a run-time index), which dEQP-GLES2 writes for float arrays only.

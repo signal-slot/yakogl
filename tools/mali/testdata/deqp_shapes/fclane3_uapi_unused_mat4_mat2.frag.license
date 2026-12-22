@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-A shader of a plan #435 item fclane-refs-uapi pair, taken verbatim from the dEQP-GLES2 uniform_api case recorded in the host measure (VK-GL-CTS, modules/gles2/functional/es2fUniformApiTests.cpp).

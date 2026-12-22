@@ -1,4 +1,0 @@
-check.sh: --changed abc123: 4 path(s), scopes: tools docs
-    every row: tools/check.sh
-ok   tools,foo [3s]
-12 ok, 0 failed, 0 gap(s)

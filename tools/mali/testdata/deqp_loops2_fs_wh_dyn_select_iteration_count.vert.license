@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2.functional.shaders.loops.while_dynamic_iterations.select_iteration_count_fragment as dEQP-GLES2 writes it: the vertex shader of deqp_loops2_fs_for_dyn_select_iteration_count byte for byte (es2fShaderLoopTests.cpp writes one vertex shader for every fragment loop case) at VK-GL-CTS 93bca01 (plan #494 item fix-fs-probe-bcsel).

@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-13-x2-gltest-ebdd2464-ab: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
-board=x2
-set=gltest
-commit=ebdd2464c1c97e3319e5a8eaf9cd9b9e673c2ff7
-date=2026-12-13
-result=cases
-variant=tiledrtab

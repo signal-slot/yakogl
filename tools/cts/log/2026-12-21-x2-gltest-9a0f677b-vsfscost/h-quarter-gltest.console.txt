@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-21-x2-gltest-9a0f677b-vsfscost: image H (E's UNK008A0, the default gl_test case list), the summary line
-gl_test: all: 0 of 49 cases failed (49 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 1 skipped, first skip case 16); precompiled hits 0, compiler runs 216

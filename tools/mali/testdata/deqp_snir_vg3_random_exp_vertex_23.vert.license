@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vert shader of dEQP-GLES2.functional.shaders.random.exponential.vertex.23 as dEQP-GLES2 writes it, verbatim from the program store of tools/cts/deqp-es2-programs.sh (VK-GL-CTS 93bca01, NOTICE 5; plan #494 item snir-vertex-g3, the vertex cases whose shader NIR path stopped at a local read once inside a built-in's argument).

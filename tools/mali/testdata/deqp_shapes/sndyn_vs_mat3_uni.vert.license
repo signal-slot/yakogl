@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vert shader of dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat3_dynamic_loop_write_dynamic_read_vertex (VK-GL-CTS 93bca01), verbatim from the host program 2b56c0356ccda1a9 of plan #435 item sndyn-refs.

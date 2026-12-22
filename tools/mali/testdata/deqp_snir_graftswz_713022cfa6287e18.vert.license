@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of a program of dEQP-GLES2.functional.shaders.operator.common_functions.mix.lowp_vec3_float_fragment, from the DEQP_ES2_PROGRAMS harvest (tools/cts/deps.toml), for plan #494 item snir-graft-swzk (tests/mali_snir_graft_swzk.rs).

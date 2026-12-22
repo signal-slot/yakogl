@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of the second program of dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2 (VK-GL-CTS 93bca01, es2fShaderInvarianceTests.cpp, its highp arguments; plan #543 item after-regress).

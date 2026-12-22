@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_vertex (VK-GL-CTS 93bca01, NOTICE 5) as dEQP-GLES2 writes it, verbatim from the DEQP_ES2_PROGRAMS harvest da11eb6b (tools/cts/deps.toml; program 8e26bbf0c66a405c; HOST-ONLY; plan #435 item sndiff-b-refs, shader NIR difference group vs.varying). The program compares gl_MaxVaryingVectors with the value the harvest wrote (8); Mesa's panfrost draw gives gl_MaxVaryingVectors its own value (32), so Mesa's words keep the IADD_IMM of 8 and compare with that value: they hold Mesa's limit, not ours.

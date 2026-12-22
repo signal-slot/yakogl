@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-The pair of tools/mali/testdata/deqp_shapes/snv55_moved_const (plan #557 item vertex55-snir): a shape of dEQP-GLES2.functional.shaders.random.all_features.vertex.55 written by hand, its reference made by tools/mali/deqp_ref.sh --instrument shim.

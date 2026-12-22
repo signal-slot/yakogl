@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2's fragment dynamic-loop support probe (s_fragmentDynamicLoopsSupported of framework/opengl/gluContextInfo.cpp, ES2ContextInfo::isFragmentDynamicLoopSupported) at VK-GL-CTS 93bca01, verbatim: ShaderLoopCase::init reports NotSupported ("Loop type is not supported") for a dynamic-loop case whose own program failed when this probe fails too (plan #494 item fix-fs-probe-bcsel).

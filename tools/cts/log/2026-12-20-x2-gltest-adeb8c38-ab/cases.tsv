@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-20-x2-gltest-adeb8c38-ab: one line per case and arm, from console.txt's 'gc_gl_test: CASE <n> arm=off|on' lines and the yk-record line after each (by hand: slices.py cases folds the two arms of a case into one name)
-case	status	value	detail
-gl_test.3.depth gc_tiled_rt=off	Pass	-	arm=off; console: CASE 3 arm=off PASS, checks 1-11 ok; record 594b0701 00000040 00000000 00000000
-gl_test.3.depth gc_tiled_rt=on	Pass	-	arm=on; console: CASE 3 arm=on PASS, checks 1-11 ok; record 594b0703 00000040 00000000 01000000
-gl_test.44.es3hdr gc_tiled_rt=off	Pass	-	arm=off; console: CASE 44 arm=off PASS, checks 1-7 ok; record 594b0702 00000040 00000000 01000000
-gl_test.44.es3hdr gc_tiled_rt=on	Pass	-	arm=on; console: CASE 44 arm=on PASS, checks 1-7 ok; record 594b0704 00000040 00000000 01000000

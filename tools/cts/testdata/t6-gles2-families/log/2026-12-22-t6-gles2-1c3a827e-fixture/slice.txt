@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# fixture of tools/cts/t6-gles2-families-selftest.sh: a Mali runner slice with a refusals.tsv
-board=t6
-set=gles2
-commit=1c3a827e9dc327bb3491c73ed9e8e25fefee39de
-date=2026-12-22
-result=cases

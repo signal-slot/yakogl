@@ -1,4 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-The vertex shader of a pair reduced from dEQP-GLES2.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_fragment (DEQP_ES2_PROGRAMS harvest, VK-GL-CTS 93bca01) for tests/mali_snir_matparam.rs: the case's uniform matrix array and its call of a function's matrix parameter with an element of it, without the case's comparison shape that the shader NIR path does not take yet.

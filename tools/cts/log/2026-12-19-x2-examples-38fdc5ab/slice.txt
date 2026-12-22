@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-19-x2-examples-38fdc5ab: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
-board=x2
-set=examples
-commit=38fdc5abcca48bdcf4bb8db90c92fedb2f5731e1
-date=2026-12-19
-result=none
-scope=examples/triangle built for armadillo_x2/mimx8ml8/a53 through the new board-layer entry (imx8mp/app_armadillo_x2.conf and .overlay), kexec-dev, measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)

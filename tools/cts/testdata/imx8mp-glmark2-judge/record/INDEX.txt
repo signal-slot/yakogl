@@ -1,3 +1,0 @@
-# synthetic record for the judge self-test
-name: gm01-build
-board: imx8mp

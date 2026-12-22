@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.asin.highp_vec2_fragment as dEQP-GLES2 (VK-GL-CTS 93bca01, NOTICE 5) writes it, verbatim from the program set of tools/cts/deqp-es2-programs.sh.

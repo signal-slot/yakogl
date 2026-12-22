@@ -1,3 +1,0 @@
-SPDX-License-Identifier: GPL-3.0-only
-SPDX-FileCopyrightText: 2010-2011 Linaro Limited
-glmark2 data/shaders/ideas-logo-shadow.{vert,frag}, a shader pair of the ideas scene (glmark2 22c527cb; glmark2 is GPL-3.0-or-later upstream, taken here as GPL-3.0-only as docs/release/license-audit.md row 18 does, https://github.com/glmark2/glmark2). The vertex file is verbatim. Plan #435 item glcel-refs.

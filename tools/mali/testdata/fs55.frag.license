@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2.functional.shaders.random.all_features.fragment.55 as dEQP-GLES2 hands it to the GL (program id 65804c487b7b5c4b of tools/cts/deqp-es2-programs.sh, VK-GL-CTS 93bca01), verbatim (plan #336 item fs55-defect-fix, HOST-ONLY).

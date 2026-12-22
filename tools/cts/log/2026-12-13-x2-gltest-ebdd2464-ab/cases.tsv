@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-13-x2-gltest-ebdd2464-ab: one line per case and arm, read from console.txt's 'gc_gl_test: CASE <n> arm=off|on' lines
-case	status	value	detail
-gl_test.3.depth gc_tiled_rt=off	Pass	-	
-gl_test.3.depth gc_tiled_rt=on	Pass	-	
-gl_test.44.es3hdr gc_tiled_rt=off	Pass	-	
-gl_test.44.es3hdr gc_tiled_rt=on	Pass	-	

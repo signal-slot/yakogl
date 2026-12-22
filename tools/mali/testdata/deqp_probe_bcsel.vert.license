@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of the probe pair: s_defaultVertexShader of framework/opengl/gluContextInfo.cpp at VK-GL-CTS 93bca01 with the varying v_color the probe's fragment shader reads declared and written (v_color = a_position), so the pair links on Mesa and on yakogl; dEQP pairs the probe with the default shader unchanged, which GLSL ES 1.00 section 4.3.5 rejects at link (plan #494 item fix-fs-probe-bcsel).

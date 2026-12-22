@@ -1,3 +1,0 @@
-dEQP-GLES3.functional.texture.vertex.2d.*
-dEQP-GLES3.functional.transform_feedback.array.*
-dEQP-GLES3.functional.ubo.*

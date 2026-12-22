@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-10-x2-gles3-aaaaaaaa-rows09-10: one line per case, made up
-case	status	value	detail
-dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.depth24_stencil8	Fail	-	made-up fail the rerun passes
-dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16i	Fail	-	made-up fail the rerun keeps
-dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail	-	made-up fail outside the rerun

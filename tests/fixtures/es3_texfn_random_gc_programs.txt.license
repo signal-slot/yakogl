@@ -1,5 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-SPDX-FileCopyrightText: 2014 The Android Open Source Project
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-The shader sources are dEQP-GLES3's (VK-GL-CTS 93bca01), verbatim from a host run of tools/cts/host-deqp-run.sh --gpu=vivante --module=gles3 with the shader sources logged, taken out by tools/cts/deqp-es2-programs.py (shaders.texture_functions but invalid.*, shaders.random.texture, shaders.random.all_features, uniform_api.random.21 and .83). The @@ lines are ours. Read by tests/es3_texfn_random_gc.rs.

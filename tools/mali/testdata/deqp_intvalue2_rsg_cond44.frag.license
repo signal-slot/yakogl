@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.random.conditionals.fragment.44 (VK-GL-CTS 93bca01), verbatim from the program the host measure tools/mali/deqp-host-measure.sh logged for it.

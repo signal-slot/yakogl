@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The fragment shader of dEQP-GLES2.functional.shaders.loops.while_dynamic_iterations.select_iteration_count_fragment as dEQP-GLES2 writes it: rebuilt line for line from the generator es2fShaderLoopTests.cpp (LOOPCASE_SELECT_ITERATION_COUNT of the while loop, ITER_COUNT one*ui_three, COUNTER_PRECISION mediump) at VK-GL-CTS 93bca01, the twin of deqp_loops2_fs_for_dyn_select_iteration_count.frag (plan #494 item fix-fs-probe-bcsel).

@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat3_dynamic_loop_write_dynamic_loop_read_vertex (VK-GL-CTS 93bca01, NOTICE 5) as dEQP-GLES2 writes it, verbatim from the .qpa of tools/mali/deqp-host-measure.sh (HOST-ONLY run at 0b188bc8f; plan #435 item snloc-refs, local mat3 written by column in loops, vertex; refused by the shader NIR path at snir/scope.rs: a local of several slots).

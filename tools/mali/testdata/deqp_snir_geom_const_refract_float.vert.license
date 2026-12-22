@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.refract_float_fragment, from the DEQP_ES2_PROGRAMS harvest (tools/cts/deps.toml), for plan #494 item snir-geom (tests/mali_snir_geom.rs).

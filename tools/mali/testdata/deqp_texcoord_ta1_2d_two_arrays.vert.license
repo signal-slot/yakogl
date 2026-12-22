@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: Signal Slot, Inc.
-The vertex shader paired with the fragment shader of deqp_texcoord_ta1_2d_two_arrays: it writes the coordinate varying.

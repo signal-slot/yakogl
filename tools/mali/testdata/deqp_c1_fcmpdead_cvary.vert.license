@@ -1,4 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-The vertex shader of a plan #494 item fix-c1-fcmpint-deadlane pair: dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.91 (VK-GL-CTS 93bca01) as the host dEQP run compiled it, its last store to c made non-constant.

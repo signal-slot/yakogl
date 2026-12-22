@@ -1,3 +1,0 @@
-# synthetic
-
-commit: deadbeef

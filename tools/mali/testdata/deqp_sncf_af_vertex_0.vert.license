@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of the program of dEQP-GLES2.functional.shaders.random.all_features.vertex.0 as dEQP-GLES2 writes it: taken verbatim from the harvest of tools/mali/snir_deqp.py (DEQP_ES2_PROGRAMS, VK-GL-CTS 93bca01) (plan #435 item sncf-refs; the program the shader NIR path refuses at glsl_const.rs:796, a folded constant read through a swizzle).

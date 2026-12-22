@@ -1,4 +1,0 @@
-attribute highp vec4 a_position;
-attribute highp vec4 a_a2;
-varying highp vec2 a2;
-void main() { gl_Position = a_position; a2 = a_a2.xy; }

@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec3_xzx_vertex as dEQP-GLES2 (VK-GL-CTS 93bca01) writes it (swizzle in xyzw letters; the rgba and stpq cases build the same program), from swizzles.test through the shape of tools/cts/deqp-es2-programs.sh; plan #494 item pin-swz-ivec-vs.

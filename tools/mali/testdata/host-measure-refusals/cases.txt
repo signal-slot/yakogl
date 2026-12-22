@@ -1,3 +1,0 @@
-dEQP-GLES2.fix.b_refused
-dEQP-GLES2.fix.a_passes
-dEQP-GLES2.fix.c_refused

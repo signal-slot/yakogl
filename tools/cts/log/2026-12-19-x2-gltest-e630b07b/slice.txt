@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-19-x2-gltest-e630b07b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
-board=x2
-set=gltest
-commit=e630b07be2f875b6d3776711c85dd5aa7e3a93cc
-date=2026-12-19
-result=cases
-scope=gl_test, the default case list (49 cases), with CONFIG_FPU_SHARING=y (issue #29797), kexec-dev, measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP); examples/triangle and glmark2 at the same commit and a CONFIG_FPU_SHARING=n control in README.md

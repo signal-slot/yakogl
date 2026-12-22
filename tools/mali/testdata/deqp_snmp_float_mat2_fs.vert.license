@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The vertex shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.functions.datatypes.float_mat2_fragment (VK-GL-CTS 93bca01, NOTICE 5) as dEQP-GLES2 writes it, verbatim from the .qpa of tools/cts/host-deqp-run.sh (HOST-ONLY run at 5beab4407; plan #435 item snmp-refs, a user function taking a matrix by value, called and inlined; refused by the shader NIR path at snir/scope.rs: a local of several slots, issue #25304).

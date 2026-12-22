@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-22-x2-gltest-bd2f1a43: gl_test case 97 varyings15 at bd2f1a43 (SEL=0 of the image built from case 97), the case's lines
-00:27:00 gl_test:   varyings15: all fifteen arrive ( 4, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
-00:27:00 gl_test:   varyings15: all fifteen arrive (59, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
-00:27:00 gl_test:   varyings15: all fifteen arrive (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
-00:27:00 gl_test:   varyings15: all fifteen arrive ( 4,59) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
-00:27:00 gl_test: case 97 varyings15: PASS

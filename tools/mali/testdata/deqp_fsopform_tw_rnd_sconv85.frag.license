@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The frag shader of dEQP-GLES2 case dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.85 (VK-GL-CTS 93bca01), verbatim: program 956ef080de82cbdb of the set tools/cts/deqp-es2-programs.sh extracted at da11eb6 (plan #494 item fix-fsopform-twins, docs/notes/mali-fsopform-lowering.md).

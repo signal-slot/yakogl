@@ -1,3 +1,0 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Khronos Group Inc.
-The frag shader of the fstransc_sin_computed shape of plan #435 item fstransc-refs: a minimal shape written after the dEQP-GLES2 random.trigonometric / random.exponential fragment shaders (VK-GL-CTS 93bca01).
