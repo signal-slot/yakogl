@@ -49,7 +49,7 @@ for n, l in enumerate(open(path, encoding="utf-8"), 1):
     elif len(f) > 2:
         bad.append("line %d: empty regex column" % n)
     if not (re.fullmatch(r"[A-Z][A-Z0-9_]*", f[0]) or re.fullmatch(r"(ns|qw)-[a-z0-9-]+", f[0])
-            or f[0] in ("render-failure", "gl-error", "compile-refused-text-missing",
+            or f[0] in ("render-failure", "gl-error", "fail-no-message-no-refusal", "compile-refused-text-missing",
                         "link-refused-text-missing")):
         bad.append("line %d: unknown kind of family id %r" % (n, f[0]))
     if not all(g.startswith("dEQP-GLES2.") for g in f[1].split(",") if g):
