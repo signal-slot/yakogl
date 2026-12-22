@@ -27,7 +27,9 @@
 //! - the VS words vs-outputs-14-cause found equal to Mesa's for it
 //!   (VS_OUTPUT_COUNT 0xa, VS_INPUT_COUNT 0x10a, VS_TEMP_REGISTER_CONTROL
 //!   0xa, VS_LOAD_BALANCING 0x0f3f030e, VS_HALTI5_OUTPUT_COUNT 0xa00a,
-//!   VS_HALTI5_UNK008A0 0x01b1000e, PA_VS_OUTPUT_COUNT 0xa) stay as they were;
+//!   PA_VS_OUTPUT_COUNT 0xa) stay as they were, and VS_HALTI5_UNK008A0 is
+//!   0x0061000e (Mesa's 0x01b1000e with field C at a quarter, the
+//!   GC7000UL's word for ten outputs, docs/notes/gc-vs-output-unk008a0.md);
 //! - the mat2x3 shape (seven inputs, seven outputs, which passes on the X2):
 //!   its VS words are unchanged (VS_LOAD_BALANCING 0x0f3f0311 as etna_shc
 //!   gives) and its seven elements are one stream of stride 88;
@@ -383,8 +385,9 @@ fn draw_client(ty: &str, cols: usize) -> (Vec<f32>, usize) {
 
 /// The words vs-outputs-14-cause read for the highp_mat3 reproducer and
 /// found equal to Mesa etnaviv's (etnaviv_shader.c, etnaviv_emit.c,
-/// compiler_nir.c of Mesa 26.2.1); and mat2x3's load balancing, as etna_shc
-/// gives it.
+/// compiler_nir.c of Mesa 26.2.1), but VS_HALTI5_UNK008A0, whose field C is
+/// a quarter of Mesa's on the GC7000UL; and mat2x3's load balancing, as
+/// etna_shc gives it.
 fn vs_words() -> [(u32, u32); 7] {
     [
         GC_VS_OUTPUT_COUNT,
@@ -423,10 +426,11 @@ fn mat3_ten_inputs_one_stream_as_mesa() {
             (GC_VS_TEMP_REGISTER_CONTROL, 0x0a),
             (GC_VS_LOAD_BALANCING, 0x0f3f_030e),
             (GC_VS_HALTI5_OUTPUT_COUNT, 0xa00a),
-            (GC_VS_HALTI5_UNK008A0, 0x01b1_000e),
+            /* Mesa 0x01b1_000e; field C 0x44 / 10 on the GC7000UL */
+            (GC_VS_HALTI5_UNK008A0, 0x0061_000e),
             (GC_PA_VS_OUTPUT_COUNT, 0x0a),
         ],
-        "mat3: the VS words Mesa gives for ten inputs and ten outputs"
+        "mat3: the VS words for ten inputs and ten outputs"
     );
 }
 
