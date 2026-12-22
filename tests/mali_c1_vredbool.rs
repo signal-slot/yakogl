@@ -36,10 +36,11 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_vredbool
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the two `bvec2` programs and `deqp_vs16ref_ball_bvec4`
-//! compile byte-equal to their references; the old walks alone still
-//! refuse them.
+//! The two gate rows run the same file. Without `mali-shader-nir` the old
+//! walks refuse the two `bvec2` programs and `deqp_vs16ref_ball_bvec4`,
+//! and the refusal arms below check that. With the feature (the second gate
+//! row) the shader NIR path gives Mesa's words: those three compile
+//! byte-equal to their references, and the refusal arms do not run.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -58,11 +59,12 @@ const EQUAL: &[&str] = &[
     "deqp_c1_vredbool_ne_bvec4",
 ];
 
-/// The programs left at the walk's refusal: Mesa's `.v4` load of an
+/// The programs the old walks leave at their refusal (the shader NIR path
+/// compiles them byte-equal): Mesa's `.v4` load of an
 /// attribute whose pair alone is read.
 const REFUSED: &[&str] = &["deqp_c1_vredbool_eq_bvec2", "deqp_c1_vredbool_ne_bvec2"];
 
-/// `MaliError::Arithmetic`'s text: the refusal at the end of
+/// `MaliError::Arithmetic`'s text: the old walks' refusal at the end of
 /// `nir/reduce.rs` `vs_reduce`.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 
@@ -92,7 +94,8 @@ fn bvec2_equal_of_an_attribute_pair_stays_refused() {
 /// A bvec4 whose two-lane chunks each read one narrowed pair keeps Mesa's
 /// vector compares, whose lanes no `fmin` / `fmax` rule joins: a form
 /// `vs_reduce_bvec` does not build, still refused (dEQP's `a_in0.wzyx`
-/// of an older dEQP, deqp_vs16ref_ball_bvec4).
+/// of an older dEQP, deqp_vs16ref_ball_bvec4). The old walks refuse it; the
+/// shader NIR path gives Mesa's words.
 #[test]
 fn a_bvec_of_whole_pair_compares_stays_refused() {
     if cfg!(feature = "mali-shader-nir") {

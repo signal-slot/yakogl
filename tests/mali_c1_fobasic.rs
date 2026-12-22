@@ -14,7 +14,8 @@
 //!   Mesa's `fadd(x, -0.0)` is `x`, so the lane's sum is alone
 //!   (`FADD.v2f16 r0, r0^.h00, 0x40000000.h11`) and the word packs it with
 //!   1.0, which ATEST reads (`Mk@AddA`).
-//! - `.80`: left refused (see [`bs80`]).
+//! - `.80`: the old walks refuse it, the shader NIR path gives Mesa's words
+//!   (see [`bs80`]).
 //!
 //! The same two forms make three more programs byte-equal:
 //! `shaders.random.conditionals.{combined,fragment}.93` and
@@ -31,9 +32,11 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_fobasic
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) `.80` compiles byte-equal to its reference; the old
-//! walks alone still refuse it.
+//! The two gate rows run the same file. Without `mali-shader-nir` the old
+//! walks compile `.6`, `.26` and `.95` byte-equal and refuse `.80` as an
+//! operand form. With the feature (the second gate row) the shader NIR path
+//! compiles all four byte-equal to Mesa, `.80` included; the refusal arm of
+//! `bs80` runs only without it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -89,13 +92,15 @@ fn bs6() {
     );
 }
 
-/// `basic_shader.80` (F-FO-MB): `k * k`. It stays refused as an operand
-/// form: the `vec2(k.z, 0.5)` squared (`Mk@MulB`) is ours alone. `k.w` is
+/// `basic_shader.80` (F-FO-MB): `k * k`. The old walks (without
+/// `mali-shader-nir`) refuse it as an operand form; the shader NIR path
+/// (with the feature) gives Mesa's words and this test byte-compares it.
+/// The old walks' refusal: the `vec2(k.z, 0.5)` squared (`Mk@MulB`) is ours alone. `k.w` is
 /// 0.5 on both sides of the vertex shader's if; our link folds it into the
 /// fragment shader. Mesa's link runs before the if is flattened, so its
 /// vertex shader stores `k.w` and its fragment shader loads all four lanes
 /// (`LD_VAR_BUF_IMM.f32.slot0.v4`, `V2F32_TO_V2F16 r1, r2^, r3^`, `FMA.v2f16
-/// r1, r1^, r1^, 0x0.neg`). Making it Mesa's is the link's work.
+/// r1, r1^, r1^, 0x0.neg`). Making the old walks match is the link's work.
 #[test]
 fn bs80() {
     if cfg!(feature = "mali-shader-nir") {
