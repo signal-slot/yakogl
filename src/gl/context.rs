@@ -102,8 +102,29 @@ pub const MAX_TEXTURES: usize = 512;
 pub const DEFAULT_TEXTURES: usize = 4;
 /// Slots of `GlContext::textures`: the names, then the default objects.
 pub const TEXTURE_SLOTS: usize = MAX_TEXTURES + DEFAULT_TEXTURES;
-/// Qt Quick 3D compiles hundreds of material variants.
-pub const MAX_SHADERS: usize = 512;
+/// The shader table's length. Slot 0 is never a shader, so one fewer can
+/// exist at once in a share group. Qt Quick 3D compiles hundreds of material
+/// variants, so the default is 512.
+///
+/// Every per-shader static table has this length, for each of
+/// `MAX_SHARE_GROUPS` (`GlObjects::shaders` and the info logs and delete
+/// flags of `shader.rs`). The compiler's tables are not sized by it: a
+/// compiled shader lives in the keep region, which is sized in bytes
+/// (`shaderc/online/store.rs`). A build for one application that needs
+/// fewer says so: `-DYAKOGL_MAX_SHADERS=<n>` (CMake), which is also
+/// `GL_MAX_SHADERS` for the C headers.
+///
+/// A shader holds its slot from glCreateShader until it is freed.
+/// glDeleteShader frees it at once when no program has it attached. When a
+/// program has it attached, the slot stays taken until the program detaches
+/// it or is deleted. A linked program draws without its shaders: an
+/// application that detaches and deletes them after the link gets the slots
+/// back. `yakogl_high_water` reports the most slots a run used
+/// (`high_water.rs`), the attached and deleted ones too; the setting is that
+/// peak plus one at least. A name keeps the slot in 31 bits (`obj_name`), so
+/// the setting is 2^31 at most.
+pub const MAX_SHADERS: usize = env_usize(option_env!("YAKOGL_MAX_SHADERS"), 512);
+const _: () = assert!(MAX_SHADERS >= 2, "YAKOGL_MAX_SHADERS must be at least 2: slot 0 is never a shader");
 /// The program table's length. Slot 0 is never a program, so one fewer can
 /// exist at once in a share group. A pipeline each: cascaded shadow maps ran
 /// out of 160, so the default is 512.
@@ -1608,6 +1629,13 @@ pub fn obj_index(name: GLuint) -> usize {
     (name >> 1) as usize
 }
 
+/* A name is 32 bits and the low one is the kind, so a slot has 31. The
+ * program table is shorter still (`draw.rs`, `StampAt::Uniforms`). */
+const _: () = assert!(
+    MAX_SHADERS as u64 <= 1 << 31,
+    "YAKOGL_MAX_SHADERS is past 2^31: a shader's name keeps the slot in 31 bits"
+);
+
 /// True when the name is a shader object's rather than a program object's.
 #[inline]
 pub fn obj_is_shader(name: GLuint) -> bool {
@@ -2438,8 +2466,11 @@ mod tests {
          * MAX_BUFFERS is the size of GlObjects::buffers, the C view's table;
          * the buffer names go further, their records on the heap (issue
          * #29184: Mapbox Streets holds 6457 buffers). */
-        assert_eq!((MAX_BUFFERS, MAX_TEXTURES, MAX_SHADERS), (512, 512, 512));
-        /* the default; a build may set another length */
+        assert_eq!((MAX_BUFFERS, MAX_TEXTURES), (512, 512));
+        /* the defaults; a build may set another length */
+        if option_env!("YAKOGL_MAX_SHADERS").is_none() {
+            assert_eq!(MAX_SHADERS, 512);
+        }
         if option_env!("YAKOGL_MAX_PROGRAMS").is_none() {
             assert_eq!(MAX_PROGRAMS, 512);
         }

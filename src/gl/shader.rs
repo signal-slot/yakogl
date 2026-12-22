@@ -136,6 +136,14 @@ pub unsafe extern "C" fn glCreateShader(type_: GLenum) -> GLuint {
             return obj_name(h, OBJ_SHADER);
         }
     }
+    /* Every slot is a shader. GL_OUT_OF_MEMORY alone reads as "the heap is
+     * full", so the log names the limit and the build option that sets it
+     * (as glCreateProgram does for programs). */
+    glog!(
+        "glCreateShader: all {} shaders are in use (the build option YAKOGL_MAX_SHADERS is {}; slot 0 is never a shader): GL_OUT_OF_MEMORY",
+        MAX_SHADERS - 1,
+        MAX_SHADERS
+    );
     c.set_error(GL_OUT_OF_MEMORY, "glCreateShader");
     0
 }
@@ -848,13 +856,52 @@ mod tests {
                 handles.push(s);
             }
             assert_eq!(gl.error(), GL_NO_ERROR);
+            assert!(gl.logs().iter().all(|l| !l.contains("YAKOGL_MAX_SHADERS")), "no line while there is room");
             assert_eq!(glCreateShader(GL_FRAGMENT_SHADER), 0);
             assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-            /* a deleted handle is available again */
-            glDeleteShader(handles[10]);
-            assert_eq!(glCreateShader(GL_VERTEX_SHADER), handles[10]);
+            /* the line names the limit and the build option that sets it */
+            let want = format!(
+                "all {} shaders are in use (the build option YAKOGL_MAX_SHADERS is {};",
+                MAX_SHADERS - 1,
+                MAX_SHADERS
+            );
+            let logs = gl.logs();
+            assert_eq!(logs.iter().filter(|l| l.contains(&want)).count(), 1, "{logs:?}");
+            /* a deleted shader makes room for one more, in its slot */
+            let last = handles[handles.len() - 1];
+            glDeleteShader(last);
+            assert_eq!(glCreateShader(GL_VERTEX_SHADER), last);
+            assert_eq!(get_iv(last, GL_SHADER_TYPE), GL_VERTEX_SHADER as GLint);
+            assert_eq!(gl.error(), GL_NO_ERROR);
+            assert_eq!(glCreateShader(GL_FRAGMENT_SHADER), 0);
+            assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
         }
-        assert_eq!(get_iv(handles[10], GL_SHADER_TYPE), GL_VERTEX_SHADER as GLint);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// glDeleteShader of a shader a program has attached does not free the
+    /// slot: the table stays full until the program lets go of it. This is
+    /// why the sizing rule of `MAX_SHADERS` counts such shaders.
+    #[test]
+    fn a_deleted_shader_a_program_has_attached_holds_its_slot() {
+        let gl = TestGl::new(8, 8);
+        // SAFETY: plain GL calls.
+        unsafe {
+            let handles: Vec<GLuint> = (1..MAX_SHADERS).map(|_| glCreateShader(GL_FRAGMENT_SHADER)).collect();
+            assert!(handles.iter().all(|h| *h != 0));
+            let held = handles[0];
+            let prog = program::glCreateProgram();
+            program::glAttachShader(prog, held);
+            glDeleteShader(held);
+            assert_eq!(gl.error(), GL_NO_ERROR);
+            assert_eq!(glIsShader(held), GL_TRUE_B, "flagged, still a shader");
+            assert_eq!(glCreateShader(GL_FRAGMENT_SHADER), 0, "its slot is still taken");
+            assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+            /* the program lets go: the slot is free at once */
+            program::glDetachShader(prog, held);
+            assert_eq!(glIsShader(held), GL_FALSE_B);
+            assert_eq!(glCreateShader(GL_FRAGMENT_SHADER), held);
+        }
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 

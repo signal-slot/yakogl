@@ -24,6 +24,8 @@
 #                           a share context are one group between them.
 #   YAKOGL_MAX_PROGRAMS     Length of the program table (default 512); one
 #                           fewer programs can exist at once in a share group.
+#   YAKOGL_MAX_SHADERS      Length of the shader table (default 512); one
+#                           fewer shaders can exist at once in a share group.
 #   YAKOGL_MAX_SURFACES     EGL surfaces that can exist at once (default 4).
 #   YAKOGL_CARGO_PROFILE    release | dev (dev = cargo profile dev-lto: overflow
 #                           checks and debug assertions, one LTO object).
@@ -69,6 +71,13 @@ set(YAKOGL_MAX_SHARE_GROUPS "" CACHE STRING "Share groups that can exist at once
 # this length (see src/gl/context.rs); yakogl_high_water() reports what a run
 # used.
 set(YAKOGL_MAX_PROGRAMS "512" CACHE STRING "Length of the program table (programs that can exist at once, plus one)")
+# The shader table's length, GL_MAX_SHADERS for the C headers and
+# YAKOGL_MAX_SHADERS for the crate: one setting, as above. Slot 0 is never a
+# shader, so one fewer can exist at once. A shader a program has attached
+# keeps its slot after glDeleteShader, until the program lets go of it. Every
+# per-shader static table has this length (see src/gl/context.rs);
+# yakogl_high_water() reports what a run used.
+set(YAKOGL_MAX_SHADERS "512" CACHE STRING "Length of the shader table (shaders that can exist at once, plus one)")
 # The EGL surface table. A slot is small (the pixels are the pbuffer's own
 # allocation), so this is a table size rather than a memory budget.
 set(YAKOGL_MAX_SURFACES "4" CACHE STRING "EGL surfaces that can exist at once")
@@ -371,7 +380,7 @@ function(yakogl_add_rust_archive)
     set(_cargo "${YAKOGL_CARGO_FOUND}")
   endif()
   set(_env "YAKOGL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "YAKOGL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}"
-    "YAKOGL_MAX_SURFACES=${YAKOGL_MAX_SURFACES}" ${A_ENV})
+    "YAKOGL_MAX_SHADERS=${YAKOGL_MAX_SHADERS}" "YAKOGL_MAX_SURFACES=${YAKOGL_MAX_SURFACES}" ${A_ENV})
   # Empty: the crate's default, YAKOGL_MAX_CONTEXTS, whatever the caller's
   # environment holds.
   if(YAKOGL_MAX_SHARE_GROUPS STREQUAL "")

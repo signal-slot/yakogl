@@ -16,10 +16,13 @@
 #        [RUST_TARGET_CPU=cortex-a53] [CARGO_PROFILE=release|dev] \
 #        [CARGO=cargo] [RUSTUP_TOOLCHAIN=...] [BUILD_STD=1] \
 #        [RUST_LINKAGE=staticlib|external] \
-#        [YAKOGL_MAX_PROGRAMS=<n>] [YAKOGL_MAX_SHARE_GROUPS=<n>] \
+#        [YAKOGL_MAX_PROGRAMS=<n>] [YAKOGL_MAX_SHADERS=<n>] \
+#        [YAKOGL_MAX_SHARE_GROUPS=<n>] \
 #        [BOARD_CFLAGS='...']
 # YAKOGL_MAX_PROGRAMS is the program table's length (default 512; one fewer
 # programs can exist at once), for the crate and the C headers alike.
+# YAKOGL_MAX_SHADERS is the shader table's length in the same way (default
+# 512; one fewer shaders can exist at once).
 # YAKOGL_MAX_SHARE_GROUPS is the share groups that can exist at once (default:
 # one for every context); an application whose contexts all share sets 1.
 # The board's register base, carveout and hooks are not build options: the
@@ -148,6 +151,11 @@ CARGO_ENV += CC_$(RUST_TARGET_US)='$(CC)' AR_$(RUST_TARGET_US)='$(AR)'
 ifneq ($(YAKOGL_MAX_PROGRAMS),)
 CARGO_ENV += YAKOGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
 CFLAGS += -DGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
+endif
+# The same for the shader table (MAX_SHADERS, GL_MAX_SHADERS).
+ifneq ($(YAKOGL_MAX_SHADERS),)
+CARGO_ENV += YAKOGL_MAX_SHADERS=$(YAKOGL_MAX_SHADERS)
+CFLAGS += -DGL_MAX_SHADERS=$(YAKOGL_MAX_SHADERS)
 endif
 # For the crate only (src/gl/context.rs MAX_SHARE_GROUPS): no C header has a
 # table of this length.

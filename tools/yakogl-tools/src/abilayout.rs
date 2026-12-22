@@ -98,7 +98,8 @@ const INCLUDES: &[&str] = &[
 
 /// A table length a build can set: the C macro (`#ifndef` in the header, so
 /// `-D` sets it) and the Rust constant with the same value.
-const SETTINGS: &[(&str, &str)] = &[("GL_MAX_PROGRAMS", "crate::gl::context::MAX_PROGRAMS")];
+const SETTINGS: &[(&str, &str)] =
+    &[("GL_MAX_PROGRAMS", "crate::gl::context::MAX_PROGRAMS"), ("GL_MAX_SHADERS", "crate::gl::context::MAX_SHADERS")];
 
 /// One pinned number: `base`, plus `steps[k]` for each unit of
 /// `SETTINGS[k]`. Every step is 0 for a number no setting moves.
@@ -346,8 +347,8 @@ pub fn main(argv: &[String]) -> R<()> {
         " * them together and re-run the tool. A number that depends on which GPU the",
         " * build is for sits behind that GPU's define (YAKOGL_GPU_VIVANTE,",
         " * YAKOGL_GPU_V3D, YAKOGL_GPU_MALI; the PowerVR is none of them). A number",
-        " * that a table length of the build moves (GL_MAX_PROGRAMS) is written with",
-        " * it. LP64 targets only. */",
+        " * that a table length of the build moves (GL_MAX_PROGRAMS, GL_MAX_SHADERS)",
+        " * is written with it. LP64 targets only. */",
         "#include <stddef.h>",
     ]
     .map(String::from)
