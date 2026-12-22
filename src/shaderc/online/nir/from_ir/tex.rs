@@ -58,7 +58,7 @@
 //! A stage may read uniforms of the block beside its look-ups. The IR lists
 //! the samplers after the block's uniforms, so where Mesa declares a
 //! sampler among them is lost (#25284, item J1): the sampler's variable is
-//! declared at its first look-up, after the block's ([`Tx::sampler_var`]).
+//! declared at the stage's first look-up, after the block's ([`Tx::declare_samplers`]).
 //! No word depends on that place. The parameter list takes no opaque
 //! uniform (`add_parameter`, gl_nir_link_uniforms.c:745-747), so each
 //! block uniform's dword is the same wherever a sampler is declared
@@ -66,10 +66,13 @@
 //! `opaque` index count the samplers alone (st_nir_assign_uniform_locations
 //! st_glsl_to_nir.cpp:144-150, lower_samplers.rs `opaque_indices`); and
 //! the NIR the comparison reads drops the `decl_var` lines. The order of the
-//! samplers among themselves does change the indices, and stays guarded.
+//! samplers among themselves does change the indices (`opaque_indices`
+//! numbers the variables in list order, as `get_next_index` numbers
+//! Mesa's in declaration order), so at the stage's first look-up every
+//! sampler its look-ups name is declared, in the order of the
+//! declarations ([`Tx::declare_samplers`]), whichever is looked up first.
 //!
-//! Refused by name: samplers
-//! first looked up in an order other than their declarations', a
+//! Refused by name: a
 //! projective coordinate whose GLSL width the IR does not keep (its last
 //! two lanes one lane: `P.xyz` or `P.xyzz`), an argument GLSL folds (a
 //! constant expression other than a literal, ast_function.cpp:60-64), a
@@ -588,7 +591,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Some(e) => Some(self.index(u32::from(e))?),
             None => None,
         };
-        let var = self.sampler_var(usize::from(l.uniform), l.dim)?;
+        let var = self.sampler_var(usize::from(l.uniform))?;
         let mut deref = self.b.deref_var(var)?;
         if let Some(k) = index {
             let i = self.b.sh.deref_array_create(deref, k)?;
@@ -598,46 +601,93 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(deref)
     }
 
-    /// The sampler uniform `u`'s variable, declared at its first look-up.
-    /// Mesa declares the uniforms in the source's order
-    /// (glsl_to_nir.cpp:185, :441); [`Tx::declare_uniforms`] declares the
-    /// block's ones first, so a sampler comes after them, a place no word
-    /// depends on (this file's head). Among the samplers, a sampler looked
-    /// up before one declared ahead of it is refused.
-    fn sampler_var(&mut self, u: usize, dim: SamplerDim) -> Result<VarId, PassError> {
+    /// The sampler uniform `u`'s variable, declared at the stage's first
+    /// look-up ([`Tx::declare_samplers`]).
+    fn sampler_var(&mut self, u: usize) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
-            let m = self.m;
-            let d = m.uniforms[u];
-            if d.name.contains('.') {
-                self.struct_samplers(u)?;
-                return Ok(self.uniforms[u]);
-            }
-            if m.uniforms.iter().enumerate().any(|(k, e)| !self.uniforms[k].is_none() && e.binding > d.binding) {
-                return Err(shape("samplers looked up first in another order than their declarations' (#25284)"));
-            }
-            let mut ty = Type::vec(
-                BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float }),
-                1,
-            );
-            ty.array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
-            self.uniforms[u] = self.b.sh.var_create(Var {
-                mode: mode::UNIFORM,
-                ty,
-                /* its declared word (precision.rs) */
-                precision: self.uniform_precision(u)?,
-                location: -1,
-                location_frac: 0,
-                interpolation: 0,
-                driver_location: 0,
-                /* an array's row is named `a[0]` (vars.rs uniform_var) */
-                name: d.name.strip_suffix("[0]").unwrap_or(d.name),
-            })?;
+            self.declare_samplers()?;
+        }
+        if self.uniforms[u].is_none() {
+            return Err(shape("a look-up of a sampler the plan does not name"));
         }
         Ok(self.uniforms[u])
     }
 
+    /// Every sampler the stage's look-ups name ([`look_ups`]), declared
+    /// in the order of the declarations, each once: a sampler by its unit
+    /// (the front end numbers the samplers in the source's order, lower.rs
+    /// `operand`), a structure's samplers all together at its first unit
+    /// ([`Tx::struct_samplers`]). Mesa declares the uniforms in the
+    /// source's order (glsl_to_nir.cpp:185, :441) and `get_next_index`
+    /// gives the samplers their indices in that order
+    /// (gl_nir_link_uniforms.c:798-829), whichever is looked up first;
+    /// [`Tx::declare_uniforms`] declares the block's ones first, so the
+    /// samplers come after them, a place no word depends on (this file's
+    /// head). A sampler whose look-up is not built after all is dropped
+    /// with Mesa's unused uniforms (`nir_remove_dead_variables` of the link,
+    /// gl_nir_linker.c:4146-4152) before `opaque_indices` numbers them.
+    fn declare_samplers(&mut self) -> Result<(), PassError> {
+        let m = self.m;
+        /* (first unit, the row of the look-up, its dimension) */
+        let mut order = [(0u8, 0usize, SamplerDim::D2); lower_samplers::MAX_SAMPLERS];
+        let mut n = 0;
+        for l in self.looks {
+            let u = usize::from(l.uniform);
+            let d = m.uniforms[u];
+            let first = if d.name.contains('.') {
+                struct_rows(m, root_of(d.name)).map(|(_, r)| r.binding).min().unwrap_or(d.binding)
+            } else {
+                d.binding
+            };
+            if order[..n].iter().any(|&(f, ..)| f == first) {
+                continue;
+            }
+            if n == order.len() {
+                return Err(shape("a stage looking up more than 32 samplers"));
+            }
+            order[n] = (first, u, l.dim);
+            n += 1;
+        }
+        order[..n].sort_unstable_by_key(|&(f, ..)| f);
+        for &(_, u, dim) in &order[..n] {
+            if !self.uniforms[u].is_none() {
+                continue;
+            }
+            if m.uniforms[u].name.contains('.') {
+                self.struct_samplers(u)?;
+            } else {
+                self.plain_sampler(u, dim)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The variable of the sampler uniform `u`, not in a structure: of its
+    /// sampler type, an array of its elements, its declared word.
+    fn plain_sampler(&mut self, u: usize, dim: SamplerDim) -> Result<(), PassError> {
+        let d = self.m.uniforms[u];
+        let mut ty = Type::vec(
+            BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float }),
+            1,
+        );
+        ty.array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
+        self.uniforms[u] = self.b.sh.var_create(Var {
+            mode: mode::UNIFORM,
+            ty,
+            /* its declared word (precision.rs) */
+            precision: self.uniform_precision(u)?,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            /* an array's row is named `a[0]` (vars.rs uniform_var) */
+            name: d.name.strip_suffix("[0]").unwrap_or(d.name),
+        })?;
+        Ok(())
+    }
+
     /// The split variables of the structure the sampler row `u` is a
-    /// member of ([`member_of`]), all made at its first look-up, in the
+    /// member of ([`member_of`]), all made together ([`Tx::declare_samplers`]), in the
     /// order of the fields (the front end's rows name them in that order;
     /// an array of structures' later elements are elements of the first
     /// one's variables): `gl_nir_link_uniforms` gives the structure's
@@ -653,10 +703,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         struct_read_whole(m, self.looks)?;
         let root = root_of(m.uniforms[u].name);
-        let first = struct_rows(m, root).map(|(_, r)| r.binding).min().unwrap_or(0);
-        if m.uniforms.iter().enumerate().any(|(k, e)| !self.uniforms[k].is_none() && e.binding > first) {
-            return Err(shape("samplers looked up first in another order than their declarations' (#25284)"));
-        }
         let mut rows = [0usize; 32];
         let mut n = 0;
         for (j, _) in struct_rows(m, root) {
