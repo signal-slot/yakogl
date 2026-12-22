@@ -2826,6 +2826,58 @@ pub extern "C" fn v3d_split_zs(on: bool) -> bool {
 
 /* ---- jobs ------------------------------------------------------------------ */
 
+/// What the job capture (`test-knobs` only, [`v3d_debug_set_job_hook`]) is
+/// told, in the order the backend hands the job builder its parts: each
+/// field a copy of what the builder is given.
+#[cfg(feature = "test-knobs")]
+#[derive(Clone, Copy, Debug)]
+pub enum V3dDebugJobEvent {
+    /// A job was begun on `target`. `no_alpha_rt` is the backend's own
+    /// record of which of RT 1..3 have no alpha bits (`Target::no_alpha_rt`,
+    /// from `GlesDraw::target_alpha_bits_rt`), before the job's clear makes
+    /// `force_alpha_1_rt` of it.
+    Begin { target: V3dJobTarget, no_alpha_rt: [bool; 3] },
+    /// A draw the job builder took (a clear quad too): its scissor box,
+    /// `colormask` and the per-RT masks (`rt_colormask_own`, `rt_colormask`).
+    Draw { state: V3dJobState },
+    /// The job is ended with `clear`: the clear colours (`rgba8`,
+    /// `rgba8_rt`, `clear_rt`), which RTs are loaded (`load_rt0`, `load_rt`)
+    /// and the alpha forcing (`force_alpha_1`, `force_alpha_1_rt`).
+    End { clear: V3dJobClear },
+}
+
+/// The job capture's receiver (`test-knobs` only).
+#[cfg(feature = "test-knobs")]
+pub type V3dDebugJobHook = fn(&V3dDebugJobEvent);
+
+/// The receiver as an address (0: none).
+#[cfg(feature = "test-knobs")]
+static JOB_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Hand every job's begin, draws and end to `hook` (`None`: to no one), so a
+/// host test can read the scissor, the per-RT write masks, the clear colours
+/// and the per-RT alpha forcing a job was given, whatever the stand-in GPU
+/// does with them. Returns the receiver set before. `test-knobs` only; a
+/// build without the feature has neither the hook nor its calls.
+#[cfg(feature = "test-knobs")]
+pub fn v3d_debug_set_job_hook(hook: Option<V3dDebugJobHook>) -> Option<V3dDebugJobHook> {
+    let was = JOB_HOOK.swap(hook.map_or(0, |h| h as usize), core::sync::atomic::Ordering::SeqCst);
+    // SAFETY: a non-zero value was stored above from a `V3dDebugJobHook`.
+    (was != 0).then(|| unsafe { core::mem::transmute::<usize, V3dDebugJobHook>(was) })
+}
+
+/// Tell the job capture's receiver, if one is set.
+#[cfg(feature = "test-knobs")]
+fn job_capture(e: V3dDebugJobEvent) {
+    let h = JOB_HOOK.load(core::sync::atomic::Ordering::SeqCst);
+    if h != 0 {
+        // SAFETY: only `v3d_debug_set_job_hook` stores into JOB_HOOK, and it
+        // stores a `V3dDebugJobHook`'s address or 0.
+        let f = unsafe { core::mem::transmute::<usize, V3dDebugJobHook>(h) };
+        f(&e);
+    }
+}
+
 /// Open a job on `target`: the lists reset, the prologue written, the colour
 /// loaded unless a clear replaces it, and depth/stencil started from what the
 /// history says they hold.
@@ -2944,6 +2996,8 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     if !unsafe { v3d_job_begin(&mut j.job, &t, bcl, rcl, ind) } {
         return -EIO;
     }
+    #[cfg(feature = "test-knobs")]
+    job_capture(V3dDebugJobEvent::Begin { target: t, no_alpha_rt: target.no_alpha_rt });
     j.open = true;
     j.target = target;
     j.ms = ms;
@@ -3208,6 +3262,8 @@ fn flush_job(g: &mut V3dState) -> i32 {
     }
     let j = &mut g.j;
     // SAFETY: the job was begun on these lists, which are still live.
+    #[cfg(feature = "test-knobs")]
+    job_capture(V3dDebugJobEvent::End { clear: j.clear });
     if !unsafe { v3d_job_end(&mut j.job, &j.clear, core::ptr::null_mut(), core::ptr::null_mut()) } {
         glog_once!("yakogl/v3d: a job's lists did not end cleanly; the job is dropped");
         job_open_to_osal(false); /* dropped: it references nothing now */
@@ -4174,6 +4230,8 @@ fn record_arrays_and_draw(
     // struct v3d_job_draw_layout (ffi_layout_check.c).
     match unsafe { v3d_job_draw(&mut g.j.job, &jd, &mut lo as *mut V3dJobDrawLayout as *mut c_void) } {
         V3D_JOB_OK => {
+            #[cfg(feature = "test-knobs")]
+            job_capture(V3dDebugJobEvent::Draw { state: *st });
             g.psiz_draws = g.psiz_draws.wrapping_add(jd.vs_writes_psiz as u32);
             /* remembered for the MMU-fault record */
             for (stage, addr, p) in [
