@@ -1118,13 +1118,20 @@ pub(super) fn initializer(m: &Module<'_>, k: &[K], v: ValueId) -> Result<Option<
 /// sum or product with one constant operand and a sum or product of the
 /// same kind for the other, where a constant expression that is no literal
 /// is that operand or stands in the other's chain, is refused by name.
+/// Integer sums and products too: `glsl::passes_nir` moves their literals
+/// as well (`Tree::reassoc_op`), and [`reassociated_int`] has made their
+/// exact constant expressions literals before this runs.
 pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     let tree = |v: ValueId| match m.def(v) {
-        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), s)) if m.origin_of(v) == Some(Origin::Plain) => Some((a, s)),
+        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), s))
+            if m.origin_of(v) == Some(Origin::Plain) =>
+        {
+            Some((a, s))
+        }
         _ => None,
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
-    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
     /* a literal operand in the chain of `a` from `v` down, beside an
      * operand that is no literal: where both are literals the walk of
      * `reassociate_constant` (mali/glsl.rs) stops and moves nothing, as
@@ -1316,6 +1323,115 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
         }
         if let Some(instrs) = to.as_deref_mut() {
             instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
+        }
+    }
+    let Some(instrs) = to else { return Ok(None) };
+    let origin = arena.alloc_copy(m.origin).map_err(oom)?;
+    dead(m, instrs, origin, arena)?;
+    Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// [`reassociated`] for an integer sum or product (`Origin::Plain` `iadd`
+/// or `imul`): GLSL's `reassociate_constant` takes any type and any
+/// constant expression for a constant (`constant_expression_value`,
+/// opt_algebraic.cpp:256-262), so in `int(n) * i * r` with `const int i`
+/// it swaps `r` with `int(n)` (random.conditionals.fragment.88). Each
+/// constant expression that is no literal, met as an operand of such a
+/// tree where one operand of a node is a constant and the other a tree of
+/// the same operation, is made the literal of its value, so the walk of
+/// `glsl::passes_nir` (`Tree::reassoc_op`) meets it as GLSL's does. Taken
+/// only where NIR's value is GLSL's bit for bit: a `const` variable's read
+/// (GLSL's constant propagation makes it that literal before glsl_to_nir)
+/// or a tree of integer literals, `iadd`, `imul` and `ineg` (two's
+/// complement arithmetic, the same in both folds); any other stays for
+/// [`reassociation`] to refuse.
+pub(super) fn reassociated_int<'a>(
+    m: &Module<'a>,
+    k: &[K],
+    arena: &Arena<'a>,
+) -> Result<Option<Module<'a>>, PassError> {
+    let n = m.instrs.len();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let tree = |v: ValueId| match m.def(v) {
+        Some(&Op::Alu(a @ (AluOp::Iadd | AluOp::Imul), s)) if m.origin_of(v) == Some(Origin::Plain) => Some((a, s)),
+        _ => None,
+    };
+    let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
+    /* a `const` variable's read, or a tree of integer literals, `iadd`,
+     * `imul` and `ineg` */
+    fn exact(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+        match m.def(v) {
+            Some(Op::ConstI32(_)) => true,
+            Some(&Op::LoadLocal { local, index: None, .. }) => const_init(m, local.0).is_some(),
+            Some(&Op::Alu(a @ (AluOp::Iadd | AluOp::Imul | AluOp::Ineg), s)) if depth < 16 => {
+                let n = if a == AluOp::Ineg { 1 } else { 2 };
+                s[..n].iter().all(|x| exact(m, x.val, depth + 1))
+            }
+            _ => false,
+        }
+    }
+    let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
+    for op in m.instrs {
+        op.for_each_src(|s| {
+            if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                *u = u.saturating_add(1);
+            }
+        });
+    }
+    /* the literal `c` becomes, if it is one to make */
+    let value = |c: ValueId| -> Result<Option<[u32; 4]>, PassError> {
+        if matches!(m.def(c), Some(Op::ConstI32(_))) || uses[c.0 as usize] != 1 || !exact(m, c, 0) {
+            return Ok(None);
+        }
+        k[c.0 as usize].needed()
+    };
+    let mut to = None::<&'a mut [Op]>;
+    let make = |c: ValueId, to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
+        let Some(b) = value(c)? else { return Ok(()) };
+        if to.is_none() {
+            *to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
+        }
+        if let Some(instrs) = to.as_deref_mut() {
+            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
+        }
+        Ok(())
+    };
+    for i in 0..n {
+        let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
+        /* both operands constant: GLSL moves nothing here
+         * (opt_algebraic.cpp:266-283) nor below (each node of constants,
+         * :197-198); made literals too, the walk of `glsl::passes_nir`
+         * stops at them as GLSL's does, and [`reassociation`] has no
+         * hidden constant to refuse */
+        let at = match (konst(s[0].val), konst(s[1].val)) {
+            (true, false) => 0,
+            (false, true) => 1,
+            (true, true) if tree(s[1].val).is_some_and(|(b, _)| b == a) => 0,
+            (true, true) => 1,
+            _ => continue,
+        };
+        if !tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
+            continue;
+        }
+        make(s[at].val, &mut to)?;
+        /* the constants down the other operand's chain of `a` */
+        let mut stack = [ValueId(0); 64];
+        stack[0] = s[1 - at].val;
+        let mut sp = 1;
+        while sp > 0 {
+            sp -= 1;
+            let Some((b, t)) = tree(stack[sp]) else { continue };
+            if b != a {
+                continue;
+            }
+            for x in &t[..2] {
+                if konst(x.val) {
+                    make(x.val, &mut to)?;
+                } else if sp < stack.len() {
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
         }
     }
     let Some(instrs) = to else { return Ok(None) };
