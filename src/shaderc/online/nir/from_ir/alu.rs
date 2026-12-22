@@ -238,6 +238,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             Op::Tex { .. } => {
                 let made = self.look_up(v)?;
+                let made = self.cond_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
             Op::StoreOutput { slot, src } => {
