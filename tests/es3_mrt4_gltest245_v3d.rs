@@ -573,6 +573,7 @@ mod trampolines {
     pub fn rig() -> MutexGuard<'static, ()> {
         let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         ONCE.call_once(|| {
+            yakogl::v3d::backend::v3d_debug_set_job_hook(Some(super::hook));
             // SAFETY: statics; the lock serialises every GL call of the file.
             unsafe {
                 osal_set_ops(osal());
@@ -590,6 +591,7 @@ mod trampolines {
             while glGetError() != GL_NO_ERROR {}
         }
         with_platform(|p| p.log.clear());
+        super::hooked().clear();
         yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
         g
     }
@@ -722,6 +724,65 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::v3d::ffi::V3dJobState;
+
+/* ---- the job hook: each job's begin, draws and end ------------------------------- */
+
+/// One job as `v3d_debug_set_job_hook` told it.
+#[derive(Clone, Debug)]
+struct HookJob {
+    target: V3dJobTarget,
+    no_alpha_rt: [bool; 3],
+    draws: Vec<V3dJobState>,
+    clear: Option<V3dJobClear>,
+}
+
+static HOOKED: Mutex<Vec<HookJob>> = Mutex::new(Vec::new());
+
+fn hooked() -> std::sync::MutexGuard<'static, Vec<HookJob>> {
+    HOOKED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn hook(e: &yakogl::v3d::backend::V3dDebugJobEvent) {
+    use yakogl::v3d::backend::V3dDebugJobEvent as E;
+    let mut h = hooked();
+    match *e {
+        E::Begin { target, no_alpha_rt } => h.push(HookJob { target, no_alpha_rt, draws: Vec::new(), clear: None }),
+        E::Draw { state } => h.last_mut().expect("a draw inside a begun job").draws.push(state),
+        E::End { clear } => h.last_mut().expect("an end of a begun job").clear = Some(clear),
+    }
+}
+
+fn hmark() -> usize {
+    hooked().len()
+}
+
+fn hsince(m: usize) -> Vec<HookJob> {
+    hooked()[m..].to_vec()
+}
+
+/// RT `rt`'s clear word (the packed RGBA8 of an untyped job).
+fn clear_word(t: &V3dJobTarget, c: &V3dJobClear, rt: usize) -> u32 {
+    match (t.typed, rt) {
+        (true, n) => c.clear_rt[n][0],
+        (false, 0) => c.rgba8,
+        (false, n) => c.rgba8_rt[n - 1],
+    }
+}
+
+/// `rgba8` as the job packs a colour: R in the low byte.
+fn word(c: [u8; 4]) -> u32 {
+    u32::from_le_bytes(c)
+}
+
+/// The invariants of every job of this case: four RGBA8 targets have alpha, so
+/// no RT is alpha-forced and `no_alpha_rt` is clear.
+fn rgba_jobs_have_alpha(js: &[HookJob]) {
+    for j in js {
+        assert_eq!(j.no_alpha_rt, [false; 3], "RGBA8 targets: no alpha-less RT: {j:?}");
+        let c = j.clear.as_ref().expect("an ended job");
+        assert!(!c.force_alpha_1 && c.force_alpha_1_rt == [false; 3], "no alpha forcing: {c:?}");
+    }
+}
 
 /* ---- the case's constants ------------------------------------------------------ */
 
@@ -938,6 +999,25 @@ fn the_draw(what: &str, m: usize, rts: u32, holes: &[usize]) -> SeenJob {
     j[0].clone()
 }
 
+/// RT `n`'s GPU address of a hooked job's target (0: a hole).
+fn rt_address(t: &V3dJobTarget, n: usize) -> u32 {
+    if n == 0 {
+        t.address
+    } else {
+        t.rt[n - 1].address
+    }
+}
+
+/// The hooked job of the one application draw since `m`.
+fn hooked_draw(what: &str, m: usize) -> HookJob {
+    let j: Vec<HookJob> = hsince(m).into_iter().filter(|j| !j.draws.is_empty()).collect();
+    assert_eq!(j.len(), 1, "{what}: one hooked job with a draw: {j:?}");
+    assert_eq!(j[0].draws.len(), 1, "{what}: one hooked draw");
+    assert_eq!(j[0].target.rts, 4, "{what}: four render targets");
+    rgba_jobs_have_alpha(&j);
+    j[0].clone()
+}
+
 /// The setup of the case: every limit 4, four textures COMPLETE.
 fn case_fb() -> (TexFb, GLuint) {
     let (mut maxdb, mut maxca) = (0, 0);
@@ -978,9 +1058,22 @@ fn part1_clearbuffer_of_each_draw_buffer() {
     let _g = rig();
     let (_fb, _prog) = case_fb();
     let m = mark();
+    let hm = hmark();
     clear_each();
     finish();
     assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    /* the job hook: the four clears end in one job over four targets whose
+     * clear words are the case's colours, RT n's own (rgba8 / rgba8_rt) */
+    let hj = hsince(hm);
+    assert!(!hj.is_empty() && hj.iter().all(|j| j.draws.is_empty()), "TLB clears, no draw: {hj:?}");
+    rgba_jobs_have_alpha(&hj);
+    let last = hj.last().unwrap();
+    let c = last.clear.as_ref().unwrap();
+    assert_eq!(last.target.rts, 4, "four targets");
+    for n in 0..4 {
+        assert_eq!(clear_word(&last.target, c, n), word(CLEAR_WANT[n]), "RT {n}'s clear colour: {c:?}");
+    }
+    assert!(!c.load_rt0 && c.load_rt == [false; 3], "the clears replace the load: {c:?}");
     for n in 0..4 {
         let got = px(n, TS / 2, TS / 2);
         assert!(within(got, CLEAR_WANT[n]), "clear attachment {n} = {got:?} want {:?}", CLEAR_WANT[n]);
@@ -1000,8 +1093,16 @@ fn part2_four_output_quad_draws_into_four_targets() {
     clear_each();
     finish();
     let m = mark();
+    let hm = hmark();
     quad_draw();
     assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    let hd = hooked_draw("part 2", hm);
+    for n in 0..4 {
+        assert_ne!(rt_address(&hd.target, n), 0, "RT {n} has an address");
+        assert_eq!(nibble(&hd.draws[0], n as u32), 0xf, "hooked: RT {n} writes every channel");
+    }
+    let hc = hd.clear.as_ref().unwrap();
+    assert!(hc.load_rt0 && hc.load_rt == [true; 3], "hooked: the clears are loaded: {hc:?}");
     let d = the_draw("part 2", m, 4, &[]);
     let (st, _, count) = &d.quads[0];
     assert_eq!(*count, 6, "the quad's six vertices");
@@ -1030,8 +1131,18 @@ fn part3_gl_none_slot_between_written_targets() {
     // SAFETY: four entries.
     unsafe { glDrawBuffers(4, GAP.as_ptr()) };
     let m = mark();
+    let hm = hmark();
     quad_draw();
     assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    let hd = hooked_draw("part 3", hm);
+    assert_eq!(rt_address(&hd.target, 1), 0, "hooked: the GL_NONE slot's RT 1 is the hole (address 0)");
+    for n in [0, 2, 3] {
+        assert_ne!(rt_address(&hd.target, n), 0, "RT {n} has an address");
+    }
+    assert!(hd.draws[0].rt_colormask_own, "hooked: own masks");
+    for (n, want) in [(0, 0xf), (1, 0), (2, 0xf), (3, 0xf)] {
+        assert_eq!(nibble(&hd.draws[0], n), want, "hooked: RT {n}'s mask");
+    }
     let d = the_draw("part 3", m, 4, &[1]);
     let (st, _, _) = &d.quads[0];
     assert!(st.rt_colormask_own, "RT 1..3 carry their own masks");
@@ -1055,6 +1166,7 @@ fn part4_scissored_clear_of_attachment_3() {
     quad_draw();
     let magenta = [1.0f32, 0.0, 1.0, 1.0];
     let m = mark();
+    let hm = hmark();
     // SAFETY: plain GL calls.
     unsafe {
         glEnable(GL_SCISSOR_TEST);
@@ -1064,6 +1176,19 @@ fn part4_scissored_clear_of_attachment_3() {
     }
     finish();
     assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    let hd = hooked_draw("part 4", hm);
+    let hs = &hd.draws[0];
+    assert!(hs.scissor, "hooked: scissor on");
+    assert_eq!(
+        [hs.scissor_minx, hs.scissor_miny, hs.scissor_maxx, hs.scissor_maxy],
+        [16, 16, 48, 48],
+        "hooked: the box"
+    );
+    for n in 0..4 {
+        assert_eq!(nibble(hs, n), 0xf, "hooked: RT {n}'s mask open");
+    }
+    let hc = hd.clear.as_ref().unwrap();
+    assert!(hc.load_rt0 && hc.load_rt == [true; 3], "hooked: all four loaded, none TLB-cleared: {hc:?}");
     let j = since(m);
     assert_eq!(j.len(), 1, "one job: {:?}", logs());
     assert_eq!((j[0].target.rts, j[0].draws), (4, 1), "four targets, one quad");
@@ -1093,8 +1218,17 @@ fn pair(fmt: [bool; 4], count: usize) {
     unsafe { glDrawBuffers(count as GLsizei, ALL.as_ptr()) };
     setup(prog);
     let m = mark();
+    let hm = hmark();
     quad_draw();
     assert_eq!(err(), GL_NO_ERROR, "{:?}", logs());
+    let hj: Vec<HookJob> = hsince(hm).into_iter().filter(|j| !j.draws.is_empty()).collect();
+    assert_eq!(hj.len(), 1, "pair: one hooked job with a draw: {hj:?}");
+    assert_eq!(hj[0].target.rts, count as u32, "pair: render targets");
+    assert_eq!(hj[0].no_alpha_rt, [false; 3], "pair: every RT has alpha");
+    for rt in 0..count {
+        assert_ne!(rt_address(&hj[0].target, rt), 0, "pair: RT {rt} has an address");
+        assert_eq!(nibble(&hj[0].draws[0], rt as u32), 0xf, "pair: hooked RT {rt} mask");
+    }
     let d = the_draw("pair", m, count as u32, &[]);
     for rt in 0..count as u32 {
         assert_eq!(nibble(&d.quads[0].0, rt), 0xf, "RT {rt} writes every channel");
