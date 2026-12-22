@@ -666,6 +666,11 @@ FAMILIES = [
     ('new:DISCARD_FORM', False, 'a discard other than'),
     ('new:TEX_VS_FORM', False, 'a vertex shader texture look-up other than'),
     ('new:COLOUR_TOO_LARGE', False, 'a fragment colour of more than '),
+    # texts the shader NIR path (mali-shader-nir, snir/) prints
+    ('snir:TEX_ARRAY_ELEMENT', False, 'a cube map look-up through a sampler array element'),
+    ('snir:FAU_UNIFORM', False, "a uniform past the FAU's 128 words"),
+    ('snir:PRECISION_UNKNOWN', False, 'a value whose precision class the front end does not know'),
+    ('snir:TEXCOORD_SHARED', False, 'a varying read both as a texture coordinate'),
 ]
 TAKEN = OrderedDict()
 for fam, taken, _ in FAMILIES:

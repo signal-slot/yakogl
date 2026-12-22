@@ -7,7 +7,8 @@ its refusal.
     python3 -I tools/cts/mali-refusal-family.py <slice dir>
 
 Reads <slice>/cases.tsv and the slice's console files (*.console.txt, or
-console/*.log).  One tab-separated line per case: case, status, family.  The
+console/*.log); a slice without console files (the redacted shader NIR
+slices) is read from <slice>/refusals.tsv instead.  One tab-separated line per case: case, status, family.  The
 family is empty for a Pass; for a not-pass case it is the MaliError variant(s)
 whose message() text (src/shaderc/online/mali_codegen.rs, read at run time)
 the refusal printed before the result carries, "link-offsets" for the link's
@@ -119,6 +120,14 @@ def main(argv):
         p, pr = read_console(f, table)
         per.update(p)
         probes += [(os.path.basename(f),) + x for x in pr]
+    rtsv = os.path.join(d, "refusals.tsv")
+    if not files and os.path.exists(rtsv):
+        # A redacted slice keeps no console text, only refusals.tsv: one
+        # line per case with the library's message (case, refusal).
+        for ln in open(rtsv, encoding="utf-8"):
+            f = ln.rstrip("\n").split("\t", 1)
+            if len(f) == 2 and f[0].startswith("dEQP-"):
+                per.setdefault(f[0], []).append(family(f[1], table))
     for c in cases[1:]:
         status = c[1]
         fam = ""
