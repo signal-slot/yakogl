@@ -730,7 +730,8 @@ pub(super) fn fold<'a>(
     }
     ctor_arg_lanes(m, to, instrs);
     let gone = folded_away(m, to, arena)?;
-    swizzled_reads(m, to, gone, instrs)?;
+    let vectors = product_vectors(m, to, gone, instrs, arena)?;
+    swizzled_reads(m, to, gone, vectors, instrs)?;
     let mut changed = false;
     /* a folded value is read as its constant, not through the swizzles
      * the source wrote (from_ir/statements.rs `chains`), and so is a
@@ -797,11 +798,14 @@ fn initializer_lanes(m: &Module<'_>, src: Src, b: [u32; 4]) -> Result<[u32; 4], 
 /// (`vec4(-1.0)`, `Splat::Ctor`) is a constant of all the lanes
 /// (ast_function.cpp:2452-2453), read whole. Any other read is refused.
 /// A reader the fold removes (`gone`, [`folded_away`]) reads nothing: GLSL
-/// evaluates it with the read, the swizzle included.
+/// evaluates it with the read, the swizzle included. A matrix product's
+/// vector ([`product_vectors`], `vectors`) is read as its temporary holds
+/// it already.
 fn swizzled_reads(
     m: &Module<'_>,
     to: &mut [Option<[u32; 4]>],
     gone: &[bool],
+    vectors: &[bool],
     instrs: &mut [Op],
 ) -> Result<(), PassError> {
     for i in 0..instrs.len() {
@@ -837,6 +841,9 @@ fn swizzled_reads(
         for x in srcs.iter_mut() {
             let v = x.val.0 as usize;
             let Some(b) = to.get(v).copied().flatten() else { continue };
+            if vectors.get(v) == Some(&true) {
+                continue;
+            }
             let lanes = &x.swizzle[..n];
             if lanes.iter().enumerate().all(|(c, &l)| usize::from(l) == c) {
                 continue;
@@ -865,6 +872,132 @@ fn swizzled_reads(
         }
     }
     Ok(())
+}
+
+/// The vectors of matrix products GLSL evaluates, by value
+/// (`u_m * exp2(c).zyx`, `exp2(c).zyx * u_m`, with `u_m` a uniform
+/// matrix). GLSL folds the call and keeps the source's swizzle on it as an
+/// `ir_swizzle` of the `ir_constant`; `do_mat_op_to_vec` stores that
+/// operand, which is no dereference, in its `mat_op_to_vec` temporary
+/// (lower_mat_op_to_vec.cpp:329-357) and reads the temporary for each term:
+/// `get_element` of lane `j` for the column `j` of `m * v` (`do_mul_mat_vec`,
+/// :156-178), the whole temporary for each `dot` of `v * m`
+/// (`do_mul_vec_mat`, :184-208). glsl_to_nir's `nir_swizzle` of the
+/// constant is a `mov` nir_opt_constant_folding makes a constant of the
+/// lanes read, so the temporary holds the swizzled constant.
+///
+/// The front end has no temporary: its terms read the folded value
+/// through the source's swizzle composed with their own (`fmul(m[1],
+/// v.yyy)` for `.zyx`; `fdot3(v.zyx, m[j])`). When every read of a folded
+/// vector is such a term of one product reading all of the vector's
+/// lanes, the value becomes the swizzled constant and each term reads it
+/// as it reads the temporary (lane `j` of column `j`; the dot's in order),
+/// the form from_ir/matrix.rs `mat_vec_chains` builds. Any other read
+/// stays for [`swizzled_reads`] to take or refuse.
+fn product_vectors<'a>(
+    m: &Module<'_>,
+    to: &mut [Option<[u32; 4]>],
+    gone: &[bool],
+    instrs: &mut [Op],
+    arena: &Arena<'a>,
+) -> Result<&'a mut [bool], PassError> {
+    let n = m.instrs.len();
+    let done = arena.alloc_filled(n, false).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for v in 0..n {
+        let Some(b) = to[v] else { continue };
+        let val = ValueId(v as u32);
+        let w = width(m, val);
+        if w < 2 || super::from_ir::is_konst(m, val) || reads_of(m, val) < 2 {
+            continue;
+        }
+        let Some(lanes) = product_lanes(m, val, w, gone) else { continue };
+        let mut l = [0u32; 4];
+        for j in 0..w {
+            l[j] = b[usize::from(lanes[j] & 3)];
+        }
+        to[v] = Some(l);
+        done[v] = true;
+        for (r, op) in instrs.iter_mut().enumerate() {
+            let Op::Alu(a, s) = op else { continue };
+            if s[..a.arity()].iter().all(|x| x.val != val) {
+                continue;
+            }
+            match (*a, m.origin_of(ValueId(r as u32))) {
+                (AluOp::Fmul | AluOp::Ffma, Some(Origin::MatVec)) => {
+                    if let Some((_, _, j)) = super::from_ir::column_of(m, s[0].val) {
+                        s[1].swizzle = [j; 4];
+                    }
+                }
+                _ => s[0].swizzle = [0, 1, 2, 3],
+            }
+        }
+    }
+    Ok(done)
+}
+
+/// The lanes of `v` (a vector of `w` lanes) a matrix product's
+/// `mat_op_to_vec` temporary holds, in its order, when every read of `v`
+/// is a term of one product with a uniform matrix ([`product_vectors`]):
+/// for `m * v`, the `MatVec` term of column `j` reads one lane, `lanes[j]`;
+/// for `v * m`, each `fdot` of `v` and a column reads `v` through the one
+/// swizzle `lanes`. `None` for any other read, a reader the fold removes,
+/// or a product that reads other than `w` lanes (`u_m * c.xyx` of a
+/// `vec2 c`: the temporary is not the value's width).
+fn product_lanes(m: &Module<'_>, v: ValueId, w: usize, gone: &[bool]) -> Option<[u8; 4]> {
+    let dot = match w {
+        2 => AluOp::Fdot2,
+        3 => AluOp::Fdot3,
+        4 => AluOp::Fdot4,
+        _ => return None,
+    };
+    let mut lanes = [0u8; 4];
+    let mut seen = [false; 4];
+    let mut matrix = None;
+    let (mut terms, mut dots) = (0usize, 0usize);
+    for (r, op) in m.instrs.iter().enumerate() {
+        let mut reads = 0;
+        op.for_each_src(|s| reads += usize::from(s.val == v));
+        if reads == 0 {
+            continue;
+        }
+        if reads != 1 || gone.get(r) != Some(&false) {
+            return None;
+        }
+        let Op::Alu(a, s) = *op else { return None };
+        match (a, m.origin_of(ValueId(r as u32))) {
+            (AluOp::Fmul | AluOp::Ffma, Some(Origin::MatVec)) if s[1].val == v => {
+                let (u, elem, j) = super::from_ir::column_of(m, s[0].val)?;
+                let rw = width(m, ValueId(r as u32));
+                let c = s[1].swizzle[0];
+                let j = usize::from(j);
+                if j >= w || seen[j] || usize::from(c) >= w || s[1].swizzle[..rw].iter().any(|&x| x != c) {
+                    return None;
+                }
+                if *matrix.get_or_insert((u, elem)) != (u, elem) {
+                    return None;
+                }
+                seen[j] = true;
+                lanes[j] = c;
+                terms += 1;
+            }
+            (a, Some(Origin::Plain)) if a == dot && s[0].val == v => {
+                let (u, elem, _) = super::from_ir::column_of(m, s[1].val)?;
+                if *matrix.get_or_insert((u, elem)) != (u, elem)
+                    || s[0].swizzle[..w].iter().any(|&x| usize::from(x) >= w)
+                {
+                    return None;
+                }
+                if dots > 0 && lanes[..w] != s[0].swizzle[..w] {
+                    return None;
+                }
+                lanes[..w].copy_from_slice(&s[0].swizzle[..w]);
+                dots += 1;
+            }
+            _ => return None,
+        }
+    }
+    let whole = (terms == w && dots == 0) || (terms == 0 && dots >= 2);
+    whole.then_some(lanes)
 }
 
 /// The reads of the value `v` in the module, each source one.
