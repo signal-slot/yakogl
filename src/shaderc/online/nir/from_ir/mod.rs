@@ -434,7 +434,7 @@ fn translate<'r, 'a>(
     locals::matrices(m, uses, chain, user.roles)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
+    let tree = cf::structure(m, k, uses, chain, user.bodies, user.flags, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
