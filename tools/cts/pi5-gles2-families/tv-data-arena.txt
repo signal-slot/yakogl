@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # tv-data-arena: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
 #
-# Fail, "Image comparison failed", 48 cases of image TV (texture.vertex.2d.
-# filtering 36, 2d.wrap 9, cube.filtering 2, cube.wrap 1; slice
+# Fail, "Image comparison failed", the 2D cases of image TV
+# (texture.vertex.2d.filtering and 2d.wrap; slice
 # 2026-12-20-pi5-gles2-05f6abcc-rows17-31). Cause: the 7.1 table refuses the
 # draw ("yakogl/v3d71: draw refused: the draw's arrays do not fit the job's
 # data arena", then "glDrawElements was not recorded (-12)"), so the frame
@@ -13,9 +13,11 @@
 # 127 x 127 quad grid from client memory with one glDrawElements, two vec2
 # arrays and 16-bit indices, together larger than the table's data arena, so
 # the draw fitted no job. The cube cases' 63 x 63 grid fits the arena for
-# each draw and is not refused on the host (tests/v3d71_data_spill.rs), so
-# their Fail is not explained by this refusal. Fix: plan #570, item
-# tv-data-arena: the first draw of a job stages the arrays the arena cannot
-# take in GPU memory of their own, freed once the job has run
-# (src/v3d/table71.rs `stage`, `spill`; tests/v3d71_data_spill.rs).
-dEQP-GLES2.functional.texture.vertex.*	^Image comparison failed
+# each draw and is not refused on the host (tests/v3d71_data_spill.rs); the
+# three cube cases that fail on image TV belong to cube-completeness-image
+# (the cube wrap cause), and this rule does not match them.
+# Fix: the first draw of a job stages the arrays the arena cannot take in
+# GPU memory of its own, freed once the job has run, as the 4.2 path does in
+# src/v3d/backend.rs (src/v3d/table71.rs `stage`, `spill`; host test
+# tests/v3d71_data_spill.rs).
+dEQP-GLES2.functional.texture.vertex.2d.*	^Image comparison failed
