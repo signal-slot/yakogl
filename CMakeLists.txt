@@ -319,9 +319,9 @@ elseif(YAKOGL_GPU MATCHES "^v3d(71)?$")
 endif()
 # GL_MAX_CONTEXTS and the crate's YAKOGL_MAX_CONTEXTS are the same setting
 # (capi/yakogl_capi.cmake passes it to cargo), so the C headers describe the
-# pool the Rust actually has.
+# pool the Rust actually has. GL_MAX_PROGRAMS and YAKOGL_MAX_PROGRAMS too.
 target_compile_definitions(yakogl_c PRIVATE ${YAKOGL_OSAL_DEF} ${YAKOGL_GPU_DEF}
-    "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}")
+    "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "GL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}")
 # The shared objects are linked from the same objects as the archive, so those
 # objects must be position-independent. (The Rust side already is: the Linux
 # targets default to relocation-model=pic.)

@@ -50,8 +50,10 @@ const PROG_MAX_UNIFORMS: usize = 2 * MAX_UNIFORM_DWORDS + 2 * CAP_SAMPLERS;
 /// The locations a context's programs hold between them: as many as 255
 /// for each of `MAX_PROGRAMS`, the fixed per-program table this pool
 /// replaced (the same memory), shared so that one program may hold far
-/// more than 255.
-const LOC_POOL: usize = MAX_PROGRAMS * 255;
+/// more than 255. A build with a short program table (`YAKOGL_MAX_PROGRAMS`)
+/// still holds the most one program can have, so a program alone always
+/// links.
+const LOC_POOL: usize = if MAX_PROGRAMS * 255 > PROG_MAX_UNIFORMS { MAX_PROGRAMS * 255 } else { PROG_MAX_UNIFORMS };
 
 /// A uniform location is `index | element << LOC_ELEM_SHIFT`: the index of
 /// the program's location entry in the low 16 bits (`PROG_MAX_UNIFORMS`
@@ -1127,6 +1129,14 @@ pub unsafe extern "C" fn glCreateProgram() -> GLuint {
             return obj_name(h, OBJ_PROGRAM);
         }
     }
+    /* Every slot is a program. GL_OUT_OF_MEMORY alone reads as "the heap is
+     * full", so the log names the limit and the build option that sets it
+     * (as eglCreateContext does for contexts). */
+    glog!(
+        "glCreateProgram: all {} programs are in use (the build option YAKOGL_MAX_PROGRAMS is {}; slot 0 is never a program): GL_OUT_OF_MEMORY",
+        MAX_PROGRAMS - 1,
+        MAX_PROGRAMS
+    );
     c.set_error(GL_OUT_OF_MEMORY, "glCreateProgram");
     0
 }
@@ -2721,7 +2731,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         write_log(
             &mut st.log[ctx][obj_index(program)],
             format_args!(
-                "link error: this context's programs hold more than {} uniform locations between them",
+                "link error: this context's programs hold more than {} uniform locations between them (the build option YAKOGL_MAX_PROGRAMS sizes this pool)",
                 LOC_POOL
             ),
         );

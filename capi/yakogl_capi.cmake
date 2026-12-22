@@ -19,6 +19,8 @@
 #                           build, derived from the C toolchain for a cross build.
 #   YAKOGL_RUST_TARGET_CPU  -C target-cpu (empty: the target's default).
 #   YAKOGL_MAX_CONTEXTS     GL contexts that can exist at once (default 2).
+#   YAKOGL_MAX_PROGRAMS     Length of the program table (default 512); one
+#                           fewer programs can exist at once in a share group.
 #   YAKOGL_MAX_SURFACES     EGL surfaces that can exist at once (default 4).
 #   YAKOGL_CARGO_PROFILE    release | dev (dev = cargo profile dev-lto: overflow
 #                           checks and debug assertions, one LTO object).
@@ -50,6 +52,12 @@ set_property(CACHE YAKOGL_CARGO_PROFILE PROPERTY STRINGS release dev)
 # YAKOGL_MAX_CONTEXTS for the crate: one setting, so the two cannot disagree.
 # A few MB of static state per context (see src/gl/context.rs).
 set(YAKOGL_MAX_CONTEXTS "2" CACHE STRING "GL contexts that can exist at once")
+# The program table's length, GL_MAX_PROGRAMS for the C headers and
+# YAKOGL_MAX_PROGRAMS for the crate: one setting, as above. Slot 0 is never a
+# program, so one fewer can exist at once. Every per-program static table has
+# this length (see src/gl/context.rs); yakogl_high_water() reports what a run
+# used.
+set(YAKOGL_MAX_PROGRAMS "512" CACHE STRING "Length of the program table (programs that can exist at once, plus one)")
 # The EGL surface table. A slot is small (the pixels are the pbuffer's own
 # allocation), so this is a table size rather than a memory budget.
 set(YAKOGL_MAX_SURFACES "4" CACHE STRING "EGL surfaces that can exist at once")
@@ -351,7 +359,8 @@ function(yakogl_add_rust_archive)
     endif()
     set(_cargo "${YAKOGL_CARGO_FOUND}")
   endif()
-  set(_env "YAKOGL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "YAKOGL_MAX_SURFACES=${YAKOGL_MAX_SURFACES}" ${A_ENV})
+  set(_env "YAKOGL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "YAKOGL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}"
+    "YAKOGL_MAX_SURFACES=${YAKOGL_MAX_SURFACES}" ${A_ENV})
   if(A_RUSTUP_TOOLCHAIN)
     list(APPEND _env "RUSTUP_TOOLCHAIN=${A_RUSTUP_TOOLCHAIN}")
   endif()

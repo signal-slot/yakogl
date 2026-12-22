@@ -16,7 +16,10 @@
 #        [RUST_TARGET_CPU=cortex-a53] [CARGO_PROFILE=release|dev] \
 #        [CARGO=cargo] [RUSTUP_TOOLCHAIN=...] [BUILD_STD=1] \
 #        [RUST_LINKAGE=staticlib|external] \
+#        [YAKOGL_MAX_PROGRAMS=<n>] \
 #        [BOARD_CFLAGS='...']
+# YAKOGL_MAX_PROGRAMS is the program table's length (default 512; one fewer
+# programs can exist at once), for the crate and the C headers alike.
 # The board's register base, carveout and hooks are not build options: the
 # application registers them at run time (include/gles_osal_baremetal.h,
 # osal_bm_board_config()) and init refuses without them.
@@ -138,6 +141,12 @@ CARGO_ENV := $(if $(RUSTUP_TOOLCHAIN),RUSTUP_TOOLCHAIN=$(RUSTUP_TOOLCHAIN))
 # compiler as the C here: the `cc` crate reads CC_<target>/AR_<target>.
 RUST_TARGET_US := $(subst -,_,$(RUST_TARGET))
 CARGO_ENV += CC_$(RUST_TARGET_US)='$(CC)' AR_$(RUST_TARGET_US)='$(AR)'
+# One setting for the crate (src/gl/context.rs MAX_PROGRAMS) and the C headers
+# (src/gl_context.h GL_MAX_PROGRAMS): the layout pins are written with it.
+ifneq ($(YAKOGL_MAX_PROGRAMS),)
+CARGO_ENV += YAKOGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
+CFLAGS += -DGL_MAX_PROGRAMS=$(YAKOGL_MAX_PROGRAMS)
+endif
 
 empty :=
 space := $(empty) $(empty)

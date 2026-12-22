@@ -30,7 +30,7 @@ target_include_directories(yakogl_c PRIVATE
     "${YAKOGL_DIR}/src/vivante"
     "${YAKOGL_DIR}/driver/src")
 target_compile_definitions(yakogl_c PRIVATE YAKOGL_OSAL_LINUX YAKOGL_GPU_MALI
-    "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}")
+    "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "GL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}")
 
 # With the shader NIR compile path (the crate's `mali-shader-nir`) when
 # run.sh is asked for it (GM2_MALI_SHADER_NIR=1). Each FEATURES list is

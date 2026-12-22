@@ -637,6 +637,12 @@ struct AttribStaging<'a> {
 /* --------------------------------------------------------------------------- */
 /* the kick a draw's stamps name */
 
+/* `StampAt::Uniforms` keeps a program slot in 16 bits */
+const _: () = assert!(
+    MAX_PROGRAMS <= 1 << 16,
+    "YAKOGL_MAX_PROGRAMS is past 65536: a draw's stamp keeps the program slot in 16 bits"
+);
+
 /// Where a stamp a draw took while it was being built lives
 /// ([`draw_stamp`]): what it rendered into or read, and the staging blocks
 /// it read.
