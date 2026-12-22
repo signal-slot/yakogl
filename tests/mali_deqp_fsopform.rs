@@ -182,6 +182,10 @@ const SNIR_LOWERED: &[&str] = &[
      * glsl_ir.rs `grafts`) */
     "tw_rnd_sconv10",
     "tw_rnd_sconv85",
+    /* Plan #494 snir-swzswz: a value read through a swizzle of a swizzle,
+     * read through the IR's composed swizzle (from_ir statements.rs
+     * `chains`) */
+    "mafma_rnd_exp9",
 ];
 
 /// The `fragment` and `combined` twins of `shaders.random` whose shared
@@ -413,7 +417,7 @@ fn ma_rnd_swz0() {
 /// `Mk@FmaB`; with the gate off 15 words against Mesa's 14. Shape MF, step
 /// FO2 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
 fn mafma_rnd_exp9() {
     assert_matches("mafma_rnd_exp9");
 }

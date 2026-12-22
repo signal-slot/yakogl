@@ -400,33 +400,51 @@ pub(super) fn narrow_swizzled_stores(m: &Module<'_>) -> Result<(), PassError> {
 /// A value read through a swizzle of a swizzle (`Splat::Chain`): GLSL's
 /// two `ir_swizzle`s are two `mov`s (glsl_to_nir.cpp:2623-2628), which
 /// the IR composes into one; the front end records the inner one. Built
-/// for a variable's read of one reader ([`Tx::inner_swizzle`]); refused
-/// by name: another value, a read through two different inner swizzles,
-/// and an inner swizzle that names a lane twice (the reader's lanes of it
-/// are not known). A value [`glsl_const::fold`] folded is its constant
-/// (the fold drops the mark), and a literal nothing reads any more (an
-/// argument of a folded constructor) is made by nobody.
+/// for a variable's read of one reader ([`Tx::inner_swizzle`]). Read
+/// through the IR's composed swizzle, as nir_copy_prop and
+/// nir_opt_constant_folding compose GLSL's `mov`s: a constant, a computed
+/// value of one reader, and a variable's read through two different inner
+/// swizzles. A value nothing reads is skipped. Refused by name: a value of
+/// several readers that is no constant, and an inner swizzle that names a
+/// lane twice (the reader's lanes of it are not known). A value
+/// [`glsl_const::fold`] folded is its constant (the fold drops the mark).
 pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
         let Some(Splat::Chain { .. }) = m.splat_of(v) else { continue };
-        let used = uses.get(i).is_some_and(|&u| u > 0);
-        if int_bool::is_konst(m, v) && !used {
+        /* a value nothing reads (an expression statement, `v.wzyx.xy;`):
+         * GLSL emits no instruction of an expression statement's r-value
+         * (ast_to_hir.cpp `ast_expression_statement::hir`), and what the
+         * translation makes of it is dead code */
+        if !uses.get(i).is_some_and(|&u| u > 0) {
             continue;
         }
-        /* a folded constructor's constant read through a swizzle: made
-         * whole ([`Tx::value`]) */
-        if int_bool::is_konst(m, v) && whole_constant(m, v).is_some() {
+        /* a constant: a folded constructor's read through a swizzle is
+         * made whole ([`Tx::value`], `whole_constant`); any other read
+         * through two swizzles is glsl_to_nir's two `mov`s of the
+         * `ir_constant`, which nir_opt_constant_folding makes one constant
+         * of the lanes read, the lanes the IR's composed swizzle reads
+         * ([`Tx::value`] makes a constant of them) */
+        if int_bool::is_konst(m, v) {
             continue;
         }
+        if uses.get(i) != Some(&1) {
+            return Err(shape("a swizzle of a swizzle (GLSL's two ir_swizzles; the IR composes them)"));
+        }
+        /* a computed value read once through two swizzles: GLSL's two
+         * `mov`s of it, which nir_copy_prop composes into the reader's one
+         * swizzle, the IR's composed one */
         let read =
             matches!(m.def(v), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }))
                 && matches!(m.origin_of(v), Some(Origin::Plain) | None);
-        if !read || uses.get(i) != Some(&1) {
-            return Err(shape("a swizzle of a swizzle (GLSL's two ir_swizzles; the IR composes them)"));
+        if !read {
+            continue;
         }
+        /* a read through two different inner swizzles the record does not
+         * hold: read through the IR's composed swizzle, as nir_copy_prop
+         * composes the `mov`s ([`Tx::inner_swizzle`] makes none) */
         let Some((lanes, n)) = m.splat_of(v).and_then(Splat::chain_lanes) else {
-            return Err(shape("a value read through two different swizzles of swizzles (not built)"));
+            continue;
         };
         let lanes = &lanes[..usize::from(n)];
         if lanes.iter().enumerate().any(|(k, c)| lanes[..k].contains(c)) {

@@ -801,10 +801,6 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "a 16-bit variable read alone into some lanes of a 32-bit variable",
         ),
         (
-            "precision highp float; varying vec4 v; void main() { gl_FragColor = vec4(1.0, 2.0, 3.0, 4.0).wzyx.xy.xxyy; }",
-            "a swizzle of a swizzle",
-        ),
-        (
             "precision highp float; varying vec4 v; void main() { float h = 1.0; h = sin(v.x); gl_FragColor = v; }",
             "an assignment to a variable nothing reads, of a call",
         ),
