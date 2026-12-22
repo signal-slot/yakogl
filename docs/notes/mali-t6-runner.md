@@ -225,7 +225,8 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
 - A host without an aarch64 Linux gcc cannot build `kexec_zephyr` and
   `mmio_rd` (the Zephyr SDK's bare-metal gcc fails at the link). Build them
   natively with the board's own gcc, copy them back, and give the paths as
-  `KEXEC_ZEPHYR` and `MMIO_RD`.
+  `KEXEC_ZEPHYR` and `MMIO_RD`. `t6-deqp-images.sh --run` now does this
+  itself when no `CROSS_GCC` is on `PATH` (`tools/cts/README.md`).
 - The adapter's link goes silent in the middle of a row (#11686); the
   capture then drops and reopens it (about 30 s), so the end of a short row
   is lost: the verdict was `hang` or `done_lossy` though the board finished.
