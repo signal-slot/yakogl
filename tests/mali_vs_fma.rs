@@ -81,8 +81,17 @@ fn fau_list(line: &str, key: &str) -> Vec<String> {
 /// `opt_tree_grafting` moves its `t * (t * (3.0 - 2.0 * t))` into the read,
 /// after `aCol / 12.0 * k`; the vertex walk takes the IR in statement order
 /// (no grafting order). Every other word and fact is Mesa's.
+///
+/// The shader NIR path (feature `mali-shader-nir`) grafts `offset` into
+/// its read as GLSL does (plan #557 invariance-snir: a grafted local read
+/// in a later grafted local's right-hand side, from_ir glsl_ir.rs
+/// `grafts`): the pair is its reference to the byte.
 #[test]
 fn gm2_fma_4_differs_only_in_the_grafted_constant_order() {
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches_unset("gm2_fma_4");
+        return;
+    }
     let r = mali_ref::Reference::load_unset("gm2_fma_4");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("gm2_fma_4: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);

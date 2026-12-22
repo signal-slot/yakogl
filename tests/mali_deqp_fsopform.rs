@@ -177,6 +177,10 @@ const SNIR_LOWERED: &[&str] = &[
     "tw_rnd_expr11",
     "tw_rnd_expr15",
     "tw_rnd_expr98",
+    /* Plan #557 invariance-snir: a grafted local read in a later grafted
+     * local's right-hand side (`int m = a; int k = m - l;`, from_ir
+     * glsl_ir.rs `grafts`) */
+    "tw_rnd_sconv10",
     "tw_rnd_sconv85",
 ];
 
