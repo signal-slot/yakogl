@@ -25,6 +25,15 @@
 //! same form without that comparison: the path's own in both stages, and
 //! Mesa 26.2.1's in words, FAU words and facts.
 //!
+//! `local_array_element_*` pass an element `a[k]` of a local array of
+//! highp matrices (snir-matparam-member): glsl_to_nir copies it to `param`
+//! through the array's deref chain, `nir_copy_deref(param, a[k])` after
+//! `param`'s `deref_var`, which the path builds from the slot's chain
+//! (`Element::Local` in matrix_params.rs). The same copy takes a local
+//! structure's matrix member once the front end lowers one (it refuses
+//! "a struct member that is a matrix" today). A structure uniform's
+//! member is refused by name: the path declares no structure uniform.
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_matparam
@@ -131,8 +140,22 @@ fn a_highp_element_to_a_mediump_parameter() {
     assert_taken_and_mesa("element_highp_to_mediump_vs");
 }
 
+/// An element of a local array of highp `mat2`s passed to a `mat2`
+/// parameter, beside a column read of another element.
+#[test]
+fn a_local_array_element() {
+    assert_taken_and_mesa("local_array_element_mat2");
+}
+
+/// Two elements of a local array of highp `mat3`s, each passed to a
+/// `mat3` parameter, the array filled from a uniform array's elements.
+#[test]
+fn local_array_elements_of_mat3() {
+    assert_taken_and_mesa("local_array_element_mat3");
+}
+
 /// What is not built of these arguments is refused by name, so the old
-/// path takes the program as before: a structure's member (the
+/// path takes the program as before: a structure uniform's member (the
 /// translation has no structure uniform).
 #[test]
 fn what_is_not_built_is_refused_by_name() {
@@ -143,5 +166,5 @@ fn what_is_not_built_is_refused_by_name() {
         mediump float pick (mediump mat2 a) { return a[1].x - a[0].y; }\n\
         void main() { gl_Position = a_position; v = a_position.x * pick(u.m); }\n";
     let v = path_verdict(STRUCT_VS, FS);
-    assert!(v.contains("a matrix argument that is a structure's member"), "{v}");
+    assert!(v.contains("a matrix argument that is a structure uniform's member"), "{v}");
 }
