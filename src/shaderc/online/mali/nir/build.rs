@@ -36,15 +36,27 @@ pub fn build<'s>(
      * the build for a fragment shader that reads nothing, as the link's
      * constant pass takes it (mod.rs `lowered_vs_constants`;
      * deqp_posvaryres_rnd_scalar15, whose fragment shader reads `e` alone:
-     * its four lanes flat) */
-    let (walked, reads) = match walk(m, scratch, reads, moved, fp16, false, true) {
-        Err(MaliError::VaryingNotFromAttribute)
-            if reads.is_none() && walk(m, scratch, None, moved, fp16, false, false).is_ok() =>
-        {
-            (walk(m, scratch, Some(&[]), moved, fp16, false, true), Some(&[][..]))
+     * its four lanes flat).
+     *
+     * A walk whose program is not kept gives its scratch back before the
+     * next one: each holds the node table and its per-node tables (about
+     * 727 KB at MAX_NODES 2048), and three of them left behind took the
+     * arena's 4 MiB before the register allocation could have its tables
+     * (dEQP random.all_features.vertex.62, tests/mali_vs62_scratch.rs) */
+    let mark = scratch.used();
+    let mut walked = walk(m, scratch, reads, moved, fp16, false, true);
+    let mut reads = reads;
+    if reads.is_none() && matches!(walked, Err(MaliError::VaryingNotFromAttribute)) {
+        // SAFETY: nothing the refused walk made is referred to any more:
+        // its refusal is a value (here and for the probe's verdict below).
+        unsafe { scratch.reset_to(mark) };
+        let alone = walk(m, scratch, None, moved, fp16, false, false).is_ok();
+        unsafe { scratch.reset_to(mark) };
+        if alone {
+            walked = walk(m, scratch, Some(&[]), moved, fp16, false, true);
+            reads = Some(&[][..]);
         }
-        r => (r, reads),
-    };
+    }
     let mut vs = walked?;
     /* a side over the GL front end's peephole limit that bifrost's limit
      * flattens ([`vs_side_at`]), or an `if` the walk folds (Mesa's
@@ -90,44 +102,55 @@ pub fn build<'s>(
             (None, Some((own, n))) => Some(&own[..*n]),
             _ => reads,
         };
-        let numbered = walk(m, scratch, reads, moved, fp16, true, true).map_err(|e| match e {
-            MaliError::OutOfScratch => e,
-            _ => MaliError::AttributeNumbering,
-        })?;
-        let counted = numbered.inputs_read()?;
-        if vs.counted & !counted != 0 {
-            return Err(MaliError::Defect(Defect::IrIndex));
-        }
-        /* a lane the fold makes a constant is no constant to the link
-         * (it runs before the back end's fold): Mesa stores it computed,
-         * and the fragment shader loads it (gm2_arithconst_4's `diffuse *
-         * Albedo.rgb` of `Albedo = vec4(0.0, 0.0, 1.0, 1.0)`: `IADD_IMM.i32
-         * r1, 0x0, #0x0` stored into lanes 0 and 1, the `.v3` load). Such a
-         * lane keeps the numbering walk's locations even where no other
-         * output lane reads them: deqp_attrnum_be_v19's `e.z * b` of `e.z`
-         * 0.0, `IADD_IMM.i32 r4, 0x0, #0x0` stored, `b` counted and not
-         * loaded, `d` at index 2. A lane the fold makes a lane of uniforms
-         * or equal to another, where the numbering depends on it, stays
-         * refused: Mesa stores it computed and smooth (a `MOV` of the
-         * uniform, the equal lane a store of its own), which this build
-         * does not make */
-        let mut depends = 0u64;
-        for o in m.outputs.iter().filter(|o| o.kind == IoKind::Varying) {
-            for c in 0..o.components.min(4) {
-                let (l, k) = (o.location, &numbered.consts);
-                if vs.consts.get(l, c).is_some() && k.get(l, c).is_none() && !k.flat(l, c) {
-                    vs.consts.remove(l, c);
-                    continue;
-                }
-                let link = |k: &super::super::link::VaryingConsts| (k.get(l, c), k.flat(l, c), k.class(l, c));
-                if link(&vs.consts) != link(k) {
-                    depends |= numbered.lane_inputs.get(usize::from(l) * 4 + usize::from(c)).copied().unwrap_or(0);
+        /* the numbering walk is read for values only (its locations, its
+         * link constants and each lane's inputs), and gives its scratch
+         * back after them, as the walks above */
+        let mark = scratch.used();
+        let counted = {
+            let numbered = walk(m, scratch, reads, moved, fp16, true, true).map_err(|e| match e {
+                MaliError::OutOfScratch => e,
+                _ => MaliError::AttributeNumbering,
+            })?;
+            let counted = numbered.inputs_read()?;
+            if vs.counted & !counted != 0 {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            }
+            /* a lane the fold makes a constant is no constant to the link
+             * (it runs before the back end's fold): Mesa stores it computed,
+             * and the fragment shader loads it (gm2_arithconst_4's `diffuse *
+             * Albedo.rgb` of `Albedo = vec4(0.0, 0.0, 1.0, 1.0)`: `IADD_IMM.i32
+             * r1, 0x0, #0x0` stored into lanes 0 and 1, the `.v3` load). Such a
+             * lane keeps the numbering walk's locations even where no other
+             * output lane reads them: deqp_attrnum_be_v19's `e.z * b` of `e.z`
+             * 0.0, `IADD_IMM.i32 r4, 0x0, #0x0` stored, `b` counted and not
+             * loaded, `d` at index 2. A lane the fold makes a lane of uniforms
+             * or equal to another, where the numbering depends on it, stays
+             * refused: Mesa stores it computed and smooth (a `MOV` of the
+             * uniform, the equal lane a store of its own), which this build
+             * does not make */
+            let mut depends = 0u64;
+            for o in m.outputs.iter().filter(|o| o.kind == IoKind::Varying) {
+                for c in 0..o.components.min(4) {
+                    let (l, k) = (o.location, &numbered.consts);
+                    if vs.consts.get(l, c).is_some() && k.get(l, c).is_none() && !k.flat(l, c) {
+                        vs.consts.remove(l, c);
+                        continue;
+                    }
+                    let link = |k: &super::super::link::VaryingConsts| (k.get(l, c), k.flat(l, c), k.class(l, c));
+                    if link(&vs.consts) != link(k) {
+                        depends |= numbered.lane_inputs.get(usize::from(l) * 4 + usize::from(c)).copied().unwrap_or(0);
+                    }
                 }
             }
-        }
-        if depends & !vs.output_inputs != 0 {
-            return Err(MaliError::AttributeNumbering);
-        }
+            if depends & !vs.output_inputs != 0 {
+                return Err(MaliError::AttributeNumbering);
+            }
+            counted
+        };
+        // SAFETY: the numbering walk was made after `mark` and is gone; `vs` was
+        // made before it, and nothing since allocated for `vs` (its link
+        // constants are inline).
+        unsafe { scratch.reset_to(mark) };
         vs.counted = counted;
     }
     Ok(vs)
