@@ -41,9 +41,13 @@ pub(super) fn instr_builtin(
                     *o = f.op32(op, [x, Val::Undef, Val::Undef], at)?;
                     continue;
                 }
+                /* a mediump operation's operand from here, or a highp
+                 * varying's lane under a kernel narrowed at its store
+                 * ([`Fs::kernel_operand`]), asked once */
+                let xv = f.kernel_operand(m, id.0, x)?;
                 /* of a constant lane: NIR's fold, no instruction
                  * (deqp_fstransc_sin_const) */
-                if let Val::Const(c) = f.fp16_operand(x) {
+                if let Val::Const(c) = xv {
                     let l = match op {
                         Alu::Fsin => mesa_fold::Libm::Sin,
                         Alu::Fcos => mesa_fold::Libm::Cos,
@@ -60,7 +64,6 @@ pub(super) fn instr_builtin(
                  * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
                  * _sin_fs_mediump: `FMA.f32 r0, r2, u2.w0, u2.w1` of
                  * the loaded lane, no `F16_TO_F32`; [`Leaf::RawLane`]) */
-                let xv = f.fp16_operand(x);
                 if f.varying_lane(xv) {
                     *o = f.node(op, [xv, Val::Undef, Val::Undef], at)?;
                     continue;
@@ -85,7 +88,7 @@ pub(super) fn instr_builtin(
         ir::Op::Alu(AluOp::Fexp2, s) => {
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
-                let x = f.fp16_operand(lane(vals, s[0], i));
+                let x = f.kernel_operand(m, id.0, lane(vals, s[0], i))?;
                 /* `fexp2(fmul(flog2(a), b))` is `fpow(a, b)`
                  * (nir_opt_algebraic.py:1872; the front end's `pow`),
                  * `bi_fpow_32`: `log2(a)`, then `bi_fexp_32` with `b` as
