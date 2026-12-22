@@ -1003,6 +1003,7 @@ fn plan_own(
     used: &mut usize,
 ) -> Result<backend71::LentPlan71, Refusal> {
     let vp = uniform71::Viewport { scale: d.st.vp.scale, translate: d.st.vp.translate };
+    let wpos = backend71::draw_wpos(&d.st);
     let mut streams = [backend71::Span71::default(); 3];
     let mut at = *used;
     for (s, (list, gl)) in [(lists[0], d.fs_gl), (lists[1], d.vs_gl), (lists[2], d.vs_gl)].into_iter().enumerate() {
@@ -1014,8 +1015,8 @@ fn plan_own(
             *o = if is_texture_word(u.contents) {
                 0
             } else {
-                uniform71::word(uniform71::Word { contents: u.contents, data: u.data }, &vp, gl)
-                    .map_err(|e| refuse("uniform71", e))?
+                let w = uniform71::Word { contents: u.contents, data: u.data };
+                uniform71::word_y(w, &vp, &wpos, wpos.fb_height(), gl).map_err(|e| refuse("uniform71", e))?
             };
         }
         streams[s] = backend71::Span71 { start: at, len: list.len() };
