@@ -37,6 +37,8 @@ pub mod build;
 #[cfg(feature = "gpu-vivante")]
 pub mod builtins;
 pub mod decode;
+#[cfg(feature = "gpu-vivante")]
+pub mod dp_split;
 pub mod encode;
 #[cfg(feature = "gpu-vivante")]
 pub mod int_tex;
