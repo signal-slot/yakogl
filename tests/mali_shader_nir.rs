@@ -28,8 +28,10 @@ use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// A pair the old path refuses (its fragment shader mixes highp and
-/// mediump), which the shader NIR path compiles to Mesa's words.
-const COS: &str = "deqp_arith_op_angle_cos_fs_highp";
+/// mediump: the cosine of a highp vec3, a vector kernel, which
+/// nir_fs/mixprec.rs leaves refused), which the shader NIR path compiles
+/// to Mesa's words.
+const COS: &str = "deqp_highpfs_hp_cos_vec3";
 
 fn testdata(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata").join(name);

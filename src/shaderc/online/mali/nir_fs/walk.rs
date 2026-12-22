@@ -507,11 +507,16 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
      * fp32 compare of varyings' lanes ([`varying_cmp_b2f`]), a select of
      * constants with no precision (deqp_intval3_opfs_step_vec3_highp's
      * `highp vec3 res = step(in0, in1)`) */
+    /* or an fp16 sum the store widened ([`Fs::hp_local`]) */
+    let widened = |v: Val| f.hp_locals() && f.is_f16(v) && matches!(f.alu_of(v), Some((Alu::Fadd, _)));
     let copies = highp_locals_copy(m, &prec, vals, f.ir_live, &|v| {
-        /* or an fp16 sum the store widened ([`Fs::hp_local`]) */
-        let widened = f.hp_locals() && f.is_f16(v) && matches!(f.alu_of(v), Some((Alu::Fadd, _)));
-        f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v) || widened
+        f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v) || widened(v)
     })?;
+    /* or a kernel's result narrowed where Mesa narrows it ([`mixprec`]) */
+    let island =
+        |v: Val| f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v) || widened(v) || f.narrowed_kernel(v);
+    let copies =
+        copies || (highp_locals_copy(m, &prec, vals, f.ir_live, &island)? && mixprec::narrowed_stores(&f, m, vals)?);
     f.mixed |= !copies || (f.fc_copy && f.frag16.is_some());
     /* a global highp `const` whose highp operations GLSL folds whole */
     f.mixed |= prec.highp_consts && !highp_consts_fold(m);
