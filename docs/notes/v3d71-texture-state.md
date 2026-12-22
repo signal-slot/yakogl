@@ -56,6 +56,13 @@ sized from `tex_pitch`; at six texels, faces 3..5 (-Y, +Z, -Z) were read
 from the bytes after the array, so an incomplete cube sampled them instead
 of (0, 0, 0, 1) on three faces (dEQP `texture.completeness.cube.*`,
 `tests/v3d71_cube_complete.rs`).
+A texture with no image (a 0x0 level 0, dEQP
+`texture.completeness.cube.not_positive_level_0`) or no texture at all
+reaches the table with no binding, so with no type: the table's stand-in
+for such a unit was a one-layer 2D texel, which a cube look-up read past on
+faces 1..5. It is now the six black faces (`table71.rs`, `bind_stage`):
+the 7.1 record has no type field, so these read (0, 0, 0, 1) through a 2D,
+cube, array or 3D look-up alike.
 
 ## 2. The 7.1 record against 4.2
 
