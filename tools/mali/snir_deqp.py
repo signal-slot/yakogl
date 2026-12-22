@@ -65,6 +65,8 @@ else its results.tsv), FILE a cases.tsv (tools/cts/log/README.md). Only the
 rows whose status is not Pass are taken; --all-rows takes every row. The
 board column of the output comes from those rows. --list prints the case
 names it would take, one per line, and exits (no programs, no cargo).
+--cases-tsv and --slice may be given several times: the statuses are joined, and
+a case with different statuses in two of them is an error naming both.
 --slice and --mustpass keep working as before; a --slice directory with
 only cases.tsv gives its not-pass cases as the case list, as --cases-tsv does.
 
@@ -172,21 +174,44 @@ def _slices_module():
 
 
 def board_status(slices):
-    """{case: status} of the slices' cases.tsv (else results.tsv); a later slice wins."""
+    """{case: status} of the slices' cases.tsv (else results.tsv), joined.
+
+    Two slices naming one case with different statuses are an error naming both."""
     sl = _slices_module()
     out = {}
+    where = {}
+
+    def put(c, st, d):
+        if c in out and out[c] != st:
+            raise SystemExit("snir_deqp: %s is %s in %s but %s in %s" % (c, out[c], where[c], st, d))
+        out[c] = st
+        where.setdefault(c, d)
+
     for d in slices:
         cases = os.path.join(d, "cases.tsv")
         if os.path.exists(cases):
             rows, _ = sl.read_cases(cases, want_value=True)
             for c, (st, _v, _d) in rows.items():
-                out[c] = st
+                put(c, st, d)
         elif os.path.exists(os.path.join(d, "results.tsv")):
             for c, (st, _v, _d) in sl.from_mali_results(os.path.join(d, "results.tsv")).items():
-                out[c] = st
+                put(c, st, d)
         else:
             raise SystemExit("snir_deqp: %s has no cases.tsv or results.tsv" % d)
     return out
+
+
+def slices_rows(paths):
+    """[(case, status)] of several slices joined; a case with two statuses is an error."""
+    out = {}
+    where = {}
+    for p in paths:
+        for c, st in slice_rows(p):
+            if c in out and out[c] != st:
+                raise SystemExit("snir_deqp: %s is %s in %s but %s in %s" % (c, out[c], where[c], st, p))
+            out.setdefault(c, st)
+            where.setdefault(c, p)
+    return list(out.items())
 
 
 def slice_rows(path):
@@ -540,7 +565,7 @@ def main(argv=None):
     ap.add_argument("--no-mesa", action="store_true", help="run without Mesa references (every program is nomesa)")
     ap.add_argument("--slice", action="append", default=[])
     ap.add_argument("--mustpass", default=os.path.join(ROOT, "tools", "cts", "gles2-mustpass.txt"))
-    ap.add_argument("--cases-tsv", metavar="DIR|FILE",
+    ap.add_argument("--cases-tsv", metavar="DIR|FILE", action="append", default=[],
                     help="case list from a board slice directory or cases.tsv (not-pass rows only)")
     ap.add_argument("--all-rows", action="store_true", help="with --cases-tsv: every row, passes too")
     ap.add_argument("--list", action="store_true", help="with --cases-tsv: print the case names and exit")
@@ -554,7 +579,7 @@ def main(argv=None):
         ap.error("the following arguments are required: out")
     given = None
     if a.cases_tsv:
-        given = [(c, st) for c, st in slice_rows(a.cases_tsv) if a.all_rows or st != "Pass"]
+        given = [(c, st) for c, st in slices_rows(a.cases_tsv) if a.all_rows or st != "Pass"]
         if a.list:
             for c, _ in given:
                 print(c)
@@ -588,7 +613,7 @@ def main(argv=None):
         # a slice with cases.tsv only: its not-pass cases are the case list, as --cases-tsv does
         only = [d for d in a.slice if not os.path.exists(os.path.join(d, "results.tsv"))]
         if only:
-            given = [(c, st) for d in only for c, st in slice_rows(d) if st != "Pass"]
+            given = [(c, st) for c, st in slices_rows(only) if st != "Pass"]
             mustpass = [c for c, _ in given]
     if given is not None:
         status.update(dict(given))
