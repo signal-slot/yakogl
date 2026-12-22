@@ -96,6 +96,34 @@ rows could be seen in the still. The glass reflects the room, so the
 colour accuracy cannot be judged from it. Before the run the panel showed
 the board's Linux demo screen. The pictures stay in the raw record.
 
+## The probe `imx95_lvds_ids`: verdicts, U2 and U19
+
+The session also ran `tools/probes/verdin_imx95/imx95_lvds_ids` from an image
+of `1d245f10` (its sha8 is `1d245f10`, the commit of this slice; the probe
+image's own sha256 is not in the tree). Its console, and the `examples/triangle`
+console, stay in the gitignored raw record named under "Files". **This slice's
+`console.txt` holds no probe output**: it starts at the gl_test image's
+`U-Boot SPL`, and a search of it for `imx95_lvds_ids` finds nothing. So no
+verdict line of this run is quoted here, and none is invented.
+
+- Probe verdict of this run: not in the tree. Open for want of a committed
+  console line; the raw record has it.
+- U2 (does the System Manager leave the display and LPI2C clocks to AP-NS):
+  not answered by this slice. What the tree holds is the earlier probe run
+  (main `472630df`), as `docs/notes/pre-study-imx95.md` B6 records it:
+  "`imx95_lvds_ids`: PASS (DPU id 0x21260400; LDB PLL, DISP1PIX and TPM5
+  permitted to AP-NS; DISPAPB not)". DISPAPB not being AP-NS's is what
+  `driver/docs/imx95-display-allow.txt`'s and the display note's reading
+  expects (DISPAPB/AXI/OCRAM are the System Manager's). That is a statement
+  about the display clocks only; the LPI2C clocks are not in the probe's list.
+  This slice's own evidence is indirect: `display up: ... FrameGen0 in sync`
+  and `display down: 0` in the verdict above, which the display path reaches
+  only if the clocks it asked AP-NS for were granted.
+- U19 (does the GPIO expander answer): not answered. The probe does not touch
+  the expander, and X12 LVDS does not use it (the expander holds the DSI
+  bridge enable, X4 only). Nothing in `console.txt` shows an expander
+  answer. Open for X4 DSI only.
+
 ## Resets and span
 
 - Resets: one, the image's own end (PSCI `SYSTEM_RESET` at 46,123 ms). No
