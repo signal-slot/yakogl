@@ -74,6 +74,19 @@
 # es3; the pair's own version text is checked against it, for --gles-lib DIR too
 # (a DIR whose report cannot be read, or differs, is refused).
 #
+# The compile path (study-corpus-snir): the pair is built with tools/mali/
+# panthor-gles/build.sh --shader-nir, the root crate's mali-shader-nir feature,
+# because glmark2's terrain fs 1637 compiles only on the shader NIR path. That
+# is the default here; MALI_SHADER_NIR=0 (environment) builds the old walks
+# alone, for a comparison, and any other value is refused (exit 2).
+# BUILD-INFO's shader_nir=yes|no and features= (the pair's features.txt, as
+# build.sh writes it: "report-es2 mali-shader-nir") say which, and
+# mali-glmark2-run.sh carries both into meta.txt
+# (shader_nir=, features=). A slice of such a run records it in slice.txt as
+# scope=shader NIR path (mali-shader-nir) (tools/cts/log/README.md). With
+# --gles-lib DIR the pair is not built: DIR/features.txt must name
+# mali-shader-nir, else the build is refused (exit 1) unless MALI_SHADER_NIR=0.
+#
 # --dry-run checks the arguments and the commit and prints every step, running
 # none and writing nothing (no toolchain, glmark2 or network is needed).
 #
@@ -138,6 +151,11 @@ usage() {
 }
 
 out='' gles_lib='' dry=0 dev=0 check=0 es3=0
+case "${MALI_SHADER_NIR:-1}" in
+1) shader_nir=1 ;;
+0) shader_nir=0 ;;
+*) echo "$me: MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (the default) or 0" >&2; exit 2 ;;
+esac
 while [ $# -gt 0 ]; do
 	case $1 in
 	--dev) dev=1; shift ;;
@@ -442,12 +460,15 @@ if [ -n "$gles_lib" ]; then
 	step "3. the pair: libGLESv2.so.2 and libEGL.so.1 from --gles-lib $gles_lib"
 	gles_out=$gles_lib
 else
+	nir_arg=()
+	nir_note="the shader NIR path (mali-shader-nir)"
+	if [ "$shader_nir" = 1 ]; then nir_arg=(--shader-nir); else nir_note="the old walks alone (MALI_SHADER_NIR=0)"; fi
 	if [ "$es3" = 1 ]; then
-		step "3. the pair: tools/mali/panthor-gles/build.sh --es3 $gles_out (release, ES 3.0 report, --es3)"
-		run "$PAIR/build.sh" --es3 "$gles_out"
+		step "3. the pair: tools/mali/panthor-gles/build.sh --es3 ${nir_arg[*]} $gles_out (release, ES 3.0 report, --es3; $nir_note)"
+		run "$PAIR/build.sh" --es3 "${nir_arg[@]}" "$gles_out"
 	else
-		step "3. the pair: tools/mali/panthor-gles/build.sh $gles_out (release, ES 2.0 report, the default)"
-		run "$PAIR/build.sh" "$gles_out"
+		step "3. the pair: tools/mali/panthor-gles/build.sh ${nir_arg[*]} $gles_out (release, ES 2.0 report, the default; $nir_note)"
+		run "$PAIR/build.sh" "${nir_arg[@]}" "$gles_out"
 	fi
 fi
 gl_report=es2
@@ -469,6 +490,22 @@ else
 	fi
 	[ "$built" = unknown ] || [ "$built" = "$gl_report" ] || { echo "$me: the pair reports $built, not $gl_report" >&2; exit 1; }
 	[ "$built" = unknown ] || gl_report=$built
+fi
+# the features the pair carries (build.sh's features.txt), for BUILD-INFO
+pair_features=unknown
+if [ "$dry" = 0 ] && [ -f "$gles_out/features.txt" ]; then
+	pair_features=$(sed -n 's/^features=//p' "$gles_out/features.txt" | head -1)
+elif [ "$dry" = 1 ] && [ -z "$gles_lib" ]; then
+	if [ "$es3" = 1 ]; then pair_features=es3; else pair_features=report-es2; fi
+	[ "$shader_nir" = 0 ] || pair_features="$pair_features mali-shader-nir"
+fi
+if [ "$dry" = 1 ]; then
+	echo "+ check the pair's features.txt says $([ "$shader_nir" = 1 ] && echo 'mali-shader-nir' || echo 'no mali-shader-nir') (BUILD-INFO features=)"
+elif [ "$shader_nir" = 1 ]; then
+	case " $pair_features " in
+	*" mali-shader-nir "*) ;;
+	*) echo "$me: the pair's features.txt says features=$pair_features, not mali-shader-nir: build it with build.sh --shader-nir, or MALI_SHADER_NIR=0" >&2; exit 1 ;;
+	esac
 fi
 run "$PAIR/check.sh" "$gles_out"
 
@@ -565,6 +602,7 @@ if [ "$dry" = 1 ]; then
 	echo "+ check $part (readelf: AArch64, RUNPATH \$ORIGIN/../lib, NEEDED within $NEEDED_OK, the pair, GLIBC_$GLIBC_FLOOR GLIBCXX_$GLIBCXX_FLOOR CXXABI_$CXXABI_FLOOR)"
 	echo "+ write $part/BUILD-INFO (commit=$describe dev=${dev_info%% *} glmark2=$GLMARK2_PIN flavour=$FLAVOUR glibc_max= glibcxx_max= cxxabi_max=)"
 	echo "+ BUILD-INFO also gets gl_report=$gl_report"
+	echo "+ BUILD-INFO also gets shader_nir=$([ "$shader_nir" = 1 ] && echo yes || echo no) features=$pair_features"
 	echo "+ check $part with its BUILD-INFO (--check)"
 else
 	if [ -z "${READELF:-}" ]; then
@@ -582,6 +620,8 @@ else
 		echo "toolchain=$toolchain, Debian trixie MALI_DEQP_TOOLCHAIN (tools/cts/deps.toml)"
 		echo "gles_lib=${gles_lib:-tools/mali/panthor-gles/build.sh}"
 		echo "gl_report=$gl_report"
+		echo "shader_nir=$([ "$shader_nir" = 1 ] && echo yes || echo no)"
+		echo "features=$pair_features"
 		echo "glibc_max=$glibc_max"
 		echo "glibcxx_max=$glibcxx_max"
 		echo "cxxabi_max=$cxxabi_max"
