@@ -118,4 +118,5 @@ qw-projected-interpolation	dEQP-GLES2.*	projected coordinat
 link-refused-text-missing	dEQP-GLES2.*	failed to link|[Ll]ink failed|unable to compile
 compile-refused-text-missing	dEQP-GLES2.*	[Cc]ompile failed|[Ff]ailed to compile|compilation failed|could not build program
 gl-error	dEQP-GLES2.*	glGetError\(\) returned
+INVARIANCE_VARIANCE	dEQP-GLES2.*	Detected variance between two invariant values
 render-failure	dEQP-GLES2.*	Image comparison|verification failed|got invalid value|mismatch|Fail

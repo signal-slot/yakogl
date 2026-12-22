@@ -28,3 +28,4 @@ dEQP-GLES2.functional.state_query.shader.program_active_uniform_types	got invali
 dEQP-GLES2.functional.shaders.a	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet	FRAGCOLOR_LANE
 dEQP-GLES2.functional.shaders.b	ok3572_c: feeding stopped at 1200 ms after 40 feeds (x)	RESET_WDT
 dEQP-GLES2.functional.shaders.c	console lost	CONSOLE_LOST
+dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2	Detected variance between two invariant values	INVARIANCE_VARIANCE
