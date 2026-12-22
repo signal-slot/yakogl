@@ -137,6 +137,17 @@ class Files(unittest.TestCase):
             got = s.board_status([os.path.join(d, "a"), os.path.join(d, "b")])
         self.assertEqual(got, {"x": "Pass", "y": "Pass"})
 
+    def test_slice_with_cases_tsv_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            sl = os.path.join(d, "s")
+            os.makedirs(sl)
+            with open(os.path.join(sl, "cases.tsv"), "w") as f:
+                sls = s._slices_module()
+                f.write("\n".join(list(sls.LICENCE) + ["# t", sls.CASES_HEADER,
+                                                      "x\tFail\t-\t-", "y\tPass\t-\t-"]) + "\n")
+            self.assertEqual(s.board_status([sl]), {"x": "Fail", "y": "Pass"})
+            self.assertEqual(s.slice_rows(sl), [("x", "Fail"), ("y", "Pass")])
+
     def test_program_key_and_newline(self):
         self.assertEqual(s.program_key("a", "b"), s.program_key("a\n", "b\n"))
         self.assertEqual(len(s.program_key("a", "b")), 16)

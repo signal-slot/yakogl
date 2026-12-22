@@ -49,7 +49,7 @@ against Mesa's).
 
 The cases: --mustpass (default tools/cts/gles2-mustpass.txt), and the board
 slices (--slice, any number; a tools/cts/log/<date>-<board>-gles2-* directory
-with results.tsv) for the cases that do not pass on the board. Each case is
+with results.tsv, else cases.tsv) for the cases that do not pass on the board. Each case is
 
   i    no program of it is refused on the old path (a program the front end
        rejects as invalid GLSL, a negative case, is not a refusal)
@@ -65,7 +65,8 @@ else its results.tsv), FILE a cases.tsv (tools/cts/log/README.md). Only the
 rows whose status is not Pass are taken; --all-rows takes every row. The
 board column of the output comes from those rows. --list prints the case
 names it would take, one per line, and exits (no programs, no cargo).
---slice and --mustpass keep working as before.
+--slice and --mustpass keep working as before; a --slice directory with
+only cases.tsv gives its not-pass cases as the case list, as --cases-tsv does.
 
 Output, in <out> (nothing is written in the tree): programs.tsv (one row per
 program), cases.tsv (one row per case), summary.md (the tables; also
@@ -583,6 +584,12 @@ def main(argv=None):
         with open(a.mustpass, encoding="utf-8") as f:
             mustpass = [l.strip() for l in f if l.strip()]
     status = board_status(a.slice)
+    if given is None:
+        # a slice with cases.tsv only: its not-pass cases are the case list, as --cases-tsv does
+        only = [d for d in a.slice if not os.path.exists(os.path.join(d, "results.tsv"))]
+        if only:
+            given = [(c, st) for d in only for c, st in slice_rows(d) if st != "Pass"]
+            mustpass = [c for c, _ in given]
     if given is not None:
         status.update(dict(given))
     exe = test_binary()
