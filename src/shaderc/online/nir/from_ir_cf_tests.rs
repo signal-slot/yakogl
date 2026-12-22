@@ -1333,7 +1333,7 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         /* nir_lower_continue_constructs' jump flag */
         (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* a bool built-in's _retval inside a condition's expression: not built */
-        (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of a look-up, an int or a bool"),
+        (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of an int or a bool"),
         /* two calls in a condition do_if_simplification turns (`!`): the order of their statements is not built */
         (
             fs("if (length(c.xy) > abs(c.z)) {} else c.x = 0.0;"),

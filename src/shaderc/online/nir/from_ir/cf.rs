@@ -261,6 +261,12 @@ fn group_calls<'a>(
         let (mut found, mut inside) = (0, 0);
         count_body(tree, k as u32, false, &mut found, &mut inside);
         let total = count_range(tree, b.body, b.tail);
+        /* a body of which nothing is left (`if (false) discard;`, which
+         * GLSL's do_if_simplification removes before the inlining): the
+         * call inlines nothing */
+        if found == 0 && total == 0 {
+            continue;
+        }
         if found != 1 || inside != total {
             return Err(shape("a call whose body the control flow does not keep whole"));
         }
@@ -1030,14 +1036,17 @@ fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls:
 /// condition reads the variable ([`Tx::cond_retval`]). Its body is the
 /// statement's tree: a built-in inside it is grafted there as in any
 /// assignment, so only the outermost one is [`RETVAL`]. A float operation's
-/// value is built; a look-up's, an int's or a bool's is refused by name,
-/// and so are the pairs of calls [`one_retval`] names.
+/// value and a look-up's are built (`if (texture2D(s, c).x < 0.7) discard;`,
+/// dEQP-GLES2 `shaders.discard.*_texture`); an int's or a bool's is refused
+/// by name, and so are the pairs of calls [`one_retval`] names.
 pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
     for (i, &k) in marks.iter().enumerate() {
         let v = ValueId(i as u32);
-        if k == RETVAL && (!matches!(m.def(v), Some(Op::Alu(..))) || super::int_bool::int_or_bool(m, v)) {
+        if k == RETVAL
+            && (!matches!(m.def(v), Some(Op::Alu(..) | Op::Tex { .. })) || super::int_bool::int_or_bool(m, v))
+        {
             return Err(shape(
-                "a built-in's call of a look-up, an int or a bool inside an if's condition (GLSL keeps its \
+                "a built-in's call of an int or a bool inside an if's condition (GLSL keeps its \
                  _retval variable; not built)",
             ));
         }
