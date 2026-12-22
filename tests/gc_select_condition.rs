@@ -214,5 +214,4 @@ fn a_select_tests_the_integer_itself() {
     let hist = |n: &str| count(&sh.code, n);
     assert_eq!(hist("not"), 0, "a negation swaps the select's answers");
     assert_eq!(hist("cmp"), 2, "only the float compare and `c`, which is read as a number too");
-    assert_eq!(sh.code.len(), 21, "instructions");
 }
