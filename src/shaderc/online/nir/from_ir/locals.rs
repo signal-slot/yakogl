@@ -80,7 +80,7 @@ pub(super) struct MatLocal {
 /// The assignment whose column store is instruction `i`: its first store
 /// and its count of columns (the front end stores the columns one after
 /// another, lower.rs `mark_columns`).
-fn assignment_of(m: &Module<'_>, i: usize) -> Option<(usize, u8)> {
+pub(super) fn assignment_of(m: &Module<'_>, i: usize) -> Option<(usize, u8)> {
     let Some(Origin::Column { col, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
     let first = i.checked_sub(usize::from(col))?;
     let mut n = 0u8;
@@ -697,6 +697,18 @@ pub(super) fn matrices(
             }
             continue;
         }
+        /* a uniform array's element passed to a call's matrix `param`
+         * (matrix_params.rs): its loads are the copy's */
+        if super::matrix_params::element(m, roles, first, n).is_some() {
+            for j in 0..usize::from(n) {
+                let v = store_src(m, first + j)?.val;
+                if uses.get(v.0 as usize) != Some(&1) {
+                    return Err(shape("a matrix's column read for something else too"));
+                }
+                chain[v.0 as usize] = Chain::Inner;
+            }
+            continue;
+        }
         match rhs {
             /* a global's initializer of constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
@@ -1165,6 +1177,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 _ => tmp,
             };
             self.copy(dst, src, n)?;
+            return self.end_statement();
+        }
+        /* a uniform array's element passed to a call's matrix `param`
+         * (matrix_params.rs) */
+        if super::matrix_params::element(m, self.roles, first, n).is_some() {
+            self.matrix_param_element(dst, first, n)?;
             return self.end_statement();
         }
         match rhs {
