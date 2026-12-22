@@ -23,3 +23,6 @@ dEQP-GLES2.functional.shaders.r	Image comparison failed	render-failure
 dEQP-GLES2.functional.shaders.s	console lost during the row	CONSOLE_LOST
 dEQP-GLES2.functional.shaders.t	row timed out	TIMEOUT
 dEQP-GLES2.functional.shaders.u	kernel panic in the row	CRASH
+dEQP-GLES2.functional.shaders.random.all_features.vertex.62	Failed to compile shader	SCRATCH_ARENA
+dEQP-GLES2.functional.flush_finish.finish	Suspicious performance behavior	cw-flush-timing
+dEQP-GLES2.functional.shaders.v	online shaderc: the code generator refused this vertex shader: Mali(Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet)	ALG_REWRITE

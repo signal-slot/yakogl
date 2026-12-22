@@ -13,9 +13,10 @@ print the views.
                               [--cases | --tsv]
 
 A slice is one directory `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`
-(tools/cts/log/README.md, "The slice format"). This tool reads only two files
-of it: `slice.txt` (what ran, against which commit, when) and `cases.tsv` (one
-line per case: status, value, first message). Nothing it prints is kept in a
+(tools/cts/log/README.md, "The slice format"). This tool reads two files of
+it: `slice.txt` (what ran, against which commit, when) and `cases.tsv` (one
+line per case: status, value, first message); families also reads a Mali
+runner slice's `refusals.tsv` (`case refusal`). Nothing it prints is kept in a
 file of the tree: a document that needs a result points at this tool or at
 the slice directory.
 
@@ -80,6 +81,10 @@ families  The not-pass cases of the current state, grouped by cause family.
             `<family> TAB <case globs, comma-separated> [TAB <message regex>
             [TAB <fixing commit>]]`, the first match wins; a case no rule
             names is `unclassified`.
+          In both forms the regex reads the library's own refusal instead of
+          the message when the case's slice has a `refusals.tsv` naming it
+          (the Mali runner's: dEQP's message only says the shader failed to
+          compile, the refusal names the site).
           --mustpass leaves out the cases outside the list, as state does.
           --cases lists the cases under each family. --tsv prints instead the
           not-pass list itself, one case per line, sorted:
@@ -1012,6 +1017,26 @@ def read_rule_dir(path):
     return rules
 
 
+REFUSALS_HEADER = "case\trefusal"
+
+
+def slice_refusals(s, cache):
+    """{case: refusal text} of a slice's refusals.tsv (the Mali runner's: a
+    header line, then `case refusal`, tools/cts/log/README.md), {} without one"""
+    if s.path not in cache:
+        p, out = os.path.join(s.path, "refusals.tsv"), {}
+        if os.path.exists(p):
+            rows = open(p, encoding="utf-8", errors="replace").read().splitlines()
+            if not rows or rows[0] != REFUSALS_HEADER:
+                die("%s: the first line is not %r" % (p, REFUSALS_HEADER), 1)
+            for l in rows[1:]:
+                f = l.split("\t", 1)
+                if len(f) == 2 and f[0] and f[0] not in out:
+                    out[f[0]] = one_line(f[1])
+        cache[s.path] = out
+    return cache[s.path]
+
+
 def rule_matches(rule, case, detail):
     _, globs, rx, _, _, _ = rule
     return any(fnmatch.fnmatchcase(case, x) for x in globs) and (rx is None or rx.search(detail) is not None)
@@ -1027,7 +1052,7 @@ def cmd_families(a):
     if not g:
         print("no slice with cases matches")
         return 0
-    refused, used, unnamed = [], set(), []
+    refused, used, unnamed, refusals = [], set(), [], {}
     for key in sorted(g):
         state = current(g[key], times)
         if mp is not None:
@@ -1037,7 +1062,11 @@ def cmd_families(a):
             st, _, det, s = state[case]
             if st == "Pass":
                 continue
-            hits = [r for r in rules if r[5] in ("", key[2]) and rule_matches(r, case, det)]
+            # the library's own refusal, when the slice's refusals.tsv names
+            # the case, is the text a rule's regex reads: dEQP's message only
+            # says the shader failed to compile
+            text = slice_refusals(s, refusals).get(case, det)
+            hits = [r for r in rules if r[5] in ("", key[2]) and rule_matches(r, case, text)]
             if one_family:
                 used.update(r[4] for r in hits)
                 names = sorted({r[0] for r in hits})
