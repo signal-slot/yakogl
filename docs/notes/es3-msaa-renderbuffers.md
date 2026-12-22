@@ -1308,9 +1308,13 @@ is left in the GL core is the known defects pinned by `#[ignore]`d tests
 - V3D alpha-to-coverage draw refusal (`es3_msaa_v3d_coverage.rs`, ignored):
   work for plan #330; with `msaa-fbo` the V3D fails 4 `fbo_max_samples` rows
   and probably the same 4 of `fbo_4_samples`. It belongs in the RC8 row.
-- Gate rows: the newer `tests/es3_msaa_*.rs` files that `tools/check.sh`
-  does not yet run, the `gl_test` image rows with `msaa-fbo.conf` and the
-  `MSAA_FBO=1` board image switch are not landed.
+- Gate rows: landed. Each `tests/es3_msaa_*.rs` file declares its own row in
+  its `//! gate: test ...` header, so `tools/check.sh` and the `check.rows`
+  files hold no per-file msaa rows. `grep -L '^//! gate:' tests/es3_msaa_*.rs`
+  lists a file without a row. The `gl_test` image rows build with
+  `MSAA_FBO=1` (`tools/cts/common-images.sh`), which adds
+  `-DEXTRA_CONF_FILE=msaa-fbo.conf` (`YAKOGL_MSAA_FBO` in `zephyr/Kconfig`)
+  to every `gl_test` row; unset, the commands are as without the switch.
 - Board runs of the three multisample groups: AM62P (#313), Pi 4 (#320) and
   i.MX8MP (#316; this run happens on the Armadillo-X2, same SoC and GPU, and
   its record must say it was measured on the X2). The capability is 0 in a
