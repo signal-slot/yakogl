@@ -198,7 +198,7 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
                  * format es3_formats widened (R8I in RGBA8I) is copied in the
                  * wide store; the channels the format lacks read and are
                  * written 0, 0, 1 (`texture_bits`, `decode_int`) */
-                f => integer_store_surface(f)?,
+                f => framebuffer::integer_texture_surface(f)?,
             };
             /* a texture the pixel engine rendered into holds B,G,R,A
              * (`pe_order`); one only the CPU wrote, R,G,B,A */
@@ -261,27 +261,6 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
         bits: bits.rgba,
         internalformat,
         tex,
-    })
-}
-
-/// The integer surface with the memory layout of integer texel class
-/// `texfmt` (the classes `framebuffer::attachment_storage` lets be a colour
-/// attachment; it has refused the others before this is asked).
-fn integer_store_surface(texfmt: u8) -> Option<u8> {
-    use crate::backend::*;
-    Some(match texfmt {
-        GLES_TEXFMT_RGBA8I => GLES_SURF_RGBA8I,
-        GLES_TEXFMT_RGBA8UI => GLES_SURF_RGBA8UI,
-        GLES_TEXFMT_RGBA16I => GLES_SURF_RGBA16I,
-        GLES_TEXFMT_RGBA16UI => GLES_SURF_RGBA16UI,
-        GLES_TEXFMT_RGBA32I => GLES_SURF_RGBA32I,
-        GLES_TEXFMT_RGBA32UI => GLES_SURF_RGBA32UI,
-        GLES_TEXFMT_R32I => GLES_SURF_R32I,
-        GLES_TEXFMT_R32UI => GLES_SURF_R32UI,
-        GLES_TEXFMT_RG32I => GLES_SURF_RG32I,
-        GLES_TEXFMT_RG32UI => GLES_SURF_RG32UI,
-        GLES_TEXFMT_RGB10A2UI => GLES_SURF_RGB10_A2UI,
-        _ => return None,
     })
 }
 
