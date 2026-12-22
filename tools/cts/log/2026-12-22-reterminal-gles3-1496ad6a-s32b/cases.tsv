@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-22-reterminal-gles3-1496ad6a-s32b: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex	Pass	-	
