@@ -3,6 +3,7 @@
 # gc-rg-int-attachment: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: R and RG integer texture colour attachments of the narrow classes (R8I/UI, RG8I/UI, R16I/UI, RG16I/UI) are GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT: src/gl/framebuffer.rs integer_texture_surface has no surface row for them (it has the RGBA and the R32/RG32 integer rows only), so every fbo.color, fbo.render, fbo.invalidate and completeness.renderable.texture.color0 case of such a texture fails before it draws; host-reproduced (GPU=vivante MODULE=gles3 host dEQP, functional.fbo.), a GL-core defect, not the board (cause id gc-rg-int-attachment of tools/cts/imx8mp-gles3-causes.tsv). The same formats as renderbuffers pass on the X2, so the PE draws them. R32I/UI and RG32I/UI are not part of that cause: every fbo case of them passes on the X2 at 5b091df8; only the four color.repeated_clear.blit.tex2d r32i/r32ui/rg32i/rg32ui lines stay here, from the 05769bf2 X2 slice (Fail, no message), already passing at 5b091df8 and retired by the next X2 rerun.
 # issue: none yet
+# Fixed: 131e306dc (integer_texture_surface has the R8I .. RG16UI rows, and glBlitFramebuffer takes the same map; host test gc_rg_int_attachment); awaits an X2 rerun
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui
