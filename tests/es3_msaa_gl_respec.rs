@@ -15,6 +15,8 @@
 //! ```
 
 #![allow(dead_code)]
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 
 use core::ffi::{c_char, c_void};
