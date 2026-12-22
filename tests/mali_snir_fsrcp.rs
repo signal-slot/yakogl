@@ -17,17 +17,12 @@
 //! NIR path refuses them further on, so the old path's refusal stands. The
 //! causes when this was written, on the shader NIR path:
 //!
-//! - `atan` of a mediump vector: `nir_copysign`'s `iand` and `ior` of a
-//!   16-bit pair have no row in the selection (snir/rows.rs, emit.rs
-//!   NIR_ROWS), and after them the range reduction's `bcsel` of a pair with
-//!   unswizzled sources is `CSEL.v2u16` in Mesa (va_lower_isel's
+//! - `atan` of a mediump vector: the range reduction's `bcsel` of a pair
+//!   with unswizzled sources is `CSEL.v2u16` in Mesa (va_lower_isel's
 //!   `bi_csel_from_mux`), which the BIR has no op for (opt.rs
 //!   `lower_isel`): deqp_fsrcp_trig0, 39, 76, 99;
 //! - a swizzle of a constant in a 16-bit tree (from_ir/precision.rs, item
 //!   J2): deqp_fsrcp_trig45;
-//! - `acos`'s body, not translated (from_ir/call.rs): deqp_intrnd_trunc_atan_fs;
-//! - a local read once inside a built-in's argument, which GLSL grafts into
-//!   the body: deqp_kfold_k5_atan_mediump_vec2_vs;
 //! - deqp_fmavs2_trig_random_vertex_1, whose stages the shader NIR measure
 //!   (snir/deqp_measure_tests.rs) selects to Mesa's words but the product
 //!   route does not take.
@@ -55,6 +50,7 @@ const LOWERED: &[&str] = &[
     "deqp_highpfs_hp_tan_vec3",
     "deqp_mixres_hp_tan",
     "deqp_vskern16_tan_vec2",
+    "deqp_intrnd_trunc_atan_fs",
 ];
 
 /// The old path's arithmetic gap (nir_fs/instr_float.rs and the vertex
@@ -68,8 +64,6 @@ const PINNED: &[(&str, &str)] = &[
     ("deqp_fsrcp_trig45", ARITH),
     ("deqp_fsrcp_trig76", ARITH),
     ("deqp_fsrcp_trig99", ARITH),
-    ("deqp_intrnd_trunc_atan_fs", ARITH),
-    ("deqp_kfold_k5_atan_mediump_vec2_vs", ARITH),
     ("deqp_fmavs2_trig_random_vertex_1", ARITH),
 ];
 

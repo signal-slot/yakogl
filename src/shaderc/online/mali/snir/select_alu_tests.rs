@@ -57,6 +57,52 @@ fn the_16bit_logic_rows_select_as_mesa() {
     rows_select_as_mesa(&LOGIC_16);
 }
 
+/// A row a reference's vertex shader draws: the reference has no shim
+/// print, so its program goes through the whole path
+/// (`product::compile_program`), whose vertex and fragment words equal its
+/// expect.json's in every region, and whose vertex record names the row.
+#[cfg(feature = "mali-shader-nir")]
+fn vertex_rows_select_as_mesa(refs: &[(&str, Row)]) {
+    use super::super::tests::region;
+    use super::product;
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
+    for &(name, row) in refs {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(std::format!("{name}.{ext}"))).expect("the reference");
+        let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
+        let _k = store::test_keep();
+        let mut buf = std::vec![0u8; 64 << 20];
+        let a = crate::shaderc::online::arena::Arena::new(&mut buf);
+        let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
+        let p = product::compile_program(src, &a).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(p.vs.info.no_psiz_offset, None, "{name}: a point size store");
+        let trim = |w: &[u64]| {
+            let n = w.iter().rposition(|&x| x != 0).map_or(0, |k| k + 1);
+            w[..n].to_vec()
+        };
+        let end = p.vs.info.secondary.map_or(p.vs.code.len(), |s| s.offset as usize / 8);
+        let words = |r: &str| region(&json, r).map(|r| r.words);
+        assert_eq!(Some(trim(&p.vs.code[..end])), words("vs.position"), "{name}: vs.position");
+        assert_eq!(Some(trim(&p.vs.code[end..])), words("vs.varying"), "{name}: vs.varying");
+        assert_eq!(Some(trim(p.fs.code)), words("fs.fragment"), "{name}: fs.fragment");
+        let bit = emit::bit(row);
+        assert!(bit != 0 && p.vs.rows & bit != 0, "{name} does not draw {row:?}");
+    }
+}
+
+/// `iand` and `ior` of a 16-bit pair: nir_copysign's masks in a mediump
+/// `atan` of a vector, `LSHIFT_AND.v2i16` and `LSHIFT_OR.v2i16` of whole
+/// pairs (bifrost_compile.c:3375-3385).
+const LOGIC_16_PAIR: [(&str, Row); 2] = [
+    ("deqp_fmavs2_trig_atan_mediump_vec2", row(Alu::Iand, 16, 2)),
+    ("deqp_fmavs2_trig_atan_mediump_vec2", row(Alu::Ior, 16, 2)),
+];
+
+#[test]
+#[cfg(feature = "mali-shader-nir")]
+fn the_16bit_pair_logic_rows_select_as_mesa() {
+    vertex_rows_select_as_mesa(&LOGIC_16_PAIR);
+}
+
 /// A mediump `==` and `!=` of floats, one lane and two: `FCMP_OR.v2f16`
 /// `.eq` / `.ne` (`bi_fcmp_to(b, 16, ..)`, bifrost_compile.c:3267-3272).
 const FCMP_16: [(&str, Row); 4] = [
@@ -239,8 +285,20 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 11] =
-        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8, &UOPS, &LDEXP];
+    let lists: [&[(&str, Row)]; 12] = [
+        &LOGIC_16,
+        &FCMP_16,
+        &ICMP_16,
+        &TRANSC_32,
+        &FCLAMP_16,
+        &UMAX,
+        &UADD_SAT,
+        &ULT,
+        &EXTRACT_U8,
+        &UOPS,
+        &LDEXP,
+        &LOGIC_16_PAIR,
+    ];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }

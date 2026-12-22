@@ -38,8 +38,10 @@ const LOWERED: &[&str] = &["bool_bool", "int_int", "vec_vec"];
 /// a `while` bound of a select of computed int arms, Mesa's control flow
 /// (M4); `atan`, `atan(x)` of a mediump lane, GLSL's `ir_unop_atan` as
 /// glsl_to_nir's `nir_atan` (nir_builtin_builder.c:250-298;
-/// nir/builtins/atan.rs).
-const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count", "atan"];
+/// nir/builtins/atan.rs); `atan2`, `atan(y, x)` of mediump lanes,
+/// `ir_binop_atan2` as glsl_to_nir's `nir_atan2` with its signed zero and
+/// infinity math (nir_builtin_builder.c:300-393; nir/builtins/atan.rs).
+const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count", "atan", "atan2"];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
@@ -84,13 +86,18 @@ fn atan() {
     mali_ref::assert_matches("deqp_fssel_atan");
 }
 
+/// `atan(y, x)` of mediump lanes: the shader NIR path's.
+#[test]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the old path's; pinned by contract")]
+fn atan2() {
+    mali_ref::assert_matches("deqp_fssel_atan2");
+}
+
 /// The contract of every `deqp_fssel_*` reference
 /// (`mali_ref::assert_contract`): a reference no path draws with Mesa's
-/// words yet (`atan2`: `ir_binop_atan2`, `nir_atan2`,
-/// nir_builtin_builder.c:301-, refused on the shader NIR path as a call to
-/// a built-in whose Mesa body is not translated) compiles or is refused as
-/// a gap; one that gets byte-equal is printed and moves to [`LOWERED`] or
-/// [`SNIR_LOWERED`] with a test of its own.
+/// words yet compiles or is refused as a gap; one that gets byte-equal is
+/// printed and moves to [`LOWERED`] or [`SNIR_LOWERED`] with a test of its
+/// own.
 #[test]
 fn contract() {
     mali_ref::assert_contract("deqp_fssel_", &lowered(), &[]);
