@@ -25,6 +25,7 @@ EXPECTED = '\n'.join([
     P + 'draw_buffers_indexed.random.m.{0-2}\tv3d42\tNotSupported (3 cases)\tNotSupported\tr',
     P + 'fragment_out.random.{5,7}\tbxs\tNotSupported\tPass|NotSupported; unmeasured\tr',
     P + 'fragment_out.array.*\tv3d42\tFail\tFail\tr',
+    'gl_test.245.mrt4\tv3d42\tFail\tPass\tr',
     P + 'fragment_out.random.* some prose\tbxs\tFail\tFail\tr',
 ]) + '\n'
 
@@ -112,6 +113,22 @@ class Verdict(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertTrue(a[0].startswith('MRT4 v3d ' + MAXDB))
         self.assertFalse(any('other.case' in l for l in run('v3d', V3D_OK)[1]))
+
+    def test_gl_test_case_245(self):
+        G = 'gl_test.245.mrt4'
+        rc, out = run('v3d', {G: 'Pass', 'gl_test.1.other': 'Pass'})
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, ['MRT4 VERDICT v3d PASS n_match=1 n_regress=0 n_missing=0'])
+        rc, out = run('v3d', {G: 'Fail'})
+        self.assertEqual(rc, 1)
+        self.assertEqual(out[0], 'MRT4 v3d %s expected=Pass got=Fail REGRESSION' % G)
+        rc, out = run('v3d', {'gl_test.1.other': 'Pass'})
+        self.assertEqual(rc, 1)
+        self.assertEqual(out[0], 'MRT4 v3d %s expected=Pass got=missing MISSING' % G)
+        # a dEQP-only file is not asked for the gl_test case
+        self.assertFalse(any(G in l for l in run('v3d', V3D_OK)[1]))
+        # a gl_test-only file is not asked for dEQP cases
+        self.assertFalse(any(P in l for l in run('v3d', {G: 'Pass'})[1]))
 
     def test_expand(self):
         self.assertEqual(mv.expand('a.{1,3-5}.b'), ['a.1.b', 'a.3.b', 'a.4.b', 'a.5.b'])
