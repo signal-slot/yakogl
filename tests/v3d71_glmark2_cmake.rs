@@ -378,8 +378,14 @@ fn glmark2_cmakelists_adds_no_board_source() {
                 // Compared by component: a whole path literal of the
                 // checkout would need a TEST_TREE_PATHS entry (the tree key
                 // scan), though the file is only read by include_str!.
-                words.iter().all(|w| w.split('/').eq(["src", "platform.c"])),
-                "glmark2/CMakeLists.txt:{}: a C source other than src/platform.c: {words:?}",
+                // src/gm_hwperf_scene.c is the sample's own too (two
+                // measurement options of the PowerVR image, off by default),
+                // no board source.
+                words.iter().all(|w| {
+                    w.split('/').eq(["src", "platform.c"]) || w.split('/').eq(["src", "gm_hwperf_scene.c"])
+                }),
+                "glmark2/CMakeLists.txt:{}: a C source other than the sample's own \
+                 (src/platform.c, src/gm_hwperf_scene.c): {words:?}",
                 c.line
             );
         }

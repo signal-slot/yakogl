@@ -93,6 +93,57 @@ config GLMARK2_GC_TILED_RT_AB
 	  tools/cts/x2-glmark2-scenes.sh reads the console into one table row an
 	  arm. Excludes GLMARK2_GC_TILED_RT. A measurement knob: off for a score.
 
+config GLMARK2_HWPERF_SCENE
+	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
+	default ""
+	depends on YAKOGL_DRV_GPU_PVR
+	help
+	  A scene's name as glmark2 knows it ("terrain", "shadow", "refract";
+	  the word before the first ':' of a benchmark). Empty: nothing. When
+	  set, and the driver is built with CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF,
+	  the image drains the HWPerf buffer once when that scene's frames
+	  start (the boot and the set-up, not a measurement) and once after
+	  each of its first GLMARK2_HWPERF_FRAMES frames, joined to the
+	  frame's kicks as gl_test case 216 does (docs/notes/pvr-hwperf.md).
+	  Before each frame's drain a "glmark2-hwperf: frame ..." line gives
+	  the CPU counter and RGX_CR_TIMER at the frame's start and end and
+	  the driver's re-post total (pvr_render_reposts) and completed kicks
+	  at both, so the frame whose fence was met after the 20 ms re-post is
+	  on the clock of the firmware's events
+	  (docs/notes/am62p-slow-terrain.md, "Open"). A whole scene list does
+	  not fit the buffer; a few frames of one scene do. The drains print
+	  on the console between the frames, and HWPerf itself costs firmware
+	  time. A measurement knob: empty for a score. Without the driver's
+	  HWPerf knob the start line says that no drain is made.
+
+config GLMARK2_HWPERF_FRAMES
+	int "PowerVR: the frames of that scene drained"
+	default 8
+	range 1 64
+	depends on YAKOGL_DRV_GPU_PVR
+	help
+	  How many frames of GLMARK2_HWPERF_SCENE, from its first, are each
+	  followed by a drain. The scene's later frames run undrained.
+
+config GLMARK2_HWPERF_SCENE_ASKED
+	def_bool y
+	depends on YAKOGL_DRV_GPU_PVR && GLMARK2_HWPERF_SCENE != ""
+
+config GLMARK2_HWPERF_DRAIN
+	def_bool y
+	depends on GLMARK2_HWPERF_SCENE_ASKED && YAKOGL_DRV_GPU_PVR_HWPERF
+
+config GLMARK2_PVR_WAIT_RERING
+	bool "PowerVR: re-ring the KCCB doorbell while waiting for a fence (measurement)"
+	depends on YAKOGL_DRV_GPU_PVR
+	help
+	  Sets the driver's pvr_render_wait_rering to true before the first
+	  scene (driver/src/pvr_render.h; read on every submit and wait): the
+	  fence wait writes the doorbell again every few milliseconds. The
+	  first try of candidate 1 of docs/notes/am62p-slow-terrain.md
+	  (docs/notes/pvr-rering-knob.md), built from a main commit with no
+	  local patch. A measurement knob: off for a score.
+
 config GLMARK2_FRAME_DUMP
 	bool "Print each scene's last frame as text on the console"
 	help
