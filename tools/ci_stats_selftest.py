@@ -56,6 +56,9 @@ class FixtureApi:
 
     token = "fixture"
 
+    def get_annotations(self, job_id):
+        return None          # a run from before the gate wrote notices
+
     def get_log(self, job_id):
         # run 1006 has no log file: a log that could not be fetched
         for n in (f"log-{job_id}.txt", f"mw-log-{job_id}.txt"):
@@ -204,6 +207,74 @@ check("main-watch text: split", "skipped early" in mtxt and "ran rows" in mtxt
       and "n/a 1 (skipped early" in mtxt and "1.50 machine-hours" in mtxt, True)
 check("gate report has no main-watch split", "main_watch" in m or "(8)" in cs.report_text(rep), False)
 check("job without the check.sh step is unknown", cs.skip_state({"steps": []}), "unknown")
+
+# the check job's notices (check-run annotations) when there is no log: no token needed
+class NoticeApi(FixtureApi):
+    """annotations-<job>.json; a job with no file is a 404 (None)."""
+    token = None
+
+    def get_annotations(self, job_id):
+        n = f"annotations-{job_id}.json"
+        return json.loads(load(n)) if os.path.exists(os.path.join(FIX, n)) else None
+
+    def get_log(self, job_id):
+        return None
+
+
+napi, ngaps = NoticeApi(), []
+nt = cs.notices_of(napi, jobs, runs, ngaps, lambda jid: False)
+check("notices: jobs with annotations read, 404 is none",
+      {k: v is not None for k, v in sorted(nt.items())},
+      {2001: True, 2002: True, 2003: True, 2004: True, 2005: True, 2006: False})
+check("notices: scoped run", (nt[2001]["scope"], nt[2001]["paths"], nt[2001]["failed"]),
+      ("tools docs", 3, []))
+check("notices: full-scope run", (nt[2005]["scope"], nt[2005]["slow"]),
+      ("all", {"host-test,gpu-vivante": 793}))
+check("notices: failed run rows", nt[2003]["failed"],
+      ["tools,check-gles3-failures-doc-selftest", "test,es3_foo"])
+check("notices: a full run has no scope line", (nt[2004]["scope"], nt[2004]["slow"]), (None, {}))
+check("notices: none of the three is None", cs.parse_notices([]), None)
+check("notices: other annotations are not ours",
+      cs.parse_notices([{"title": "warning", "message": "x"}]), None)
+check("notices: a malformed slow entry is dropped, not guessed",
+      cs.parse_notices([{"title": "gate-slow-rows", "message": "a=1, b=x, c"}])["slow"], {"a": 1})
+nrep = cs.analyze(runs, jobs, pulls, {}, SINCE, UNTIL, notices=nt)
+nfs = nrep["measures"]["full_scope"]
+check("notices: full-scope share from gate-scope",
+      (nfs["known"], nfs["scopes_all"], nfs["runs_all"]), (4, 2, [1002, 1005]))
+check("notices: run without notices stays unknown", 1006 in nfs["runs_unknown"], True)
+check("notices: a run with the scope 'none' stays unknown", 1004 in nfs["runs_unknown"], True)
+nn = nrep["notices"]
+check("notices: runs read and with notices", (nn["read"], nn["with_notices"]), (6, 5))
+check("notices: the run without any is listed", 1006 in nn["without_notices"], True)
+check("notices: failed rows count the failed runs",
+      {r: d["runs"] for r, d in nn["failed_rows"].items()},
+      {"tools,check-gles3-failures-doc-selftest": 2, "test,es3_foo": 1})
+check("notices: a row's median over the runs listing it",
+      (nn["slow_rows"]["tools,check-gles3-failures-doc-selftest"]["n"],
+       nn["slow_rows"]["tools,check-gles3-failures-doc-selftest"]["median"]), (2, 40.0))
+check("notices: slowest rows come longest median first",
+      list(nn["slow_rows"])[0], "host-test,gpu-powervr")
+pages = []
+
+
+class Paged(cs.Api):
+    def get_json(self, path, params=None, absent=()):
+        pages.append((path, params["page"], absent))
+        return [{"title": "x"}] * (100 if params["page"] == 1 else 3)
+pg = Paged(tempfile.gettempdir(), token=None, repo="x/y").get_annotations(77)
+check("annotations: paged by 100, no token, 404 tolerated",
+      (len(pg), [p[:2] for p in pages], pages[0][2] != ()),
+      (103, [("/repos/x/y/check-runs/77/annotations", 1),
+             ("/repos/x/y/check-runs/77/annotations", 2)], True))
+check("notices: log text wins, notices are not read for it",
+      cs.analyze(runs, jobs, pulls, logs, SINCE, UNTIL, notices=nt)["notices"]["read"], 1)
+ntxt = cs.report_text(nrep)
+check("notices: text section", "from the check job's notices" in ntxt
+      and "failed rows, runs that failed on each" in ntxt
+      and "host-test,gpu-vivante: n=2 median 1397.0" in ntxt, True)
+check("notices: no section when none was read",
+      "from the check job's notices" in cs.report_text(rep), False)
 
 # the text and --compare
 txt = cs.report_text(rep)

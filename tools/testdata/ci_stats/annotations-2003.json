@@ -1,0 +1,32 @@
+[
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-scope",
+  "message": "2 path(s), scopes: tools",
+  "blob_href": "x",
+  "raw_details": null
+ },
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-failed-rows",
+  "message": "tools,check-gles3-failures-doc-selftest test,es3_foo",
+  "blob_href": "x",
+  "raw_details": null
+ },
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-slow-rows",
+  "message": "tools,check-gles3-failures-doc-selftest=50, test,es3_foo=20",
+  "blob_href": "x",
+  "raw_details": null
+ }
+]
