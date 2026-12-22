@@ -28,11 +28,13 @@
 //!   early depth, sampled in place by the window's draws (depth_sample.rs
 //!   `tiled_view_binding`). One early-depth draw a frame more; no RS job,
 //!   kick or wait, since there is no colour shadow to tile in or copy back.
-//! * refract: nothing changes. Its 1600x1200 distance pass has a colour
-//!   target and a depth *texture*, which the next pass samples, so it is
-//!   not private to the pixel engine (`backend.rs` `tiled_rt_spec`) and not
-//!   a depth-only pass; the window's draws do not qualify either. Its gain
-//!   has to come from elsewhere (depth-sample-gc, gc-depth-sample.md).
+//! * refract: its 1600x1200 distance pass has a colour target and a depth
+//!   *texture*, which the next pass samples. It is not private to the pixel
+//!   engine, but W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok` in
+//!   `backend.rs` `tiled_rt_spec`) lets a depth texture lie super-tiled
+//!   under a tiled colour shadow: one draw a frame into the shadow with
+//!   early depth, one copy back, no kick or wait more. The window's draws do
+//!   not qualify.
 //!
 //! A change that makes another draw qualify, or one stop, fails here and
 //! moves the pins in the same commit, with the note's account.
@@ -129,8 +131,15 @@ fn shadow_with_the_knob_takes_early_depth_in_its_depth_pass() {
     check("shadow", shadow, added);
 }
 
-/// refract: the distance pass's depth is a texture too.
+/// refract: the 1600x1200 distance pass has a colour texture and a depth
+/// texture; W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok`) gives it
+/// a tiled colour shadow over a super-tiled depth texture with early depth,
+/// and no depth TS. Its whole colour clear is W8's fast clear of the
+/// shadow's TS (the colour fill becomes a TS fill, a TILED destination: one
+/// more into a tiled destination, no RS job), and the span ends with one
+/// copy back (one RS job more, from a tiled source). No kick more.
 #[test]
-fn refract_with_the_knob_is_unchanged() {
-    check("refract", refract, StreamTally::default());
+fn refract_with_the_knob_takes_one_shadow_draw_and_no_kick_more() {
+    let added = StreamTally { rs_kicks: 1, rs_from_tiled: 1, rs_to_tiled: 1, draws: 0, early_z_draws: 1 };
+    check("refract", refract, added);
 }

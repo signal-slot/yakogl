@@ -7,23 +7,24 @@
 //! "What this note does not decide": the depth view is LINEAR, and with
 //! `gc_tiled_rt` a depth surface can be SUPER_TILED (9cdeff6d, 9f77146d).
 //!
-//! Today's behaviour, pinned here: a depth surface a draw with a colour
-//! target can sample is never super-tiled (a depth-only pass's can, W12a's
+//! Today's behaviour, pinned here: with `gc_tiled_rt` on a depth texture's
+//! surface may be super-tiled, both under a tiled colour shadow (W12a's
+//! shadow arm, `ds_cache::shadow_depth_tiled_ok` in
+//! `vivante::backend::tiled_rt_spec`) and in a depth-only pass (W12a's
 //! no-colour arm, `ds_cache::depth_only_tiled_ok`, tests/gc_tiled_rt.rs
-//! cases 7-10; it is sampled super-tiled, never as a LINEAR view). A sampled depth is a depth *texture*, whose `ds_cache` id has
-//! bit 30 set (`gl::context::ds_object_id(serial, true)`, the id
-//! `gl::texture::depth_for_draw` passes to `samples_rendered_depth`), and
-//! only a surface `ds_cache::pe_private` accepts (no texture plane, no window
-//! plane) may leave `Linear`: `vivante::backend::tiled_rt_spec` refuses the
-//! tiled shadow for any other draw. So with both knobs on, glmark2 shadow's
-//! shape (an RGBA8 colour texture and a DEPTH_COMPONENT texture, depth
-//! tested, then sampled) draws its depth LINEAR under SINGLE_BUFFER(1), and
-//! the sampling draw's descriptor is the LINEAR D24X8 view of exactly that
-//! surface: the right addressing ([`a_sampled_depth_texture_stays_linear_
-//! and_mode_1_views_it_linear`]). The control
+//! cases 7-13), and it is then sampled super-tiled, never as a LINEAR view.
+//! A sampled depth is a depth *texture*, whose `ds_cache` id has bit 30 set
+//! (`gl::context::ds_object_id(serial, true)`, the id
+//! `gl::texture::depth_for_draw` passes to `samples_rendered_depth`). So
+//! with both knobs on, glmark2 shadow's shape (an RGBA8 colour texture and a
+//! DEPTH_COMPONENT texture, depth tested, then sampled) draws its depth
+//! SUPER_TILED under SINGLE_BUFFER(2), and the sampling draw's descriptor is
+//! the TILED, HALIGN SUPER_TILED D24X8 view of exactly that surface
+//! ([`a_sampled_depth_texture_under_a_shadow_is_super_tiled_and_mode_1_views_it_in_place`]);
+//! knob off it is the LINEAR view of a LINEAR surface
+//! ([`the_tiled_knob_off_keeps_a_sampled_depth_linear`]). The control
 //! ([`a_depth_renderbuffer_goes_super_tiled_in_the_same_rig`]) shows the
-//! knob is live in this rig: the same scene with a depth renderbuffer gets
-//! a super-tiled depth surface.
+//! knob is live in this rig for a depth renderbuffer too.
 //!
 //! The guard is direct as well: `ds_cache::depth_view` (and so
 //! `gc_depth_sampled` and `depth_sample::binding`) refuses a plane whose
@@ -470,46 +471,55 @@ fn single_buffer(r: &Regs) -> u32 {
 
 /* ---- the cases ---------------------------------------------------------------------- */
 
-/// Both knobs on, glmark2 shadow's shape: the depth texture is drawn LINEAR
-/// (no shadow: `pe_private` refuses a texture plane), and mode 1 samples it
-/// through a LINEAR D24X8 view of that very surface, its row stride the PE's.
-/// Deliberate break: drop the texture-bit test from `ds_cache::pe_private`
-/// and the depth pass goes super-tiled, which the first assertion names.
+/// Both knobs on, glmark2 shadow's shape: the depth texture is drawn into
+/// a super-tiled surface under the tiled colour shadow (SINGLE_BUFFER(2);
+/// W12a's shadow arm, `ds_cache::shadow_depth_tiled_ok`, lets a depth
+/// texture leave `Linear`), and mode 1 samples it in place: the D24X8 view
+/// with TILED addressing and HALIGN SUPER_TILED at that very surface, its
+/// row stride the PE's (`depth_sample::tiled_view_binding`), never a LINEAR
+/// view of a super-tiled surface.
+/// Deliberate break: put `pe_private` back for `shadow_depth_tiled_ok` in
+/// `backend::tiled_rt_spec` and the depth pass stays linear, which the first
+/// assertion names.
 #[test]
-fn a_sampled_depth_texture_stays_linear_and_mode_1_views_it_linear() {
+fn a_sampled_depth_texture_under_a_shadow_is_super_tiled_and_mode_1_views_it_in_place() {
     let _g = serial();
     let r = run(Depth::Texture, true);
     assert!(!r.depth_pass.is_empty(), "the depth pass drew");
-    for (i, d) in r.depth_pass.iter().enumerate() {
-        assert!(!super_tiled(d), "depth pass draw {i}: a sampled depth surface is never super-tiled");
-        assert_eq!(single_buffer(d), 1, "depth pass draw {i}: no tiled shadow for a depth texture's draw");
-    }
     let quad = r.depth_pass.last().unwrap();
+    assert!(super_tiled(quad), "the quad's depth texture is super-tiled under the shadow");
+    assert_eq!(single_buffer(quad), 2, "the quad renders into the tiled shadow");
     let (depth_addr, depth_stride) = (reg(quad, pe_pipe_depth_addr(0)), reg(quad, GC_PE_DEPTH_STRIDE));
     assert!(r.rb_ids_answered.is_empty(), "no renderbuffer-class id is a live depth plane: {:?}", r.rb_ids_answered);
     assert!(!r.sample_pass.is_empty(), "the sampling pass drew");
     let (c0, c1, stride, lod0) = r.desc.expect("slot 0 has a descriptor at the sampling draw");
     assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8, "mode 1 took the view: FORMAT D24X8, not the R32F texels");
-    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "the view is LINEAR, and so is the surface");
-    assert_eq!((c1 >> 26) & 7, 0, "HALIGN 0: no super-tiled level");
+    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "the view is TILED, as the surface");
+    assert_eq!((c1 >> 26) & 7, GC_TEXTURE_HALIGN_SUPER_TILED, "HALIGN SUPER_TILED");
     assert_eq!(lod0, depth_addr, "LOD 0 is the depth pass's PE_PIPE_DEPTH_ADDR");
     assert_eq!(stride, depth_stride, "LINEAR_STRIDE is the PE's depth row stride");
 }
 
 /// The rig's control: with the tiled targets off the depth texture's pass is
-/// the same LINEAR draw and the same view, so the knob changes nothing for a
-/// sampled depth.
+/// drawn LINEAR under SINGLE_BUFFER(1), and mode 1 samples it through the
+/// LINEAR D24X8 view of that surface (HALIGN 0). Only the knob moves it.
 #[test]
-fn the_tiled_knob_does_not_move_a_sampled_depth() {
+fn the_tiled_knob_off_keeps_a_sampled_depth_linear() {
     let _g = serial();
     let off = run(Depth::Texture, false);
+    for (i, d) in off.depth_pass.iter().enumerate() {
+        assert!(!super_tiled(d), "depth pass draw {i}: knob off, a row-linear depth surface");
+        assert_eq!(single_buffer(d), 1, "depth pass draw {i}: knob off, no tiled shadow");
+    }
+    let quad = off.depth_pass.last().expect("the depth pass drew");
+    let (c0, c1, stride, lod0) = off.desc.expect("slot 0 has a descriptor at the sampling draw");
+    assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8);
+    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "knob off: the LINEAR view");
+    assert_eq!((c1 >> 26) & 7, 0, "HALIGN 0: no super-tiled level");
+    assert_eq!(lod0, reg(quad, pe_pipe_depth_addr(0)));
+    assert_eq!(stride, reg(quad, GC_PE_DEPTH_STRIDE));
     let on = run(Depth::Texture, true);
-    let words =
-        |r: &Run| r.depth_pass.iter().map(|d| (reg(d, GC_PE_DEPTH_CONFIG), single_buffer(d))).collect::<Vec<_>>();
-    assert_eq!(words(&on), words(&off), "PE_DEPTH_CONFIG and SINGLE_BUFFER of every depth-pass draw");
-    let view = |r: &Run| r.desc.map(|(c0, c1, s, _)| (c0, c1, s));
-    assert_eq!(view(&on), view(&off), "the view's CONFIG0, CONFIG1 and LINEAR_STRIDE");
-    assert!(on.desc.is_some());
+    assert!(super_tiled(on.depth_pass.last().unwrap()), "the knob is live for a depth texture");
 }
 
 /// The control that the knob is live in this rig: a depth renderbuffer in
@@ -530,7 +540,7 @@ fn a_depth_renderbuffer_goes_super_tiled_in_the_same_rig() {
 /// `ds_cache::depth_view`) looks at no layout, so it answers yes for the
 /// live super-tiled plane of the renderbuffer above, and `binding` would
 /// describe that surface LINEAR. Unreachable from GL today (only a depth
-/// texture's id is asked, and a texture plane is never super-tiled), so no
+/// texture's id is asked, and a super-tiled texture plane is described as such), so no
 /// wrong texel is drawn; this pins the latent defect for the fix.
 #[test]
 fn the_depth_view_refuses_a_super_tiled_plane() {

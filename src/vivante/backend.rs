@@ -1023,7 +1023,8 @@ pub fn hw_target_bank_surface(
 /// resolve engine addresses, drawn straight (not through the 4x scratch, not
 /// bottom-up), A8R8G8B8 or X8R8G8B8 in the pixel engine (what the RS copies
 /// as 32-bit pixels), with a depth surface only the pixel engine reads
-/// (`ds_cache::pe_private`, W3) and the depth test on. With the test off the
+/// (`ds_cache::pe_private`, W3) or a depth texture (W12a,
+/// `ds_cache::shadow_depth_tiled_ok`) and the depth test on. With the test off the
 /// draw still takes the shadow when `depth_super`, its depth surface is
 /// already super-tiled and holds contents: drawn linear it would want that
 /// live surface linear, which `ds_cache::select_in` refuses.
@@ -1035,7 +1036,7 @@ fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
         || negative_stride(gl.flip_y)
         || gles_surf_is_integer(gl.target_format)
         || !(gl.depth_test || depth_super)
-        || !super::ds_cache::pe_private(gl, 1)
+        || !super::ds_cache::shadow_depth_tiled_ok(gl, 1)
         || !matches!(pe_color_format(gl.target_format), (GC_PE_FORMAT_A8R8G8B8 | GC_PE_FORMAT_X8R8G8B8, false))
     {
         return None;
@@ -3962,10 +3963,11 @@ fn emit_ts_fast_clear(gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
 
 /// W9: the depth TS a depth clear `clear` ([`rs_clear_of`]) of a draw into
 /// the open stream's shadow gets ([`tiled_rt::depth_ts_for`]): only on the
-/// super-tiled surface such a draw has, which is PE-private.
+/// super-tiled surface such a draw has, when it is PE-private: a depth
+/// texture's (W12a) gets no depth TS (W12b's, after W9's board check).
 fn ds_fast_clear_of(gl: &GlesDraw, clear: &rs_clear::Clear) -> Option<tiled_rt::DepthTs> {
     let g = g();
-    if g.depth_layout != Layout::SuperTiled {
+    if g.depth_layout != Layout::SuperTiled || !super::ds_cache::pe_private(gl, 1) {
         return None;
     }
     tiled_rt::depth_ts_for(&clear.depth_stencil?, gl.stencil_id != 0, g.ds_ts.map_or(0, |(_, b)| b.ts))

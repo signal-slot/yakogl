@@ -42,11 +42,11 @@
 //! CPU tiled copies         0       0       0       0       0       0      (Done: terrain 0)
 //! CPU depth resolves       0       0       0       0       0       0
 //! RS tile-in               2       3       0       0       0       0
-//! RS copy back             0       2       0       0       0       0
+//! RS copy back             0       2       0       0       0       1
 //! RS other                 9       9       3       3       4       4
 //! draws                    51      51      3       3       12      12
-//! draws, tiled shadow      0       2       0       1       0       0
-//! draws, early depth       0       2       0       1       0       0
+//! draws, tiled shadow      0       2       0       1       0       1
+//! draws, early depth       0       2       0       1       0       1
 //! ```
 //!
 //! A third column per scene, `gc_tiled_rt` on with `gc_tiled_sample` on
@@ -54,21 +54,27 @@
 //! from the open stream, its copy back left owed; the `on_sample` field): in
 //! all three scenes every count equals the knob-on column, so it is not drawn
 //! in the table above. Terrain keeps its 2 copy backs (why no draw after a
-//! terrain shadow takes the `Sampled` path is not traced here); shadow and
-//! refract take no colour shadow, so W10 has nothing to sample.
+//! terrain shadow takes the `Sampled` path is not traced here); shadow takes
+//! no colour shadow, so W10 has nothing to sample there, and refract's keeps
+//! its copy back (its colour texture is the mipmapped one the bunny samples,
+//! not a single-level shadow).
 //!
-//! What it shows: with the knob on only terrain takes a tiled colour shadow,
+//! What it shows: with the knob on terrain takes a tiled colour shadow for
 //! two draws (which two is the census's to say, tiled-qualify-census:
-//! depth-tested draws into a colour target with a renderbuffer depth).
+//! depth-tested draws into a colour target with a renderbuffer depth), and
+//! refract for one.
 //! Shadow's depth pass (no colour target, a depth texture) takes W12a's
 //! no-colour arm: its depth surface super-tiled under SINGLE_BUFFER(2) with
 //! early depth, no RS copy, and the window's draws sample that surface in
 //! place (dtpu mode 4, `depth_sample::tiled_view_binding`), so still no CPU
 //! depth resolve. Refract's 1600x1200 pass has a colour target and a depth
-//! texture, which `tiled_rt_spec` refuses (`ds_cache::pe_private`), so its
-//! stream is the knob-off one in count. The kicks do not change: a shadow is
-//! tiled in and copied back inside the stream that draws into it. Terrain's
-//! extra RS kicks are one tile-in and two copy backs.
+//! texture: W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok` in
+//! `tiled_rt_spec`) gives it a tiled colour shadow over a super-tiled depth
+//! texture, with early depth and no depth tile status. The kicks do not
+//! change: a shadow is tiled in and copied back inside the stream that
+//! draws into it. Terrain's extra RS kicks are one tile-in and two copy
+//! backs; refract's is one copy back (its pass opens with a whole colour
+//! clear, so nothing is tiled in).
 //!
 //! The knob-off column is `gc_scene_kicks.rs`'s run on the feature set below
 //! (no `report-es2`: the harness's depth textures are sized there, see
@@ -294,20 +300,24 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
 /// (mode 4) no CPU depth resolve, 2 waits outside the swap and the swap's own
 /// in `Lag` (mode 0's CPU resolve had 1 outside, its `wait_kick`, and none in
 /// the swap); 12 draws, 4 RS fills.
-/// Knob on: every count the same and no draw takes a shadow or early depth.
-/// The 1600x1200 pass has a colour target with a depth texture, which
-/// `tiled_rt_spec` refuses (`ds_cache::pe_private`), and it is not a
-/// depth-only pass, so W12a's no-colour arm does not reach it either; the
-/// bunny draws into the window.
+/// Knob on: the 1600x1200 pass has a colour target with a depth texture and
+/// takes W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok`): one draw
+/// into a tiled shadow with early depth over the super-tiled depth texture,
+/// one RS copy back at the end of its span (it opens with a whole colour
+/// clear: no tile-in); the kicks, waits and fills are knob off's (W8 makes
+/// the colour fill a TS fill, still one fill). Under dtpu mode 4 the bunny
+/// samples the depth texture in place, so no CPU depth resolve. With
+/// `gc_tiled_sample` the copy back stays (the colour texture is mipmapped:
+/// no single-level shadow to sample). The bunny draws into the window.
 #[test]
 fn refract_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
         name: "refract",
         run: refract,
         off: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
-        on: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
-        on_sample: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
-        all: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
+        on: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
+        on_sample: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
+        all: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
     });
 }
 
@@ -377,38 +387,41 @@ fn ts_frame(on: bool, scene: fn() -> Box<dyn FnMut()>) -> TsTally {
 /// the plain one. The RS job counts
 /// above do not move (the TS fill is a fill, the TS resolve a copy back);
 /// the bytes the fills write fall by the shadow's 800x600x4 and rise by its
-/// TS buffer's 7 680, the note's price (`gc-slow-host-counts.md`). Shadow
-/// and refract take no colour shadow, so W8 changes nothing there. With the
+/// TS buffer's 7 680, the note's price (`gc-slow-host-counts.md`). Refract's
+/// 1600x1200 pass takes a shadow since W12a's shadow arm: its whole colour
+/// clear becomes the TS fast clear in the same way (one TS fill, one TS
+/// draw, one TS-sourced copy back), the fills' bytes falling by 1600x1200x4
+/// and rising by its TS buffer's 30 208. Shadow takes no colour shadow, so
+/// W8 changes nothing there. With the
 /// knob off no stream has any TS work. W9's depth TS is not W8's: its fill
 /// (one of `ts_fills`, counted in `ds_clears`) and its bytes are taken out
 /// here and pinned by [`w9_terrain_fast_clears_its_pass_depth_and_shadow_and_refract_do_not_change`].
 #[test]
-fn w8_terrain_fast_clears_its_shadow_and_shadow_and_refract_do_not_change() {
-    const SHADOW_FILL: u64 = 800 * 600 * 4;
-    const TS_FILL: u64 = 7680;
+fn w8_terrain_and_refract_fast_clear_their_shadows_and_shadow_does_not_change() {
+    /* (the shadow's pixels the colour fill wrote, its TS buffer's bytes:
+     * one byte per 256 of shadow, 0x100-aligned) */
+    let pass = |shadow_fill: u64, ts_fill: u64| {
+        Some((TsTally { ts_fills: 1, ts_resolves: 1, ts_draws: 1, ..TsTally::default() }, shadow_fill, ts_fill))
+    };
     for (name, scene, want) in [
-        (
-            "terrain",
-            terrain as fn() -> Box<dyn FnMut()>,
-            Some(TsTally { ts_fills: 1, ts_resolves: 1, ts_draws: 1, ..TsTally::default() }),
-        ),
+        ("terrain", terrain as fn() -> Box<dyn FnMut()>, pass(800 * 600 * 4, 7680)),
         ("shadow", shadow, None),
-        ("refract", refract, None),
+        ("refract", refract, pass(1600 * 1200 * 4, 30208)),
     ] {
         let off = ts_frame(false, scene);
         let on = ts_frame(true, scene);
         eprintln!("{name}: W8 knob off {off:?}, on {on:?}");
         assert_eq!((off.ts_fills, off.ts_resolves, off.ts_draws), (0, 0, 0), "{name}: knob off has no TS work");
         match want {
-            Some(w) => {
+            Some((w, shadow_fill, ts_fill)) => {
                 assert_eq!(
                     (on.ts_fills - on.ds_clears, on.ts_resolves, on.ts_draws),
                     (w.ts_fills, w.ts_resolves, w.ts_draws),
                     "{name}"
                 );
                 assert_eq!(
-                    on.fill_bytes + SHADOW_FILL + W9_DEPTH_FILL * u64::from(on.ds_clears),
-                    off.fill_bytes + TS_FILL + W9_TS_FILL * u64::from(on.ds_clears),
+                    on.fill_bytes + shadow_fill + W9_DEPTH_FILL * u64::from(on.ds_clears),
+                    off.fill_bytes + ts_fill + W9_TS_FILL * u64::from(on.ds_clears),
                     "{name}: the fill bytes saved"
                 );
             }
@@ -438,8 +451,10 @@ const W9_TS_FILL: u64 = 8448;
 /// `rs_kicks` does not count, so no RS column above moves). The fill bytes
 /// fall by the surface's 2 129 920 and rise by its TS buffer's 8 448, the
 /// note's price. The overlay's span clears no depth. Shadow's depth pass
-/// takes W12a's no-colour arm (a depth texture, not PE-private) and refract
-/// takes no shadow, so W9 changes nothing there. With the knob off no stream
+/// takes W12a's no-colour arm and refract's pass W12a's shadow arm, both
+/// over a depth texture (not PE-private), which gets no depth TS
+/// (`backend::ds_fast_clear_of`; that is W12b's), so W9 changes nothing
+/// there. With the knob off no stream
 /// has any depth TS work.
 #[test]
 fn w9_terrain_fast_clears_its_pass_depth_and_shadow_and_refract_do_not_change() {
