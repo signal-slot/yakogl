@@ -145,6 +145,11 @@ struct osal_v3d_cpu_of {
  * for the last submitted kick. -ENOTSUP from an OSAL that holds every free
  * for the next kick. */
 #define OSAL_QUERY_MALI_FRAME_OPEN 19u
+/* out = struct osal_mali_threads: THREAD_MAX_THREADS and SHADER_PRESENT, which
+ * size a frame's thread-local storage (Mesa's pan_get_total_stack_size).
+ * Optional: without it (-ENOTSUP) the Mali backend refuses only the draws of
+ * a program that uses thread-local storage. */
+#define OSAL_QUERY_MALI_THREADS 23u
 /* in/out = struct osal_v3d_tfu_queue: run one TFU job after the job of fence
  * `after` (0: none) without the caller waiting for that job, as Mesa's v3d
  * queues its TFU ioctl with an in-sync on the render's out-sync. The OSAL
@@ -228,6 +233,11 @@ struct osal_mali_heap {
 	uint64_t first_chunk_gpu; /* the first chunk */
 	uint32_t chunk_size;
 	uint32_t reserved;
+};
+struct osal_mali_threads {
+	uint32_t max_threads;    /* THREAD_MAX_THREADS */
+	uint32_t reserved;
+	uint64_t shader_present; /* SHADER_PRESENT */
 };
 struct osal_mali_kick {
 	uint64_t stream_gpu;   /* the stream's first word, 64-byte aligned */

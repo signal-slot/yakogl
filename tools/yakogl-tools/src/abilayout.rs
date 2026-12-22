@@ -41,6 +41,7 @@ pub const STRUCTS: &[(&str, &str, &str, &str)] = &[
     ("src/core/osal/mali.rs", "OsalMaliGpu", "crate::osal::mali::OsalMaliGpu", "struct osal_mali_gpu"),
     ("src/core/osal/mali.rs", "OsalMaliHeap", "crate::osal::mali::OsalMaliHeap", "struct osal_mali_heap"),
     ("src/core/osal/mali.rs", "OsalMaliKick", "crate::osal::mali::OsalMaliKick", "struct osal_mali_kick"),
+    ("src/core/osal/mali.rs", "OsalMaliThreads", "crate::osal::mali::OsalMaliThreads", "struct osal_mali_threads"),
     ("src/core/osal_render.rs", "PvrRenderStatic", "crate::osal::render::PvrRenderStatic", "struct pvr_render_static"),
     (
         "src/core/osal_render.rs",

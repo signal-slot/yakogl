@@ -545,7 +545,10 @@ fn a_draw_submits_the_frame_the_builder_makes_at_the_osal_s_vas() {
             let (vm, fm) = stage_metas(&d).unwrap();
             // SAFETY: the records keep holds.
             let (vc, fc) = unsafe { (program::code_bytes(vs).unwrap(), program::code_bytes(fs).unwrap()) };
-            let progs = (ShaderInput { code: vc, meta: vm.meta() }, ShaderInput { code: fc, meta: fm.meta() });
+            let progs = (
+                ShaderInput { code: vc, meta: vm.meta(), tls_size: vm.tls_size() },
+                ShaderInput { code: fc, meta: fm.meta(), tls_size: fm.tls_size() },
+            );
             let mut cs = Stream::new(&mut expect, 92);
             let target = frame::Target {
                 gpu: t,

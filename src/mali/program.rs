@@ -23,15 +23,6 @@ use crate::shaderc::{ShcShader, ShcUniform, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX
 /// is not the record's (a compiler or caller defect).
 pub const INVALID_RECORD: &str = "mali program: the stage's record and its use or its code do not agree";
 
-/// The record's program uses thread-local storage
-/// ([`MaliShader::tls_size`]: a local array the shader NIR path keeps in
-/// scratch memory), which the draw does not allocate yet: the frame has
-/// the descriptor's storage ([`super::frame::alloc_thread_storage`]) but
-/// no draw gives a program's size to it, so such a program is refused
-/// rather than run without its storage.
-pub const NOT_BUILT_THREAD_STORAGE: &str =
-    "mali program: a program that uses thread-local storage (the draw does not allocate it yet)";
-
 /// `pan_register_allocation` (Mesa 26.2.1 src/panfrost/lib/pan_shader.h:33-38).
 pub fn register_allocation(work_reg_count: u8) -> ShaderRegisterAllocation {
     if work_reg_count <= 32 {
@@ -74,6 +65,9 @@ pub struct StageMeta {
     /// The fragment program's colour outputs, bit i = render target i
     /// ([`MaliShader::colour_outputs`]); 0 for a vertex shader.
     colour_outputs: u32,
+    /// The bytes of thread-local storage a thread of the program uses
+    /// ([`MaliShader::tls_size`]; 0 for every program of the old walks).
+    tls_size: u32,
 }
 
 impl StageMeta {
@@ -86,9 +80,6 @@ impl StageMeta {
         };
         if record.fau.len() > FAU_MAX_WORDS || record.ubo.len() > MAX_UBO_ROWS {
             return Err(FrameError::Invalid(INVALID_RECORD));
-        }
-        if record.tls_size != 0 {
-            return Err(FrameError::NotBuilt(NOT_BUILT_THREAD_STORAGE));
         }
         let mut ubo = [UboRow { dword: 0, word: 0, comps: 0, halves: false }; MAX_UBO_ROWS];
         for (i, r) in record.ubo.iter().enumerate() {
@@ -160,7 +151,16 @@ impl StageMeta {
             /* target 0 always: the frame needs it (its alpha is ATEST's),
              * as the meta said before the record carried the others */
             colour_outputs: if stage == ShaderStage::FRAGMENT { record.colour_outputs | 1 } else { 0 },
+            tls_size: record.tls_size,
         })
+    }
+
+    /// The bytes of thread-local storage a thread of the program uses
+    /// (Mesa's `info.tls_size`), which the draw gives its
+    /// [`super::frame::Program::tls_size`]: the frame then allocates the
+    /// storage before it ends ([`super::frame::alloc_thread_storage`]).
+    pub fn tls_size(&self) -> u32 {
+        self.tls_size
     }
 
     /// The frame builder's meta.
