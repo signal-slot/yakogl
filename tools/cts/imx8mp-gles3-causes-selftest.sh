@@ -91,6 +91,13 @@ for k in e00 e03 e04; do [ -z "$(ev WDOG1 $k)" ] || fail "WDOG1 $k"; [ -z "$(ev 
 cp -r "$ns" "$tmp/mixed"
 printf '\n- Hang: e00: the entry hung (x)\n' >> "$tmp/mixed/README.md"
 [ "$(run "$tmp/mixed" | wc -l)" = 1 ] || fail "markers and records both read"
+# A done_stopped entry and a done_with_resets entry that the cause map covers (an accepted-shortfall row, an id with a
+# recover word) print their ids; an entry the map does not cover (e02) stays unclassified.
+mp="$here/testdata/imx8mp-gles3-causes/mapped"
+out=$(python3 -I "$tool" "$mp" --causes "$mp/causes.tsv" --table "$mp/table.txt") || fail "mapped slice"
+grep -q "^Stop${T}e00${T}gc-made-up-stop${T}" <<<"$out" || fail "stop not mapped: $out"
+grep -q "^WDOG1${T}e01${T}gc-made-up-recover${T}" <<<"$out" || fail "reset not mapped: $out"
+grep -q "^WDOG1${T}e02${T}unclassified${T}" <<<"$out" || fail "unmapped reset: $out"
 # Refusals: an entry outside the table, a missing README, a malformed map line, no argument.
 printf -- '- Hang: e04: x\n' > "$tmp/o.md"
 if run "$tmp/o.md" >/dev/null 2>&1; then fail "entry outside the table accepted"; fi

@@ -25,11 +25,16 @@ when the slice carries one (that file wins over the prose): Recovery, one line p
 results.tsv or cases.tsv (else) that ended Crash, Timeout, InternalError or ResourceError: Hang, named as the
 last case, in the first table entry whose glob matches it. A Recovery takes the ids with a 'recover' or
 'fence' word and then, as a reset does, the hang ids. The same verdict line printed twice in a README counts once.
-Output, one TSV row per event: kind (WDOG1 | Hang | Recovery), eNN, the cause ids comma-separated or
+A verdict=done_stopped line is a Stop event: the family of entry NN's accepted-shortfall row in --causes (the id
+imx8mp-gles3-merge.py --check reads; also the id of a Hang of that entry no hang id fits). A WDOG1 or Recovery event
+no wdog1, recover, fence or hang id fits takes, as --check does, every event id of the map (hang, wdog1 or
+recover word) whose glob and one of the entry's globs match one another.
+Output, one TSV row per event: kind (WDOG1 | Hang | Recovery | Stop), eNN, the cause ids comma-separated or
 'unclassified', the line (a marker line as written; for a record event a line made from the record). Exit 1 on an unreadable file, a malformed map line or an entry outside the table.
 """
 import argparse
 import fnmatch
+import importlib.util
 import os
 import re
 import sys
@@ -41,7 +46,16 @@ VERDICT = re.compile(r"^board\.sh\s+\S+\s+e(\d+)(?:-p\d+)?\s+rc=\S+\s+verdict=\S
 RECOV = re.compile(r"^[-*]\s+((?:e\d+[,\s]*(?:and\s+)?)+).*`recoveries (\d+)`")
 CONSOLE = re.compile(r"^e(\d+)\.console\.txt$")
 CASE = re.compile(r"deqp: (\w+) (dEQP-\S+)\s*$")
+STOP_VERDICT = "done_stopped"
 FAULTS = ("Crash", "Timeout", "InternalError", "ResourceError")
+
+
+def load_merge():
+    """imx8mp-gles3-merge.py as a module: its cause-map readers and event words are the mapping --check uses."""
+    spec = importlib.util.spec_from_file_location("imx8mp_gles3_merge", os.path.join(HERE, "imx8mp-gles3-merge.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def die(msg):
@@ -81,9 +95,26 @@ def overlaps(a, b):
     return a == b or fnmatch.fnmatchcase(a, b) or fnmatch.fnmatchcase(b, a)
 
 
-def attribute(kind, entry, case, rules, ents):
+def attribute(kind, entry, case, rules, ents, shortfalls=None):
     if entry >= len(ents):
         die(f"{kind} e{entry:02d}: entry outside the table ({len(ents)} entries)")
+    ids = attribute_events(kind, entry, case, rules, ents)
+    if ids:
+        return ids
+    # What imx8mp-gles3-merge.py --check reads: an entry's declared shortfall names its cause id (a stop, or the
+    # hang of its last case); a reset or recovery takes every event id (hang, wdog1, recover word) of the map
+    # whose glob and one of the entry's globs match one another.
+    if shortfalls and entry in shortfalls and kind in ("Stop", "Hang"):
+        return [shortfalls[entry]]
+    if kind in ("WDOG1", "Recovery"):
+        words = load_merge().EVENT_WORDS
+        for c, g in rules:
+            if c not in ids and set(c.split("-")) & words and any(overlaps(g, t) for t in ents[entry]):
+                ids.append(c)
+    return ids
+
+
+def attribute_events(kind, entry, case, rules, ents):
     hang = event_pool(rules, "hang")
     pools = {"WDOG1": [event_pool(rules, "wdog1"), hang],
              "Recovery": [event_pool(rules, "recover", "fence"), hang]}.get(kind, [hang])
@@ -141,6 +172,7 @@ def record_events(path, ents):
         if m:
             e, v, r = int(m.group(1)), kv(line, "verdict"), kv(line, "resets")
             kind = "WDOG1" if v == "done_with_resets" or (r.isdigit() and int(r) > 0) else \
+                "Stop" if v == STOP_VERDICT else \
                 "Hang" if v in ("no_record", "failed") or v.startswith("died_after") else None
             if kind and (kind, e, v, r) not in seen:
                 seen.add((kind, e, v, r))
@@ -199,12 +231,14 @@ def main():
     a = ap.parse_args()
     try:
         rules, ents = parse_causes(a.causes), parse_table(a.table)
+        problems = []
+        shortfalls = {e: f[0] for e, f in load_merge().load_shortfalls(a.causes, problems).items()}
     except OSError as e:
         die(f"{e.filename}: {e.strerror}")
     for path in a.readme:
         for kind, entry, rest, line in events(path, ents):
             m = LAST.search(rest)
-            ids = attribute(kind, entry, m.group(1) if m else None, rules, ents)
+            ids = attribute(kind, entry, m.group(1) if m else None, rules, ents, shortfalls)
             print("\t".join([kind, f"e{entry:02d}", ",".join(ids) or "unclassified", line]))
 
 
