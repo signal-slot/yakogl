@@ -23,8 +23,18 @@
 #      REPEAT takes the opposite edge. Fix: the table asks for seamless only
 #      in an ES 3.0 build (as Mesa's CubeMapSeamless), and sampler71 keeps
 #      GL's wraps for a non-seamless cube instead of refusing it.
-# Fixed by plan #570 item cube-complete (docs/notes/v3d71-texture-state.md
-# sections 1 and 7). The family stays until a Pi 5 slice built at or after
-# that fix shows these cases passing.
+#      The same wrap cause files three vertex-texture cube cases here and not
+#      in tv-data-arena: texture.vertex.cube.wrap.repeat_repeat and
+#      texture.vertex.cube.filtering.linear_mipmap_linear_{linear,nearest}_
+#      repeat. Their 63 x 63 grid fits the data arena (tests/v3d71_data_spill.rs),
+#      and REPEAT is the wrap that differs at a face edge
+#      (docs/notes/v3d71-texture-state.md, section 7).
+# Fix: src/v3d/table71tex.rs (BLACK) and the sampler wraps of the 7.1 table
+# and sampler71 (docs/notes/v3d71-texture-state.md sections 1 and 7); host
+# test tests/v3d71_cube_complete.rs. The family stays until a Pi 5 slice built
+# with that fix shows these cases passing.
 dEQP-GLES2.functional.texture.completeness.cube.*	^Image comparison failed
 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat
