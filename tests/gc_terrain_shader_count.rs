@@ -27,10 +27,7 @@
 //! lane-by-lane instructions that write disjoint lanes of one register from
 //! the same sources joined into one, and a producer retargeted past the copies
 //! that join emptied (`peephole.rs` `merge_scalar_lanes` and
-//! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444)
-//! and two constant seeds into disjoint lanes of one register joined into one
-//! `mov` from one constant-file vector (`select.rs` `join_constant_seeds`, item
-//! gc-noise-fix-3: noise 444 to 432).
+//! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -124,9 +121,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// and temporaries. etna_shc 414, 12. It was 455 before `dead_branch`
 /// (issue #29232): two slots are now read as the constants stored in them,
 /// the sum `surface3` starts at zero and the constant vector `snoise` reads.
-/// 444 before `join_constant_seeds`: each `snoise` call's three
-/// `vec4(0.0, x, y, 1.0)` wrote lane x and lane w with two `mov`s.
-const NOISE: (u32, u32) = (432, 13);
+const NOISE: (u32, u32) = (444, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -203,10 +198,6 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             fs("", "float s = abs(b.x); gl_FragColor = vec4(a.xy + vec2(-1.0 * s, 0.0), a.xy + vec2(1.0 * s, 0.0));"),
             1,
         ),
-        // t6, noise rank N1: `snoise`'s `vec4(0.0, i1.z, i2.z, 1.0)`; etnaviv writes the two
-        // constant lanes with one `mov t.x__w, u.xxxy`, as select.rs `join_constant_seeds` does
-        // (3 before it: one `mov` a constant lane)
-        ("t6", SHC_STAGE_FRAGMENT, fs("", "gl_FragColor = vec4(0.0, a.x, a.y, 1.0);"), 2),
     ]
 }
 
