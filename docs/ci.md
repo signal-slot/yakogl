@@ -467,6 +467,76 @@ diffs, but each of those was a full run before (#23638 changed one row's
 feature list and ran every row). `tools/check_reads_selftest.sh` pins
 the cases: a changed row runs, and an engine change runs every row.
 
+### 3.1a Clippy runs nightly, not on pull requests (2026-11-13)
+
+The owner decided: a pull request's gate passes `--no-clippy` and runs no
+clippy row. Measured on run 43372841985 (scope "all"): 242 rows, 14,851 s
+wall, rows summing to 41,723 s, of which the 38 clippy rows are 8,135 s
+(20%; `host-test,gpu-powervr,shaderc-online,precompiled-shaders` alone
+2,287 s), because clippy is a type-check build per feature set that the test
+build of the same set cannot reuse. `cargo fmt --check` (10 s) and every
+test row stay on pull requests.
+
+- `tools/check.sh --no-clippy` (or `YAKOGL_CHECK_NO_CLIPPY=1`) leaves out
+  every row whose label starts with `clippy`. The summary counts them apart
+  ("N clippy rows left to the nightly"); they are not skips of `--changed`
+  and not gaps, so a pull request's green is still "0 failed, 0 gap(s)".
+  `--quick` and `--local` keep their rows unless the flag is given.
+- `gate.yml`: the `pull_request` run passes `--no-clippy`; the schedule
+  (02:00 JST) and `workflow_dispatch` runs do not and run every clippy row.
+- Agents still run clippy on the crates they touched when it is quick.
+
+#### The nightly: a red one is a fix task
+
+Built (2026-12-02): a red gate run on main opens a fix issue by itself.
+Clippy lands on main unchecked, rows that a pull request's `--changed` did
+not reach run only on main, and a red run there must not wait for someone to
+look at the Actions page.
+
+1. `gate.yml`, job `red-main`: `needs: check`, `if: failure() &&
+   github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
+   It runs after any failed run on main: the nightly, a dispatch on main, a
+   later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
+   no pull request's run reaches it. It is a job of its own, not a step of
+   `check`, because GitHub grants a token's permissions per job: `issues:
+   write` (with `actions: read` and `contents: read`) is given to this job
+   alone, which runs only the script, on a GitHub-hosted runner, so the
+   `check` job of a pull request never holds a token that writes issues, and
+   no self-hosted runner waits for it.
+2. `tools/ci/red_main_issue.py` (run with `python3 -I`) reads the artifact's
+   `build/gate-ci.log`: the rows `report_row` of `tools/check.sh` printed as
+   `FAIL  <label> [Ns]` or `FAIL  <label>: N warning(s) [Ns]`, and its `gap`
+   rows (a gap is not a pass); a `FAIL` line inside a failed row's output
+   (a self-test's own check.sh) is not a row. With no row in the log (the
+   job failed before check.sh), it names the run's failed steps. It finds
+   the last green run on main of the workflow that is running (`gate.yml` here)
+   and lists the commits from that
+   run's commit to the failing one.
+3. If an issue labelled `nightly-red` is open, it comments on it with the
+   run URL, the rows and the commits. Otherwise it opens one titled `main
+   red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
+   issues as fix tasks, CONTRIBUTING.md), and makes the label if the
+   repository lacks it.
+4. One notice per red episode: the new issue. Nobody is named to be
+   notified, so neither the issue nor a comment mentions anyone, and an `@`
+   taken from a commit subject or the log is defused. The episode ends when
+   the fix's pull request closes the issue; the next run on main proves it
+   (a red run is run again, step `seen`), and the next red run after that
+   opens a new issue.
+
+Every network call of the script goes through one function (`Api.http`);
+`tools/ci/red_main_issue_selftest.sh` replaces it and runs the cases under
+`tools/testdata/red_main/`: no open issue (one is opened), an open issue
+(a comment, no second issue), a green run (no call), and a log with two
+failed rows (both named, an inner check.sh's FAIL line not). Each case is
+one JSON file (its job status, gate log, API responses and expected calls):
+JSON needs no licence header, and a change to the script or its cases
+reaches the rows that read them (the self-test's row, through
+`tools/check_selftests.py`) and not every row.
+
+The nightly full run on main stays the proof of the whole; it is also the
+run that writes the caches, so the next day's pull requests start from it.
+
 ### 3.2 Never redo work whose inputs did not change (new)
 
 **Test binaries.** cargo already rebuilds only what changed. The gate
@@ -686,76 +756,6 @@ place; to be replaced by measured runs as each step lands.
 | one GPU backend (`src/vivante/*`) | 38 | 36 min | 3 to 5 min |
 | a shared layer (`src/gl/*`, the online compiler) | 134 | 36 min | 10 to 15 min on one 8-core runner; 5 to 8 min sharded over two |
 | a test file | its binary | 36 min | 1 to 2 min |
-
-### 3.1a Clippy runs nightly, not on pull requests (2026-11-13)
-
-The owner decided: a pull request's gate passes `--no-clippy` and runs no
-clippy row. Measured on run 43372841985 (scope "all"): 242 rows, 14,851 s
-wall, rows summing to 41,723 s, of which the 38 clippy rows are 8,135 s
-(20%; `host-test,gpu-powervr,shaderc-online,precompiled-shaders` alone
-2,287 s), because clippy is a type-check build per feature set that the test
-build of the same set cannot reuse. `cargo fmt --check` (10 s) and every
-test row stay on pull requests.
-
-- `tools/check.sh --no-clippy` (or `YAKOGL_CHECK_NO_CLIPPY=1`) leaves out
-  every row whose label starts with `clippy`. The summary counts them apart
-  ("N clippy rows left to the nightly"); they are not skips of `--changed`
-  and not gaps, so a pull request's green is still "0 failed, 0 gap(s)".
-  `--quick` and `--local` keep their rows unless the flag is given.
-- `gate.yml`: the `pull_request` run passes `--no-clippy`; the schedule
-  (02:00 JST) and `workflow_dispatch` runs do not and run every clippy row.
-- Agents still run clippy on the crates they touched when it is quick.
-
-#### The nightly: a red one is a fix task
-
-Built (2026-12-02): a red gate run on main opens a fix issue by itself.
-Clippy lands on main unchecked, rows that a pull request's `--changed` did
-not reach run only on main, and a red run there must not wait for someone to
-look at the Actions page.
-
-1. `gate.yml`, job `red-main`: `needs: check`, `if: failure() &&
-   github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
-   It runs after any failed run on main: the nightly, a dispatch on main, a
-   later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
-   no pull request's run reaches it. It is a job of its own, not a step of
-   `check`, because GitHub grants a token's permissions per job: `issues:
-   write` (with `actions: read` and `contents: read`) is given to this job
-   alone, which runs only the script, on a GitHub-hosted runner, so the
-   `check` job of a pull request never holds a token that writes issues, and
-   no self-hosted runner waits for it.
-2. `tools/ci/red_main_issue.py` (run with `python3 -I`) reads the artifact's
-   `build/gate-ci.log`: the rows `report_row` of `tools/check.sh` printed as
-   `FAIL  <label> [Ns]` or `FAIL  <label>: N warning(s) [Ns]`, and its `gap`
-   rows (a gap is not a pass); a `FAIL` line inside a failed row's output
-   (a self-test's own check.sh) is not a row. With no row in the log (the
-   job failed before check.sh), it names the run's failed steps. It finds
-   the last green run on main of the workflow that is running (`gate.yml` here)
-   and lists the commits from that
-   run's commit to the failing one.
-3. If an issue labelled `nightly-red` is open, it comments on it with the
-   run URL, the rows and the commits. Otherwise it opens one titled `main
-   red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
-   issues as fix tasks, CONTRIBUTING.md), and makes the label if the
-   repository lacks it.
-4. One notice per red episode: the new issue. Nobody is named to be
-   notified, so neither the issue nor a comment mentions anyone, and an `@`
-   taken from a commit subject or the log is defused. The episode ends when
-   the fix's pull request closes the issue; the next run on main proves it
-   (a red run is run again, step `seen`), and the next red run after that
-   opens a new issue.
-
-Every network call of the script goes through one function (`Api.http`);
-`tools/ci/red_main_issue_selftest.sh` replaces it and runs the cases under
-`tools/testdata/red_main/`: no open issue (one is opened), an open issue
-(a comment, no second issue), a green run (no call), and a log with two
-failed rows (both named, an inner check.sh's FAIL line not). Each case is
-one JSON file (its job status, gate log, API responses and expected calls):
-JSON needs no licence header, and a change to the script or its cases
-reaches the rows that read them (the self-test's row, through
-`tools/check_selftests.py`) and not every row.
-
-The nightly full run on main stays the proof of the whole; it is also the
-run that writes the caches, so the next day's pull requests start from it.
 
 ### 3.5 A pull request from a fork gets no runner (2026-11-16)
 
@@ -1346,7 +1346,10 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   `GITHUB_WORKFLOW_REF`; `gate.yml` only when that is unset), so a main-watch
   red is measured from main-watch's own last green, not the nightly's.
 - **Cost per day.** At most 3 runs. A run's rows are what main changed
-  since the nightly reaches. Not measured yet.
+  since the nightly reaches. `python3 -I tools/ci_stats.py --workflow
+  main-watch.yml --since <UTC> --until <UTC>` measures it: it prints
+  runner-hours per day, separately for skipped runs and for runs that ran
+  rows.
 - Left alone: `gate.yml`'s pull-request path and every timeout.
 
 ## 8. Where each skipped row still runs
