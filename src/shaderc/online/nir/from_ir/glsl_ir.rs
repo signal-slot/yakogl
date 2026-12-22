@@ -364,8 +364,11 @@ pub(super) fn grafts(
                 continue;
             }
             /* an earlier grafted local's read: its right-hand side moves
-             * with this one (the walk makes it at this read, alu.rs) */
-            if uses[i] == 1 && matches!(chain[i], Chain::GraftRead(_)) && nested[i] == NOT_NESTED && !in_arg {
+             * with this one (the walk makes it at this read, alu.rs), a
+             * built-in's argument's too, which the body's read makes
+             * again ([`Tx::remake`]; glmark2 cel's `maxNdotL = max(NdotL,
+             * 0.0)` read in `mix(.., maxNdotL)`) */
+            if uses[i] == 1 && matches!(chain[i], Chain::GraftRead(_)) && nested[i] == NOT_NESTED {
                 if nest_depth(nested, i, 0) >= MAX_NEST {
                     return Err(shape("a grafted local nested in more than 16 grafted right-hand sides (not built)"));
                 }

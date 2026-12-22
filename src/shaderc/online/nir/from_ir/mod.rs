@@ -252,7 +252,6 @@ mod assign;
 mod builtin_consts;
 mod call;
 mod cf;
-mod cond_calls;
 mod folded_index;
 mod glsl_ir;
 mod int_bool;

@@ -51,6 +51,9 @@ const LOWERED: &[&str] = &[
     "deqp_snse_cond_fs78",
     "deqp_snse_cond_fs86",
     "deqp_snse_cond_fs94",
+    /* a built-in's call inside an if's condition, two in one (cf.rs,
+     * glcfif) */
+    "deqp_snse_allf_fs66",
 ];
 
 /// The product's gaps of the programs still refused.
@@ -60,9 +63,6 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// The programs the path still refuses, each with the product's gap; the
 /// path's own site, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: a built-in's call inside an if's condition (cf.rs; GLSL
-     * keeps its _retval variable) */
-    ("deqp_snse_allf_fs66", ARITH),
     /* the path: a swizzle of a constant in a 16-bit tree (glsl_to_nir,
      * item J2); the product compiles it to Mesa's words through its
      * other walk, so the gap is not reached */

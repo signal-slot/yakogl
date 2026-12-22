@@ -48,10 +48,13 @@ const LOWERED: &[&str] = &[
     "deqp_snsh_cond_combined_78",
     "deqp_snsh_cond_combined_86",
     "deqp_snsh_cond_fragment_13",
+    /* GLSL keeps a built-in's _retval variable when the call is inside an
+     * if's condition (`if (log2(..) != exp(..))`): two in one (cf.rs,
+     * glcfif) */
+    "deqp_snsh_allf_fragment_66",
 ];
 
 /// The product's gaps (the old walk's) of the programs it still refuses.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 const ALGEBRAIC: &str = "a shape Mesa's algebraic rules rewrite without a reference";
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 
@@ -66,14 +69,6 @@ struct Refused {
 
 /// The programs the path still refuses, each at a later site of its own.
 const REFUSED: &[Refused] = &[
-    /* GLSL keeps a built-in's _retval variable when the call is inside an
-     * if's condition (`if (log2(..) != exp(..))`); the same site as
-     * deqp_snsd_allf_fs66 */
-    Refused {
-        name: "deqp_snsh_allf_fragment_66",
-        path: "a built-in's call inside an if's condition",
-        product: Some(ARITH),
-    },
     /* the fragment shader reads a flat (int) varying; the product's
      * frame has no provoking-vertex rule for it yet */
     Refused {
