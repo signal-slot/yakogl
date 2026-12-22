@@ -1294,6 +1294,14 @@ pub struct UserCall<'a> {
     /// The stores of the returns before the end: `nir_lower_returns` sets
     /// its `return` flag after each (nir_lower_returns.c:225-232).
     pub early: &'a [u32],
+    /// A function with a `return` inside a loop or in an `if` that returns
+    /// on some paths only: the one-lane bool local of the front end's flag
+    /// form (lower.rs `lower_run`), false before each such statement, true
+    /// after each such return (and a `break` after it in a loop), read
+    /// after a loop of another loop (`if (flag) break`) and before what
+    /// follows the statement (`if (flag) {} else { ... }`). It is
+    /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
+    pub ret_flag: Option<LocalId>,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front
