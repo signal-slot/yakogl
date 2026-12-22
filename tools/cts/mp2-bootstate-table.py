@@ -90,13 +90,15 @@ SYN = {
     "a": ("NOTICE:  Reset reason: Power-on Reset (PORRSTN)\n"
           "bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)\n"
           "bootstate: regs hw-init 000=00070900 004=7fffffff 008=00000001 00c=00000002~\n"
-          "bootstate: regs hw-init hash 0x1234abcd shown 3 changing 1\n"
+          "bootstate: regs hw-init 388=00000000 55c=00ffffff 664=00000000~\n"
+          "bootstate: regs hw-init hash 0x1234abcd shown 6 changing 2\n"
           "bootstate: gpu-clock 800 (MHz; 800.000 MHz from 1000 WAITs)\n"
           "bootstate: texel-scaled pixel (32,32) 0x80808080 want 0x80808080; frame exact 4096\n"
           "bootstate: texel pair scaled 0x80808080 bare 0x80808080 (blue 128 none, 168 low, 240 high)\n"),
     "b": ("NOTICE:  Reset reason: System reset (SYSRST)\n"
           "bootstate: power-on level found 600000 set 600000 (asked 0, 0 = the level found)\n"
           "bootstate: regs hw-init 000=00070900 004=7fffffff 008=00000005 00c=00000009\n"
+          "bootstate: regs hw-init 388=00000001 664=00000000~\n"
           "bootstate: gpu-clock 600 (MHz; x)\n"
           "bootstate: texel-scaled pixel (32,32) 0x99f08080 want 0x80808080; frame exact 0\n"
           "bootstate: texel pair scaled 0x99f08080 bare 0x80808080 (blue 128 none, 168 low, 240 high)\n"),
@@ -110,7 +112,7 @@ def self_test():
     rows = [l.split() for l in got.splitlines()[1:]]
     exp = [
         ["a.log", "Power-on", "Reset", "(PORRSTN)", "800000/800000", "800", "low", "0", "-"],
-        ["b.log", "System", "reset", "(SYSRST)", "600000/600000", "600", "x1.875", "+25", "008=00000005", "00c=00000009"],
+        ["b.log", "System", "reset", "(SYSRST)", "600000/600000", "600", "x1.875", "+25", "008=00000005", "00c=00000009", "388=00000001", "55c=-"],
         ["c.log", "n/a", "n/a/n/a", "n/a", "x1.3125", "n/a", "-"],
     ]
     # a's reason text keeps its trailing "(PORRSTN)": only a hex code is cut

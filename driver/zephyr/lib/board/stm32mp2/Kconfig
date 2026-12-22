@@ -173,10 +173,25 @@ config YAKOGL_STM32MP2_BOOTSTATE
 	  limits and level, every voltage domain, the clocks named like the
 	  GPU or PLL3; read-only SCMI over OP-TEE); the driver's weak hooks
 	  gc_init_mark and gc_render_mark are defined here and read the GPU's
-	  register window 0x000..0x7fc (not 0x010) after the RCC reset's
-	  release, after yd_gc_reset and after yd_gc_hw_init. Every reading is
+	  registers that are known to answer (bootstate_mp2.c's table, never
+	  0x010 and no blind window) after the RCC reset's release, after
+	  yd_gc_reset and after yd_gc_hw_init. Every reading is
 	  a "bootstate: ..." line; bootstate_mp2.h keeps them for the probe.
 	  Off by default: no other image has the lines or the hooks.
+
+config YAKOGL_STM32MP2_BOOTSTATE_UNCONFIRMED
+	bool "STM32MP257F-DK A35: the boot-state readings add the named GPU registers no DK boot has read yet"
+	default n
+	depends on YAKOGL_STM32MP2_BOOTSTATE
+	help
+	  bootstate_mp2.c's table then also reads the configuration words
+	  above 0x1fc that state_hi.xml.h names and the driver never reads on
+	  the DK: the secure MMU's addresses 0x38c..0x3a4, the memory
+	  controller's 0x414, 0x42c, 0x480, 0x554, 0x558, 0x55c and the front
+	  end's 0x65c. A word the interconnect has no register for can take a
+	  synchronous external abort (GPU+0x200 did) instead of answering
+	  0xdeadde..; FAR_ELn then names it. Off by default: the probe reads
+	  only words a DK boot has read.
 
 config YAKOGL_STM32MP2_BOOTSTATE_SWEEP
 	bool "STM32MP257F-DK A35: the GPU re-init entry that sets each SCMI performance level in one boot"
