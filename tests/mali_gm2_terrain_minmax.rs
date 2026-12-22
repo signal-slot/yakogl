@@ -70,17 +70,17 @@ fn the_old_walks_keep_a_gap_or_compile() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// terrain fs `1637` of the corpus on the shader NIR path, past `step`:
-/// the next refusal is GLSL's constant folding of `const vec2 C =
-/// vec2(1.0 / 6.0, 1.0 / 3.0)` (`glsl_const`, a constructor's argument
-/// that is a division of constants), the cause after rule 5 (the note's
-/// 5.10). The corpus is GPL-3.0 text, never committed
+/// terrain fs `1637` of the corpus on the shader NIR path, past `step`
+/// and past GLSL's fold of `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)`
+/// (tests/mali_gm2_terrain_constdiv.rs): the next refusal is `mod`'s body,
+/// which glsl_to_nir does not build yet (S10c; cause 3 of the note's
+/// 5.10, 5.11). The corpus is GPL-3.0 text, never committed
 /// (`tests/mali_glmark2_corpus.rs` says how to make it); with none at
 /// `GLMARK2_CORPUS` or `build/glmark2-host/shaders` the test prints a
 /// SKIP line and returns.
 #[cfg(feature = "mali-shader-nir")]
 #[test]
-fn terrain_1637_on_the_shader_nir_path_meets_the_constant_division_next() {
+fn terrain_1637_on_the_shader_nir_path_meets_mod_next() {
     use yakogl::shaderc::online::arena::Arena;
     use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};
     let _one = one_at_a_time();
@@ -95,10 +95,7 @@ fn terrain_1637_on_the_shader_nir_path_meets_the_constant_division_next() {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!(
-            "SKIP terrain_1637_on_the_shader_nir_path_meets_the_constant_division_next: no glmark2 corpus at {}",
-            dir.display()
-        );
+        println!("SKIP terrain_1637_on_the_shader_nir_path_meets_mod_next: no glmark2 corpus at {}", dir.display());
         return;
     };
     let read = |p: std::path::PathBuf| std::fs::read(p).expect("a corpus file");
@@ -118,7 +115,7 @@ fn terrain_1637_on_the_shader_nir_path_meets_the_constant_division_next() {
         .join()
         .expect("no panic");
     assert!(
-        got.contains("glsl_const") && got.contains("(a division)"),
-        "terrain fs 1637 on the shader NIR path: expected glsl_const's constructor division, got: {got}"
+        got.contains("glsl_to_nir") && got.contains("a call to mod"),
+        "terrain fs 1637 on the shader NIR path: expected glsl_to_nir's call to mod, got: {got}"
     );
 }

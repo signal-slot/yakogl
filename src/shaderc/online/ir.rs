@@ -1017,9 +1017,16 @@ pub enum Origin {
     /// constant expression that is no literal (`float(k)`, `k` a `const`).
     /// GLSL evaluates such a constructor to a constant (Mesa 26.2.1
     /// ast_function.cpp:2442-2453). `lost`: the value had an origin of its
-    /// own the table no longer holds (`Div`, `MatVec`), so a reader that
-    /// evaluates it refuses it.
+    /// own the table no longer holds (`MatVec`, `IncDec`; a division is
+    /// [`Origin::CtorDiv`]), so a reader that evaluates it refuses it.
     CtorArg { lost: bool },
+    /// [`Origin::CtorArg`] of a value that is `a / b` ([`Origin::Div`],
+    /// whose `literal` this keeps): `vec2(1.0 / 6.0, 1.0 / 3.0)`. GLSL
+    /// evaluates the division where it evaluates the constructor
+    /// (ast_function.cpp:2442-2453), a float division
+    /// (ir_expression_operation.py, `ir_binop_div`), so a reader that
+    /// evaluates it divides `a` by the divisor as the source had it.
+    CtorDiv { literal: Option<u32> },
     /// This read of a variable is the value of `x++` or `x--` (the
     /// variable before the step): GLSL first copies the variable to a
     /// temporary `_post_incdec_tmp` and reads the copy (Mesa 26.2.1

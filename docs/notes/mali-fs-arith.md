@@ -489,9 +489,9 @@ only to get past one refusal, the path meets these in order:
 1. `glsl_const`: "a constructor's argument whose own origin the table lost
    (a division)", `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)`. GLSL folds
    the constant constructor whole (ast_function.cpp); the origin table
-   lost the division. This is the next cause, pinned by the test.
+   lost the division. Lowered by snir-const-div (5.11).
 2. `glsl_const`: "a folded constant read through a swizzle" (`C.yyy`,
-   `D.wyz`).
+   `D.wyz`). Not met once 1 is lowered (5.11).
 3. `glsl_to_nir`: `mod`'s body is not built (S10c). 1637 calls it in
    `permute` (highp parameter) and on `i`.
 4. `nir_lower_const_arrays_to_uniforms`: "more than 256 variables", the
@@ -502,3 +502,47 @@ Nothing past 4 was measured. The old walk's own list of what 1637 needs
 there (study-1637-rest: the coord pair, the swizzled product sum, the
 highp helper in the pair graph, the 255-node pair graph) belongs to the
 old walks and is left as it is.
+
+### 5.11 A constant constructor of divisions (snir-const-div, cause 1)
+
+GLSL evaluates a constructor whose arguments are all constant expressions
+to one `ir_constant` (ast_function.cpp:2442-2453): each argument's
+`constant_expression_value` first, a division `ir_binop_div` of floats as
+the C expression `a / b` on `float` (ir_expression_operation.py), rounded
+once. `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)` is therefore the fp32
+quotients, not the dividend times the divisor's reciprocal: for `5.0 /
+3.0` and `9.0 / 5.0` the two differ in the last bit.
+
+The front end lowers `a / b` as `a * rcp(b)` and records the division
+(`Origin::Div`, with the divisor as the source had it when the reciprocal
+was folded). `lower.rs` `convert` then marks each constructor argument
+that is a constant expression (`mark_ctor_arg`), and that mark replaced
+the division's origin by `CtorArg { lost: true }`, so `glsl_const` could
+no longer divide and refused it. The argument is now `Origin::CtorDiv {
+literal }`: a constructor's argument that keeps the division's divisor.
+`glsl_const` evaluates it as the `Div` it is (`a / b` of the divisor,
+through the `frcp` when the divisor was no literal) and folds it where it
+folds any constructor's argument; the folded value's origin becomes
+`Plain`, so no translation sees `CtorDiv`. `CtorArg { lost: true }` is
+left for a matrix product's term and `++` / `--`, and its refusal text
+says so.
+
+The test is `tests/mali_gm2_terrain_constdiv.rs`. Byte-equal on the path,
+in the product too, two references drawn on Mesa 26.2.1's drm-shim
+(`tools/mali/deqp_ref.sh --instrument shim`, `.nir.sha` by
+`tools/mali/nir_refs.sh`):
+
+| Reference | Form |
+|---|---|
+| gm2_terrconst_1 | 1637's `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)`, mediump, read whole by a product with the varying |
+| gm2_terrconst_2 | highp: `vec2(5.0 / K, 9.0 / 5.0)` with `const float K = 3.0` (a divisor that is a `const` variable beside a literal one); Mesa loads the fp32 quotients `0x3fd55555` and `0x3fe66666`, each one bit below the product with the reciprocal |
+
+On the old walks both compile; neither is refused with a defect.
+
+**1637 after this.** On the path 1637 now meets cause 3, `mod`'s body
+(`glsl_to_nir`, S10c), which `tests/mali_gm2_terrain_minmax.rs` pins.
+With both `mod` calls written out by hand (a local variant, never
+committed), it meets cause 4, the 256-variable guard, next. Cause 2 did
+not appear in either walk, nor with `C` written as two literals, so it
+was not met by 1637 itself on this path; it may have come from the
+variant the earlier walk used to get past cause 1.

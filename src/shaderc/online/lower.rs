@@ -10357,6 +10357,9 @@ impl<'a> Lower<'_, 'a> {
             ir::Origin::Plain | ir::Origin::Sub | ir::Origin::Element | ir::Origin::CtorArg { lost: false } => {
                 ir::Origin::CtorArg { lost: false }
             }
+            /* a division keeps its divisor: GLSL evaluates it with the
+             * constructor */
+            ir::Origin::Div { literal } | ir::Origin::CtorDiv { literal } => ir::Origin::CtorDiv { literal },
             _ => ir::Origin::CtorArg { lost: true },
         };
     }
@@ -18387,6 +18390,7 @@ mod origin_tests {
                         | ir::Origin::Init { .. }
                         | ir::Origin::GlobalInit { .. }
                         | ir::Origin::CtorArg { .. }
+                        | ir::Origin::CtorDiv { .. }
                         | ir::Origin::PostCopy
                         | ir::Origin::AssignValue
                         | ir::Origin::Column { .. }

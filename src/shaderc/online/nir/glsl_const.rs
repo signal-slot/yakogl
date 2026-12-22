@@ -283,8 +283,14 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
                  * (from_ir/statements.rs); one whose origin was lost is not
                  * evaluated */
                 Origin::CtorArg { lost: false } => Origin::Plain,
+                /* a division GLSL evaluates with the constructor
+                 * (ast_function.cpp:2442-2453): `a / b` of the divisor the
+                 * source had, as any division of constants here */
+                Origin::CtorDiv { literal } => Origin::Div { literal },
                 Origin::CtorArg { lost: true } => {
-                    return K::Refused("a constructor's argument whose own origin the table lost (a division)")
+                    return K::Refused(
+                        "a constructor's argument whose own origin the table lost (a matrix product, ++ or --)",
+                    )
                 }
                 o => o,
             };
@@ -680,7 +686,7 @@ pub(super) fn fold<'a>(
             }
             /* a constructor of one argument the IR keeps as the argument
              * or a swizzle of it (:2442-2453; from_ir/statements.rs) */
-            (_, Some(Origin::CtorArg { .. })) => {
+            (_, Some(Origin::CtorArg { .. } | Origin::CtorDiv { .. })) => {
                 to[i] = Some(
                     k[i].needed()?.ok_or(shape("a constructor's argument GLSL evaluates that is no constant here"))?,
                 );
@@ -916,7 +922,10 @@ fn folded_away<'a>(m: &Module<'_>, to: &[Option<[u32; 4]>], arena: &Arena<'a>) -
 /// becomes the lanes it reads, in order, and the reader reads it whole.
 fn ctor_arg_lanes(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]) {
     for v in 0..to.len() {
-        let (Some(b), Some(Origin::CtorArg { .. })) = (to[v], m.origin_of(ValueId(v as u32))) else { continue };
+        let (Some(b), Some(Origin::CtorArg { .. } | Origin::CtorDiv { .. })) = (to[v], m.origin_of(ValueId(v as u32)))
+        else {
+            continue;
+        };
         if let Some(lanes) = reader_lanes(m, instrs, v, b) {
             to[v] = Some(lanes);
         }
@@ -1025,7 +1034,7 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], splat:
         let mut b = lanes.map(|x| x.unwrap_or(0));
         /* a constructor GLSL evaluates as another's argument (`float(
          * vec4(..).z)`, `Origin::CtorArg`): the lanes its reader takes */
-        let ctor_arg = matches!(m.origin_of(ValueId(r as u32)), Some(Origin::CtorArg { .. }));
+        let ctor_arg = matches!(m.origin_of(ValueId(r as u32)), Some(Origin::CtorArg { .. } | Origin::CtorDiv { .. }));
         if ctor_arg {
             if let Some(x) = reader_lanes(m, instrs, r, b) {
                 b = x;

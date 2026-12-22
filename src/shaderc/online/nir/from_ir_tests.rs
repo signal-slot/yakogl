@@ -2528,6 +2528,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Column { .. }
                         | Origin::Element
                         | Origin::CtorArg { .. }
+                        | Origin::CtorDiv { .. }
                         | Origin::PostCopy
                         | Origin::AssignValue
                         | Origin::Select { .. }
