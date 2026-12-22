@@ -28,10 +28,8 @@
 //!   lane's blend is an operation of its own (`FMA.v2f16 .., r3.h00, ..`).
 //!   The lanes of a vector select are not CSE'd with each other.
 //!
-//! Only compares of sums and products of varying lanes take these forms.
 //! gm2_nonfin_5 (fea0's shape at large, its compares on the lit arithmetic)
-//! keeps its refusal: Mesa pairs the two `if`s' compare operands
-//! (`FADD.v2f16.clamp_0_inf` of two lanes), which no lowering here draws.
+//! is byte-equal since plan #508 fix-op-cel: `tests/mali_gm2_cel_operand.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fragcolor_lane
@@ -71,15 +69,6 @@ fn gm2_fcsel_4_a_chain_of_selects_matches_its_reference() {
 #[test]
 fn gm2_fcsel_5_arithmetic_on_a_chain_matches_its_reference() {
     mali_ref::assert_matches("gm2_fcsel_5");
-}
-
-/// fea0's shape at large stays refused: its compares read lit arithmetic
-/// that Mesa pairs across the `if`s.
-#[test]
-fn gm2_nonfin_5_keeps_its_refusal() {
-    let text = "a gl_FragColor lane other than the varying's own lane or a constant";
-    let moved = mali_ref::refusal_change("gm2_nonfin_5", text);
-    assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }
 
 /// The selects the new forms sit beside, byte-equal already: an output

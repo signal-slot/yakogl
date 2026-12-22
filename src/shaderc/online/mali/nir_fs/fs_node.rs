@@ -56,7 +56,11 @@ impl<'s> Fs<'s> {
     /// does not (docs/notes/mali-lower6-dot.md, "Not lowered"), and a
     /// negated lane that took an earlier product's order says so
     /// ([`Self::dot_read`]).
-    pub(super) fn dot_operands(&mut self, p: Val, q: Val, second: bool) -> (Val, Val) {
+    ///
+    /// With `cse_neg`, a negated lane CSE'd into an earlier product that is
+    /// not negated negates that product's first factor instead (below);
+    /// the second value returned says it did.
+    pub(super) fn dot_operands(&mut self, p: Val, q: Val, second: bool, cse_neg: bool) -> ((Val, Val), bool) {
         let inner = |v: Val| match self.alu_of(v) {
             Some((Alu::Fneg, [a, ..])) => (a, true),
             _ => (v, false),
@@ -75,11 +79,21 @@ impl<'s> Fs<'s> {
         /* a negated lane in an earlier product's order, not its own
          * ([`Self::dot_read`]) */
         self.dot_read |= (second || np != nq) && swap != negated_first;
-        if swap {
-            (q, p)
-        } else {
-            (p, q)
+        let (x, y) = if swap { (q, p) } else { (p, q) };
+        /* a negated lane CSE'd into an earlier product that is not: the
+         * rule's `fneg(fmul(a, b))` is that product in its own order, and
+         * the late fusion negates its first factor, `ffma(fneg(a), b, c)`
+         * (cel fs fea0's `reflect(-L, N)` after `dot(N, L)`, gm2_fsarith_5:
+         * `FMA.v2f16 r8, r3.neg.h11, r0.h11, r7.neg.h00` of N and L) */
+        if cse_neg && earlier.is_some() && np != nq {
+            if let (Some((Alu::Fneg, [b, ..])), Val::Lane(n, _)) = (self.alu_of(y), y) {
+                let at = self.origin[n as usize] as usize;
+                if let Ok(na) = self.node(Alu::Fneg, [x, Val::Undef, Val::Undef], at) {
+                    return ((na, b), true);
+                }
+            }
         }
+        ((x, y), false)
     }
 
     /// Node `n` is one lane of a vector operation: its IR instruction made
