@@ -9,6 +9,11 @@
 #     every family id is of a known kind;
 #   - the rules classify the messages of tools/cts/testdata/t6-gles2-families/
 #     messages.tsv (case, board message, expected family).
+#   - slices.py families over the fixture slice testdata/t6-gles2-families/log/
+#     (a Mali runner slice with a refusals.tsv) prints families.tsv: a case the
+#     slice's refusals.tsv names is classified by its refusal text, not by
+#     dEQP's 'Failed to compile shader'; a refusals.tsv whose first line is not
+#     its header is refused (exit 1).
 # It reads no record: a result pull request is never blocked by it, and it
 # keeps no count of the rules or of the tree. Host only, a second.
 #
@@ -48,7 +53,7 @@ for n, l in enumerate(open(path, encoding="utf-8"), 1):
             bad.append("line %d: regex: %s" % (n, e))
     elif len(f) > 2:
         bad.append("line %d: empty regex column" % n)
-    if not (re.fullmatch(r"[A-Z][A-Z0-9_]*", f[0]) or re.fullmatch(r"(ns|qw)-[a-z0-9-]+", f[0])
+    if not (re.fullmatch(r"[A-Z][A-Z0-9_]*", f[0]) or re.fullmatch(r"(ns|qw|cw)-[a-z0-9-]+", f[0])
             or f[0] in ("render-failure", "gl-error", "compile-refused-text-missing",
                         "link-refused-text-missing")):
         bad.append("line %d: unknown kind of family id %r" % (n, f[0]))
@@ -73,6 +78,18 @@ PY
 )
 rc=$?
 check "rule file form and fixture classification" "$rc" "$out"
+FX=$HERE/testdata/t6-gles2-families
+fam() { python3 -I "$HERE/slices.py" families --log "$1" --board t6 --set gles2 --rules "$HERE/t6-gles2-families.txt" --tsv; }
+out=$(diff <(grep -v '^#' "$FX/families.tsv") <(fam "$FX/log" 2>&1) 2>&1)
+check "families reads the fixture slice's refusals.tsv" "$?" "$out"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/t6-gles2-families-selftest-XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cp -r "$FX/log" "$tmp/log"
+sed -i '1s/^case\trefusal$/case\ttext/' "$tmp"/log/*/refusals.tsv
+out=$(fam "$tmp/log" 2>&1)
+rc=$?
+[ "$rc" -eq 1 ] && grep -q "refusals.tsv: the first line is not" <<< "$out"
+check "a refusals.tsv without its header is refused" "$?" "$out"
 echo "t6-gles2-families-selftest: $passed checks passed, $failed failed"
 checks_end || exit 1
 [ "$failed" -eq 0 ]

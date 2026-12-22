@@ -1,0 +1,5 @@
+case	refusal
+dEQP-GLES2.functional.shaders.builtin_functions.common.abs.vec2_fragment	online shaderc: the code generator refused this vertex shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+dEQP-GLES2.functional.shaders.random.trigonometric.vertex.1	online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex	online shaderc: the code generator refused this vertex shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_both	online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)

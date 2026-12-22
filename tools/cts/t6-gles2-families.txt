@@ -4,15 +4,20 @@
 # not-pass cases (read by python3 -I tools/cts/slices.py families --board t6 --set gles2
 # --mustpass tools/cts/gles2-mustpass.txt --rules <this file>). One rule per line, tab separated:
 #   <family-id> TAB <comma-separated case globs> [TAB <message regex> [TAB <fixing commit>]]
-# Globs (fnmatch) match the full case name, the regex (re.search) the first board message of the
-# row; the first matching line wins, so specific rules come first. A regex is unanchored on the
-# right: on the board the message reads 'Valhall: <text> is not lowered yet'. The rules are
-# triage (causes), never counts. A family id in capitals is the MaliError refusal of
-# src/shaderc/online/mali/mod.rs (docs/notes/mali-deqp-families.md, mali-remaining-families.md);
-# the lower-case ids are dEQP's own words, which the old records keep instead of the refusal text:
+# Globs (fnmatch) match the full case name, the regex (re.search) the case's text: the
+# library's own refusal when the slice's refusals.tsv names the case (the Mali runner's slices,
+# e.g. 2026-12-22-t6-gles2-1c3a827e-final; dEQP's message there only says 'Failed to compile
+# shader'), else the first board message of the row. The first matching line wins, so specific
+# rules come first. A regex is unanchored on the right: the refusal reads 'online shaderc: the
+# code generator refused this <stage> shader: Mali(Valhall: <text> is not lowered yet)'. The
+# rules are triage (causes), never counts. A family id in capitals is the MaliError refusal of
+# src/shaderc/online/mali/mod.rs and mali_codegen.rs (docs/notes/mali-deqp-families.md,
+# mali-remaining-families.md); the lower-case ids are dEQP's own words, which the Zephyr console
+# records (no refusals.tsv) keep instead of the refusal text:
 #   ns-allowed-*  a NotSupported dEQP raises for a capability ES 2.0 does not require.
 #   ns-*          a NotSupported dEQP raises when the shader does not compile or loops are
 #                 refused: a Mali gap, the same cause as the refusal families.
+#   qw-*, cw-*    a QualityWarning or CompatibilityWarning dEQP raises; not a refusal.
 # TEX_VERTEX is the host's name for the texture-look-up refusal; its text is also MaliError::TexKind's.
 #   *-text-missing a compile or link failure whose Valhall text the record lacks; the host
 #                 refusal of the case (tools/mali/deqp-host-measure.sh) names the family.
@@ -90,6 +95,10 @@ BIR_LACKS_OP	dEQP-GLES2.*	V2U8_TO_V2U16
 RECORD_OVERFLOW	dEQP-GLES2.*	more than 65535 uniform rows|the scratch arena ran out
 DEFECT	dEQP-GLES2.*	Valhall back end defect
 MALI_REFUSAL_OTHER	dEQP-GLES2.*	Valhall: .* is not lowered yet
+# The scratch-arena refusal goes to the runner's stdout only (refusals/<label>.txt: 'this vertex
+# shader does not fit the scratch arena ... raise shaderc::online::store::SCRATCH_BYTES'), not to
+# an info log, so refusals.tsv lacks it: the case is named, with dEQP's words of a compile failure.
+SCRATCH_ARENA	dEQP-GLES2.functional.shaders.random.all_features.vertex.62	does not fit the scratch arena|^Failed to compile shader$
 #
 # ---- result-level causes (a row that wrote no refusal text: the console record's own words) ----
 CONSOLE_LOST	dEQP-GLES2.*	console lost|console-lost|noboot
@@ -103,6 +112,9 @@ ns-loop-not-supported	dEQP-GLES2.*	Loop type is not supported|Dynamic loops not 
 ns-dynamic-indexing	dEQP-GLES2.*	Dynamic indexing not supported
 ns-shader-not-supported	dEQP-GLES2.*	Shader is not supported
 qw-projected-interpolation	dEQP-GLES2.*	projected coordinat
+# dEQP's glFlush/glFinish timing heuristic (a wait not longer than the work it waits for): no
+# picture or value is wrong.
+cw-flush-timing	dEQP-GLES2.functional.flush_finish.*	Suspicious performance behavior
 link-refused-text-missing	dEQP-GLES2.*	failed to link|[Ll]ink failed|unable to compile
 compile-refused-text-missing	dEQP-GLES2.*	[Cc]ompile failed|[Ff]ailed to compile|compilation failed|could not build program
 gl-error	dEQP-GLES2.*	glGetError\(\) returned
