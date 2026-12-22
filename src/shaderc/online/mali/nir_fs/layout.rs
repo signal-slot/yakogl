@@ -526,7 +526,8 @@ pub fn layout(
     }
     /* what the program reads: the colour's lanes, each `if`'s condition
      * and each discard's, and the fp16 bias of a look-up these read (no
-     * source of the look-up's node, [`bias_fp16`]) */
+     * source of the look-up's node, [`bias_fp16`]), or its `exp2` of a raw
+     * pair ([`bias_exp2_pair`]) */
     let mut roots = [Val::Undef; 4 + nir::MAX_IFS + MAX_DISCARDS + MAX_LOOK_UPS];
     roots[..4].copy_from_slice(&c);
     let mut nroots = 4;
@@ -541,7 +542,7 @@ pub fn layout(
     let read_by = nroots;
     for t in &f.look_ups[..f.nlook] {
         let live = (0..4).any(|k| roots[..read_by].iter().any(|&r| reaches(f, r, Val::Lane(t.node, k))));
-        if live && bias_fp16(f, t.bias) {
+        if live && (bias_fp16(f, t.bias) || bias_exp2_pair(f, t.bias).is_some()) {
             roots[nroots] = t.bias;
             nroots += 1;
         }
