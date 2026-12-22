@@ -4,15 +4,21 @@
 //! plan #368 RC14): attachments 0-2 are RGBA8 renderbuffers and attachment 3
 //! (and, in the second set, attachment 1) is GL_RGB8 or GL_RGB565.
 //!
-//! The defect (D1 of item mesa-rt4-v3d). yakogl stores such a format as RGBA8
-//! and only tracks attachment 0's alpha bits (`GlesDraw::target_alpha_bits`,
-//! src/gl/draw.rs `set_target_format`, src/v3d/state.rs `job_state`). Those bits
-//! drive (a) the alpha bit of the COLOR_WRITE_MASKS nibble, (b) the
-//! DST_ALPHA -> ONE, ONE_MINUS_DST_ALPHA -> ZERO and SRC_ALPHA_SATURATE -> ZERO
-//! blend factor mapping of the one BLEND_CFG, and (c) the tile load's
-//! `force_alpha_1` (src/v3d/backend.rs `no_alpha`, V3dJobClear::force_alpha_1,
-//! driver/src/v3d/v3d_job.c `emit_tile_list`, which sets it on RT 0's load
-//! only; the RT 1..3 loads set none). Mesa 26.2.1 does it per render target:
+//! yakogl stores such a format as RGBA8, so the alpha behaviour is made per
+//! render target, as Mesa 26.2.1 does it. Each draw target carries its own
+//! alpha width (`GlesDraw::target_alpha_bits_rt`, with `target_alpha_bits` for
+//! target 0; src/gl/draw.rs `set_target_format`), and src/v3d uses it for:
+//! (a) the alpha bit of each target's own COLOR_WRITE_MASKS nibble
+//! (src/v3d/state.rs `job_state`, `rt_colormask`; the clear path limits each
+//! target's mask to its format's channels), (b) the DST_ALPHA -> ONE,
+//! ONE_MINUS_DST_ALPHA -> ZERO and SRC_ALPHA_SATURATE -> ZERO blend factor
+//! mapping: the one BLEND_CFG when all blending targets are alpha-less,
+//! otherwise `rt_alpha_one_mask` and a second BLEND_CFG for the alpha-less
+//! targets (src/v3d/state.rs), and (c) the tile load's "Force alpha 1": RT 0
+//! through `V3dJobClear::force_alpha_1`, RT 1..3 through
+//! `V3dJobClear::force_alpha_1_rt` (src/v3d/backend.rs, set from
+//! `no_alpha_rt`, which is `target_alpha_bits_rt[k] == 0`; integer formats are
+//! left alone; driver/src/v3d/v3d_job.c `emit_tile_list`). Mesa does the same:
 //! `force_alpha_1 = util_format_has_alpha1(format)` per surface
 //! (src/gallium/drivers/v3d/v3dx_rcl.c:99) and, for the alpha-less RTs, a second
 //! BLEND_CFG with `dst_alpha_one` (v3dx_emit.c:533-563; COLOR_WRITE_MASKS at
@@ -20,14 +26,14 @@
 //! table is); the packet fields are read from
 //! third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml.
 //!
-//! Pinned and passing today: the framebuffer is COMPLETE, the RT 3 surface is
-//! the RGBA8 one with internal type 8 and 32 bpp in the real job builder's
-//! TILE_RENDERING_MODE_CFG_COLOR, glReadPixels of attachment 3 reads alpha 255.
-//! Pinned (the answer Mesa gives), for RT 3 and for RT 1: (a) the RT's COLOR_WRITE_MASKS nibble disables alpha, (b) a
-//! GL_DST_ALPHA blend uses factor ONE for it, (c) its LOAD_TILE_BUFFER_GENERAL
-//! sets "Force alpha 1". The fix belongs to the owners of src/v3d/**, src/gl/**
-//! (#359, #361); the oracles below (`rt_write_mask`, `rt_blend_factors`,
-//! `rt_load_force_alpha`) are to be edited to the fix's interface.
+//! What the file pins: the framebuffer is COMPLETE, the RT 3 surface is the
+//! RGBA8 one with internal type 8 and 32 bpp in the real job builder's
+//! TILE_RENDERING_MODE_CFG_COLOR, glReadPixels of attachment 3 reads alpha 255,
+//! and, for RT 3 and for RT 1: (a) the RT's COLOR_WRITE_MASKS nibble disables
+//! alpha, (b) a GL_DST_ALPHA blend uses factor ONE for it, (c) its
+//! LOAD_TILE_BUFFER_GENERAL sets "Force alpha 1". The oracles below
+//! (`rt_write_mask`, `rt_blend_factors`, `rt_load_force_alpha`) read these
+//! from the job the real builder emits.
 //!
 //! The draw-target count is the host stand-in `backend::HOST_DRAW_TARGETS` = 4,
 //! as tests/es3_mrt4_blend_v3d.rs, so the file runs in the gate's plain V3D
