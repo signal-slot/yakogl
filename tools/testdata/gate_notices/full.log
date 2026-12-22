@@ -1,0 +1,6 @@
+2026-12-01T00:00:00.1Z check.sh: --changed 4444444: 5 path(s), scopes: all
+2026-12-01T00:00:01.1Z       every row: src/gl/mod.rs
+2026-12-01T00:00:03.1Z [32mok    host-test,gpu-powervr,shaderc-online [793s][0m
+2026-12-01T00:00:04.1Z [32mok    host-test,gpu-vivante,shaderc-online [2001s][0m
+2026-12-01T00:00:05.1Z [32mok    fmt [3s][0m
+2026-12-01T00:00:06.1Z 3 ok, 0 failed, 0 gap(s)

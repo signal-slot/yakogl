@@ -362,6 +362,13 @@ jobs:
           mkdir -p build
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
+      # The run's scope line, failed rows and ten slowest rows as three
+      # check-run notices (annotations), which can be read through the API
+      # without a token, unlike the job log (tools/ci/gate_notices.py). It
+      # only reads build/gate-ci.log; the check step above decides the job.
+      - name: the scope, failed rows and slowest rows as notices
+        if: always()
+        run: python3 -I tools/ci/gate_notices.py build/gate-ci.log || true
       # A cancelled or timed-out job: end check.sh's whole process group, the
       # one recorded above, never anything found by name. TERM first so that
       # check.sh's traps clean up, KILL after a grace period.
