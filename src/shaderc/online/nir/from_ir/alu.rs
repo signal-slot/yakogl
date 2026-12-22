@@ -139,6 +139,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
                     return Ok(());
                 }
+                /* a vector's lane written at a run-time index (lanes.rs) */
+                if let Some(made) = self.lane_write(v)? {
+                    self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+                    return Ok(());
+                }
+                /* a vector's lane read at a run-time index (lanes.rs) */
+                if let Some(x) = self.lane_read(v)? {
+                    self.vals[i] = x;
+                    return Ok(());
+                }
                 /* a read at a run-time index (aggregates.rs) */
                 if m.origin_of(v) == Some(Origin::Index) {
                     self.vals[i] = self.index_read(v)?;

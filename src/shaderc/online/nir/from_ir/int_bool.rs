@@ -225,6 +225,8 @@ pub(super) fn int_bool(
         match *op {
             /* a `?:`: an if (cf.rs) */
             Op::Alu(Bcsel, _) if matches!(origin, Some(Origin::Select { .. })) => {}
+            /* a vector's lane at a run-time index (lanes.rs) */
+            Op::Alu(Bcsel, _) if super::lanes::lane_bcsel(m, v) => {}
             Op::Alu(Bcsel, _) => {
                 return Err(shape(
                     "a select (?: is an if in GLSL IR, ast_to_hir.cpp:1985-2010, M4; a matrix or struct == is a \

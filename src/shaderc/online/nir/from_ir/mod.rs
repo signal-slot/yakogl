@@ -258,6 +258,7 @@ mod glsl_ir;
 mod int_bool;
 mod invariant;
 mod io_precision;
+mod lanes;
 mod local_arrays;
 mod locals;
 mod mat_ctor;
@@ -383,6 +384,8 @@ fn translate<'r, 'a>(
     origins(m)?;
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
+    /* a vector's lane at a run-time index (lanes.rs) */
+    lanes::lane_reads(m, uses, chain)?;
     aggregates::holders(m)?;
     /* a lone dereference GLSL reads at 32 bits (statements.rs) */
     let relaxed;
