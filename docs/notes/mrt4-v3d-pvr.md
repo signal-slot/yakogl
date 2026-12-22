@@ -824,3 +824,34 @@ pair (a) hits it). The flip waits for the three post-fix slices (case 245
 baseline `2026-12-11-reterminal-gles3-84bc7a3e-rows00-15` and its siblings;
 the slices, once merged, are to be named here with the verdict, and each
 remaining failure with its cause.
+
+### 6.3 The host causes fixed after §6.1: alpha-less targets and the clear channel mask
+
+Found on the host with the knob, after the §6.1 fix. Each is a defect of the
+job words for a target that is not RGBA8: a colour attachment 1..3 of
+`GL_RGB8` or `GL_RGB565`, or a masked clear over targets of different channel
+counts. Target 0 had its own handling already (`GlesDraw::target_alpha_bits`);
+targets 1..3 did not.
+
+| cause | fixed in | pinned by | commit subject |
+|---|---|---|---|
+| Targets 1..3 got the alpha bit the application's mask set, whatever their format; only target 0 followed `target_alpha_bits` | `rt_masks` in `src/v3d/state.rs` | `tests/es3_mrt4_rgb_v3d.rs` | `v3d: an alpha-less target 1..3 masks the alpha bit of its own nibble` |
+| The tile load of an alpha-less target 1..3 read the unused alpha as stored, not as 1 | `V3dJobClear::force_alpha_1_rt` (`src/v3d/ffi.rs`), set per target in `src/v3d/backend.rs` (not for integer formats) | `tests/es3_mrt4_rgb_v3d.rs`, `tests/es3_mrt4_job_capture_v3d.rs` | `v3d: the tile load of an alpha-less target 1..3 reads alpha 1` |
+| The one `BLEND_CFG` took `dst_alpha_one` from target 0's alpha bits only, so a `GL_DST_ALPHA` blend on an alpha-less target 1..3 read a stored alpha, not 1 | `job_state` and `blend_factor(f, dst_alpha_one)` in `src/v3d/state.rs` (a second `BLEND_CFG` for the alpha-less targets when only some lack alpha), from `GlesDraw::target_alpha_bits_rt` | `tests/es3_mrt4_rgb_v3d.rs` | `v3d: a GL_DST_ALPHA blend reads 1 for an alpha-less target 1..3` (and `core: a draw carries the alpha bits of each of its targets`, which adds `target_alpha_bits_rt`) |
+| A masked colour clear over several targets used one mask for all, so a target without a channel (RGB8, R8) was written outside its format | `limit_quad_channels` in `src/v3d/state.rs`, fed by `gl::framebuffer::bound_target_absent_channels`; the clear program is in `src/v3d/clear_mrt.rs` | `tests/es3_mrt4_clear_v3d.rs`, `tests/es3_mrt4_fbo_v3d.rs` | `v3d: a masked colour clear limits each target's write mask to its format's channels` |
+
+This closes the open point at the end of §6.1 (the quad's mask had no
+per-target part).
+
+How these are seen on the host: the `test-knobs` job hook
+`v3d_debug_set_job_hook` (`src/v3d/backend.rs`) hands a test each job's
+scissor, per-target write masks, clear colour and alpha forcing, so a test
+checks the words and not only a read-back. It is pinned by
+`tests/es3_mrt4_job_capture_v3d.rs` and used by `tests/es3_mrt4_fbo_v3d.rs`
+and `tests/es3_mrt4_rgb_v3d.rs`. Commit subject: `tests: the V3D job capture
+records each job's scissor, per-RT masks, clear colour and alpha forcing`.
+
+Board state: none of these has a four-target board run after the fix. The
+verdict at four targets on the reTerminal (CM4, not the Pi 4) is still
+pending; the host tests above stand for it until a slice exists, and §6.2
+holds the judging.
