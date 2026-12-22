@@ -2,13 +2,52 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Stage 2 of dEQP on Zephyr, Forlinx OK3572-C (RK3572, Mali-G310): one image
-# per "# image <LABEL>:" block of a table (tools/cts/mali-gles2-tree.txt, the
-# NanoPC-T6's rows, which the Verdin iMX95's G310 runs too). The builder is
-# tools/cts/deqp-tree-images.sh (its header says the arguments, the
-# environment and what the run script provides); this name gives it the
-# board ok3572_c. Stage 1 is
+# Stage 2 of dEQP on Zephyr, Forlinx OK3572-C (RK3572, Mali-G310): ONE image
+# (base) per tree and kind for every "# image <LABEL>:" row of a table
+# (tools/cts/mali-gles2-tree.txt, the NanoPC-T6's rows, which the Verdin
+# iMX95's G310 runs too), and per row a copy of it whose case slot holds the
+# row's filter: the T6 mechanism of tools/cts/t6-deqp-images.sh (issue
+# #31196: one cmake and ninja build per row was most of a tree session's
+# time). The base image is built by tools/cts/deqp-tree-images.sh (its header
+# says the environment) with the board ok3572_c and a one-row table, label
+# base, filter dEQP-GLES2.info.* for an unwritten slot; the slot is Kconfig
+# DEQP_CASE_SLOT of driver/samples/zephyr/deqp, turned on with its room
+# (CONFIG_DEQP_CASE_SLOT_SIZE) in boards/ok3572_c.conf; tools/cts/mp2-deqp-slot.py
+# writes it and reads it back. Stage 1 is
 # `tools/cts/deps-env.sh --build DEQP_WORK --board ok3572_c`.
+#
+# What a build writes in <img-dir>:
+#   base/, base.built, base.log   the one image (the builder's directory, its
+#               .built line and log). A base/ whose base.built says rc=0 and
+#               whose zephyr.bin has the sha256 recorded there is reused: a
+#               later selective call into the same directory writes only its
+#               rows. Its build string (base.built's build=, git describe of
+#               the checkout at cmake time) must name this checkout's HEAD,
+#               else the image counts as not built (rc=wrong_build).
+#   <LABEL>/zephyr/zephyr.bin    the row's image: base's with the row's filter
+#               in the slot, read back by mp2-deqp-slot.py; <LABEL>/build.ninja
+#               and <LABEL>/zephyr/.config are links to base's. An existing
+#               <LABEL>/ is refused (rc=exists), never reused.
+#   <LABEL>.built, <LABEL>.log   "<LABEL> rc=<rc> sha256=<row image> build=<the
+#               base image's build string>", the builder's form (board.sh's
+#               tree waits for it); the log is mp2-deqp-slot.py's. rc is 0,
+#               slot (the write failed: the log says why), exists, no_image,
+#               no_base (the base image was not built; every selected row gets
+#               it) or stopped (a row after a failed one, without --keep-going).
+#   COMMIT      the full hash of this checkout's HEAD. A directory whose COMMIT
+#               names another commit is refused, exit 2 ("use a fresh
+#               directory"): images of two commits never mix.
+# Refused before anything is built, exit 2: an unknown LABEL, a row with cmake
+# arguments of its own (a "(with ...)" marker: one image serves every row), a
+# row labelled base, and a row whose filter does not fit the slot (its room
+# read from boards/ok3572_c.conf): a filter is never cut. Exit 1: the base
+# image or a row was not written (named on stderr).
+#
+# --dry-run builds and writes nothing and needs no environment: a line saying
+# so, the base image's line ("base <filter>" and the cmake arguments beyond
+# the common ones, as the builder's --dry-run prints them, then its build
+# line; or that a built base/ is reused), and per row "<LABEL> <filter>"
+# followed by its slot write.
 #
 #   tools/cts/ok3572-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
@@ -26,12 +65,14 @@
 # CONFIG_YAKOGL_MALI_SHADER_NIR=y (the crate's mali-shader-nir feature); the
 # builder adds it to -DEXTRA_CONF_FILE. Unset or 0: the default image; any
 # other value: exit 2. The image's resolved .config decides what it is, not
-# the switch: after a build <img-dir>/<LABEL>/zephyr/.config must say
-# CONFIG_YAKOGL_MALI_SHADER_NIR=y exactly when the switch is 1, else that
-# image counts as not built (its .built line says rc=wrong_nir, the exit is 1).
+# the switch: after a build <img-dir>/base/zephyr/.config must say
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y exactly when the switch is 1, else the base
+# image counts as not built (base.built says rc=wrong_nir, every row
+# rc=no_base, the exit is 1).
 # An <img-dir> whose images were built the other way is refused, exit 2 ("use
 # a fresh directory"): the images of one directory are all of one kind.
-# --run reads those .config files and writes <out-dir>/image-variant.txt:
+# --run reads the .config files (base's and the rows' links to it) and
+# writes <out-dir>/image-variant.txt:
 # variant=snir and CONFIG_YAKOGL_MALI_SHADER_NIR=y for such images, variant=
 # and =n for the default ones (=unknown, variant=, when no image has a
 # .config); it prints which image it runs. A resume into an <out-dir> whose
@@ -516,55 +557,198 @@ ok_stop_report() {
 	return "$rc"
 }
 
-# ok_build ARGS: the builder, then the image kind check. ARGS are the
-# builder's: [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
+# ---- the build: one base image per tree and kind, a slot payload per row ----
+# (the T6 mechanism of tools/cts/t6-deqp-images.sh, reused, not shared: its
+# build verb stays its own)
+OK_SLOTCONF=$HERE/../../driver/samples/zephyr/deqp/boards/ok3572_c.conf
+ok_die() { echo "ok3572-deqp-images: $*" >&2; exit 2; }
+# ok_rows TABLE OUT [LABEL...]: "<LABEL> <filter>" per selected row, through
+# the builder's own --dry-run. A LABEL that is not a row, a row with cmake
+# arguments of its own (a "(with ...)" marker: one image serves every row),
+# the label base or no row at all: exit 2.
+ok_rows() {
+	local table=$1 out=$2 rows l bad
+	shift 2
+	# without the image-wide switches: their cmake arguments are the image's,
+	# not a row's own
+	rows=$(env -u DEQP_MODULE -u MALI_SHADER_NIR "$BUILDER" ok3572_c --dry-run "$table" "$out" "$@") ||
+		ok_die "the rows of $table did not resolve (the builder's message is above)"
+	for l in "$@"; do
+		grep -qxF -- "$l" <<<"$(cut -d' ' -f1 <<<"$rows")" || ok_die "unknown row $l in $table"
+	done
+	[ -n "$rows" ] || ok_die "no rows selected in $table"
+	bad=$(grep -m1 ' \[.*\]$' <<<"$rows")
+	[ -z "$bad" ] || ok_die "row ${bad%% *} has cmake arguments of its own (${bad##* [}: one image serves every row of the tree, its case list is the only thing a row changes"
+	grep -q '^base ' <<<"$rows" && ok_die "a row of $table is labelled base, the name of the image every row is written from"
+	printf '%s\n' "$rows"
+}
+# the slot's room, from the board's conf (Kconfig DEQP_CASE_SLOT_SIZE, the NUL
+# included); a row's filter must be shorter
+ok_slot_size() { sed -n 's/^CONFIG_DEQP_CASE_SLOT_SIZE=\([0-9][0-9]*\)$/\1/p' "$OK_SLOTCONF" | tail -1; }
+# ok_fits ROWS: exit 2 naming the first row whose filter does not fit the slot;
+# a filter is never cut
+ok_fits() {
+	local size l f
+	grep -qx 'CONFIG_DEQP_CASE_SLOT=y' "$OK_SLOTCONF" || ok_die "$OK_SLOTCONF does not set CONFIG_DEQP_CASE_SLOT=y: the image would carry no slot"
+	size=$(ok_slot_size)
+	[ -n "$size" ] || ok_die "$OK_SLOTCONF does not set CONFIG_DEQP_CASE_SLOT_SIZE"
+	while IFS= read -r l; do
+		f=${l#* }
+		[ "${#f}" -lt "$size" ] || ok_die "row ${l%% *}: its filter is ${#f} bytes, the slot holds $((size - 1)) (CONFIG_DEQP_CASE_SLOT_SIZE in $OK_SLOTCONF): nothing built"
+	done <<<"$1"
+}
+# the filter the image runs when its slot is not written
+ok_base_filter() { [ "${DEQP_MODULE:-gles2}" = gles3 ] && echo 'dEQP-GLES3.info.*' || echo 'dEQP-GLES2.info.*'; }
+# ok_base_table FILE: the one-row table of the base image
+ok_base_table() {
+	printf '# image base: the one image of the tree; each row writes its case list into a copy'"'"'s slot\n%s\n' "$(ok_base_filter)" > "$1"
+}
+
+# ok_build ARGS: [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 ok_build() {
-	local a pos=() dry=0 img want have rc lab f c line nbad=0
+	local a pos=() dry=0 keep=0 img table want have rows head bt brc bsha bbuild bline bs l f rc sha line stop= failed=() n=0 size long
 	for a in "$@"; do
 		case "$a" in
 		--dry-run) dry=1 ;;
-		-*) ;;
+		--keep-going) keep=1 ;;
+		-*) ok_die "unknown option $a" ;;
 		*) pos+=("$a") ;;
 		esac
 	done
+	[ ${#pos[@]} -ge 2 ] || ok_die "usage: $0 [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]"
+	table=${pos[0]} img=${pos[1]}
 	want=$(ok_nir_want)
-	if [ ${#pos[@]} -ge 2 ]; then
-		img=${pos[1]}
-		have=$(ok_nir_of "$img")
-		case "$have" in
-		unknown) ;;
-		"$want") ;;
-		*)
-			echo "ok3572-deqp-images: the images of $img have CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asks for $want: use a fresh directory, the images of one directory are all of one kind" >&2
-			return 2
-			;;
-		esac
+	have=$(ok_nir_of "$img")
+	case "$have" in
+	unknown | "$want") ;;
+	*) ok_die "the images of $img have CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asks for $want: use a fresh directory, the images of one directory are all of one kind" ;;
+	esac
+	# images of two commits never mix
+	head=$(git -C "$HERE/../.." rev-parse -q --verify HEAD 2>/dev/null)
+	if [ -n "$head" ] && [ -s "$img/COMMIT" ] && [ "$(head -n1 "$img/COMMIT")" != "$head" ]; then
+		ok_die "$img/COMMIT is $(head -n1 "$img/COMMIT" | cut -c1-8), this checkout is ${head:0:8}: use a fresh directory, images of two commits must not mix"
 	fi
-	"$BUILDER" ok3572_c "$@"
-	rc=$?
+	rows=$(ok_rows "$table" "$img" "${pos[@]:2}") || exit 2
+	ok_fits "$rows"
+	bt=$(mktemp "${TMPDIR:-/tmp}/ok3572base.XXXXXX") || ok_die "cannot make a temporary table"
+	ok_base_table "$bt"
 	if [ "$dry" = 1 ]; then
-		[ "$want" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
-		return $rc
-	fi
-	[ ${#pos[@]} -ge 2 ] || return $rc
-	# a built image is the one asked for, by its resolved .config
-	for f in "$img"/*.built; do
-		[ -f "$f" ] || continue
-		line=$(cat "$f")
-		[[ $line == *" rc=0 "* ]] || continue
-		lab=$(basename "$f" .built)
-		c=$img/$lab/zephyr/.config
-		have=n
-		[ -f "$c" ] && grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$c" && have=y
-		if [ "$have" != "$want" ]; then
-			echo "ok3572-deqp-images: $c has CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asked for $want: the image is not the one asked for, counted as not built" >&2
-			printf '%s\n' "${line/ rc=0 / rc=wrong_nir }" > "$f"
-			nbad=$((nbad + 1))
+		size=$(ok_slot_size)
+		long=$(while read -r _ f; do echo "${#f}"; done <<<"$rows" | sort -n | tail -1)
+		echo "ok3572-deqp-images: --dry-run: nothing is built. One base image for the tree, each row a copy of it whose case slot holds the row's filter (slot room $((size - 1)) bytes, CONFIG_DEQP_CASE_SLOT_SIZE in boards/ok3572_c.conf; the longest selected filter is $long bytes)"
+		read -r _ brc bsha _ 2>/dev/null < "$img/base.built"
+		if [ "${brc:-}" = rc=0 ] && [ -s "$img/base/zephyr/zephyr.bin" ] && [ "${bsha#sha256=}" = "$(sha256sum "$img/base/zephyr/zephyr.bin" | cut -d' ' -f1)" ]; then
+			echo "base: built in $img/base (base.built rc=0, sha256 ${bsha:7:8}): reused, no build"
+		else
+			"$BUILDER" ok3572_c --dry-run "$bt" "$img" || { rm -f "$bt"; return 2; }
+			echo "  build: $BUILDER ok3572_c <the base row> $img: cmake -GNinja -B $img/base -DBOARD=ok3572_c, ninja (the tree's only image build)"
+			[ "$want" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
 		fi
-	done
-	[ "$nbad" = 0 ] || return 1
-	[ "$want" = n ] || echo "ok3572-deqp-images: the images have CONFIG_YAKOGL_MALI_SHADER_NIR=y (MALI_SHADER_NIR=1, mali-shader-nir.conf)"
-	return $rc
+		rm -f "$bt"
+		while IFS= read -r line; do
+			l=${line%% *} f=${line#* }
+			echo "$line"
+			echo "  slot: python3 -I $HERE/mp2-deqp-slot.py write $img/base/zephyr/zephyr.bin --filter <the filter, ${#f} bytes> -o $img/$l/zephyr/zephyr.bin"
+		done <<<"$rows"
+		return 0
+	fi
+	# the base image: built once per tree and kind. One already built into this
+	# directory (base.built rc=0, the image's sha256 as recorded; COMMIT is this
+	# checkout's, checked above) is reused, so a later selective call only
+	# writes its rows' slots.
+	local base=$img/base/zephyr/zephyr.bin
+	read -r _ brc bsha bbuild _ 2>/dev/null < "$img/base.built"
+	if [ "${brc:-}" = rc=0 ] && [ -s "$base" ] && [ "${bsha#sha256=}" = "$(sha256sum "$base" | cut -d' ' -f1)" ]; then
+		echo "ok3572-deqp-images: the base image of this commit is built: $base (${bsha:7:8}), reused"
+		brc=0
+		rm -f "$bt"
+	else
+		"$BUILDER" ok3572_c "$bt" "$img"
+		brc=$?
+		rm -f "$bt"
+		# 0 built, 1 not built (the builder named it, base.built written);
+		# any other code: refused before building, the code stands
+		case $brc in 0 | 1) ;; *) return $brc ;; esac
+		# no base.built: the builder stopped before the image (an unset
+		# ZEPHYR_WS or DEQP_WORK ends it with 1): refused, no row is written
+		if [ ! -f "$img/base.built" ]; then
+			echo "ok3572-deqp-images: the builder ended (rc $brc) without $img/base.built: refused before the image (its message is above), no row written" >&2
+			return 2
+		fi
+		read -r _ _ bsha bbuild _ 2>/dev/null < "$img/base.built"
+		if [ "$brc" = 0 ]; then
+			bline=$(cat "$img/base.built")
+			# the switch reached the image's Kconfig, or it is not the one asked for
+			have=n
+			grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$img/base/zephyr/.config" 2>/dev/null && have=y
+			if [ "$have" != "$want" ]; then
+				echo "ok3572-deqp-images: $img/base/zephyr/.config has CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asked for $want: the image is not the one asked for, counted as not built" | tee -a "$img/base.log" >&2
+				printf '%s\n' "${bline/ rc=0 / rc=wrong_nir }" > "$img/base.built"
+				brc=1
+			elif [ -n "$head" ]; then
+				# the build string is the commit's (git describe at cmake time),
+				# or the image is not this checkout's
+				bs=${bbuild#build=}
+				bs=${bs%-dirty}
+				if [ "$(git -C "$HERE/../.." rev-parse -q --verify "$bs^{commit}" 2>/dev/null)" != "$head" ]; then
+					echo "ok3572-deqp-images: $img/base.built says $bbuild, not this checkout's commit ${head:0:8}: the image is not the one asked for, counted as not built" | tee -a "$img/base.log" >&2
+					printf '%s\n' "${bline/ rc=0 / rc=wrong_build }" > "$img/base.built"
+					brc=1
+				fi
+			else
+				echo "ok3572-deqp-images: $(cd "$HERE/../.." && pwd) has no git HEAD: the base image's build string ($bbuild) is not checked against a commit" >&2
+			fi
+			[ "$brc" != 0 ] || [ "$want" = n ] || echo "ok3572-deqp-images: the image has CONFIG_YAKOGL_MALI_SHADER_NIR=y (MALI_SHADER_NIR=1, mali-shader-nir.conf)"
+		fi
+	fi
+	# one slot payload per row: a copy of the base image whose case slot holds
+	# the row's filter (tools/cts/mp2-deqp-slot.py writes and reads it back), at
+	# <LABEL>/zephyr/zephyr.bin where --run and board.sh take a row's image;
+	# <LABEL>/build.ninja and <LABEL>/zephyr/.config are links to base's
+	# (board.sh reads the build ids beside an image, --run the image's kind)
+	[ "$brc" = 0 ] || stop=base
+	while read -r l f; do
+		n=$((n + 1))
+		sha=none
+		if [ "$stop" = base ]; then
+			rc=no_base
+		elif [ -n "$stop" ]; then
+			rc=stopped
+		elif [ -e "$img/$l" ]; then
+			echo "$l: $img/$l exists, not reused" >&2
+			rc=exists
+		else
+			mkdir -p "$img/$l/zephyr" && ln -s ../base/build.ninja "$img/$l/build.ninja" &&
+				ln -s ../../base/zephyr/.config "$img/$l/zephyr/.config" &&
+				python3 -I "$HERE/mp2-deqp-slot.py" write "$base" --filter "$f" -o "$img/$l/zephyr/zephyr.bin" > "$img/$l.log" 2>&1
+			rc=$?
+			[ "$rc" = 0 ] || rc=slot
+			[ "$rc" != 0 ] || [ -s "$img/$l/zephyr/zephyr.bin" ] || rc=no_image
+			[ "$rc" != 0 ] || sha=$(sha256sum "$img/$l/zephyr/zephyr.bin" | cut -d' ' -f1)
+		fi
+		line="$l rc=$rc sha256=$sha ${bbuild:-build=none}"
+		printf '%s\n' "$line" > "$img/$l.built" || { rc=no_record; echo "ok3572-deqp-images: cannot write $img/$l.built" >&2; }
+		echo "$line"
+		case $rc in
+		0) ;;
+		no_base | stopped) failed+=("$l rc=$rc (not tried)") ;;
+		slot) failed+=("$l rc=slot log $img/$l.log"); [ "$keep" = 1 ] || stop=${stop:-$l} ;;
+		*) failed+=("$l rc=$rc"); [ "$keep" = 1 ] || stop=${stop:-$l} ;;
+		esac
+	done <<<"$rows"
+	if [ ${#failed[@]} != 0 ]; then
+		{
+			echo "ok3572-deqp-images: ${#failed[@]} of $n row image(s) not written:"
+			printf '  %s\n' "${failed[@]}"
+			case $stop in
+			base) echo "ok3572-deqp-images: the base image was not built ($(cat "$img/base.built" 2>/dev/null), log $img/base.log): no row has a slot payload" ;;
+			?*) echo "ok3572-deqp-images: stopped at $stop (--keep-going writes the rows after a failed one)" ;;
+			esac
+		} >&2
+		brc=1
+	fi
+	[ -z "$head" ] || [ ! -d "$img" ] || echo "$head" > "$img/COMMIT"
+	return $brc
 }
 
 case "${1:-}" in
