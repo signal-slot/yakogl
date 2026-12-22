@@ -6,7 +6,7 @@
 # in $TMPDIR (no git history, no board): the default and --tsv columns, the
 # --triples form (case, B, A) that imx95-g310-cause.py reads, the newest
 # slice winning per case, a listed=notpass view reading a missing case as
-# Pass, --variant-a, --mustpass, and the refusals.
+# Pass, --variant-a, --commit-a/--commit-b, --mustpass, and the refusals.
 #
 #   tools/cts/board-pair-diff-selftest.sh
 #
@@ -75,6 +75,18 @@ chk "swapping the boards swaps the columns" 'grep -q "^c.a	Pass	Fail	-	link fail
 mp1=$W/mp1.txt; echo c.e > "$mp1"
 one=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --log "$LOG" --mustpass "$mp1" 2>/dev/null)
 chk "--mustpass limits the cases" '[ -z "$(grep -v "^#" <<<"$one")" ]'
+# --commit-a/--commit-b: ok3572 has slices of SHA1 (c.a Fail) and SHA2 (variant snir only)
+mk ok3572 2026-12-13 $SHA2 "listed=notpass" "$(tab c.d Fail 'late')"
+c1=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --commit-a 1111 --log "$LOG" --mustpass "$W/mp.txt" 2>/dev/null)
+chk "--commit-a: only that commit's slices (c.a Fail from 11111111, no c.d)" 'grep -q "^c.a	Fail	Pass" <<<"$c1" && ! grep -q "^c.d" <<<"$c1"'
+c2=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --commit-a 2222 --log "$LOG" --mustpass "$W/mp.txt" 2>/dev/null)
+chk "--commit-a of the newer commit: c.d differs, c.a does not" 'grep -q "^c.d	Fail	Pass" <<<"$c2" && ! grep -q "^c.a" <<<"$c2"'
+c3=$(python3 -I "$T" --a t6 --b ok3572 --set gles2 --commit-b 1111 --log "$LOG" --mustpass "$W/mp.txt" 2>/dev/null)
+chk "--commit-b selects board B's commit" 'grep -q "^c.a	Pass	Fail" <<<"$c3" && ! grep -q "^c.d" <<<"$c3"'
+d0=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --log "$LOG" --mustpass "$W/mp.txt" 2>/dev/null)
+chk "without --commit-*: every slice of the board is read" 'grep -q "^c.d	Fail	Pass" <<<"$d0" && grep -q "^c.a	Fail	Pass" <<<"$d0"'
+e=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --commit-a 3333 --log "$LOG" --mustpass "$W/mp.txt" 2>&1); rc=$?
+chk "a commit with no slice for the board: exit 1, named" '[ $rc = 1 ] && grep -q "3333" <<<"$e"'
 e=$(python3 -I "$T" --a nosuch --b t6 --set gles2 --log "$LOG" --mustpass "$mp1" 2>&1); rc=$?
 chk "a board with no slices: exit 1, named" '[ $rc = 1 ] && grep -q "nosuch" <<<"$e"'
 e=$(python3 -I "$T" --a ok3572 --set gles2 2>&1); rc=$?
