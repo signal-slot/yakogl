@@ -1040,13 +1040,17 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], splat:
         let n = d.ty.comps.clamp(1, 4);
         if let Some(x) = splat.get_mut(r).filter(|_| n > 1 && !ctor_arg) {
             let lanes = (0..n).fold(0u8, |a, k| a | k << (2 * k));
-            /* read through a swizzle of a swizzle already: three levels,
-             * which one record does not hold (refused by name) */
+            /* read through a swizzle of a swizzle already: the constant
+             * whole, the inner swizzle a second `mov` of it (`mid`);
+             * three levels one record does not hold (refused by name) */
             let form = Splat::form_code(x.chain_form());
-            *x = if matches!(*x, Splat::Chain { .. }) {
-                Splat::Chain { lanes: 0, n: 0, form, mid: 0, mid_n: 0 }
-            } else {
-                Splat::Chain { lanes, n, form, mid: 0, mid_n: 0 }
+            *x = match (x.chain_lanes(), x.chain_mid()) {
+                (Some((inner, k)), None) => {
+                    let mid = (0..usize::from(k)).fold(0u8, |a, j| a | (inner[j] & 3) << (2 * j));
+                    Splat::Chain { lanes, n, form, mid, mid_n: k }
+                }
+                _ if matches!(*x, Splat::Chain { .. }) => Splat::Chain { lanes: 0, n: 0, form, mid: 0, mid_n: 0 },
+                _ => Splat::Chain { lanes, n, form, mid: 0, mid_n: 0 },
             };
         }
         kill_stores(instrs, l);
