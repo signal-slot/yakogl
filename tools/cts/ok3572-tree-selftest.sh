@@ -36,6 +36,14 @@
 # refusal (rc 2, nothing run), and the real tools/board.sh's dry run of a
 # 3-row chain: the staging, read back and removal on /userdata/yakogl, one
 # reboot, each row's typed lines ending in go and reset, nothing written.
+# The case slot (issue #31196, the T6 mechanism): the build makes one base
+# image (a stand-in from a fake builder, carrying the slot as src/main.cpp
+# lays it out) and writes each row's filter into a copy with
+# tools/cts/mp2-deqp-slot.py. Checks: the builder runs once, each row's slot
+# reads back its own filter, the .built lines and links, the base image's
+# reuse, a filter longer than the slot's room refused before building, the
+# refusals, an image without a slot, a build string that is not the commit's,
+# and the dry run over the repository's tree for both kinds of image.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
 #
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
@@ -331,23 +339,36 @@ chk "the slice writer takes the pstore row P1 (its results from image-console.tx
 	'[ $rc = 1 ] && grep -q "P1 <- .*-P1-.*(done, 2 results)" "$W/sp.out" && [ -f "$sdp/P1.console.txt" ] && [ ! -e "$sdp/P2.console.txt" ] && grep -q "functional.p1.two" "$sdp/P1.console.txt" && ! grep -q "Booting Linux" "$sdp/P1.console.txt"'
 
 # 12. MALI_SHADER_NIR=1: the image kind of a build, --run's image-variant.txt, the slice's variant=snir
-# (the builder is a fake that writes <img-dir>/<LABEL>/zephyr/.config; FAKE_LOSE_NIR=1 drops the switch)
+# (the builder is a fake that writes <img-dir>/<LABEL>/zephyr/.config and a
+# stand-in zephyr.bin carrying the case slot as src/main.cpp lays it out;
+# FAKE_LOSE_NIR=1 drops the switch, FAKE_NOSLOT=1 leaves the slot out,
+# FAKE_BUILD replaces the build string, git describe of this checkout; each
+# real build appends its labels to FAKE_BUILDS)
 cat > "$W/builder.sh" <<'FAKEEOF'
 #!/bin/bash
 # fake deqp-tree-images.sh ok3572_c [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 shift
 dry=0 pos=()
 for a in "$@"; do case "$a" in --dry-run) dry=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
-labs=$(sed -n 's/^# image \(.*\):$/\1/p' "${pos[0]}")
-if [ "$dry" = 1 ]; then for l in $labs; do echo "$l conf=-"; done; exit 0; fi
+labs=$(sed -n 's/^# image \([A-Za-z0-9]*\):.*$/\1/p' "${pos[0]}")
+if [ "$dry" = 1 ]; then
+	awk -v want=" ${pos[*]:2} " '/^# image /{l=$3; sub(/:$/, "", l); next} /^[^#]/ && NF && (want == "  " || index(want, " " l " ")) {print l " " $0}' "${pos[0]}"
+	exit 0
+fi
+echo "$labs" | tr '\n' ' ' >> "$FAKE_BUILDS"; echo >> "$FAKE_BUILDS"
+build=${FAKE_BUILD:-$(git -C "$FAKE_REPO" describe --always --dirty 2>/dev/null)}
 for l in $labs; do
 	mkdir -p "${pos[1]}/$l/zephyr"
-	echo "image $l" > "${pos[1]}/$l/zephyr/zephyr.bin"
+	printf 'image %s\n' "$l" > "${pos[1]}/$l/zephyr/zephyr.bin"
+	[ -n "${FAKE_NOSLOT:-}" ] || python3 -I -c 'import struct, sys
+open(sys.argv[1], "ab").write(struct.pack("<24sIiI", b"yakogl-deqp-case-slot/1\0", 65536, -1, 0) + bytes(65536) + b"end")' "${pos[1]}/$l/zephyr/zephyr.bin"
 	{ echo CONFIG_FOO=y; [ "${MALI_SHADER_NIR:-0}" = 1 ] && [ -z "${FAKE_LOSE_NIR:-}" ] && echo CONFIG_YAKOGL_MALI_SHADER_NIR=y; } > "${pos[1]}/$l/zephyr/.config"
-	echo "$l rc=0 sha256=x build=none" > "${pos[1]}/$l.built"
+	echo "build ninja" > "${pos[1]}/$l/build.ninja"
+	echo "$l rc=0 sha256=$(sha256sum "${pos[1]}/$l/zephyr/zephyr.bin" | cut -d' ' -f1) build=${build:-none}" > "${pos[1]}/$l.built"
 done
 FAKEEOF
 chmod +x "$W/builder.sh"
+export FAKE_BUILDS=$W/builds.log FAKE_REPO=$HERE/../..
 export OK3572_DEQP_BUILDER=$W/builder.sh
 T2=$W/tree2.txt
 for l in N1 N2; do printf '# image %s:\ndEQP-GLES2.functional.%s.*\n' "$l" "${l,,}"; done > "$T2"
@@ -358,7 +379,7 @@ chk "MALI_SHADER_NIR=yes with --run: exit 2" '[ $rc = 2 ]'
 bash "$S" "$T2" "$W/imgd" > "$W/b0.out" 2>&1; rc=$?
 chk "default build: exit 0, no shader NIR line, no switch in the .config" '[ $rc = 0 ] && ! grep -q SHADER_NIR "$W/b0.out" && ! grep -q SHADER_NIR "$W/imgd/N1/zephyr/.config"'
 MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgs" > "$W/b1.out" 2>&1; rc=$?
-chk "MALI_SHADER_NIR=1 build: exit 0, the .config says =y, the line says so" '[ $rc = 0 ] && grep -qx CONFIG_YAKOGL_MALI_SHADER_NIR=y "$W/imgs/N2/zephyr/.config" && grep -q "images have CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$W/b1.out"'
+chk "MALI_SHADER_NIR=1 build: exit 0, the .config says =y, the line says so" '[ $rc = 0 ] && grep -qx CONFIG_YAKOGL_MALI_SHADER_NIR=y "$W/imgs/N2/zephyr/.config" && grep -q "image has CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$W/b1.out"'
 e=$(MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgd" 2>&1); rc=$?
 chk "a directory built the default way refused for the shader NIR build: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
 e=$(bash "$S" "$T2" "$W/imgs" 2>&1); rc=$?
@@ -366,7 +387,7 @@ chk "a shader NIR directory refused for the default build: exit 2" '[ $rc = 2 ] 
 e=$(MALI_SHADER_NIR=1 bash "$S" --dry-run "$T2" "$W/imgd" 2>&1); rc=$?
 chk "the dry run refuses the mixed directory too: exit 2" '[ $rc = 2 ]'
 e=$(FAKE_LOSE_NIR=1 MALI_SHADER_NIR=1 bash "$S" "$T2" "$W/imgl" 2>&1); rc=$?
-chk "a build that lost the switch is not built: exit 1, rc=wrong_nir in .built" '[ $rc = 1 ] && grep -q "counted as not built" <<<"$e" && grep -q "rc=wrong_nir" "$W/imgl/N1.built"'
+chk "a build that lost the switch is not built: exit 1, rc=wrong_nir in base.built, the rows rc=no_base" '[ $rc = 1 ] && grep -q "counted as not built" <<<"$e" && grep -q "rc=wrong_nir" "$W/imgl/base.built" && grep -q "^N1 rc=no_base" "$W/imgl/N1.built"'
 d=$(MALI_SHADER_NIR=1 bash "$S" --dry-run "$T2" "$W/imgnew" 2>&1); rc=$?
 chk "--dry-run with the switch names the conf and writes nothing" '[ $rc = 0 ] && grep -q "mali-shader-nir.conf" <<<"$d" && [ ! -e "$W/imgnew" ]'
 chk "--help documents MALI_SHADER_NIR=1 and image-variant.txt" 'bash "$S" --help | grep -q "MALI_SHADER_NIR=1" && bash "$S" --help | grep -q "image-variant.txt"'
@@ -401,6 +422,79 @@ e=$(python3 -I "$SL" --part S1m --commit "$C" --date 2026-12-20 --out "$W/log4/m
 chk "records of two variants together: exit 2" '[ $rc = 2 ] && grep -q "different images" <<<"$e"'
 chk "slices.py state: --variant snir selects the shader NIR slice, the default variant (--variant "") does not" \
 	'python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant snir 2>&1 | grep -q "variant=snir" && ! python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant "" 2>&1 | grep -q "S1n"'
+
+# 13. the case slot (issue #31196, the T6 mechanism): one base image per tree
+# and kind, each row a copy of it with the row's filter in its slot
+: > "$FAKE_BUILDS"
+T4=$W/tree4.txt
+printf '# image K1: x\ndEQP-GLES2.functional.k1.*,dEQP-GLES2.functional.k1b.*\n# image K2: y\ndEQP-GLES2.functional.k2.*\n# image K3: z\ndEQP-GLES2.functional.k3.*\n' > "$T4"
+bash "$S" "$T4" "$W/imgk" K1 K2 > "$W/k.out" 2>&1; rc=$?
+chk "slot build: exit 0, the builder ran once, for the base row only" '[ $rc = 0 ] && [ "$(cat "$FAKE_BUILDS")" = "base " ]'
+kf() { python3 -I "$HERE/mp2-deqp-slot.py" show "$W/imgk/$1/zephyr/zephyr.bin" 2>&1 | sed -n "s/^  //p" | paste -sd, -; }
+chk "slot build: each row's image holds its own filter in the slot, read back" \
+	'[ "$(kf K1)" = "dEQP-GLES2.functional.k1.*,dEQP-GLES2.functional.k1b.*" ] && [ "$(kf K2)" = "dEQP-GLES2.functional.k2.*" ]'
+chk "slot build: the base image's slot is left unwritten, the rows differ from it only in the slot" \
+	'python3 -I "$HERE/mp2-deqp-slot.py" show "$W/imgk/base/zephyr/zephyr.bin" | grep -q "filter none" && cmp -s <(head -c 8 "$W/imgk/base/zephyr/zephyr.bin") <(head -c 8 "$W/imgk/K1/zephyr/zephyr.bin") && [ "$(stat -c %s "$W/imgk/base/zephyr/zephyr.bin")" = "$(stat -c %s "$W/imgk/K1/zephyr/zephyr.bin")" ]'
+chk "slot build: K1.built rc=0, its image's sha256, the base image's build string" \
+	'read -r _ _ _ bb < "$W/imgk/base.built" && [ "$(cat "$W/imgk/K1.built")" = "K1 rc=0 sha256=$(sha256sum "$W/imgk/K1/zephyr/zephyr.bin" | cut -d" " -f1) $bb" ]'
+chk "slot build: the row's build.ninja and .config are links to base's" \
+	'[ "$(readlink "$W/imgk/K1/build.ninja")" = ../base/build.ninja ] && [ "$(readlink "$W/imgk/K1/zephyr/.config")" = ../../base/zephyr/.config ] && [ -f "$W/imgk/K1/zephyr/.config" ]'
+chk "slot build: K3 not selected, not written" '[ ! -e "$W/imgk/K3" ] && [ ! -e "$W/imgk/K3.built" ]'
+HEADSHA=$(git -C "$HERE/../.." rev-parse -q --verify HEAD 2>/dev/null)
+if [ -n "$HEADSHA" ]; then
+	chk_if "slot build: COMMIT is this checkout's HEAD" '[ "$(cat "$W/imgk/COMMIT")" = "$HEADSHA" ]'
+fi
+: > "$FAKE_BUILDS"
+bash "$S" "$T4" "$W/imgk" K3 > "$W/k3.out" 2>&1; rc=$?
+chk "a later selective call reuses the base image: no build, K3 written" \
+	'[ $rc = 0 ] && [ ! -s "$FAKE_BUILDS" ] && grep -q "reused" "$W/k3.out" && [ "$(kf K3)" = "dEQP-GLES2.functional.k3.*" ]'
+e=$(bash "$S" "$T4" "$W/imgk" K1 2>&1); rc=$?
+chk "an existing row directory is refused, never reused: rc=exists, exit 1" '[ $rc = 1 ] && grep -q "^K1 rc=exists" "$W/imgk/K1.built"'
+# a filter longer than the slot's room (boards/ok3572_c.conf): refused before building, never cut
+TL=$W/treelong.txt
+{ printf '# image L1: x\n'; python3 -I -c 'print(",".join("dEQP-GLES2.functional.long%05d.*" % i for i in range(3000)))'; } > "$TL"
+: > "$FAKE_BUILDS"
+e=$(bash "$S" "$TL" "$W/imgL" 2>&1); rc=$?
+chk "a row whose filter does not fit the slot: exit 2, named with its size and the room, nothing built" \
+	'[ $rc = 2 ] && grep -q "row L1: its filter is [0-9]* bytes, the slot holds 65535" <<<"$e" && [ ! -e "$W/imgL" ] && [ ! -s "$FAKE_BUILDS" ]'
+e=$(bash "$S" --dry-run "$TL" "$W/imgL" 2>&1); rc=$?
+chk "the dry run refuses it too: exit 2" '[ $rc = 2 ] && grep -q "does not fit\|the slot holds" <<<"$e"'
+printf '# image base: x\ndEQP-GLES2.functional.b.*\n' > "$W/treebase.txt"
+e=$(bash "$S" "$W/treebase.txt" "$W/imgB" 2>&1); rc=$?
+chk "a row labelled base: exit 2" '[ $rc = 2 ] && grep -q "labelled base" <<<"$e"'
+e=$(bash "$S" "$T4" "$W/imgU" K9 2>&1); rc=$?
+chk "an unknown row: exit 2" '[ $rc = 2 ] && grep -q "unknown row K9" <<<"$e"'
+# a stand-in image without the slot: every row rc=slot, the log says why
+e=$(FAKE_NOSLOT=1 bash "$S" "$T4" "$W/imgN" 2>&1); rc=$?
+chk "a base image without a case slot: exit 1, the first row rc=slot, the rest stopped" \
+	'[ $rc = 1 ] && grep -q "^K1 rc=slot" "$W/imgN/K1.built" && grep -q "no case slot" "$W/imgN/K1.log" && grep -q "^K2 rc=stopped" "$W/imgN/K2.built"'
+e=$(env -u ZEPHYR_WS -u DEQP_WORK -u OK3572_DEQP_BUILDER bash "$S" "$T4" "$W/imgZ" 2>&1); rc=$?
+chk "the real builder without its environment (no base.built): exit 2, no row written" '[ $rc = 2 ] && grep -q "refused before the image" <<<"$e" && [ ! -e "$W/imgZ/K1.built" ]'
+e=$(FAKE_NOSLOT=1 bash "$S" --keep-going "$T4" "$W/imgN2" 2>&1); rc=$?
+chk "--keep-going writes past a failed row: every row tried, exit 1" '[ $rc = 1 ] && grep -q "^K3 rc=slot" "$W/imgN2/K3.built"'
+if [ -n "$HEADSHA" ]; then
+	e=$(FAKE_BUILD=0000000-dirty bash "$S" "$T4" "$W/imgW" 2>&1); rc=$?
+	chk_if "a base image whose build string is not this commit's: exit 1, rc=wrong_build, the rows rc=no_base" \
+		'[ $rc = 1 ] && grep -q "rc=wrong_build" "$W/imgW/base.built" && grep -q "^K1 rc=no_base" "$W/imgW/K1.built"'
+	echo 0000000000000000000000000000000000000000 > "$W/imgk/COMMIT"
+	e=$(bash "$S" "$T4" "$W/imgk" K3 2>&1); rc=$?
+	chk_if "a directory of another commit: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+fi
+# the dry run, through the real builder on the repository's tree (no
+# environment): one base build line and one slot write per row of the table,
+# the rows' lines the table's own, for the default and the shader NIR image
+MT=$HERE/mali-gles2-tree.txt
+want=$(awk '/^# image / { l = $3; sub(/:$/, "", l); getline f; print l " " f }' "$MT")
+for v in 0 1; do
+	d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK MALI_SHADER_NIR=$v bash "$S" --dry-run "$MT" "$W/imgdry$v" 2>&1); rc=$?
+	chk "--dry-run of mali-gles2-tree.txt (MALI_SHADER_NIR=$v): one base build, one slot write per row, the rows the table's, nothing written" \
+		'[ $rc = 0 ] && [ "$(grep -c "^  build: " <<<"$d")" = 1 ] && grep -q "^base dEQP-GLES2.info.\*" <<<"$d" &&
+		 [ "$(grep -c "^  slot: " <<<"$d")" = "$(grep -c . <<<"$want")" ] && [ "$(grep -v -e "^  " -e "^base " -e "^ok3572-deqp-images: " <<<"$d")" = "$want" ] && [ ! -e "$W/imgdry$v" ]'
+done
+chk "--dry-run with MALI_SHADER_NIR=1: the base image gets mali-shader-nir.conf" 'grep -q "^base dEQP-GLES2.info.\* \[-DEXTRA_CONF_FILE=mali-shader-nir.conf\]" <<<"$d"'
+printf '# image A1: x\ndEQP-GLES2.a.*\n# image T5: y (with texture-2048.conf)\ndEQP-GLES2.t.*\n' > "$W/treemark.txt"
+e=$(env -u OK3572_DEQP_BUILDER bash "$S" --dry-run "$W/treemark.txt" "$W/imgM" 2>&1); rc=$?
+chk "a row with cmake arguments of its own: exit 2 (one image serves every row)" '[ $rc = 2 ] && grep -q "row T5 has cmake arguments of its own" <<<"$e"'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"

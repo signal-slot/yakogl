@@ -14,7 +14,9 @@
 #                                  whose case slot it writes per row)
 #   tools/cts/imx95-deqp-images.sh verdin_imx95/mimx9596/a55  (Verdin iMX95,
 #                                  Mali-G310)
-#   tools/cts/ok3572-deqp-images.sh ok3572_c  (Forlinx OK3572-C, Mali-G310)
+#   tools/cts/ok3572-deqp-images.sh ok3572_c  (Forlinx OK3572-C, Mali-G310:
+#                                  as the T6, a one-row table, the one image
+#                                  whose case slot it writes per row)
 # The AM62P has its own builder (am62p-deqp-images.sh): its filter files may
 # have rows without a label, and it reports on stdout (build.out).
 #

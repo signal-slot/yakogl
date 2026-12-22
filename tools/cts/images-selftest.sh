@@ -69,6 +69,8 @@ cp "$HERE/am62p-deqp-images.sh" "$HERE/imx8mp-gltest-build.sh" "$HERE/imx8mp-deq
 cp "$HERE/mp2-deqp-slot.py" "$R/tools/cts/"
 mkdir -p "$R/driver/samples/zephyr/deqp/boards"
 cp "$HERE/../../driver/samples/zephyr/deqp/boards/nanopc_t6.conf" "$R/driver/samples/zephyr/deqp/boards/"
+# ok3572-deqp-images.sh does the same with boards/ok3572_c.conf
+cp "$HERE/../../driver/samples/zephyr/deqp/boards/ok3572_c.conf" "$R/driver/samples/zephyr/deqp/boards/"
 # the fake conformance check passes, and appends its arguments to $CHECK_LOG
 # when that is set (section 7 reads which flags the Pi 4 builder gave it)
 printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") as f:\n    f.write(" ".join(sys.argv[1:]) + "\\n")\nsys.exit(0)\n' \
@@ -326,7 +328,8 @@ mkdir -p "$d/zephyr"
 cp "$d/cmake.args" "$d/zephyr/zephyr.bin"
 # a nanopc_t6 image carries the case slot (boards/nanopc_t6.conf), laid out as
 # src/main.cpp lays it out: t6-deqp-images.sh writes each row's filter in it
-if grep -qx -- -DBOARD=nanopc_t6 "$d/cmake.args"; then
+# (an ok3572_c image too: ok3572-deqp-images.sh does the same)
+if grep -qx -e -DBOARD=nanopc_t6 -e -DBOARD=ok3572_c "$d/cmake.args"; then
     python3 -I -c 'import struct, sys
 open(sys.argv[1], "ab").write(struct.pack("<24sIiI", b"yakogl-deqp-case-slot/1\0", 4096, -1, 0) + bytes(4096) + b"end")' "$d/zephyr/zephyr.bin"
 fi
@@ -506,21 +509,28 @@ check "nanopc_t6: A1.built's build= is still T6_DEQP_BUILD's" "build=fake-t6" "$
 rm -f "$R/driver/src/fw/mali_csffw_blob.h"
 # 7g2. ok3572-deqp-images.sh: the same builder with the board ok3572_c: the
 # T6's table and dry run, -Werror, its own build string; and no firmware
-# header asked of the checkout (the image's own build makes it)
+# header asked of the checkout (the image's own build makes it). As the T6,
+# one image (base) for the tree, each row's filter written into its case
+# slot (ok3572-tree-selftest.sh has the details); its dry run's row lines are
+# the T6's, each followed by its slot write
 PO=$R/tools/cts/ok3572-deqp-images.sh
 out=$(env -u ZEPHYR_WS -u DEQP_WORK "$PO" --dry-run "$MT" "$T/o0" 2>&1); rc=$?
-[ "$rc" = 0 ] && [ "$out" = "$want" ] && ok "ok3572_c dry run of mali-gles2-tree.txt: the T6's lines exactly" \
-    || bad "ok3572_c dry run: rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$out") | head -4 | paste -sd';' -)"
+outr=$(grep -v -e '^  ' -e '^base ' -e '^ok3572-deqp-images: ' <<< "$out")
+[ "$rc" = 0 ] && [ "$outr" = "$want" ] && ok "ok3572_c dry run of mali-gles2-tree.txt: the T6's lines exactly, one base image" \
+    || bad "ok3572_c dry run: rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$outr") | head -4 | paste -sd';' -)"
 [ ! -e "$R/driver/src/fw/mali_csffw_blob.h" ] || bad "the ok3572_c build case starts with a firmware header in the checkout"
 out=$(CHECK_LOG=$T/checko.log "$PO" "$T/pi4-es2.txt" "$T/o2" A1 2>/dev/null); rc=$?
 [ "$rc" = 0 ] && ok "ok3572_c build without mali_csffw_blob.h in the checkout: rc 0" || bad "ok3572_c build: rc=$rc: $out"
 check "ok3572_c build: the header line names its builder" "ok3572-deqp-images: build from " "$out"
 check "ok3572_c: A1.built says rc 0" "A1 rc=0 sha256=" "$(cat "$T/o2/A1.built" 2>&1)"
 check "ok3572_c: A1.built's build= is OK3572_DEQP_BUILD's" "build=fake-ok3572" "$(cat "$T/o2/A1.built" 2>&1)"
-a=$(cat "$T/o2/A1/cmake.args" 2>&1)
+a=$(cat "$T/o2/base/cmake.args" 2>&1)
 check "ok3572_c cmake: -DBOARD=ok3572_c" "-DBOARD=ok3572_c" "$a"
 check "ok3572_c cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
-check "ok3572_c: the conformance check ran on the resolved .config" "--config $T/o2/A1/zephyr/.config" "$(cat "$T/checko.log" 2>&1)"
+check "ok3572_c cmake: the unwritten slot's filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.info.*"' "$a"
+[ ! -e "$T/o2/A1/cmake.args" ] && ok "ok3572_c: no cmake run for the row" || bad "ok3572_c: the row A1 was built on its own"
+check "ok3572_c: A1's image holds its filter in the slot" "  dEQP-GLES2.a.*" "$(python3 -I "$R/tools/cts/mp2-deqp-slot.py" show "$T/o2/A1/zephyr/zephyr.bin" 2>&1)"
+check "ok3572_c: the conformance check ran on the resolved .config" "--config $T/o2/base/zephyr/.config" "$(cat "$T/checko.log" 2>&1)"
 # the Pi 4 arm does not get the T6's arguments
 absent "rpi_4b cmake: no -DYAKOGL_WERROR" "YAKOGL_WERROR" "$(cat "$T/p2/A1/cmake.args" 2>&1)"
 out=$("$R/tools/cts/deqp-tree-images.sh" rpi_3 --dry-run "$T/pi4-es2.txt" "$T/t3" 2>&1); rc=$?
