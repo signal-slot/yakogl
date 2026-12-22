@@ -235,10 +235,66 @@ fn same_scalar_read(a: Option<SelSrc>, b: Option<SelSrc>) -> bool {
     }
 }
 
+/// The swizzle of one read of a lane-by-lane operation joined from two: the
+/// lanes of `ma` as `a` read them, those of `mb` as `b` did, and every other
+/// lane the first lane of `ma`, so no source lane is read that neither read.
+fn joined_swizzle(a: [u8; 4], ma: u8, b: [u8; 4], mb: u8) -> [u8; 4] {
+    let first = a[ma.trailing_zeros() as usize & 3];
+    core::array::from_fn(|c| {
+        if ma & (1 << c) != 0 {
+            a[c]
+        } else if mb & (1 << c) != 0 {
+            b[c]
+        } else {
+            first
+        }
+    })
+}
+
+/// One read of a lane-by-lane operation ([`lane_by_lane`]) that gives `a`'s
+/// lanes `ma` and `b`'s lanes `mb` what each read: the same register and
+/// modifiers, any swizzle (each lane keeps its own, [`joined_swizzle`]). An
+/// immediate has no lanes; it must be the same one. `None` when there is none.
+fn joined_lane_read(a: Option<SelSrc>, ma: u8, b: Option<SelSrc>, mb: u8) -> Option<Option<SelSrc>> {
+    match (a, b) {
+        (None, None) => Some(None),
+        (
+            Some(SelSrc::Virtual { v: va, swizzle: sa, neg: na, abs: aa }),
+            Some(SelSrc::Virtual { v: vb, swizzle: sb, neg: nb, abs: ab }),
+        ) if va == vb && na == nb && aa == ab => {
+            Some(Some(SelSrc::Virtual { v: va, swizzle: joined_swizzle(sa, ma, sb, mb), neg: na, abs: aa }))
+        }
+        (
+            Some(SelSrc::Input { reg: ra, swizzle: sa, neg: na, abs: aa }),
+            Some(SelSrc::Input { reg: rb, swizzle: sb, neg: nb, abs: ab }),
+        ) if ra == rb && na == nb && aa == ab => {
+            Some(Some(SelSrc::Input { reg: ra, swizzle: joined_swizzle(sa, ma, sb, mb), neg: na, abs: aa }))
+        }
+        (Some(SelSrc::Physical(pa)), Some(SelSrc::Physical(pb))) => {
+            if pa.is_immediate() || pb.is_immediate() {
+                (pa == pb).then_some(a)
+            } else if (Src { swizzle: [0; 4], ..pa }) == (Src { swizzle: [0; 4], ..pb }) {
+                Some(Some(SelSrc::Physical(Src { swizzle: joined_swizzle(pa.swizzle, ma, pb.swizzle, mb), ..pa })))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Join adjacent copies of one scalar operation that write disjoint lanes of
 /// one temporary from the same value (module documentation). The later
 /// instruction of each pair is given an empty write mask, which is how the
 /// caller recognises it for deletion. Returns how many were emptied.
+///
+/// A lane-by-lane operation ([`lane_by_lane`]: `mov`, `add`, `mul`, ...) is
+/// joined the same way when each source is the same register read with its
+/// own swizzle: lane `c` of the joined instruction reads what the instruction
+/// that wrote lane `c` read. Selection gives `vec4(v, v, v, t.w)` as one `mov`
+/// a lane, `mov t.x, s.xxxx; mov t.y, s.xxxx; mov t.z, s.xxxx`, which is
+/// `mov t.xyz, s.xxxx` (glmark2 terrain's luminance.frag, plan #370 item
+/// gc-lum-fix, L1).
 ///
 /// A copy is joined only when no branch arrives at it, and never when it
 /// reads the register it writes (the earlier copy may have changed the lane).
@@ -247,7 +303,8 @@ pub fn merge_scalar_lanes(sel: &mut [SelInstr], targets: &[u64]) -> usize {
     let mut lead = 0usize;
     for j in 1..sel.len() {
         let (a, b) = (sel[lead], sel[j]);
-        let join = splats(&a)
+        let per_lane = lane_by_lane(&a) && !matches!(a.op.op().name, "select" | "cmp");
+        let join = (splats(&a) || per_lane)
             && a.op.0 == b.op.0
             && a.ty == b.ty
             && a.cond.is_none()
@@ -270,11 +327,23 @@ pub fn merge_scalar_lanes(sel: &mut [SelInstr], targets: &[u64]) -> usize {
                 }
                 _ => false,
             }
-            && (0..3).all(|n| same_scalar_read(a.srcs[n], b.srcs[n]));
+            && a.tex.is_none()
+            && b.tex.is_none()
+            && if per_lane {
+                let (ma, mb) = (mask_of(&a), mask_of(&b));
+                ma != 0 && (0..3).all(|n| joined_lane_read(a.srcs[n], ma, b.srcs[n], mb).is_some())
+            } else {
+                (0..3).all(|n| same_scalar_read(a.srcs[n], b.srcs[n]))
+            };
         if join {
             if let (Some(SelDst::Virtual { v, write_mask: ma }), Some(SelDst::Virtual { write_mask: mb, .. })) =
                 (a.dst, b.dst)
             {
+                if per_lane {
+                    for n in 0..3 {
+                        sel[lead].srcs[n] = joined_lane_read(a.srcs[n], ma, b.srcs[n], mb).flatten();
+                    }
+                }
                 sel[lead].dst = Some(SelDst::Virtual { v, write_mask: ma | mb });
                 sel[j].dst = Some(SelDst::Virtual { v, write_mask: 0 });
                 merged += 1;
@@ -356,7 +425,7 @@ pub fn retarget_producers(sel: &mut [SelInstr], targets: &[u64]) -> usize {
                 producer = Some(k);
                 break;
             }
-            if x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v, .. } if v == d))
+            if (!emptied(x) && x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v, .. } if v == d)))
                 || writes_virtual(x, d) & mask != 0
             {
                 break;
@@ -372,8 +441,12 @@ pub fn retarget_producers(sel: &mut [SelInstr], targets: &[u64]) -> usize {
         if (0..4).any(|c| mask & (1 << c) != 0 && written & (1 << (sw[c] & 3)) == 0) {
             continue;
         }
+        /* An instruction emptied by [`merge_scalar_lanes`] (or an earlier
+         * retarget) is deleted after this pass: its reads are not reads
+         * (plan #370 item gc-lum-fix, L2). */
         let only = sel.iter().enumerate().all(|(i, x)| {
-            let reads_s = x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v, .. } if v == s));
+            let reads_s =
+                !emptied(x) && x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v, .. } if v == s));
             (i == k || writes_virtual(x, s) == 0) && (i == j || !reads_s)
         });
         if !only {
@@ -393,6 +466,12 @@ pub fn retarget_producers(sel: &mut [SelInstr], targets: &[u64]) -> usize {
         moved += 1;
     }
     moved
+}
+
+/// An instruction [`merge_scalar_lanes`] or [`retarget_producers`] emptied:
+/// a virtual destination with no lane, deleted by the caller.
+fn emptied(s: &SelInstr) -> bool {
+    matches!(s.dst, Some(SelDst::Virtual { write_mask: 0, .. }))
 }
 
 /// The number of source operands anywhere in `sel` that read `v`.
@@ -785,6 +864,57 @@ mod tests {
         assert_eq!(fold_step_masks(&mut sel, &[0]), 0, "the compare is read again");
         let mut sel = chain([0, 1, 2, 3], false);
         assert_eq!(fold_step_masks(&mut sel, &[1 << 2]), 0, "a branch arrives at the and");
+    }
+
+    /// luminance.frag's `vec4(v, v, v, t.w)` after `v = dot(..)`: the three
+    /// lane copies of `v` join (L1), and the dot product then writes them
+    /// itself past the emptied copies (L2). The `.w` copy reads another
+    /// register and stays.
+    #[test]
+    fn lane_copies_of_one_dot_product_join_and_take_its_place() {
+        let (mov, dp3) = (op_id("mov").unwrap(), op_id("dp3").unwrap());
+        let lane = |m: u8| SelInstr::new(mov, OpType::F32).dst(d(2, m)).operand(0, v(1, [0; 4], false));
+        let mut sel = [
+            SelInstr::new(dp3, OpType::F32)
+                .dst(d(1, 0x1))
+                .operand(0, v(0, [0, 1, 2, 2], false))
+                .operand(1, v(5, [0, 1, 2, 2], false)),
+            lane(0x1),
+            lane(0x2),
+            lane(0x4),
+            SelInstr::new(mov, OpType::F32).dst(d(2, 0x8)).operand(0, v(0, [3; 4], false)),
+        ];
+        assert_eq!(merge_scalar_lanes(&mut sel, &[0]), 2);
+        assert!(matches!(sel[1].dst, Some(SelDst::Virtual { write_mask: 0x7, .. })), "{:?}", sel[1]);
+        assert!(matches!(sel[4].dst, Some(SelDst::Virtual { write_mask: 0x8, .. })), "{:?}", sel[4]);
+        assert_eq!(retarget_producers(&mut sel, &[0]), 1);
+        assert!(matches!(sel[0].dst, Some(SelDst::Virtual { v: VReg(2), write_mask: 0x7 })), "{:?}", sel[0]);
+    }
+
+    /// Two lane-by-lane instructions join with each lane's own swizzle; a
+    /// different register, a different immediate or a read of the written
+    /// register keeps them apart.
+    #[test]
+    fn lane_by_lane_writes_join_with_each_lanes_swizzle() {
+        let add = op_id("add").unwrap();
+        let half = |m: u8, sw: [u8; 4], other: u32| {
+            SelInstr::new(add, OpType::F32)
+                .dst(d(3, m))
+                .operand(0, v(0, sw, false))
+                .operand(1, v(other, [0, 1, 0, 1], false))
+        };
+        let mut sel = [half(0x3, [0, 1, 0, 0], 4), half(0xc, [0, 0, 1, 0], 4)];
+        assert_eq!(merge_scalar_lanes(&mut sel, &[0]), 1);
+        assert!(matches!(sel[0].dst, Some(SelDst::Virtual { write_mask: 0xf, .. })));
+        assert!(
+            matches!(sel[0].srcs[0], Some(SelSrc::Virtual { v: VReg(0), swizzle: [0, 1, 1, 0], .. })),
+            "{:?}",
+            sel[0]
+        );
+        let mut sel = [half(0x3, [0; 4], 4), half(0xc, [0; 4], 5)];
+        assert_eq!(merge_scalar_lanes(&mut sel, &[0]), 0, "different registers");
+        let mut sel = [half(0x3, [0; 4], 4), half(0xc, [0; 4], 3)];
+        assert_eq!(merge_scalar_lanes(&mut sel, &[0]), 0, "reads the register it writes");
     }
 
     #[test]

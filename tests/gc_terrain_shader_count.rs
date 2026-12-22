@@ -23,7 +23,11 @@
 //! constants, a sum's zero start among them, read as that constant
 //! (`select.rs` `fold_constants`, item gc-frag-vert-fix) and an if-join's
 //! false operand read as the constant the slot held before the `if`
-//! (`select.rs` `slot_constant_before`, the same item).
+//! (`select.rs` `slot_constant_before`, the same item) and adjacent
+//! lane-by-lane instructions that write disjoint lanes of one register from
+//! the same sources joined into one, and a producer retargeted past the copies
+//! that join emptied (`peephole.rs` `merge_scalar_lanes` and
+//! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -109,7 +113,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 5), // etna 21, 4
     ("overlay.frag", SHC_STAGE_FRAGMENT, 2, 2),    // etna 2, 2
     ("quad.vert", SHC_STAGE_VERTEX, 4, 3),         // etna 4, 2
-    ("luminance.frag", SHC_STAGE_FRAGMENT, 6, 4),  // etna 3, 3
+    ("luminance.frag", SHC_STAGE_FRAGMENT, 3, 3),  // etna 3, 3
 ];
 
 /// The noise height map, `terrain-noise.frag` (4 calls of `snoise`; glmark2's
@@ -117,7 +121,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// and temporaries. etna_shc 414, 12. It was 455 before `dead_branch`
 /// (issue #29232): two slots are now read as the constants stored in them,
 /// the sum `surface3` starts at zero and the constant vector `snoise` reads.
-const NOISE: (u32, u32) = (446, 13);
+const NOISE: (u32, u32) = (444, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -184,13 +188,15 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
         ),
         // t5a, rank 5': t5 with the scale `abs(b.x)`, provably >= +0 as tilt's
         // `TextureStep * abs(..)` is: each tap is one `mad` (`s.xxxx * (∓1, 0) +
-        // a.xy`). t5 and t5v cannot: the sign of `b.x` is not known, and a zero
-        // lane `s * 0.0 + a.y` is `a.y + 0.0` only for s >= +0
+        // a.xy`), and the two taps' `mad`s, writing .xy and .zw of one vec4 from
+        // the same registers, are one (`peephole.rs` `merge_scalar_lanes`, item
+        // gc-lum-fix). t5 and t5v cannot: the sign of `b.x` is not known, and a
+        // zero lane `s * 0.0 + a.y` is `a.y + 0.0` only for s >= +0
         (
             "t5a",
             SHC_STAGE_FRAGMENT,
             fs("", "float s = abs(b.x); gl_FragColor = vec4(a.xy + vec2(-1.0 * s, 0.0), a.xy + vec2(1.0 * s, 0.0));"),
-            2,
+            1,
         ),
     ]
 }
