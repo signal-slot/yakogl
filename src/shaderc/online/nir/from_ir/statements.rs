@@ -209,7 +209,19 @@ pub(super) fn dropped(
                 chain[i] = Chain::InitTmp;
                 continue;
             }
-            if !rvalue(m, src.val, 0) {
+            /* a compiler temporary nothing reads (an expression
+             * statement's constructor temporary, `bvec3(1, a < exp2(x),
+             * y);`) of a tree of built-ins' calls: the calls' bodies are
+             * inlined as assignments to temporaries nothing else reads
+             * (lower_builtins.cpp:53-65), which go with it (deqp_sncf2_*,
+             * tests/mali_snir_sncf2.rs) */
+            let pure = if d.name.is_empty() {
+                let seen = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
+                builtin_tree(m, src.val, 0, seen)
+            } else {
+                rvalue(m, src.val, 0)
+            };
+            if !pure {
                 return Err(shape(
                     "an assignment to a variable nothing reads, of a call (GLSL keeps its instructions)",
                 ));
@@ -277,6 +289,26 @@ fn rvalue(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
         Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| rvalue(m, x.val, depth + 1)),
         _ => false,
     }
+}
+
+/// The value `v` is a tree of operations, built-ins' calls among them,
+/// whose leaves are r-values ([`rvalue`]): nothing in it but GLSL
+/// expressions and the inlined bodies of built-ins, no effect. A body
+/// shares values among its steps: `seen` holds each value's verdict once
+/// found (0 not yet, 1 yes, 2 no).
+fn builtin_tree(m: &Module<'_>, v: ValueId, depth: u32, seen: &mut [u8]) -> bool {
+    match seen.get(v.0 as usize) {
+        Some(1) => return true,
+        Some(2) | None => return false,
+        _ => {}
+    }
+    let ok = depth <= 64
+        && match m.def(v) {
+            Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| builtin_tree(m, x.val, depth + 1, seen)),
+            _ => rvalue(m, v, depth),
+        };
+    seen[v.0 as usize] = if ok { 1 } else { 2 };
+    ok
 }
 
 /// Marks [`Chain::DeadLowerp`] each read in the tree `v` of a 16-bit
