@@ -1009,10 +1009,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// graft into a condition's expression (opt_tree_grafting.cpp
     /// :243-252), and the condition reads the variable. glsl_to_nir makes
     /// the left-hand side's deref first (glsl_to_nir.cpp:1922-1924). `def`
-    /// itself for any other value.
+    /// itself for any other value, and for a mediump call: calls_in_conds
+    /// builds only a highp one here, and a mediump call it lets through is
+    /// one cond_calls.rs `cleared` takes, which the translation makes where
+    /// it is (one 16-bit tree with its condition, glmark2's cel fs).
     pub(super) fn cond_retval(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
         let i = v.0 as usize;
-        if self.conds.get(i) != Some(&IN_COND) || !matches!(self.m.origin_of(v), Some(Origin::Builtin { .. })) {
+        if self.conds.get(i) != Some(&IN_COND)
+            || !matches!(self.m.origin_of(v), Some(Origin::Builtin { .. }))
+            || self.m.prec_of(v) != Prec::High
+        {
             return Ok(def);
         }
         let first = self.first[i];
