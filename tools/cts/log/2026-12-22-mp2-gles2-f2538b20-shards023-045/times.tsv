@@ -1,0 +1,25 @@
+# one row per run shard of part 2, measured on the DK; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the judge line's rc, verdict and result
+index	part	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+23	2	125	12500	16698	600000	2.8	58	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+24	2	125	12500	16723	600000	2.8	74	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+25	2	125	12500	16658	600000	2.8	58	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+26	2	125	12500	18013	600000	3.0	75	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+27	2	125	12500	15788	600000	2.6	64	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+28	2	125	12500	9646	600000	1.6	70	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+29	2	125	12500	4157	600000	0.7	51	108	0	17	0	0	rc=0 verdict=done verdict=complete result=record:APP
+30	2	125	12500	4139	600000	0.7	51	116	0	9	0	0	rc=0 verdict=done verdict=complete result=record:APP
+31	2	125	12500	12559	600000	2.1	57	120	0	0	5	0	rc=0 verdict=done verdict=complete result=record:APP
+32	2	125	12500	6021	600000	1.0	64	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+33	2	125	12500	4605	600000	0.8	57	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+34	2	125	12500	4742	600000	0.8	57	119	6	0	0	0	rc=4 verdict=failed verdict=complete result=record:APP
+35	2	125	12500	4931	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+36	2	125	12500	3991	600000	0.7	65	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+37	2	125	12500	5466	600000	0.9	52	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+38	2	125	12500	5869	600000	1.0	64	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+39	2	125	12500	5494	600000	0.9	47	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+40	2	125	12500	5027	600000	0.8	70	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+41	2	125	12500	5939	600000	1.0	48	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+42	2	125	12500	4815	600000	0.8	63	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+43	2	125	12500	8141	600000	1.4	52	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+44	2	125	12500	12114	600000	2.0	71	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
+45	2	125	12500	10833	600000	1.8	57	125	0	0	0	0	rc=0 verdict=done verdict=complete result=record:APP
