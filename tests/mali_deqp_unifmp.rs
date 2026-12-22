@@ -67,7 +67,13 @@ const LOWERED: &[&str] = &[
 /// shader): its mediump arithmetic on a mediump attribute is built at fp32
 /// (`FADD.f32 r4, r0, r1`), Mesa's at fp16 (`V2F32_TO_V2F16` of the
 /// attribute, then `FADD.v2f16`, `FMA.v2f16`).
-const DIFFERS: &[&str] = &["inv_mediump_cse2"];
+/// Since plan #543 after-regress it is refused instead
+/// (tests/mali_deqp_regress_invcse.rs): `propagate_invariance` makes `d`
+/// invariant, so `c / 1.0e2 / 1.0e2` is no longer folded into one product
+/// ahead of the walk, and the walk refuses that exact mediump product of a
+/// product with a constant, as it refuses the case's second program
+/// (`deqp_vscprod_inv_cse2_mediump`).
+const DIFFERS: &[&str] = &[];
 
 /// The references whose struct members gl_ref.py set (`--uniform-values`):
 /// their FAU words are compared with the members' values
@@ -139,7 +145,7 @@ fn interaction_88() {
 /// `shaders.invariance.mediump.common_subexpression_2`: `vec4(u_color.r,
 /// u_color.g, blue, u_color.a)` (a uniform half beside a computed lane).
 #[test]
-#[ignore = "compiles, not Mesa's: the vertex shader's mediump arithmetic is fp32 here, fp16 in Mesa (DIFFERS; the fragment program is byte-equal, inv_mediump_cse2_fragment)"]
+#[ignore = "refused: the vertex shader's exact mediump product of a product with a constant (Mesa's is fp16); the fragment program is byte-equal, inv_mediump_cse2_fragment"]
 fn inv_mediump_cse2() {
     assert_matches("inv_mediump_cse2");
 }
@@ -147,11 +153,15 @@ fn inv_mediump_cse2() {
 /// `inv_mediump_cse2`'s fragment program alone is byte-equal: the uniform's
 /// aligned pair as the first word, `MKVEC.v2i16 r2, r0^.h0, u2.w1.h1` of
 /// the sum and the uniform's high half as the second, ATEST reading
-/// `u2.w1.h1` (the vertex regions differ, [`DIFFERS`]).
+/// `u2.w1.h1`. Its vertex shader is refused ([`DIFFERS`]), so the fragment
+/// shader is linked with the case's highp twin's
+/// (`deqp_regress_invcse2_highp_0`, the same interface; the fragment shader
+/// and Mesa's fragment program are the same in both).
 #[test]
 fn inv_mediump_cse2_fragment() {
     let r = mali_ref::Reference::load("deqp_unifmp_inv_mediump_cse2");
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
+    let twin = mali_ref::Reference::load("deqp_regress_invcse2_highp_0");
+    let pair = mali_ref::compile_pair(&twin.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|d| d.starts_with("fs")).collect();
     assert!(d.is_empty(), "the fragment program differs from deqp_unifmp_inv_mediump_cse2:\n{}", d.join("\n"));
 }
