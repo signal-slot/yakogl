@@ -1350,19 +1350,42 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
 - **Rows.** The environment steps are those of `gate.yml` (the entries
   `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
   list, in `deps.toml`), then `tools/check.sh --no-clippy --until <limit>
-  --changed <base>` with the newest reads record: the rows main's change
-  since `<base>` reaches, by the rule of a pull request's diff, the rows
-  whose definition changed since the record and the rows the record has
-  no entry for; every row when there is no record. No clippy row.
-- **The base.** `tools/ci/main_watch.py --base <the record's commit>`: the
-  newest of the record's commit and the commits of passed runs of
-  `gate.yml` or `main-watch.yml` on main (schedule or by hand) between it
-  and the tip. A passed run ran every row its change reached and every row
-  the record does not answer for, and the rows it did not run read nothing
-  that changed since its own base, where they had passed. So the change
-  since it is all the rows can differ by, and the change does not grow
-  with the days the nightly is red. Without such a run, or when the API
-  cannot be read, the base is the record's commit (the larger change).
+  --carry <passes> --changed <the record's commit>` with the newest reads
+  record: the rows main's change since the record's commit reaches, by the
+  rule of a pull request's diff, the rows whose definition changed since
+  the record and the rows the record has no entry for; every row when there
+  is no record. No clippy row.
+- **A run takes over from the one before it.** `<passes>` is the artifact
+  `main-watch-passes` of the newest earlier run of `main-watch.yml` on main
+  that kept one (`tools/ci/fetch_reads_record.py --workflow main-watch.yml
+  --artifact main-watch-passes --member passes.json`): each row that run
+  passed, with the commit it passed at (`tools/check_carry.py`). Of the rows
+  the record's change reaches, `check.sh --carry` (`tools/gate/carry.sh`)
+  does not run a row whose pass at `<X>` still holds: main's change from
+  `<X>` to the tip reaches it neither by its definition nor, by the same
+  record, by what it read (the rule of `--changed <X>`), or nothing changed
+  since `<X>`. The log prints `skip  <row> (passed at <X>; the change since
+  does not reach it)` and the summary counts it as carried. A row whose
+  pass the change reaches is put off (`later  <row>`) and runs after every
+  other row; a row with no pass (it failed, was a gap, was not started, or
+  is new) runs where it stands. So the rows one run left are the first the
+  next run starts, and over consecutive runs every row gets a verdict. At
+  its end the run writes the file again for the next one: each row it ran
+  and passed at the tip, each carried row at its `<X>`; a row that failed,
+  was a gap or was not started is not in it. A pass from before the
+  record's commit is dropped: the nightly that made the record ran every
+  row, and its verdict is the newer one. A missing or unreadable artifact
+  carries nothing: every row the change reaches runs.
+  Why: a run that leaves rows out is not a pass, and the runners keep no
+  cache between jobs. Before the passes travelled, every run started the
+  same first rows in the same order and left the same last ones until the
+  next nightly's record moved the base, so the rows at the end of the
+  script's order got no verdict between two nightlies while the rows at
+  its start ran again and again with unchanged inputs. The earlier base,
+  "the newest passed run on main after the record" (`main_watch.py
+  --base`), is gone: a passed nightly makes the record, whose commit is the
+  base, and a passed main-watch run leaves a pass for each row it had to
+  run, which the next run carries row by row.
 - **The limit.** `--until` is 50 minutes after the job's start: no row
   starts later. The rows left are printed as `left  <row> (not started:
   --until passed; not run, not a pass)` and counted in the summary, and
@@ -1370,8 +1393,10 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   did). The other 40 minutes are for the rows that started (the longest
   row of the runs of 2026-12-18..21 took 35 minutes on a busy host) and
   the steps after them. The job's limit stays 90 minutes and guards
-  against a hung row only. A run that left rows out did not pass: its tip
-  is checked again by the next run, and it is no base.
+  against a hung row only. The run is green only when every row it had to
+  run has a pass that holds for the tip, its own or carried; a run that
+  left rows out did not pass, and its tip is checked again by the next
+  run, which starts with the rows it left.
 - **Red.** A failed run calls `tools/ci/red_main_issue.py` in a job of its
   own, as the nightly does (section above): an issue labelled `nightly-red`,
   or a comment on the open one. The script's "last green run" is looked up in
@@ -1396,8 +1421,8 @@ it. No run's count or id is written here; the mechanisms are named.
 
 | Skipped on a pull request | Why | Still runs in |
 |---|---|---|
-| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since its base (section 7) reaches, and every row when there is no record, as far as they start within its limit |
-| A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` run, which takes the record's commit as its base, and the nightly, which makes the next record |
+| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since the record's commit reaches, and every row when there is no record, less the rows whose pass in an earlier main-watch run still holds; the rows one run did not start are the first of the next (section 7) |
+| A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` runs, which take the record's commit as their base, and the nightly, which makes the next record |
 | A `clippy` row | the pull request passes `--no-clippy` (section 3.1a); counted as "clippy rows left to the nightly", not as a `--changed` skip | the nightly full run only: `main-watch.yml` passes `--no-clippy` too |
 | A test target of a whole-suite row left out by `@same-ran` or `--leave` (section 6.1, 6.4) | the same target is built and run once by another row of the same run | every such row in the nightly (`YAKOGL_CHECK_EMPTY_TARGETS=prove` runs them all in every row); `main-watch.yml` does not use the prove mode |
 | Integration test targets outside the ones a `tests/`-only diff reaches | `tools/check_tests_reach.py` | the nightly, and `main-watch.yml` when it reaches the row through other paths |
@@ -1410,8 +1435,10 @@ request (section 3.1); a diff that changes the engine part of `tools/check.sh`
 or adds a path `.gitignore` ignores runs every row.
 
 What `main-watch.yml` does not run: the clippy rows, the prove mode, the
-rows that would start after its limit (named in its log, and the run is not
-green), and any row when main's tip already has a successful `gate.yml` or
+rows that would start after its limit (named in its log, the run is not
+green, and the next run starts with them), a row whose pass in an earlier
+main-watch run the change since does not reach (`skip  <row> (passed at
+<X> ...)`), and any row when main's tip already has a successful `gate.yml` or
 `main-watch.yml` run (section 7). Those are the nightly's alone, so the nightly stays the
 backstop for the whole.
 

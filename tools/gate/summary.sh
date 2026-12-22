@@ -99,9 +99,11 @@ lockwait_summary() {
 # The summary line and the verdict; the end of every run.
 summary() {
   [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
+  [ -z "$CARRY_FILE" ] || carry_replay
   drain_entries
   stop_watch
   [ -z "$READS_DIR" ] || reads_reduce
+  [ -z "$CARRY_FILE" ] || carry_write
   lockwait_summary "$ROWS" "$([ "$JS_OWN" -eq 1 ] && echo "$SLOTS" || echo 0)"
   echo
   mode="every row"
@@ -131,7 +133,9 @@ summary() {
   [ -z "$ONLY" ] || only_n=", $only_left_n rows left out by --only '$ONLY'"
   local until_n=
   [ -z "$UNTIL" ] || until_n=", $until_left_n rows not started by --until (not run: not a pass)"
-  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  local carry_n=
+  [ -z "$CARRY_FILE" ] || carry_n=", $carried_n carried (passed in an earlier run at a commit the change since does not reach)"
+  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n$carry_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
   if [ "$rc" -eq 0 ] && [ "$until_left_n" -gt 0 ]; then
     red "check.sh: not complete: $until_left_n row(s) were not started before --until; they are not a pass"
     rc=3

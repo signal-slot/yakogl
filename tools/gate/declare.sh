@@ -175,10 +175,12 @@ lane_deps() {
 # LANE_SEEN[NAME]: a writer was reached, planned or skipped; LANE_PULL=1:
 # the next `step` is such a writer, planned without asking wanted().
 # LANE_SKIPPED_ONLY[NAME]: that writer was left out by --only (counted in
-# only_left_n, not in skips). ONLY_PULLER_LEFT: whether the row that pulls a
+# only_left_n, not in skips). LANE_SKIPPED_CARRY[NAME]: that writer was
+# carried or put off by --carry (carry.sh, carry_step; counted there, not in
+# skips). ONLY_PULLER_LEFT: whether the row that pulls a
 # writer is itself left out by --only (the writer then runs only if its own
 # title matches).
-declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=()
+declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=() LANE_SKIPPED_CARRY=()
 # 1 when the collector refused the declared rows (its own row is red): a
 # reader's lane may then have no writer, and the plan goes on.
 ROWS_REFUSED=0
@@ -189,7 +191,7 @@ lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")
   for u in $1; do
-    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1; unset "LANE_SKIPPED_ONLY[${u#w:}]" ;; esac
+    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1; unset "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]" ;; esac
   done
 }
 # lane_writers <label> <uses>: before the planned row <label>, the skipped
@@ -206,6 +208,8 @@ lane_writers() {
       ROW_SCOPES=${w[1]} ROW_USES=${w[0]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} LANE_PULL=1
       if [ -n "${LANE_SKIPPED_ONLY[$name]+x}" ]; then
         only_left_n=$((only_left_n - 1))
+      elif [ -n "${LANE_SKIPPED_CARRY[$name]+x}" ]; then
+        carry_taken "${w[2]}"
       else
         skips=$((skips - 1))
       fi
@@ -220,6 +224,6 @@ lane_writers() {
     fi
   done
   for u in $2; do
-    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]" "LANE_SKIPPED_ONLY[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
+    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]" "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
   done
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Fetch the reads record of the newest recording run on main.
+"""Fetch the reads record of the newest recording run on main, or another
+artifact of the newest run on main that kept one.
 
-usage: tools/ci/fetch_reads_record.py <out.json>
+usage: tools/ci/fetch_reads_record.py [--workflow <file> --artifact <name> --member <file>] <out>
 
 The nightly run on main records the files each gate row read
 (YAKOGL_CHECK_READS_RECORD, tools/check_reads.py) and keeps the record as
@@ -11,10 +12,15 @@ its artifact `gate-reads`. A pull request's run reads it
 (YAKOGL_CHECK_READS) to reach the rows that read what it changed. This
 writes the newest such record found among the last runs of gate.yml on
 main (a scheduled or dispatched run, finished, red or green: a row that
-failed has no record in it). Reads GITHUB_API_URL, GITHUB_REPOSITORY and
-GH_TOKEN from the environment. Exit 0 with the file written; exit 1 and a
-line saying why when there is none: the run then runs every row. Issue #25328.
+failed has no record in it). With --workflow, --artifact and --member it
+writes that member of the newest such artifact of that workflow instead
+(main-watch.yml: the rows' passes it carries, `main-watch-passes`,
+passes.json; tools/check.sh --carry). Reads GITHUB_API_URL,
+GITHUB_REPOSITORY and GH_TOKEN from the environment. Exit 0 with the file
+written; exit 1 and a line saying why when there is none: the run then runs
+every row. Issue #25328.
 """
+import argparse
 import io
 import json
 import os
@@ -48,29 +54,33 @@ def get(url, token, raw=False):
 
 
 def main(argv):
-    if len(argv) != 1:
-        sys.exit(__doc__)
+    ap = argparse.ArgumentParser(usage=__doc__.split("\n\n")[1].split("usage: ")[1])
+    ap.add_argument("--workflow", default="gate.yml")
+    ap.add_argument("--artifact", default=ARTIFACT)
+    ap.add_argument("--member", default="record.json")
+    ap.add_argument("out")
+    a = ap.parse_args(argv)
+    me = "fetch_reads_record.py"
     api, repo, token = (os.environ.get(k, "") for k in ("GITHUB_API_URL", "GITHUB_REPOSITORY", "GH_TOKEN"))
     if not (api and repo and token):
-        print("fetch_reads_record.py: GITHUB_API_URL, GITHUB_REPOSITORY or GH_TOKEN is not set")
+        print("%s: GITHUB_API_URL, GITHUB_REPOSITORY or GH_TOKEN is not set" % me)
         return 1
-    runs = get("%s/repos/%s/actions/workflows/gate.yml/runs?branch=main&status=completed&per_page=30"
-               % (api, repo), token)["workflow_runs"]
+    runs = get("%s/repos/%s/actions/workflows/%s/runs?branch=main&status=completed&per_page=30"
+               % (api, repo, a.workflow), token)["workflow_runs"]
     for run in runs:
         if run["event"] not in ("schedule", "workflow_dispatch"):
             continue
         arts = get("%s/repos/%s/actions/runs/%d/artifacts" % (api, repo, run["id"]), token)["artifacts"]
-        art = next((a for a in arts if a["name"] == ARTIFACT and not a["expired"]), None)
+        art = next((x for x in arts if x["name"] == a.artifact and not x["expired"]), None)
         if art is None:
             continue
         z = zipfile.ZipFile(io.BytesIO(get(art["archive_download_url"], token, raw=True)))
-        with open(argv[0], "wb") as f:
-            f.write(z.read("record.json"))
-        print("fetch_reads_record.py: the record of run %d (%s, commit %s)" % (run["id"], run["event"], run["head_sha"][:10]))
+        with open(a.out, "wb") as f:
+            f.write(z.read(a.member))
+        print("%s: the %s of run %d (%s, commit %s)" % (me, a.artifact, run["id"], run["event"], run["head_sha"][:10]))
         return 0
-    print("fetch_reads_record.py: no run of the last %d on main kept a %s artifact" % (len(runs), ARTIFACT))
+    print("%s: no run of the last %d of %s on main kept a %s artifact" % (me, len(runs), a.workflow, a.artifact))
     return 1
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
