@@ -1352,7 +1352,7 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| {
         std::format!(
             "attribute vec4 a_pos; uniform int u_i; varying vec4 v_c; struct S {{ float a; vec2 b; }}; \
-             struct M {{ mediump float a; }}; struct N {{ S s; float c; }}; void main() {{ {body} gl_Position = a_pos; }}"
+             struct N {{ float c; S s; }}; void main() {{ {body} gl_Position = a_pos; }}"
         )
     };
     let cases: &[(&str, &str)] = &[
@@ -1361,8 +1361,10 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             "a structure assigned whole once and copied whole once",
         ),
         ("S s = S(1.0, vec2(2.0)); v_c = vec4(s.a);", "a structure constructor of constants"),
-        ("M m; m.a = a_pos.x; v_c = vec4(m.a);", "a structure with a mediump or lowp float member"),
-        ("N n = N(S(a_pos.x, a_pos.yz), a_pos.w); v_c = vec4(n.c, n.s.a, 0.0, 0.0);", "nested record_ctor"),
+        (
+            "N n = N(a_pos.w, S(a_pos.x, a_pos.yz)); v_c = vec4(n.c, n.s.a, 0.0, 0.0);",
+            "a structure constructor whose last argument is a structure",
+        ),
     ];
     for (body, want) in cases {
         let src = vs(body);

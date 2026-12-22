@@ -449,6 +449,7 @@ fn translate<'r, 'a>(
     };
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
+    aggregates::record_ctor_fields(m, chain);
     defer_rhs(m, uses, chain, holder, steps, selects)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;

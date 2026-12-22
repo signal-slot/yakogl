@@ -61,9 +61,13 @@
 //!   `bool_from_block`); glsl_to_nir reads the bool variable, 1 bit: the
 //!   `I2b` is the read itself.
 //! - A `Bcsel` the origin table calls a `?:` (`Origin::Select`) is an `if`
-//!   in GLSL IR (ast_to_hir.cpp:1985-2010), cf.rs's. Any other `Bcsel` is
-//!   refused: a matrix or struct `==` folds its columns with one where
-//!   GLSL has `logic_and`.
+//!   in GLSL IR (ast_to_hir.cpp:1985-2010), cf.rs's. A structure's `==`
+//!   folds its leaves' compares with one (`acc ? eq : acc`), and `!=` is
+//!   the `Bnot` of that: GLSL's `logic_and` of each field's `all_equal`,
+//!   or `logic_or` of each field's `any_nequal`, a structure field's
+//!   joined first ([`structure_and`], [`structure_ne`],
+//!   [`Tx::structure_join`]). Any other `Bcsel` is refused: a matrix `==`
+//!   folds its columns with one where GLSL has `logic_and`.
 //! - `&&` or `||` whose right operand needs statements in ast_to_hir (a
 //!   call, a vector constructor): an `if`, cf.rs's.
 //! - `any` or `all` of a vector the front end does not read whole: the
@@ -77,7 +81,7 @@
 
 use super::super::glsl_const::K;
 use super::*;
-use crate::shaderc::online::ir::ValueKind;
+use crate::shaderc::online::ir::{LocalId, ValueKind};
 
 /// The base type, bit size and lanes (zero past the constant's width) of
 /// the IR constant `v`.
@@ -238,6 +242,8 @@ pub(super) fn int_bool(
             Op::Alu(Bcsel, _) if super::lanes::lane_bcsel(m, v) => {}
             /* `v[i] = x`: GLSL's vector_insert, the same select */
             Op::Alu(Bcsel, _) if matches!(origin, Some(Origin::LaneStore)) => {}
+            /* a structure's `==`: GLSL's `logic_and` of its leaves' */
+            Op::Alu(Bcsel, _) if structure_and(m, v, 0) => {}
             Op::Alu(Bcsel, _) => {
                 return Err(shape(
                     "a select (?: is an if in GLSL IR, ast_to_hir.cpp:1985-2010, M4; a matrix or struct == is a \
@@ -283,6 +289,91 @@ pub(super) fn int_bool(
         }
     }
     Ok(())
+}
+
+/// The value `v` is the `&&` the front end folds a structure's `==` with
+/// (lower.rs `compare`, `and_bools`: `acc ? eq : acc` of each leaf's
+/// compare in turn), where GLSL has `logic_and` of each field's
+/// `all_equal` (ast_to_hir.cpp:1208-1226, `do_comparison`).
+pub(super) fn structure_and(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    use AluOp::*;
+    if depth > 64 || matches!(m.origin_of(v), Some(Origin::Select { .. } | Origin::LaneStore)) {
+        return false;
+    }
+    let Some(&Op::Alu(Bcsel, s)) = m.def(v) else { return false };
+    s[0].val == s[2].val
+        && s[0].swizzle[0] == s[2].swizzle[0]
+        && (structure_compare(m, s[0].val) || structure_and(m, s[0].val, depth + 1))
+        && structure_compare(m, s[1].val)
+}
+
+/// The value `v` is a part of a structure's `!=` (a field's compare, or
+/// the `&&` that joins them): the front end makes `a != b` the `Bnot` of
+/// `a == b` ([`structure_and`]), where GLSL has `logic_or` of each
+/// field's `any_nequal` (ast_to_hir.cpp:1163-1166, `do_comparison`). A
+/// structure of one field is left as the IR has it (`logic_not` of no
+/// join).
+fn structure_ne(m: &Module<'_>, v: ValueId) -> bool {
+    use AluOp::*;
+    let reader = |x: ValueId| sole_reader(m, x);
+    let mut cur = v;
+    for _ in 0..64 {
+        let Some(r) = reader(cur) else { return false };
+        let climb = match m.def(r) {
+            Some(&Op::Alu(Ball, _)) => structure_compare(m, r),
+            Some(&Op::Alu(Bcsel, _)) => structure_and(m, r, 0),
+            Some(&Op::Alu(Bnot, _)) => return structure_and(m, cur, 0),
+            _ => false,
+        };
+        if !climb {
+            return false;
+        }
+        cur = r;
+    }
+    false
+}
+
+/// The only reader of `v`, if it has one.
+fn sole_reader(m: &Module<'_>, v: ValueId) -> Option<ValueId> {
+    let mut found = None;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let mut r = false;
+        op.for_each_src(|s| r |= s.val == v);
+        if r {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(ValueId(i as u32));
+        }
+    }
+    found
+}
+
+/// The local of the first operand of a field's compare ([`structure_compare`]).
+fn compare_leaf(m: &Module<'_>, v: ValueId) -> Option<LocalId> {
+    use AluOp::*;
+    let c = match *m.def(v)? {
+        Op::Alu(Ball, b) => b[0].val,
+        _ => v,
+    };
+    let Op::Alu(Feq | Ieq, s) = *m.def(c)? else { return None };
+    match *m.def(s[0].val)? {
+        Op::LoadLocal { local, index: None, .. } => Some(local),
+        _ => None,
+    }
+}
+
+/// The value `v` is a compare of two leaves of local structures (a
+/// `Feq` or `Ieq` of a scalar, a `Ball` of a vector's), one field's
+/// `all_equal`.
+fn structure_compare(m: &Module<'_>, v: ValueId) -> bool {
+    use AluOp::*;
+    let leaf = |x: Src| matches!(m.def(x.val), Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local));
+    match m.def(v) {
+        Some(&Op::Alu(Feq | Ieq, c)) => leaf(c[0]) && leaf(c[1]),
+        Some(&Op::Alu(Ball, b)) => matches!(m.def(b[0].val), Some(&Op::Alu(Feq | Ieq, c)) if leaf(c[0]) && leaf(c[1])),
+        _ => false,
+    }
 }
 
 /// The value `v` is made of constants alone (floats, ints or bools).
@@ -348,6 +439,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 *s = [s[1], s[0], s[0]];
                 (NirOp::Fge, inf, comps)
             }
+            /* a field's compare of a structure's `!=`: `any_nequal`
+             * ([`structure_ne`]) */
+            Feq if structure_ne(m, v) => (NirOp::Fneu, nan_inf, comps),
+            Ieq if structure_ne(m, v) => (NirOp::Ine, 0, comps),
             Feq => (NirOp::Feq, nan_inf, comps),
             Fne => (NirOp::Fneu, nan_inf, comps),
             /* ir_binop_less and gequal set preserve_inf whatever the type;
@@ -366,6 +461,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let Some(&Op::Alu(ca, cs)) = m.def(c.val) else { return Err(shape("a reduction of no compare")) };
                 let n = width(m, c.val).clamp(1, 4);
                 let float = matches!(ca, Feq | Fne);
+                /* a field's `all_equal` of a structure's `!=` is its
+                 * `any_nequal` ([`structure_ne`]) */
+                let a = if a == Ball && structure_ne(m, v) { Bany } else { a };
                 let op = match (a, float, n) {
                     (_, true, 1) => {
                         if a == Ball {
@@ -425,7 +523,104 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if matches!(a, AluOp::Bany | AluOp::Ball) && matches!(self.m.origin_of(v), Some(Origin::Builtin { .. })) {
             return self.reduction_call(v, a, s).map(Some);
         }
+        /* a structure's `==` or `!=`: its fields' compares joined as
+         * GLSL nests them ([`Tx::structure_join`]) */
+        if a == AluOp::Bcsel && structure_and(self.m, v, 0) {
+            return self.structure_join(v).map(Some);
+        }
+        /* a structure's `!=`: its fields' `any_nequal`s joined by
+         * `logic_or`, made so ([`structure_ne`]); the `Bnot` is it */
+        if a == AluOp::Bnot && structure_and(self.m, s[0].val, 0) {
+            let x = self.src(s[0], 1)?;
+            return Ok(Some(self.swizzle(x, 1)?));
+        }
         self.convert(v, a, s)
+    }
+
+    /// The join `v` of a structure's compare ([`structure_and`]): the
+    /// front end joins the leaves' compares one by one (`acc ? eq : acc`),
+    /// GLSL a field's at a time, a structure field's compares joined
+    /// among themselves first (`do_comparison` recurses,
+    /// ast_to_hir.cpp:1208-1226): `cmp(a) ∘ (cmp(b.x) ∘ cmp(b.y)) ∘
+    /// cmp(c)`, `∘` `logic_and` for `==`, `logic_or` for `!=`
+    /// ([`structure_ne`]). Each join is made after its later operand, as
+    /// glsl_to_nir visits the tree: at a leaf that starts a structure
+    /// field nothing (the join so far is carried), inside one the field's
+    /// own join, at its last leaf that joined to the one before the field.
+    fn structure_join(&mut self, v: ValueId) -> Result<DefId, PassError> {
+        let m = self.m;
+        let bad = || shape("a structure's compare the record does not describe");
+        /* the joins of the compare, the last one first */
+        let mut root = v;
+        while let Some(r) = sole_reader(m, root).filter(|&r| structure_and(m, r, 0)) {
+            root = r;
+        }
+        let mut joins = [ValueId(0); 64];
+        let mut n = 0;
+        let mut cur = root;
+        while let Some(&Op::Alu(AluOp::Bcsel, s)) = m.def(cur) {
+            if !structure_and(m, cur, 0) || n == joins.len() - 1 {
+                break;
+            }
+            joins[n] = cur;
+            n += 1;
+            cur = s[0].val;
+        }
+        joins[..n].reverse();
+        /* leaf i's compare: the first one's is the first join's
+         * operand, leaf i's (i >= 1) its join's second */
+        let mut eqs = [ValueId(0); 64];
+        let mut leaves = [LocalId(0); 64];
+        for i in 0..=n {
+            let e = if i == 0 {
+                let Some(&Op::Alu(_, s)) = m.def(joins[0]) else { return Err(bad()) };
+                s[0].val
+            } else {
+                let Some(&Op::Alu(_, s)) = m.def(joins[i - 1]) else { return Err(bad()) };
+                s[1].val
+            };
+            eqs[i] = e;
+            leaves[i] = compare_leaf(m, e).ok_or_else(bad)?;
+        }
+        let mut runs = [(0usize, 0usize); 64];
+        super::aggregates::compare_fields(m, &leaves[..=n], &mut runs).ok_or_else(bad)?;
+        let k = 1 + joins[..n].iter().position(|&j| j == v).ok_or_else(bad)?;
+        let (start, len) = runs[k];
+        let op = if structure_ne(m, v) { NirOp::Ior } else { NirOp::Iand };
+        /* the value of leaf i's compare, of join i (leaf i's, i >= 1) */
+        let leaf = |t: &mut Self, i: usize| t.src(Src { val: eqs[i], swizzle: [0; 4] }, 1);
+        let join = |t: &mut Self, i: usize| {
+            if i == 0 {
+                leaf(t, 0)
+            } else {
+                t.src(Src { val: joins[i - 1], swizzle: [0; 4] }, 1)
+            }
+        };
+        let make = |t: &mut Self, a: AluSrc, b: AluSrc| -> Result<DefId, PassError> {
+            t.b.fp_math_ctrl = 0;
+            let out = t.b.alu(op, &[a, b]);
+            t.b.fp_math_ctrl = fp::FAST_MATH;
+            out.map_err(PassError::from)
+        };
+        let carried = |t: &mut Self, x: AluSrc| t.swizzle(x, 1);
+        if len == 1 {
+            let (a, b) = (join(self, k - 1)?, leaf(self, k)?);
+            return make(self, a, b);
+        }
+        let j = k - start;
+        if j == 0 {
+            /* a structure field's first leaf: the join so far, carried */
+            let a = join(self, k - 1)?;
+            return carried(self, a);
+        }
+        let inner = if j == 1 { leaf(self, k - 1)? } else { join(self, k - 1)? };
+        let b = leaf(self, k)?;
+        let inner = make(self, inner, b)?;
+        if j + 1 < len || start == 0 {
+            return Ok(inner);
+        }
+        let outer = join(self, start)?;
+        make(self, outer, AluSrc::from(inner))
     }
 
     /// `any(v)` and `all(v)`: Mesa's bodies are `any_nequal(v, false)` and
