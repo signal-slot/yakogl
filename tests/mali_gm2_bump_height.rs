@@ -77,6 +77,13 @@ const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; attribute vec3 a_n;
 /// What no gm2_bumph reference draws stays refused as TEX_MULTI (section
 /// 6.5): a mediump computed coordinate beside a lit colour, a uniform in
 /// the colour, and two textures.
+///
+/// The shader NIR path (feature `mali-shader-nir`) takes the first, the
+/// mediump computed coordinate (plan #557 invariance-snir: `c` read in
+/// `dx`'s right-hand side, from_ir glsl_ir.rs `grafts`): measured out of
+/// the tree against Mesa 26.2.1's drm-shim draw (tools/mali/deqp_ref.sh,
+/// `--uniform-values`), every region is Mesa's to the byte. No reference
+/// of it is in the tree, so here it only compiles.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let head = "precision mediump float; uniform sampler2D s; uniform sampler2D s1; uniform float u; \
@@ -89,8 +96,14 @@ fn forms_without_a_reference_stay_refused() {
         "float c = texture2D(s, v_uv).x; float dx = texture2D(s1, v_uv + vec2(0.125, 0.0)).x - c; \
          gl_FragColor = vec4(v_n - 13.0 * dx * v_t, 1.0);",
     ];
-    for b in bodies {
+    for (i, b) in bodies.into_iter().enumerate() {
         let fs = format!("{head} {b} }}");
+        if i == 0 && cfg!(feature = "mali-shader-nir") {
+            if let Err(e) = mali_ref::compile_pair(VS, &fs) {
+                panic!("`{b}`: the shader NIR path refuses it: {e}");
+            }
+            continue;
+        }
         match mali_ref::compile_pair(VS, &fs) {
             Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
             Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),

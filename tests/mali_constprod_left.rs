@@ -45,8 +45,17 @@ fn gm2_cprod_4_a_constant_times_a_product_with_a_constant_matches_its_reference(
 /// r3^`. Ours is the same 58 words but for word 1, `FADD.f32 r3, u11.w0,
 /// r1`: the two operands of the sum exchanged, the same result bit for bit
 /// (an fp32 add is commutative). No other word, fact or region differs.
+///
+/// The shader NIR path (feature `mali-shader-nir`, plan #557
+/// invariance-snir: a grafted local read in a later grafted local's
+/// right-hand side, from_ir glsl_ir.rs `grafts`) takes the program: the
+/// pair is its reference to the byte.
 #[test]
 fn gm2_cprod_5_differs_in_one_commutative_sum() {
+    if cfg!(feature = "mali-shader-nir") {
+        mali_ref::assert_matches_unset("gm2_cprod_5");
+        return;
+    }
     let r = mali_ref::Reference::load_unset("gm2_cprod_5");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("gm2_cprod_5 is refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
