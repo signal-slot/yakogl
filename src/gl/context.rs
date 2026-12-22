@@ -1991,6 +1991,8 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
             /* the GPU side keys on the group, not on a context: the last
              * context of the group may be gone already */
             super::draw::release_program_in(group, obj_name(i, OBJ_PROGRAM));
+            /* its side state: the location range, the heap blocks, the flags */
+            super::program::slot_state_release(group, i);
             let p = &mut objects(group).programs[i];
             p.free_uniforms();
             crate::shaderc::release_shader(&p.rvs);

@@ -1813,6 +1813,10 @@ pub struct TestGl {
     /// The stages [`TestGl::mark_stage_offline`] took the record from: the
     /// program's copy of each, released when the context is gone.
     offline: core::cell::RefCell<Vec<crate::shaderc::ShcShader>>,
+    /// `util::heap_thread_net` before the context was made: the guard's drop
+    /// asserts the count is back there.
+    #[cfg(feature = "host-test")]
+    heap_start: usize,
     _serial: MutexGuard<'static, ()>,
 }
 
@@ -1825,6 +1829,8 @@ impl TestGl {
         /* a line another test logged first through glog_once! logs again */
         crate::osal::new_log_epoch();
         *MOCK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mock::default());
+        #[cfg(feature = "host-test")]
+        let heap_start = crate::util::heap_thread_net();
         // SAFETY: tests are serialised by SERIAL; the tables are statics.
         let ctx = unsafe {
             reset_library_statics();
@@ -1833,7 +1839,13 @@ impl TestGl {
             context::gl_context_create(w, h)
         };
         assert!(!ctx.is_null(), "context pool exhausted");
-        let gl = TestGl { ctx, offline: core::cell::RefCell::new(Vec::new()), _serial: serial };
+        let gl = TestGl {
+            ctx,
+            offline: core::cell::RefCell::new(Vec::new()),
+            #[cfg(feature = "host-test")]
+            heap_start,
+            _serial: serial,
+        };
         gl.clear_recordings();
         gl
     }
@@ -2394,6 +2406,12 @@ impl Drop for TestGl {
         for stage in self.offline.borrow_mut().drain(..) {
             crate::shaderc::release_shader(&stage);
         }
+        /* the context and its share group are gone, and with them every
+         * heap block the library took on this thread since the guard was
+         * made (`util::malloc`): a path that keeps a block past its object
+         * fails the test that reached it (issue #31259) */
+        #[cfg(feature = "host-test")]
+        let heap_held = crate::util::heap_thread_net().wrapping_sub(self.heap_start);
         /* the GPU runs what was submitted */
         with_mock(|m| m.complete(m.last_fence));
         let faults = with_mock(|m| core::mem::take(&mut m.faults));
@@ -2407,6 +2425,14 @@ impl Drop for TestGl {
         HOLDS_SERIAL.with(|c| c.set(false));
         if !faults.is_empty() && !std::thread::panicking() {
             panic!("mock OSAL/backend faults:\n  {}", faults.join("\n  "));
+        }
+        #[cfg(feature = "host-test")]
+        if heap_held != 0 && !std::thread::panicking() {
+            panic!(
+                "the test ends with {} byte(s) of the C heap still held (util::malloc; wrapping): \
+                 an object went without one of its blocks",
+                heap_held as isize
+            );
         }
     }
 }
