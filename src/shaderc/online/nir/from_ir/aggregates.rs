@@ -60,8 +60,9 @@
 //! the elements of one array at one place of the chain, an array assigned
 //! whole (ES 3.00), a constructor of constants, of a structure nested
 //! deeper than one field or whose last argument is a structure, a
-//! structure GLSL grafts, a 16-bit local other than an array of floats (a
-//! mediump matrix is the precision work's).
+//! structure GLSL grafts other than a constructor's (aggregate_select.rs),
+//! a 16-bit local other than an array of floats (a mediump matrix is the
+//! precision work's).
 
 use super::vars::float_type;
 /* the parent's imports and items, as the other files of the translation */
@@ -110,7 +111,7 @@ struct Path {
 const MAX_DEPTH: u32 = 16;
 
 /// The slots a value of type `ty` (an entry of `m.aggregates`) takes.
-fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
+pub(super) fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
     if depth > MAX_DEPTH {
         return None;
     }
@@ -237,7 +238,7 @@ pub(super) fn in_structure(m: &Module<'_>, l: LocalId) -> bool {
 }
 
 /// Whether the type `ty` holds a structure.
-fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
+pub(super) fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
     match m.aggregates.get(usize::from(ty)) {
         Some(Aggregate::Struct { .. }) => true,
         Some(&Aggregate::Array { elem, .. }) => holds_struct(m, elem),
@@ -585,7 +586,7 @@ fn write(m: &Module<'_>, first: ValueId) -> Result<Write, PassError> {
 /// a loop's body), that holds instruction `v`, from `v` to the block's
 /// end: a write at a run-time index is stores of one block, at the top of
 /// `main` or in a loop's body (`for (..) { a[i] = ..; }`).
-fn block_from<'a>(m: &Module<'a>, r: ir::Range, v: ValueId, depth: u32) -> Option<&'a [Node]> {
+pub(super) fn block_from<'a>(m: &Module<'a>, r: ir::Range, v: ValueId, depth: u32) -> Option<&'a [Node]> {
     if depth > MAX_DEPTH {
         return None;
     }
@@ -744,15 +745,15 @@ pub(super) fn spare_element_read(m: &Module<'_>, i: usize) -> bool {
 
 /// An assignment to a whole structure ([`Origin::Whole`]): the form of its
 /// right-hand side, and its stores in the order stored.
-struct Whole {
+pub(super) struct Whole {
     rhs: ir::MatRhs,
-    n: usize,
-    stores: [ValueId; MAX_ELEMENTS],
+    pub(super) n: usize,
+    pub(super) stores: [ValueId; MAX_ELEMENTS],
 }
 
 /// The assignment to a whole structure that the store `v` is of: the
 /// stores marked from slot 0 up, in instruction order.
-fn whole(m: &Module<'_>, v: ValueId) -> Result<Whole, PassError> {
+pub(super) fn whole(m: &Module<'_>, v: ValueId) -> Result<Whole, PassError> {
     let bad = || shape("an assignment to a whole structure whose stores the IR does not keep together");
     let mut cur: Option<Whole> = None;
     for i in 0..m.instrs.len() {
@@ -895,8 +896,9 @@ fn whole_copies(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(),
 
 /// The locals of several slots that GLSL removes or keeps otherwise than
 /// the IR: a holder no instruction reads is dead code
-/// (`do_dead_code_unlinked`, opt_dead_code.cpp:167), and a structure is
-/// built in the next step.
+/// (`do_dead_code_unlinked`, opt_dead_code.cpp:167). A structure is built
+/// in the next step; the shapes of one GLSL grafts that are not built are
+/// refused here (aggregate_select.rs).
 pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
     for x in m.aggregates {
         let Aggregate::Decl { first, ty } = *x else { continue };
@@ -909,12 +911,8 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
         if !m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if of(local))) {
             return Err(shape("an array or structure local never read (GLSL's dead code removes its assignments)"));
         }
-        if !holds_struct(m, ty) {
-            continue;
-        }
-        grafted_structure(m, first.0, n)?;
     }
-    Ok(())
+    super::aggregate_select::refused(m)
 }
 
 /// The key bit of an argument's own `record_ctor` ([`Tx::record_ctor_var`]).
@@ -1048,64 +1046,6 @@ pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
             }
         }
     }
-}
-
-/// GLSL's tree grafting moves the right-hand side of a variable assigned
-/// whole once and dereferenced once more to that dereference when it is a
-/// graft site (opt_tree_grafting.cpp:348-367, `assigned_count` 1 and
-/// `referenced_count` 2): a structure copied whole is then copied from
-/// its own right-hand side (`t = s` of `S s = S(..)` copies the
-/// `record_ctor`). Refused: a structure local (not a global, :366) whose
-/// one assignment is whole and whose one other dereference is a whole
-/// copy.
-fn grafted_structure(m: &Module<'_>, first: u32, n: u32) -> Result<(), PassError> {
-    if first < u32::from(m.global_locals) {
-        return Ok(());
-    }
-    let of = |l: LocalId| (first..first + n).contains(&l.0);
-    let (mut assigned, mut whole_stores, mut reads, mut copies) = (0u32, 0u32, 0u32, 0u32);
-    for (i, op) in m.instrs.iter().enumerate() {
-        match *op {
-            Op::StoreLocal { local, .. } if of(local) => match m.origin_of(ValueId(i as u32)) {
-                Some(Origin::Whole { slot: 0, .. }) => {
-                    assigned += 1;
-                    whole_stores += 1;
-                }
-                Some(Origin::Whole { .. }) => {}
-                _ => assigned += 1,
-            },
-            Op::StoreLocal { src, .. }
-                if matches!(
-                    m.origin_of(ValueId(i as u32)),
-                    Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Variable })
-                ) =>
-            {
-                if matches!(m.def(src.val), Some(&Op::LoadLocal { local, .. }) if of(local)) {
-                    copies += 1;
-                    reads += 1;
-                }
-            }
-            Op::LoadLocal { local, .. } if of(local) => {
-                /* a whole copy's read of a slot other than its first is
-                 * the same dereference */
-                let in_copy = m.instrs.iter().enumerate().any(|(k, x)| {
-                    matches!(*x, Op::StoreLocal { src, .. } if src.val.0 as usize == i)
-                        && matches!(
-                            m.origin_of(ValueId(k as u32)),
-                            Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. })
-                        )
-                });
-                if !in_copy {
-                    reads += 1;
-                }
-            }
-            _ => {}
-        }
-    }
-    if assigned == 1 && whole_stores == 1 && reads == 1 && copies == 1 {
-        return Err(shape("a structure assigned whole once and copied whole once (GLSL grafts it: not built)"));
-    }
-    Ok(())
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
@@ -1392,7 +1332,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Err(shape("a structure copy after a value of a later statement"));
                 }
                 let dd = self.chain_deref(d0, dlen, None)?;
-                let sd = self.chain_deref(s0, slen, None)?;
+                /* `t = s` of a structure GLSL grafted: `t = record_ctor` */
+                let sd = match super::aggregate_select::graft_source(m, w.stores[0]) {
+                    Some(ctor) => {
+                        let rc = self.record_ctor_var(ctor.0, sty)?;
+                        self.b.deref_var(rc)?
+                    }
+                    None => self.chain_deref(s0, slen, None)?,
+                };
                 self.split_copy(dd, sd, dty, 0)?;
                 self.end_statement()
             }
@@ -1463,6 +1410,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.ctor_field_store(rc, g as u32, src, write_mask)?;
         if k + 1 < w.n {
             return Ok(());
+        }
+        /* grafted into the structure's one copy (aggregate_select.rs) */
+        if super::aggregate_select::ctor_grafted(m, w.stores[0]) {
+            return self.end_statement();
         }
         let dd = self.chain_deref(d0, dlen, None)?;
         let sd = self.b.deref_var(rc)?;
