@@ -43,7 +43,11 @@
 //!   expansion's steps read too);
 //! - the body's `return e` stores `e` in `return_tmp`; after the copies
 //!   back, `<name>_retval` is stored from it, and the caller's read of the
-//!   call's value is a read of `<name>_retval`.
+//!   call's value is a read of `<name>_retval`. A built-in's call returned
+//!   bare (`return all(...)`) is first stored in the built-in's own
+//!   `<b>_retval`, which `return_tmp` is stored from ([`bare_retval`]);
+//!   a one-lane parameter of a constant argument read as an operation's
+//!   operand is a scalar operand ([`Emit::scalar_reads`]).
 //!
 //! The walk ([`Calls`]) then has the body apart: the edges of GLSL's basic
 //! blocks around it (cf.rs `steps`) and its own initializers at its top
@@ -205,6 +209,10 @@ struct Plan {
     /// The returns store `ret` themselves (the front end's result slot,
     /// [`UserCall::slot`]): no store of the value at the body's end.
     slot: bool,
+    /// `return b(...)` of a built-in's call `b`: the built-in's
+    /// `<b>_retval`, which the return reads ([`bare_retval`]; u32::MAX:
+    /// none).
+    bare: u32,
 }
 
 /// An `out` or `inout` argument that is a 16-bit local, which a 32-bit
@@ -415,6 +423,14 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
             _ => u32::MAX,
         };
+        let bare = match c.ret.filter(|_| c.slot.is_none()) {
+            Some(v) if bare_retval(m, v)? => {
+                let l = locals.len() as u32;
+                push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
+                l
+            }
+            _ => u32::MAX,
+        };
         /* the `out` and `inout` arguments of 16-bit locals */
         for p in c.params {
             let CallParam::Slot { local: slot, out: true, inout, .. } = *p else { continue };
@@ -448,6 +464,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             lowerp,
             ret_low,
             slot: c.slot.is_some(),
+            bare,
         });
     }
     /* each call's copy of the callee's variables a name of its own, one
@@ -1309,6 +1326,13 @@ impl<'a> Emit<'_, 'a> {
                 if let Some(v) = c.ret.filter(|_| !p.slot) {
                     let s = self.operands(&[v], out)?[0];
                     let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
+                    /* a built-in's value through its `<name>_retval` */
+                    let s = if p.bare != u32::MAX {
+                        self.store(p.bare, c.ret_ty, s, v.val, out)?;
+                        Src::id(ValueId(self.load(p.bare, c.ret_ty, v.val, out)?))
+                    } else {
+                        s
+                    };
                     let s = if p.ret_low != u32::MAX {
                         self.store(p.ret_low, c.ret_ty, s, v.val, out)?;
                         Src::id(ValueId(self.load_as(p.ret_low, c.ret_ty, Prec::High, v.val, out)?))
@@ -1438,6 +1462,27 @@ impl<'a> Emit<'_, 'a> {
         Ok(new)
     }
 
+    /// An operation's operands `old` read as `new`: a one-lane parameter
+    /// whose argument is a constant, read into several lanes. The front end
+    /// records no form of a constant's read (lower.rs `set_splat`), and
+    /// the body reads the parameter's variable: an operation's operand is
+    /// a scalar operand ([`Splat::Scalar`]), as nir_build_alu broadcasts it.
+    fn scalar_reads(&mut self, old: &[Src], new: &[Src]) {
+        for (o, n) in old.iter().zip(new) {
+            let konst = super::int_bool::is_konst(self.m, o.val);
+            let read = self.instrs.as_slice().get(n.val.0 as usize).copied();
+            let Some(Op::LoadLocal { comps: 1, index: None, .. }) = read else { continue };
+            if !konst || self.param_of(o.val.0).is_none() {
+                continue;
+            }
+            if let Some(x) = self.splat.as_mut_slice().get_mut(n.val.0 as usize) {
+                if *x == Splat::None {
+                    *x = Splat::Scalar;
+                }
+            }
+        }
+    }
+
     /// The read of `<name>_retval` of the call made whose value `v` is.
     fn call_value(&self, v: ValueId) -> Option<u32> {
         let k = self.calls.iter().position(|c| c.ret.is_some_and(|r| r.val == v))?;
@@ -1514,6 +1559,9 @@ impl<'a> Emit<'_, 'a> {
             return Err(shape("an instruction of more than 8 sources"));
         }
         let new = self.operands(&srcs[..ns], out)?;
+        if let Op::Alu(..) = op {
+            self.scalar_reads(&srcs[..ns], &new[..ns]);
+        }
         let mut k = 0;
         map_srcs(&mut op, &mut |s| {
             if let Some(x) = new.get(k) {
@@ -1708,11 +1756,32 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 }
 
-/// A built-in's call that a function returns bare (`return all(...)`):
-/// GLSL grafts nothing into a return value (opt_tree_grafting.cpp has no
-/// `ir_return`), so the built-in's `<name>_retval` stays and the return
-/// copies it; the translation makes the built-in's value in place. Not
-/// built: refused by name.
+/// `return b(...)`, the value a function returns (`v`) a built-in's call:
+/// ast_to_hir inlines the built-in at once (ast_function.cpp:672-693,
+/// `ir_call::generate_inline`), which assigns its body's value to a new
+/// temporary `<b>_retval`, and the return reads that variable. GLSL grafts
+/// nothing into a return value (opt_tree_grafting.cpp has no
+/// `ir_return`), so the variable stays: glsl_to_nir stores the built-in's
+/// value in it and `return_tmp` from its read (glsl_to_nir.cpp:870-891),
+/// one `mov` more at the `ssa` point than a value made in place. Made for
+/// a value of 32 bits; a mediump or lowp float's `<b>_retval` is a 16-bit
+/// temporary lower_precision returns through a `lowerp`
+/// (lower_precision.cpp:1173-1199), which is not made: refused by name.
+fn bare_retval(m: &Module<'_>, v: Src) -> Result<bool, PassError> {
+    if !matches!(m.origin_of(v.val), Some(Origin::Builtin { .. })) {
+        return Ok(false);
+    }
+    let half = m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val);
+    if half {
+        return Err(shape("a 16-bit built-in's call a function returns bare (its 16-bit _retval; not built)"));
+    }
+    Ok(true)
+}
+
+/// A built-in's call that a function returns bare into the front end's
+/// result slot (a function that returns before its end): the store of
+/// the slot reads the built-in's value, whose `<name>_retval`
+/// ([`bare_retval`]) is not made there. Refused by name.
 pub(super) fn returned_builtins(m: &Module<'_>, roles: &[Role]) -> Result<(), PassError> {
     for op in m.instrs {
         let Op::StoreLocal { local, src, .. } = *op else { continue };
