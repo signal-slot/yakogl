@@ -60,7 +60,7 @@ const GLMARK2: [(&str, &str, u32, u32); 8] = [
     ("37f46ae8961221f2", "vert", 4, 3),   // depth vertex; etna 4, 3
     ("928e172a68b7f175", "frag", 2, 3),   // depth fragment; etna 2, 2
     ("b9d18073e5979540", "vert", 9, 4),   // ground vertex; etna 7, 4
-    ("cf4bf899d84af04d", "frag", 12, 5),  // ground fragment; etna 11, 4
+    ("cf4bf899d84af04d", "frag", 11, 5),  // ground fragment; etna 11, 4
     ("6964fcf6aaac9739", "vert", 17, 5),  // horse vertex; etna 14, 4
     ("474800a67afed087", "frag", 1, 2),   // horse fragment; etna 1, 2
     ("7215f4f5052a383c", "vert", 19, 5),  // refract vertex; etna 19, 5
