@@ -2225,14 +2225,27 @@ fn link_attrib_layout(
 /// the attribute relink's does (released when the program is linked again
 /// or deleted). Ok when it builds none (1), or has no such path; Err after
 /// writing the link error.
-fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_LOG_SIZE]) -> Result<(), LinkFailure> {
+///
+/// The record it builds fetches what its code reads, and a varying the
+/// fragment shader does not read takes the attributes only it read out of
+/// the code (the PowerVR's link, #29942). Those stay active attributes of
+/// the program (ES 2.0 2.10.4, #31408): then Ok(Some(the shader's own
+/// active attributes)), kept by the caller as the program's
+/// (`active_attribs`), and the GL answers from them.
+fn link_vs_for_fs(
+    p: &mut GlProgram,
+    longs: &[HeapName],
+    explicit: &ExplicitAttribs,
+    vs_src: *const c_char,
+    log: &mut [u8; INFO_LOG_SIZE],
+) -> Result<Option<ActiveAttribs>, LinkFailure> {
     let Some(relink) = shaderc::backend().and_then(|b| b.compile_vs_linked) else {
-        return Ok(());
+        return Ok(None);
     };
     if vs_src.is_null() {
         /* no source to build from: the shader's own is the program's, and
          * the back end's link rules say whether that pairs */
-        return Ok(());
+        return Ok(None);
     }
     let mut out = ShcShader::ZERO;
     let mut clog = [0u8; INFO_LOG_SIZE];
@@ -2245,11 +2258,13 @@ fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_
     });
     note.done(super::compile_note::Kind::App, "glLinkProgram vertex for fragment", shaderc::SHC_STAGE_VERTEX, rc);
     match rc {
-        1 => Ok(()),
+        1 => Ok(None),
         0 => {
+            /* read from the shader's own record before it goes */
+            let own = dropped_attribs(&p.rvs, &out).then(|| own_active_attribs(p, longs, explicit)).flatten();
             shaderc::release_shader(&p.rvs);
             p.rvs = out;
-            Ok(())
+            Ok(own)
         }
         _ => {
             write_log(
@@ -2262,6 +2277,51 @@ fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_
             Err(LinkFailure::of(rc))
         }
     }
+}
+
+/// Does the program's vertex shader `linked` lack an attribute the shader's
+/// own record `own` has a row for (by whole name)?
+fn dropped_attribs(own: &ShcShader, linked: &ShcShader) -> bool {
+    let rows = |sh: &ShcShader| (sh.num_attribs as usize).min(sh.attribs.len());
+    (0..rows(own)).any(|i| {
+        let name = shaderc::attrib_name(own, i);
+        !(0..rows(linked)).any(|j| shaderc::attrib_name(linked, j) == name)
+    })
+}
+
+/// The active attributes of the shader's own record (`p.rvs`, compiled
+/// with no link), one entry per attribute in row order (a matrix's further
+/// columns are no entry), each at the generic index glGetAttribLocation
+/// gives a record row ([`build_attrib_indices`]): its binding unless the
+/// shader places it (`explicit`), else its own location. None when a row
+/// carries no `gl_type` or the heap has no room for a long name: then the
+/// record's rows answer, as before.
+fn own_active_attribs(p: &GlProgram, longs: &[HeapName], explicit: &ExplicitAttribs) -> Option<ActiveAttribs> {
+    let rvs = &p.rvs;
+    let rows = (rvs.num_attribs as usize).min(rvs.attribs.len());
+    let mut out = ActiveAttribs { map: ShcAttribMap::ZERO, long: [HeapName::NONE; SHC_MAX_DECLARED_ATTRIBS] };
+    for i in (0..rows).filter(|&i| attrib_is_whole(p, i)) {
+        let a = &rvs.attribs[i];
+        if a.gl_type == 0 {
+            return None;
+        }
+        let name = shaderc::attrib_name(rvs, i);
+        let location =
+            if explicit.get(name).is_some() { a.location } else { bound_index(p, longs, name).unwrap_or(a.location) };
+        let k = out.map.count as usize;
+        let d = out.map.b.get_mut(k)?;
+        *d = ShcAttribBinding {
+            name: a.name,
+            location,
+            columns: gl_type_shape(a.gl_type).0.max(1) as u8,
+            gl_type: a.gl_type,
+            active: 1,
+            decl: shaderc::attrib_decl(rvs, i),
+        };
+        out.long[k] = heap_name::keep(&mut d.name, name).ok()?;
+        out.map.count += 1;
+    }
+    Some(out)
 }
 
 /// The active attributes of a relinked program, in declaration order: the
@@ -2667,16 +2727,25 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         }
     }
     let captures = Captures(shaderc::set_link_captures(!crate::REPORT_ES2 && inputs.tf.count > 0));
+    let mut for_fs = None;
     let relinked = link_attrib_layout(ctx, program, p, vs_src, &explicit, log).and_then(|r| match r {
-        None => link_vs_for_fs(p, vs_src, log).map(|()| None),
+        None => link_vs_for_fs(p, bind_longs(ctx, program), &explicit, vs_src, log).map(|own| {
+            for_fs = own;
+            None
+        }),
         some => Ok(some),
     });
     drop(captures);
     match relinked? {
         /* the vertex shader for the fragment shader (with a map, the
          * attribute relink's call carried the fragment shader already):
-         * done above */
-        None => {}
+         * done above; when its code dropped an attribute the shader reads,
+         * the shader's own active attributes are the program's */
+        None => {
+            if let Some(own) = for_fs {
+                keep_active_attribs(&mut st.active_attribs[ctx][obj_index(program)], own);
+            }
+        }
         Some(active) => {
             st.relinked[ctx][obj_index(program)] = true;
             if let Some(active) = active {
