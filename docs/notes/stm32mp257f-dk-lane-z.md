@@ -49,11 +49,10 @@ Board session `board-confirm` (the DK, images built from origin/main
 | `20261211-1434-deqp_conv_wide-` | dEQP conversion shards, wide masks |
 | `20261211-1436-gltest_lanez_ab2-` | second A/B boot |
 
-The redacted slices are the directories `tools/cts/log/*-mp2-*` and
-`tools/cts/log/*-stm32mp257f-dk-*` that `dk-lane-z-slice` added for these
-records (the consoles are external, judged; a full Linux boot tail is in some
-of them). Read each slice's own README for its name; this note quotes none of
-its counts.
+Those eight records have no slice directory of their own: no slice in
+`tools/cts/log/` was added for them. The confirming runs on later origin/main
+images are the slices named in section 9. Read each slice's own README for its
+name; this note quotes none of its counts.
 
 **Within a boot, the literal arm does not matter.** With the lane-z A/B image,
 the three arms (profile, immediate, constant file) of case 189 gave identical
@@ -472,11 +471,51 @@ row); that is `q11-linewidth`'s to reword, and was left alone here.
 
 ## 8. Evidence in the tree
 
-- `tools/cts/log/*-mp2-*`, `tools/cts/log/*-stm32mp257f-dk-*`: the
-  `dk-lane-z-slice` slices (gl_test, targeted shards, sweep halves).
+- `tools/cts/log/2026-12-12-mp2-gles2-7abb37b1-shards000-022`,
+  `...-shards023-045`, `...-shards046-068`,
+  `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `...-shards092-114`,
+  `...-shards115-137`, `2026-12-13-mp2-gltest-7abb37b1`,
+  `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `...-shards023-045`,
+  `...-shards046-068`, `2026-12-15-mp2-gltest-2f540d98`,
+  `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `...-shards115-137` (six
+  parts, `023-045`, `046-068`, `069-091`, `092-114`, `115-137`): the DK's
+  runs on origin/main images, listed in section 9.
 - `tests/vivante_st_texture_renderer.rs`, `tests/vivante_st_int_literals.rs`,
   `tests/vivante_st_profile.rs`, `tests/vivante_lane_z_knob.rs`: what the host
   pins for the gate and the knob.
 - `tests/vivante_lane_z_zw_split.rs`, `tests/vivante_st_zw_split_default.rs`:
   the z/w split under the knob and as the ST row's default (6.8).
 - `tools/probes/stm32mp257f_dk/mp2_bootstate`: the boot-state probe.
+
+## 9. Confirming runs on origin/main
+
+Both fixes, the ST constant-file literal gate (`4bba247ee`) and the ST row's
+`line_width_range` 1..16 with the glLineWidth clamp (`67910ff41`), are
+ancestors of every image below: of board-confirm's `1258e7c7` already, and so
+of `7abb37b1` and `f2538b20`. They are also in `2f540d98`'s history. That
+commit is not an ancestor of the clone this note was written in, so its
+slices stand on their own README's word for the image. No slice holds a run
+of the fixes at `1258e7c7` itself (section 2).
+
+Where each `mp2-gltest-diff:` / `mp2-p9-diff:` line is kept (grep for the
+prefix; the figures are not copied here):
+
+| run | commit | slices | raw records (gitignored, `records/stm32mp257f-dk/`) | diff line kept in |
+| --- | --- | --- | --- | --- |
+| gl_test set | `7abb37b1` | `2026-12-13-mp2-gltest-7abb37b1` | `20261213-1717-gltest-set-7abb37b1` | `mp2-gltest-diff:` in that slice's `README.md` (the same for both runs) |
+| gl_test set | `2f540d98` | `2026-12-15-mp2-gltest-2f540d98` | `20261215-0156-gltest-set-2f540d98` | `mp2-gltest-diff:` per run in that slice's `README.md` |
+| dEQP-GLES2, 138 shards in six parts | `7abb37b1` | `2026-12-12-mp2-gles2-7abb37b1-shards000-022`, `-shards023-045`, `-shards046-068`, `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `-shards092-114`, `-shards115-137` | `20261212-HHMM-shard-NNNN-7abb37b1` and `20261213-HHMM-shard-NNNN-7abb37b1` per shard | `mp2-p9-diff:` once per part, in the commit message of the commit that added the part (`4314356a9`, `3235eae20`, `5f67a1b57`, `c6f7c34d3`, `2bab7d339`, `83811a17a`); not in the slices |
+| dEQP-GLES2, parts 1 to 3 only | `2f540d98` | `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `-shards023-045`, `-shards046-068` | `gles2-2f540d98-p1`, `gles2-2f540d98-shards023-045`, `gles2-2f540d98-shards046-068` | `mp2-p9-diff:` in the commit message of each part (`36bcf9250`, `ab193555d`, `9256005df`); not in the slices |
+| dEQP-GLES2, 138 shards in six parts, z/w split default | `f2538b20` | `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `-shards115-137` | per shard, see each README | no `mp2-p9-diff:` line in the slices or in the commit messages (`55defd6b0`, `16cafc922`, `2b121ebf4`, `d3b248c88`, `0ee139bb5`, `e7fdd7075`) |
+
+What is missing, not invented:
+
+- gl_test 6, 11, 47, 182, 189 alone and the fragment-arithmetic and
+  `texture.filtering.2d` shards at `1258e7c7`: records only (section 2), no
+  slice, no kept `mp2-gltest-diff:` line.
+- One `mp2-p9-diff:` line over the whole 138-shard sweep: none is kept for any
+  commit; each part has its own line. A whole-sweep line would come from
+  `tools/cts/mp2-p9-diff.py --report-only` over all 138 shard logs of one
+  commit's slices (the `7abb37b1` ones are complete); that run would produce
+  it. The `f2538b20` sweep has no part line either.
+- The `2f540d98` sweep stops at part 3; parts 4 to 6 were not run there.
