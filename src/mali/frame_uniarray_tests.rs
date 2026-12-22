@@ -480,6 +480,7 @@ fn vs_meta(ubo: &[crate::shaderc::online::mali::select::UboRow]) -> Result<super
         forms_at_link: false,
         program: 0,
         awaits_program: None,
+        tls_size: 0,
     };
     super::program::StageMeta::of(&r)
 }

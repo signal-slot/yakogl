@@ -929,8 +929,8 @@ fn each_fragment_intrinsic_refusal_is_by_name() {
             "a derivative whose every use ignores its sign (Mesa leaves out the sign fix)",
         ),
         (
-            "    32     %0 = load_const (0x00000000)\n                @store_scratch (%0 (0x0), %0 (0x0)) (align_mul=4, align_offset=0, wrmask=x)\n".into(),
-            "scratch memory (load_scratch, store_scratch: the BIR has no thread-local load or store)",
+            "    32     %0 = load_const (0x00000000)\n    8      %1 = load_const (0x01)\n                @store_scratch (%1 (0x1), %0 (0x0)) (align_mul=4, align_offset=0, wrmask=x)\n".into(),
+            "a scratch access of other than 16, 32, 48, 64, 96 or 128 bits",
         ),
     ];
     for (body, shape) in cases {

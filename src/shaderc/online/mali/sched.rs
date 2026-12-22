@@ -241,8 +241,8 @@ impl<'s> Dag<'s> {
 /// instructions before its branch, for the messages here.
 fn create_dag(ins: &[Ins], dag: &mut Dag<'_>) {
     let mut last_write = [None::<u16>; MAX_NODES];
-    /* no LOAD is selected here, so only a DISCARD ever records a memory
-     * load (:141-149) */
+    /* a thread-local LOAD and a DISCARD record a memory load (:70-82,
+     * :141-149) */
     let (mut coverage, mut preload, mut memory_load, mut memory_store) = (None, None, None::<u16>, None);
     for (k, i) in ins.iter().enumerate() {
         let node = Some(k as u16);
@@ -271,10 +271,17 @@ fn create_dag(ins: &[Ins], dag: &mut Dag<'_>) {
                 dag.add(node, coverage);
                 coverage = node;
             }
+            /* a LOAD of the thread-local segment: after the last store,
+             * and chained to the last load (:70-82) */
+            Msg::Load if matches!(i.op, Op::LoadTls { .. }) => {
+                dag.add(node, memory_store);
+                dag.add(node, memory_load);
+                memory_load = node;
+            }
             /* attribute and varying loads reorder freely (they are not
-             * LD_TEX), and so do texture look-ups (the `default` arm); the
-             * one LOAD selected here reads a UBO, "read-only so it can be
-             * moved around freely" (:70-82) */
+             * LD_TEX), and so do texture look-ups (the `default` arm); a
+             * LD_PKA reads a UBO, "read-only so it can be moved around
+             * freely" (:70-82) */
             Msg::Attribute | Msg::Varying | Msg::Tex | Msg::Load | Msg::None => {}
         }
         /* a DISCARD is serialised against ATEST (the coverage chain,

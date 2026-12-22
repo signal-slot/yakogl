@@ -113,6 +113,11 @@ pub enum Special {
     /// `lane_id` (page 3, entry 1): the lane's index in its quad, the sign
     /// fix of a derivative (docs/notes/mali-derivatives.md, section 1).
     LaneId,
+    /// `thread_local_pointer` (page 1, entry 1: `BIR_FAU_TLS_PTR`,
+    /// va_pack.c:85-86): the thread's scratch memory, the base of every
+    /// access of the thread-local segment (`bi_handle_segment`,
+    /// bifrost_compile.c:1051-1078).
+    ThreadLocalPointer,
 }
 
 /// A word of the sysval UBO a vertex shader reads (Mesa's
@@ -591,6 +596,11 @@ pub enum Op {
     /// Never `IADD_IMM`: Mesa's `saturate` shares a union with `clamp`
     /// (compiler.h:634-639), so `va_is_add_imm` refuses it.
     IaddU32Sat,
+    /// `IADD.u32 dest, a, b` without saturation (`bi_iadd_u32(b, base,
+    /// addr, false)`): the address of a thread-local access at a run-time
+    /// offset, `thread_local_pointer.w0` plus the offset
+    /// (`bi_handle_segment`, bifrost_compile.c:1067-1074).
+    IaddU32,
     /// `S16_TO_S32 dest, x.hN`: a 16-bit half sign-extended into a word
     /// (`nir_op_i2i32` of a 16-bit source, bifrost_compile.c:3205-3211: a
     /// 16-bit compare's mask widened for a 32-bit select).
@@ -648,6 +658,22 @@ pub enum Op {
     /// the store the no_psiz copy leaves out, bifrost_compile.c:4724-4750).
     StoreI16 {
         access: Access,
+    },
+    /// `STORE.i<bits>.force` of the thread-local segment (`store_scratch`,
+    /// `bi_emit_store(b, instr, BI_SEG_TL, VA_MEMORY_ACCESS_FORCE)`,
+    /// bifrost_compile.c:1747-1750): the data (the staging registers) at
+    /// the 64-bit address of sources 1 and 2 plus `offset` bytes.
+    StoreTls {
+        bits: u8,
+        offset: i16,
+    },
+    /// `LOAD.i<bits>.force.unsigned` of the thread-local segment
+    /// (`load_scratch`, `bi_emit_load`, bifrost_compile.c:1743-1746): the
+    /// staging destination from the 64-bit address of sources 0 and 1 plus
+    /// `offset` bytes, zero-extended to a word below 32 bits.
+    LoadTls {
+        bits: u8,
+        offset: i16,
     },
     /// Varying `index` of the varying buffer, `vecsize` f32 components,
     /// sampled at the centre, `.store` update; `flat` read as stored
@@ -884,6 +910,14 @@ pub const fn props(op: Op) -> Props {
         Op::StoreI32 { .. } | Op::StoreI16 { .. } => {
             Props { msg: Msg::Store, sr_count: SrCount::Fixed(1), sr_read: true, ..ALU }
         }
+        /* STORE, the words of the width, 1, 0, 0, 0 (STORE.i48 .. i128) */
+        Op::StoreTls { bits, .. } => {
+            Props { msg: Msg::Store, sr_count: SrCount::Fixed(bits.div_ceil(32)), sr_read: true, ..ALU }
+        }
+        /* LOAD, the words of the width, 0, 1, 0, 0 */
+        Op::LoadTls { bits, .. } => {
+            Props { msg: Msg::Load, sr_count: SrCount::Fixed(bits.div_ceil(32)), sr_write: true, ..ALU }
+        }
         /* VARYING, FORMAT, 0, 1, 0, 0 */
         Op::LdVarBufImmF32 { .. } | Op::LdVarSpecialF32 { .. } | Op::LdVarImmF32 { .. } => {
             Props { msg: Msg::Varying, sr_count: SrCount::Format, sr_write: true, ..ALU }
@@ -1010,7 +1044,8 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
             | Op::IcmpAndS32 { .. }
             | Op::IcmpAndU32 { .. }
             | Op::IaddS32
-            | Op::IaddU32Sat,
+            | Op::IaddU32Sat
+            | Op::IaddU32,
             0..=1,
         ) => info(false, false, true, false, 32),
         (Op::MuxI32 | Op::MuxBitI32 | Op::CselU32 { .. } | Op::CselS32 { .. }, 0..=3) => {
@@ -1055,6 +1090,8 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         (Op::LeaBufImm { .. }, 0) => info(false, false, false, false, 32),
         (Op::StoreI32 { .. } | Op::StoreI16 { .. }, 0) => info(false, false, false, false, 32),
         (Op::StoreI32 { .. } | Op::StoreI16 { .. }, 1) => info(false, false, false, false, 64),
+        (Op::StoreTls { .. }, 0) => info(false, false, false, false, 32),
+        (Op::StoreTls { .. }, 1) | (Op::LoadTls { .. }, 0) => info(false, false, false, false, 64),
         (Op::LdVarBufImmF32 { .. } | Op::LdVarSpecialF32 { .. } | Op::LdVarImmF32 { .. }, 0) => {
             info(false, false, false, false, 32)
         }
@@ -1126,7 +1163,7 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
 /// `valhall_opcodes[op].nr_staging_srcs`.
 pub const fn nr_staging_srcs(op: Op) -> usize {
     match op {
-        Op::StoreI32 { .. } | Op::StoreI16 { .. } | Op::Blend { .. } | Op::TexSingle { .. } => 1,
+        Op::StoreI32 { .. } | Op::StoreI16 { .. } | Op::StoreTls { .. } | Op::Blend { .. } | Op::TexSingle { .. } => 1,
         _ => 0,
     }
 }
@@ -1177,7 +1214,9 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::LdVarBufImmF32 { .. }
         | Op::LdVarSpecialF32 { .. }
         | Op::LdVarImmF32 { .. } => 1,
-        Op::StoreI32 { .. } | Op::StoreI16 { .. } | Op::TexSingle { .. } => 1,
+        Op::StoreI32 { .. } | Op::StoreI16 { .. } | Op::StoreTls { .. } | Op::LoadTls { .. } | Op::TexSingle { .. } => {
+            1
+        }
         Op::FaddF32
         | Op::FaddV2f16
         | Op::FmaxF32
@@ -1189,6 +1228,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::LdexpF32
         | Op::IaddS32
         | Op::IaddU32Sat
+        | Op::IaddU32
         | Op::IsubS32
         | Op::ImulI32
         | Op::V2f32ToV2f16

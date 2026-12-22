@@ -135,8 +135,11 @@ const DESIGN: &[(&str, Result<bool, &str>)] = &[
 /// the old walks give at 32 bits (steps V2, V3 of
 /// `docs/notes/mali-vsunif-lowering.md`), and the vector's lane at a
 /// run-time index, GLSL's `vector_insert` and `vector_extract`
-/// (src/shaderc/online/nir/from_ir/lanes.rs).
-const SNIR_EQUAL: &[&str] = &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite", "vec2_dynwrite", "vec2_subscript"];
+/// (src/shaderc/online/nir/from_ir/lanes.rs), and the local array read at
+/// a run-time index in scratch memory
+/// (src/shaderc/online/nir/lower_explicit_io.rs).
+const SNIR_EQUAL: &[&str] =
+    &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite", "tmp_float_const", "vec2_dynwrite", "vec2_subscript"];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsunif_{name}"))
@@ -358,9 +361,14 @@ fn tmp_dynwrite() {
 /// Compiles. Mesa keeps the 40-element `mediump float` array in thread-local
 /// storage (`STORE.i16` to `thread_local_pointer`, loads at run-time
 /// offsets; secondary offset 896): `vs.position` is 24 words ours, 104
-/// Mesa's (step V4).
+/// Mesa's (step V4). The shader NIR path keeps it in scratch memory as
+/// Panfrost does (src/shaderc/online/nir/lower_explicit_io.rs) and is
+/// byte-equal.
 #[test]
-#[ignore = "compiles but differs: Mesa's thread-local storage of the 40-element local array (vs.position 24 words ours, 104 Mesa's; step V4)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "compiles but differs: Mesa's thread-local storage of the 40-element local array (vs.position 24 words ours, 104 Mesa's; step V4)"
+)]
 fn tmp_float_const() {
     assert_matches("tmp_float_const");
 }

@@ -7,7 +7,6 @@ use std::vec;
 
 use super::super::tests::{load, store, var};
 use super::super::{mode, parse, Builder, Ix, NirIndex, NirIntrinsic, NirOp, Shader, Stage};
-use super::guards::no_local_variables;
 use super::guards_alu::{int64_native, no_64bit_value, no_lower_alu_op, no_pack_op};
 use super::guards_io::{constant_io_offsets, contiguous_write_masks, full_store_masks};
 use super::guards_vars::{no_constant_local_array, no_deref_left_but_uniform};
@@ -83,10 +82,6 @@ fn the_deref_guards_name_their_triggers() {
         let c = b.load_const(32, &[0; 4]).unwrap();
         store(&mut b, d, c, 4, 0xf);
         load(&mut b, d, 4);
-        assert_eq!(
-            no_local_variables(sh, "nir_lower_explicit_io"),
-            refused("nir_lower_explicit_io", "a local variable left after nir_lower_vars_to_ssa")
-        );
         assert_eq!(
             no_deref_left_but_uniform(sh, "gl_nir_lower_buffers"),
             Ok(()),

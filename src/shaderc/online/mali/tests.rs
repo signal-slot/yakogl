@@ -133,6 +133,7 @@ pub(super) struct Info {
     pub forms_at_link: bool,
     pub program: u64,
     pub awaits_program: Option<MaliError>,
+    pub tls_size: u32,
 }
 
 impl Info {
@@ -162,6 +163,7 @@ impl Info {
             forms_at_link: r.forms_at_link,
             program: r.program,
             awaits_program: r.awaits_program,
+            tls_size: r.tls_size,
         }
     }
 
@@ -193,6 +195,7 @@ impl Info {
             forms_at_link: self.forms_at_link,
             program: self.program,
             awaits_program: self.awaits_program,
+            tls_size: self.tls_size,
         }
     }
 }
@@ -1914,6 +1917,7 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         forms_at_link: false,
         program: 0,
         awaits_program: None,
+        tls_size: 0,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.
@@ -3683,6 +3687,19 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::LeaBufImm { .. } => "LEA_BUF_IMM",
         O::StoreI32 { .. } => "STORE_I32",
         O::StoreI16 { .. } => "STORE_I16",
+        O::IaddU32 => "IADD_U32",
+        O::StoreTls { bits: 16, .. } => "STORE_I16",
+        O::StoreTls { bits: 32, .. } => "STORE_I32",
+        O::StoreTls { bits: 48, .. } => "STORE_I48",
+        O::StoreTls { bits: 64, .. } => "STORE_I64",
+        O::StoreTls { bits: 96, .. } => "STORE_I96",
+        O::StoreTls { .. } => "STORE_I128",
+        O::LoadTls { bits: 16, .. } => "LOAD_I16",
+        O::LoadTls { bits: 32, .. } => "LOAD_I32",
+        O::LoadTls { bits: 48, .. } => "LOAD_I48",
+        O::LoadTls { bits: 64, .. } => "LOAD_I64",
+        O::LoadTls { bits: 96, .. } => "LOAD_I96",
+        O::LoadTls { .. } => "LOAD_I128",
         O::LdVarBufImmF32 { .. } => "LD_VAR_BUF_IMM_F32",
         O::LdVarSpecialF32 { .. } => "LD_VAR_SPECIAL",
         O::LdVarImmF32 { .. } => "LD_VAR_IMM",
@@ -3713,9 +3730,10 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
     })
 }
 
-/// Every op of [`bir::Op`], one value per variant (each width of LD_PKA);
+/// Every op of [`bir::Op`], one value per variant (each width of LD_PKA and
+/// of the thread-local STORE and LOAD);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 107] = {
+const ALL_OPS: [bir::Op; 120] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3795,6 +3813,19 @@ const ALL_OPS: [bir::Op; 107] = {
         O::LeaBufImm { table: 0, index: 0 },
         O::StoreI32 { access: Access::Istream },
         O::StoreI16 { access: Access::Istream },
+        O::IaddU32,
+        O::StoreTls { bits: 16, offset: 0 },
+        O::StoreTls { bits: 32, offset: 0 },
+        O::StoreTls { bits: 48, offset: 0 },
+        O::StoreTls { bits: 64, offset: 0 },
+        O::StoreTls { bits: 96, offset: 0 },
+        O::StoreTls { bits: 128, offset: 0 },
+        O::LoadTls { bits: 16, offset: 0 },
+        O::LoadTls { bits: 32, offset: 0 },
+        O::LoadTls { bits: 48, offset: 0 },
+        O::LoadTls { bits: 64, offset: 0 },
+        O::LoadTls { bits: 96, offset: 0 },
+        O::LoadTls { bits: 128, offset: 0 },
         O::LdVarBufImmF32 { index: 0, vecsize: 4, flat: false },
         O::LdVarSpecialF32 { name: VaryingName::Point, vecsize: 2 },
         O::LdVarImmF32 { table: 0, index: 0, vecsize: 4 },
@@ -3945,11 +3976,14 @@ fn op_number(op: &bir::Op) -> usize {
         O::SwzV2i16 => 100,
         O::SwzV4i8 => 101,
         O::MkvecV4i8 => 102,
+        O::IaddU32 => 103,
+        O::StoreTls { .. } => 104,
+        O::LoadTls { .. } => 105,
     }
 }
 
 /// The variants [`op_number`] numbers.
-const OP_VARIANTS: usize = 103;
+const OP_VARIANTS: usize = 106;
 
 /// [`ALL_OPS`] holds every variant of [`bir::Op`], so
 /// [`the_source_table_equals_mesa_26_2_1_valhall_c`] compares every op: a

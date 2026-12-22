@@ -125,7 +125,8 @@ fn write_mask(i: &Ins) -> u64 {
 
 /// `bi_is_memory_access` (va_insert_flow.c:101-125) for the ops here.
 fn is_memory_access(i: &Ins) -> bool {
-    props(i.op).msg == Msg::Store
+    /* a LOAD of the thread-local segment is one; LD_PKA reads a UBO */
+    props(i.op).msg == Msg::Store || matches!(i.op, Op::LoadTls { .. })
 }
 
 /// `struct bi_scoreboard_state`: per slot the registers an asynchronous
