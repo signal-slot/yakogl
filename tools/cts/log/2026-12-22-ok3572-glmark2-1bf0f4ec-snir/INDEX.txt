@@ -1,0 +1,23 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build 1bf0f4ece
+board: ok3572-c
+boot: uboot-mmc (a row)
+name: glmark2-snir
+image: zephyr.bin sha256 a4834b17a349c86d467954cb61f99746c0d787927c5a91361e8c9b1c0ed2ac82 size 18768400 footprint 259014656
+image build: YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=1bf0f4ece
+image zephyr: af17c0c8aa2a
+build line printed at boot: sample: build tree=1bf0f4ece table=6c5b8a70
+started: 2026-12-22 06:58:33
+ended: 2026-12-22 07:05:45
+verdict: board.sh ok3572-c glmark2-snir rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=absent record=594b1201,fcc801c8,627c203f,08258320 back_after=393s unsupported=0 uptime=20s
+phase scan: ok3572-scan: verdict=done phases=spl,uboot,stopped,loaded,md5,go,image,armed,image_end,linux cycles=4 back=1
+records:
+  record 1/1: 594b1201 fcc801c8 627c203f 08258320
+  GLMARK2 (18) seq 1: score 456 status 2 (fail) scenes ran 31 failed 2 unsupported 0 size 800x600 on-screen; first failed: entry 8 (default list: shading:shading=cel), why 3 (link); unsupported: none, none; GL errors raised 8, draws that sampled an incomplete texture 0
+  verdict record: 594b1201 fcc801c8 627c203f 08258320
+files (sha256, lines):
+0fcd04221200acbc14f473f895e147e27116296d8a174140de82d0fb85d8f26b  2664  console.raw
+6ba5a6a37e137ffa8927a0b92fc9952794c5b250d90d133dec75ddb890107c23  2664  console.ts
+a5809f74ceb2d4759680def68dacfad4b2651318259dd4dedf6b6f3982883f23  2664  console.txt
+0c9048a39d0b212238d73593890ffd7f4b90f112f403b67b8142a55421fe26f6  29  meta.txt
+13a3eff456579ecc8eb4d638af5be2de89334ce22969293aa22f65521527f0f7  12  typed.log
