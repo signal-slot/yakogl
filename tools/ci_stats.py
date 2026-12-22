@@ -218,7 +218,8 @@ class Api:
             self._note(url, getattr(r, "headers", None))
         return r
 
-    def get_json(self, path, params=None):
+    def get_json(self, path, params=None, absent=()):
+        """The JSON of `path`; None (not cached) for an HTTP code in `absent`."""
         url = API + path
         if params:
             url += "?" + urllib.parse.urlencode(sorted(params.items()), safe=".:+")
@@ -241,10 +242,26 @@ class Api:
                         continue
                     how = "with the token" if self.token else "without a token"
                     raise Unavailable(f"{url}: HTTP {e.code} {how}")
+                if e.code in absent:
+                    return None
                 raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
         with open(f, "w") as fh:
             json.dump(data, fh)
         return data
+
+    def get_annotations(self, job_id):
+        """The check run's annotations (the job id is the check-run id), all
+        pages, or None when the job has none to read (404). Needs no token."""
+        out, page = [], 1
+        while True:
+            d = self.get_json(f"/repos/{self.repo}/check-runs/{job_id}/annotations",
+                              {"per_page": 100, "page": page}, absent=(404, 410))
+            if d is None:
+                return None
+            out += d
+            if len(d) < 100:
+                return out
+            page += 1
 
     def get_log(self, job_id):
         """The job's log text ("" for an expired one), or None when it is not
@@ -418,6 +435,63 @@ def parse_log(text):
     return out
 
 
+# The check job's notices (gate.yml `::notice title=...`), read as check-run
+# annotations. Titles and message formats are fixed by the gate:
+#   gate-scope       the scope line ('5 path(s), scopes: all'), 'none' for a full run
+#   gate-failed-rows failed row names separated by single spaces, or 'none'
+#   gate-slow-rows   '<row>=<seconds>' joined by ', ', longest first, or 'none'
+NOTICE_TITLES = ("gate-scope", "gate-failed-rows", "gate-slow-rows")
+_NSCOPE = re.compile(r"^(\d+) path\(s\), scopes: (.*?)\s*$")
+
+
+def parse_notices(annotations):
+    """{"scope","paths","failed","slow"} of a job's annotations, or None when it
+    has none of the three notices (a run from before the gate wrote them).
+    scope is None when the notice is missing or 'none' (a full run has no scope
+    line); failed is a list ([] for 'none'); slow is {row: seconds}. Never guessed."""
+    got = {}
+    for a in annotations or []:
+        t = a.get("title")
+        if t in NOTICE_TITLES and t not in got:
+            got[t] = (a.get("message") or "").strip()
+    if not got:
+        return None
+    out = {"scope": None, "paths": None, "failed": None, "slow": None}
+    m = _NSCOPE.match(got.get("gate-scope", ""))
+    if m:
+        out["paths"], out["scope"] = int(m.group(1)), m.group(2)
+    f = got.get("gate-failed-rows")
+    if f is not None:
+        out["failed"] = [] if f == "none" else f.split()
+    sl = got.get("gate-slow-rows")
+    if sl is not None:
+        rows = {}
+        for ent in ([] if sl == "none" else sl.split(", ")):
+            name, sep, n = ent.rpartition("=")
+            if sep and name and n.strip().isdigit():
+                rows[name.strip()] = int(n)
+        out["slow"] = rows
+    return out
+
+
+def notices_of(api, jobs, runs, gaps, have_log):
+    """job id -> parse_notices(...) for each check job with no log text to
+    read (have_log(job id) false). A refused request ends the reading, named
+    in gaps; the jobs not read stay unknown."""
+    out = {}
+    for r in runs:
+        j = check_job(jobs.get(r["id"], []))
+        if not j or have_log(j["id"]):
+            continue
+        try:
+            out[j["id"]] = parse_notices(api.get_annotations(j["id"]))
+        except Unavailable as e:
+            gaps.append(f"check-run annotations from job {j['id']} on ({e}); "
+                        "rerun with the same --cache")
+            break
+    return out
+
+
 # ---------------------------------------------------------------- analysis
 
 def check_job(jobs):
@@ -525,11 +599,15 @@ def _days(since, until):
 
 
 def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
-            same_main_hours=6.0, left_out=None, timeout_min=None, workflow=WORKFLOW):
+            same_main_hours=6.0, left_out=None, timeout_min=None, workflow=WORKFLOW,
+            notices=None):
     """logs: job id -> log text (a job missing from it, or None, has no log
     to read: its scope is unknown, never guessed). pulls None: the merged
     pull requests are unknown. left_out: the measures the caller could not
-    fetch, kept in the report. Returns the report as plain data."""
+    fetch, kept in the report. notices: job id -> parse_notices() for the jobs
+    read from annotations instead of a log (a job absent from it, or None, has
+    none to read: its scope stays unknown). Returns the report as plain data."""
+    notices = notices or {}
     rows_wanted = DEFAULT_ROWS if rows_wanted is None else rows_wanted
     recs = []
     for r in runs:
@@ -541,6 +619,9 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         text = logs.get(j["id"])
         log = parse_log(text or "")
         log["fetched"] = text is not None
+        nt = notices.get(j["id"]) if text is None else None
+        if nt and nt["scope"] is not None:
+            log["paths"], log["scopes"] = nt["paths"], nt["scope"]
         concl = j.get("conclusion") or "unknown"
         timeout = hit_timeout(j, dur, log, timeout_min)
         evt = r.get("event", "")
@@ -550,6 +631,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             "created": parse_ts(r.get("created_at")), "start": a, "end": b,
             "secs": dur, "conclusion": concl, "timeout": timeout,
             "runner": j.get("runner_name"), "env_secs": env_step(j),
+            "notice": nt, "notice_tried": j["id"] in notices and text is None,
             "skip": skip_state(j) if workflow == SKIP_WORKFLOW else None,
             "log": log})
     # failing rows shared with other branches' runs at about the same main
@@ -675,9 +757,39 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
                                                for x in envs if x["log"]["built"]],
                         "failed_runs": [{"run": x["run"], "failed": x["log"]["env_failed"]}
                                         for x in recs if x["log"]["env_failed"]]},
+        "notices": notice_report(recs),
         "runners": [{"run": x["run"], "job": x["job"], "runner": x["runner"],
                      "conclusion": x["conclusion"], "min": x["secs"] / 60.0} for x in recs],
     }
+
+
+def notice_report(recs):
+    """What the check jobs' notices say: per failed row the runs that failed on
+    it, per row the median of its seconds. Runs without notices stay unknown."""
+    tried = [x for x in recs if x["notice_tried"]]
+    have = [x for x in tried if x["notice"]]
+    failed = [x for x in have if x["conclusion"] == "failure"]
+    by_row, no_row = {}, []
+    for x in failed:
+        if x["notice"]["failed"]:
+            for row in dict.fromkeys(x["notice"]["failed"]):
+                by_row.setdefault(row, []).append(x["run"])
+        elif x["notice"]["failed"] is not None:
+            no_row.append(x["run"])
+    secs = {}
+    for x in have:
+        for row, v in (x["notice"]["slow"] or {}).items():
+            secs.setdefault(row, []).append(v)
+    med = {r: pct(sorted(v), 50) for r, v in secs.items()}
+    return {
+        "read": len(tried), "with_notices": len(have),
+        "without_notices": [x["run"] for x in tried if not x["notice"]],
+        "failed_runs": len(failed),
+        "failed_no_row": no_row,
+        "failed_rows": {r: {"runs": len(v), "run_ids": v} for r, v in
+                        sorted(by_row.items(), key=lambda kv: (-len(kv[1]), kv[0]))},
+        "slow_rows": {r: {"n": len(secs[r]), "median": med[r], "max": max(secs[r])}
+                      for r in sorted(secs, key=lambda r: (-med[r], r))}}
 
 
 # ---------------------------------------------------------------- output
@@ -796,6 +908,18 @@ def report_text(rep):
               f"{len(e['built_entries_runs'])} built entries"]
     for b in e["built_entries_runs"]:
         o.append(f"    run {b['run']} {b['secs']:.0f}s built {' '.join(b['built'])}")
+    n = rep.get("notices")
+    if n and n["read"]:
+        o += ["", f"from the check job's notices (runs with no log): {n['with_notices']} of "
+                  f"{n['read']} runs had them; without (unknown): {ids(n['without_notices'])}",
+              f"    failed runs with notices: {n['failed_runs']}; "
+              f"failed with no failed row named: {ids(n['failed_no_row'])}",
+              "    failed rows, runs that failed on each"]
+        for r, d in n["failed_rows"].items():
+            o.append(f"    {d['runs']:>4}  {r}   runs: {ids(d['run_ids'])}")
+        o.append("    slowest rows, seconds over the runs that listed them")
+        for r, d in n["slow_rows"].items():
+            o.append(f"    {r}: n={d['n']} median {f1(d['median'])} max {f1(d['max'])}")
     o += ["", "runner of each job"]
     for r in rep["runners"]:
         o.append(f"    run {r['run']} job {r['job']} {r['runner']} {r['conclusion']} {r['min']:.0f} min")
@@ -888,8 +1012,10 @@ def measure(api, since, until, a):
     gaps = []
     runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow)
     logs, no_log = {}, 0
+    notices = {}
     if a.no_logs:
         gaps.append("job logs (--no-logs): " + LOG_MEASURES)
+        notices = notices_of(api, jobs, runs, gaps, lambda jid: False)
     else:
         for r in runs:
             j = check_job(jobs.get(r["id"], []))
@@ -900,6 +1026,7 @@ def measure(api, since, until, a):
                 else:
                     logs[j["id"]] = text
         if no_log:
+            notices = notices_of(api, jobs, runs, gaps, lambda jid: jid in logs)
             why = "no GH_TOKEN/GITHUB_TOKEN (the logs endpoint needs one)" \
                 if not api.token else "the API refused"
             gaps.append(f"job logs of {no_log} run(s): {why}: " + LOG_MEASURES)
@@ -913,7 +1040,8 @@ def measure(api, since, until, a):
         gaps.append("merged pull requests per day and machine-hours per merged pull "
                     "request: unknown")
     return analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours,
-                   left_out=gaps, timeout_min=a.timeout_min, workflow=a.workflow)
+                   left_out=gaps, timeout_min=a.timeout_min, workflow=a.workflow,
+                   notices=notices)
 
 
 EPILOG = """measures (each with the run IDs it counted):

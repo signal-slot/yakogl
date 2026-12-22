@@ -1,0 +1,32 @@
+[
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-scope",
+  "message": "5 path(s), scopes: all",
+  "blob_href": "x",
+  "raw_details": null
+ },
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-failed-rows",
+  "message": "none",
+  "blob_href": "x",
+  "raw_details": null
+ },
+ {
+  "path": ".github",
+  "start_line": 1,
+  "end_line": 1,
+  "annotation_level": "notice",
+  "title": "gate-slow-rows",
+  "message": "host-test,gpu-vivante=793",
+  "blob_href": "x",
+  "raw_details": null
+ }
+]
