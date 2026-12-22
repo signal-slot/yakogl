@@ -425,7 +425,9 @@ mod rec {
     impl Queued {
         fn of(d: &GlesDraw) -> Queued {
             Queued {
-                d: *d,
+                /* depth texels are the call's (`draw_call` seeded them or
+                 * refused the draw); the queue keeps no pointer to them */
+                d: GlesDraw { depth_texels: core::ptr::null(), depth_texels_pitch: 0, ..*d },
                 prog: None,
                 attrs: [attr71::Attr::disabled(); attr71::MAX_ATTRS],
                 nattrs: 0,
@@ -1153,6 +1155,139 @@ mod rec {
     #[cfg(feature = "host-test")]
     pub fn kept_zs() -> usize {
         g().zs.iter().filter(|b| b.live()).count()
+    }
+
+    /* ---- depth texels the CPU wrote (the 4.2 table's `seed_depth`) ---------------------- */
+
+    /// `struct pipe_box` (Mesa util/box.h), as src/v3d/table71tex.rs has it.
+    #[repr(C)]
+    struct SeedBox {
+        x: i32,
+        width: i32,
+        y: i32,
+        height: i32,
+        z: i16,
+        depth: i16,
+    }
+
+    extern "C" {
+        /// Mesa's v3d_tiling.h (driver/src/v3d/v3d_tiling_mesa.c), the
+        /// tiler table71tex's copies use: raster rows into the image.
+        fn v3d_store_tiled_image(
+            dst: *mut c_void,
+            dst_stride: u32,
+            src: *mut c_void,
+            src_stride: u32,
+            tiling: core::ffi::c_int,
+            cpp: core::ffi::c_int,
+            image_h: u32,
+            b: *const SeedBox,
+        );
+        /// The same box back out into raster rows.
+        fn v3d_load_tiled_image(
+            dst: *mut c_void,
+            dst_stride: u32,
+            src: *mut c_void,
+            src_stride: u32,
+            tiling: core::ffi::c_int,
+            cpp: core::ffi::c_int,
+            image_h: u32,
+            b: *const SeedBox,
+        );
+    }
+
+    /// Mesa's `V3D_TILING_UIF_NO_XOR` (v3d_tiling.h `enum v3d_tiling_mode`),
+    /// the kept buffers' layout (`ds_place`).
+    const SEED_TILING: core::ffi::c_int = 4;
+    /// The box the image is written in: one UIF block of D24S8 (8 x 8
+    /// pixels, 256 bytes), whole utiles, on the stack.
+    const SEED_BLOCK: u32 = 8;
+
+    /// Write the depth texels `t` the CPU wrote (`GlesDraw::depth_texels`)
+    /// into the kept D24S8 image of depth object `id` ([`ds_keys`]'s `z`)
+    /// and mark its depth Stored, so the next job on it loads them at every
+    /// tile's start and the draw tests against them (the 4.2 table's `seed_depth`, src/v3d/backend.rs).
+    /// The queue goes first (its draws ran against the depth before the
+    /// write), and the job in flight is waited for before the CPU writes.
+    ///
+    /// Each word is depth in bits 31..8 ([`crate::ds_retention::depth_unorm24`])
+    /// and stencil in bits 7..0, row 0 at GL's y 0, tiled UIF without XOR by
+    /// Mesa's `v3d_store_tiled_image` a UIF block at a time. What the image
+    /// holds stays where the history says it holds something (a Stored half
+    /// is read back first), a Cleared half takes its value, any other depth
+    /// 1.0 and stencil 0, as the 4.2 table writes its level.
+    ///
+    /// `Ok(false)`: `id` has no kept image (its planes live in the tile
+    /// buffer only), the caller's refusal.
+    fn seed_depth(g: &mut State, s: &mut Store, id: u32, t: &crate::ds_retention::DepthTexels) -> Result<bool, Fail> {
+        let Some(i) = g.zs.iter().position(|b| b.live() && b.id == id) else {
+            return Ok(false);
+        };
+        flush_for_draw(g, s)?;
+        g.open = None;
+        let rc = wait_in_flight(g);
+        if rc < 0 {
+            return Err(Fail::Lost(rc));
+        }
+        let b = g.zs[i];
+        let (z, st) =
+            g.ds[..g.nds].iter().find(|e| e.0 == id).map_or((Known71::Untouched, Known71::Untouched), |e| (e.1, e.2));
+        let Some((bytes, height_in_ub)) = zs_layout(b.w, b.h) else {
+            return Ok(false);
+        };
+        let off = u64::from(b.place.address).wrapping_sub(b.mem.gpu) as usize;
+        if b.mem.cpu.is_null() || off.checked_add(bytes).is_none_or(|e| e > b.mem.size) {
+            return Ok(false);
+        }
+        let image = (b.mem.cpu as *mut u8).wrapping_add(off) as *mut c_void;
+        let stride = b.w.next_multiple_of(32) * 4;
+        let image_h = height_in_ub * 8;
+        let depth_else = match z {
+            Known71::Cleared(v) => Some(crate::ds_retention::depth_unorm24(f32::from_bits(v))),
+            Known71::Stored => None,
+            _ => Some(0xff_ffff),
+        };
+        let stencil = match st {
+            Known71::Cleared(v) => Some(v & 0xff),
+            Known71::Stored => None,
+            _ => Some(0),
+        };
+        let kept = depth_else.is_none() || stencil.is_none();
+        if kept {
+            // SAFETY: the image's `bytes` lie in the live mapping (checked
+            // above); no job uses it: the queue went and the job in flight
+            // completed.
+            unsafe { osal::cache_invd(image, bytes) };
+        }
+        let mut words = [0u32; (SEED_BLOCK * SEED_BLOCK) as usize];
+        for by in (0..b.h).step_by(SEED_BLOCK as usize) {
+            for bx in (0..b.w).step_by(SEED_BLOCK as usize) {
+                let (bw, bh) = (SEED_BLOCK.min(b.w - bx), SEED_BLOCK.min(b.h - by));
+                let r = SeedBox { x: bx as i32, width: bw as i32, y: by as i32, height: bh as i32, z: 0, depth: 1 };
+                let rows = words.as_mut_ptr() as *mut c_void;
+                if kept {
+                    // SAFETY: the box lies in the image (`zs_layout`'s
+                    // padded size), `words` holds its rows at
+                    // `SEED_BLOCK * 4` bytes.
+                    unsafe { v3d_load_tiled_image(rows, SEED_BLOCK * 4, image, stride, SEED_TILING, 4, image_h, &r) };
+                }
+                for y in 0..bh {
+                    for x in 0..bw {
+                        let (px, py) = (bx + x, by + y);
+                        let w = &mut words[(y * SEED_BLOCK + x) as usize];
+                        let depth = if px < t.w && py < t.h { Some(t.unorm24(px, py)) } else { depth_else };
+                        let dz = depth.map_or(*w & 0xffff_ff00, |v| v << 8);
+                        *w = dz | stencil.unwrap_or(*w & 0xff);
+                    }
+                }
+                // SAFETY: as for the load.
+                unsafe { v3d_store_tiled_image(image, stride, rows, SEED_BLOCK * 4, SEED_TILING, 4, image_h, &r) };
+            }
+        }
+        // SAFETY: the image just written, inside the mapping.
+        unsafe { osal::cache_flush(image, bytes) };
+        set_history(g, id, Known71::Stored, st);
+        Ok(true)
     }
 
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
@@ -2235,6 +2370,10 @@ mod rec {
          * (P10), glue71::ops_textured runs the rest again with the units */
         let mut probe = *d;
         (probe.num_textures, probe.num_vs_textures) = (0, 0);
+        /* depth texels the CPU wrote are seeded below; glue71 names them
+         * only for a draw whose depth has no kept image */
+        let texels_probe = probe;
+        probe.depth_texels = core::ptr::null();
         if let Some(r) = glue71::refusal(&probe) {
             return Err(r.into());
         }
@@ -2251,6 +2390,17 @@ mod rec {
             }
         }
         let keys = if frame.ds.is_some() { ds_keys(d) } else { DsKeys::NONE };
+        /* CPU-written depth texels go into the depth object's kept image;
+         * a frame whose depth lives in the tile buffer only cannot take them */
+        // SAFETY: the GL core's contract for the draw it hands over.
+        if let Some(t) = unsafe { crate::ds_retention::DepthTexels::of(d) }.filter(|_| frame.ds.is_some()) {
+            let kept = frame.ds.is_some_and(|b| b.address != 0);
+            if !kept || !seed_depth(g, s, keys.z, &t)? {
+                if let Some(r) = glue71::refusal(&texels_probe) {
+                    return Err(r.into());
+                }
+            }
+        }
         if g.open.as_ref().is_some_and(|o| o.frame != frame || o.keys != keys) {
             flush_for_draw(g, s)?;
             g.open = None;

@@ -159,7 +159,11 @@ const REF_OUT_SHIFT: &str =
 const REF_SECOND_INDICES: &str = "V3D 7.1: a draw with a second index list";
 const REF_INSTANCE_ID: &str =
     "V3D 7.1: an instance drawn on its own whose program reads gl_InstanceID (the GL core gives no instance id)";
-const REF_DEPTH_TEXELS: &str = "V3D 7.1: depth texels the CPU wrote are not seeded into the depth buffer yet";
+/// The table seeds depth texels into the kept D24S8 image of the draw's
+/// depth (table71 `seed_depth`) and hands glue71 the draw without them; a
+/// draw that still carries them has its depth in the tile buffer only.
+const REF_DEPTH_TEXELS: &str =
+    "V3D 7.1: depth texels the CPU wrote, for a depth buffer kept in the tile buffer only (no image to seed them into)";
 const REF_PRIM: &str = "V3D 7.1: an unknown primitive";
 const REF_CULL: &str = "V3D 7.1: an unknown cull mode";
 const REF_COMPARE: &str = "V3D 7.1: an unknown compare function";
