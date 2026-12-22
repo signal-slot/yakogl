@@ -174,7 +174,16 @@ pub(super) fn instr_builtin(
                 let negation = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::Alu(AluOp::Fneg, _)));
                 let second = negation(1) && !negation(0);
                 let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
-                let (p, q) = f.dot_operands(p, q, second);
+                /* a negated lane CSE'd into an earlier product negates
+                 * that product's first factor ([`Fs::dot_operands`]) only
+                 * in a dot whose last lane does so as well (cel fs fea0's
+                 * `reflect(-L, N)` after `dot(N, L)`, every lane): over a
+                 * last lane's product that is the earlier dot's own
+                 * (`dot(n, -l)` after `dot(n, l)` of `l` whose z is a
+                 * negation, which Mesa grafts before it: no reference
+                 * draws the walk's order) the lanes keep the earlier
+                 * product's order, as before */
+                let ((p, q), cse_neg) = f.dot_operands(p, q, second, true);
                 let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
                 let last = acc;
                 let mut negated = false;
@@ -188,7 +197,7 @@ pub(super) fn instr_builtin(
                      * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
                     let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
                         (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
-                        _ => f.dot_operands(p, q, second),
+                        _ => f.dot_operands(p, q, second, cse_neg).0,
                     };
                     negated |= matches!(f.alu_of(p), Some((Alu::Fneg, _)));
                     acc = f.node(Alu::Ffma, [p, q, acc], at)?;
