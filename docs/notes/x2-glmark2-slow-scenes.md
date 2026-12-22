@@ -273,6 +273,12 @@ images)"): both arms, `gc_tiled_rt` off and on, are console-green, and neither i
 `board.sh x2 gm-ab rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
 This decides nothing for W6 by itself.
 
+The second knob A/B, at a commit carrying W7 and W8 (`gc_tiled_rt` off then on,
+one boot): `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`. Both arms are
+console-green and the run ended `verdict=done`; board.sh printed, verbatim:
+`board.sh x2 gm-ab-ts rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=unread record=594b120e,fc3f0013,610c003f back_after=318s unsupported=0 (kexec-dev: a development run, never a row)`
+The figures are only in the slice.
+
 ## The before slice and the repeat
 
 Measured on the Armadillo-X2, not the Verdin.
