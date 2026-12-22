@@ -12,10 +12,11 @@
 //! these classes is GL_INVALID_OPERATION.
 //!
 //! - (a) the error of each entry point from the RGBA8 framebuffer into the
-//!   six internal formats, and from an RGBA32I / RGBA32UI framebuffer
-//!   attachment: the GC cannot make one complete yet
-//!   (docs/notes/gc-128bit-render-targets.md), so the test pins the status
-//!   it reports;
+//!   six internal formats, and from an RGBA32I / RGBA32UI / RGBA32F
+//!   framebuffer attachment: the integer ones are complete (the GC draws
+//!   them as two planes, docs/notes/gc-128bit-render-targets.md) and the
+//!   GL core refuses a copy from them (GL_INVALID_OPERATION, even into the
+//!   same class, which ES 3.0 allows); RGBA32F is incomplete;
 //! - (b) a refused copy leaves both planes of the destination unchanged,
 //!   read out of the submitted stream as tests/es3_wide128_planes_gc.rs does;
 //! - (c) glCopyTexImage2D with an RGBA32 internal format and its error.
@@ -597,12 +598,13 @@ fn a_refused_copy_teximage_defines_nothing() {
 /* (a) the RGBA32 framebuffer attachment ------------------------------------- */
 
 /// The status of a framebuffer with an RGBA32I / RGBA32UI / RGBA32F texture
-/// attached, and what a copy from it does: the GC has no render target class
-/// for them yet (docs/notes/gc-128bit-render-targets.md), so it is
-/// incomplete (or unsupported) and every copy from it is
-/// GL_INVALID_FRAMEBUFFER_OPERATION, the texture unchanged.
+/// attached, and what a copy from it does. RGBA32I/UI are complete (the GC
+/// draws them as two planes, docs/notes/gc-128bit-render-targets.md) and the
+/// GL core refuses every copy from them with GL_INVALID_OPERATION, the
+/// texture unchanged. RGBA32F is incomplete (or unsupported) and every copy
+/// from it is GL_INVALID_FRAMEBUFFER_OPERATION, the texture unchanged.
 #[test]
-fn an_rgba32_framebuffer_attachment_is_not_a_complete_copy_source() {
+fn an_rgba32_framebuffer_attachment_copies_nothing() {
     for (name, internal) in [("RGBA32I", GL_RGBA32I), ("RGBA32UI", GL_RGBA32UI), ("RGBA32F", GL_RGBA32F)] {
         for d in REFUSING {
             on_gc7000(|| {
@@ -621,10 +623,15 @@ fn an_rgba32_framebuffer_attachment_is_not_a_complete_copy_source() {
                     glCheckFramebufferStatus(GL_FRAMEBUFFER)
                 };
                 eprintln!("{name}: framebuffer status 0x{status:x}");
-                assert!(
-                    status == GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT || status == GL_FRAMEBUFFER_UNSUPPORTED,
-                    "{name}: status 0x{status:x}"
-                );
+                let float = internal == GL_RGBA32F;
+                if float {
+                    assert!(
+                        status == GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT || status == GL_FRAMEBUFFER_UNSUPPORTED,
+                        "{name}: status 0x{status:x}"
+                    );
+                } else {
+                    assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{name}: drawn as two planes");
+                }
                 /* the destination, defined while the default framebuffer is read */
                 // SAFETY: plain GL call.
                 unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
@@ -635,7 +642,8 @@ fn an_rgba32_framebuffer_attachment_is_not_a_complete_copy_source() {
                 unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb) };
                 let (sub, img) = (copy(Entry::SubImage2D, &d, Kind::Tex2D), copy(Entry::Image2D, &d, Kind::Tex2D));
                 eprintln!("{name} -> {}: glCopyTexSubImage2D 0x{sub:x}, glCopyTexImage2D 0x{img:x}", d.0);
-                assert_eq!(sub, GL_INVALID_FRAMEBUFFER_OPERATION, "{name} -> {}", d.0);
+                let want = if float { GL_INVALID_FRAMEBUFFER_OPERATION } else { GL_INVALID_OPERATION };
+                assert_eq!(sub, want, "{name} -> {}", d.0);
                 /* the image copy checks the format pair first: either refusal */
                 assert!(
                     img == GL_INVALID_FRAMEBUFFER_OPERATION || img == GL_INVALID_OPERATION,

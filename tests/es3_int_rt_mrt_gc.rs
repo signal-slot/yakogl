@@ -22,7 +22,10 @@
 //!   every attachment (`GlesDraw::target_cpus`). It was refused
 //!   (`GL_INVALID_OPERATION`) while only attachment 0 had one. A draw buffer
 //!   set to GL_NONE leaves one hardware target and is drawn.
-//! - RGBA32I/UI have no PE format and are refused by name in any attachment.
+//! - RGBA32I/UI have no PE format: they are drawn as two G32R32F planes in
+//!   a two-plane shadow (tests/gc_derivate_float_surface.rs), alone or
+//!   beside another draw buffer, every target of the draw in a tiled shadow
+//!   of its own, as the 64-bit ones above.
 //!
 //! The GPU is modelled: the stand-in OSAL's submit stores a known pixel
 //! pattern into the tiled shadow the stream names (`PE_PIPE_COLOR_ADDR`,
@@ -1129,16 +1132,17 @@ fn an_mrt_draw_of_32_bit_targets_at_an_unaligned_size_is_drawn_linear() {
 
 /* ---- RGBA32I / RGBA32UI ----------------------------------------------------- */
 
-/// RGBA32I and RGBA32UI have no PE format: refused by name in any
-/// attachment, alone or beside a 32-bit or a 64-bit target, at an unaligned
-/// size, nothing reaching the PE and no shadow made.
+/// RGBA32I and RGBA32UI have no PE format. Alone at an unaligned size they
+/// are drawn, as two planes in a two-plane shadow copied back whole. Beside
+/// a 32-bit, a 64-bit or a second 128-bit target, in either order, every
+/// target renders into a shadow of its own (SINGLE_BUFFER(2)) and goes back.
 #[test]
-fn rgba32_integer_in_any_attachment_is_refused_by_name() {
+fn rgba32_integer_is_drawn_alone_and_beside_another_target() {
     for (r128, ty) in [(GL_RGBA32I, "ivec4"), (GL_RGBA32UI, "uvec4")] {
-        assert!(!rt_format_drawable(if ty == "ivec4" { GLES_SURF_RGBA32I } else { GLES_SURF_RGBA32UI }));
+        assert!(rt_format_drawable(if ty == "ivec4" { GLES_SURF_RGBA32I } else { GLES_SURF_RGBA32UI }));
         /* the other attachments: none, an RGBA8, a 64-bit one, and the 128-bit one twice */
-        let others: [Option<(GLenum, &str)>; 4] =
-            [None, Some((GL_RGBA8, "vec4")), Some((GL_RGBA16UI, "uvec4")), Some((r128, ty))];
+        let others: [Option<(GLenum, &str, u32)>; 4] =
+            [None, Some((GL_RGBA8, "vec4", 4)), Some((GL_RGBA16UI, "uvec4", 8)), Some((r128, ty, 16))];
         for other in others {
             for r128_first in [true, false] {
                 if other.is_none() && !r128_first {
@@ -1150,7 +1154,7 @@ fn rgba32_integer_in_any_attachment_is_refused_by_name() {
                     let a = renderbuffer(r128, w, h);
                     let (rbs, outs) = match other {
                         None => (vec![a], vec![(0, ty)]),
-                        Some((oi, ot)) => {
+                        Some((oi, ot, _)) => {
                             let b = renderbuffer(oi, w, h);
                             if r128_first {
                                 (vec![a, b], vec![(0, ty), (1, ot)])
@@ -1162,9 +1166,13 @@ fn rgba32_integer_in_any_attachment_is_refused_by_name() {
                     framebuffer(&rbs);
                     let untiled0 = untiled();
                     let (e, ws) = draw(&mrt_fs(&outs), w, h);
-                    assert_eq!(e, GL_INVALID_OPERATION, "{what}");
-                    assert!(!reached_pe(&ws), "{what}: nothing reached the pixel engine");
-                    assert_eq!(untiled(), untiled0, "{what}: no shadow");
+                    let Some((_, _, other_bytes)) = other else {
+                        assert_eq!(e, GL_NO_ERROR, "{what}");
+                        assert!(reached_pe(&ws), "{what}: drawn");
+                        assert_eq!(untiled() - untiled0, u64::from(w * h * 16), "{what}: the planes copied back");
+                        return;
+                    };
+                    assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (16 + other_bytes));
                 });
             }
         }
@@ -1186,11 +1194,11 @@ fn an_undrawn_rgba32_attachment_does_not_stop_the_draw() {
     });
 }
 
-/// glClearBuffer of an RGBA32I/UI attachment: the clear is a draw of the
-/// same target and is refused in the same way; and a clear of the RGBA8
-/// beside it still works.
+/// glClearBuffer of an RGBA32I/UI attachment beside another: the clear is a
+/// draw of the same targets and is drawn in the same way, two passes of the
+/// clear quad (`GcDraw::clear_planes`).
 #[test]
-fn a_clear_of_an_rgba32_attachment_is_refused() {
+fn a_clear_of_an_rgba32_attachment_beside_another_is_drawn() {
     for (r128, signed) in [(GL_RGBA32I, true), (GL_RGBA32UI, false)] {
         on_gc7000(|| {
             let (w, h) = (17, 13);
@@ -1208,11 +1216,11 @@ fn a_clear_of_an_rgba32_attachment_is_refused() {
                 }
                 let e = glGetError();
                 glFinish();
-                e
+                (e, glGetError())
             };
             let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
-            assert!(e == GL_NO_ERROR || e == GL_INVALID_OPERATION, "{r128:#x}: error {e:#x}");
-            assert!(!reached_pe(&ws), "{r128:#x}: nothing reached the pixel engine (error {e:#x})");
+            assert_eq!(e, (GL_NO_ERROR, GL_NO_ERROR), "{r128:#x}: the call, then glFinish");
+            assert!(reached_pe(&ws), "{r128:#x}: the clear reached the pixel engine");
         });
     }
 }
