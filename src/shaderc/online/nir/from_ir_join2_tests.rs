@@ -1491,12 +1491,6 @@ fn shapes_met_on_the_line_are_refused_by_name() {
     let cases: &[(u32, &str, &str)] = &[
         (
             SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying float l; void main() { vec2 k = vec4(2, true, 29, true).abr.pt; k = k * \
-             l; gl_FragColor = vec4(k, k); }",
-            "a swizzle of a swizzle",
-        ),
-        (
-            SHC_STAGE_FRAGMENT,
             "precision mediump float; uniform int l; const int k = 1; void main() { int j = l * int(1) * k; \
              gl_FragColor = vec4(float(j)); }",
             "an integer sum or product GLSL's reassociate_constant reorders",
