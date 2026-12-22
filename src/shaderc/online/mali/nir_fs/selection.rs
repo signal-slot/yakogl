@@ -74,6 +74,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: &Arena
     if two_loads && pr.apart.iter().any(|&a| a) {
         return Err(MaliError::FsOperandForm);
     }
+    negated_mk_sums(&mut pr, roots);
     late_rules(&mut pr, roots);
     for r in roots {
         pr.note(r, Place::Output, &mut f.prods);
@@ -173,6 +174,25 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: &Arena
     let lane_minus_mk =
         pr.nodes[..pr.n].iter().filter(|n| lane_first(n)).all(|n| matches!(*n, P::Op(_, [_, y, _]) if neg_mk(y)));
     let admitted = if negated_mk { admitted | prod(Form::Mk, Place::NegSrc) } else { admitted };
+    /* the mirror, a varying's lane then a constant under the negation
+     * ([`vectorise`]'s lane of a vector `fneg` beside its folded constant
+     * lane), second in a sum whose first operand is a varying's pair as
+     * converted (deqp_fsopform_two_rnd_tex112: `MKVEC.v2i16 r3, r0.h0,
+     * u2.w0.h0`, then `FADD.v2f16 r1, r1^, r3^.neg`) or that pair's sum
+     * with a constant ([`negated_mk_sums`]); read anywhere else it has no
+     * reference */
+    let lane_mk = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Mk { first: false, .. }));
+    let neg_lane_mk = |y: PairId| matches!(pr.nodes[y.ix()], P::Op(Alu::Fneg, [m, ..]) if lane_mk(m));
+    let whole_pair = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
+    let constant = |x: PairId| matches!(pr.nodes[x.ix()], P::Leaf(Leaf::Const(_)));
+    let pair_plus_const =
+        |x: PairId| matches!(pr.nodes[x.ix()], P::Op(Alu::Fadd, [a, c, _]) if whole_pair(a) && constant(c));
+    let reads_neg = |n: &P| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&y| neg_lane_mk(y)));
+    let pair_minus_mk = pr.nodes[..pr.n].iter().any(reads_neg)
+        && pr.nodes[..pr.n].iter().filter(|n| reads_neg(n)).all(
+            |n| matches!(*n, P::Op(Alu::Fadd, [x, y, _]) if (whole_pair(x) || pair_plus_const(x)) && neg_lane_mk(y)),
+        );
+    let admitted = if pair_minus_mk { admitted | prod(Form::Mk, Place::NegSrc) } else { admitted };
     /* the `vec2` of two lanes [`vector_mates`] took apart, first in a sum
      * (the next sum keeps its own pair over them: deqp_irdef_mat4_preinc's
      * `MKVEC.v2i16 r0, r2^.h0, r0^.h0`, then `FADD.v2f16 r0, r0^, r5^`);
@@ -2379,4 +2399,41 @@ fn post_step_sums(pr: &Pairs, roots: [PairId; 2]) -> bool {
             P::Op(_, [x, ..]) => apart(x) || i == roots[1].ix(),
             P::Leaf(_) => false,
         })
+}
+
+/// `fadd(fadd(a, b), #c)`, the inner sum used once and of no constant, is
+/// `fadd(fadd(a, c), b)` (nir_opt_algebraic.py:2400), which Mesa applies
+/// to the vector before `nir_lower_alu_width`. The walk applies it lane by
+/// lane, and not where the lane beside `b`'s is a constant the walk
+/// folded: `b` the negated `vec2` of a varying's lane and a constant
+/// ([`vectorise`]'s lane of a vector `fneg` beside its folded constant
+/// lane) and `a` a varying's pair as converted. The constant is added
+/// first, the negation a source modifier of the second sum
+/// (deqp_fsopform_two_rnd_tex112's `l - vec4(k, 2.0, c, j) + i`:
+/// `FADD_IMM.v2f16 r1, r1^, #0xB4004600`, then `FADD.v2f16 r1, r1^,
+/// r3^.neg`).
+fn negated_mk_sums(pr: &mut Pairs, roots: [PairId; 2]) {
+    let reads = |pr: &Pairs, j: usize, x: PairId| match pr.nodes[j] {
+        P::Op(op, s) => s[..op.arity()].contains(&x),
+        P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, .. } | Leaf::Part { x: y, .. }) => y == x,
+        P::Leaf(Leaf::Pack { x: y, y: z }) => y == x || z == x,
+        P::Leaf(_) => false,
+    };
+    for j in 0..pr.n {
+        let P::Op(Alu::Fadd, [s, c, _]) = pr.nodes[j] else { continue };
+        let P::Op(Alu::Fadd, [a, b, _]) = pr.nodes[s.ix()] else { continue };
+        let P::Op(Alu::Fneg, [m, ..]) = pr.nodes[b.ix()] else { continue };
+        if pr.scalar[j]
+            || pr.scalar[s.ix()]
+            || roots.contains(&s)
+            || !matches!(pr.nodes[c.ix()], P::Leaf(Leaf::Const(_)))
+            || !matches!(pr.nodes[a.ix()], P::Leaf(Leaf::Half { swz: Swz::H01, .. }))
+            || !matches!(pr.nodes[m.ix()], P::Leaf(Leaf::Mk { first: false, .. }))
+            || (0..pr.n).any(|i| i != j && reads(pr, i, s))
+        {
+            continue;
+        }
+        pr.nodes[s.ix()] = P::Op(Alu::Fadd, [a, c, PairId::NONE]);
+        pr.nodes[j] = P::Op(Alu::Fadd, [s, b, PairId::NONE]);
+    }
 }
