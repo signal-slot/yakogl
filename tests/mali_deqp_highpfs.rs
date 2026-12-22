@@ -65,6 +65,18 @@ const LOWERED: &[&str] = &[
      * `walk_nodes`) */
     "hp_mod_vec3",
     "hp_mod_vec3_float",
+    /* plan #402 lower-mixprec-old: `sin`, `cos`, `log2` and `pow`'s `exp2`
+     * of highp lanes, operations of the highp island (nir_fs/fold.rs
+     * `hp32_op`, `Fs::hp_pow32_of`), narrowed where the mediump variable
+     * takes them */
+    "hp_cos_vec3",
+    "hp_log2_vec3",
+    "hp_log_vec3",
+    "hp_pow_vec3",
+    "hp_sin_vec2",
+    "hp_sin_vec3",
+    "hp_sin_vec4",
+    "hp_tan_vec3",
     /* fsdiff-other: a `mat3` column the link packed across two slots is
      * converted per slot pair and its x and y paired across the two
      * conversions, and `all(lessThanEqual(diff, vec3(eps)))` folds to one
@@ -159,7 +171,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.cos.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_cos_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_cos_vec3");
 }
@@ -194,14 +205,12 @@ fn hp_exp_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_log2_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_log2_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_log_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_log_vec3");
 }
@@ -220,7 +229,6 @@ fn hp_mod_vec3_float() {
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_pow_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_pow_vec3");
 }
@@ -233,21 +241,18 @@ fn hp_sign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec2_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin_vec2() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec2");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec4_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin_vec4() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec4");
 }
@@ -266,7 +271,6 @@ fn hp_smoothstep_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.tan.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_tan_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_tan_vec3");
 }

@@ -530,6 +530,9 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         f.live[k / 64] >> (k % 64) & 1 != 0
             && matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(Alu::Flog2), bits: 32, .. })
             && !f.transc32_lane(Val::Lane(k as u16, 0))
+            /* the island's `log2` is narrowed where a mediump variable
+             * takes it (deqp_highpfs_hp_log2_vec3) */
+            && !f.hp32(Val::Lane(k as u16, 0), 0)
     });
     if lone_log {
         return Err(MaliError::Arithmetic);

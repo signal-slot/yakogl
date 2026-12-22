@@ -28,10 +28,10 @@ use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// A pair the old path refuses (its fragment shader mixes highp and
-/// mediump: the cosine of a highp vec3, a vector kernel, which
-/// nir_fs/mixprec.rs leaves refused), which the shader NIR path compiles
-/// to Mesa's words.
-const COS: &str = "deqp_highpfs_hp_cos_vec3";
+/// mediump: `exp2` of a highp vec2, which has no reference of the highp
+/// island's shape and which nir_fs/mixprec.rs leaves refused as a vector
+/// kernel), which the shader NIR path compiles to Mesa's words.
+const EXP2: &str = "deqp_highpfs_hp_exp2_vec2";
 
 fn testdata(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata").join(name);
@@ -108,8 +108,8 @@ fn link(vs_src: &str, vs: ShcShader, fs: ShcShader) -> Result<(ShcShader, ShcSha
 #[test]
 fn a_program_the_old_path_refuses_is_compiled_by_the_new_path() {
     let _one = serial();
-    mali_ref::assert_matches(COS);
-    let (vs_src, fs_src) = (testdata(&format!("{COS}.vert")), testdata(&format!("{COS}.frag")));
+    mali_ref::assert_matches(EXP2);
+    let (vs_src, fs_src) = (testdata(&format!("{EXP2}.vert")), testdata(&format!("{EXP2}.frag")));
     let vs = compile(SHC_STAGE_VERTEX, &vs_src).expect("the vertex shader compiles");
     let fs = compile(SHC_STAGE_FRAGMENT, &fs_src).expect("the fragment shader waits for its program");
     let (v, f) = link(&vs_src, vs, fs).expect("the program links");
@@ -127,14 +127,14 @@ fn a_program_the_old_path_refuses_is_compiled_by_the_new_path() {
 #[test]
 fn a_stage_the_old_path_refuses_waits_for_its_program() {
     let _one = serial();
-    let sh = compile(SHC_STAGE_FRAGMENT, &testdata(&format!("{COS}.frag"))).expect("the compile succeeds");
+    let sh = compile(SHC_STAGE_FRAGMENT, &testdata(&format!("{EXP2}.frag"))).expect("the compile succeeds");
     let r = MaliShader::of(&sh).expect("a record");
     assert_eq!(r.awaits_program, Some(MaliError::MixedPrecision));
     assert_eq!(sh.usc_dw, 0, "no code");
     assert_eq!(sh.num_varyings, 1, "v_in0, as the reflection lists it");
     release(&sh);
     /* a stage the old path compiles is its record, whatever the path */
-    let sh = compile(SHC_STAGE_VERTEX, &testdata(&format!("{COS}.vert"))).expect("the vertex shader compiles");
+    let sh = compile(SHC_STAGE_VERTEX, &testdata(&format!("{EXP2}.vert"))).expect("the vertex shader compiles");
     let r = MaliShader::of(&sh).expect("a record");
     assert_eq!((r.program, r.awaits_program), (0, None));
     assert_ne!(sh.usc_dw, 0, "code");
@@ -152,7 +152,7 @@ fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
                            varying highp vec4 v_in0;\nhighp vec4 f(highp vec4 x) { return x * 2.0; }\n\
                            void main()\n{\n\tgl_Position = a_position;\n\tv_in0 = f(a_in0);\n}\n";
     let _one = serial();
-    let r = mali_ref::route(INVARIANT_VS, &testdata(&format!("{COS}.frag")));
+    let r = mali_ref::route(INVARIANT_VS, &testdata(&format!("{EXP2}.frag")));
     assert_eq!(r.fs, Ok(()), "the fragment shader's compile waits");
     let Err(e) = r.program else { panic!("the program links") };
     assert_eq!(e.step, mali_ref::Step::VsLinked, "{e:?}");
@@ -171,7 +171,7 @@ fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
 #[test]
 fn a_program_s_stages_pair_only_with_each_other() {
     let _one = serial();
-    let (vs_src, fs_src) = (testdata(&format!("{COS}.vert")), testdata(&format!("{COS}.frag")));
+    let (vs_src, fs_src) = (testdata(&format!("{EXP2}.vert")), testdata(&format!("{EXP2}.frag")));
     let vs = compile(SHC_STAGE_VERTEX, &vs_src).expect("the vertex shader compiles");
     let fs = compile(SHC_STAGE_FRAGMENT, &fs_src).expect("the fragment shader waits");
     let (v, f) = link(&vs_src, vs, fs).expect("the program links");

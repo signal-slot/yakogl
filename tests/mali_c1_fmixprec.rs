@@ -76,11 +76,14 @@ fn refused(body: &str) {
 }
 
 /// A highp reader of the kernel's result is fp32 arithmetic in Mesa's
-/// program: no rows of ours for it, so the shader stays refused.
+/// program: no rows of this rule for it, so the shader stays refused.
+/// (`sin`, `cos`, `log2` and `pow` with a highp reader are the highp
+/// island's since plan #402 lower-mixprec-old, nir_fs/fold.rs `hp32_op`;
+/// `exp2` alone is not the island's.)
 #[test]
 fn a_highp_reader_of_the_kernel_stays_refused() {
     refused(
-        "highp float in0 = v_in0.z; highp float res = sin(in0); res = res * 2.0; \
+        "highp float in0 = v_in0.z; highp float res = exp2(in0); res = res * 2.0; \
          mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0); color.x = res; gl_FragColor = color;",
     );
     refused(
@@ -90,10 +93,13 @@ fn a_highp_reader_of_the_kernel_stays_refused() {
 }
 
 /// A vector kernel's narrowings are paired another way: not this rule's.
+/// (A vector `sin`, `cos`, `log2` or `pow` is the highp island's,
+/// deqp_highpfs_hp_sin_vec2 in tests/mali_deqp_highpfs.rs; a vector `exp2`
+/// has no rule, deqp_highpfs_hp_exp2_vec2.)
 #[test]
 fn a_vector_kernel_stays_refused() {
     refused(
-        "highp vec2 in0 = v_in0.wy; highp vec2 res = sin(in0); \
+        "highp vec2 in0 = v_in0.wy; highp vec2 res = exp2(in0); \
          mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0); color.yz = res; gl_FragColor = color;",
     );
 }
