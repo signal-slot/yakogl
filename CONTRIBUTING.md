@@ -22,8 +22,9 @@ CI, a review, then the merge. Never push main by hand.
    in any mode: the CI gate is the check. The one exception is a task whose
    stated purpose is a gate walk (an acceptance run of the gate itself).
 2. Open the pull request. The CI is the gate: `.github/workflows/gate.yml`
-   runs `tools/check.sh --no-clippy --changed <merge base>` on the pull
-   request (the merge of the branch into main), and every row nightly on
+   runs `tools/check.sh --no-clippy --stop-at-failure --changed <merge
+   base>` on the pull request (the merge of the branch into main; no row
+   starts after the first failed one), and every row nightly on
    main's tip and when started by hand; main is not run on each merge. It
    runs on self-hosted runners that have the environment below. The file's
    header says which rows each event runs. `.github/workflows/main-build.yml`
@@ -76,8 +77,12 @@ pull request (step 1 above).
   - `--until <Unix time>`: no row starts at or after that time; the rows
     left are named and are not a pass (exit 3 when nothing else failed).
     The scheduled check of main uses it to give a result within its limit.
-  The pull-request gate uses only `--no-clippy --changed` and the nightly
-  the bare run; neither `--quick` nor `--local` is the landing gate.
+  - `--stop-at-failure`: no row starts once a row has failed; the rows
+    that run at that moment end, the rows left are named and are not a
+    pass, and the failed rows are named again at the end. A row left may
+    hide a second failure: the next run shows it.
+  The pull-request gate uses `--no-clippy --stop-at-failure --changed` and
+  the nightly the bare run; neither `--quick` nor `--local` is the landing gate.
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI

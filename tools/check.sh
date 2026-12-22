@@ -69,6 +69,20 @@
 #                                    rows with no pass, and F is written
 #                                    again with this run's passes
 #                                    (tools/gate/carry.sh; main-watch.yml)
+#   tools/check.sh --stop-at-failure ...
+#                                    start no row once a row has failed:
+#                                    the rows that run at that moment end,
+#                                    every later one is `left ... (not
+#                                    started: a row failed)` and counted
+#                                    apart. The run is red by the failed
+#                                    row; a row left may hide a second
+#                                    failure, which the next run shows. A
+#                                    pull request's CI run uses it
+#                                    (.github/workflows/gate.yml): its
+#                                    author hears of the failure when the
+#                                    running rows end, not when every row
+#                                    has. The nightly and main run every
+#                                    row.
 #
 # However many rows run at once, the compilers they start share one memory
 # budget sized by the host's free memory (the compilers' memory below,
@@ -263,9 +277,12 @@ if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 # whose title matches (only_left below). --until <T>, likewise: no row
 # starts at or after the Unix time T (until_passed below). --carry <file>,
 # likewise: the passes of an earlier run (tools/gate/carry.sh).
+# --stop-at-failure, likewise: no row starts once a row has failed
+# (failure_seen below).
 ONLY=
 UNTIL=
 CARRY_FILE=
+STOP_AT_FAILURE=0
 NO_CLIPPY=0
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
@@ -292,6 +309,10 @@ while :; do
   --carry)
     CARRY_FILE=${2:?usage: tools/check.sh --carry <passes.json> [...]}
     shift 2
+    ;;
+  --stop-at-failure)
+    STOP_AT_FAILURE=1
+    shift
     ;;
   *) break ;;
   esac

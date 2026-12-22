@@ -30,7 +30,8 @@
 # removed before the rows run -- tested on the file a real cargo wrote, and the
 # live case stays red (a probe whose jobserver cannot be opened). And a
 # self-test row whose self-test exits 77 is a gap, not a failure. And
-# --until: the rows after it are left out, never a pass (exit 3).
+# --until: the rows after it are left out, never a pass (exit 3). And
+# --stop-at-failure: no row starts once a row has failed.
 set -u
 # grep, sort and the tools the rows call print localized messages: compare C.
 export LC_ALL=C LANG=C LANGUAGE=C
@@ -441,7 +442,38 @@ expect "until: a gap keeps the exit status 1" '^rc=1$' "$out"
 out=$(until_demo --only 'demo    passes')
 expect "until, no failure and no gap: exit 3" '^rc=3$' "$out"
 expect "until, no failure and no gap: not clean" '^check.sh: not complete: 1 row\(s\) were not started before --until' "$out"
-PLANNED=67
+# --stop-at-failure: once a row has failed, every later row is left out
+# and counted apart; the failed row is named again at the end and the run
+# is red. The demo's first failure is its second row ("warns"). Two ways
+# to the same log: one row at a time (the row is left where the script
+# reaches it), and a pool of one core with four jobs (the next row waits
+# for the failing row's place and is left when the wait ends: it has no
+# time window, the failed row leaves its mark before its process ends).
+# The control is the run without the option above: 7 ok, 2 failed.
+stop_demo() {
+  timeout 300 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_MEM_BUDGET_MB=999999 \
+    CARGO_TARGET_DIR="$demo_target" YAKOGL_CHECK_POOL_CORES="$2" \
+    tools/check.sh --jobs "$1" --stop-at-failure --pool-demo "$dir" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g'
+  echo "rc=${PIPESTATUS[0]}"
+}
+for how in "1 8" "4 1"; do
+  # shellcheck disable=SC2086 # two words: the jobs and the pool's cores
+  out=$(stop_demo $how)
+  expect "stop, jobs and cores $how: the row before the failure ran" '^ok    demo    passes' "$out"
+  expect "stop, jobs and cores $how: the next row is left out" '^left  demo    fails \(not started: a row failed, --stop-at-failure; not run, not a pass\)$' "$out"
+  expect "stop, jobs and cores $how: the lane's reader is left out, not waiting" '^left  demo    reads the lane.s file \(not started: a row failed' "$out"
+  expect "stop, jobs and cores $how: the counts" '^check.sh: 1 ok, 1 failed, 1 gap\(s\).*, 7 rows not started after a failed row \(not run: not a pass\)' "$out"
+  expect "stop, jobs and cores $how: the failed row is named at the end" '^check.sh: failed: demo    warns$' "$out"
+  expect "stop, jobs and cores $how: the run is red" '^rc=1$' "$out"
+done
+# Without the option the summary names both failed rows and no row is left.
+expect "no stop: both failed rows are named at the end" '^check.sh: failed: demo    fails$' "$four"
+checks=$((checks + 1))
+if grep -q 'not started' <<<"$four"; then
+  echo "FAIL no stop: a row was left out without --stop-at-failure"
+  fails=$((fails + 1))
+fi
+PLANNED=81
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]

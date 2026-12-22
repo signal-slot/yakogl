@@ -541,6 +541,26 @@ reaches the rows that read them (the self-test's row, through
 The nightly full run on main stays the proof of the whole; it is also the
 run that writes the caches, so the next day's pull requests start from it.
 
+### 3.1b A pull request's run stops starting rows at the first failure (2026-12-22)
+
+The owner decided: a pull request's gate passes `--stop-at-failure`. Once
+a row has failed (a failure or warnings; a gap is not one), no further row
+starts. The rows that run at that moment end. Each row left is printed as
+`left  <row> (not started: a row failed, --stop-at-failure; not run, not a
+pass)`, the summary counts them ("N rows not started after a failed row")
+and names every failed row again (`check.sh: failed: <row>`).
+
+Why: a failed run is red whatever its other rows say, and its author can
+do nothing until it ends. Measured on the pull-request runs of 2026-12-21:
+the first failed row of a failed run ended at a median of 42 min, the run
+at a median of 175 min; 38% of the runs failed. The price is a second
+failure with another cause in a row that was left: it shows only in the
+next run. The nightly and a run by hand do not pass the option and run
+every row, so main's record of every row stays whole.
+
+`tools/check_pool_selftest.sh` pins it on the pool's demo rows, one row at
+a time and with a pool whose next row waits for the failing row's place.
+
 ### 3.2 Never redo work whose inputs did not change (new)
 
 **Test binaries.** cargo already rebuilds only what changed. The gate

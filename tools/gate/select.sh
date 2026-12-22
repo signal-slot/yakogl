@@ -74,6 +74,28 @@ until_mark() {
   queue_line "$(printf '\033[33mleft  %s (not started: --until passed; not run, not a pass)\033[0m' "$1")"
   until_left_n=$((until_left_n + 1))
 }
+# --stop-at-failure: a row the mode selects that would start after a row
+# has failed is left out, counted apart (stop_left_n). A failed row is one
+# whose verdict is a failure or warnings (run_row leaves $ROWS/failed when
+# it writes such a verdict, before the row's process ends); a gap is not
+# one. As with --until, every later row in the script's order is left out
+# too, so no row that started reads a lane such a row writes. The run is
+# red by the failed row, and the rows left are not a pass.
+stop_left_n=0
+failure_seen() {
+  [ "$STOP_AT_FAILURE" -eq 1 ] && [ -e "$ROWS/failed" ]
+}
+stop_mark() {
+  queue_line "$(printf '\033[33mleft  %s (not started: a row failed, --stop-at-failure; not run, not a pass)\033[0m' "$1")"
+  stop_left_n=$((stop_left_n + 1))
+}
+# not_started <label>: 0 when the row is left out by --until or
+# --stop-at-failure, with its line queued.
+not_started() {
+  if until_passed; then until_mark "$1"; return 0; fi
+  if failure_seen; then stop_mark "$1"; return 0; fi
+  return 1
+}
 skip() {
   local text
   printf -v text '\033[2mskip  %s\033[0m' "$*"
