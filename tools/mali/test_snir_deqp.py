@@ -128,14 +128,19 @@ class Classes(unittest.TestCase):
 
 
 class Files(unittest.TestCase):
-    def test_board_status_later_slice_wins(self):
+    def test_board_status_joins_and_refuses_conflict(self):
         with tempfile.TemporaryDirectory() as d:
-            for name, body in (("a", "case\tstatus\nx\tFail\ny\tPass\n"), ("b", "case\tstatus\nx\tPass\nz\n")):
+            for name, body in (("a", "case\tstatus\nx\tFail\ny\tPass\n"), ("b", "case\tstatus\nx\tFail\nz\n")):
                 os.makedirs(os.path.join(d, name))
                 with open(os.path.join(d, name, "results.tsv"), "w") as f:
                     f.write(body)
             got = s.board_status([os.path.join(d, "a"), os.path.join(d, "b")])
-        self.assertEqual(got, {"x": "Pass", "y": "Pass"})
+            self.assertEqual(got, {"x": "Fail", "y": "Pass"})
+            with open(os.path.join(d, "b", "results.tsv"), "w") as f:
+                f.write("case\tstatus\nx\tPass\n")
+            with self.assertRaises(SystemExit) as e:
+                s.board_status([os.path.join(d, "a"), os.path.join(d, "b")])
+        self.assertIn("x is Fail in", str(e.exception))
 
     def test_slice_with_cases_tsv_only(self):
         with tempfile.TemporaryDirectory() as d:
