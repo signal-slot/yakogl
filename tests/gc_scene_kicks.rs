@@ -76,7 +76,9 @@ use gc_scenes::*;
 
 /* ---- the ceilings ------------------------------------------------------------------- */
 
-/// terrain, `Lag`. Kicks 14: the canvas clear, the height map, the normal
+/// terrain, `Lag` (the ceilings are the counts measured with every knob off:
+/// kicks 11, waits 11, `Done` copies 0; the text below keeps the history of
+/// how each fell). Kicks 14 at mip-one-kick: the canvas clear, the height map, the normal
 /// map, the terrain pass, bloom_h, bloom_v, the overlay, tilt_h and tilt_v
 /// (9 passes: every render-target change ends the kick), and the 5 GPU
 /// mipmap chains, one kick each (`mipmap.rs`: the frame open is submitted
@@ -97,7 +99,7 @@ use gc_scenes::*;
 /// two vertex-stage maps in the stream (finish 1 -> 0, copies 2 -> 0). No
 /// depth resolve: terrain's depth is a renderbuffer, never sampled.
 const TERRAIN_LAG: Counts =
-    Counts { kicks: 14, waits_other: 14, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
+    Counts { kicks: 11, waits_other: 11, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 /// terrain, `Done`: the same kicks, no waits. One of the two maps takes the
 /// CPU tiled copy: its producer kick has completed, so `tiled_copy.rs`
 /// `refresh` finds nothing pending to tile behind and copies on the CPU
@@ -105,9 +107,10 @@ const TERRAIN_LAG: Counts =
 /// the two models). gc-frames-ring keeps both maps' producers in the kick
 /// being recorded when the terrain draw reads them, which takes it to 0.
 const TERRAIN_DONE: Counts =
-    Counts { kicks: 14, waits_other: 0, finishes_other: 0, tiled_copies: 1, resolves: 0, waits_swap: 0 };
+    Counts { kicks: 11, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
-/// shadow, `Lag`. Kicks 3: the canvas clear (K1), the 1600x1200 depth pass
+/// shadow, `Lag` (ceilings are the measured knob-off counts, kicks 2, waits 0,
+/// resolves 0). Kicks 3 originally: the canvas clear (K1), the 1600x1200 depth pass
 /// (K2, submitted when the ground's draw resolves the depth it samples), the
 /// window's ground and lit horse (K3, at the swap). gc-frames-ring takes them
 /// to 2 (K1 and K2 share a stream); depth-sample-gc with C9 to 1.
@@ -120,11 +123,12 @@ const TERRAIN_DONE: Counts =
 /// One CPU depth resolve (1600x1200, 7.6 MB read): depth-sample-gc takes it
 /// to 0; resolve-wide makes it cheaper, not fewer.
 const SHADOW_LAG: Counts =
-    Counts { kicks: 3, waits_other: 1, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
+    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 const SHADOW_DONE: Counts =
-    Counts { kicks: 3, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
+    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
-/// refract, `Lag`. Kicks 4: the canvas clear (K1), the 1600x1200 pass (K2),
+/// refract, `Lag` (ceilings are the measured knob-off counts, kicks 3, waits 2,
+/// resolves 0). Kicks 4 originally: the canvas clear (K1), the 1600x1200 pass (K2),
 /// its 11-level GPU chain in one kick of its own (mip-one-kick: 10 one-level
 /// kicks, 13 -> 4; gc-slow-host-counts.md predicted about 3), the window's
 /// bunny (at the swap). gc-frames-ring takes them to 3 (K1 shares K2's
@@ -136,9 +140,9 @@ const SHADOW_DONE: Counts =
 /// (depth-sample-gc takes it to 0). No `finish()` (resolve-own-kick, as in
 /// shadow). One CPU depth resolve: depth-sample-gc takes it to 0.
 const REFRACT_LAG: Counts =
-    Counts { kicks: 4, waits_other: 2, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
+    Counts { kicks: 3, waits_other: 2, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 const REFRACT_DONE: Counts =
-    Counts { kicks: 4, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
+    Counts { kicks: 3, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
 /// Check `frames` against `ceil` and print them, and the last frame's kicks
 /// and waits by step, for the record.
