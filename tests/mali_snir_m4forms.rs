@@ -69,6 +69,10 @@ const EQUAL: &[&str] = &[
     /* the calls in a branch */
     "deqp_snir_m4f_affect_or",
     "deqp_snir_m4f_affect_ternary",
+    /* basic_shader.61: past the dead reduction, its flat varying (Mesa's
+     * link makes the uniform-only varying flat; plan #494 item
+     * flat-vary-b) */
+    "deqp_snir_m4f_bs61",
 ];
 
 /// The references of the lone-read refusal (tools/mali/testdata/
@@ -89,11 +93,7 @@ const LONE_READS: &[&str] = &[
 
 /// The G6 programs that are not yet, each with the start of the first
 /// thing that is not Mesa's.
-const OPEN: &[(&str, &str)] = &[
-    /* basic_shader.61: past the dead reduction, its flat varying (plan
-     * #494 item snir-flat-vary) */
-    ("deqp_snir_m4f_bs61", "the product's shader NIR program: a flat varying (the frame's provoking-vertex rule)"),
-];
+const OPEN: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

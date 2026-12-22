@@ -644,13 +644,8 @@ fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCo
     let mut sc = stage_code(SHC_STAGE_FRAGMENT, code, fau);
     /* a flat load: Mesa then allows no rotating primitives
      * (pan_cmdstream.h:311-317), as the frame does for a record with the
-     * flag (src/mali/frame.rs). The path's flat programs are not yet
-     * pinned to Mesa's words (plan #494 item flat-vary-b), so they are
-     * still refused, on the record's flag */
+     * flag (src/mali/frame.rs) */
     sc.info.uses_flat_shading = fr.uses_flat_shading;
-    if sc.info.uses_flat_shading {
-        return refuse("a flat varying (the frame's provoking-vertex rule)");
-    }
     sc.info.preload = frag.preload;
     sc.info.work_reg_count = frag.work_reg_count;
     sc.info.tls_size = frag.tls_size;

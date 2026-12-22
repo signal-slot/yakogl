@@ -408,8 +408,8 @@ const COMPILER_REFUSED: &[&str] = &[
     // were refused as "a uniform other than a float, vec2, vec3, vec4 or
     // mat4" until the unitype lowering, 205547fa, took a highp mat2 / mat3
     // vertex uniform: they draw since)
-    // two varying lanes of equal value
-    "conditionals_varying_one_path",
+    // (`conditionals_varying_one_path`, two varying lanes of equal value,
+    // is refused so by the old walks only: see OLD_WALKS_REFUSED)
     // (`random_declared_not_written` was refused as "a varying lane left
     // unwritten" until nir::fill gave each lane its own word and the vertex
     // shader stored in word order (Mesa's fs_assign_slot_groups): its
@@ -421,9 +421,12 @@ const COMPILER_REFUSED: &[&str] = &[
 
 /// Labels the old walks refuse and the shader NIR path draws: a varying
 /// lane computed from no attribute (`conditionals_attribute_select`, the
-/// shader NIR path's words Mesa 26.2.1's on the drm-shim).
+/// shader NIR path's words Mesa 26.2.1's on the drm-shim), and two varying
+/// lanes of equal value (`conditionals_varying_one_path`: Mesa's
+/// nir_opt_varyings makes the fragment shader's load flat, which the path
+/// draws since plan #494 item flat-vary-b).
 #[cfg(not(feature = "mali-shader-nir"))]
-const OLD_WALKS_REFUSED: &[&str] = &["conditionals_attribute_select"];
+const OLD_WALKS_REFUSED: &[&str] = &["conditionals_attribute_select", "conditionals_varying_one_path"];
 #[cfg(feature = "mali-shader-nir")]
 const OLD_WALKS_REFUSED: &[&str] = &[];
 

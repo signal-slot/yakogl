@@ -80,16 +80,23 @@ pinned! {
 /// the varying `b = float(f) - float(-3)` of a mediump int uniform at fp16
 /// (`FADD.f32 r0.h0`, `FADD.v2f16 r0, r0^.h00, u6.w0`, `F16_TO_F32`), ours
 /// at fp32 (`FADD_IMM.f32`). That is a vertex cause, not this item's.
+/// With `mali-shader-nir` the shader NIR path builds the whole program,
+/// its flat varying included (plan #494 item flat-vary-b), and both stages
+/// are Mesa's.
 #[test]
 fn bs6() {
     let r = mali_ref::Reference::load("deqp_c1_fobasic_bs6");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("basic_shader.6 compiles");
     let d = mali_ref::differences(&r, &pair);
     assert!(d.iter().all(|m| !m.starts_with("fs")), "basic_shader.6's fragment program differs:\n{}", d.join("\n"));
-    assert!(
-        d.iter().any(|m| m.starts_with("vs.varying")),
-        "basic_shader.6's vertex program is Mesa's now: pin it whole"
-    );
+    if cfg!(feature = "mali-shader-nir") {
+        assert!(d.is_empty(), "basic_shader.6 differs on the shader NIR path:\n{}", d.join("\n"));
+    } else {
+        assert!(
+            d.iter().any(|m| m.starts_with("vs.varying")),
+            "basic_shader.6's vertex program is Mesa's now: pin it whole"
+        );
+    }
 }
 
 /// `basic_shader.80` (F-FO-MB): `k * k`. The old walks (without
