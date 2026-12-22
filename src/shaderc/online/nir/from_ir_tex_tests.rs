@@ -593,12 +593,10 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
     #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     let es3 = "#version 300 es\nprecision highp float; uniform highp sampler2DShadow s; in vec2 v; out vec4 o; \
                void main() { o = vec4(texture(s, vec3(v, 0.5))); }";
+    /* samplers looked up first in another order than their declarations'
+     * are built (from_ir/tex.rs `declare_samplers`,
+     * tests/mali_snir_tex_sorder.rs) */
     let cases: &[(u32, String, &str)] = &[
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "gl_FragColor = texture2D(t, v.xy) + texture2D(s, v.zw);"),
-            "samplers looked up first in another order",
-        ),
         (
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = texture2DProj(s, v.xyz);"),
