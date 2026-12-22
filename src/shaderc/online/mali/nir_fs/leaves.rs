@@ -591,6 +591,13 @@ pub(super) fn bias_src(
         let s = [raw(a)?, raw(b)?];
         return Ok(Some(Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, &s)?)));
     }
+    /* `exp2` of a raw pair: the pair's fp32 row, then `bi_fexp_32` of it,
+     * not narrowed ([`bias_exp2_pair`]) */
+    if let Some((op, [a, b])) = bias_exp2_pair(f, t.bias) {
+        let s = [raw(a)?, raw(b)?];
+        let x = Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, &s)?);
+        return Ok(Some(Src::ssa(exp2_rows(p, x, Src::of(Idx::Const(F32_ONE)))?)));
+    }
     if bias_fp16(f, t.bias) {
         return widened.map(Some).ok_or(defect);
     }

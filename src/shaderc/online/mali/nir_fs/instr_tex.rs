@@ -801,10 +801,24 @@ pub(super) fn bias_pair(f: &Fs<'_>, v: Val) -> Option<(Alu, [(u8, u8); 2])> {
     (op == Alu::Fmul || a != b).then_some((op, [a, b]))
 }
 
+/// A bias that is `exp2` of a raw pair ([`bias_pair`]), computed at fp32
+/// on the loads' words as Mesa 26.2.1 computes it: `bi_lower_bit_size`
+/// makes the fp16 `fexp2` fp32, `f2f32(f2fmp(a@32))` is `a`
+/// (nir_opt_algebraic.py), and the pair's operation, surrounded by
+/// conversions, is fp32 as [`bias_pair`]'s (deqp_fs99_bias,
+/// dEQP-GLES2.functional.shaders.random.all_features.fragment.99's
+/// `exp2(c.t + float(b))`: `FADD.f32 r2, r4^, r2^`, then `bi_fexp_32`'s
+/// `FMA_RSCALE.f32`, `F32_TO_S32`, `FEXP.f32` and the 8.8 chain, with no
+/// narrowing). Some((op, the two lanes)) of the pair.
+pub(super) fn bias_exp2_pair(f: &Fs<'_>, v: Val) -> Option<(Alu, [(u8, u8); 2])> {
+    let (Alu::Fexp2, [x, ..]) = f.alu_of(v)? else { return None };
+    bias_pair(f, x)
+}
+
 /// The raw varying lanes a look-up's bias reads as the loads' fp32 words
-/// ([`bias_lane`], [`bias_pair`]), each once.
+/// ([`bias_lane`], [`bias_pair`], [`bias_exp2_pair`]), each once.
 pub(super) fn bias_raw_lanes(f: &Fs<'_>, v: Val) -> [Option<(u8, u8)>; 2] {
-    match (bias_lane(f, v), bias_pair(f, v)) {
+    match (bias_lane(f, v), bias_pair(f, v).or_else(|| bias_exp2_pair(f, v))) {
         (Some(l), _) => [Some(l), None],
         (None, Some((_, [a, b]))) => [Some(a), (a != b).then_some(b)],
         _ => [None, None],
@@ -812,9 +826,10 @@ pub(super) fn bias_raw_lanes(f: &Fs<'_>, v: Val) -> [Option<(u8, u8)>; 2] {
 }
 
 /// A bias that is an fp16 tree, widened at the look-up ([`bias_taken`]):
-/// computed, and neither a raw varying lane nor a raw pair.
+/// computed, and neither a raw varying lane, a raw pair nor `exp2` of one
+/// ([`bias_exp2_pair`]).
 pub(super) fn bias_fp16(f: &Fs<'_>, v: Val) -> bool {
-    f.alu_of(v).is_some() && bias_lane(f, v).is_none() && bias_pair(f, v).is_none()
+    f.alu_of(v).is_some() && bias_lane(f, v).is_none() && bias_pair(f, v).is_none() && bias_exp2_pair(f, v).is_none()
 }
 
 /// The two computed lanes of a cube face ([`cube_face`]) in the direction's
