@@ -590,6 +590,116 @@ pub fn fold_step_masks(sel: &mut [SelInstr], targets: &[u64]) -> usize {
     folded
 }
 
+/// `1.0 - g` where `g` is a folded step's `add g, 1.0, -c`
+/// ([`fold_step_masks`]) is `c` itself: `c` is a compare that wrote 1.0
+/// where it held and +0.0 elsewhere, so `g` is 1.0 or +0.0 and `1.0 - g` is
+/// +0.0 or 1.0 (1.0 - 1.0 rounds to +0.0), `c`'s own bits in every lane.
+/// `snoise`'s `l = 1.0 - g` of `g = step(x0.yzx, x0.xyz)` is this shape,
+/// once in each of glmark2's terrain-noise.frag's four calls; Mesa's
+/// etnaviv reads the compare (`set.lt`) as `l` and computes `g` once (plan
+/// #370 item gc-noise-rank-3, N2).
+///
+/// The `add` reads `-g` directly or through a negating copy (`mov t, -g;
+/// add d, 1.0, t`, as selection gives it); it becomes a plain copy of `c`,
+/// which [`fold_copies`] then reads through, so it runs before that.
+///
+/// Only when the compare, `g`, and the copy if any each have one writer, in
+/// that order before the `add`; every lane the `add` reads was written by
+/// the copy, of `g` by its `add` and of `c` by the compare; the compare
+/// writes its third source, 1.0, unconditioned and unsaturated; and no
+/// branch leaves or arrives between the compare and the `add`. Returns how
+/// many were folded.
+pub fn fold_step_complements(sel: &mut [SelInstr], targets: &[u64]) -> usize {
+    let (Some(add), Some(mov)) = (op_id("add"), op_id("mov")) else { return 0 };
+    let Ok(one) = Src::imm_f32(1.0) else { return 0 };
+    let plain = |s: &SelInstr| s.cond.is_none() && !s.saturate && !s.rtz && s.target.is_none() && s.tex.is_none();
+    /* `add d, 1.0, x.sw` with `x` read negated or not: `x`, its swizzle and
+     * whether it is negated. */
+    let one_plus = |s: &SelInstr| -> Option<(VReg, [u8; 4], bool)> {
+        if s.op != add || s.ty != OpType::F32 || !plain(s) {
+            return None;
+        }
+        let mut it = s.srcs.iter().flatten();
+        match (it.next().copied(), it.next().copied(), it.next()) {
+            (Some(SelSrc::Physical(p)), Some(SelSrc::Virtual { v, swizzle, neg, abs: false }), None)
+            | (Some(SelSrc::Virtual { v, swizzle, neg, abs: false }), Some(SelSrc::Physical(p)), None)
+                if p == one =>
+            {
+                Some((v, swizzle, neg))
+            }
+            _ => None,
+        }
+    };
+    let mask_of = |s: &SelInstr| match s.dst {
+        Some(SelDst::Virtual { write_mask, .. }) if write_mask != 0 => Some(write_mask),
+        Some(SelDst::Virtual { .. }) => Some(0xf),
+        _ => None,
+    };
+    let mut folded = 0usize;
+    for k in 0..sel.len() {
+        let Some((x, xsw, neg)) = one_plus(&sel[k]) else { continue };
+        let Some(dmask) = mask_of(&sel[k]) else { continue };
+        let read_of_x = consumed_lanes(&sel[k], xsw, dmask);
+        /* `g`, the swizzle by which the `add`'s lanes read it, and the
+         * earliest place the chain may start after (the copy's place). */
+        let (g, gsw, copy) = if neg {
+            (x, xsw, None)
+        } else {
+            let Some(w) = sole_writer(sel, x).filter(|&w| w < k) else { continue };
+            let m = sel[w];
+            if m.op != mov || m.ty != OpType::F32 || !plain(&m) || m.srcs.iter().flatten().count() != 1 {
+                continue;
+            }
+            let Some(tmask) = mask_of(&m) else { continue };
+            if read_of_x & !tmask != 0 {
+                continue;
+            }
+            let Some(SelSrc::Virtual { v: g, swizzle: msw, neg: true, abs: false }) =
+                m.srcs.iter().flatten().copied().next()
+            else {
+                continue;
+            };
+            (g, core::array::from_fn(|l| msw[xsw[l] as usize & 3]), Some(w))
+        };
+        let Some(j) = sole_writer(sel, g).filter(|&j| j < copy.unwrap_or(k)) else { continue };
+        let Some((c, csw, true)) = one_plus(&sel[j]) else { continue };
+        let Some(gmask) = mask_of(&sel[j]) else { continue };
+        let read_of_g = consumed_lanes(&sel[k], gsw, dmask);
+        if read_of_g & !gmask != 0 {
+            continue;
+        }
+        let Some(i) = sole_writer(sel, c).filter(|&i| i < j) else { continue };
+        let cm = sel[i];
+        if cm.op.op().name != "cmp"
+            || cm.ty != OpType::F32
+            || cm.saturate
+            || cm.rtz
+            || cm.target.is_some()
+            || cm.tex.is_some()
+            || cm.cond.is_none()
+            || !matches!(cm.srcs[2], Some(SelSrc::Physical(p)) if p == one)
+        {
+            continue;
+        }
+        let Some(cmask) = mask_of(&cm) else { continue };
+        /* The lanes of `c` that the lanes of `g` the `add` reads came from. */
+        let read_of_c = (0..4).filter(|l| read_of_g >> l & 1 != 0).fold(0u8, |a, l| a | 1 << (csw[l] & 3));
+        if read_of_c & !cmask != 0 {
+            continue;
+        }
+        if (i + 1..=k).any(|t| is_target(targets, t)) || sel[i..k].iter().any(|s| s.target.is_some()) {
+            continue;
+        }
+        let swizzle = core::array::from_fn(|l| csw[gsw[l] as usize & 3]);
+        let Some(dst) = sel[k].dst else { continue };
+        sel[k] = SelInstr::new(mov, OpType::F32)
+            .dst(dst)
+            .operand(0, SelSrc::Virtual { v: c, swizzle, neg: false, abs: false });
+        folded += 1;
+    }
+    folded
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::alloc::OpType;
@@ -864,6 +974,51 @@ mod tests {
         assert_eq!(fold_step_masks(&mut sel, &[0]), 0, "the compare is read again");
         let mut sel = chain([0, 1, 2, 3], false);
         assert_eq!(fold_step_masks(&mut sel, &[1 << 2]), 0, "a branch arrives at the and");
+    }
+
+    /// `snoise`'s `l = 1.0 - g` of a folded step `g = 1.0 - c`: the `add`
+    /// reading `-g` through a negating copy becomes a copy of the compare,
+    /// with the swizzles composed; a compare writing something else, or a
+    /// branch arriving in between, keeps it.
+    #[test]
+    fn one_minus_a_step_reads_the_compare() {
+        let (cmp, add, mov) = (op_id("cmp").unwrap(), op_id("add").unwrap(), op_id("mov").unwrap());
+        let one = SelSrc::Physical(Src::imm_f32(1.0).unwrap());
+        let chain = |third: SelSrc| {
+            let mut c = SelInstr::new(cmp, OpType::F32)
+                .dst(d(1, 0x7))
+                .operand(0, v(0, [0, 1, 2, 2], false))
+                .operand(1, v(0, [1, 2, 0, 0], false))
+                .operand(2, third);
+            c.cond = Some(super::super::alloc::Cond::Lt);
+            [
+                c,
+                /* g = 1.0 - c, as fold_step_masks leaves it */
+                SelInstr::new(add, OpType::F32).dst(d(2, 0x7)).operand(0, one).operand(1, v(1, [0, 1, 2, 3], true)),
+                /* l = 1.0 - g.zxy through selection's negating copy */
+                SelInstr::new(mov, OpType::F32).dst(d(3, 0x7)).operand(0, v(2, [2, 0, 1, 1], true)),
+                SelInstr::new(add, OpType::F32).dst(d(4, 0x7)).operand(0, one).operand(1, v(3, [0, 1, 2, 2], false)),
+            ]
+        };
+        let mut sel = chain(one);
+        assert_eq!(fold_step_complements(&mut sel, &[0]), 1);
+        assert_eq!(sel[3].op, mov);
+        assert!(matches!(sel[3].dst, Some(SelDst::Virtual { v: VReg(4), write_mask: 0x7 })), "{:?}", sel[3]);
+        assert!(
+            matches!(
+                sel[3].srcs.iter().flatten().copied().next(),
+                Some(SelSrc::Virtual { v: VReg(1), swizzle: [2, 0, 1, 1], neg: false, abs: false })
+            ),
+            "{:?}",
+            sel[3]
+        );
+        assert_eq!(sel[1].op, add, "g stays for its other readers");
+
+        let ones = SelSrc::Physical(Src::imm_s20(-1).unwrap());
+        let mut sel = chain(ones);
+        assert_eq!(fold_step_complements(&mut sel, &[0]), 0, "the compare writes all ones");
+        let mut sel = chain(one);
+        assert_eq!(fold_step_complements(&mut sel, &[1 << 2]), 0, "a branch arrives at the copy");
     }
 
     /// luminance.frag's `vec4(v, v, v, t.w)` after `v = dot(..)`: the three

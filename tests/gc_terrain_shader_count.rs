@@ -27,7 +27,10 @@
 //! lane-by-lane instructions that write disjoint lanes of one register from
 //! the same sources joined into one, and a producer retargeted past the copies
 //! that join emptied (`peephole.rs` `merge_scalar_lanes` and
-//! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444).
+//! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444)
+//! and `1.0 - g` of a folded step `g = 1.0 - c` read as the compare `c` itself
+//! (`peephole.rs` `fold_step_complements`, item gc-noise-fix-4: noise 444 to
+//! 440).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -121,7 +124,9 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// and temporaries. etna_shc 414, 12. It was 455 before `dead_branch`
 /// (issue #29232): two slots are now read as the constants stored in them,
 /// the sum `surface3` starts at zero and the constant vector `snoise` reads.
-const NOISE: (u32, u32) = (444, 13);
+/// 444 before `fold_step_complements`: each call's `l = 1.0 - g` was one
+/// `add` more than reading `g`'s compare.
+const NOISE: (u32, u32) = (440, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -197,6 +202,18 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             SHC_STAGE_FRAGMENT,
             fs("", "float s = abs(b.x); gl_FragColor = vec4(a.xy + vec2(-1.0 * s, 0.0), a.xy + vec2(1.0 * s, 0.0));"),
             1,
+        ),
+        // t7, noise rank N2: `snoise`'s `l = 1.0 - g` of `g = step(x0.yzx, x0.xyz)` is the
+        // step's compare itself (`peephole.rs` `fold_step_complements`), as etnaviv reads its
+        // `set.lt`: one `add` fewer (5 before it)
+        (
+            "t7",
+            SHC_STAGE_FRAGMENT,
+            fs(
+                "",
+                "vec3 g = step(a.yzx, a.xyz); vec3 l = 1.0 - g; gl_FragColor = vec4(min(g, l.zxy), max(g, l.zxy).x);",
+            ),
+            4,
         ),
     ]
 }
