@@ -38,6 +38,7 @@ fn record(stage: u32, varyings: &[VaryingSlot]) -> MaliShader<'_> {
         forms_at_link: false,
         program: 0,
         awaits_program: None,
+        tls_size: 0,
     }
 }
 

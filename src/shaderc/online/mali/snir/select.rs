@@ -763,8 +763,63 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             note_store(cx, sh, i, op, addr_src);
             Ok(())
         }
+        NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch => emit_scratch(p, cx, sh, i, op),
         _ => refuse("an intrinsic other than the vertex ones of step 1"),
     }
+}
+
+/// `bi_emit_load` and `bi_emit_store` of the thread-local segment
+/// (`BI_SEG_TL`, `VA_MEMORY_ACCESS_FORCE`, :1743-1750, :1081-1118), with
+/// `bi_addr_split` (:1031-1049: a 32-bit offset, the high word zero) and
+/// `bi_handle_segment` (:1051-1078): a constant offset that fits 16 bits
+/// is the instruction's byte offset from `thread_local_pointer`, any other
+/// one is added to the pointer's low word (`IADD.u32`); the high word is
+/// the pointer's. A load's value is split into its words
+/// (`bi_emit_cached_split`).
+fn emit_scratch(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic) -> R<()> {
+    let store = op == NirIntrinsic::StoreScratch;
+    let addr_src = sh.instr_src(i, if store { 1 } else { 0 });
+    if sh.def(sh.src_def(addr_src)).bits != 32 {
+        return refuse("a scratch access at a 64-bit address");
+    }
+    let bits = if store {
+        let data = sh.def(sh.src_def(sh.instr_src(i, 0)));
+        if sh.index(i, NirIndex::WriteMask) != Some((1 << data.comps) - 1) {
+            /* nir_lower_wrmasks makes the mask whole (:1101-1103) */
+            return refuse("a store_scratch with a partial write mask");
+        }
+        u32::from(data.comps) * u32::from(data.bits)
+    } else {
+        let d = sh.def(sh.instr(i).def);
+        u32::from(d.comps) * u32::from(d.bits)
+    };
+    if !matches!(bits, 16 | 32 | 48 | 64 | 96 | 128) {
+        return refuse("a scratch access of other than 16, 32, 48, 64, 96 or 128 bits");
+    }
+    let tls = |hi| Src::of(Idx::Special(Special::ThreadLocalPointer, hi));
+    let mut offset = 0i16;
+    let lo = match src_index(sh, addr_src)?.idx {
+        Idx::Const(c) if c as i32 == i32::from(c as i16) => {
+            offset = c as i16;
+            tls(false)
+        }
+        _ => {
+            let a = src_index(sh, addr_src)?;
+            let t = p.temp().map_err(full)?;
+            p.push(Ins::new(Op::IaddU32, &[Dest::ssa(t)], &[tls(false), a])).map_err(full)?;
+            Src::ssa(t)
+        }
+    };
+    let bits = bits as u8;
+    if store {
+        let data = src_index(sh, sh.instr_src(i, 0))?;
+        p.push(Ins::new(Op::StoreTls { bits, offset }, &[], &[data, lo, tls(true)])).map_err(full)?;
+    } else {
+        let dst = def_index(sh, sh.instr(i).def)?;
+        p.push(Ins::new(Op::LoadTls { bits, offset }, &[Dest::ssa(dst)], &[lo, tls(true)])).map_err(full)?;
+        cached_split_i32(p, cx, dst, usize::from(bits).div_ceil(32))?;
+    }
+    Ok(())
 }
 
 /// `bi_preload_reg` of a fragment shader (compiler.h:1202-1208): the
@@ -838,12 +893,7 @@ fn emit_fs_intrinsic(
         NirIntrinsic::CubefacePan | NirIntrinsic::CubeSselPan | NirIntrinsic::CubeTselPan => {
             emit_cube(p, cx, sh, i, op)
         }
-        /* `bi_emit_load` / `bi_emit_store` of the thread-local segment
-         * (`BI_SEG_TL`, :1744-1750): the BIR has no thread-local load or
-         * store */
-        NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch => {
-            refuse("scratch memory (load_scratch, store_scratch: the BIR has no thread-local load or store)")
-        }
+        NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch => emit_scratch(p, cx, sh, i, op),
         /* `bi_mov_i32_to(b, dst, bi_preload(b, BI_PRELOAD_CUMULATIVE_COVERAGE))`
          * (:1622-1624): r60 */
         NirIntrinsic::LoadCumulativeCoveragePan => {
