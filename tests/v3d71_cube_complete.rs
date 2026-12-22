@@ -19,6 +19,11 @@
 //!   3.7.10, 3.8.2). The stand-in's texels are copied from the GL core's
 //!   layered storage, whose 1x1 rows are a whole pixel pair, so face `f` is
 //!   at byte 8 * f: with six texels faces 3..5 were read past the array.
+//! * `texture.completeness.cube.not_positive_level_0` (a 0x0 level 0 on
+//!   every face) leaves the texture with no image, so the GL core passes
+//!   the unit no binding: the table's stand-in for such a unit is the six
+//!   black faces too, not a one-layer 2D texel a cube look-up reads past.
+//!   A 2D sampler with nothing bound gets the same stand-in, unrefused.
 //! * `shaders.texture_functions.vertex.texturecubelod`'s texture (256x256,
 //!   nine levels, LINEAR_MIPMAP_NEAREST, REPEAT): the copy holds every level
 //!   of every face, the record names base level 0, max level 8 and six
@@ -57,6 +62,8 @@ const VS: &str = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nvarying vec2 v_uv
                   void main() { gl_Position = a_pos; v_uv = a_uv; }\n\0";
 const FS_CUBE: &str = "precision mediump float;\nuniform samplerCube u_a;\nvarying vec2 v_uv;\n\
                        void main() { gl_FragColor = textureCube(u_a, vec3(v_uv, 1.0)); }\n\0";
+const FS_2D: &str = "precision mediump float;\nuniform sampler2D u_a;\nvarying vec2 v_uv;\n\
+                     void main() { gl_FragColor = texture2D(u_a, v_uv); }\n\0";
 /// dEQP's vertex `texturecubelod` in shape: the direction's major axis
 /// +Z at 1.01, the level from -1 to 9.
 const VS_LOD: &str = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nuniform samplerCube u_a;\nvarying vec4 v_c;\n\
@@ -194,6 +201,9 @@ enum Hole {
     /// a 63x63 level 0 with a mipmap filter (`npot_size_level_0`, ES 2.0's
     /// NPOT rule; ES 3.0 asks for the chain of 63, which is not given)
     Npot,
+    /// a 0x0 level 0 on every face, the chain of 64 from level 1
+    /// (`not_positive_level_0`: a size of 0 is no GL error, ES 2.0 3.7.1)
+    Level0Zero,
 }
 
 unsafe fn incomplete_cube(hole: Hole) {
@@ -204,7 +214,11 @@ unsafe fn incomplete_cube(hole: Hole) {
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
     for face in 0..6u32 {
         for level in 0..7 {
-            let side = if matches!(hole, Hole::Npot) && level == 0 { 63 } else { 64 >> level };
+            let side = match hole {
+                Hole::Npot if level == 0 => 63,
+                Hole::Level0Zero if level == 0 => 0,
+                _ => 64 >> level,
+            };
             let skip = match hole {
                 Hole::Level1 => level == 1,
                 Hole::Level3NegY => level == 3 && face == 3,
@@ -221,7 +235,7 @@ unsafe fn incomplete_cube(hole: Hole) {
 
 #[test]
 fn an_incomplete_cube_samples_black_on_every_face() {
-    for hole in [Hole::Level1, Hole::Level3NegY, Hole::FormatPosZ, Hole::Npot] {
+    for hole in [Hole::Level1, Hole::Level3NegY, Hole::FormatPosZ, Hole::Npot, Hole::Level0Zero] {
         let _g = Gl::new();
         // SAFETY: the context is current.
         unsafe {
@@ -243,6 +257,26 @@ fn an_incomplete_cube_samples_black_on_every_face() {
             assert_eq!(k.at(at, 4), &[0, 0, 0, 255], "{hole:?}: face {face} is (0, 0, 0, 1)");
         }
     }
+}
+
+#[test]
+fn a_2d_sampler_with_nothing_bound_samples_the_same_black_stand_in() {
+    let _g = Gl::new();
+    // SAFETY: the context is current.
+    unsafe {
+        program(VS, FS_2D);
+        quad();
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glFinish();
+    }
+    no_errors("the unbound 2D draw");
+    let copies = table71::texture_copies();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].base_gpu, 0, "the stand-in");
+    let layout = texture71::layout(1, 1, 1, 4, 6).unwrap();
+    assert_eq!(copies[0].bytes, layout.size as usize, "six black faces, whatever the look-up");
+    let k = &kicks()[0];
+    assert_eq!(k.at(copies[0].gpu + layout.offset(0, 0).unwrap(), 4), &[0, 0, 0, 255], "layer 0 is (0, 0, 0, 1)");
 }
 
 #[test]

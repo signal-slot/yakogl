@@ -2763,8 +2763,22 @@ mod rec {
                     return Err(Fail::Pools);
                 }
                 /* a unit the GL core passes no binding for samples as an
-                 * incomplete texture: the black stand-in (GL ES 2.0 3.7.10) */
-                let none = GlesTextureBind { unit: unit as u8, incomplete: 1, ..GlesTextureBind::ZERO };
+                 * incomplete texture: the black stand-in (GL ES 2.0 3.7.10).
+                 * Nothing bound, or a texture with no image (dEQP
+                 * texture.completeness.cube.not_positive_level_0: a 0x0
+                 * level 0) comes with no binding and so no type, and the
+                 * program may read the unit as a cube. The 7.1 record has
+                 * no type field (a cube is six layers a face apart): the
+                 * stand-in of six black faces reads (0, 0, 0, 1) through a
+                 * 2D, cube, array or 3D look-up alike, where a 2D one of
+                 * one layer gave a cube look-up faces past its texel. */
+                let none = GlesTextureBind {
+                    unit: unit as u8,
+                    incomplete: 1,
+                    type_: crate::backend::GLES_TEXTYPE_CUBE,
+                    layers: 6,
+                    ..GlesTextureBind::ZERO
+                };
                 let b = gl.iter().find(|b| u32::from(b.unit) == unit).unwrap_or(&none);
                 let p1 =
                     words().find(|w| w.contents == texuni71::TMU_CONFIG_P1 && w.data >> 24 == unit).map(|w| w.data);
