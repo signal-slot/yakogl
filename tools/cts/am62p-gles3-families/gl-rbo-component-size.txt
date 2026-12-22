@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-rbo-component-size: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail 'got invalid value'. Shared front end: a GL_RGB10_A2 renderbuffer was stored as
+# RGBA8 (PVR_SAMPLED_TEXFMTS lacked GLES_TEXFMT_RGB10A2) and answered the sizes 8/8/8/8
+# instead of 10/10/10/2. Fixed by de7c1c099 (pvr: a GL_RGB10_A2 renderbuffer reports its
+# 10/10/10/2 component sizes); the commit that adds tests/es3_rbo_component_size.rs holds
+# the whole colour-format list. The family stays until a board slice built at or after
+# de7c1c099 shows the case passing.
+# Issue #313
+dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color
