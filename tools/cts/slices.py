@@ -46,8 +46,14 @@ state     The current result per board, set and variant: every case takes its
           name; a slice's `replaces=` puts it after the slices it names. A
           slice with `listed=notpass` names only its not-pass cases: it is
           read with the newer `listed=all` slices of its board and set (their
-          Pass replaces its case), and one newer than a `listed=all` slice is
-          refused (exit 1: the cases it passed are not named). --mustpass
+          Pass replaces its case). One of the i.MX8MP count table whose
+          `scope=` names the tree rows it ran (`rows 9, 21 and 53 of
+          tools/cts/imx8mp-gles3-tree.txt ...`) is read over those rows as a
+          whole result: a list case of them it does not name passed at its
+          commit (docs/notes/slices-notpass-scope.md); the output says so. Any
+          other one newer than a `listed=all` slice is refused (exit 1: the
+          cases it passed are not named), and so is a scope that misses a case
+          the slice names or a row the tree lacks. --mustpass
           counts the cases of the list no slice names and leaves out cases
           outside it. --cases prints one line per case (only the
           given statuses, when named): status, case, commit, slice. The
@@ -696,6 +702,65 @@ class Slice:
         self.date, self.variant = keys["date"], keys.get("variant", "")
         self.listed = keys.get("listed", "all")
         self.replaces = [r for r in keys.get("replaces", "").split(",") if r]
+        # set by read_over_scope: (tree, rows) when a listed=notpass slice is
+        # read over the rows its scope= names (its unnamed cases there passed)
+        self.over = None
+
+
+# A count-table slice's scope=: `rows <list> of tools/cts/<tree>.txt ...`, the
+# list `N`, `A-B`, joined by `,` and `and`; rows count from 1 over the tree's
+# non-comment lines (row N is entry N-1), as imx8mp-gles3-slice.py writes it.
+SCOPE_ROWS = re.compile(r"^rows? ([0-9][0-9, -]*(?: and [0-9][0-9-]*)?) of (tools/cts/[A-Za-z0-9_.-]+\.txt)(?=[ ,;(]|$)")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def scope_rows(scope):
+    """-> (tree path as written, [row numbers]) or None: the rows of a tree
+    whose count table names only the failing cases (IMX8MP_TREES)"""
+    m = SCOPE_ROWS.match(scope or "")
+    if not m or os.path.basename(m.group(2)) not in {t for t, _ in IMX8MP_TREES.values()}:
+        return None
+    rows = []
+    for part in re.split(r",| and ", m.group(1)):
+        part = part.strip()
+        a, _, b = part.partition("-")
+        if not a.isdigit() or (b and not b.isdigit()):
+            return None
+        rows.extend(range(int(a), int(b or a) + 1))
+    return m.group(2), rows
+
+
+def read_over_scope(s, cache):
+    """A listed=notpass slice of the i.MX8MP count table names every not-pass
+    case of the rows it ran, and its scope= names those rows. So over those
+    rows it is a whole result: a case of them it does not name passed at its
+    commit. Its cases become the named ones plus Pass for the rest of the
+    rows' list cases. -> None, or the problem that stops it (a row outside
+    the tree, a named case outside the rows)."""
+    sr = scope_rows(s.k.get("scope"))
+    if sr is None or s.over is not None:
+        return None
+    tree, rows = sr
+    mustpass = next(m for t, m in IMX8MP_TREES.values() if t == os.path.basename(tree))
+    if tree not in cache:
+        merge = load_module("imx8mp-gles3-merge.py", "imx8mp_gles3_merge")
+        table = merge.load_table(os.path.join(ROOT, tree))
+        cache[tree] = (len(table), merge.entry_cases(table, os.path.join(HERE, mustpass)))
+    n, per = cache[tree]
+    bad = [r for r in rows if not 1 <= r <= n]
+    if bad:
+        return "%s: scope= names row %d, %s has rows 1-%d" % (s.name, bad[0], tree, n)
+    names = set()
+    for r in rows:
+        names.update(per[r - 1])
+    out = sorted(c for c in s.cases if c not in names)
+    if out:
+        return ("%s: scope= names rows %s of %s, but cases.tsv names %s outside them: its scope is not the rows "
+                "it ran" % (s.name, ",".join(map(str, rows)), tree, out[0]))
+    cases = {c: ("Pass", "-", "") for c in names}
+    cases.update(s.cases)
+    s.cases, s.over = cases, (tree, rows)
+    return None
 
 
 def load(log):
@@ -768,32 +833,50 @@ def current(slices, times):
     return state
 
 
+def listed_as(s):
+    """how a slice is read: a listed=notpass slice read over its scope's rows
+    lists every case of them (read_over_scope)"""
+    return "all" if s.over is not None else s.listed
+
+
 def groups(slices, boards, set_, variant, times):
     """{(boards, set, variant, listed): [slice]}. Slices that list every case
     and slices that list only their not-pass cases read as one state when no
     listed=notpass slice is newer than a listed=all one (an older not-pass
     case a newer run passed is then replaced by its Pass); listed is `all`,
-    `notpass` or `mixed`. A listed=notpass slice newer than a listed=all one
-    could hide a Pass, so such a group is refused (exit 1)."""
+    `notpass` or `mixed`. A listed=notpass slice of the i.MX8MP count table
+    whose scope= names the tree rows it ran is read over those rows as a
+    whole result (read_over_scope: the cases of them it does not name
+    passed), so it may be newer than a listed=all slice. Any other
+    listed=notpass slice newer than a listed=all one could hide a Pass, so
+    such a group is refused (exit 1)."""
     sel = [s for s in slices if s.k["result"] == "cases"
            and (not boards or s.board in boards) and (not set_ or s.set == set_)
            and (variant is None or s.variant == variant)]
+    cache = {}
+    for s in sel:
+        if s.listed == "notpass":
+            p = read_over_scope(s, cache)
+            if p:
+                die(p, 1)
     merged = ",".join(sorted(boards)) if boards and len(boards) > 1 else None
     g = {}
     for s in sel:
         g.setdefault((merged or s.board, s.set, s.variant), []).append(s)
     out = {}
     for key, ss in g.items():
-        kinds = {s.listed for s in ss}
+        kinds = {listed_as(s) for s in ss}
         listed = kinds.pop() if len(kinds) == 1 else "mixed"
         if listed == "mixed":
             seen_all = None
             for s in ordered(ss, times):
-                if s.listed == "all":
+                if listed_as(s) == "all":
                     seen_all = s
                 elif seen_all is not None:
                     die("%s (listed=notpass) is newer than %s (listed=all): the cases it passed are not "
-                        "named, so the two cannot be read as one state" % (s.name, seen_all.name), 1)
+                        "named, so the two cannot be read as one state (its scope= names no rows of a "
+                        "count-table tree, %s, that would name them)"
+                        % (s.name, seen_all.name, ", ".join(sorted(t for t, _ in IMX8MP_TREES.values()))), 1)
         out[key + (listed,)] = ss
     return out
 
@@ -851,6 +934,11 @@ def cmd_state(a):
               if dates else "  no case")
         for name in sorted(used):
             print("    %s (%s)" % (name, fmt(used[name])))
+        for s in sorted((s for s in ss if s.over is not None and s.name in used), key=lambda x: x.name):
+            print("  %s names only its not-pass cases (listed=notpass); its scope= is rows %s of %s, so a case of "
+                  "those rows it does not name passed at %s. It is the newest result of those cases, so the state "
+                  "takes them from it, at its commit, not from an older slice of them."
+                  % (s.name, ",".join(map(str, s.over[1])), s.over[0], s.commit[:8]))
         if a.cases is not None:
             if want and "Unnamed" in want and mp is not None:
                 # a row that aborted wrote no slice: its cases are in no cases.tsv

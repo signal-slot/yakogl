@@ -78,7 +78,10 @@ line:
   cases that did not pass; an empty `cases.tsv` then means every case
   passed). The views read such slices with newer `all` slices of the same
   board and set as one state, and refuse a `notpass` slice that is newer
-  than an `all` one: the cases it passed are not named.
+  than an `all` one: the cases it passed are not named. The exception is
+  an i.MX8MP count-table slice whose `scope` names the tree rows it ran:
+  over those rows it is a whole result, its unnamed cases passed
+  (`docs/notes/slices-notpass-scope.md`).
 - `value` (optional): the unit of `cases.tsv`'s value column, for example
   `ms` (glmark2: milliseconds a frame).
 - `variant` (optional): a word for a run that is not the default build (a
