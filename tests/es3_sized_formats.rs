@@ -270,9 +270,11 @@ fn storage_per_gpu_and_the_refusals() {
         assert_ne!(gc & gles_texfmt_bit(c), 0, "GC7000UL: class {c}");
         assert!(FORMATS.iter().all(|e| !e.storage.contains(&c)), "class {c}: compressed only");
     }
-    /* the 128-bit classes as two planes (gc-wide128-flip); RGB10A2 keeps its fallback */
+    /* the 128-bit classes as two planes (gc-wide128-flip); RGB10A2 in its
+     * own class (gc-rgb10a2-held-rgba8), RGBA8 without the class's bit */
     assert_eq!(fmt(GL_RG32F).storage_in(gc), Some(GLES_TEXFMT_RGBA32F));
-    assert_eq!(fmt(GL_RGB10_A2).storage_in(gc), Some(GLES_TEXFMT_RGBA8));
+    assert_eq!(fmt(GL_RGB10_A2).storage_in(gc), Some(GLES_TEXFMT_RGB10A2));
+    assert_eq!(fmt(GL_RGB10_A2).storage_in(gc & !gles_texfmt_bit(GLES_TEXFMT_RGB10A2)), Some(GLES_TEXFMT_RGBA8));
     assert_eq!(fmt(GL_RGBA32UI).storage_in(gc), Some(GLES_TEXFMT_RGBA32UI));
     assert_eq!(fmt(GL_RGBA32I).storage_in(gc), Some(GLES_TEXFMT_RGBA32I));
     /* the GC7000UL holds the R32/RG32 integer classes (gc-r32-flip) and the
@@ -306,6 +308,7 @@ fn storage_per_gpu_and_the_refusals() {
         & ![
             GLES_TEXFMT_R11G11B10F,
             GLES_TEXFMT_RGB9E5,
+            GLES_TEXFMT_RGB10A2,
             GLES_TEXFMT_RGB10A2UI,
             GLES_TEXFMT_RGBA8_SNORM,
             GLES_TEXFMT_RGBA8UI,
