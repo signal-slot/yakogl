@@ -157,6 +157,25 @@
 #    writes nothing, and refuses (rc 3, no undo line) when /boot resolves to
 #    the eMMC; its code path has dd only inside echo.
 #    yakogl-tools decodes the records: YAKOGL_TOOLS, else built here once.
+# 13. MP2_SDLOG=1, the console ring on raw sectors of the boot card (cases
+#    at the end): probes/stm32mp257f_dk/sdlog/gen_testdata.py builds a card
+#    of the DK's size and layout (sparse) and the rings; gpt_range.py on its
+#    GPT accepts the default range and refuses a range in a partition, over
+#    the primary or the backup GPT, a card of another size and a header that
+#    does not check. The dry run prints, in order, the card's facts, the GPT
+#    read and its check, the UNDO's sdlog line, the one blanking write
+#    against the resolved card and its read-back, then staging; after the
+#    reboot the GPT again, the range's read, the decode and the blank again.
+#    MP2_SDLOG=yes, with MP2_RAMLOG=1 and for probe are rc 2; an image
+#    without CONFIG_YAKOGL_STM32MP2_SDLOG=y rc 3. On the fake board (its
+#    reboot copies state/sdlog.src to the card as the image would) the
+#    verdict lines are those of sdlog/testdata/<case>.want: ok (a row,
+#    console=sdlog), noend (not a row), stale-blank (an earlier run's ring
+#    on the card and no new one: sdlog=missing, the stale text read nowhere),
+#    truncated, and a range overlapping userfs or the backup GPT refused
+#    before any write. The only whole-disk writes are the blank of the
+#    range's first sector before the arm and after the read; the GPT and
+#    the rest of the ring are as they were.
 # Prints "board_stm32mp2_selftest: N checks, F failed"; exit 0 only when F is
 # 0 and every check line ran (tools/selftest_checks.sh). About 90 s (the live runs poll every 5 s; the
 # watchdog case waits 12 s, and longer on a host too slow to reach the fake
@@ -1187,6 +1206,11 @@ reboot)
         if [ "\$pb" = "run yako_ramlog; run yako_hook" ] && grep -q "ext4write mmc " "$F/state/ramlog.at-reboot" && [ -f "$F/state/ramlog.src" ]; then
             cp "$F/state/ramlog.src" "$F/boot/yakogl/ramlog.bin"
         fi
+        # MP2_SDLOG=1: the image copied its ring (state/sdlog.src) to the
+        # card's whole-disk node at state/sdlog.sector before its reset
+        if [ -f "$F/state/sdlog.src" ]; then
+            dd if="$F/state/sdlog.src" of="$F/dev/mmcblk0" bs=512 seek="\$(cat "$F/state/sdlog.sector")" conv=notrunc status=none
+        fi
         printf '1.00 1.00\n' > "$F/proc/uptime" ;;
     esac ;;
 *) echo "fake systemctl: \$*" >&2; exit 1 ;;
@@ -1217,7 +1241,7 @@ printf '%s\n' "\${opts# }" >> "\$F/ssh.opts"
 # state/holdread: a read of the partition holds 100 s and returns nothing;
 # state/read_held is there from the moment it holds (a signal arrives in it)
 [ -e "\$F/state/holdread" ] && case "\$cmd" in *"dd if="*) echo held > "\$F/state/read_held"; exec sleep 100 ;; esac
-cmd=\$(printf '%s' "\$cmd" | sed -E -e "s#/boot(/|[ );']|\$)#\$F/boot\\1#g" -e "s#/dev/(mmcblk[0-9]+p[0-9]+)#\$F/dev/\\1#g" \\
+cmd=\$(printf '%s' "\$cmd" | sed -E -e "s#/boot(/|[ );']|\$)#\$F/boot\\1#g" -e "s#/dev/(mmcblk[0-9]+p[0-9]+)#\$F/dev/\\1#g" -e "s#/dev/(mmcblk[0-9]+)([^0-9p]|\\\$)#\$F/dev/\\1\\2#g" \\
     -e "s#test -b #isblk #g" -e "s#/proc/uptime#\$F/proc/uptime#g" -e "s#/sys/block/#\$F/sys/block/#g" -e "s#/proc/sys/vm/drop_caches#\$F/proc/drop_caches#g" -e "s#conv=fsync#conv=notrunc#g")
 PATH="\$F/bin:\$PATH" exec sh -c "\$cmd"
 EOF
@@ -1899,6 +1923,140 @@ out=$(BOARD_HOST=$FAKE_HOST BOARD_UART=$FAKE_UART MP2_SUDO="sudo -n " dry run "$
 rc=$?
 check "sessions: the dry run reads the address the board sees for our ssh right after who, without MP2_SUDO's sudo: rc 0" \
     eval '[ "$rc" = 0 ] && grep -q "^DRY board\$ sudo -n true" <<<"$out" && grep -A1 -x "DRY board\\$ who" <<<"$out" | grep -qxF "DRY board\$ $(board_session_seen_cmd)"'
+
+echo "== 13. MP2_SDLOG=1 (the console ring on raw sectors of the card)"
+SDD=$HERE/probes/stm32mp257f_dk/sdlog
+SDW=$SDD/testdata
+mkdir -p "$S/sd"
+printf 'MP2:B console up (USART2, polled)\nmp2_identify: PASS: a stale ring of an earlier run\nmp2: mp2_identify done: PSCI SYSTEM_RESET at 4000 ms\n' > "$S/sd-stale.txt"
+python3 -I "$SDD/gen_testdata.py" "$S/sd" 0x10000 "$S/rl-console.txt" "$S/sd-stale.txt"
+check "sdlog: the generator makes the card (the DK's 124735488 sectors), its GPT head and the rings ok, noend, stale and truncated of 0x10000 bytes" \
+    eval '[ "$(stat -c %s "$S/sd/card.img")" = $((124735488 * 512)) ] && [ "$(stat -c %s "$S/sd/gpt.bin")" = $((34 * 512)) ] &&
+          [ "$(stat -c %s "$S"/sd/ring-ok.bin "$S"/sd/ring-noend.bin "$S"/sd/ring-stale.bin "$S"/sd/ring-truncated.bin | sort -u)" = 65536 ]'
+gptr() { python3 -I "$SDD/gpt_range.py" "$@"; }
+out=$(gptr "$S/sd/gpt.bin" 124735488 10485760 128); rc=$?
+check "sdlog gpt_range: the default range 10485760+128 on the DK's card is free (after userfs's end 10065886, before the backup GPT at 124735455): rc 0" \
+    eval '[ "$rc" = 0 ] && grep -qx "ok: sectors 10485760..10485887 are free: in no partition (the last one ends at 10065886), inside the usable sectors 34..124735454, before the backup GPT at 124735455" <<<"$out"'
+check "sdlog gpt_range: a range in userfs, over the backup GPT, over the primary GPT, on a card of another size, and on a GPT whose header CRC does not check: each refused, rc 3" \
+    eval 'o=$(gptr "$S/sd/gpt.bin" 124735488 10065800 128); [ $? = 3 ] && grep -q "overlaps partition 11 .userfs." <<<"$o" &&
+          o=$(gptr "$S/sd/gpt.bin" 124735488 124735400 128); [ $? = 3 ] && grep -q "overlaps the backup GPT (sectors 124735455..124735487)" <<<"$o" &&
+          o=$(gptr "$S/sd/gpt.bin" 124735488 20 1); [ $? = 3 ] && grep -q "overlaps the primary GPT" <<<"$o" &&
+          o=$(gptr "$S/sd/gpt.bin" 249737216 10485760 128); [ $? = 3 ] && grep -q "not this card.s table" <<<"$o" &&
+          cp "$S/sd/gpt.bin" "$S/sd/gpt-bad.bin" && printf X | dd of="$S/sd/gpt-bad.bin" bs=1 seek=$((512 + 40)) conv=notrunc status=none &&
+          o=$(gptr "$S/sd/gpt-bad.bin" 124735488 10485760 128); [ $? = 3 ] && grep -q "CRC32 does not check" <<<"$o"'
+# images: the channel on at the default sector, at a sector inside userfs,
+# with the range over the backup GPT, and off
+for v in imgs imgso imgsb imgsn; do mkdir -p "$S/$v"; cp "$S/img/mp2.bin" "$S/$v/zephyr.bin"; done
+sdcfg() { printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_RAMLOG_ADDR=0xb0100000\nCONFIG_YAKOGL_RAMLOG_SIZE=0x10000\nCONFIG_YAKOGL_STM32MP2_SDLOG=y\nCONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR=%s\n' "$1"; }
+sdcfg 10485760 > "$S/imgs/.config"
+sdcfg 10000000 > "$S/imgso/.config"
+sdcfg 124735400 > "$S/imgsb/.config"
+printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_RAMLOG_SIZE=0x10000\n# CONFIG_YAKOGL_STM32MP2_SDLOG is not set\n' > "$S/imgsn/.config"
+touch -d '2001-09-09 01:46:40' "$S/imgs/.config" "$S/imgso/.config" "$S/imgsb/.config" "$S/imgsn/.config"
+rm -f "$S/touched"
+out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_SDLOG=1 dry run "$S/imgs/zephyr.bin" "$S/logs" sd 2>&1)
+rc=$?
+check "sdlog dry run (blind): rc 0, no stub ran, no host; in order: the card's facts and GPT read and checked, the UNDO's sdlog line, the one blanking write of sector 10485760 against the resolved /dev/mmcblk0 and its read-back, then staging and the reboot" \
+    eval '[ "$rc" = 0 ] && untouched && ! leaks "$out" &&
+          in_order "$out" "DRY board\$ test -b /dev/mmcblk0 && echo blk=1" "DRY board\$ dd if=/dev/mmcblk0 bs=512 count=34 status=none" \
+            "gpt_range.py <gpt.bin> 124735488 10485760 128" "(MP2_SDLOG=1) sector 10485760 of /dev/mmcblk0" \
+            "DRY board\$ dd if=/dev/mmcblk0 bs=512 count=34 status=none" \
+            "first sector blanked (before the arm)" \
+            "dd if=/dev/mmcblk0 bs=512 skip=10485760 count=1 status=none   # > host: must be 512 zero bytes" "cat > /boot/yakogl/once-sd-" "systemctl reboot"'
+check "sdlog dry run: after the reboot, in order: the GPT again, the range read (dd skip=10485760 count=128), the decode into console.txt, the GPT again and the blank after the read; two whole-disk writes in all, both that one sector" \
+    eval 'in_order "$(sed -n "/yako_once must be unset/,\$p" <<<"$out")" "yako_once must be unset" "gpt_range.py <gpt.bin> 124735488 10485760 128" \
+            "DRY board\$ dd if=/dev/mmcblk0 bs=512 skip=10485760 count=128 status=none" "ramlog_decode.py <rundir>/sdlog.bin > <rundir>/ramlog.txt   # console.txt, console_source=sdlog" \
+            "gpt_range.py <gpt.bin> 124735488 10485760 128" "first sector blanked (after the read)" &&
+          [ "$(grep -c "dd of=/dev/mmcblk0 " <<<"$out")" = 2 ] && [ "$(grep "first sector blanked (before the arm)\|first sector blanked (after the read)" <<<"$out" | grep -c "^DRY host. head -c 512 /dev/zero | ssh BOARD .dd of=/dev/mmcblk0 bs=512 seek=10485760 count=1 conv=fsync status=none.   # the one write")" = 2 ]'
+check "sdlog refusals without a board: MP2_SDLOG=yes, MP2_SDLOG=1 with MP2_RAMLOG=1 and probe are rc 2; an image without CONFIG_YAKOGL_STM32MP2_SDLOG=y is REFUSED (rc 3) before any board command" \
+    eval '{ BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_SDLOG=yes dry run "$S/imgs/zephyr.bin" "$S/logs" >/dev/null 2>&1; [ $? = 2 ]; } &&
+          { BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_SDLOG=1 MP2_RAMLOG=1 dry run "$S/imgs/zephyr.bin" "$S/logs" >/dev/null 2>&1; [ $? = 2 ]; } &&
+          { BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_SDLOG=1 dry probe "$S/logs" >/dev/null 2>&1; [ $? = 2 ]; } &&
+          o=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_SDLOG=1 dry run "$S/imgsn/zephyr.bin" "$S/logs" 2>&1); [ $? = 3 ] &&
+          grep -q "REFUSED: MP2_SDLOG=1, but .* was not built with CONFIG_YAKOGL_RAMLOG=y and CONFIG_YAKOGL_STM32MP2_SDLOG=y" <<<"$o" && ! grep -q "^DRY board" <<<"$o" && untouched'
+
+# the fake board for the channel: the card as a whole-disk node, its size in
+# sysfs, the hook installed on a fresh environment, the board as at the start
+mv "$S/sd/card.img" "$F/dev/mmcblk0"
+echo 124735488 > "$F/sys/block/mmcblk0/size"
+echo SD > "$F/sys/block/mmcblk0/device/type"
+rm -f "$F/state/mode" "$F/state/dead" "$F/state/notblock" "$F/state/sdlog.src"
+printf '/dev/mmcblk0p8 ext4\n' > "$F/state/findmnt"
+printf '%s\n' "$CARD_TABLE" > "$F/state/lsblk"
+printf '100.00 300.00\n' > "$F/proc/uptime"
+cp "$S/env.bin" "$PART"
+out=$(live install 2>&1)
+rc_inst=$?
+echo 10485760 > "$F/state/sdlog.sector"
+live_sd() { PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART='' MP2_NO_CONSOLE=1 MP2_SDLOG=1 LOCK=$S/board.lock LOCK_WAIT=0 MP2_BACKUP_DIR=$S/backup RUN_BOUND=1 RETURN_BOUND=1 "$B" "$@"; }
+# sd_want CASE: the verdict (or refusal) line of $out is sdlog/testdata/CASE.want
+# ("# " lines are its SPDX header; back_after's seconds are <s>)
+sd_want() {
+    local want got
+    want=$(grep -v '^# ' "$SDW/$1.want")
+    got=$(grep -E "^board-stm32mp2.sh stm32mp257f-dk( [A-Za-z0-9_-]+ rc=|: REFUSED: )" <<<"$out" | tail -1 | sed -E 's/back_after=[0-9]+s/back_after=<s>s/')
+    [ -n "$want" ] && [ "$got" = "$want" ]
+}
+sector() { dd if="$F/dev/mmcblk0" bs=512 skip="$1" count="${2:-1}" status=none; }
+cp "$S/sd/ring-ok.bin" "$F/state/sdlog.src"
+dd if="$S/sd/ring-stale.bin" of="$F/dev/mmcblk0" bs=512 seek=10485760 conv=notrunc status=none
+tail_before=$(sector 124735455 33 | sha256sum)
+: > "$F/ssh.log"
+out=$(live_sd run "$S/imgs/zephyr.bin" "$S/live-logs" sdok 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-sdok-* 2>/dev/null | head -1)
+check "live sdlog run (blind, the image wrote its ring): rc 0, the verdict line of sdlog/testdata/ok.want (a row, console=sdlog), the install before it rc 0" \
+    eval '[ "$rc_inst" = 0 ] && [ "$rc" = 0 ] && sd_want ok'
+check "live sdlog run: the record: console.txt and ramlog.txt are the ring's text, console_source=sdlog, sdlog=ok, row_eligible=yes, sdlog_sha256 of the range, the range and the card's size, no sdlog.bin kept, no host" \
+    eval '[ -n "$rd" ] && cmp -s "$rd/console.txt" "$S/rl-console.txt" && cmp -s "$rd/ramlog.txt" "$S/rl-console.txt" && grep -qx "console_source=sdlog" "$rd/meta.txt" &&
+          grep -qx "sdlog=ok" "$rd/meta.txt" && grep -qx "row_eligible=yes" "$rd/meta.txt" && ! grep -q "^sdlog_lost=" "$rd/meta.txt" &&
+          grep -qx "sdlog_sha256=$(sha256sum < "$S/sd/ring-ok.bin" | cut -d" " -f1)" "$rd/meta.txt" && grep -qx "sdlog_sector=10485760" "$rd/meta.txt" && grep -qx "sdlog_bytes=65536" "$rd/meta.txt" &&
+          grep -qx "card_sectors=124735488" "$rd/meta.txt" && grep -qx "sdlog_blank_before=ok" "$rd/meta.txt" && grep -qx "sdlog_blank_after=ok" "$rd/meta.txt" &&
+          [ ! -e "$rd/sdlog.bin" ] && ! leaks_live "$out" && [ "$("$B" tally "$rd" 2>&1 | sed -E "s/back_after=[0-9]+s/back_after=<s>s/")" = "$(grep -v "^# " "$SDW/ok.want")" ]'
+check "live sdlog run: in order the GPT read, the blank before the arm, staging, the reboot, the GPT again, the range read, the blank after it; the only whole-disk writes are those two blanks of sector 10485760" \
+    eval 'in_order "$(cat "$F/ssh.log")" "dd if=/dev/mmcblk0 bs=512 count=34" "dd of=/dev/mmcblk0 bs=512 seek=10485760 count=1 conv=fsync status=none" "cat > /boot/yakogl/once-sdok-" \
+            "systemctl reboot" "dd if=/dev/mmcblk0 bs=512 count=34" "dd if=/dev/mmcblk0 bs=512 skip=10485760 count=128 status=none" "dd of=/dev/mmcblk0 bs=512 seek=10485760 count=1 conv=fsync status=none" &&
+          [ "$(grep -c "dd of=/dev/mmcblk0 " "$F/ssh.log")" = 2 ] && [ "$(grep -c "dd of=/dev/mmcblk0 bs=512 seek=10485760 count=1 conv=fsync status=none" "$F/ssh.log")" = 2 ]'
+check "live sdlog run: the card after it: the range's first sector blank again, the rest of the ring as the image wrote it, the primary GPT and the backup GPT byte for byte" \
+    eval 'cmp -s <(sector 10485760) <(head -c 512 /dev/zero) && cmp -s <(sector 10485761 127) <(tail -c +513 "$S/sd/ring-ok.bin") &&
+          cmp -s <(sector 0 34) "$S/sd/gpt.bin" && [ "$(sector 124735455 33 | sha256sum)" = "$tail_before" ]'
+# the image's text without its end line: judged, never a row
+cp "$S/sd/ring-noend.bin" "$F/state/sdlog.src"
+out=$(live_sd run "$S/imgs/zephyr.bin" "$S/live-logs" sdnoend 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-sdnoend-* 2>/dev/null | head -1)
+check "live sdlog run, a ring without the image's end line: rc 4, the line of sdlog/testdata/noend.want (no_end_line, blind, console=sdlog), sdlog=ok, row_eligible=no" \
+    eval '[ "$rc" = 4 ] && sd_want noend && grep -qx "sdlog=ok" "$rd/meta.txt" && grep -qx "row_eligible=no" "$rd/meta.txt"'
+# an earlier run's ring on the card and no new one: the blank before the arm
+# makes it unreadable, so it is missing, never this run's
+rm -f "$F/state/sdlog.src"
+dd if="$S/sd/ring-stale.bin" of="$F/dev/mmcblk0" bs=512 seek=10485760 conv=notrunc status=none
+out=$(live_sd run "$S/imgs/zephyr.bin" "$S/live-logs" sdstale 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-sdstale-* 2>/dev/null | head -1)
+check "live sdlog run, a stale ring on the card and none written: rc 0, the line of sdlog/testdata/stale-blank.want (returned, blind, unknown, none, sdlog=missing); the stale text nowhere in the record" \
+    eval '[ "$rc" = 0 ] && sd_want stale-blank && grep -qx "sdlog=missing" "$rd/meta.txt" && grep -qx "row_eligible=no" "$rd/meta.txt" &&
+          ! grep -q "^console_source=" "$rd/meta.txt" && [ ! -s "$rd/console.txt" ] && [ ! -e "$rd/ramlog.txt" ] && ! grep -rq "stale ring" "$rd"'
+cp "$S/sd/ring-truncated.bin" "$F/state/sdlog.src"
+out=$(live_sd run "$S/imgs/zephyr.bin" "$S/live-logs" sdtrunc 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-sdtrunc-* 2>/dev/null | head -1)
+check "live sdlog run, a ring whose header claims more than the range: rc 0, the line of sdlog/testdata/truncated.want (sdlog=truncated), row_eligible=no, the first sector blanked again" \
+    eval '[ "$rc" = 0 ] && sd_want truncated && grep -qx "sdlog=truncated" "$rd/meta.txt" && grep -qx "row_eligible=no" "$rd/meta.txt" && cmp -s <(sector 10485760) <(head -c 512 /dev/zero)'
+# a range that is not free space: refused before any write
+rm -f "$F/state/sdlog.src"
+dd if="$S/sd/ring-stale.bin" of="$F/dev/mmcblk0" bs=512 seek=10000000 conv=notrunc status=none
+: > "$F/ssh.log"
+out=$(live_sd run "$S/imgso/zephyr.bin" "$S/live-logs" sdover 2>&1)
+rc=$?
+check "live sdlog run with the range in userfs: rc 3, the refusal of sdlog/testdata/overlap.want, before any write (no dd of=, no staging, no reboot), the sector as it was" \
+    eval '[ "$rc" = 3 ] && sd_want overlap && ! grep -q "dd of=" "$F/ssh.log" && ! grep -q "cat > /boot" "$F/ssh.log" && ! grep -q "systemctl reboot" "$F/ssh.log" &&
+          cmp -s <(sector 10000000) <(head -c 512 "$S/sd/ring-stale.bin")'
+: > "$F/ssh.log"
+out=$(live_sd run "$S/imgsb/zephyr.bin" "$S/live-logs" sdback 2>&1)
+rc=$?
+check "live sdlog run with the range over the backup GPT: rc 3, the refusal of sdlog/testdata/backup.want, before any write, the backup GPT byte for byte" \
+    eval '[ "$rc" = 3 ] && sd_want backup && ! grep -q "dd of=" "$F/ssh.log" && ! grep -q "systemctl reboot" "$F/ssh.log" && [ "$(sector 124735455 33 | sha256sum)" = "$tail_before" ]'
 
 echo "board_stm32mp2_selftest: $n checks, $fails failed"
 checks_end && [ "$fails" = 0 ]

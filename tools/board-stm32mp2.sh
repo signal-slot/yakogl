@@ -155,7 +155,9 @@
 # What the runner may write, enforced before every write (dev_guard): the
 # card's u-boot-env partition (the two copies' bytes, nothing else of it, and
 # of the variables only its own yako_*) and files under /boot/yakogl on the
-# card's bootfs. A write is refused unless all of these hold: the target is a
+# card's bootfs; with MP2_SDLOG=1 also one sector of the card's free space
+# (its own guard, the GPT check, under "MP2_SDLOG=1" below). Any other write
+# is refused unless all of these hold: the target is a
 # partition (never a whole-disk node) of the disk /boot is mounted from; that
 # disk's /sys/block/<disk>/device/type is "SD" (an eMMC says "MMC"); the
 # partition's PARTLABEL, read from that disk alone, is the one expected
@@ -330,6 +332,72 @@
 # line and a NOTE naming the limit. A ring that does come back (another boot
 # chain) is decoded as above, with a NOTE that the limit did not hold.
 #
+# MP2_SDLOG=1: the console text of a run through raw sectors of the boot
+# card, the channel that needs no serial console (the task machines cannot
+# reach the DK's) and no DDR kept across the reset (MP2_RAMLOG's LIMIT).
+# The image (sdlog-writer, driver/zephyr/lib/board/stm32mp2) copies its printk
+# ring (common/ramlog.c) to the card just before its PSCI reset; the runner
+# reads it back with dd over ssh once the board's Linux answers again. The
+# interface is fixed by the image's Zephyr .config, read as for MP2_RAMLOG
+# (beside the image, or MP2_RAMLOG_CONFIG; refused when it is missing, newer
+# than the image, or lacks CONFIG_YAKOGL_RAMLOG=y and
+# CONFIG_YAKOGL_STM32MP2_SDLOG=y): from sector s =
+# CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR (10485760 when the line is absent, the
+# Kconfig default) the card holds n = CONFIG_YAKOGL_RAMLOG_SIZE bytes (the
+# 32-byte header included, rounded up to 512-byte sectors), the ring exactly
+# as it lies in RAM, which ramlog_decode.py reads. MP2_SDLOG=1 is refused
+# with MP2_RAMLOG=1 and for probe (rc 2). No U-Boot variable changes: the
+# arm is the ordinary one.
+#   Before the arm. The card is the one where_env resolved (the disk /boot is
+#   mounted from, its sysfs type SD; never a fixed mmcblkN, never the eMMC).
+#   Right before every read or write of the range the board is asked again
+#   (sdlog_disk_check: the whole-disk node is a block device, its type SD,
+#   /boot still mounted from the bootfs resolved, its size from
+#   /sys/block/<disk>/size), and the card's first 34 sectors (protective MBR,
+#   primary GPT header, 128 entries) are read with dd over ssh and checked on
+#   the host by tools/probes/stm32mp257f_dk/sdlog/gpt_range.py: both CRCs,
+#   the backup header on the card's last sector, the range inside the usable
+#   sectors (so neither the primary nor the backup GPT) and in no partition.
+#   Anything else is "REFUSED:" with rc 3 before any change (meta:
+#   card_sectors, sdlog_range). The UNDO lines name the blank; then the
+#   range's first sector is blanked: 512 zero bytes by dd over ssh, read back
+#   with the page cache dropped and compared on the host (rc 5 when it does
+#   not read back). That sector is the only write of MP2_SDLOG=1, and it is
+#   free space, so there is nothing to undo; a blank first sector has no
+#   magic, so a ring an earlier run left on the card is never read as this
+#   run's. The dev_guard rule below (partitions only) is for the
+#   environment and bootfs; this one sector of the card's whole-disk node is
+#   guarded by the GPT check instead.
+#   After the board is back (the card resolved again in the new boot, as for
+#   every write): the range read with dd over ssh (the GPT checked again
+#   first) and decoded by ramlog/ramlog_decode.py into ramlog.txt; for a
+#   blind run (MP2_NO_CONSOLE=1) that text is console.txt (meta:
+#   console_source=sdlog) and the verdict is computed from it as from a
+#   console, the line marked "console=sdlog". meta sdlog= says what came back:
+#     ok         the ring decoded (sdlog_lost=<n> when it wrapped)
+#     missing    the first sector is still blank (the image wrote nothing),
+#                or the read failed (sdlog_read=failed)
+#     no_ring    something else is there (no magic or version)
+#     truncated  the ring's header claims more than the range holds
+#     refused    the card or the range was refused after the reboot: nothing
+#                read (sdlog_refused= says why), nothing written
+#   The sdlog bytes themselves are not kept (sdlog_sha256). Then the first
+#   sector is blanked again the same way (sdlog_blank_after=ok|failed; a
+#   failure is a WARNING: the next run blanks it before its arm anyway).
+#   disarm and uninstall do not change: nothing of the channel is in the
+#   environment or on bootfs.
+#   Row eligibility (meta row_eligible, blind runs): a blind run is a row
+#   (the verdict line says "row ... console=sdlog") only when sdlog=ok, the
+#   ring did not wrap (no bytes lost: the whole console from the image's
+#   first line) and the text has the image's end line (END_RE, the layer's
+#   "mp2: <why>: PSCI SYSTEM_RESET at <n> ms", which a lifetime or a fatal
+#   error reset is too: their verdicts say so). A wrapped ring, a text
+#   without the end line, and every missing, no_ring, truncated or refused
+#   ring is not a row (row_eligible=no, the line says "blind"). A blind run
+#   with no text back is verdict=returned (rc 0) with boot_verdict=unknown,
+#   result=none and "sdlog=<state>" at the end of its line. With a console
+#   the console stays the verdict's and the ring is kept as ramlog.txt.
+#
 # The verdict line:
 #   board-stm32mp2.sh stm32mp257f-dk <name> rc=<rc> verdict=<v> boot=uboot-sd <row|blind>
 #       boot_verdict=<bv> result=<record:<KIND>|pass:<prog>|fail:<prog>|none> back_after=<s>s
@@ -370,8 +438,8 @@
 #
 # Exit codes: 0 done or returned; 2 usage; 3 refused before the board was
 # changed; 4 the verdict is not done; 5 the board did not come back, or an
-# environment write did not read back; 6 the one-shot was still set after
-# the cycle (cleared); 7 NEEDS A PERSON (install and run: the environment
+# environment write, or MP2_SDLOG's blank of its sector, did not read back;
+# 6 the one-shot was still set after the cycle (cleared); 7 NEEDS A PERSON (install and run: the environment
 # has a preboot of its own, which the runner never overwrites; uninstall:
 # bootcmd carries the fallback prefix, and bootcmd is ST's, never written;
 # run: the card refused once the board answered again, card_refused= in
@@ -389,7 +457,9 @@
 #                    BOARD_UART=file:<path>, whatever BOARD_UART says
 #   MP2_NO_CONSOLE   1: run without a console (blind; never a row)
 #   MP2_RAMLOG       1: the console text through the image's RAM ring (above)
-#   MP2_RAMLOG_CONFIG  the image's Zephyr .config (default: beside the image)
+#   MP2_RAMLOG_CONFIG  the image's Zephyr .config (default: beside the image),
+#                    for MP2_RAMLOG and MP2_SDLOG alike
+#   MP2_SDLOG        1: the console text through raw sectors of the card (above)
 #   MP2_NO_WATCHDOG  1: accept an image without the marker (BL2's IWDG runs)
 #   MP2_SUDO         prefix for root on the board ("" for root, "sudo -n ")
 #   MP2_ENV_OFFSET, MP2_ENV_OFFSET2, MP2_ENV_SIZE  the environment's layout
@@ -519,6 +589,15 @@ RAMLOG_DONE=0       # 1 once ramlog.bin was dealt with after the cycle
 RAMLOG_LIMIT=ddr_lost_in_warm_reset
 RAMLOG_LIMIT_WHY="the DK's warm reset does not keep DDR: BL2 brings the DDR up again after PSCI SYSTEM_RESET and after the IWDG reset alike (measured with U-Boot's console 2026-11-24, tools/probes/stm32mp257f_dk/ramlog/README.md 'Limit'), so the ring cannot come back; the serial console is the only console text of a run"
 OUR_VARS="yako_hook yako_mmc yako_addr yako_part yako_bootcmd_prev yako_once yako_file $RAMLOG_VARS"
+# MP2_SDLOG=1: the image's ring copied to raw card sectors (the header's "MP2_SDLOG=1")
+SDLOG=${MP2_SDLOG:-0}
+SDLOG_DIR=$HERE/probes/stm32mp257f_dk/sdlog
+SDLOG_DEFAULT_SECTOR=10485760   # CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR's default
+SDLOG_GPT_SECTORS=34            # the protective MBR, the primary GPT header and 128 entries of 128 bytes
+SDLOG_SECTOR=                   # the range: its first sector,
+SDLOG_BYTES=                    # the ring's bytes (CONFIG_YAKOGL_RAMLOG_SIZE, header included)
+SDLOG_COUNT=                    # and its sectors (the bytes rounded up)
+SDLOG_DISK_SECTORS=             # the card's size, /sys/block/<disk>/size
 
 TMP=$(mktemp -d)
 CAP=
@@ -1184,6 +1263,167 @@ check_ramlog() {
         die "REFUSED: $RAMLOG_DIR/uboot_snippet.txt is not one command line with '$want'"
     echo "$TAG: WARNING: MP2_RAMLOG=1: $RAMLOG_LIMIT_WHY" | scrub >&2
 }
+# check_sdlog IMG (MP2_SDLOG=1): the image's Zephyr .config (as check_ramlog
+# finds it) has the ring and its copy to the card on; SDLOG_SECTOR,
+# SDLOG_BYTES and SDLOG_COUNT set. Refuses (rc 3) before any change. Whether
+# the range is free on the card is the board's GPT's to say (sdlog_gpt).
+check_sdlog() {
+    local img=$1 cfg sec size
+    cfg=${MP2_RAMLOG_CONFIG:-$(dirname "$img")/.config}
+    [ -f "$cfg" ] || die "REFUSED: MP2_SDLOG=1 needs the image's Zephyr .config, and $cfg is not there (MP2_RAMLOG_CONFIG names it): build with -DCONFIG_YAKOGL_RAMLOG=y -DCONFIG_YAKOGL_STM32MP2_SDLOG=y"
+    { grep -qx 'CONFIG_YAKOGL_RAMLOG=y' "$cfg" && grep -qx 'CONFIG_YAKOGL_STM32MP2_SDLOG=y' "$cfg"; } ||
+        die "REFUSED: MP2_SDLOG=1, but $img was not built with CONFIG_YAKOGL_RAMLOG=y and CONFIG_YAKOGL_STM32MP2_SDLOG=y ($cfg): its console would not reach the card"
+    [ ! "$cfg" -nt "$img" ] || die "REFUSED: $cfg is newer than $img: the image may not be built from it (rebuild)"
+    sec=$(sed -n 's/^CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR=//p' "$cfg" | tail -1)
+    size=$(sed -n 's/^CONFIG_YAKOGL_RAMLOG_SIZE=//p' "$cfg" | tail -1)
+    sec=${sec:-$SDLOG_DEFAULT_SECTOR}
+    [[ $sec =~ ^[0-9]{1,12}$ ]] || die "REFUSED: CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR in $cfg is '$sec', not a decimal sector number"
+    [[ $size =~ ^(0x[0-9a-fA-F]{1,8}|[0-9]{1,10})$ ]] || die "REFUSED: CONFIG_YAKOGL_RAMLOG_SIZE in $cfg is '${size:-unset}', not a size"
+    { [ $((size)) -ge $((0x1000)) ] && [ $((size)) -le $((0x10000000)) ]; } ||
+        die "REFUSED: CONFIG_YAKOGL_RAMLOG_SIZE $size is outside the Kconfig range 0x1000..0x10000000"
+    SDLOG_SECTOR=$((10#$sec))
+    SDLOG_BYTES=$((size))
+    SDLOG_COUNT=$(((SDLOG_BYTES + 511) / 512))
+    [ -f "$SDLOG_DIR/gpt_range.py" ] && [ -f "$RAMLOG_DIR/ramlog_decode.py" ] ||
+        die "REFUSED: no $SDLOG_DIR/gpt_range.py or $RAMLOG_DIR/ramlog_decode.py"
+}
+# sdlog_disk_check: right before the card's whole-disk node is read or
+# written for the ring (MP2_SDLOG=1), as card_check is before a partition:
+# the disk is the one /boot was resolved on (where_env: its type SD, never
+# the eMMC), a bare mmcblkN node; on the board it is a block device, its
+# type is SD and /boot is still mounted from BOOT_DEV. Sets
+# SDLOG_DISK_SECTORS from the board's sysfs. Any of it failing ends the
+# script REFUSED (rc 3).
+sdlog_disk_check() {
+    local k facts blk typ size boot
+    [ -z "$CARD_REFUSED" ] || die "REFUSED: $CARD_REFUSED: nothing more is read or written"
+    case "$CARD_DISK" in /dev/disk/*) die "REFUSED: $CARD_DISK is a /dev/disk/ link" ;; esac
+    [[ $CARD_DISK =~ ^/dev/mmcblk[0-9]+$ ]] || die "REFUSED: '${CARD_DISK:-none}' is not the whole-disk node of an mmcblk device"
+    [ "$CARD_TYPE" = SD ] ||
+        die "REFUSED: $CARD_DISK has device type '${CARD_TYPE:-unread}', not SD: this runner writes the microSD the board booted from, never the eMMC"
+    { [ -n "$BOOT_DEV" ] && [ "${BOOT_DEV%p*}" = "$CARD_DISK" ]; } || die "REFUSED: /boot ($BOOT_DEV) is not on $CARD_DISK"
+    k=${CARD_DISK##*/}
+    bget facts "test -b $CARD_DISK && echo blk=1 || echo blk=0; echo type=\$(cat /sys/block/$k/device/type 2>/dev/null); echo size=\$(cat /sys/block/$k/size 2>/dev/null); set -- \$(findmnt -n -v -o SOURCE -T /boot); echo boot=\$1" \
+        $'blk=1\ntype=SD\nsize=124735488\nboot='"$BOOT_DEV" ||
+        die "REFUSED: cannot ask the board whether $CARD_DISK is the SD card"
+    blk=$(sed -n 's/^blk=//p' <<<"$facts"); typ=$(sed -n 's/^type=//p' <<<"$facts")
+    size=$(sed -n 's/^size=//p' <<<"$facts"); boot=$(sed -n 's/^boot=//p' <<<"$facts")
+    [ "$blk" = 1 ] || die "REFUSED: $CARD_DISK is not a block device on the board (a stale node: the card is not that number now)"
+    [ "$typ" = SD ] || die "REFUSED: $CARD_DISK has device type '${typ:-unread}' on the board, not SD: this runner writes the microSD the board booted from, never the eMMC"
+    [ "$boot" = "$BOOT_DEV" ] || die "REFUSED: /boot is mounted from '${boot:-nothing}' on the board, not $BOOT_DEV, the card's bootfs as resolved"
+    [[ $size =~ ^[0-9]+$ ]] && [ "$size" -gt "$SDLOG_GPT_SECTORS" ] || die "REFUSED: the board gives $CARD_DISK's size as '${size:-nothing}' sectors"
+    SDLOG_DISK_SECTORS=$size
+}
+# sdlog_gpt: sdlog_disk_check, then the card's GPT read with dd over ssh and
+# the range checked on the host (sdlog/gpt_range.py): it must lie in the
+# GPT's usable sectors (neither the primary nor the backup GPT) and overlap
+# no partition, and the backup header must be the card's last sector. Called
+# before every read and every write of the range. Refuses (rc 3).
+sdlog_gpt() {
+    local r=0 why
+    sdlog_disk_check
+    if [ "$DRY" = 1 ]; then
+        echo "DRY board\$ ${SU}dd if=$CARD_DISK bs=512 count=$SDLOG_GPT_SECTORS status=none   # > host <gpt.bin>: the protective MBR, the primary GPT header and its entries"
+        echo "DRY host\$ python3 -I tools/probes/stm32mp257f_dk/sdlog/gpt_range.py <gpt.bin> $SDLOG_DISK_SECTORS $SDLOG_SECTOR $SDLOG_COUNT   # refused unless sectors $SDLOG_SECTOR..$((SDLOG_SECTOR + SDLOG_COUNT - 1)) are in no partition and not the backup GPT"
+        return 0
+    fi
+    mp2_ssh 60 "${SU}dd if=$CARD_DISK bs=512 count=$SDLOG_GPT_SECTORS status=none" > "$TMP/gpt.bin" 2> "$TMP/gpt.err" ||
+        die "REFUSED: reading the GPT of $CARD_DISK failed"
+    why=$(python3 -I "$SDLOG_DIR/gpt_range.py" "$TMP/gpt.bin" "$SDLOG_DISK_SECTORS" "$SDLOG_SECTOR" "$SDLOG_COUNT" 2>&1) || r=$?
+    [ "$r" = 0 ] || die "REFUSED: MP2_SDLOG=1: the card's range is not free space: ${why#refused: } ($CARD_DISK, from CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR and CONFIG_YAKOGL_RAMLOG_SIZE)"
+    SDLOG_GPT_OK=${why#ok: }
+}
+SDLOG_GPT_OK=
+# sdlog_push: the one write, 512 zero bytes onto the range's first sector of
+# the card (run by fgw)
+sdlog_push() {
+    timeout 60 ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "${SU}dd of=$CARD_DISK bs=512 seek=$SDLOG_SECTOR count=1 conv=fsync status=none" < "$TMP/zero.512"
+}
+# sdlog_blank WHEN: the range's first sector blanked (sdlog_gpt first), read
+# back with the page cache dropped and compared on the host: the only write
+# of MP2_SDLOG=1, so that a ring of an earlier run can never be read as this
+# run's (a blank first sector holds no magic: ramlog_decode.py says "no
+# ring"). A write that does not read back: rc 5.
+sdlog_blank() {
+    local when=$1
+    sdlog_gpt
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ head -c 512 /dev/zero | ssh BOARD '${SU}dd of=$CARD_DISK bs=512 seek=$SDLOG_SECTOR count=1 conv=fsync status=none'   # the one write: the range's first sector blanked ($when)"
+        echo "DRY board\$ echo 3 | ${SU}tee /proc/sys/vm/drop_caches >/dev/null && ${SU}dd if=$CARD_DISK bs=512 skip=$SDLOG_SECTOR count=1 status=none   # > host: must be 512 zero bytes"
+        return 0
+    fi
+    head -c 512 /dev/zero > "$TMP/zero.512"
+    fgw sdlog_push 2> "$TMP/sdlog.push.err" || die "blanking sector $SDLOG_SECTOR of $CARD_DISK failed ($when)" 5
+    mp2_ssh 60 "echo 3 | ${SU}tee /proc/sys/vm/drop_caches >/dev/null && ${SU}dd if=$CARD_DISK bs=512 skip=$SDLOG_SECTOR count=1 status=none" > "$TMP/sdlog.back" 2>/dev/null ||
+        die "reading sector $SDLOG_SECTOR of $CARD_DISK back failed ($when)" 5
+    cmp -s "$TMP/zero.512" "$TMP/sdlog.back" ||
+        die "sector $SDLOG_SECTOR of $CARD_DISK does not read back as 512 zero bytes after the blank ($when)" 5
+}
+# sdlog_pull FILE: the range read with dd over ssh (sdlog_gpt first)
+sdlog_pull() {
+    sdlog_gpt
+    if [ "$DRY" = 1 ]; then
+        echo "DRY board\$ ${SU}dd if=$CARD_DISK bs=512 skip=$SDLOG_SECTOR count=$SDLOG_COUNT status=none   # > host <rundir>/sdlog.bin ($SDLOG_BYTES bytes of ring, rounded up to sectors)"
+        return 0
+    fi
+    mp2_ssh 120 "${SU}dd if=$CARD_DISK bs=512 skip=$SDLOG_SECTOR count=$SDLOG_COUNT status=none" > "$1" 2> "$TMP/sdlog.pull.err"
+}
+# sdlog_collect: after the cycle (the board answers, the card resolved again
+# and checked): the range read, decoded (ramlog_decode.py) into ramlog.txt
+# and, for a blind run, console.txt; meta sdlog=ok|missing|no_ring|truncated|refused
+# and, for a blind run, row_eligible; then the first sector blanked again.
+# A refusal or a failed read is recorded, never the end of the run (the
+# staged image is already removed).
+sdlog_collect() {
+    local r=0 why p bin=$RD/sdlog.bin
+    if [ "$DRY" = 1 ]; then
+        sdlog_pull "<rundir>/sdlog.bin"
+        local c=
+        [ "$BLIND" = 0 ] || c="   # console.txt, console_source=sdlog; row_eligible=yes only for a whole ring with the image's end line"
+        echo "DRY host\$ python3 -I tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py <rundir>/sdlog.bin > <rundir>/ramlog.txt$c"
+        sdlog_blank "after the read"
+        return 0
+    fi
+    if ! ( sdlog_pull "$bin" ) 2> "$TMP/sdlog.err"; then
+        rm -f "$bin"
+        why=$(grep -h 'REFUSED: ' "$TMP/sdlog.err" | tail -1)
+        if [ -n "$why" ]; then
+            why=${why#*REFUSED: }
+            meta sdlog refused; meta sdlog_refused "$why"
+            note "REFUSED: the ring's range was not read: $why" >&2
+            return 0
+        fi
+        meta sdlog missing; meta sdlog_read failed
+        note "WARNING: reading the ring's range failed: $(tail -1 "$TMP/sdlog.pull.err" 2>/dev/null)" >&2
+    fi
+    if [ -f "$bin" ]; then
+        meta sdlog_sha256 "$(sha256sum < "$bin" | cut -d' ' -f1)"
+        python3 -I "$RAMLOG_DIR/ramlog_decode.py" "$bin" > "$RD/ramlog.txt" 2> "$TMP/ramlog.err" || r=$?
+        if [ "$r" = 0 ]; then
+            meta sdlog ok
+            why=$(sed -n -E 's/^\[ramlog: ([0-9]+) bytes lost\]$/\1/p' "$TMP/ramlog.err")
+            [ -z "$why" ] || meta sdlog_lost "$why"
+            if [ "$BLIND" = 1 ]; then
+                cp "$RD/ramlog.txt" "$RD/console.txt"; meta console_source sdlog
+                p=$(plain "$RD/console.txt")
+                if [ -z "$why" ] && grep -qE "$END_RE" <<<"$p"; then meta row_eligible yes; else meta row_eligible no; fi
+            fi
+        else
+            rm -f "$RD/ramlog.txt"
+            # a first sector still as the arm left it: the image wrote nothing
+            if [ "$r" = 3 ] && cmp -s <(head -c 512 "$bin") <(head -c 512 /dev/zero); then meta sdlog missing
+            elif [ "$r" = 3 ]; then meta sdlog no_ring
+            elif [ "$r" = 4 ]; then meta sdlog truncated
+            else meta sdlog no_ring; meta sdlog_decoder_rc "$r"; fi
+        fi
+        rm -f "$bin"
+    fi
+    if ( sdlog_blank "after the read" ) 2> "$TMP/sdlog.blank.err"; then meta sdlog_blank_after ok
+    else
+        meta sdlog_blank_after failed
+        note "WARNING: the ring's first sector was not blanked again after the read: $(grep -v '^DRY ' "$TMP/sdlog.blank.err" | tail -1) (the next MP2_SDLOG=1 run blanks it before its arm)" >&2
+    fi
+}
 # ramlog_off: the ring save out of the environment (preboot=run yako_hook,
 # yako_ramlog* unset), read back; in a subshell: a refusal ends it, not the caller
 ramlog_off() {
@@ -1379,11 +1619,11 @@ for row in sys.stdin.buffer:
 
 # verdict_line DIR: V_LINE and V_RC from the run's files (meta.txt, console.txt)
 verdict_line() {
-    local dir=$1 name back t0 t1 after con bv res v rc cycle blind expect ext= src ramlog kind=row rec=
+    local dir=$1 name back t0 t1 after con bv res v rc cycle blind expect ext= src ramlog sdlog kind=row rec=
     REC_RES= REC_WORDS=absent REC_RESETS=absent REC_STATUS=
     expect=$(mget expect_wdog "$dir")
     name=$(mget name "$dir"); back=$(mget back "$dir"); blind=$(mget blind "$dir")
-    src=$(mget console_source "$dir"); ramlog=$(mget ramlog "$dir")
+    src=$(mget console_source "$dir"); ramlog=$(mget ramlog "$dir"); sdlog=$(mget sdlog "$dir")
     [ "$blind" = 1 ] && kind=blind
     # a blind run whose console text was handed in by 'judge' is judged like a
     # run with a console; the return verdict below stays the runner's
@@ -1394,6 +1634,12 @@ verdict_line() {
     # judged from that text, and still never a row
     if [ "$blind" = 1 ] && [ "$src" = ramlog ]; then
         blind=0; ext=" console=ramlog"
+    fi
+    # a blind run whose text came back through the card (MP2_SDLOG=1): judged
+    # from that text; a row only when sdlog_collect found it row-eligible
+    if [ "$blind" = 1 ] && [ "$src" = sdlog ]; then
+        blind=0; ext=" console=sdlog"
+        [ "$(mget row_eligible "$dir")" != yes ] || kind=row
     fi
     t0=$(mget t_reboot "$dir"); t1=$(mget t_back "$dir"); cycle=$(mget rc_cycle "$dir")
     if [ -n "$t0" ] && [ -n "$t1" ] && [ "$back" = 1 ]; then after="$((t1 - t0))s"; else after=absent; fi
@@ -1406,6 +1652,9 @@ verdict_line() {
         if [ "$ramlog" = missing ] && [ -n "$(mget ramlog_limit "$dir")" ]; then
             ext=" ramlog=missing:$(mget ramlog_limit "$dir")"
         fi
+    elif [ "$blind" = 1 ] && [ -n "$sdlog" ]; then
+        bv=unknown   # MP2_SDLOG=1 and no console text came back (sdlog= says why)
+        ext=" sdlog=$sdlog"
     elif [ "$blind" = 1 ]; then
         bv=no_console
     elif [ ! -s "$con" ]; then
@@ -1950,6 +2199,9 @@ cmd_run() {
     env_range
     case "$RAMLOG" in 0 | 1) ;; *) die "MP2_RAMLOG must be 0 or 1, got '$RAMLOG'" 2 ;; esac
     [ "$RAMLOG" = 0 ] || [ "$PROBE" = 0 ] || die "MP2_RAMLOG=1 is for run, not probe (no image runs)" 2
+    case "$SDLOG" in 0 | 1) ;; *) die "MP2_SDLOG must be 0 or 1, got '$SDLOG'" 2 ;; esac
+    [ "$SDLOG" = 0 ] || [ "$PROBE" = 0 ] || die "MP2_SDLOG=1 is for run, not probe (no image runs)" 2
+    [ "$SDLOG" = 0 ] || [ "$RAMLOG" = 0 ] || die "MP2_SDLOG=1 and MP2_RAMLOG=1 are two channels for the same ring: choose one (MP2_RAMLOG=1 cannot bring it back on the DK, see its LIMIT)" 2
     BLIND=0
     # BOARD_CONSOLE_LOG: the console file mode, whatever BOARD_UART says (as
     # tools/board.sh has it for the pi5); unset or empty changes nothing
@@ -1965,6 +2217,7 @@ cmd_run() {
     else
         check_image "$IMG"
         [ "$RAMLOG" = 0 ] || check_ramlog "$IMG"
+        [ "$SDLOG" = 0 ] || check_sdlog "$IMG"
         sha8=${IMG_SHA:0:8}
     fi
     RD="$LOGDIR/$(date +%Y%m%d-%H%M)-$NAME-$sha8"
@@ -1976,8 +2229,10 @@ cmd_run() {
     fi
     meta board "$BOARD"; meta boot "$BOOT"; meta name "$NAME"; meta probe "$PROBE"; meta blind "$BLIND"
     [ "$BLIND" = 1 ] && meta no_console_why "MP2_NO_CONSOLE=1"
-    [ "$BLIND" = 1 ] && meta row_eligible no
+    # (MP2_SDLOG=1: a blind run's row_eligible is the ring's to say, sdlog_collect)
+    [ "$BLIND" = 1 ] && [ "$SDLOG" = 0 ] && meta row_eligible no
     if [ "$RAMLOG" = 1 ]; then meta ramlog_addr "$RAMLOG_ADDR"; meta ramlog_size "$RAMLOG_SIZE"; meta ramlog_limit "$RAMLOG_LIMIT"; fi
+    if [ "$SDLOG" = 1 ]; then meta sdlog_sector "$SDLOG_SECTOR"; meta sdlog_bytes "$SDLOG_BYTES"; fi
     meta image "${IMG:+$(basename "$IMG")}"; meta image_sha256 "$IMG_SHA"; meta image_size "$IMG_SIZE"
     meta footprint "${footprint:-none}"; meta image_zephyr "$IMG_ZEPHYR"
     meta started "$(date '+%F %T')"
@@ -2011,6 +2266,12 @@ cmd_run() {
         bget left "test -e $RAMLOG_FILE && echo present; true   # must print nothing" '' || die "cannot look for $RAMLOG_FILE on the board"
         [ -z "$left" ] || die "$RAMLOG_FILE of an earlier run is on the card: 'disarm' removes it"
     fi
+    if [ "$SDLOG" = 1 ]; then
+        # the range must be free space of this card before anything is written
+        sdlog_gpt
+        meta card_sectors "$SDLOG_DISK_SECTORS"
+        meta sdlog_range "$SDLOG_GPT_OK"
+    fi
     # the board shows nothing left: from here this run owns the state file
     if [ -n "$LEFT" ] && [ -s "$LEFT" ]; then note "the board shows none of that record's state: it is cleared" >&2; fi
     RUN_OWNS_LEFT=1
@@ -2035,6 +2296,14 @@ cmd_run() {
     echo "  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes $STAGE_DIR/once-*.bin and once-*.bin.part"
     if [ "$RAMLOG" = 1 ]; then
         echo "  (MP2_RAMLOG=1) the arm also sets preboot='$PREBOOT_RAMLOG' and $RAMLOG_VARS (ring $RAMLOG_ADDR, $RAMLOG_SIZE bytes); its undo, the same disarm, puts preboot=$PREBOOT back, unsets $RAMLOG_VARS and removes $RAMLOG_FILE"
+    fi
+    if [ "$SDLOG" = 1 ]; then
+        echo "  (MP2_SDLOG=1) sector $SDLOG_SECTOR of $CARD_DISK, the first of the ring's free range $SDLOG_SECTOR..$((SDLOG_SECTOR + SDLOG_COUNT - 1)) (in no partition, before the backup GPT), is blanked now and after the run's read: nothing to undo, disarm and uninstall leave it"
+    fi
+    # the ring's first sector blanked: no earlier run's ring can be read as this run's
+    if [ "$SDLOG" = 1 ]; then
+        sdlog_blank "before the arm"
+        meta sdlog_blank_before ok
     fi
     STAGED=$STAGE_DIR/$file
     STAGED_OURS=1
@@ -2104,6 +2373,7 @@ cmd_run() {
         echo "DRY board\$ ${SU}dd if=$ENV_DEV bs=64k status=none   # > host, decoded there: yako_once must be unset (U-Boot's hook cleared it)"
         [ "$RAMLOG" = 0 ] || ramlog_collect
         b "${SU}rm -f $STAGE_DIR/$file"
+        [ "$SDLOG" = 0 ] || sdlog_collect
         echo "DRY host\$ the verdict line from the run directory"
         exit 0
     fi
@@ -2148,6 +2418,7 @@ cmd_run() {
             [ "$rcc" = not_rebooted ] && meta rebooted 0
             meta card_after "$(head -1 "$TMP/card.seen" 2>/dev/null)"
             meta card_refused "$CARD_REFUSED"
+            [ "$SDLOG" = 0 ] || { meta sdlog refused; meta sdlog_refused "$CARD_REFUSED"; }
             meta cleanup "not done: the card was refused after the reboot ($STAGED left on the card)"
             meta rc_cycle 7
             note "REFUSED: $CARD_REFUSED; nothing more is read or written"
@@ -2194,11 +2465,14 @@ cmd_run() {
             meta cleanup "$STAGED NOT removed"
             note "warning: $STAGED was not removed" >&2
         fi
+        [ "$SDLOG" = 0 ] || sdlog_collect
     else
         meta back 0
         meta cleanup "not done: Linux not back ($STAGED left on the card)"
     fi
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
+    # MP2_SDLOG=1, blind: no ring was judged (not back, refused, not rebooted)
+    if [ "$SDLOG" = 1 ] && [ "$BLIND" = 1 ] && [ -z "$(mget row_eligible)" ]; then meta row_eligible no; fi
     stop_cap
     # the console file: its last bytes, which the caller may still be appending
     if uart_is_file && [ "$BLIND" = 0 ]; then console_file_settle; fi
