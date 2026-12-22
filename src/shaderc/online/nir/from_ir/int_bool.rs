@@ -181,6 +181,10 @@ fn kind(m: &Module<'_>, v: ValueId, depth: u32) -> Option<ValueKind> {
             })?;
             ValueKind::of_block_gl_type(u.gl_type)
         }
+        /* an array's element at a run-time index (uniform_index.rs) */
+        Op::LoadUniformIdx { base_dw, .. } => {
+            ValueKind::of_block_gl_type(m.uniforms.iter().find(|u| u.dword_off == base_dw)?.gl_type)
+        }
         Op::LoadInput { slot, .. } => ValueKind::of_input(slot, m.inputs.iter().find(|d| d.slot() == slot)),
         Op::Alu(Iand | Ior | Ixor, s) if depth < 32 => kind(m, s[0].val, depth + 1)?,
         Op::Alu(Bcsel, s) if depth < 32 => kind(m, s[1].val, depth + 1)?,
@@ -193,7 +197,12 @@ fn kind(m: &Module<'_>, v: ValueId, depth: u32) -> Option<ValueKind> {
 /// uniform's declaration is a bool or a bool vector (lower.rs
 /// `bool_from_block`).
 fn bool_uniform(m: &Module<'_>, s: Src) -> bool {
-    let Some(&Op::LoadUniform { dword_off, .. }) = m.def(s.val) else { return false };
+    let dword_off = match m.def(s.val) {
+        Some(&Op::LoadUniform { dword_off, .. }) => dword_off,
+        /* an array's element at a run-time index (uniform_index.rs) */
+        Some(&Op::LoadUniformIdx { base_dw, .. }) => base_dw,
+        _ => return false,
+    };
     m.uniforms.iter().any(|u| {
         (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1))).contains(&u32::from(dword_off))
             && matches!(int_bool_type(u.gl_type), Some((.., BaseType::Bool)))
