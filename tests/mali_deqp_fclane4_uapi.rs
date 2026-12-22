@@ -67,7 +67,7 @@ fn refusals_pinned() {
     for name in REFUSED {
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Err(e) if e.to_string() == want => {}
+            Err(e) if e == want => {}
             Err(e) => moved.push(format!("{name}: now refused with: {e}")),
             Ok(_) => moved.push(format!("{name}: now compiles; move it to a plain test")),
         }
