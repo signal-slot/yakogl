@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-22-am62p-gles2-3476b1e5: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles2
+commit=3476b1e5c308e64807102e26718d15de87d1df87
+date=2026-12-22
+result=cases
+listed=all
+variant=slc-code
+scope=the 17 1x images of tools/cts/am62p-full-tree.txt (the whole dEQP-GLES2 tree; the MS4 image not run)
