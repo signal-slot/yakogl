@@ -1,0 +1,5 @@
+2026-12-01T00:00:02.1Z check.sh: --changed 3333333: 2 path(s), scopes: tools tests
+2026-12-01T00:00:03.1Z [31mFAIL  tools,check-gles3-failures-doc-selftest [5s][0m
+2026-12-01T00:00:04.1Z [31mFAIL  test,es3_foo: 1 warning(s) [77s][0m
+2026-12-01T00:00:04.5Z [31mFAIL  cargo fmt --check[0m
+2026-12-01T00:00:05.1Z 10 ok, 3 failed, 0 gap(s)
