@@ -8,8 +8,9 @@ use super::vars::{float_type, uniform_at};
 use super::*;
 
 /// A matrix column the IR reads: `LoadUniform` of column `col` of the
-/// matrix uniform `u` (element `elem` of an array).
-fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
+/// matrix uniform `u` (element `elem` of an array). Also glsl_const.rs's
+/// (a matrix product's folded vector).
+pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
     let Some(&Op::LoadUniform { dword_off, comps }) = m.def(v) else { return None };
     let (u, at) = uniform_at(m, dword_off)?;
     let (_, rows, cols) = float_type(m.uniforms[u].gl_type)?;

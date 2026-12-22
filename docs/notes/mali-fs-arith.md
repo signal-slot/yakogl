@@ -546,3 +546,63 @@ committed), it meets cause 4, the 256-variable guard, next. Cause 2 did
 not appear in either walk, nor with `C` written as two literals, so it
 was not met by 1637 itself on this path; it may have come from the
 variant the earlier walk used to get past cause 1.
+
+### 5.13 A folded vector read through a swizzle (snir-const-swizzle, cause 2)
+
+1637's own reads of this kind, `C.yyy` and `C.xxx` of `const vec2 C`
+and `D.wyz` and `D.xzx` of `const vec4 D`, are reads of a `const`
+variable. The front end loads the local and the reader swizzles the load,
+as glsl_to_nir does with the variable, so these reads never reach the
+refusal. Two references drawn from those lines, gm2_terrconstswz_1 (the
+first corner) and gm2_terrconstswz_2 (`n_ * D.wyz - D.xzx` and the reads
+of `ns`), were Mesa's words before this change. As 5.11 says, cause 2 is
+not met by 1637 on the path.
+
+The refusal itself (glsl_const.rs `swizzled_reads`, "a folded constant
+read through a swizzle") was left for a value that GLSL evaluates and
+that has more than one read, one of them not in order. No committed
+reference has such a value, and neither does 1637 with `mod` written
+out by hand. The one form found is a product with a uniform matrix whose vector is a folded
+call: `u_m * exp2(c).zyx`, `exp2(c).zyx * u_m`, and also `u_m * exp2(c)`
+with no swizzle in the source. The front end's terms read the folded
+value lane by lane (`fmul(m[1], v.yyy)`, then `ffma(m[j], v.jjj, _)`;
+`fdot3(v.zyx, m[j])` for `v * m`), so no single read is in order.
+
+Mesa: GLSL folds the call to an `ir_constant` and keeps the source's
+swizzle on it as an `ir_swizzle`. `do_mat_op_to_vec` stores any operand
+that is not a dereference in a `mat_op_to_vec` temporary
+(lower_mat_op_to_vec.cpp:329-357) and reads the temporary for each term:
+`get_element` of lane `j` for column `j` of `m * v` (`do_mul_mat_vec`), or
+the whole temporary for each `dot` of `v * m` (`do_mul_vec_mat`).
+glsl_to_nir's `nir_swizzle` of the constant is a `mov`, which
+nir_opt_constant_folding turns into a constant of the lanes read. So the
+temporary holds the swizzled constant.
+
+The path now does the same (glsl_const.rs `product_vectors`). Every read
+of the folded vector must be a term of one product with a uniform matrix
+that reads all of the vector's lanes. When it is, the value becomes the
+swizzled constant. Each `m * v` term then reads lane `j` for its column
+`j`, and each `v * m` dot reads the value in order. That is the form
+from_ir/matrix.rs `mat_vec_chains` builds, with the vector stored in its
+`mat_op_to_vec` temporary (`column_of` is shared with glsl_const for
+this). A product that reads a different number of lanes than the folded
+vector has (`u_m * exp2(vec2(..)).yxy`: GLSL's temporary is a `vec3`, the
+value a `vec2`) and any other read with more than one reader still meet
+the refusal, by name.
+
+The test is `tests/mali_gm2_terrain_constswz.rs`. The references were
+drawn on Mesa 26.2.1's drm-shim (`tools/mali/deqp_ref.sh --instrument
+shim`, `.nir.sha` by `tools/mali/nir_refs.sh`) and are byte-equal on the
+path and in the product:
+
+| Reference | Form |
+|---|---|
+| gm2_terrconstswz_1 | 1637's first corner, mediump: `dot(v, C.yyy)`, `dot(i, C.xxx)`, `k * C.xxx` |
+| gm2_terrconstswz_2 | 1637's `ns = n_ * D.wyz - D.xzx`, read as `ns.z`, `ns.x`, `ns.yyyy` |
+| gm2_terrconstswz_3 | vertex: `u_m * exp2(vec3(..)).zyx + a_v`, `mat3` |
+| gm2_terrconstswz_4 | vertex: `exp2(vec3(..)).zyx * u_m` (the dots) |
+| gm2_terrconstswz_5 | vertex: `u_m * exp2(vec3(..))`, no swizzle in the source |
+| gm2_terrconstswz_6 | vertex: `u_m * sqrt(vec4(..)).wzxy`, `mat4` |
+
+**1637 after this.** Nothing changes: on the path it still meets cause 3
+(`mod`'s body) next, then cause 4.

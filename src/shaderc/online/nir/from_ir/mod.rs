@@ -289,6 +289,7 @@ pub use locals::is_matrix_local;
 pub(super) fn is_aggregate_slot(m: &Module<'_>, l: usize) -> bool {
     aggregates::local_slot(m, l).is_some()
 }
+pub(super) use matrix::column_of;
 use matrix::mat_vec_chains;
 #[cfg(any(test, feature = "host-test"))]
 pub use precision::mesa_classes;
