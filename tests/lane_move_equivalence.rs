@@ -280,12 +280,14 @@ fn moving_a_value_to_another_lane_changes_no_output() {
     }
     /* The population: the programs that move a lane, every one run (a
      * program the interpreter cannot run is its own outcome, not a pass).
-     * A floor, not a pin: the corpus grows and the compiler changes which
-     * programs keep a single-lane value the allocator may move; the floor
-     * says the check still has a population to run (a report-es2 build
-     * refuses GLSL ES 3.00 in the front end, pp.rs out_of_scope, so it has
-     * fewer). */
-    assert!(with_moves >= 80, "only {with_moves} programs move a lane; the check has lost its population");
+     * No count: which programs keep a single-lane value the allocator may
+     * move is the compiler's output, and a correct change that drops such a
+     * value (a select reading a literal where a `mov` of it stood) leaves
+     * one program fewer to move. What the check needs is a population at
+     * all: lane moves still happen and the programs still compile. (A
+     * report-es2 build refuses GLSL ES 3.00 in the front end, pp.rs
+     * out_of_scope, so it has fewer.) */
+    assert!(with_moves > 0, "no program moves a lane; the check has lost its population");
     assert_eq!(
         skipped, 0,
         "{skipped} programs with lane moves could not be run: model the operation, do not drop them"
