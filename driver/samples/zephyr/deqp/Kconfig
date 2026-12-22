@@ -242,13 +242,22 @@ config DEQP_MP2_LANE_Z
 	  product never sets it.
 
 config DEQP_MP2_LANE_Z_MODE
-	int "Lane-z literal mode (0 = the profile's, 1-3 = the knob's modes)"
+	int "Lane-z literal mode (0 = the profile's, 1-8 = the knob's modes)"
 	depends on DEQP_MP2_LANE_Z
-	range 0 3
+	range 0 8
 	default 0
 	help
 	  The mode gc_debug_set_lane_z_literals gets. 0 leaves the library's
-	  profile setting untouched: no call, no console line.
+	  profile setting untouched: no call, no console line. The modes are
+	  those of src/core/gpu/vivante/knobs_lane_z.rs: 1 every float
+	  literal an f20 immediate, 2 in the constant file, 3 with the
+	  wide-mask integer literals too, 4 mode 3 with no fragment mul/mad
+	  result in lanes z and w, 5 the dual16 SH_CONFIG bits on the ST row,
+	  6 Mesa's context-init PS_MSAA_CONFIG word, 7 galcore's flop-reset
+	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init.
+	  The call is made once in main.cpp before the first context; modes
+	  5-8 are read when a frame opens or the draw state is written, so
+	  they take effect from the first frame.
 endmenu
 menu "deqp on the Raspberry Pi 4 (V3D)"
 	depends on YAKOGL_GPU_V3D
@@ -368,7 +377,7 @@ config DEQP_MP2_LANE_Z_LEVEL
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
-	range 0 6
+	range 0 8
 	default 0
 	help
 	  Non-zero calls the library's test knob
@@ -380,7 +389,9 @@ config DEQP_MP2_LANE_Z_MODE
 	  literal an f20 immediate, 2 in the constant file, 3 with the
 	  wide-mask integer literals too, 4 mode 3 with no fragment mul/mad
 	  result in lanes z and w, 5 the dual16 SH_CONFIG bits on the ST row,
-	  6 Mesa's context-init PS_MSAA_CONFIG word. 0 (the default) calls
+	  6 Mesa's context-init PS_MSAA_CONFIG word, 7 galcore's flop-reset
+	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init
+	  (modes 7 and 8 as the knob file names them today). 0 (the default) calls
 	  nothing and prints "deqp: lane-z mode=0". A board session builds
 	  one image per mode, e.g. -DCONFIG_DEQP_MP2_LANE_Z_MODE=6 in the
 	  image's build. A test knob: a product never sets it.
