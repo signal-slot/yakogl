@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-22-x2-gltest-513d1469-mrt4flip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=513d1469ed9c0cdcf0228e4315f8c893f905e422
+date=2026-12-22
+result=cases
+variant=mrt4flip
+scope=gl_test case 245 mrt4 alone (first case 245, SEL=0) without CONFIG_GC_GL_TEST_MRT4, after the DRAW_TARGETS flip (4 on gpu-vivante by default), measured on the Armadillo-X2 (board_measured Armadillo-X2, standing in for the Verdin i.MX8MP)
