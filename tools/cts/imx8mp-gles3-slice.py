@@ -66,10 +66,11 @@ through imx8mp-gles3-redact.py --fix; a copy that still fails --check refuses th
 (tools/cts/log/README.md, "The slice format"), so that the campaign's slices alone give `slices.py state --board
 imx8mp,x2 --set gles3` one commit. It needs board.sh x2 verdict lines, --records, --results and --out, and --out's
 last component must be the slice's name, `<date>-imx8mp-gles3-x2-<hash8>-rows<AA>-<BB>` (`-rows<AA>` for one row):
-board=imx8mp in the name and in slice.txt (c1's glob needs `-imx8mp-gles3-`, and slices.py builds the name from
-board= since 2026-12-07), `x2` the session word, and slice.txt's scope= and the README say the Armadillo-X2.
+`imx8mp-gles3-` in the name (c1's glob needs it), `x2` the session word, board=x2 in slice.txt (every campaign
+slice is an Armadillo-X2 run: the verdict lines must be board.sh x2 lines; board=imx8mp stays for a Verdin run only,
+which --campaign refuses), and slice.txt's scope= and the README say the Armadillo-X2.
 Besides the README (and the eNN.meta.txt copies) it writes:
-  slice.txt          board=imx8mp, set=gles3, commit=<40 hex>, date=--date, result=cases, listed=all, scope=...
+  slice.txt          board=x2, set=gles3, commit=<40 hex>, date=--date, result=cases, listed=all, scope=...
   cases.tsv          every case of the slice's entries: the status of its `deqp: <Status> <case>` line in the entry's
                      console (the console.txt of its run directory under --records, the last by name), with the
                      message of its `  <Status> (<message>)` line, and NoResult for each mustpass case of the entry
@@ -438,7 +439,7 @@ def campaign_files(a, name, rw, cases, h8, new=False):
     span, ent = rw.text(), rw.ent()
     st = list(lic) + [
         '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")' % name,
-        'board=%s' % ('x2' if new else 'imx8mp'), 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
+        'board=x2', 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
         'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
         % (span, ent)]
     ct = list(lic) + ['# %s: one line per case, from each entry\'s console (deqp: <Status> <case>) checked against '
