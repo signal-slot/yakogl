@@ -553,7 +553,8 @@ fn refresh(t: &GlesTextureBind, kick_pending: &impl Fn(u32) -> bool, finish: &im
     let align = if wide_texels(t) { WIDE_BASE_ALIGN } else { 1 };
     let alloc = if total == 0 { 0 } else { total + align - 1 };
     /* room under the budget: least recently used first, never one a
-     * pending kick samples */
+     * pending kick samples nor one this draw samples ([`held`]); a draw
+     * whose copies are more than the budget holds them all, over it */
     loop {
         let held: usize = c.entries.iter().flatten().map(|e| e.mem.size).sum();
         if held + alloc <= BUDGET {
@@ -655,8 +656,8 @@ const fn base_skip(gpu: u64, align: usize) -> usize {
     (gpu.wrapping_neg() & (align as u64 - 1)) as usize
 }
 
-/// The slot to (re)use: an empty one, else the least recently used one whose
-/// last sampling kick has completed.
+/// The slot to (re)use: an empty one, else the least recently used one
+/// [`held`] does not keep.
 fn victim(c: &Cache, kick_pending: &impl Fn(u32) -> bool) -> Option<usize> {
     if let Some(i) = c.entries.iter().position(|e| e.is_none()) {
         return Some(i);
@@ -665,20 +666,35 @@ fn victim(c: &Cache, kick_pending: &impl Fn(u32) -> bool) -> Option<usize> {
         .iter()
         .enumerate()
         .filter_map(|(i, e)| e.as_ref().map(|e| (i, e)))
-        .filter(|(_, e)| !busy(e, kick_pending))
+        .filter(|(_, e)| !held(e, kick_pending))
         .min_by_key(|(_, e)| e.stamp)
         .map(|(i, _)| i)
 }
 
-/// The least recently used copy no pending kick samples, if any.
+/// The least recently used copy [`held`] does not keep, if any.
 fn lru_idle(c: &Cache, kick_pending: &impl Fn(u32) -> bool) -> Option<usize> {
     c.entries
         .iter()
         .enumerate()
         .filter_map(|(i, e)| e.as_ref().map(|e| (i, e)))
-        .filter(|(_, e)| !busy(e, kick_pending))
+        .filter(|(_, e)| !held(e, kick_pending))
         .min_by_key(|(_, e)| e.stamp)
         .map(|(i, _)| i)
+}
+
+/// May the copy not be freed to make room for another? Not while [`busy`],
+/// and not while the draw being prepared samples it: [`refresh`] made or
+/// matched it in this [`prepare`] (`made_in`). Freeing such a copy for a
+/// later texture of the same draw left that texture with no copy, and
+/// [`lookup`] then gave its descriptor the linear storage, read with the
+/// wrong face steps: eight 256x256 RGBA16F cubes of one draw (3 MiB of
+/// copy each, 16 MiB of budget) lost the copies of units 0-2 this way
+/// (tests/es3_gc_units_cube.rs), the shape of dEQP-GLES3 texture.units'
+/// many-cube draws that failed on the Armadillo-X2 (gc-units-cube-mixed,
+/// gc-units-cube-residual). Mesa has no such budget: each of those textures
+/// is its own TILED resource for as long as it exists.
+fn held(e: &Entry, kick_pending: &impl Fn(u32) -> bool) -> bool {
+    busy(e, kick_pending) || e.made_in == gen()
 }
 
 /// Does a kick still to complete sample (or fill) this copy, or does the
