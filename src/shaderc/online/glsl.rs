@@ -393,6 +393,11 @@ fn run<'s>(
         invariant_local: invariant_locals(m, scratch)?,
         splat,
     };
+    /* GLSL evaluates a built-in call of constants at ast_to_hir, before
+     * every pass ([`Tree::const_builtins`]); a fragment shader's walk */
+    if walks && m.stage == crate::shaderc::SHC_STAGE_FRAGMENT {
+        t.const_builtins();
+    }
     t.count();
     if t.struct_array_reads() {
         t.count();
@@ -2889,6 +2894,292 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// GLSL's evaluation of a call to `asin`, `acos`, `atan` (one
+    /// argument), `tan`, `sin` or `cos` whose argument is a constant
+    /// expression (ast_function.cpp:656-665, GLSL ES 1.00 included; the
+    /// argument evaluated first, :60-64): the call is the constant
+    /// `ir_function_signature::constant_expression_value` makes of it, each
+    /// lane the C expression of ir_expression_operation.py on `float`
+    /// (`asinf`, `acosf`, `atan`, `sinf`, `cosf`, :568-572; `tan`'s body
+    /// `sin(x) / cos(x)`, builtin_functions.cpp:6512-6519, one division),
+    /// and no instruction of its body is generated. The front end expands
+    /// each call (builtin_call.rs `asin`, `atan`, `tan`), and the fragment
+    /// walk folded that expansion op by op, a polynomial's value and not
+    /// Mesa's, or refused it (`sin(vec2(3.0)).y`, `tan(1.0)`: arithmetic
+    /// other than +, -, *; deqp_gcfold_*). The walks' stage has no origin
+    /// table (lower.rs keeps it for the shader NIR), so the call is found
+    /// from its expansion's result ([`Tree::expansion`], [`Tree::lone`]);
+    /// that value becomes the constant, and the rest of the expansion, read
+    /// by nothing now, is the walk's dead code. The argument is evaluated
+    /// as GLSL does ([`Tree::glsl_lanes`]); an argument it cannot evaluate,
+    /// a lane that is NaN (its bits are the host's) or a function this
+    /// build does not compute ([`const_libm`]) leaves the expansion as it
+    /// was. The source's own `sin(k) / cos(k)` is the IR's `tan(k)`: it is
+    /// folded with one division, which is GLSL's value where GLSL evaluates
+    /// it (an argument, an initializer; nested_builtin_funcs_fragment) and
+    /// may be one fp16 step from NIR's elsewhere in a mediump shader.
+    ///
+    /// `exp`, `log`, `exp2`, `log2`, `sqrt` and `inversesqrt` are one
+    /// operation or two in the IR, which the walks already fold to Mesa's
+    /// bits (nir_fs/fold.rs, nir.rs); a pattern of them would also take
+    /// steps of other expansions (`pow`'s `log2`, `log`'s) and products the
+    /// source wrote (`exp2(x * 1.442695)`). A fragment shader's walk only
+    /// ([`passes`]): in a vertex shader the fold lets
+    /// deqp_vsfold_all_features_vertex_76 compile past its guard to the
+    /// vertex walk's own `log` lane, which is not Mesa's (route.sh compare
+    /// rule 2), so it waits for that. The shader NIR evaluates where GLSL
+    /// does itself (nir/glsl_const.rs).
+    fn const_builtins(&mut self) {
+        let mut folded = false;
+        /* in program order, so that a call in an argument is its constant
+         * first (`tan(sin(0.0))`), as GLSL evaluates it */
+        for v in 0..self.instrs.len() {
+            let Some((name, x)) = self.expansion(v).or_else(|| self.lone(v)) else { continue };
+            let Some(f) = const_libm(name, 1) else { continue };
+            let mut budget = MAX_CONST_WALK;
+            let Some(a) = self.glsl_lanes(x, 0, &mut budget) else { continue };
+            let w = usize::from(self.m.lanes_of(ValueId(v as u32)).unwrap_or(self.comps[v]).clamp(1, 4));
+            let mut r = [0u32; 4];
+            let mut ok = true;
+            for (c, out) in r.iter_mut().enumerate().take(w) {
+                match f(f32::from_bits(a[c])) {
+                    Some(y) if !y.is_nan() => *out = y.to_bits(),
+                    _ => ok = false,
+                }
+            }
+            if ok {
+                self.instrs[v] = IrOp::ConstF32(r);
+                folded = true;
+            }
+        }
+        if folded {
+            self.changed = true;
+        }
+    }
+
+    /// The `sin` or `cos` call value `v` is, and its argument: its one
+    /// operation (builtin_call.rs makes `Fsin` and `Fcos` for these and for
+    /// `tan` alone), unless it is a step of a `tan` expansion, which is
+    /// folded whole ([`Tree::expansion`]).
+    fn lone(&self, v: usize) -> Option<(&'static str, Src)> {
+        let (name, x) = match self.instrs[v] {
+            IrOp::Alu(AluOp::Fsin, [x, ..]) => ("sin", x),
+            IrOp::Alu(AluOp::Fcos, [x, ..]) => ("cos", x),
+            _ => return None,
+        };
+        /* `sin(x) * rcp(cos(x))`: the product reads the `sin`, the `rcp`
+         * the `cos` */
+        let tan = |r: usize| matches!(self.expansion(r), Some(("tan", _)));
+        let step = self.readers(v).any(|(r, op)| match op {
+            IrOp::Alu(AluOp::Fmul, _) => tan(r),
+            IrOp::Alu(AluOp::Frcp, _) => self.readers(r).any(|(p, _)| tan(p)),
+            _ => false,
+        });
+        (!step).then_some((name, x))
+    }
+
+    /// The built-in whose front-end expansion (builtin_call.rs) value `v`
+    /// is the result of, and its argument: `asin` (the piecewise
+    /// `build_asin`), `acos` (`pi/2 - ` its polynomial), `atan` (one
+    /// argument: the reduction, the polynomial, the sign) or `tan`
+    /// (`sin(x) * rcp(cos(x))`), each step and constant as the expansion
+    /// makes it.
+    fn expansion(&self, v: usize) -> Option<(&'static str, Src)> {
+        let at = |s: Src| -> Option<(AluOp, [Src; 3])> {
+            if s.swizzle != SWIZZLE_IDENTITY {
+                return None;
+            }
+            match *self.instrs.get(s.val.0 as usize)? {
+                IrOp::Alu(o, srcs) => Some((o, srcs)),
+                _ => None,
+            }
+        };
+        let k = |s: Src, f: f32| matches!(self.instrs.get(s.val.0 as usize), Some(&IrOp::ConstF32(b)) if s.swizzle.iter().all(|&l| b[usize::from(l & 3)] == f.to_bits()));
+        let same = |a: Src, b: Src| a.val == b.val && a.swizzle == b.swizzle;
+        /* `|x|` read straight through: its argument */
+        let abs_of = |s: Src| match at(s)? {
+            (AluOp::Fabs, [x, ..]) => Some(x),
+            _ => None,
+        };
+        /* `build_asin`'s `result0`: `(pi/2 - sqrt(1 - |x|) * tail) * sign(x)` */
+        let result0 = |s: Src| -> Option<Src> {
+            let (AluOp::Fmul, [body, sign, _]) = at(s)? else { return None };
+            let (AluOp::Fsign, [x, ..]) = at(sign)? else { return None };
+            let (AluOp::Fadd, [hp, nprod, _]) = at(body)? else { return None };
+            let (AluOp::Fneg, [prod, ..]) = at(nprod)? else { return None };
+            let (AluOp::Fmul, [root, tail, _]) = at(prod)? else { return None };
+            let (AluOp::Fsqrt, [om, ..]) = at(root)? else { return None };
+            let (AluOp::Fadd, [one, nax, _]) = at(om)? else { return None };
+            let (AluOp::Fneg, [ax, ..]) = at(nax)? else { return None };
+            let (AluOp::Ffma, [a3, i3, c3]) = at(tail)? else { return None };
+            let (AluOp::Ffma, [a2, i2, c2]) = at(i3)? else { return None };
+            let (AluOp::Ffma, [a1, c0, c1]) = at(i2)? else { return None };
+            let consts = k(hp, core::f32::consts::FRAC_PI_2)
+                && k(one, 1.0)
+                && k(c0, ASIN_COEFFS[0])
+                && k(c1, ASIN_COEFFS[1])
+                && k(c2, ASIN_COEFFS[2])
+                && k(c3, ASIN_COEFFS[3]);
+            let ok = consts && [a1, a2, a3].iter().all(|&a| same(a, ax)) && same(abs_of(ax)?, x);
+            ok.then_some(x)
+        };
+        let s = Src::id(ValueId(v as u32));
+        match at(s)? {
+            /* asin: `|x| < 0.21502245 ? x * (x * x * (1/6) + 1) : result0` */
+            (AluOp::Bcsel, [small, r1, r0]) => {
+                let x = result0(r0)?;
+                let (AluOp::Flt, [ax, cut, _]) = at(small)? else { return None };
+                let (AluOp::Fmul, [x1, t, _]) = at(r1)? else { return None };
+                let (AluOp::Ffma, [x2, sixth, one]) = at(t)? else { return None };
+                let (AluOp::Fmul, [xa, xb, _]) = at(x2)? else { return None };
+                let ok = k(cut, 0.215_022_45)
+                    && k(sixth, 1.0 / 6.0)
+                    && k(one, 1.0)
+                    && [x1, xa, xb].iter().all(|&a| same(a, x))
+                    && same(abs_of(ax)?, x);
+                ok.then_some(("asin", x))
+            }
+            /* acos: `pi/2 - result0` */
+            (AluOp::Fadd, [hp, na, _]) if k(hp, core::f32::consts::FRAC_PI_2) => {
+                let (AluOp::Fneg, [r0, ..]) = at(na)? else { return None };
+                Some(("acos", result0(r0)?))
+            }
+            /* atan: `|fma(|u|, poly(u * u), |x| <= 1 ? 0 : -pi/2)| * sign(x)`,
+             * `u = |x| <= 1 ? x : 1 / x` */
+            (AluOp::Fmul, [at_, sign, _]) if matches!(at(sign), Some((AluOp::Fsign, _))) => {
+                let (AluOp::Fsign, [x, ..]) = at(sign)? else { return None };
+                let (AluOp::Fabs, [t, ..]) = at(at_)? else { return None };
+                let (AluOp::Ffma, [au, mut res, bias]) = at(t)? else { return None };
+                let (AluOp::Bcsel, [le1, zero, nhp]) = at(bias)? else { return None };
+                let (AluOp::Fle, [ax, one, _]) = at(le1)? else { return None };
+                let u = abs_of(au)?;
+                let (AluOp::Bcsel, [le1u, xu, rcp]) = at(u)? else { return None };
+                let (AluOp::Frcp, [xr, ..]) = at(rcp)? else { return None };
+                let mut ok = k(zero, 0.0)
+                    && k(nhp, -core::f32::consts::FRAC_PI_2)
+                    && k(one, 1.0)
+                    && same(le1u, le1)
+                    && same(xu, x)
+                    && same(xr, x)
+                    && same(abs_of(ax)?, x);
+                /* the polynomial, from its last `ffma` back to its first
+                 * coefficient */
+                for c in ATAN_COEFFS[1..].iter().rev() {
+                    let (AluOp::Ffma, [r, x2, kc]) = at(res)? else { return None };
+                    let (AluOp::Fmul, [ua, ub, _]) = at(x2)? else { return None };
+                    ok &= k(kc, *c) && same(ua, u) && same(ub, u);
+                    res = r;
+                }
+                ok &= k(res, ATAN_COEFFS[0]);
+                ok.then_some(("atan", x))
+            }
+            /* tan: `sin(x) * rcp(cos(x))` */
+            (AluOp::Fmul, [sn, rcp, _]) => {
+                let (AluOp::Fsin, [x, ..]) = at(sn)? else { return None };
+                let (AluOp::Frcp, [cs, ..]) = at(rcp)? else { return None };
+                let (AluOp::Fcos, [xc, ..]) = at(cs)? else { return None };
+                same(x, xc).then_some(("tan", x))
+            }
+            _ => None,
+        }
+    }
+
+    /// The lanes of `s` (its swizzle applied) as GLSL evaluates a constant
+    /// expression (ir_constant_expression.cpp, ir_expression_operation.py
+    /// on `float` and `int`), where the walks' stage tells it: a literal, a
+    /// call [`Tree::const_builtins`] has folded, a sum (`a - b`, the
+    /// front end's `a + -b`, is the same float), a negation, the
+    /// conversions `float(int)` and `float(bool)`, the int sum, product and
+    /// negation, a product with a power of two or zero (the front end folds
+    /// a literal divisor's reciprocal, which the stage does not tell from a
+    /// factor: for these both are the same float), and the read of a
+    /// constructor's temporary each lane of which one store writes, before
+    /// any read. `None` for anything else: a quotient, a named variable
+    /// (the stage does not say which is `const`, the only one GLSL reads as
+    /// a constant, ir_constant_expression.cpp:920-944), a select.
+    fn glsl_lanes(&self, s: Src, depth: usize, budget: &mut usize) -> Option<[u32; 4]> {
+        let v = self.glsl_value(s.val, depth, budget)?;
+        Some(s.swizzle.map(|l| v[usize::from(l & 3)]))
+    }
+
+    /// [`Tree::glsl_lanes`] of the value `id`, unswizzled.
+    fn glsl_value(&self, id: ValueId, depth: usize, budget: &mut usize) -> Option<[u32; 4]> {
+        if depth > MAX_TREE || *budget == 0 {
+            return None;
+        }
+        *budget -= 1;
+        let i = id.0 as usize;
+        match *self.instrs.get(i)? {
+            IrOp::ConstF32(b) => Some(b),
+            IrOp::ConstI32(b) => Some(b.map(|x| x as u32)),
+            IrOp::ConstBool(b) => Some(b.map(u32::from)),
+            IrOp::Alu(op, srcs) => {
+                let mut x = [[0u32; 4]; 2];
+                for (k, xk) in x.iter_mut().enumerate().take(op.arity().min(2)) {
+                    *xk = self.glsl_lanes(srcs[k], depth + 1, budget)?;
+                }
+                let (a, b) = (x[0].map(f32::from_bits), x[1].map(f32::from_bits));
+                let (ia, ib) = (x[0].map(|l| l as i32), x[1].map(|l| l as i32));
+                let lanes = |g: &dyn Fn(usize) -> u32| -> [u32; 4] { core::array::from_fn(g) };
+                /* a factor whose every lane is 0 or a power of two: its
+                 * reciprocal is exact, so `a * k` and `a / (1 / k)` agree */
+                let exact = |s: Src| {
+                    matches!(self.instrs.get(s.val.0 as usize), Some(IrOp::ConstF32(_)))
+                        && self
+                            .glsl_lanes(s, depth + 1, &mut 1)
+                            .is_some_and(|l| l.iter().all(|&b| b & 0x7f_ffff == 0 && (b & 0x7f80_0000 != 0x7f80_0000)))
+                };
+                Some(match op {
+                    AluOp::Fadd => lanes(&|c| (a[c] + b[c]).to_bits()),
+                    AluOp::Fmul if exact(srcs[0]) || exact(srcs[1]) => lanes(&|c| (a[c] * b[c]).to_bits()),
+                    AluOp::Fneg => lanes(&|c| (-a[c]).to_bits()),
+                    AluOp::I2f => lanes(&|c| (ia[c] as f32).to_bits()),
+                    AluOp::B2f => lanes(&|c| if x[0][c] != 0 { 1f32.to_bits() } else { 0 }),
+                    AluOp::Iadd => lanes(&|c| ia[c].wrapping_add(ib[c]) as u32),
+                    AluOp::Imul => lanes(&|c| ia[c].wrapping_mul(ib[c]) as u32),
+                    AluOp::Ineg => lanes(&|c| ia[c].wrapping_neg() as u32),
+                    _ => return None,
+                })
+            }
+            IrOp::LoadLocal { local, index: None, .. } => {
+                if !self.m.locals.get(local.0 as usize)?.name.is_empty() {
+                    return None;
+                }
+                let mut lanes = [None::<u32>; 4];
+                let mut read = false;
+                for op in self.instrs.iter() {
+                    match *op {
+                        IrOp::LoadLocal { local: at, .. } if at == local => read = true,
+                        IrOp::StoreLocal { local: at, index, src, write_mask } if at == local => {
+                            if read || index.is_some() {
+                                return None;
+                            }
+                            let b = self.glsl_lanes(src, depth + 1, budget)?;
+                            for (c, lane) in lanes.iter_mut().enumerate() {
+                                if write_mask >> c & 1 != 0 {
+                                    /* a lane written twice (the two
+                                     * branches of a `?:`'s temporary) is
+                                     * no constant here */
+                                    if lane.is_some() {
+                                        return None;
+                                    }
+                                    *lane = Some(b[c]);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let comps = usize::from(self.comps[i].clamp(1, 4));
+                if lanes[..comps].iter().any(Option::is_none) {
+                    return None;
+                }
+                Some(lanes.map(|x| x.unwrap_or(0)))
+            }
+            _ => None,
+        }
+    }
+
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when
     /// the fneg of the literal, `nid`, comes before `x` (`-3.0 * x`: the
     /// front end gives the literal's fneg first, then the operand's
@@ -4075,6 +4366,78 @@ impl Tree<'_, '_, '_> {
 
 /// The bits of `-0.0` in fp32.
 const F32_NEG_ZERO: u32 = 0x8000_0000;
+
+/// `build_asin`'s polynomial as the front end writes it (builtin_call.rs
+/// `asin`: `c0` to `c3`).
+const ASIN_COEFFS: [f32; 4] = [-0.018_729_3, 0.074_261, -0.212_114_4, 1.570_728_8];
+
+/// `nir_atan`'s polynomial as the front end writes it (builtin_call.rs
+/// `ATAN_COEFFS`), the first coefficient first.
+const ATAN_COEFFS: [f32; 6] = [-0.012_132_321_5, 0.053_681_377, -0.117_350_32, 0.193_892_5, -0.332_675_64, 0.999_979_3];
+
+/// The value GLSL gives a lane of the one-argument float built-in `name`
+/// (`arity` its arguments) on a constant ([`Tree::const_builtins`]):
+/// `asin`, `acos`, `atan`, `tan`, `sin` and `cos`; `None` for any other,
+/// and per lane
+/// where this build cannot give it. Mesa calls the C library of the host
+/// it runs on (ir_expression_operation.py:568-572; glibc 2.44 on the
+/// reference host), whose `asinf`, `acosf` and `atanf` are CORE-MATH's,
+/// correctly rounded, and whose `sinf` and `cosf` are Arm's. Where the
+/// build carries the port of those (`mali::snir`'s fold_libm, through the
+/// code generator's table, as varying_use.rs reads it: `host-test` and
+/// `mali-shader-nir`) the lane is glibc's own. Elsewhere `asin`, `acos`
+/// and `atan` are [`mesa_fold::fold_glsl`]'s f64 evaluation rounded once,
+/// which is the correctly rounded value but where the f64 error crosses a
+/// rounding boundary (mesa_fold.rs, level 2), and `sin`, `cos` and `tan`
+/// take `sinf` and `cosf` where `fold_float` gives their bits (below 120
+/// in magnitude).
+fn const_libm(name: &str, arity: u8) -> Option<fn(f32) -> Option<f32>> {
+    if arity != 1 {
+        return None;
+    }
+    Some(match name {
+        /* `sin(theta) / cos(theta)`, one float division */
+        "tan" => |x| Some(libm_c("sin", x)? / libm_c("cos", x)?),
+        "sin" => |x| libm_c("sin", x),
+        "cos" => |x| libm_c("cos", x),
+        "asin" => |x| libm_c("asin", x),
+        "acos" => |x| libm_c("acos", x),
+        "atan" => |x| libm_c("atan", x),
+        _ => return None,
+    })
+}
+
+/// glibc 2.44's `<name>f` of `x` ([`const_libm`]): the port the code
+/// generator's table carries.
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test)))]
+fn libm_c(name: &str, x: f32) -> Option<f32> {
+    let c = &super::mali_codegen::codegen().libm;
+    Some(match name {
+        "sin" => (c.sinf)(x),
+        "cos" => (c.cosf)(x),
+        "asin" => (c.asinf)(x),
+        "acos" => (c.acosf)(x),
+        "atan" => (c.atanf)(x),
+        _ => return None,
+    })
+}
+
+/// `<name>f` of `x` without the port ([`const_libm`]; this crate's unit
+/// tests hold no code generator either).
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test))))]
+fn libm_c(name: &str, x: f32) -> Option<f32> {
+    use crate::shaderc::online::fold::fold_float;
+    use mesa_fold::Libm;
+    let op = match name {
+        "asin" => return Some(mesa_fold::fold_glsl(Libm::Asin, x, 0.0)),
+        "acos" => return Some(mesa_fold::fold_glsl(Libm::Acos, x, 0.0)),
+        "atan" => return Some(mesa_fold::fold_glsl(Libm::Atan, x, 0.0)),
+        "sin" => AluOp::Fsin,
+        "cos" => AluOp::Fcos,
+        _ => return None,
+    };
+    fold_float(op, x.to_bits(), 0, 0).map(f32::from_bits)
+}
 
 /// The built-in Mesa folds with the host libm that unary `op` is
 /// ([`Tree::libm_lane`]); `None` for any other op.
