@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+board-stm32mp2.sh stm32mp257f-dk: REFUSED: MP2_SDLOG=1: the card's range is not free space: the range 10000000..10000127 overlaps partition 11 'userfs' (sectors 8572962..10065886) (/dev/mmcblk0, from CONFIG_YAKOGL_STM32MP2_SDLOG_SECTOR and CONFIG_YAKOGL_RAMLOG_SIZE)

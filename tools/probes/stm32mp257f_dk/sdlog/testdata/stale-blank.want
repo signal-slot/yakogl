@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+board-stm32mp2.sh stm32mp257f-dk sdstale rc=0 verdict=returned boot=uboot-sd blind boot_verdict=unknown result=none back_after=<s>s sdlog=missing
