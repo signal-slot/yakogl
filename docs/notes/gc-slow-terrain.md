@@ -682,3 +682,19 @@ What the knob changes for terrain: its 2 RS copy backs, the ends of the two
 tiled colour shadows' spans, go away, because the shadow's storage is then
 sampled in place and no copy back is owed
 (`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stays.
+
+### W7 + W8 on the X2: terrain with tile status on against off (plan #304)
+
+Slice `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/` (one boot, both
+arms; `verdict=done`, both arms console-green; measured on the Armadillo-X2).
+Commit 722a5b08 carries W7 (colour tile status) and W8 (fast clear, PE
+tile-status update, tile-status-sourced copy back) behind `gc_tiled_rt`, so
+the on arm has them and the off arm does not. For terrain `gc_tiled_rt` on
+neither gained nor lost against off: the two arms agree within the run-to-run
+spread (`cases.tsv` of the slice). The cause is that terrain is held by the
+CPU waiting for the GPU's kicks (the waits of "Where the CPU waits for the
+GPU outside the swap" above, which tile status leaves in place), not by fill:
+cheaper colour clears and copies take nothing out of the chain the CPU waits
+behind. No A/B with tile status is pending for terrain; the next step is the
+waits themselves, not more tile status. No figure is quoted here; read the
+slice.
