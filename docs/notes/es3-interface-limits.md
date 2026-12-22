@@ -23,7 +23,7 @@ The three component limits are derived from it (`src/gl/context.rs:193-194`);
 | `MAX_VARYING_VECTORS` | 8 | 15 | 15 (`src/core/gl_limits.rs`) | 15 |
 | `MAX_VARYING_COMPONENTS` | 32 | 60 | 60 | 60 |
 | `MAX_FRAGMENT_INPUT_COMPONENTS` | 32 | 60 | 60 | 60 |
-| `MAX_VERTEX_OUTPUT_COMPONENTS` | 32 | 60 | 60 | 64 |
+| `MAX_VERTEX_OUTPUT_COMPONENTS` | 32 | 60 | 64 (cda8bef24; 16 vec4 outputs) | 64 |
 
 ES 3.0 6.2 gives `MAX_VERTEX_OUTPUT_COMPONENTS` 64 and 15 varying vectors:
 the vertex output limit is four components above the varying limit because
@@ -74,8 +74,9 @@ varying past index 8. That is the first board check after the change.
   64-dword output fits the encodings [M]. What limits it is the USC output
   register count the vertex program may use: [U] until a 16-vector vertex
   shader is compiled for it.
-- GC7000UL: [U]. The `vivante_imx8mp_limits` test pins 60; the code that
-  decides it sits under `src/vivante/**`.
+- GC7000UL: 64 since cda8bef24 (`src/core/gl_limits.rs`,
+  `tests/gc_rc10_limits.rs`): position is not an `out[]` row, so 16 vec4
+  outputs fit, and the shader's `gl_MaxVertexOutputVectors` is 16.
 
 Both are issue drafts (section 5), not changes: those directories belong to
 other plans.
@@ -114,7 +115,8 @@ Issue drafts for what is left (each waits for its owner of
 - "GC7000UL: the same", design in `docs/notes/gc-ubo-const-limit.md` (`load`).
 - "PowerVR and GC7000UL: MAX_VERTEX_OUTPUT_COMPONENTS 64": needs a
   16-vector vertex compile (16 output rows, one the position) and the VDM
-  output size / SHC io rows to carry it; reports 60 until then.
+  output size / SHC io rows to carry it; done on both (the GC7000UL in
+  cda8bef24).
 - "Mali: varying limits": stays with the Mali plans (8 / 32 / 32).
 - "V3D: a run-time index into a uniform array of more than 64 vec4": the
   compare-select path indexes 64 vec4 per array only
