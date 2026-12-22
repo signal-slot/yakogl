@@ -163,7 +163,7 @@ which compiles mp2_bootstate's draw and classifier,
 `tools/probes/stm32mp257f_dk/mp2_bootstate/src/lanez_level.c`). Right after
 the case filter line it prints
 
-    deqp: lane-z level=<exact|low|high|other|n/a> texel=0x<centre> even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o>
+    deqp: lane-z level=<exact|low|high|other|n/a> texel=0x<centre> even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o> alpha=<none|excess|short>
     deqp: lane-z mode=<n>[ was=<p> level=... texel=... even=... odd=...]
 
 The first line is the scaled texel frame of mp2_bootstate (64x64,

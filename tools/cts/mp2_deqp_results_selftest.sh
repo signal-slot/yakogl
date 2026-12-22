@@ -25,6 +25,9 @@ printf '%s\tpending\n' "$P.clipping.line.wide" > "$T/excl"
     # DEQP_MP2_LANE_Z_LEVEL): no result, no case
     printf 'deqp: lane-z level=low texel=0x80808080 even=2048/0/0/0 odd=0/2048/0/0\r\n'
     printf 'deqp: lane-z mode=5 was=0 level=exact texel=0x80808080 even=2048/0/0/0 odd=2048/0/0/0\r\n'
+    # the same lines with the trailing alpha field, and one without a level
+    printf 'deqp: lane-z level=exact texel=0x80808080 even=2048/0/0/0 odd=2048/0/0/0 alpha=none\r\n'
+    printf 'deqp: lane-z mode=6 was=0 level=low texel=0x90808080 even=0/2048/0/0 odd=0/2048/0/0 alpha=excess\r\n'
     printf 'deqp: Fail %s.color_clear.a\r\n' "$P"
     printf 'deqp: Pass %s.color_clear.b\r\n' "$P"
     printf '12:00:01 deqp: Pass %s.color_clear.a\r\n' "$P"
