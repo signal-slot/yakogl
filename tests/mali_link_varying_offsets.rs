@@ -19,9 +19,11 @@
 //! program). The reverse-declaration pair of gl_test case 209 `varyorder`
 //! links on the host today (the rebuild by `VaryingOrder`).
 //!
-//! * `current_state_link_is_refused_at_different_offsets` passes today and
-//!   asserts the refusal text. Flip it when #11309's link fix lands (it
-//!   will fail then: remove it, and the `#[ignore]` of the next test).
+//! * `current_state_link_is_refused_at_different_offsets` asserts the
+//!   refusal text while the link is refused. When #11309's link fix lands
+//!   the link holds: the test then checks that the stages agree on every
+//!   offset (as the next test) and prints that its `#[ignore]` can go; a
+//!   link that holds with offsets that differ fails.
 //! * `target_link_succeeds_and_stages_agree_on_offsets` is `#[ignore]`d: the
 //!   link succeeds and every varying the fragment record lists sits at the
 //!   offset of the vertex record's slot of the same name. Plan #400 removes
@@ -105,10 +107,19 @@ fn link() -> (i32, String, ShcShader, ShcShader) {
     (rc, log_text(&log), vs, fs)
 }
 
+/// Refused with [`REFUSAL`], or linked with the stages agreeing on every
+/// offset (printed: #11309's fix has landed, the target's `#[ignore]` can
+/// go).
 #[test]
 fn current_state_link_is_refused_at_different_offsets() {
-    let (rc, log, _vs, _fs) = link();
-    assert_ne!(rc, 0, "the link holds: #11309's fix has landed; flip this test and un-ignore the target");
+    let (rc, log, vs, fs) = link();
+    if rc == 0 {
+        assert_stages_agree(&vs, &fs);
+        println!(
+            "the link holds and the stages agree: #11309's fix has landed; remove this test and un-ignore the target"
+        );
+        return;
+    }
     assert!(log.contains(REFUSAL), "expected a log containing {REFUSAL:?}, got: {log}");
 }
 
@@ -117,7 +128,13 @@ fn current_state_link_is_refused_at_different_offsets() {
 fn target_link_succeeds_and_stages_agree_on_offsets() {
     let (rc, log, vs, fs) = link();
     assert_eq!(rc, 0, "the link is refused: {log}");
-    let (vr, fr) = (MaliShader::of(&vs).expect("a Mali record"), MaliShader::of(&fs).expect("a Mali record"));
+    assert_stages_agree(&vs, &fs);
+}
+
+/// Every varying the fragment record lists sits at the offset of the
+/// vertex record's slot of the same name, with its components.
+fn assert_stages_agree(vs: &ShcShader, fs: &ShcShader) {
+    let (vr, fr) = (MaliShader::of(vs).expect("a Mali record"), MaliShader::of(fs).expect("a Mali record"));
     let generic = |r: &MaliShader<'_>, loc: u8| {
         r.varyings.iter().find(|s| s.section == Section::Generic && s.varying == Some(loc) && s.mask != 0).copied()
     };

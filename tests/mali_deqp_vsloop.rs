@@ -157,9 +157,10 @@ enum Tip {
     /// compiled, a move printed ([`g310_shapes_pinned`]).
     Refused(&'static str),
     /// Compiles, and `vs.varying` is the one region that differs: `ours`
-    /// words against Mesa's `mesa` (the kept loop's pass cap, a deliberate
-    /// deviation compared by `CapEdit` in src/shaderc/online/mali/tests.rs,
-    /// and what the note says besides).
+    /// words against Mesa's `mesa` when drawn (the kept loop's pass cap, a
+    /// deliberate deviation compared by `CapEdit` in
+    /// src/shaderc/online/mali/tests.rs, and what the note says besides);
+    /// counts that moved are printed ([`g310_shapes_pinned`]).
     Compiled { ours: usize, mesa: usize },
 }
 
@@ -252,11 +253,15 @@ fn g310_shapes_pinned() {
             (Tip::Refused(_), Ok(p)) => {
                 println!("{full}: compiles now; differences {:?}", mali_ref::differences(&r, &p));
             }
+            /* vs.varying is the one region that differs; its word count
+             * is the program's total, which a pass moves (printed) */
             (Tip::Compiled { ours, mesa }, Ok(p)) => {
                 let d = mali_ref::differences(&r, &p);
                 let want = format!("vs.varying: {ours} words ours, {mesa} reference");
-                if d.len() != 1 || !d[0].starts_with(&want) {
-                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                if d.len() != 1 || !d[0].starts_with("vs.varying: ") {
+                    moved.push(format!("{full}: expected only vs.varying to differ, got:\n{}", d.join("\n")));
+                } else if !d[0].starts_with(&want) {
+                    println!("{full}: {} (was `{want}`)", d[0].lines().next().unwrap_or(""));
                 }
             }
             (tip, Err(e)) => moved.push(format!("{full}: pinned {tip:?}, refused with: {e}")),

@@ -86,21 +86,35 @@ fn the_other_references_keep_their_refusals() {
     );
 }
 
-/// What the rules do not take stays refused: `floor` of a uniform's lane
-/// and of a select. (A mediump operation on the highp helper's result,
-/// gm2_terrarith_9, is tests/mali_gm2_terrain_highp.rs's.) The shader NIR
-/// path takes both: the test below.
+/// What the rules do not take stays held back on the old walks: `floor` of
+/// a uniform's lane and of a select, each its Mesa reference's pair
+/// (gm2snir_terrarith_floor_u, gm2snir_terrarith_floor_sel). Refused as a
+/// gap, or byte-equal to the reference (printed), it passes; admitted with
+/// other words than Mesa's, it fails (`mali_ref::assert_held`). (A mediump
+/// operation on the highp helper's result, gm2_terrarith_9, is
+/// tests/mali_gm2_terrain_highp.rs's.) The shader NIR path takes both: the
+/// test below.
 #[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn the_shapes_no_reference_draws_stay_refused() {
     let _one = one_at_a_time();
     let fs = |body: &str| format!("precision mediump float;\nuniform vec4 u;\nvarying vec4 x;\n{body}\n");
-    mali_ref::assert_refused(VS, &fs("void main(void)\n{\n    gl_FragColor = floor(u);\n}"), ARITH);
-    mali_ref::assert_refused(
-        VS,
-        &fs("void main(void)\n{\n    gl_FragColor = floor(x.x > 0.5 ? x : u);\n}"),
-        "is not lowered yet",
-    );
+    for (name, body, gap) in [
+        ("gm2snir_terrarith_floor_u", "void main(void)\n{\n    gl_FragColor = floor(u);\n}", ARITH),
+        (
+            "gm2snir_terrarith_floor_sel",
+            "void main(void)\n{\n    gl_FragColor = floor(x.x > 0.5 ? x : u);\n}",
+            "is not lowered yet",
+        ),
+    ] {
+        let r = mali_ref::Reference::load(name);
+        assert_eq!(
+            (r.vs.as_str(), r.fs.as_str()),
+            (VS, fs(body).as_str()),
+            "{name}: the reference is the shape's pair"
+        );
+        mali_ref::assert_held(name, gap);
+    }
 }
 
 /// The same two shapes on the shader NIR path, byte-equal to their Mesa

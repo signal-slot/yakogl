@@ -19,8 +19,7 @@
 //! the DELIBERATE deviation of every kept loop, docs/notes/mali-loop-board-failures.md),
 //! compared word for word through [`CapEdit`] as
 //! `src/shaderc/online/mali/tests.rs` does; every exit test is Mesa's with
-//! the cap's stop OR-ed in. [`DIFFERS`] compile with other words, pinned by
-//! their word counts (none now). [`REFUSED`] are still refused, with their
+//! the cap's stop OR-ed in. [`REFUSED`] are still refused, with their
 //! refusal.
 //!
 //! ```text
@@ -286,12 +285,6 @@ const CAPPED: &[(&str, &[CapEdit])] = &[
     ("deqp_vsloop2_do_dyn_nested_tricky_dataflow_1", DO_DYN_TRICKY_1),
 ];
 
-/// The references that compile with other words: each with the words of
-/// its `vs.varying`, ours and Mesa's, the one region that differs. None
-/// since plan #494 `fix-vsloop-tricky` made the `nested_tricky_dataflow_1`
-/// shape's ([`DO_UNI_TRICKY_1`], [`DO_DYN_TRICKY_1`]) Mesa's.
-const DIFFERS: &[(&str, usize, usize)] = &[];
-
 /// The references still refused, with their refusal. None since plan
 /// #494 `fix-vsloop-whnest` compiles the `nested_tricky_dataflow_2` shape
 /// (a `while (j++ < N)` inner loop keeping its step in the header, its
@@ -304,25 +297,6 @@ fn capped() {
     for &(name, edits) in CAPPED {
         assert_capped(name, edits);
     }
-}
-
-#[test]
-fn differences_pinned() {
-    let mut moved = Vec::new();
-    for &(name, ours, mesa) in DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(p) => {
-                let d = mali_ref::differences(&r, &p);
-                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
-                if d.len() != 1 || !d[0].starts_with(&want) {
-                    moved.push(format!("{name}: expected only `{want}`, got:\n{}", d.join("\n")));
-                }
-            }
-            Err(e) => moved.push(format!("{name}: refused with: {e}")),
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
 #[test]

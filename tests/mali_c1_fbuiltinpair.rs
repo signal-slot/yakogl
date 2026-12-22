@@ -148,7 +148,9 @@ fn references_compile_or_are_gaps() {
 
 /// A vector `floor` of the varying itself, its own pairs aligned
 /// (gm2_terrarith_5's `floor(x) * 2.0 + 1.0`), is not this lowering's: it
-/// keeps the refusal it had (Mesa's words around it are others).
+/// keeps the refusal it had (Mesa's words around it are others): refused
+/// as a gap, or byte-equal to its reference (printed); admitted with other
+/// words, it fails (`mali_ref::admission_change`).
 #[test]
 fn an_unswizzled_floor_keeps_its_refusal() {
     let r = mali_ref::Reference::load("gm2_terrarith_5");
@@ -156,6 +158,7 @@ fn an_unswizzled_floor_keeps_its_refusal() {
         mali_ref::assert_matches("gm2_terrarith_5");
         return;
     }
-    let e = mali_ref::compile_pair(&r.vs, &r.fs).err().expect("gm2_terrarith_5 is refused");
-    assert!(mali_ref::is_gap(&e), "{e}");
+    if let Some(m) = mali_ref::admission_change(&r, &mali_ref::route(&r.vs, &r.fs).program) {
+        panic!("{m}");
+    }
 }

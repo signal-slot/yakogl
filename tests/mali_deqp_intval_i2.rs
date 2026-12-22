@@ -109,9 +109,11 @@ fn rand79_matches() {
 
 /// Each case's shaders are refused at a table (the vertex shader against a
 /// plain fragment shader, the fragment shader against a plain vertex
-/// shader), no longer at the chain of more than 32 factors. A shader that
-/// compiles now is printed: the change that makes it moves its test out of
-/// the ignored ones.
+/// shader), no longer at the chain of more than 32 factors: refused with
+/// the integer value's text again ([`INT_VALUE`]), or with no gap's
+/// message, it fails. A shader that compiles now, or one refused at another
+/// gap (the table lifted, a later one met), is printed: the change that
+/// makes it moves its test out of the ignored ones.
 #[test]
 fn refusals_pinned() {
     const PLAIN_VS: &str = "attribute highp vec4 a_position;\nvarying mediump float v_vtxOut;\n\
@@ -125,7 +127,10 @@ fn refusals_pinned() {
             }
             match mali_ref::compile_pair(vs, fs) {
                 Err(e) if e == TOO_LARGE => {}
-                Err(e) => changed.push(format!("random.{n}'s {stage} shader: refused with {e}")),
+                Err(e) if e.contains(INT_VALUE) || !mali_ref::is_gap(&e) => {
+                    changed.push(format!("random.{n}'s {stage} shader: refused with {e}"))
+                }
+                Err(e) => println!("random.{n}'s {stage} shader: refused at another gap: {e}"),
                 Ok(_) => println!("random.{n}'s {stage} shader compiles now"),
             }
         }

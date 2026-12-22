@@ -169,6 +169,36 @@ pull request (step 1 above).
 - A walk of these commands in a fresh clone is recorded in GitHub issue
   1606 and `docs/release/readme-walkthrough.md`.
 
+## A test of a compiler's state fails on regressions only
+
+A test that names what a compiler gives today (a reference listed as
+byte-equal, one listed as differing, a refusal) fails when the compiler
+gets worse, never when it gets better. A change that improves a compiler
+cannot see the state tests of files it did not touch before its gate runs,
+so a test that fails on an improvement costs a gate cycle and teaches
+nothing (issue #31407).
+
+- Still a failure: a reference listed as byte-equal that differs or is
+  refused; a program held back because it was measured to differ that is
+  now admitted with other words than its reference's; a refusal that is
+  not a gap's message (`mali_ref::is_gap`); a back-end defect; a panic.
+- Printed, not a failure: a refused or differing program that is now
+  byte-equal to its reference, a refusal that moved to another gap, a
+  differing program whose word count moved. The change that makes it
+  moves the name to its byte-equal list in the same commit.
+- Only a reference turns an admitted program into a pass: a program held
+  back for safety that has no reference to compare with stays a failure
+  when it compiles.
+- A test about one rule checks the counts that state the rule, not the
+  total of a whole shader, which every compiler pass moves.
+
+For the Mali compiler use the helpers of `tests/mali_ref/mod.rs`, not an
+equality of states: `assert_contract` / `assert_contract_with` for a family
+of references, `refusal_change` / `assert_gap_or_compiles_ref` for a
+refused one, `assert_held` / `held_change` (on `admission_change`) for one
+the product holds back. A list in a test that only says "not yet" and that
+no check reads goes away.
+
 ## Branches and commits
 
 - Work on a short topic branch (for example `work/<topic>`). Bring main in

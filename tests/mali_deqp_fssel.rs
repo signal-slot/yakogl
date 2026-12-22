@@ -14,8 +14,8 @@
 //!
 //! `contract` checks every `deqp_fssel_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal,
-//! every other one compiles or is refused as a gap. [`STAYS_REFUSED`]
-//! names those no path takes yet, and why.
+//! every other one compiles or is refused as a gap; one that gets
+//! byte-equal is printed, not a failure.
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) the program of each of [`SNIR_LOWERED`] is byte-equal
@@ -40,17 +40,6 @@ const LOWERED: &[&str] = &["bool_bool", "int_int", "vec_vec"];
 /// glsl_to_nir's `nir_atan` (nir_builtin_builder.c:250-298;
 /// nir/builtins/atan.rs).
 const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count", "atan"];
-
-/// The references no path gives Mesa's words for yet, and why. The old
-/// walks take no new shape (owner, 2026-12-20; issue #11251): each is
-/// lowered on the shader NIR path, whose refusal is named.
-const STAYS_REFUSED: &[&str] = &[
-    /* `atan(y, x)`: `ir_binop_atan2`, `nir_atan2`
-     * (nir_builtin_builder.c:301-) with its signed zero and infinity
-     * math; snir: "a call to a built-in of an overload whose Mesa body is
-     * not translated" */
-    "atan2",
-];
 
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
@@ -95,23 +84,14 @@ fn atan() {
     mali_ref::assert_matches("deqp_fssel_atan");
 }
 
+/// The contract of every `deqp_fssel_*` reference
+/// (`mali_ref::assert_contract`): a reference no path draws with Mesa's
+/// words yet (`atan2`: `ir_binop_atan2`, `nir_atan2`,
+/// nir_builtin_builder.c:301-, refused on the shader NIR path as a call to
+/// a built-in whose Mesa body is not translated) compiles or is refused as
+/// a gap; one that gets byte-equal is printed and moves to [`LOWERED`] or
+/// [`SNIR_LOWERED`] with a test of its own.
 #[test]
 fn contract() {
     mali_ref::assert_contract("deqp_fssel_", &lowered(), &[]);
-}
-
-/// Each of [`STAYS_REFUSED`] is still not byte-equal: when a path takes
-/// one, it moves to [`LOWERED`] or [`SNIR_LOWERED`] with a test of its
-/// own.
-#[test]
-fn stays_refused() {
-    let mut moved = Vec::new();
-    for n in STAYS_REFUSED {
-        if let Ok(d) = mali_ref::outcome(&format!("deqp_fssel_{n}")) {
-            if d.is_empty() {
-                moved.push(*n);
-            }
-        }
-    }
-    assert!(moved.is_empty(), "byte-equal now, move to LOWERED: {moved:?}");
 }
