@@ -158,6 +158,9 @@ void yakogl_gl_error_tag(uint32_t tag);
 uint32_t yakogl_gl_errors_kept(void);
 int yakogl_gl_error_first(uint32_t i, uint32_t *code, uint32_t *tag, char *name, size_t cap);
 }
+#if defined(CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
+extern "C" void gl_set_reattach_same_keeps(int on); /* src/gl/framebuffer.rs, no header */
+#endif
 #if defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
 extern "C" void gc_debug_set_tiled_rt(int on); /* the Vivante backend's test knob */
 #endif
@@ -1911,6 +1914,12 @@ int run()
     /* The knob is on: the backend fills the kick's frag_pr block. */
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
     printk("glmark2: PVR_BACKEND_OPT_PARTIAL_RENDER=1\n");
+#endif
+#if defined(CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
+    /* A measurement arm: re-attaching the same texture to a framebuffer adds
+     * no clear kick (src/gl/framebuffer.rs; shadow's per-frame re-attach). */
+    gl_set_reattach_same_keeps(1);
+    printk("glmark2: gl_set_reattach_same_keeps(1) (re-attach guard on; a measurement, not a score)\n");
 #endif
 #if defined(CONFIG_GLMARK2_GC_TILED_RT) && defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
 #error "CONFIG_GLMARK2_GC_TILED_RT and CONFIG_GLMARK2_GC_TILED_RT_AB exclude each other"
