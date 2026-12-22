@@ -6584,6 +6584,19 @@ fn draw_clear_quad(g: &mut V3dState, target: Target, d: &GlesDraw, b: state::Qua
     };
     let vertices = state::clear_quad_vertices(d.clear_depth);
     let mut q = state::clear_quad_draw(d, b, d.clear_quad, &p, &vertices, &d.clear_rgba);
+    /* each target writes only its GL format's channels (an R8, RG8 or RGB8
+     * image is held as RGBA8888, which the draw cannot tell): the GL core
+     * is asked by the image's address, the clear's framebuffer bound */
+    let n = (q.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+    let absent: [u8; GLES_MAX_TARGETS] = core::array::from_fn(|k| {
+        let gpu = match k {
+            0 => q.target_gpu,
+            _ if k < n => q.targets[k].gpu,
+            _ => 0,
+        };
+        crate::gl::framebuffer::bound_target_absent_channels(gpu)
+    });
+    state::limit_quad_channels(&mut q, &absent);
     /* the block above in place of the four words clear_quad_draw hands over */
     q.fs_uniform_cpu = block.as_ptr() as *const c_void;
     q.fs_uniform_dwords = dwords as u16;
