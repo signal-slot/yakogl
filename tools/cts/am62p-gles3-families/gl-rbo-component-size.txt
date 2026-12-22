@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-rbo-component-size: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/framebuffer.rs renderbuffer_bits / rgb10a2_surface: the build of these slices (637c0dd5)
+# held GL_RGB10_A2 as RGBA8 on the PowerVR, so a renderbuffer answered RED/GREEN/BLUE/ALPHA_SIZE 8/8/8/8 where
+# dEQP wants 10/10/10/2 (es3fRboStateQueryTests.cpp), "got invalid value". Fixed by de7c1c099 (the PowerVR
+# RGB10A2 surface, after that build); the commit that adds tests/es3_rbo_component_size.rs pins every colour
+# format's answer on the PowerVR build. Same cause as the X2's gc-rgb10a2-held-rgba8 (fixed there by
+# b42c58db8); the Pi 4 passes. Issue #313.
+dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color	^got invalid value$
