@@ -58,6 +58,7 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const LOWERED: &[&str] = &[
     "deqp_snir_swzswz_f995428d1ddfacf5",           /* random.all_features.fragment.9 */
     "deqp_snir_explog_5dec10211fab342e",           /* random.all_features.fragment.81 */
+    "deqp_vs_oldeq_random_all_features_vertex_4",  /* random.all_features.vertex.4 */
     "deqp_arith_random_bany_vs_none",              /* random.all_features.vertex.30 */
     "deqp_snir_swzswz_9021f25b418432c7",           /* random.all_features.vertex.37 */
     "deqp_vs_oldeq_random_all_features_vertex_41", /* random.all_features.vertex.41 */
@@ -110,8 +111,6 @@ const COND_CALL16: &str = "a built-in's call inside an if's condition, mediump o
 const INT_REASSOC: &str = "an integer sum or product GLSL's reassociate_constant reorders";
 /// A swizzle of a constant in a 16-bit tree (item J2).
 const KONST16: &str = "a swizzle of a constant in a 16-bit tree";
-/// A grafted local read through a swizzle of a swizzle.
-const GRAFT_CHAIN: &str = "a grafted local read through a swizzle of a swizzle";
 /// A grafted local read by a matrix product.
 const GRAFT_MAT: &str = "a grafted local read by a matrix product";
 /// A look-up's argument of constants other than a literal.
@@ -133,7 +132,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_snir_swzswz_a4fed2b783a57de5", COND_CALL), /* random.all_features.vertex.47 */
     ("deqp_vs_oldeq_random_all_features_vertex_85", COND_CALL), /* random.all_features.vertex.85 */
     ("deqp_snso_allf_f61", COND_CALL16),              /* random.all_features.fragment.61 */
-    ("deqp_vs_oldeq_random_all_features_vertex_4", GRAFT_CHAIN), /* random.all_features.vertex.4 */
     ("deqp_snso_tex_f15", GRAFT_MAT),                 /* random.texture.fragment.15 */
     ("deqp_snir_swzswz_b4bdb4e9356e169b", INT_REASSOC), /* random.all_features.fragment.47 */
     ("deqp_snir_swzswz_5d4d7aabae8db564", INT_REASSOC), /* random.all_features.vertex.62 */

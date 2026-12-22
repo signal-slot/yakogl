@@ -61,9 +61,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * that local's read (below) */
             Chain::GraftRead(_) if self.nested[i] != NOT_NESTED => return Ok(()),
             Chain::GraftRead(s) => {
-                if matches!(self.m.splat_of(v), Some(Splat::Chain { .. })) {
-                    return Err(shape("a grafted local read through a swizzle of a swizzle (not built)"));
-                }
                 if self.m.origin_of(v) == Some(Origin::Element) {
                     return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
                 }
@@ -87,7 +84,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * keeps (precision.rs) */
                 let rhs = Val { def: w.def, swz };
                 let read = self.graft_read(v, rhs, comps, ValueId(s))?;
-                self.vals[i] = self.grafted_rhs(src.val, rhs, read, comps)?;
+                let val = self.grafted_rhs(src.val, rhs, read, comps)?;
+                /* read through a swizzle of a swizzle: the grafted tree,
+                 * then the inner `ir_swizzle`'s `mov` of it, which the
+                 * reader's own swizzle reads (statements.rs `chains`,
+                 * [`Tx::inner_swizzle`]) */
+                self.vals[i] = self.inner_swizzle(v, val)?;
                 self.first[i] = self.made_since(mark);
                 return Ok(());
             }
