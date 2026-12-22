@@ -627,6 +627,19 @@ the board time. Both arms are console-green by `gc-tiled-wire.md`'s rule, not
 board was not hung). The gl_test A/B that would show the pictures' texture-unit
 side did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
 
+### W7+W8 on the X2: shadow and refract on against off (slice path)
+
+Slice `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/` (one boot, both
+arms, commit 722a5b08 carrying W7, the colour tile status, and W8, the fast
+clear and the TS-sourced copy back; measured on the Armadillo-X2, console-green,
+`verdict=done`). With `gc_tiled_rt` on against off, shadow and refract were each
+neither faster nor slower: no gain and no loss, within noise, and the pictures
+agree. Cause: both scenes are held by the display, not by the GPU. The slice's
+console shows every swap shown and `swap` the wait for the 60 Hz display in both
+arms, so work the knob removes from the GPU does not reach the frame time.
+W9 (depth tile status) is therefore not expected to move them while the display
+holds them.
+
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
 `gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
