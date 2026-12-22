@@ -160,16 +160,31 @@ class Corpus:
         self.notes.append("deqp-host-measure run %s: %d programs, %d cases" % (run, len(keys), len(self.cases)))
 
 
+def _slices_module():
+    """tools/cts/slices.py, loaded by path (its readers parse a slice)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cts", "slices.py")
+    spec = importlib.util.spec_from_file_location("slices", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def board_status(slices):
-    """{case: status} of the slices' results.tsv; a later slice wins."""
+    """{case: status} of the slices' cases.tsv (else results.tsv); a later slice wins."""
+    sl = _slices_module()
     out = {}
     for d in slices:
-        with open(os.path.join(d, "results.tsv"), encoding="utf-8") as f:
-            next(f)
-            for line in f:
-                c = line.rstrip("\n").split("\t")
-                if len(c) >= 2:
-                    out[c[0]] = c[1]
+        cases = os.path.join(d, "cases.tsv")
+        if os.path.exists(cases):
+            rows, _ = sl.read_cases(cases, want_value=True)
+            for c, (st, _v, _d) in rows.items():
+                out[c] = st
+        elif os.path.exists(os.path.join(d, "results.tsv")):
+            for c, (st, _v, _d) in sl.from_mali_results(os.path.join(d, "results.tsv")).items():
+                out[c] = st
+        else:
+            raise SystemExit("snir_deqp: %s has no cases.tsv or results.tsv" % d)
     return out
 
 
