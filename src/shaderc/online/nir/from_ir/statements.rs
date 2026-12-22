@@ -400,13 +400,14 @@ pub(super) fn narrow_swizzled_stores(m: &Module<'_>) -> Result<(), PassError> {
 /// A value read through a swizzle of a swizzle (`Splat::Chain`): GLSL's
 /// two `ir_swizzle`s are two `mov`s (glsl_to_nir.cpp:2623-2628), which
 /// the IR composes into one; the front end records the inner one. Built
-/// for a variable's read of one reader ([`Tx::inner_swizzle`]); refused
-/// by name: another value, a read through two different inner swizzles,
-/// and an inner swizzle that names a lane twice (the reader's lanes of it
-/// are not known). A value [`glsl_const::fold`] folded is its constant
-/// (the fold drops the mark), and a literal nothing reads any more (an
-/// argument of a folded constructor) is made by nobody.
-pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
+/// for a variable's read of one reader ([`Tx::inner_swizzle`]) and for a
+/// constructor of constants read whole ([`whole_constant`], its inner
+/// swizzle the chain's `mid`, [`Tx::value`]); refused by name: another
+/// value, a read through two different inner swizzles, and an inner
+/// swizzle that names a lane twice (the reader's lanes of it are not
+/// known). A literal nothing reads any more (an argument of a folded
+/// constructor) and a value GLSL drops ([`dropped`]) are made by nobody.
+pub(super) fn chains(m: &Module<'_>, uses: &[u16], chain: &[Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
         let Some(Splat::Chain { .. }) = m.splat_of(v) else { continue };
@@ -414,9 +415,23 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         if int_bool::is_konst(m, v) && !used {
             continue;
         }
+        /* a value GLSL drops ([`dropped`]): made by nobody */
+        if chain.get(i) == Some(&Chain::Dead) {
+            continue;
+        }
         /* a folded constructor's constant read through a swizzle: made
-         * whole ([`Tx::value`]) */
+         * whole, then the inner `mov` of a swizzle of a swizzle of it, each
+         * lane once ([`Tx::value`]) */
         if int_bool::is_konst(m, v) && whole_constant(m, v).is_some() {
+            if let Some((mid, k)) = m.splat_of(v).and_then(Splat::chain_mid) {
+                let mid = &mid[..usize::from(k)];
+                if mid.iter().enumerate().any(|(j, c)| mid[..j].contains(c)) {
+                    return Err(shape(
+                        "a constant read through a swizzle of a swizzle that names a lane twice (the reader's lanes \
+                         are not known)",
+                    ));
+                }
+            }
             continue;
         }
         let read =
@@ -448,11 +463,10 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
 
 /// The width of the vector `ir_constant` the constant `v` is, when the
 /// front end recorded it ([`Splat::Chain`] of its own lanes in order: a
-/// constructor of constants read through a swizzle).
+/// constructor of constants read through a swizzle). Read through a
+/// swizzle of a swizzle, the chain's `mid` is the inner swizzle, a `mov`
+/// of the whole constant ([`Tx::inner_swizzle`]).
 pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
-    if m.splat_of(v)?.chain_mid().is_some() {
-        return None;
-    }
     let (lanes, n) = m.splat_of(v)?.chain_lanes()?;
     lanes[..usize::from(n)].iter().enumerate().all(|(k, &c)| usize::from(c) == k).then_some(n)
 }

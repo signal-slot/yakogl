@@ -406,7 +406,7 @@ fn translate<'r, 'a>(
     let k = glsl_const::evaluate(m, arena)?;
     cf::count_cond_uses(m, k, uses)?;
     statements::dropped(m, k, user.roles, uses, chain, arena)?;
-    statements::chains(m, uses)?;
+    statements::chains(m, uses, chain)?;
     statements::post_copies(m, chain)?;
     statements::narrow_swizzled_stores(m)?;
     vars::aliased_attributes(m)?;
@@ -882,7 +882,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* a folded constructor's vector `ir_constant`, read whole and
          * swizzled (statements.rs `whole_constant`) */
-        let n = match statements::whole_constant(self.m, v) {
+        let whole = statements::whole_constant(self.m, v);
+        let n = match whole {
             Some(w) => w.max(n).clamp(1, 4),
             None => n.clamp(1, 4),
         };
@@ -902,6 +903,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let var = self.const_temp(base, &values[..n as usize])?;
         let deref = self.b.deref_var(var)?;
         let def = self.load_deref(deref, n)?;
+        /* read through two swizzles of it: the inner `mov` (statements.rs
+         * `inner_swizzle`) */
+        if whole.is_some() {
+            return self.inner_swizzle(v, Val { def, swz: [0, 1, 2, 3] });
+        }
         Ok(Val { def, swz: [0, 1, 2, 3] })
     }
 
