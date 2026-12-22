@@ -20,7 +20,11 @@ Reading the expected file:
   * a row whose case column has prose after the pattern is a description of
     a group, not a pattern, and is skipped, except '(the other N)' rows,
     which apply to the cases no earlier row of that GPU claimed;
-  * the first row that names a case wins.
+  * the first row that names a case wins;
+  * a pattern starting 'gl_test.' names a gl_test case ('gl_test.<n>.<name>'
+    in a tools/cts/slices.py cases.tsv); a results file of only gl_test cases
+    is judged by those rows alone, one with no gl_test case by the dEQP rows
+    alone, a mixed one by all.
 
 Output, one line per differing expected case, in file order, cases sorted:
   MRT4 <gpu> <case> expected=<x> got=<y> REGRESSION|IMPROVEMENT|MISSING
@@ -113,9 +117,13 @@ def read_expected(path, gpu):
 def compare(rows, results):
     """(lines, n_match, n_regress, n_improve, n_missing)."""
     claimed, diffs = set(), []
+    gl = [k.startswith('gl_test.') for k in results]
+    scope = 'gl_test' if gl and all(gl) else 'both' if any(gl) else 'deqp'
     n = {'match': 0, 'regress': 0, 'improve': 0, 'missing': 0}
     for pat, prose, exp, raw in rows:
         if prose and not prose.startswith('(the other'):
+            continue
+        if (scope == 'gl_test') != pat.startswith('gl_test.') and scope != 'both':
             continue
         names = []
         for p in expand(pat):
