@@ -201,7 +201,14 @@ pub(super) fn vs_kept_begin<'s>(
     });
     if sum16 && !any_pair {
         for (l, d) in m.locals.iter().enumerate().take(MAX_LOCALS) {
+            /* an array's element is not taken: the body's run-time read
+             * of the array selects among all its elements, and one left
+             * 32 bits (`arr[0] = coords`) makes the sum a 32-bit value
+             * the 16-bit phi below cannot carry
+             * (indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex,
+             * tests/mali_deqp_regress_tmparr.rs) */
             if masks[l] != 0
+                || slot_of_run(m, l)
                 || d.ty.scalar != ir::ScalarType::F32
                 || d.ty.comps != 2
                 || m.local_prec_of(ir::LocalId(l as u32)) != Prec::Medium
@@ -382,6 +389,18 @@ pub(super) fn vs_kept_begin<'s>(
     let nd = NirNode { kind: Kind::Phi, src: [Val::Const(limit), Val::Undef, Val::Undef], bits: 32, width: 1 };
     s.cap_phi = vs.push_node(nd)?;
     Ok(())
+}
+
+/// Local `l` is one slot of a variable of several (an array's element, a
+/// matrix's column): the front end gives each slot a local of its own,
+/// consecutive, under the declaration's own name slice (lower.rs
+/// `alloc_var`; glsl.rs `same_run`).
+fn slot_of_run(m: &Module<'_>, l: usize) -> bool {
+    let same = |a: usize, b: usize| match (m.locals.get(a), m.locals.get(b)) {
+        (Some(x), Some(y)) => !x.name.is_empty() && core::ptr::eq(x.name, y.name),
+        _ => false,
+    };
+    (l > 0 && same(l - 1, l)) || same(l, l + 1)
 }
 
 /// The lanes `a`, `b` of a vec2 as a product of the first two lanes of one
