@@ -6,8 +6,8 @@
 # directory (rows53-54 of the frozen table under tools/cts/testdata/imx8mp-gles3-e2e, one made-up console per entry,
 # the fixture's x2-lines.txt and x2-results.tsv) written with IMX8MP_BOARD=x2 and with --out named
 # <date>-x2-gles3-<sha8>-rows53-54 gives a slice that `slices.py check` accepts and that carries board=x2, set=gles3,
-# listed=all and 'Armadillo-X2' in slice.txt; the families command reads it (--board x2 --set gles3). The Verdin-style
-# --out name stays board=imx8mp when IMX8MP_BOARD is not x2, and IMX8MP_BOARD=x2 with another --out name is refused.
+# listed=all and 'Armadillo-X2' in slice.txt; the families command reads it (--board x2 --set gles3). The older
+# --out name (imx8mp-gles3-x2) carries board=x2 too when IMX8MP_BOARD is not x2, and IMX8MP_BOARD=x2 with another --out name is refused.
 # No case count is pinned. Scratch under $TMPDIR, never /tmp.
 # usage: bash tools/cts/selftest_imx8mp_gles3_slice.sh
 #
@@ -89,8 +89,8 @@ IMX8MP_BOARD=x2 go "$tmp/log/2026-12-10-imx8mp-gles3-x2-$h8-rows53-54" > "$tmp/o
 rc=$?
 [ $rc = 2 ] && [ ! -e "$tmp/log/2026-12-10-imx8mp-gles3-x2-$h8-rows53-54/slice.txt" ] \
 	&& ok "IMX8MP_BOARD=x2 with the older --out name is refused" || bad "older name under IMX8MP_BOARD=x2: rc=$rc"
-# without IMX8MP_BOARD, the older name keeps board=imx8mp
+# without IMX8MP_BOARD, the older name is still an X2 slice: board=x2
 old=$tmp/log/2026-12-10-imx8mp-gles3-x2-$h8-rows53-54
 env -u IMX8MP_BOARD bash -c "$(declare -f go); tool=$tool TABLE=$TABLE MUST=$MUST full=$full slice=$slice tmp=$tmp; go $old" > "$tmp/d.log" 2>&1 \
-	&& grep -qx 'board=imx8mp' "$old/slice.txt" && ok "the older name keeps board=imx8mp" || bad "older name: $(cat "$tmp/d.log")"
+	&& python3 -I "$here/slices.py" check "$old" >> "$tmp/d.log" 2>&1 && grep -qx 'board=x2' "$old/slice.txt" && ok "the older name carries board=x2 and passes slices.py check" || bad "older name: $(cat "$tmp/d.log")"
 [ "$nfail" = 0 ] && echo "x2 slice selftest: all ok" || { echo "x2 slice selftest: $nfail failed" >&2; exit 1; }
