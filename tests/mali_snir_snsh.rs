@@ -52,10 +52,11 @@ const LOWERED: &[&str] = &[
      * if's condition (`if (log2(..) != exp(..))`): two in one (cf.rs,
      * glcfif) */
     "deqp_snsh_allf_fragment_66",
+    /* a flat (int) varying (compile_program takes it since flat-vary-b) */
+    "deqp_snsh_bshader_61",
 ];
 
 /// The product's gaps (the old walk's) of the programs it still refuses.
-const ALGEBRAIC: &str = "a shape Mesa's algebraic rules rewrite without a reference";
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 
 /// A program the path still refuses past this site: its name, the path's
@@ -69,13 +70,6 @@ struct Refused {
 
 /// The programs the path still refuses, each at a later site of its own.
 const REFUSED: &[Refused] = &[
-    /* the fragment shader reads a flat (int) varying; the product's
-     * frame has no provoking-vertex rule for it yet */
-    Refused {
-        name: "deqp_snsh_bshader_61",
-        path: "a flat varying (the frame's provoking-vertex rule)",
-        product: Some(ALGEBRAIC),
-    },
     /* a swizzle of a constant inside a mediump (16-bit) tree */
     Refused { name: "deqp_snsh_cond_combined_10", path: "a swizzle of a constant in a 16-bit tree", product: None },
     /* glsl_const refuses before int_bool: a literal times or plus a

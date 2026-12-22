@@ -57,6 +57,7 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
     "deqp_snir_swzswz_f995428d1ddfacf5",           /* random.all_features.fragment.9 */
+    "deqp_snir_swzswz_200eb258afe1cf26",           /* random.all_features.vertex.36 (flat varying) */
     "deqp_snir_explog_5dec10211fab342e",           /* random.all_features.fragment.81 */
     "deqp_vs_oldeq_random_all_features_vertex_4",  /* random.all_features.vertex.4 */
     "deqp_arith_random_bany_vs_none",              /* random.all_features.vertex.30 */
@@ -118,13 +119,8 @@ const TEX_KARG: &str = "a look-up's argument of constants other than a literal";
 /// nir_opt_algebraic_late's is_only_used_as_float of a texture source.
 const TEX_FLOAT_USE: &str = "is_only_used_as_float of a texture source";
 
-/// compile_program's flat varying (item flat-vary-b): each stage gives
-/// Mesa's words on its own (tools/mali/snir_deqp.py).
-const FLAT_VARY: &str = "a flat varying (the frame's provoking-vertex rule)";
-
 /// The programs the path refuses at another class's step, with that step.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snir_swzswz_200eb258afe1cf26", FLAT_VARY), /* random.all_features.vertex.36 */
     ("deqp_snsc_allf40", COND_CALL),                  /* random.all_features.fragment.40 */
     ("deqp_sncf2_af_fragment_49", COND_CALL),         /* random.all_features.fragment.49 */
     ("deqp_snir_swzswz_f24278bdd93d2a45", COND_CALL), /* random.all_features.vertex.5 */
