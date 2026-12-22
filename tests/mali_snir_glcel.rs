@@ -57,6 +57,8 @@ const LOWERED: &[&str] = &[
     /* a matrix product as a built-in's argument, and the calls of an if's
      * condition (tests/mali_snir_glmark2_cel.rs) */
     "deqp_glcel_cel",
+    /* a flat varying (compile_program takes it since flat-vary-b) */
+    "deqp_glcel_ideas_text",
 ];
 
 /// The programs the product still refuses, each with the product's gap;
@@ -69,11 +71,7 @@ const REFUSED: &[(&str, &str)] = &[
 
 /// The programs the product compiles to Mesa's words that the path still
 /// refuses; its step, when the test was written, in the comment.
-const PATH_REFUSED: &[&str] = &[
-    /* the product's shader NIR program: a flat varying (the frame's
-     * provoking-vertex rule) */
-    "deqp_glcel_ideas_text",
-];
+const PATH_REFUSED: &[&str] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

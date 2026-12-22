@@ -36,10 +36,6 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-/// The product's gap of the program still refused (the old vertex walk's
-/// kernel checks).
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
     /* exponential.{exp,log}.mediump_{vec3,vec4}_vertex */
@@ -56,20 +52,16 @@ const LOWERED: &[&str] = &[
     "deqp_vskern2_rnd_exp86",
     /* tan(sin(a)) of a constant global, then tan of its swizzle */
     "deqp_vskern2_rnd_trig86",
+    /* `v_color = tan(exp2(a.abgr).wzyx)` of a uniform `a`: the varying is
+     * the same at every vertex, so Mesa's nir_opt_varyings makes the
+     * fragment shader's load flat (`LD_VAR_BUF_IMM ... src_flat32`);
+     * compile_program takes it since flat-vary-b */
+    "deqp_vskern2_rnd_all67",
 ];
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* `v_color = tan(exp2(a.abgr).wzyx)` of a uniform `a`: the varying is
-     * the same at every vertex, so Mesa's nir_opt_varyings makes the
-     * fragment shader's load flat (`LD_VAR_BUF_IMM ... src_flat32`). The
-     * path builds that program, and refuses it in the product on the
-     * record's flag: "the product's shader NIR program: a flat varying
-     * (the frame's provoking-vertex rule)" (snir/product.rs
-     * `fragment_code`). The kernels themselves are not what stops it */
-    ("deqp_vskern2_rnd_all67", ARITH),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

@@ -54,6 +54,9 @@ const PATH_ONLY: &[(&str, &str)] = &[
     /* scope::owns: a read of the local v_color has no precision class
      * (Prec::Unknown) */
     ("deqp_fsignc_trig_vertex_64", ARITH),
+    /* a flat varying: the path gives Mesa's words (compile_program takes
+     * it since flat-vary-b); the product's old walk still refuses it */
+    ("deqp_fsignc_trig_vertex_28", ARITH),
 ];
 
 /// The programs still refused, each with the product's gap; the path's
@@ -61,8 +64,6 @@ const PATH_ONLY: &[(&str, &str)] = &[
 const REFUSED: &[(&str, &str)] = &[
     /* the path: a call to tan (Mesa's body is not translated yet) */
     ("deqp_fsignc_trig_vertex_26", ARITH),
-    /* the path: a flat varying (the frame's provoking-vertex rule) */
-    ("deqp_fsignc_trig_vertex_28", ARITH),
     /* the path: a grafted right-hand side with a shared value */
     ("deqp_fsignc_trig_vertex_51", ARITH),
     /* the path: glsl_const, a folded constant read through a swizzle */
