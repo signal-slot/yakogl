@@ -391,3 +391,65 @@ fn every_es2_uniform_type_is_enumerated_and_reported_as_itself() {
         assert_eq!(*kind, t, "{name} is reported as 0x{kind:x}, not 0x{t:x}");
     }
 }
+
+/// A share group that goes while a relinked program lives gives back the
+/// program's blocks (the active attribute list, a long bind name), and the
+/// next group at its index starts clean: a new program in the same slot
+/// has no active attribute and no location for the old names. Until issue
+/// #31259 the group's teardown left the program's side state in place: the
+/// blocks stayed on the heap (1,803 bytes here), which is what this test
+/// fails on without the fix. The list and the `relinked` flag stayed in
+/// the slot too; the queries below did not read them for an unlinked
+/// program, and they pin that it stays so.
+#[test]
+fn a_group_that_goes_with_a_relinked_program_leaves_nothing_for_the_next_group() {
+    use crate::backend::GLES_SURF_RGBA8888;
+    use crate::gl::context::{
+        gl_context_create_for_surface, gl_context_destroy, gl_context_set_current, GROUP_NONE, MAX_SHARE_GROUPS,
+    };
+    use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+    if MAX_SHARE_GROUPS < 2 {
+        return; /* no second group in this build */
+    }
+    let gl = fresh();
+    let restore = gl.ctx() as *const GlContext as *mut GlContext;
+    let mut surface = OsalGpuMem::ZERO;
+    assert_eq!(osal::gpu_alloc(crate::gl::context::heap_data(), 4 * 4 * 4, OSAL_MEM_DATA, &mut surface), 0);
+    /* a context with a group of its own, current */
+    let mut own = || {
+        // SAFETY: a live surface; tests are serialised by the TestGl guard.
+        let c = unsafe { gl_context_create_for_surface(&mut surface, 4, 4, GLES_SURF_RGBA8888, 0, GROUP_NONE) };
+        assert!(!c.is_null());
+        // SAFETY: just made.
+        (c, unsafe { (*c).group })
+    };
+    let start = util::heap_thread_net();
+    let (a, group) = own();
+    let long = "a_16_with_a_name_longer_than_the_32_bytes_the_bind_record_holds";
+    let mut binds: Vec<(String, GLuint)> = (0..16).map(|i| (std::format!("a_{i}"), i)).collect();
+    binds.push(("a_16".into(), 0));
+    binds.push((long.into(), 3));
+    let b: Vec<(&str, GLuint)> = binds.iter().map(|(n, i)| (n.as_str(), *i)).collect();
+    let (p, _, _) = link_with_layout("LAYOUT_AT_LINK", &b);
+    assert_eq!(get_iv(p, GL_LINK_STATUS), 1, "{}", info_log(p));
+    assert_eq!(get_iv(p, GL_ACTIVE_ATTRIBUTES), 17, "the relinked program's own list");
+    assert!(util::heap_thread_net().wrapping_sub(start) > 0, "the program holds heap blocks");
+    // SAFETY: the context made above; the program is still alive in its group.
+    unsafe { gl_context_destroy(a) };
+    assert_eq!(util::heap_thread_net().wrapping_sub(start), 0, "the group gave back its programs' blocks");
+
+    let (c, again) = own();
+    assert_eq!(again, group, "the next group takes the index");
+    // SAFETY: plain GL calls on the current context.
+    unsafe {
+        let q = glCreateProgram();
+        assert_eq!(q, p, "the same slot");
+        assert_eq!(get_iv(q, GL_ACTIVE_ATTRIBUTES), 0);
+        let name = CString::new("a_16").unwrap();
+        assert_eq!(glGetAttribLocation(q, name.as_ptr()), -1);
+        gl_context_destroy(c);
+        gl_context_set_current(restore);
+    }
+    osal::gpu_free(&mut surface);
+    assert_eq!(gl.error(), GL_NO_ERROR);
+}

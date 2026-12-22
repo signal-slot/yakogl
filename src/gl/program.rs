@@ -1102,6 +1102,36 @@ fn program_or_error<'a>(c: &'a mut GlContext, program: GLuint, func: &str) -> Op
     }
     c.program(program)
 }
+/// Give back everything this file and `tf` keep for program slot `h` of
+/// `group` outside its `GlProgram`: its range of the location pool, its
+/// heap blocks (the active attribute list of a relink, the long bind names,
+/// the transform feedback names and rows) and every per-program answer
+/// (info log, flags, counts). The slot then reads as one never used.
+///
+/// The one place a program's side state ends: glCreateProgram takes a slot
+/// through it, a destroyed program leaves through it, and so does every
+/// live program of a share group whose last context goes
+/// (`context::group_release_with`). Until issue #31259 each of the three
+/// had its own list; the group's had none, so its blocks stayed on the heap
+/// and the next group at the index found the old flags and lists.
+pub(super) fn slot_state_release(group: u8, h: usize) {
+    let g = group as usize;
+    // SAFETY: single-threaded by contract; no caller holds a reference to STATE.
+    let st = unsafe { STATE.get() };
+    st.loc_release(g, h);
+    st.blocks[g][h].count = 0;
+    st.log[g][h][0] = 0;
+    st.delete_pending[g][h] = false;
+    st.validated[g][h] = false;
+    st.tf_varyings[g][h] = 0;
+    st.binary_retrievable[g][h] = false;
+    st.relinked[g][h] = false;
+    st.es300[g][h] = false;
+    drop_active_attribs(&mut st.active_attribs[g][h]);
+    drop_bind_longs(&mut st.bind_longs[g][h]);
+    super::tf::program_reset(group, obj_name(h, OBJ_PROGRAM));
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn glCreateProgram() -> GLuint {
     gl_trace!(glCreateProgram);
@@ -1115,17 +1145,7 @@ pub unsafe extern "C" fn glCreateProgram() -> GLuint {
             core::ptr::write_bytes(p as *mut GlProgram, 0, 1);
             p.used = true;
             high_water::took(Table::Programs, c.group);
-            // SAFETY: single-threaded by contract; taken once in this entry point.
-            let st = STATE.get();
-            st.loc_release(c.group as usize, h);
-            st.blocks[c.group as usize][h].count = 0;
-            st.log[c.group as usize][h][0] = 0;
-            st.delete_pending[c.group as usize][h] = false;
-            st.validated[c.group as usize][h] = false;
-            st.tf_varyings[c.group as usize][h] = 0;
-            st.binary_retrievable[c.group as usize][h] = false;
-            drop_bind_longs(&mut st.bind_longs[c.group as usize][h]);
-            super::tf::program_reset(c.group, obj_name(h, OBJ_PROGRAM));
+            slot_state_release(c.group, h);
             return obj_name(h, OBJ_PROGRAM);
         }
     }
@@ -2748,17 +2768,7 @@ unsafe fn destroy_program(c: &mut GlContext, program: GLuint) {
     draw::release_program(c, program);
     #[cfg(not(feature = "report-es2"))]
     super::program_binary::forget(c.group, program);
-    // SAFETY: single-threaded by contract; the callers hold no other reference to STATE.
-    let st = STATE.get();
-    st.loc_release(c.group as usize, obj_index(program));
-    st.blocks[c.group as usize][obj_index(program)].count = 0;
-    st.delete_pending[c.group as usize][obj_index(program)] = false;
-    st.validated[c.group as usize][obj_index(program)] = false;
-    st.relinked[c.group as usize][obj_index(program)] = false;
-    st.es300[c.group as usize][obj_index(program)] = false;
-    drop_active_attribs(&mut st.active_attribs[c.group as usize][obj_index(program)]);
-    drop_bind_longs(&mut st.bind_longs[c.group as usize][obj_index(program)]);
-    super::tf::program_reset(c.group, program);
+    slot_state_release(c.group, obj_index(program));
     let (vs, fs) = (c.objs().programs[obj_index(program)].vs, c.objs().programs[obj_index(program)].fs);
     c.objs().programs[obj_index(program)].free_uniforms();
     shaderc::release_shader(&c.objs().programs[obj_index(program)].rvs);
