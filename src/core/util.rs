@@ -7,6 +7,7 @@ use core::cell::UnsafeCell;
 use core::ffi::{c_char, c_void};
 use core::fmt;
 use core::mem::MaybeUninit;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 /* ---- errno values (negative returns follow the C library's convention) ---- */
 /// errno numbers, one table per C library: the driver crate's file, shared
@@ -73,12 +74,162 @@ impl<T> Global<T> {
  * The few variable-sized host allocations (shader source copies, draw-time
  * staging) use the platform's malloc like the C library did; the crate does
  * not pull in `alloc` or define a global allocator, so it links cleanly into
- * Rust applications too. */
+ * Rust applications too.
+ *
+ * `malloc`, `calloc` and `free` below are the only way from YakoGL's Rust to
+ * that heap, and they count the bytes YakoGL holds on it (`heap_stats`,
+ * `yakogl_heap_stats`). `free` gets no size, so each block starts with a
+ * header that holds its size. A block of these functions is therefore not a
+ * block of the C library: only `free` below may free it, and `free` below
+ * frees nothing else. There is no `realloc`. */
 extern "C" {
-    pub fn malloc(size: usize) -> *mut c_void;
-    pub fn calloc(n: usize, size: usize) -> *mut c_void;
-    pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void;
-    pub fn free(p: *mut c_void);
+    #[link_name = "malloc"]
+    fn c_malloc(size: usize) -> *mut c_void;
+    #[link_name = "calloc"]
+    fn c_calloc(n: usize, size: usize) -> *mut c_void;
+    #[link_name = "free"]
+    fn c_free(p: *mut c_void);
+}
+
+/// What a block starts with: the bytes the caller asked for. Two words, 16
+/// bytes: the alignment the C library's malloc gives on LP64, so the bytes
+/// after the header are aligned as the block is.
+#[repr(C)]
+struct HeapHeader {
+    size: usize,
+    _pad: usize,
+}
+
+const HEAP_HEADER_BYTES: usize = core::mem::size_of::<HeapHeader>();
+const _: () = assert!(HEAP_HEADER_BYTES == 16);
+
+/// The bytes of the live blocks (what the callers asked for, without the
+/// headers), and the most that number has been.
+///
+/// Atomics, not a [`Global`]: one thread issues every GL call, but an
+/// application may read the numbers from another thread, and the host tests
+/// that take a block without a GL context run beside each other.
+static HEAP_IN_USE: AtomicUsize = AtomicUsize::new(0);
+static HEAP_PEAK: AtomicUsize = AtomicUsize::new(0);
+
+/* Host tests: the bytes this thread took less the bytes it gave back
+ * (wrapping). A test reads it at its start and its end: other tests run on
+ * other threads at the same time, so the numbers above move under it. */
+#[cfg(feature = "host-test")]
+std::thread_local! {
+    static HEAP_THREAD_NET: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Host tests: what this thread's calls of [`malloc`], [`calloc`] and
+/// [`free`] have added to the bytes in use (wrapping; only a difference of
+/// two readings means something).
+#[cfg(feature = "host-test")]
+pub fn heap_thread_net() -> usize {
+    HEAP_THREAD_NET.with(|n| n.get())
+}
+
+/// Count a new block of `size` bytes and write its header; `block` is what
+/// the C library gave (null: nothing to count). Returns the caller's pointer.
+///
+/// # Safety
+/// `block` must be null or a fresh C heap block of `HEAP_HEADER_BYTES + size`
+/// bytes.
+unsafe fn heap_took(block: *mut c_void, size: usize) -> *mut c_void {
+    if block.is_null() {
+        return block;
+    }
+    let header = block as *mut HeapHeader;
+    // SAFETY: the block starts with room for a header and malloc aligns it
+    // for two words.
+    unsafe { header.write(HeapHeader { size, _pad: 0 }) };
+    let now = HEAP_IN_USE.fetch_add(size, Ordering::Relaxed) + size;
+    HEAP_PEAK.fetch_max(now, Ordering::Relaxed);
+    #[cfg(feature = "host-test")]
+    HEAP_THREAD_NET.with(|n| n.set(n.get().wrapping_add(size)));
+    // SAFETY: the block is longer than the header.
+    unsafe { header.add(1) as *mut c_void }
+}
+
+/// A block of `size` bytes on the C heap, or null when the heap has no room
+/// (or `size` is within 16 bytes of `usize::MAX`). `malloc(0)` is a block of
+/// its own, like any other.
+///
+/// # Safety
+/// As the C library's `malloc`. Only [`free`] may free the block.
+pub unsafe fn malloc(size: usize) -> *mut c_void {
+    let Some(total) = size.checked_add(HEAP_HEADER_BYTES) else {
+        return core::ptr::null_mut();
+    };
+    // SAFETY: a plain call of the C library's malloc.
+    unsafe { heap_took(c_malloc(total), size) }
+}
+
+/// A zeroed block of `n * size` bytes on the C heap, or null when the heap
+/// has no room or the product does not fit a `usize`.
+///
+/// # Safety
+/// As the C library's `calloc`. Only [`free`] may free the block.
+pub unsafe fn calloc(n: usize, size: usize) -> *mut c_void {
+    let Some(bytes) = n.checked_mul(size) else {
+        return core::ptr::null_mut();
+    };
+    let Some(total) = bytes.checked_add(HEAP_HEADER_BYTES) else {
+        return core::ptr::null_mut();
+    };
+    // SAFETY: a plain call of the C library's calloc.
+    unsafe { heap_took(c_calloc(1, total), bytes) }
+}
+
+/// Give a block back; null is a no-op.
+///
+/// # Safety
+/// `p` must be null or a live block of [`malloc`] or [`calloc`] above, never
+/// a block the C library's own `malloc` returned to someone else.
+pub unsafe fn free(p: *mut c_void) {
+    if p.is_null() {
+        return;
+    }
+    // SAFETY: a live block of this module: its header is just before `p`.
+    unsafe {
+        let header = (p as *mut HeapHeader).sub(1);
+        let size = (*header).size;
+        HEAP_IN_USE.fetch_sub(size, Ordering::Relaxed);
+        #[cfg(feature = "host-test")]
+        HEAP_THREAD_NET.with(|n| n.set(n.get().wrapping_sub(size)));
+        c_free(header as *mut c_void);
+    }
+}
+
+/// The bytes YakoGL holds on the C heap now, and the most it has held:
+/// `(in_use, peak)`. What [`yakogl_heap_stats`] reports.
+pub fn heap_stats() -> (usize, usize) {
+    let now = HEAP_IN_USE.load(Ordering::Relaxed);
+    /* a block another thread is counting right now may be in `now` and not
+     * yet in the peak: the peak is never below what is in use */
+    (now, HEAP_PEAK.load(Ordering::Relaxed).max(now))
+}
+
+/// DIAGNOSTIC entry, not API: the bytes YakoGL itself holds on the C heap
+/// (the C library's malloc) now, and the most it has held since the library
+/// started. Either pointer may be null. include/gles_shaderc.h says what is
+/// counted and what is not.
+///
+/// Like `shc_online_keep_stats`, it is in the static archive only.
+///
+/// # Safety
+/// Each pointer is null or valid for one `size_t` write.
+#[no_mangle]
+pub unsafe extern "C" fn yakogl_heap_stats(in_use: *mut usize, peak: *mut usize) {
+    let (now, high) = heap_stats();
+    // SAFETY: the caller's contract: null or valid for one write.
+    unsafe {
+        if !in_use.is_null() {
+            in_use.write(now);
+        }
+        if !peak.is_null() {
+            peak.write(high);
+        }
+    }
 }
 
 /// A growable byte buffer on the C heap (staging storage that keeps its
@@ -682,6 +833,102 @@ mod tests {
         assert_eq!(bytes[0], 0);
     }
 
+    /// The tests that read the heap's numbers and the ones that take a
+    /// block hold this: they run on threads beside each other.
+    static HEAP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn heap_lock() -> std::sync::MutexGuard<'static, ()> {
+        HEAP.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What the C entry answers: (in use, peak).
+    fn c_heap_stats() -> (usize, usize) {
+        let (mut now, mut peak) = (usize::MAX, usize::MAX);
+        // SAFETY: two valid out pointers.
+        unsafe { yakogl_heap_stats(&mut now, &mut peak) };
+        assert_eq!((now, peak), heap_stats());
+        (now, peak)
+    }
+
+    #[test]
+    fn the_heap_count_moves_by_the_bytes_asked_for() {
+        let _heap = heap_lock();
+        let (start, _) = c_heap_stats();
+        let net = heap_thread_net();
+        // SAFETY: plain blocks, written inside their size, freed once.
+        unsafe {
+            let a = malloc(100) as *mut u8;
+            assert!(!a.is_null());
+            assert_eq!(a as usize % 16, 0, "the header keeps malloc's alignment");
+            core::ptr::write_bytes(a, 0xAA, 100);
+            assert_eq!(c_heap_stats().0, start + 100, "the bytes asked for, without the header");
+            let b = calloc(7, 12) as *mut u8;
+            assert!(!b.is_null());
+            assert_eq!(b as usize % 16, 0);
+            assert!(core::slice::from_raw_parts(b, 84).iter().all(|&x| x == 0), "calloc zeroes");
+            assert_eq!(c_heap_stats().0, start + 184);
+            assert_eq!(heap_thread_net().wrapping_sub(net), 184);
+            let empty = malloc(0);
+            assert!(!empty.is_null(), "a block of no bytes is a block");
+            assert_eq!(c_heap_stats().0, start + 184);
+            free(a as *mut c_void);
+            assert_eq!(c_heap_stats().0, start + 84);
+            free(empty);
+            free(b as *mut c_void);
+            free(core::ptr::null_mut()); /* null: nothing */
+        }
+        assert_eq!(c_heap_stats().0, start);
+        assert_eq!(heap_thread_net(), net);
+    }
+
+    #[test]
+    fn the_heap_peak_is_the_most_held_at_once_and_stays() {
+        let _heap = heap_lock();
+        let (start, peak0) = c_heap_stats();
+        assert!(peak0 >= start);
+        /* more than ever before: the peak is exactly the new total */
+        let big = peak0 - start + 1000;
+        // SAFETY: plain blocks, freed once.
+        unsafe {
+            let a = malloc(big);
+            assert!(!a.is_null());
+            assert_eq!(c_heap_stats(), (start + big, peak0 + 1000));
+            free(a);
+            assert_eq!(c_heap_stats(), (start, peak0 + 1000), "a free leaves the peak");
+            let b = malloc(big - 1);
+            assert_eq!(c_heap_stats(), (start + big - 1, peak0 + 1000), "less than the peak leaves it");
+            free(b);
+        }
+    }
+
+    #[test]
+    fn a_size_that_wraps_is_refused_and_counts_nothing() {
+        let _heap = heap_lock();
+        let before = c_heap_stats();
+        // SAFETY: each call is refused before the C library is asked.
+        unsafe {
+            assert!(malloc(usize::MAX).is_null(), "size + header wraps");
+            assert!(malloc(usize::MAX - 15).is_null());
+            assert!(calloc(usize::MAX / 2 + 1, 2).is_null(), "n * size wraps");
+            assert!(calloc(usize::MAX, usize::MAX).is_null());
+            assert!(calloc(1, usize::MAX - 8).is_null(), "the product fits, the header does not");
+        }
+        assert_eq!(c_heap_stats(), before);
+    }
+
+    #[test]
+    fn the_c_entry_takes_null_pointers() {
+        let _heap = heap_lock();
+        let (mut now, mut peak) = (usize::MAX, usize::MAX);
+        // SAFETY: each pointer is null or valid for one write.
+        unsafe {
+            yakogl_heap_stats(core::ptr::null_mut(), core::ptr::null_mut());
+            yakogl_heap_stats(&mut now, core::ptr::null_mut());
+            yakogl_heap_stats(core::ptr::null_mut(), &mut peak);
+        }
+        assert_eq!((now, peak), heap_stats());
+    }
+
     #[test]
     fn cbuf_starts_empty() {
         let b = CBuf::new();
@@ -701,6 +948,7 @@ mod tests {
 
     #[test]
     fn cbuf_grows_only_when_asked_for_more() {
+        let _heap = heap_lock();
         let mut b = CBuf::new();
         let p = b.reserve(64);
         assert!(!p.is_null());
@@ -727,6 +975,8 @@ mod tests {
 
     #[test]
     fn cbuf_release_resets_and_can_be_reused() {
+        let _heap = heap_lock();
+        let (start, _) = heap_stats();
         let mut b = CBuf::new();
         b.reserve(32);
         b.release();
@@ -735,7 +985,9 @@ mod tests {
         b.release(); /* releasing twice is harmless */
         assert!(!b.reserve(8).is_null());
         assert_eq!(b.capacity(), 8);
+        assert_eq!(heap_stats().0, start + 8, "a CBuf's block is counted like any other");
         b.release();
+        assert_eq!(heap_stats().0, start);
     }
 
     #[test]

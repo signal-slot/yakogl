@@ -743,8 +743,13 @@ Deviations, each logged by name:
   (`docs/notes/vertex-array-storage.md`), and the buffers past
   `GlObjects::buffers`, whose records are heap chunks of the share group
   (`docs/notes/buffer-storage.md`). The host heap (the platform's
-  `malloc`/`free`, declared in `src/core/util.rs`) also holds `glShaderSource`'s
-  source copy, draw-time staging in `gl/draw.rs` and per-program blocks. Object handles are 1-based
+  `malloc`/`calloc`/`free`, behind `util::malloc`, `util::calloc` and
+  `util::free` in `src/core/util.rs`) also holds `glShaderSource`'s
+  source copy, draw-time staging in `gl/draw.rs` and per-program blocks. Those
+  three functions count the bytes held (`yakogl_heap_stats`,
+  `include/gles_shaderc.h`) and put a 16-byte header in front of each block,
+  so such a block is never freed with the C library's `free`, and
+  `util::free` frees no other block. Object handles are 1-based
   indices; handle 0 is the reserved/invalid GL name.
 - **GL error semantics:** `GlContext::set_error` (C: `gl_set_error_at`) keeps the first error; `glGetError`
   returns and clears it. Bad handles and unbound-program-on-draw →

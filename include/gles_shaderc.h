@@ -545,6 +545,37 @@ int shc_online_keep_stats(size_t *in_use, size_t *peak);
  * build (it needs no compiler). */
 const char *yakogl_high_water(unsigned int row, size_t *peak, size_t *capacity);
 
+/* DIAGNOSTIC entry, not API: the bytes YakoGL itself holds on the C heap
+ * (the C library's malloc). in_use: the bytes held now. peak: the most held
+ * at once since the library started. Either pointer may be NULL. It is for
+ * an application that shares the heap with YakoGL, sees the heap grow and
+ * must know whether YakoGL took the memory:
+ *
+ *	size_t now, peak;
+ *	yakogl_heap_stats(&now, &peak);
+ *	printk("yakogl heap: %zu bytes now, %zu at most\n", now, peak);
+ *
+ * Counted: every block the GL core takes with malloc or calloc. Those are
+ * the shader source copies, a linked program's uniform blocks, attribute
+ * lists and shader variant blocks, a kept program binary, the transform
+ * feedback varyings, the buffer and vertex array records past their static
+ * tables, and the copies some texture and draw calls make for the length of
+ * the call. The GL core has no other way to the heap.
+ * The numbers are the bytes those callers asked for. A block costs the heap
+ * more than that: 16 bytes in front of it, where YakoGL keeps its size for
+ * this count, and the C library's own header and rounding.
+ * Not counted: GPU memory (the OSAL's carve-out: textures, buffer data,
+ * render targets), the static tables (yakogl_high_water), the shader
+ * compiler's scratch and keep regions (shc_online_keep_stats), and what the
+ * OSAL and the drivers under it take from the heap themselves.
+ *
+ * There is no row for it in yakogl_high_water: a row there is a peak and a
+ * capacity, and the heap has no capacity. The numbers may be read from
+ * another thread than the one that makes the GL calls. The name is stable
+ * and there is no struct behind it. Static archive only, like
+ * shc_online_keep_stats, but in every build. */
+void yakogl_heap_stats(size_t *in_use, size_t *peak);
+
 /* How many times the in-process compiler has run, wrapping: every run takes
  * its scratch arena (a whole compile, or the front end alone for a link's
  * source check or a draw's sampler-state question); a cache hit is not one.
