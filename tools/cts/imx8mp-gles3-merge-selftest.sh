@@ -170,5 +170,14 @@ case $out in *'e0:NotSupported dEQP-GLES3.a.1'*) expect "(g) a cases-only slice:
 case $out in *'e0:Fail dEQP-GLES3.a.3'*) expect "(g) a cases-only slice: --notpass names its Fail case" 0 ;; *) expect "(f) a cases-only slice: --notpass names its Fail case" 1 ;; esac
 case $out in *'e0:Pass '*) expect "(g) a cases-only slice: no Pass case is listed" 1 ;; *) expect "(g) a cases-only slice: no Pass case is listed" 0 ;; esac
 
-echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
+# (h) --totals takes a cases-only slice's mustpass split from its cases.tsv (listed=all, a line for every mustpass
+# case), as --notpass does: e0's filter also began a Pass and a Fail outside the mustpass, e1 stopped after b.0
+# (NoResult lines). The tally guess would take the extras off Pass and leave one Fail too many.
+RT="$HERE/testdata/imx8mp-gles3-report-totals"
+out=$(python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --totals "$RT"/*-rows01-02 2>&1)
+if grep -Eq '^e0 +4 +6 +2 +1 +0 +1 +0$' <<<"$out" && grep -Eq '^e1 +3 +2 +0 +1 +0 +0 +2$' <<<"$out"; then
+    expect "(h) --totals counts a cases-only entry's mustpass split from cases.tsv" 0
+else expect "(h) --totals counts a cases-only entry's mustpass split from cases.tsv" 1; echo "$out"; fi
+
+echo "merge-selftest x2 names:$([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]

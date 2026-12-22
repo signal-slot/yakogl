@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# mustpass of the report-totals fixture
+dEQP-GLES3.a.0
+dEQP-GLES3.a.1
+dEQP-GLES3.a.2
+dEQP-GLES3.a.3
+dEQP-GLES3.b.0
+dEQP-GLES3.b.1
+dEQP-GLES3.b.2
