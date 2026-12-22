@@ -207,6 +207,9 @@ pub fn clear_quad_draw(
     let mut q = GlesDraw::ZERO;
     (q.target_gpu, q.target_w, q.target_h) = (d.target_gpu, d.target_w, d.target_h);
     (q.target_format, q.target_alpha_bits) = (d.target_format, d.target_alpha_bits);
+    /* each target's alpha width: `rt_masks` keeps the alpha bit of an
+     * alpha-less RT 1..3 (GL_RGB8) off for the quad as for a draw */
+    q.target_alpha_bits_rt = d.target_alpha_bits_rt;
     (q.samples, q.num_targets, q.flip_y) = (d.samples, d.num_targets, d.flip_y);
     /* RT 1..3 have a colour buffer: without the list `rt_masks` took them for
      * absent and zeroed their write masks, so the quad skipped them (case 245). */
@@ -257,6 +260,42 @@ pub fn clear_quad_draw(
         (q.scissor, q.scissor_rect) = (d.scissor, d.scissor_rect);
     }
     q
+}
+
+/// Limit a clear quad's colour write masks to the channels each target's
+/// GL format has. `absent[k]` is the channels (bit 0 R .. bit 3 A) the GL
+/// format behind `targets[k]` lacks (`[0]` the frame target's): 0xe for
+/// GL_R8, 0xc for GL_RG8, 0x8 for GL_RGB8, 0 for a format with all four
+/// (`gl::framebuffer::bound_target_absent_channels`, asked by address: the
+/// draw carries only the store's surface class, RGBA8888 for all of them).
+///
+/// Every such target is kept as four channels, so a quad writing the GL's
+/// mask would put the clear colour into channels the format does not have
+/// (and, in alpha, where it must read 1). Mesa's st `clear_with_quad` sets
+/// the one mask on every RT (st_cb_clear.c:239) and v3d stores each RT in
+/// its own format, which has no such channel. Here RT 0 takes its own
+/// limit in `color_mask`; with several targets every RT takes its own in
+/// `target_color_mask` under `per_target_mask` (COLOR_WRITE_MASKS, one
+/// nibble per RT, `job_state`), a target with no colour buffer 0. One
+/// target keeps the single state.
+pub fn limit_quad_channels(q: &mut GlesDraw, absent: &[u8; GLES_MAX_TARGETS]) {
+    if !q.color_write {
+        return;
+    }
+    let n = (q.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+    let mask = q.color_mask & 0xf;
+    q.color_mask = mask & !absent[0];
+    if n < 2 || absent[..n].iter().all(|&a| a & 0xf == 0) {
+        return;
+    }
+    q.per_target_mask = true;
+    q.target_color_mask = [0; GLES_MAX_TARGETS];
+    q.target_color_mask[0] = q.color_mask;
+    for k in 1..n {
+        if q.targets[k].gpu != 0 {
+            q.target_color_mask[k] = mask & !absent[k];
+        }
+    }
 }
 
 /// `GlesPrim` to the V3D's primitive code. Points map too (the job builder
@@ -1520,6 +1559,55 @@ mod tests {
         d.clear_stencil_write_mask = 0;
         let q = clear_quad_draw(&d, b, false, &p, &v, &c);
         assert_eq!((q.stencil_write_mask, q.stencil_back_write_mask), (0xfe, 0xfe), "0: not given");
+    }
+
+    /// The clear quad's masks follow each target's channels: RT 0 in
+    /// `color_mask`, RT 1..3 in their own nibbles, an RT with no colour
+    /// buffer 0; one target or a quad with every channel keeps the single
+    /// state, and a quad that writes no colour is left alone.
+    #[test]
+    fn a_clear_quad_writes_only_each_targets_channels() {
+        let mut d = draw();
+        d.num_targets = 4;
+        for k in 0..4 {
+            d.targets[k] =
+                GlesDrawTarget { gpu: 0x0100_0000 + 0x1_0000 * k as u64, w: 64, h: 64, ..GlesDrawTarget::ZERO };
+        }
+        d.targets[2].gpu = 0;
+        d.target_alpha_bits_rt = [8, 0, 8, 0];
+        d.clear_color_mask = 0b1101;
+        let fs = ShcShader::ZERO;
+        let p = ClearProg { fs: &fs, code_gpu: 0x4000, location: 2 };
+        let (v, c) = (clear_quad_vertices(0.5), [0.1, 0.2, 0.3, 0.4]);
+        let b = QuadBuffers { colour: true, depth: false, stencil: false };
+        let q0 = clear_quad_draw(&d, b, true, &p, &v, &c);
+        assert_eq!(q0.target_alpha_bits_rt, [8, 0, 8, 0], "the quad keeps each target's alpha width");
+        /* RGBA8, R8, (GL_NONE), RG8 */
+        let mut q = q0;
+        limit_quad_channels(&mut q, &[0, 0xe, 0, 0xc]);
+        assert_eq!(q.color_mask, 0b1101);
+        assert!(q.per_target_mask);
+        assert_eq!(q.target_color_mask, [0b1101, 0b0001, 0, 0b0001]);
+        let st = job_state(&q).expect("the quad's state translates");
+        assert!(st.rt_colormask_own);
+        assert_eq!(st.rt_colormask, 0b0001_0000_0001, "RT 1 R, RT 2 nothing, RT 3 R of its R and G");
+        /* an R8 frame target */
+        let mut q = q0;
+        limit_quad_channels(&mut q, &[0xe, 0, 0, 0]);
+        assert_eq!((q.color_mask, q.target_color_mask), (0b0001, [0b0001, 0b1101, 0, 0b1101]));
+        /* every channel there: unchanged */
+        let mut q = q0;
+        limit_quad_channels(&mut q, &[0; 4]);
+        assert!(!q.per_target_mask && q.color_mask == 0b1101);
+        /* one target: RT 0 alone, the single state */
+        let mut one = q0;
+        one.num_targets = 1;
+        limit_quad_channels(&mut one, &[0x8, 0xe, 0, 0]);
+        assert!(!one.per_target_mask && one.color_mask == 0b0101);
+        /* no colour: nothing */
+        let mut z = clear_quad_draw(&d, QuadBuffers { colour: false, depth: true, stencil: false }, true, &p, &v, &c);
+        limit_quad_channels(&mut z, &[0xe; 4]);
+        assert!(!z.per_target_mask && z.color_mask == 0);
     }
 
     /// z = 2 * depth - 1 (st_cb_clear.c:309), so the depth range (0, 1)
