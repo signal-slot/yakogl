@@ -14,8 +14,12 @@
 //! the GL core decides (`src/gl/msaa.rs`).
 //!
 //! What the back end keeps in each case is pinned: every one of these
-//! formats is stored as RGBA8888 (or the sRGB bytes) by the GL core, so each
-//! gets the 4x scratch and the RS 2x2 downsample as A8R8G8B8. The
+//! formats but RGB10_A2 is stored as RGBA8888 (or the sRGB bytes) by the GL
+//! core, so each gets the 4x scratch and the RS 2x2 downsample as A8R8G8B8.
+//! RGB10_A2 is its own 10/10/10/2 surface (gc-rgb10a2-held-rgba8), which the
+//! RS has no resolve row for: its 4x storage is legal and complete, and the
+//! back end draws it single-sampled, as RGBA16F
+//! (`rgb10a2_draws_single_sampled`). The
 //! board-unverified part is the same as in es3_msaa_gc.rs: the GPU model
 //! stands in for the PE and the RS.
 //!
@@ -749,16 +753,20 @@ fn ms_draws() -> usize {
 /// precision in 8-bit steps, R,G,B,A: one step of the format's own channel
 /// (`ceil(255 / (2^bits - 1))`, 9 for 5 bits, 5 for 6, 17 for 4, 85 for the
 /// 2-bit alpha, 255 for the 1-bit alpha), at least 1 for the RS's rounding of
-/// an average (es3_msaa_gc.rs `near`).
-const FORMATS: [(GLenum, &str, u8, [u8; 4]); 7] = [
+/// an average (es3_msaa_gc.rs `near`). RGB10_A2 is not resolved through the
+/// RS ([`rgb10a2_draws_single_sampled`]); it is in [`STORAGE_ONLY`].
+const FORMATS: [(GLenum, &str, u8, [u8; 4]); 6] = [
     (GL_RGBA8, "RGBA8", GLES_SURF_RGBA8888, [1, 1, 1, 1]),
     (GL_RGB8, "RGB8", GLES_SURF_RGBA8888, [1, 1, 1, 0]),
     (GL_RGB565, "RGB565", GLES_SURF_RGBA8888, [9, 5, 9, 0]),
     (GL_RGBA4, "RGBA4", GLES_SURF_RGBA8888, [17, 17, 17, 17]),
     (GL_RGB5_A1, "RGB5_A1", GLES_SURF_RGBA8888, [9, 9, 9, 255]),
-    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGBA8888, [1, 1, 1, 85]),
     (GL_SRGB8_ALPHA8, "SRGB8_ALPHA8", GLES_SURF_SRGB8_A8, [1, 1, 1, 1]),
 ];
+
+/// The colour-renderable sized formats whose 4x storage is checked but which
+/// the back end draws single-sampled.
+const STORAGE_ONLY: [(GLenum, &str); 1] = [(GL_RGB10_A2, "RGB10_A2")];
 
 /// The colour a format's tests draw, float and bytes: red, but green for
 /// sRGB8_ALPHA8, which is symmetric under a red/blue swap (see
@@ -810,7 +818,7 @@ fn expected(name: &str, rgba: [u8; 4]) -> [u8; 4] {
 #[test]
 fn every_format_keeps_four_samples() {
     on_gc7000(|| {
-        for (f, name, _, _) in FORMATS {
+        for (f, name) in FORMATS.iter().map(|&(f, n, _, _)| (f, n)).chain(STORAGE_ONLY) {
             assert_eq!(internalformat(f, GL_NUM_SAMPLE_COUNTS), 1, "{name}");
             assert_eq!(internalformat(f, GL_SAMPLES), 4, "{name}");
             let (e, rb) = storage(4, f);
@@ -853,6 +861,24 @@ fn every_format_draws_four_samples_and_resolves() {
             clear_errors();
         }
         with_platform(|p| assert!(p.layers.is_empty(), "every queued 4x draw was made"));
+    });
+}
+
+/// A 4x RGB10_A2 framebuffer: the GL core keeps the count (4 samples on the
+/// renderbuffer, the draw reaches the back end at `samples` 4 on
+/// `GLES_SURF_RGB10_A2`), and the back end draws it single-sampled, since
+/// the RS averages no packed 10/10/10/2 word: no downsample in the kick and
+/// no slot (`vivante::msaa_fbo::unsupported`).
+#[test]
+fn rgb10a2_draws_single_sampled() {
+    on_gc7000(|| {
+        let _fbo = framebuffer_of(4, GL_RGB10_A2, None).unwrap_or_else(|e| panic!("RGB10_A2: {e:#x}"));
+        let m = kicked();
+        let s = draw(RED);
+        assert_eq!((s.samples, s.targets.len(), s.targets[0].1), (4, 1, GLES_SURF_RGB10_A2));
+        assert!(!downsamples(&kicks_since(m)), "drawn single-sampled: nothing to resolve");
+        assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_none());
+        with_platform(|p| assert!(p.layers.is_empty(), "no 4x draw was queued"));
     });
 }
 
