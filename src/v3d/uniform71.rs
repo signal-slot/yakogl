@@ -35,6 +35,17 @@
 //! [`word_y`] and [`fill_y`] take the draw's [`Wpos`] and framebuffer height;
 //! [`word`] and [`fill`] are the same with [`Wpos::ABSENT`], which refuses
 //! the four words (the C writer refuses a zeroed `v3d_wpos` the same way).
+//! A draw's fills use the `_y` forms: fill71 gives each draw
+//! [`Wpos::gl`]`(flip_y, height)` of its framebuffer (also its job state's
+//! `wpos`, which v3d_job71.c writes from), and backend71 predicts the
+//! streams from that job state ([`Wpos::fb_height`]).
+//!
+//! Not only gl_FragCoord and gl_PointCoord reach these words: `dFdy`
+//! scales its operand by `FB_WPOS_Y_SCALE` (Mesa's lower_ddy in
+//! nir_lower_wpos_ytransform), and so does the per-face cube emulation of
+//! an ES 2.0 cube sampled with LINEAR filters (`LodKey::cube_noseam`,
+//! docs/v3d-noseamless-cube.md), whose level is computed from FDX/FDY of
+//! the direction.
 //!
 //! Every other contents is a named [`Refusal`], never a 0 word. The clear
 //! colour of the gl_test clear program is a `UNIFORM` list: the caller puts
@@ -108,6 +119,23 @@ impl Wpos {
             Wpos { y_scale: -1.0, y_offset: fb_height as f32 }
         } else {
             Wpos { y_scale: 1.0, y_offset: 0.0 }
+        }
+    }
+
+    /// The framebuffer height this transform names, for a caller that
+    /// holds a draw's transform but not its target (backend71's stream
+    /// prediction from `V3dJob71State::wpos`): the offset of a flipped
+    /// transform ([`Wpos::gl`]`(true, h)` is (-1.0, h)), 0 otherwise (an
+    /// unflipped transform's words read no height). An offset that is no
+    /// height gives 0, which [`fb_y_word`] then refuses. The job builder
+    /// (`v3d_job71.c`, `v3d_wpos_uniform` with `j->t.height`) checks the
+    /// offset against the job target's height.
+    pub fn fb_height(&self) -> u32 {
+        let h = self.y_offset;
+        if self.y_scale == -1.0 && h >= 0.0 && h <= u32::MAX as f32 && (h as u32) as f32 == h {
+            h as u32
+        } else {
+            0
         }
     }
 }

@@ -441,15 +441,23 @@ pub fn stream_words(d: &Draw71<'_>) -> usize {
     d.fs_uniforms.len() + d.vs_uniforms.len() + d.cs_uniforms.len()
 }
 
+/// The y transform a draw's streams are filled with: its job state's
+/// `wpos`, the copy v3d_job71.c fills the `FB_*` words from (fill71 sets it
+/// from the framebuffer). A zeroed one is absent and refuses those words.
+pub fn draw_wpos(st: &ffi71::V3dJob71State) -> uniform71::Wpos {
+    uniform71::Wpos { y_scale: st.wpos.y_scale, y_offset: st.wpos.y_offset }
+}
+
 fn stream(
     list: &[ffi71::V3dUniform],
     vp: &uniform71::Viewport,
+    wpos: &uniform71::Wpos,
     gl: &[u32],
     pool: &mut StreamPool71<'_>,
 ) -> Result<Span71, Refusal> {
     let (span, out) = pool.take(list.len()).ok_or_else(|| own(REF_STREAM_POOL))?;
     for (o, u) in out.iter_mut().zip(list) {
-        *o = uniform71::word(uniform71::Word { contents: u.contents, data: u.data }, vp, gl)
+        *o = uniform71::word_y(uniform71::Word { contents: u.contents, data: u.data }, vp, wpos, wpos.fb_height(), gl)
             .map_err(|e| refuse("uniform71", e))?;
     }
     Ok(span)
@@ -501,10 +509,11 @@ fn plan_core(
     pool: &mut StreamPool71<'_>,
 ) -> Result<LentPlan71, Refusal> {
     let vp = uniform71::Viewport { scale: d.st.vp.scale, translate: d.st.vp.translate };
+    let wpos = draw_wpos(&d.st);
     let streams = [
-        stream(d.fs_uniforms, &vp, d.fs_gl, pool)?,
-        stream(d.vs_uniforms, &vp, d.vs_gl, pool)?,
-        stream(d.cs_uniforms, &vp, d.vs_gl, pool)?,
+        stream(d.fs_uniforms, &vp, &wpos, d.fs_gl, pool)?,
+        stream(d.vs_uniforms, &vp, &wpos, d.vs_gl, pool)?,
+        stream(d.cs_uniforms, &vp, &wpos, d.vs_gl, pool)?,
     ];
     if d.vs.uses_biid || d.cs.uses_biid {
         return Err(own("a program reads the base instance, which v3d_job71 does not write"));

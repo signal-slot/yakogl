@@ -947,9 +947,13 @@ fn check_descriptors(name: &str, jobs: &[FilledJob], seen: &mut Vec<(&'static st
                 (false, false, false, false),
                 "{w}: raster"
             );
+            /* wpos: fill71 gives every draw v3d_wpos_gl(flip_y, height) of
+             * its target (uniform71::Wpos::gl), (1, 0) on this unflipped
+             * one; job71_check.c's hand-built state leaves it zeroed, which
+             * these shaders never read (no FB_* word in their streams) */
             assert_eq!(
                 (s.blend_enabled, s.sample_mask, s.oq_addr, s.wpos),
-                (false, 0xf, 0, V3dWpos::default()),
+                (false, 0xf, 0, V3dWpos { y_scale: 1.0, y_offset: 0.0 }),
                 "{w}: blend, samples"
             );
             if e.prog == Prog::Blit {
