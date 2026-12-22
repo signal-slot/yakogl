@@ -13,21 +13,24 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
 
 ## Answer in short
 
-- **Today (`3df3adfc9`, plan #421): the noise shader is 471 instructions,
-  14 temporaries, against etnaviv's 414 and 12** (840 at `98251549`, 556 at
-  `85afd0cf`, 509 after the `mad` fusion `02b3bc2b`). The ten other shaders
-  are 234 against etnaviv's 279 (`gc-terrain-shaders-rest.md`). Pinned by
+- **Today (`ec44588d6`, plans #421 and #370): the noise shader is 446
+  instructions, 13 temporaries, against etnaviv's 414 and 12** (840 at
+  `98251549`, 556 at `85afd0cf`, 509 after the `mad` fusion `02b3bc2b`, 471
+  at `3df3adfc9`, 463 after `f6bf771e6`, 455 after `db3a85fd2`, 446 after
+  `4f3eb1d50`). The ten other shaders are 227 against etnaviv's 279
+  (`gc-terrain-shaders-rest.md`). Pinned by
   `tests/gc_terrain_shader_count.rs` (`NOISE`). The model prices the noise
-  pass's 369 instructions fewer at 14.4 ms a frame at 0.6 ns; no board time
+  pass's 394 instructions fewer (840 to 446) at 15.4 ms a frame at 0.6 ns; no board time
   of the noise pass alone is measured (terrain's frame on the Armadillo-X2 standing in for the
   Verdin i.MX8MP was measured at `85afd0cf` and `7183f671`; the gain was
   well under the model's 23.2 ms, see the X2 slices under `tools/cts/log/`
   and `gc-slow-terrain.md`, "Plan #421").
-- What is left of the 57 instructions: constant-lane fills with one
-  const-vector `mov` (21), `step` as `set.lt` (16), a `mov w, -v` that
-  `fuse_mul_add` does not look through (about 8), the gathers and splat
-  copies (about 2, class S). About 3 ms of a frame together; no item owns
-  them.
+- What is left of the 32 instructions (446 against 414), from the
+  per-class counts taken at 471: constant-lane fills with one const-vector
+  `mov` (21 then), the gathers and splat copies (about 2, class S); the
+  rest is unattributed. `step` as `cmp` + `add` (`f6bf771e6`) and the
+  `mov w, -v` look-through of `fuse_mul_add` (`db3a85fd2`) have landed. About
+  1.2 ms of a frame by the model; no item owns the rest.
 - The rest of this note's text, the class table and the ranked table are the
   state at `98251549` (the measurement of 840 against 414). Their "state"
   column and the section "What landed" say what became of each rank.
@@ -326,7 +329,7 @@ change owns.
 | 2 | One-pass (small constant trip count) loops unrolled and constant-index uniform-array reads become plain constant-file reads | `select.rs` `loop_convert`, the shared `src/shaderc/online/powervr/unroll.rs` | 0 | about 45 | 0 | 0 | **about 13 / 17** | landed `f62bcfe1` |
 | 3 | vec4 packing and copy propagation: fill two lanes of a constant vector with one `mov`, read swizzles through the source, no whole-register copies | `src/shaderc/online/vivante/alloc.rs` (coalescing of `mov`s, near `:1380`), `lower.rs` constructors | about 90 | about 10 | 9 | about 6 | **about 8 / 11** | landed: `3ac0d82d` (copy fold, lane merge), `965d678b` (partial-mask copies, producers, outputs); noise 509 -> 471 |
 | 4 | Divide and `mod` by a constant: fold `1/c` at compile time, put it in the constant file, no `rcp`, no `mov` of the constant per lane | `builtin_call.rs:1013-1023` (`mod`), `lower.rs:5457-5474` | **132** | 0 | 1 | 0 | **about 5.5 / 7** | landed `6e498505`, `27f2a036` (noise 840 -> 556 with the sr patch) |
-| 5 | `step(a, b)` as `set.lt` | `builtin_call.rs` `step` | 16 | 0 | 0 | 0 | about 0.6 / 0.8 | not landed: no item owns it (16 instructions, 0.6 ms) |
+| 5 | `step(a, b)` as `set.lt` | `builtin_call.rs` `step` | 16 | 0 | 0 | 0 | about 0.6 / 0.8 | landed `f6bf771e6` as `cmp` + `add` in `peephole.rs` (noise 471 -> 463) |
 
 For the noise shader alone the order is 1 (138), 4 (132), 3 (90), 5 (16), and
 the first two together take it from 840 to about 570; all four to about 420,
@@ -357,12 +360,17 @@ commit message:
 | float constant folding, one-operand identities (4a, 4b), constant lane of a constructed vector (4c), a product retargeted past a constant-lane store (T) | `6e498505`, `27f2a036`, `a0497f7e` | 556 / 14 (at `eae3ac95`) |
 | `mul` + `add` as one `mad`, none toward an `invariant` output (3) | `02b3bc2b` | 509 / 14 |
 | partial-mask copies read through, producers write their copy's lane, an output takes its dying source's register (2, rest) | `965d678b` | 471 / 14 |
+| a `step`'s `cmp`/`not`/`and` is one compare and one add | `f6bf771e6` | 463 / 14 |
+| `x - a*b` through its negating copy is one `mad` | `db3a85fd2` | 455 / 14 |
+| `sink_definitions` stops before a value live past its reader (temps) | `b2939140d` | 455 / 13 |
+| `dead_branch` (a branch on a constant folded, #29232) | `dfab8f0b8` | 454 / 13 |
+| constant slot reads and an if-join's constant false operand | `4f3eb1d50` | 446 / 13 |
 
-Per class, what is left against etnaviv (the 57): the constant-lane fills
-(21 `mov`s), `step` as `cmp.lt` + `not` + `and` where etnaviv has `set.lt`
-(16), the negate that `fuse_mul_add` does not look through (about 8: it
-fuses a product only when the `add` reads it directly, so `x - a*b` stays
-`mul`, `mov -`, `add`), the 72 gathers and 3 splat copies. None is a
+Per class, what was left against etnaviv at 471 (the 57): the constant-lane
+fills (21 `mov`s), `step` as `cmp.lt` + `not` + `and` where etnaviv has
+`set.lt` (16; landed, `f6bf771e6`), the negate that `fuse_mul_add` did not
+look through (about 8; landed, `db3a85fd2`), the 72 gathers and 3 splat
+copies. At 446 the gap is 32; the classes were not re-counted. None is a
 missed constant fold: the constant-divisor and negate folds hold, and
 `tests/gc_noise_folds.rs` keeps them.
 
