@@ -127,7 +127,8 @@
 #                  line for them (a dmesg read is retried once; when both fail
 #                  the .log says so, the row's kmsg is "-" and there is no .class)
 #   log/<n>.out, log/<n>.err  scene n's stdout and stderr
-#   meta.txt       commit, dev, glmark2, flavour, scenes, timeout,
+#   meta.txt       commit, dev, glmark2, flavour, shader_nir (yes|no) and
+#                  features (the pair's compile path, BUILD-INFO's), scenes, timeout,
 #                  boot_id_before, boot_id_after, kernel, started, ended
 #   summary.txt    the summary line, as printed:
 #     mali-glmark2: <ok>/<n> scenes ok, failed <k> (<verdict> <count>, ...), commit <sha8>
@@ -660,6 +661,8 @@ dev_meta=no
   echo "dev=$dev_meta"
   echo "glmark2=$gm_pin"
   echo "flavour=$flavour"
+  echo "shader_nir=$(info shader_nir | grep . || echo unknown)"
+  echo "features=$(info features | grep . || echo unknown)"
   echo "scenes=$nscenes"
   echo "timeout=$limit"
   echo "boot_id_before=$boot0"

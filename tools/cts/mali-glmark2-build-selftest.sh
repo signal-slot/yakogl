@@ -104,7 +104,7 @@ check "the toolchain is MALI_DEQP_TOOLCHAIN, not built when TOOLCHAIN is given" 
 check "the three image -dev packages are fetched from the snapshot, sha256 named" \
   bash -c "[ \$(grep -c '^+ fetch https://snapshot.debian.org/archive/debian/20261101T000000Z/pool/main/.*_arm64.deb (sha256 [0-9a-f]\{64\})' '$tmp/main.txt') = 3 ]"
 check "the pair is built by tools/mali/panthor-gles/build.sh and checked by its check.sh" \
-  bash -c "grep -q '^+ .*/tools/mali/panthor-gles/build.sh $tmp/none/build/gles\$' '$tmp/main.txt' &&
+  bash -c "grep -q '^+ .*/tools/mali/panthor-gles/build.sh --shader-nir $tmp/none/build/gles\$' '$tmp/main.txt' &&
     grep -q '^+ .*/tools/mali/panthor-gles/check.sh $tmp/none/build/gles\$' '$tmp/main.txt'"
 check "glmark2 is a shared clone of the pin with mali-glmark2-pbuffer.patch applied" \
   bash -c "grep -q '^+ git clone -q --shared --no-checkout $tmp/none/glmark2 $tmp/none/build/glmark2\$' '$tmp/main.txt' &&
@@ -126,6 +126,17 @@ check "the layout: bin/glmark2-es2-mali, lib/ the pair and its unversioned links
 check "the RUNPATH and the floors are named" \
   bash -c "grep -q 'RUNPATH \$ORIGIN/../lib' '$tmp/main.txt' && grep -q 'GLIBC_2.41 GLIBCXX_3.4.33 CXXABI_1.3.15' '$tmp/main.txt'"
 check "a dry run writes nothing and calls no build tool" nothing_written main
+check "the pair is built with --shader-nir by default, and BUILD-INFO says so" \
+  bash -c "grep -q '^+ .*/tools/mali/panthor-gles/build.sh --shader-nir $tmp/none/build/gles\$' '$tmp/main.txt' &&
+    grep -q 'BUILD-INFO also gets shader_nir=yes features=report-es2 mali-shader-nir' '$tmp/main.txt'"
+check "--es3 keeps --shader-nir beside it" \
+  grep -q '^+ .*/tools/mali/panthor-gles/build.sh --es3 --shader-nir ' "$tmp/es3.txt"
+dry nonir MALI_SHADER_NIR=0 -- --dry-run "$tmp/out"
+check "MALI_SHADER_NIR=0 builds the old walks alone: no --shader-nir, shader_nir=no" \
+  bash -c "[ \"\$(cat '$tmp/nonir.rc')\" = 0 ] && ! grep -q -- '--shader-nir' '$tmp/nonir.txt' &&
+    grep -q 'BUILD-INFO also gets shader_nir=no features=report-es2\$' '$tmp/nonir.txt'"
+dry badnir MALI_SHADER_NIR=2 -- --dry-run "$tmp/out"
+check "another MALI_SHADER_NIR value is refused (exit 2)" rc_is badnir 2
 
 echo "mali-glmark2-build-selftest: --dry-run --gles-lib"
 mkdir -p "$tmp/pair"

@@ -90,6 +90,11 @@ line:
 - `replaces` (optional): slice directory names, comma-separated, that this
   slice reruns at the same commit. It orders the slice after them.
 - `scope` (optional): free text, the rows of the tree file the slice ran.
+  A Mali glmark2 slice (`board=t6`, `set=glmark2`) says which compile path
+  its build had: `scope=shader NIR path (mali-shader-nir)`, from the run's
+  `meta.txt` (`shader_nir=yes`, `features=`); `mali-glmark2-build.sh` builds
+  the pair with it by default, and a build without it (`shader_nir=no`)
+  says `scope=old walks alone (no mali-shader-nir)`.
 
 From 2026-12-07 the directory name is
 `<date>-<board>-<set>-[<session>-]<commit, 8 hex>[-<suffix>]`, built from
