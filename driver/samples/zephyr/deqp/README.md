@@ -179,7 +179,7 @@ every conformance image). Without it nothing is drawn and the first line is
 The first line is the scaled texel frame of mp2_bootstate (64x64,
 `texture2D * u_colorScale + u_colorBias`), counted by 2-pixel column-pair
 parity. The second line names the knob mode the cases run under. A session
-picks a mode with `-DCONFIG_DEQP_MP2_LANE_Z_MODE=<1..6>` in the stage 2
+picks a mode with `-DCONFIG_DEQP_MP2_LANE_Z_MODE=<1..11>` in the stage 2
 build (the modes of `src/core/gpu/vivante/knobs_lane_z.rs`; 0, the
 default, calls nothing). The image then sets
 `gc_debug_set_lane_z_literals(<n>)` after the level line, before the first
@@ -189,6 +189,13 @@ again under the mode. The call compiles only then, under
 `tools/cts/check-deqp-images.py` keeps it out of every conformance image. The shard consoles keep both lines, and the readers
 (`deqp-uart-tally.py`, `slices.py cases`, `mp2-deqp-results.py`,
 `mp2-deqp-sweep.sh`, `tools/board-stm32mp2.sh`) take them as no case.
+
+To A/B the vertex z/w split on the DK (class V shards), build one image with
+`-DCONFIG_DEQP_MP2_LANE_Z_MODE=11` (DEQP_TEST_KNOBS is always on; the DK conf already sets DEQP_MP2_LANE_Z_LEVEL, which the mode needs) (mode 11,
+`vs-zw-split`: mode 4, so the ST row's fragment split stays, and no vertex
+mul/mad/dp result in lanes z and w) and one default image (mode 0), and run
+the same shards on both. The mode-11 image prints `deqp: lane-z mode=11
+was=<p> ...`; the default image prints `deqp: lane-z mode=0` as before.
 
 The vec3 fragment colour output can be placed in t1 instead of t2 (the
 `vivante-st` compile option of `tests/vivante_st_color_out_t1.rs`):
