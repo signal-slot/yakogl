@@ -664,21 +664,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(t)
     }
 
-    /// A constant of a lowered tree read through `s` over `width` lanes:
-    /// made as wide as the read takes ([`Tx::value`]), which is GLSL's
-    /// `ir_constant` when the read takes its lanes in order or one lane
-    /// for all. A swizzle of a constant (`vec4(0.0, -0.0, 1.0,
-    /// 1.0).xxyy`) is GLSL's swizzle of the whole constant, which the IR
-    /// does not keep apart from a narrower constant (item J2): refused.
-    pub(super) fn half_constant_read(&self, s: Src, width: u8) -> Result<(), PassError> {
-        let lanes = &s.swizzle[..width as usize];
-        let in_order = lanes.iter().enumerate().all(|(i, &c)| c as usize == i);
-        let one = lanes.iter().all(|&c| c == lanes[0]);
-        if in_order || one {
-            return Ok(());
-        }
-        Err(shape("a swizzle of a constant in a 16-bit tree (the constant's GLSL form, item J2)"))
-    }
+    /* A constant of a lowered tree read through a swizzle
+     * (`vec4(0.0, -0.0, 1.0, 1.0).xxyy`) is GLSL's `ir_swizzle` of the
+     * `ir_constant`: Mesa 26.2.1 folds no swizzle of a constant before
+     * glsl_to_nir (`do_common_optimization`, glsl_parser_extras.cpp
+     * :2577-2615, has no constant folding pass), lower_precision makes the
+     * constant 16-bit and glsl_to_nir reads it, then swizzles it
+     * (glsl_to_nir.cpp:2623-2628). [`Tx::value`] makes it so, the read's lanes of the
+     * constant at fp16 and the swizzle's `mov` after (tests/
+     * mali_snir_stmt_misc.rs). */
 
     /// The argument `x` (its source `s`, made by [`Tx::src`]) of a call to
     /// a built-in, read where the body reads the parameter. A lowered

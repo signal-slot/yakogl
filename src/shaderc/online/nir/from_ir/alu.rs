@@ -349,9 +349,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.half = self.medium(v) && !call;
         for k in 0..n {
             let is_const = int_bool::is_konst(m, s[k].val);
-            if is_const && self.half {
-                self.half_constant_read(s[k], width)?;
-            }
             /* glsl_to_nir visits the operands in order, each a whole
              * subtree: a constant's read, or the read of `x++`'s copy
              * (statements.rs), comes before the instructions of the
