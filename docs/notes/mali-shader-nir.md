@@ -1075,6 +1075,159 @@ sections below say where each is read from.
   flight never shares it. A program with `tls_size` 0, every program of the
   old walks, touches none of this. Test: `tests/mali_tls.rs`.
 
+### 6.5 Lowerings added in the snir-structuni, snir-structidx, snir-structeq, snir-idiv, snir-vstex, snir-varyings-uniarray, snir-varying-dynread and snir-sampler-struct round
+
+Each entry says what the path builds, which Mesa pass it follows and what it
+still refuses. Mesa paths are those of Mesa 26.2.1; the words of each are
+checked against Mesa's drm-shim prints. This section records designs, not
+results. The source tree this section was written against has no
+`from_ir/compare.rs`: the structure compares are in `from_ir/aggregates.rs`
+(`compare_fields`) and `from_ir/mod.rs`.
+
+#### 6.5.1 Structure uniforms and per-member uniform locations: `from_ir/struct_uniforms.rs`
+
+- **Mesa.** `glsl_to_nir` makes one variable of the structure's type for a
+  `uniform S s;` and reads a member as `deref_var`, `deref_struct` of each
+  field, `deref_array` of each element and `load_deref`
+  (`glsl_to_nir.cpp:442-447`, `:2878-2929`). `nir_lower_io` gives each leaf its
+  place in the packed uniforms (`get_io_offset`, `nir_lower_io.c:279-290`;
+  `glsl_count_dword_slots`).
+- **What we do.** The front end has one table row per leaf (`s.a`,
+  `s[1].b.c`). `Tx::member_type` makes the structure type from those rows
+  and declares the variable where its first row stands; a member read is the
+  chain above. `io_offset.rs` follows struct links of any length, `io_link.rs`
+  `lower_uniforms` sizes a structure the translation made whole, and
+  `snir/select.rs` `ubo_layout` puts the leaf rows at their packed words.
+  Taken: scalar, vector, int and bool members, matrices read by column, a
+  highp matrix product and a matrix parameter of a member, nested structures
+  and arrays of structures at constant indices, a member's array at a run-time
+  index (`uniform_index.rs`).
+- **Differs / refused.** A structure holding a sampler (see 6.5.8),
+  `gl_DepthRange`, a member matrix copied or converted whole, and a leaf whose
+  row is no float, int or bool type. A member of an array element at a
+  run-time index (`s[i].a`) is `aggregate_uniform.rs`'s. A mediump member is
+  read at 32 bits and narrowed where it is read (`f2fmp`), as Mesa's
+  `lower_variables_visitor` leaves a structure alone. Tests:
+  `tests/mali_snir_structuni.rs`, `tests/mali_snir_struct_dloop.rs`.
+
+#### 6.5.2 `==` and `!=` on structures
+
+- **Mesa.** GLSL compares aggregates in `ast_to_hir`
+  (`do_comparison`) and the compares of the leaves are joined with `iand`
+  for `==` and `ior` for `!=`, after `nir_lower_vars_to_ssa` has split the
+  structure.
+- **What we do.** For local structures `compare_fields` (`aggregates.rs`)
+  finds the fields of a compare from the leaves' chains. For a structure
+  uniform the front end copies each compared structure into a temporary of one
+  slot per leaf (`lower.rs` `struct_temp`); `is_uniform_copy_slot` and
+  `uniform_copy_of` (`from_ir/mod.rs`) make the copy's read the uniform's own
+  leaf, grafted to its one read, as `opt_tree_grafting` does, and the leaves'
+  compares are joined as for locals.
+- **Refused.** A structure with a structure of structures, an array or a matrix
+  member (`compare_fields` returns none), and a uniform structure whose
+  members are not all leaves of one level. Test: `tests/mali_snir_structeq.rs`.
+
+#### 6.5.3 Local structure arrays at a run-time index: `from_ir/aggregates.rs`
+
+- **Mesa.** `s[i].a` is one `ir_dereference` chain; `glsl_to_nir` evaluates
+  each index where it dereferences, the last one first
+  (`glsl_to_nir.cpp:2916-2929`). The array stays a variable until
+  `nir_lower_vars_to_explicit_types` puts it in scratch.
+- **What we do.** The front end reads every element and selects among them;
+  `index_reads`/`reads` take that select (up to four levels) as one read, and
+  `slot_deref`/`chain_deref` build the chain with `dynamic` naming, per level,
+  the index read made at its own place (`Tx::dynamic_index`). An index that is
+  an expression (`s[2-i].a`) is made whole there, each value marked of the
+  index (`index_tree`); `glsl_ir.rs` `grafts` moves a grafted right-hand side
+  holding such a read whole, and a store between kills its elements.
+- **Refused.** A structure local that stays in scratch
+  (`nested_struct_array_dynamic_index_*` stop at
+  `nir_lower_vars_to_explicit_types`: "a structure local in scratch memory"),
+  and a folded index of an array of arrays or structures. Test:
+  `tests/mali_snir_structidx.rs`.
+
+#### 6.5.4 `nir_lower_idiv` and `lower_alu`: `nir/lower_idiv.rs`, `nir/lower_alu.rs`
+
+- **Mesa.** `bifrost_postprocess_nir` runs `nir_lower_idiv` with
+  `allow_fp16 = true` after `nir_lower_int64` (`bifrost_nir.c:1078-1081`), then
+  `nir_lower_alu` (`:1084`). `emit_udiv` and `emit_idiv` turn the division
+  `nir_opt_idiv_const` left into the reciprocal estimate with two refinement
+  steps; panfrost's options turn on only `lower_mul_high` of `nir_lower_alu`.
+- **What we do.** Both passes are ports, built in Mesa's order with
+  `nir_fp_exact` on the builder; the `umul_high` of `emit_udiv` becomes
+  the 16-bit halves of Hacker's Delight 8-2. The search condition
+  `only_lower_{8,16}_bits_used` is answered by `nir_def_bits_used` in
+  `range_analysis.rs`, which `nir_opt_algebraic` needs for those halves.
+- **Refused.** A division or multiply-high narrower than 32 bits
+  (`convert_instr_small`, not ported: panfrost has no 16-bit integers), a
+  64-bit multiply-high, and the bit operations `nir_lower_alu` leaves (the
+  pipeline's own guard still refuses those the selection lacks). Test:
+  `tests/mali_snir_idiv.rs`.
+
+#### 6.5.5 Vertex texture look-ups: `snir/select.rs`
+
+- **Mesa.** `bi_emit_tex_valhall` does not read the stage; `va_lower_tex`
+  gives a vertex look-up the zero level, and the helper analysis that sets
+  `skip` runs on fragment shaders only. `bi_emit_intrinsic` selects
+  `cubeface_pan`, `cube_ssel_pan` and `cube_tsel_pan` in every stage
+  (`bifrost_compile.c:2109-2137`).
+- **What we do.** `emit_tex` selects a vertex look-up as a fragment one, and
+  `emit_intrinsic` takes the cube intrinsics in the vertex shader; the vertex
+  record notes the descriptors.
+- **Refused.** The forms `emit_tex` refuses in a fragment shader (gradient,
+  gather, offset, 2D array, 3D). Tests: `tests/mali_snir_vstex.rs`,
+  `tests/mali_snir_cubeharn.rs`.
+
+#### 6.5.6 `nir_opt_varyings` through uniform arrays and structures: `nir/opt_varyings.rs`
+
+- **Mesa.** The backward code motion of `nir_opt_varyings` moves an
+  expression reading a uniform element or member: `update_movable_flags`
+  gives a member its structure's flags and an element its array's and
+  index's (`:3927-3998`), `gather_used_input_loads` walks the parent chain
+  (`:4059-4079`), and `clone_ssa_impl` rebuilds the deref chain from the
+  variable in the vertex shader (`:2748-2787`).
+- **What we do.** The same, with `import_type` giving the vertex shader the
+  structure of that name when its fields are the same and a copy otherwise.
+- **Refused.** A structure whose layout is not known, one of more than 64
+  fields, one the vertex shader declares otherwise, and a moved expression of
+  more than 64 instructions or input loads. Tests:
+  `tests/mali_snir_optvar_uelem.rs`, `tests/mali_snir_varyings_uniarray.rs`.
+
+#### 6.5.7 Varying arrays read at a run-time index: `snir/pipeline/guards_io.rs`
+
+- **Mesa.** A Panfrost fragment stage is in `support_indirect_inputs`
+  (`bifrost_compile.h:146-148`), so `nir_lower_io_passes` skips
+  `nir_lower_io_indirect_loads` (`nir_lower_io.c:1476-1479`): the
+  `load_interpolated_input` keeps its run-time offset, and the driver's
+  `nir_lower_indirect_derefs_to_if_else_trees` (`pan_shader.c:568-569`) makes
+  the binary search.
+- **What we do.** The fragment pipeline drops the `constant_io_offsets`
+  guard; `nir_opt_varyings` marks the slots of an indirectly loaded array
+  (`indirect_mask`, `init_indirect_varyings_info`), keeps them out of the
+  optimisations and walks them from the first element; `nir_unlower_io_to_vars`
+  makes one array variable as wide as the widest. The vertex pipeline keeps the
+  guard (`nir_lower_io_indirect_loads` itself is not ported).
+- **Refused.** An array with an element the vertex shader does not store, one
+  that shrinks to one element, an array slot a direct access named first, and an
+  indirect access other than a fragment input's. Test:
+  `tests/mali_snir_varying_dynread.rs`.
+
+#### 6.5.8 Sampler indices after structure uniforms: `nir/lower_samplers.rs`
+
+- **Mesa.** `gl_nir_link_uniforms` gives each sampler the next indices of its
+  stage in uniform order, as many as its array has elements; a structure
+  takes the indices of the samplers in it first (`get_next_index`,
+  `:797-829`). A structure holding no sampler takes none.
+- **What we do.** `opaque_indices` skips a structure uniform the translation
+  made whole when `holds_no_sampler` finds no sampler in it, so the samplers
+  after it keep their indices. `from_ir/tex.rs` still splits the samplers of a
+  structure (`gl_nir_lower_samplers_as_deref`'s `lower@` variables).
+- **Refused.** A sampler after a structure parsed from Mesa's print or one
+  that may hold a sampler (its fields are those a deref names), a structure
+  holding a sampler together with values, and an unsized sampler array. Tests:
+  `tests/mali_snir_sampler_after_struct.rs`,
+  `tests/mali_snir_sampler_struct.rs`.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
