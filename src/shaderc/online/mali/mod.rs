@@ -2188,6 +2188,7 @@ pub fn compile_program_stage<'s>(
         return Err(snir::PassError::Refused { pass: "the tests", shape: "the old path alone (OldPathAlone)" });
     }
     let p = snir::product::compile_program(src, scratch)?;
+    let vs_moved = p.vs_moved;
     let mut sc = if stage == SHC_STAGE_VERTEX { p.vs } else { p.fs };
     sc.info.program = program;
     let glsl = if stage == SHC_STAGE_VERTEX { src.vs } else { src.fs };
@@ -2211,6 +2212,15 @@ pub fn compile_program_stage<'s>(
             let reflection = super::reflect::Reflection { attribs: rows, ..l.reflection };
             (super::lower::Lowered { module: *m, reflection }, true)
         }
+    };
+    /* the uniforms the link moved into the vertex shader: rows of its
+     * record, at the dwords its layout gave them (snir/product.rs
+     * `with_moved_rows`) */
+    let l = if stage == SHC_STAGE_VERTEX && vs_moved.any() {
+        let fl = lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], scratch).map_err(front)?;
+        snir::product::with_moved_rows(l, &fl, &vs_moved, scratch)?
+    } else {
+        l
     };
     let rec = |_| snir::PassError::Refused { pass: "the product's record", shape: "the record does not fit" };
     let (sh, names) = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;

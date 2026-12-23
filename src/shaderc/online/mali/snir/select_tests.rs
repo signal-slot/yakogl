@@ -886,10 +886,11 @@ fn each_fragment_refusal_is_by_name() {
         ),
         /* an intrinsic outside the list (a vertex one) */
         ("    32     %0 = @load_idvs_output_buf_index_pan\n".into(), "an intrinsic other than the fragment ones of step 1"),
-        /* a 64-bit uniform load (alu_armselect's `64x2 load_ubo`) */
+        /* an 8-bit uniform load (a 64-bit one, alu_armselect's `64x2
+         * load_ubo`, is taken: tests/mali_snir_ubo.rs) */
         (
-            format!("{zero}    64x2   %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)\n"),
-            "a load_ubo of 1, 8 or 64 bits",
+            format!("{zero}    8x4    %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)\n"),
+            "a load_ubo of 1 or 8 bits",
         ),
     ];
     for (body, shape) in cases {

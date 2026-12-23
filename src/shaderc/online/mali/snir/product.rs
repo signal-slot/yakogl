@@ -78,6 +78,9 @@ pub struct Program<'s> {
     pub fs: StageCode<'s>,
     /// The most the three runs held of the scratch at once, in bytes.
     pub scratch_peak: usize,
+    /// The fragment shader's uniforms the link moved into the vertex
+    /// shader, which the vertex record names ([`with_moved_rows`]).
+    pub vs_moved: select::Moved,
 }
 
 /// Whether the shader NIR path may take stage `glsl` in some program:
@@ -132,7 +135,7 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
     unsafe { scratch.give_back(buf) };
     let vs = vertex_code(&vs_out[..pos_words + var.words], &pos, &var, &frag.generic, vs_layout)?;
     let fs = fragment_code(&fs_out[..frag.words], &frag, fs_layout)?;
-    Ok(Program { vs, fs, scratch_peak: peak })
+    Ok(Program { vs, fs, scratch_peak: peak, vs_moved: pos.moved.union(&var.moved) })
 }
 
 /// Scratch kept back from the runs for the caller's record (the old front
@@ -169,6 +172,8 @@ struct Run {
     generic: Generic,
     /// The stage's sampler bindings by descriptor index.
     samplers: Samplers,
+    /// A vertex variant's uniforms the link moved from the fragment shader.
+    moved: select::Moved,
 }
 
 /// The sampler bindings of a stage by descriptor index, the form the old
@@ -402,7 +407,10 @@ fn run<'a>(
              * the measures map them (select_tests.rs `variant_of`) */
             let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
                 .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the vertex shader" })?;
-            let ubo = select::ubo_layout(&m.module, &vsh)?;
+            let fl = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
+                .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
+            let moved = select::moved_uniforms(&m.module, &fl.module, &vsh)?;
+            let ubo = select::ubo_layout(&select::with_moved(&m.module, &fl.module, &moved, a)?, &vsh)?;
             let mut p = prog(a)?;
             let caps = super::loop_cap::lower_loop_cap(&mut vsh)?;
             let rec = select::vs_variant(&mut p, &mut vsh, a)?;
@@ -430,6 +438,7 @@ fn run<'a>(
                 fs: FsRecord::NONE,
                 generic: Generic::NONE,
                 samplers,
+                moved,
             })
         }
         Which::Fragment => {
@@ -456,9 +465,48 @@ fn run<'a>(
                 fs: rec,
                 generic,
                 samplers,
+                moved: select::Moved::NONE,
             })
         }
     }
+}
+
+/// Vertex stage `vs` with the uniforms of fragment stage `fs` the link
+/// moved (`moved`, [`Program::vs_moved`]) in its module and reflection, at
+/// the dwords the vertex layout gave them (`select::with_moved`): the
+/// vertex record's uniform table then names them, and the GL core writes
+/// each into the vertex block too (a name in both stages' tables is one
+/// location that writes both blocks, gl/program.rs). The block's dwords
+/// reach the last of them.
+pub fn with_moved_rows<'a>(
+    vs: crate::shaderc::online::lower::Lowered<'a>,
+    fs: &crate::shaderc::online::lower::Lowered<'a>,
+    moved: &select::Moved,
+    a: &Arena<'a>,
+) -> R<crate::shaderc::online::lower::Lowered<'a>> {
+    if !moved.any() {
+        return Ok(vs);
+    }
+    let module = select::with_moved(&vs.module, &fs.module, moved, a)?;
+    let added = &module.uniforms[vs.module.uniforms.len()..];
+    let n = vs.reflection.uniforms.len() + added.len();
+    let fill =
+        fs.reflection.uniforms.first().copied().map_or(refuse("a moved uniform without a reflection row"), Ok)?;
+    let rows = a.alloc_filled(n, fill).map_err(oom)?;
+    rows[..vs.reflection.uniforms.len()].copy_from_slice(vs.reflection.uniforms);
+    let mut dwords = vs.reflection.uniform_dwords;
+    for (o, d) in rows[vs.reflection.uniforms.len()..].iter_mut().zip(added) {
+        let r = fs
+            .reflection
+            .uniforms
+            .iter()
+            .find(|r| r.name == d.name)
+            .map_or(refuse("a moved uniform the fragment shader's reflection does not name"), Ok)?;
+        *o = reflect::UniformRow { dword_off: d.dword_off, ..*r };
+        dwords = dwords.max(d.dword_off + d.dwords);
+    }
+    let reflection = reflect::Reflection { uniforms: rows, uniform_dwords: dwords, ..vs.reflection };
+    Ok(crate::shaderc::online::lower::Lowered { module, reflection })
 }
 
 /// The kept loops' pass counters ([`super::loop_cap`], a DELIBERATE

@@ -703,8 +703,14 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
         NirIntrinsic::LoadUbo => {
             let d = sh.instr(i).def;
             let bits = sh.def(d).bits;
-            if bits != 32 && bits != 16 {
-                return refuse("a load_ubo of 1, 8 or 64 bits");
+            /* a 64-bit load is two vec4 fp16 uniforms joined
+             * (`nir_opt_load_store_vectorize` after
+             * `nir_lower_mem_access_bit_sizes`, bifrost_nir.c:310 and
+             * :1017, keeps at most four components: texture.format.a8_*'s
+             * `u_colorScale` and `u_colorBias`, `64x2 load_ubo` read by
+             * `unpack_64_4x16`): its words as any load's */
+            if bits != 32 && bits != 16 && bits != 64 {
+                return refuse("a load_ubo of 1 or 8 bits");
             }
             let block = const_comp(sh, sh.instr_src(i, 0), 0)?;
             let offset = match src_const(sh, sh.instr_src(i, 1)) {
@@ -720,6 +726,11 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             /* `bi_load_ubo_to` of `num_components * bit_size` bits, split
              * into its words (:869-884): two fp16 components a word */
             let n = (usize::from(sh.def(d).comps) * usize::from(bits)).div_ceil(32);
+            /* `mem_vectorize_cb` joins no load past 128 bits
+             * (bifrost_nir.c:190-198) */
+            if n > 4 {
+                return refuse("a load_ubo of more than 128 bits");
+            }
             let mut words = [Src::NULL; 4];
             for (c, w) in words.iter_mut().enumerate().take(n) {
                 *w = match (block, offset) {
@@ -1804,6 +1815,187 @@ fn struct_leaf_type(gl_type: u16) -> R<(u8, u8, u8)> {
     })
 }
 
+/// The uniforms the link moved into a vertex shader, as rows of the
+/// fragment shader's module ([`moved_uniforms`]): bit k, row k.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Moved {
+    rows: [u64; MAX_ROWS / 64],
+}
+
+impl Moved {
+    pub const NONE: Moved = Moved { rows: [0; MAX_ROWS / 64] };
+
+    /// Whether the link moved any uniform.
+    pub fn any(&self) -> bool {
+        self.rows.iter().any(|&w| w != 0)
+    }
+
+    /// The uniforms either set names (the vertex shader's two variants).
+    pub fn union(&self, other: &Moved) -> Moved {
+        let mut out = *self;
+        for (o, w) in out.rows.iter_mut().zip(other.rows) {
+            *o |= w;
+        }
+        out
+    }
+
+    fn has(&self, k: usize) -> bool {
+        self.rows.get(k / 64).is_some_and(|w| w & (1 << (k % 64)) != 0)
+    }
+}
+
+/// Uniform row `d` is the variable `name`'s: the variable itself, or a
+/// leaf of a structure variable (`name.m`, `name[1].m`).
+fn row_of(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
+    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+        && (d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '['])))
+}
+
+/// The uniforms of vertex shader `sh` its module `vs` does not declare,
+/// as rows of the fragment shader's module `fs`. `nir_opt_varyings` moves
+/// a fragment shader's expression of varyings and uniforms into the
+/// vertex shader and clones the uniforms it reads there
+/// (nir_opt_varyings.c:2748-2761 `clone_ssa_impl`,
+/// `nir_clone_uniform_variable`; shaders.constants.float_input_fragment's
+/// `in0 - ref_out0`, Mesa's `FADD.f32 r0, r0^, u5.w1.neg` in the varying
+/// program). The front end's module of the vertex source has no row for
+/// it, which [`with_moved`] adds.
+pub fn moved_uniforms(vs: &Module<'_>, fs: &Module<'_>, sh: &Shader) -> R<Moved> {
+    let mut out = Moved::NONE;
+    for k in 0..sh.num_vars() {
+        let v = sh.var(super::VarId(k));
+        if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
+            continue;
+        }
+        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| row_of(d, v.name)) {
+            continue;
+        }
+        let mut found = false;
+        for (r, _) in fs.uniforms.iter().enumerate().filter(|(_, d)| row_of(d, v.name)) {
+            *out.rows.get_mut(r / 64).map_or(refuse_layout("a moved uniform past the 256th row"), Ok)? |= 1 << (r % 64);
+            found = true;
+        }
+        if !found {
+            return refuse_layout("a uniform neither stage's source declares");
+        }
+    }
+    Ok(out)
+}
+
+/// The front-end dword in the vertex shader's block of row `k` of the
+/// fragment shader's module, a row the vertex module `vs` does not
+/// declare: after the vertex shader's own block, the rows the vertex
+/// shader does not declare in the fragment module's order, each at a
+/// four-dword boundary. The place depends on neither the vertex variant
+/// nor the set the link moved, so both variants and the record agree on
+/// it (the rows not moved are left as gaps no row names). None: row `k`
+/// is the vertex shader's own.
+pub fn moved_dword(vs: &Module<'_>, fs: &Module<'_>, k: usize) -> Option<u16> {
+    let block = |d: &&crate::shaderc::online::ir::UniformDecl<'_>| d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK;
+    let end = vs.uniforms.iter().filter(block).map(|d| u32::from(d.dword_off) + u32::from(d.dwords)).max();
+    let mut at = end.unwrap_or(0).next_multiple_of(4);
+    for (r, d) in fs.uniforms.iter().enumerate().filter(|(_, d)| block(d)) {
+        if vs.uniforms.iter().any(|v| v.name == d.name) {
+            continue;
+        }
+        if r == k {
+            return u16::try_from(at).ok();
+        }
+        at = (at + u32::from(d.dwords)).next_multiple_of(4);
+    }
+    None
+}
+
+/// Vertex module `vs` with the rows of fragment module `fs` the link moved
+/// (`moved`, [`moved_uniforms`]) at their [`moved_dword`]s: the table
+/// [`ubo_layout`] lays the vertex block from, and the one the vertex
+/// record gives the GL core (snir/product.rs `with_moved_rows`), which
+/// writes a uniform named in both stages' tables into both blocks
+/// (gl/program.rs, the file's head).
+pub fn with_moved<'a>(vs: &Module<'a>, fs: &Module<'a>, moved: &Moved, a: &Arena<'a>) -> R<Module<'a>> {
+    if !moved.any() {
+        return Ok(*vs);
+    }
+    let n = vs.uniforms.len() + (0..fs.uniforms.len()).filter(|&k| moved.has(k)).count();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let rows = a.alloc_filled(n, NO_ROW).map_err(oom)?;
+    rows[..vs.uniforms.len()].copy_from_slice(vs.uniforms);
+    let added = fs.uniforms.iter().enumerate().filter(|(k, _)| moved.has(*k));
+    for (o, (k, d)) in rows[vs.uniforms.len()..].iter_mut().zip(added) {
+        let at = moved_dword(vs, fs, k).map_or(refuse_layout("a moved uniform past the block's dwords"), Ok)?;
+        if usize::from(at) + usize::from(d.dwords) > crate::gl::context::MAX_UNIFORM_DWORDS {
+            return refuse_layout("a moved uniform past the dwords a stage's block holds");
+        }
+        *o = crate::shaderc::online::ir::UniformDecl { dword_off: at, ..*d };
+    }
+    Ok(Module { uniforms: rows, ..*vs })
+}
+
+/// The module's uniform rows [`ubo_layout`] may hold: every row of a
+/// stage's module, struct members and samplers included, when one array
+/// is cut ([`trimmed_arrays`]).
+const MAX_ROWS: usize = 256;
+
+/// No uniform row, the filler of [`trimmed_arrays`]'s table.
+const NO_ROW: crate::shaderc::online::ir::UniformDecl<'static> = crate::shaderc::online::ir::UniformDecl {
+    name: "",
+    dword_off: crate::shaderc::SHC_UNIFORM_NO_BLOCK,
+    dwords: 0,
+    gl_type: 0,
+    array_len: 0,
+    binding: 0,
+    inner: 0,
+    statically_used: false,
+};
+
+/// The module's rows with each plain array uniform cut to the elements the
+/// shader NIR's variable keeps (`elems`: (name, elements)), into `rows`:
+/// Some(the row count), or None when no array is cut. The link sizes a
+/// uniform array to its highest element any stage reads, plus one
+/// (`update_array_sizes`, gl_nir_link_uniforms.c:196-262; the
+/// translation's variable has that type), and lays the block with the
+/// cut type: uniform_api.random.34's `int u_var2[4]`, read at `[2]`, takes
+/// three words, and `u_var3` follows at the third. The front end's
+/// reflection keeps the declared length (glGetActiveUniform's size is the
+/// GL core's), so only the layout's table is cut: the elements past the
+/// cut have no word in Mesa's block, and the draw uploads none of them.
+fn trimmed_arrays<'m>(
+    m: &Module<'m>,
+    elems: &[(&str, u32)],
+    rows: &mut [crate::shaderc::online::ir::UniformDecl<'m>; MAX_ROWS],
+) -> R<Option<usize>> {
+    use crate::shaderc::online::mali::nir;
+    let cut = |d: &crate::shaderc::online::ir::UniformDecl<'_>| {
+        elems
+            .iter()
+            .find(|e| e.0 == d.name)
+            .filter(|e| d.array_len > 1 && e.1 >= 1 && e.1 < u32::from(d.array_len))
+            .map(|e| e.1 as u16)
+    };
+    if !m.uniforms.iter().any(|d| cut(d).is_some()) {
+        return Ok(None);
+    }
+    if m.uniforms.len() > MAX_ROWS {
+        return refuse_layout("more than 256 uniform rows beside an array the link cuts");
+    }
+    for (o, d) in rows.iter_mut().zip(m.uniforms) {
+        *o = *d;
+        let Some(n) = cut(d) else { continue };
+        /* the front end's dwords of the first `n` elements: an element at
+         * its stride, the last one cut after its components (nir.rs
+         * `array_element`, `matrix_array`) */
+        o.dwords = if let Some((stride, comps)) = nir::array_element(d) {
+            (n - 1) * stride + comps
+        } else if let Some((cols, rows, stride, elem)) = nir::matrix_array(d) {
+            (n - 1) * elem + (cols - 1) * stride + rows
+        } else {
+            return refuse_layout("an array the link cuts of a type other than a scalar, vector or matrix");
+        };
+        o.array_len = n;
+    }
+    Ok(Some(m.uniforms.len()))
+}
+
 /// The uniform block layout of one variant ([`UboLayout::from_loads`]):
 /// the shader's uniform variables by `driver_location`, and the variant's
 /// loads of the block in word order. Two loads that share words are
@@ -1814,6 +2006,8 @@ fn struct_leaf_type(gl_type: u16) -> R<(u8, u8, u8)> {
 pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     const MAX: usize = 128;
     let mut uniforms = [("", 0u16, false); MAX];
+    /* each plain variable's elements as the shader NIR declares it */
+    let mut elems = [("", 0u32); MAX];
     let mut nu = 0;
     for k in 0..sh.num_vars() {
         let v = sh.var(super::VarId(k));
@@ -1839,18 +2033,28 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
         let halves = v.ty.base == BaseType::Float16;
         *uniforms.get_mut(nu).map_or(refuse_layout("more than 128 uniforms"), Ok)? =
             (v.name, v.driver_location as u16, halves);
+        *elems.get_mut(nu).map_or(defect(), Ok)? = (v.name, v.ty.array);
         nu += 1;
     }
     uniforms[..nu].sort_unstable_by_key(|u| u.1);
-    /* the link moves a fragment shader's uniform-only expression into the
+    let mut rows = [NO_ROW; MAX_ROWS];
+    let trimmed;
+    let m = match trimmed_arrays(m, &elems[..nu], &mut rows)? {
+        Some(n) => {
+            trimmed = Module { uniforms: &rows[..n], ..*m };
+            &trimmed
+        }
+        None => m,
+    };
+    /* the link moves a fragment shader's expression of uniforms into the
      * vertex shader (nir_opt_varyings), whose block then holds a uniform
-     * its source does not declare (gm2_texcoord_2's `t`): its rows are not
-     * in the module's table, so the stage is refused here by name.
-     * gl_FragCoord's state uniform is the block's own
-     * ([`UboLayout::from_loads`]) */
+     * its source does not declare (gm2_texcoord_2's `t`): the caller gives
+     * the module with those rows ([`with_moved`]), and a uniform no row
+     * names is refused here by name. gl_FragCoord's state uniform is the
+     * block's own ([`UboLayout::from_loads`]) */
     let declared = |name: &str| name == select::FB_WPOS_Y_TRANSFORM_NAME || m.uniforms.iter().any(|d| d.name == name);
     if uniforms[..nu].iter().any(|u| !declared(u.0)) {
-        return refuse_layout("a uniform the shader does not declare (moved by the link)");
+        return refuse_layout("a uniform no row of the module names (the link's moved rows not added)");
     }
     let mut loads = [(0u16, 0u16); MAX];
     let mut nl = 0;
