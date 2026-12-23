@@ -524,6 +524,12 @@ pub enum Op {
     CselS32 {
         cmpf: Cmpf,
     },
+    /// `CSEL.v2u16.cmpf dest, a, b, t, f`: the same per 16-bit lane, from
+    /// a `MUX.v2i16` whose sources are unswizzled (`bi_csel_from_mux` in
+    /// va_lower_isel.c; a 16-bit `bcsel_pan` of a pair).
+    CselV2u16 {
+        cmpf: Cmpf,
+    },
     /// `IABS.s32` (`nir_op_iabs`, bifrost_compile.c:3371-3373).
     IabsS32,
     /// `IMUL.i32` (`nir_op_imul`, bifrost_compile.c:3367-3369: the low word
@@ -1069,6 +1075,8 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         (Op::CubeSsel | Op::CubeTsel, 0..=1) => info(true, false, false, false, 32),
         (Op::CubeSsel | Op::CubeTsel, 2) => info(false, false, false, false, 32),
         (Op::MuxV2i16, 0..=2) => info(false, true, false, false, 16),
+        /* CSEL.v2u16: plain words, no swizzle (valhall.c, ISA.xml) */
+        (Op::CselV2u16 { .. }, 0..=3) => info(false, false, false, false, 16),
         (Op::F32ToS32 | Op::F32ToS32Rte, 0) => info(true, false, false, false, 32),
         (Op::S32ToF32, 0) => info(false, false, true, false, 32),
         (Op::U16ToU32 | Op::S16ToS32, 0) => info(false, false, false, true, 16),
@@ -1254,7 +1262,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         Op::FcmpAndF32 { .. } | Op::IcmpAndS32 { .. } | Op::IcmpAndU32 { .. } => 3,
         Op::FcmpOrV2f16 { .. } | Op::IcmpOrV2u16 { .. } => 3,
         Op::MuxBitI32 | Op::Cubeface1 | Op::Cubeface2 | Op::CubeSsel | Op::CubeTsel => 3,
-        Op::CselU32 { .. } | Op::CselS32 { .. } => 4,
+        Op::CselU32 { .. } | Op::CselS32 { .. } | Op::CselV2u16 { .. } => 4,
     }
 }
 

@@ -67,6 +67,7 @@ const fn size(op: Op) -> u8 {
         | Op::LshiftOrV2i16
         | Op::LshiftXorV2i16
         | Op::MuxV2i16
+        | Op::CselV2u16 { .. }
         | Op::FroundV2f16 { .. }
         | Op::FcmpOrV2f16 { .. }
         | Op::IcmpOrV2u16 { .. } => 16,
@@ -483,10 +484,10 @@ pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
 /// `va_lower_isel` (va_lower_isel.c:112-116) for the ops here: a `MUX`
 /// whose three sources are unswizzled is a `CSEL` (`bi_csel_from_mux`:
 /// `CSEL.u32.eq mask, 0, a, b`, the signed form since `.int_zero` compares
-/// with zero). The 16-bit form's CSEL (`CSEL.v2u16`) has no reference and
-/// no BIR op: refused ([`MaliError::BirLacksOp`]; the walks select no such
-/// MUX, the shader NIR path does, a 16-bit `bcsel_pan` of a pair whose
-/// condition is a whole word).
+/// with zero). The 16-bit form is `CSEL.v2u16.eq mask, 0, a, b` (the
+/// walks select no such MUX, the shader NIR path does, a 16-bit
+/// `bcsel_pan` of a pair whose condition is a whole word: dEQP-GLES2
+/// atan2 at mediump vectors, `CSEL.v2u16.eq r0, r0^, 0x0, r2^, r4^`).
 pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
     for i in p.ins[..p.n].iter_mut() {
         if !matches!(i.op, Op::MuxI32 | Op::MuxV2i16) {
@@ -495,11 +496,13 @@ pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
         if i.srcs().iter().any(|s| s.swz != Swz::H01) {
             continue;
         }
-        if i.op == Op::MuxV2i16 {
-            return Err(MaliError::BirLacksOp);
-        }
+        let op = if i.op == Op::MuxV2i16 {
+            Op::CselV2u16 { cmpf: bir::Cmpf::Eq }
+        } else {
+            Op::CselU32 { cmpf: bir::Cmpf::Eq }
+        };
         let srcs = [i.src[2], Src::of(Idx::Const(0)), i.src[0], i.src[1]];
-        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32 { cmpf: bir::Cmpf::Eq }, i.dests(), &srcs) };
+        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(op, i.dests(), &srcs) };
     }
     Ok(())
 }

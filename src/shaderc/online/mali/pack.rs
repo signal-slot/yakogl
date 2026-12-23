@@ -357,8 +357,12 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("muxf", 1)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::CselU32 { cmpf } | Op::CselS32 { cmpf } => {
-            f = Fill::new(if matches!(i.op, Op::CselU32 { .. }) { IsaOp::CselU32 } else { IsaOp::CselS32 });
+        Op::CselU32 { cmpf } | Op::CselS32 { cmpf } | Op::CselV2u16 { cmpf } => {
+            f = Fill::new(match i.op {
+                Op::CselU32 { .. } => IsaOp::CselU32,
+                Op::CselV2u16 { .. } => IsaOp::CselV2u16,
+                _ => IsaOp::CselS32,
+            });
             for s in 0..4 {
                 f.put(["src0", "src1", "src2", "src3"][s], src_byte(&i.src[s])?)?;
             }
