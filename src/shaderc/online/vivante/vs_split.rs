@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The lane-z knob's mode 11 (`vivante::knobs_lane_z::LANE_Z_VS_ZW_SPLIT`,
-//! debug name `vs-zw-split`, a test mode): no vertex-shader `mul` or `mad`
-//! that writes a temporary writes lane z or w.
+//! No vertex-shader `mul` or `mad` that writes a temporary writes lane z or
+//! w: the ST row's default compile
+//! (`vivante::profile::ChipProfile::vs_mul_zw_split`) and the lane-z knob's
+//! mode 11 (`vivante::knobs_lane_z::LANE_Z_VS_ZW_SPLIT`, debug name
+//! `vs-zw-split`) on any row.
 //!
 //! Plan #443's residual-study found DK-only dEQP-GLES2 Fails that the
 //! fragment split (mode 4, `zw_split`) does not reach and that compute in
@@ -29,10 +31,14 @@
 //! branches, overwrite its z and w lanes of the register unconditionally
 //! ([`temporary_writes`]). Anything less certain stays as it was.
 //!
-//! The mode also has mode 4's fragment split and literal placement
-//! (`knobs_lane_z::fs_zw_split_for`). No profile does this; a diagnostic A/B
-//! mode, no board run has checked it. Pinned in
-//! tests/vivante_lane_z_vs_split.rs.
+//! Mode 11 also has mode 4's fragment split and literal placement
+//! (`knobs_lane_z::fs_zw_split_for`). The board session dk-residual-1011
+//! (plan #443) ran mode 11 against mode 4 on the DK: it removed the
+//! vertex-stage residual Fails and broke nothing, so the ST row compiles
+//! this way by default, beside its fragment split and with its own literal
+//! placement (docs/notes/stm32mp257f-dk-lane-z.md 6.9). The i.MX8MP's
+//! GC7000UL does not. Pinned in tests/vivante_lane_z_vs_split.rs (the knob)
+//! and tests/vivante_st_vs_split_default.rs (the ST default).
 
 use super::super::arena::Arena;
 use super::alloc::AllocError;

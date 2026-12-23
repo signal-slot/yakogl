@@ -598,7 +598,9 @@ pub fn assemble_from_ir_named<'s>(
         (kept, 0)
     };
 
-    /* The lane-z knob's mode 11 (`vs-zw-split`, a test mode): no `mul` or
+    /* The vertex z/w split (`vivante::knobs_lane_z::vs_zw_split`: the
+     * profile's `vs_mul_zw_split`, on the ST row only, or the lane-z knob's
+     * mode 11, `vs-zw-split`): no `mul` or
      * `mad` of this vertex program that writes a temporary writes lane z or
      * w (`vivante::vs_split`); the outputs' writes stay as they are. Up to
      * three instructions for one, so the program moves to a room three

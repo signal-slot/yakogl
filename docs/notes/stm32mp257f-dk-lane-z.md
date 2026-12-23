@@ -450,9 +450,9 @@ So the split is the ST row's default compile, not a knob:
 - The ST default keeps its own literal placement (floats in the constant
   file, integer immediates as s20). Mode 3's integer placement is not part of
   it: it fixed nothing on its own.
-- Vertex shaders are not split. The DK failures left under mode 4 are in the
-  vertex stage (class V) and are the next cause to look at, with a vertex
-  version of the split as the candidate. The driver's internal shaders
+- This split reaches fragment shaders only. The DK failures left under mode
+  4 were in the vertex stage (class V); the vertex version of the split is
+  the ST default too now (6.9). The driver's internal shaders
   (`src/vivante/internal.rs`) and Mesa's reference tables are not compiled
   online and are not touched.
 
@@ -460,6 +460,42 @@ The cost on the ST row is one temporary per fragment program that has such an
 instruction and one or two instructions per rewritten `mul`/`mad`. A program
 already at the register limit is refused (`OutOfRegisters`), as under mode 4.
 Pinned in `tests/vivante_st_zw_split_default.rs`.
+
+### 6.9 The ST row splits vertex mul/mad z and w by default
+
+Lane-z knob mode 11 (`LANE_Z_VS_ZW_SPLIT`, debug name `vs-zw-split`,
+`src/shaderc/online/vivante/vs_split.rs`) is the same rewrite on a vertex
+program: every `mul` and `mad` that writes lane z or w of a temporary computes
+those lanes in x and y of a spare temporary and a `mov` copies them into
+place. A write of an output register (the position, the point size, a
+varying) stays as it was; an output's register that first holds a temporary
+counts as a temporary's only when the instructions after it overwrite its z
+and w before any branch. Board session `dk-residual-1011` (plan #443) ran
+mode 11 against mode 4 on the DK: the vertex-stage residual cases (class V:
+refract, `sequence.side_effects`, faceforward, the dynamic-loop `_vertex`
+cases, gl_test 47 and 182) passed under it, and no case that passed under
+mode 4 failed.
+
+So the vertex split is the ST row's default compile too, beside the fragment
+split of 6.8:
+
+- `ChipProfile::vs_mul_zw_split` (`src/core/gpu/vivante/profile.rs`): true
+  on `GCNANOULTRA31_VIP2_ST`, false on the i.MX8MP's GC7000UL, whose output
+  does not change. `vivante::VS_ZW_SPLIT` is the built part's value.
+- Codegen asks `knobs_lane_z::vs_zw_split()` after allocation, as before:
+  the profile's value under mode 0 and the modes that compile as mode 0 (5-9
+  and any unknown value), always under mode 11, never under the literal arms
+  1-3 nor under the fragment-only modes 4 and 10. So mode 4 against mode 11
+  stays an A/B of the vertex split on one image, and mode 11 remains an alias
+  that forces it on any row with mode 4's literal placement.
+- The ST default keeps its own literal placement (floats in the constant
+  file, integer immediates as s20), as in 6.8.
+- Mode 10's fragment dot-product split is not part of the default.
+
+The cost on the ST row is one temporary per vertex program that has such an
+instruction and one or two instructions per rewritten `mul`/`mad`; a program
+already at the register limit is refused (`OutOfRegisters`), as under mode
+11. Pinned in `tests/vivante_st_vs_split_default.rs`.
 
 ## 7. Stale wording
 
@@ -485,6 +521,8 @@ row); that is `q11-linewidth`'s to reword, and was left alone here.
   pins for the gate and the knob.
 - `tests/vivante_lane_z_zw_split.rs`, `tests/vivante_st_zw_split_default.rs`:
   the z/w split under the knob and as the ST row's default (6.8).
+- `tests/vivante_lane_z_vs_split.rs`, `tests/vivante_st_vs_split_default.rs`:
+  the vertex z/w split under the knob and as the ST row's default (6.9).
 - `tools/probes/stm32mp257f_dk/mp2_bootstate`: the boot-state probe.
 
 ## 9. Confirming runs on origin/main
