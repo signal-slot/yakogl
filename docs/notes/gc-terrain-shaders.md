@@ -13,24 +13,29 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
 
 ## Answer in short
 
-- **Today (`ec44588d6`, plans #421 and #370): the noise shader is 446
-  instructions, 13 temporaries, against etnaviv's 414 and 12** (840 at
+- **Today (`f56aadc8a`, plans #421 and #370): the noise shader is 436
+  instructions, 12 temporaries, against etnaviv's 414 and 12** (840 at
   `98251549`, 556 at `85afd0cf`, 509 after the `mad` fusion `02b3bc2b`, 471
   at `3df3adfc9`, 463 after `f6bf771e6`, 455 after `db3a85fd2`, 446 after
-  `4f3eb1d50`). The ten other shaders are 227 against etnaviv's 279
-  (`gc-terrain-shaders-rest.md`). Pinned by
+  `4f3eb1d50`, 444 after `3687a82a5`, 440 after `a9e4917e7`, 436 after
+  `7c0780312`; 12 temporaries after `f1ceb3a06`). The ten other shaders are
+  222 against etnaviv's 279 (`gc-terrain-shaders-rest.md`). Pinned by
   `tests/gc_terrain_shader_count.rs` (`NOISE`). The model prices the noise
-  pass's 394 instructions fewer (840 to 446) at 15.4 ms a frame at 0.6 ns; no board time
+  pass's 404 instructions fewer (840 to 436) (15.8 ms a frame at 0.039 ms an instruction); no board time
   of the noise pass alone is measured (terrain's frame on the Armadillo-X2 standing in for the
-  Verdin i.MX8MP was measured at `85afd0cf` and `7183f671`; the gain was
-  well under the model's 23.2 ms, see the X2 slices under `tools/cts/log/`
-  and `gc-slow-terrain.md`, "Plan #421").
-- What is left of the 32 instructions (446 against 414), from the
+  Verdin i.MX8MP was measured at `85afd0cf`, `7183f671` and `a11abb6f`; the gain was
+  well under the model's, see `gc-slow-terrain.md`, "Plan #421" and "Plan
+  #370"; this note holds no run figure).
+- What is left of the 22 instructions (436 against 414; 32 at 446), from the
   per-class counts taken at 471: constant-lane fills with one const-vector
   `mov` (21 then), the gathers and splat copies (about 2, class S); the
   rest is unattributed. `step` as `cmp` + `add` (`f6bf771e6`) and the
   `mov w, -v` look-through of `fuse_mul_add` (`db3a85fd2`) have landed. About
-  1.2 ms of a frame by the model; no item owns the rest.
+  1 ms of a frame by the model (22 instructions at 0.039 ms: 0.9 ms). What
+  is left after `7c0780312`: one instruction each from the first `|s|` copy
+  (`fold_copies`) and the final splat (`retarget_producers`), both
+  value-neutral; about 4 each from two changes that alter values, which are
+  for the owner. No item owns them.
 - The rest of this note's text, the class table and the ranked table are the
   state at `98251549` (the measurement of 840 against 414). Their "state"
   column and the section "What landed" say what became of each rank.
@@ -365,12 +370,16 @@ commit message:
 | `sink_definitions` stops before a value live past its reader (temps) | `b2939140d` | 455 / 13 |
 | `dead_branch` (a branch on a constant folded, #29232) | `dfab8f0b8` | 454 / 13 |
 | constant slot reads and an if-join's constant false operand | `4f3eb1d50` | 446 / 13 |
+| lane copies of one value join, their producer writes them | `3687a82a5` | 444 / 13 |
+| one minus a folded `step` reads the step's compare | `a9e4917e7` | 440 / 13 |
+| a `mad` reads its two literals from one constant register (`Sel::literals_in_one_register`, taylorInvSqrt's `1.79 - 0.85*r`) | `7c0780312` | 436 / 13 |
+| a vector born lane by lane takes a register its first write reads last (`alloc.rs`; temps only) | `f1ceb3a06` | 436 / 12 |
 
 Per class, what was left against etnaviv at 471 (the 57): the constant-lane
 fills (21 `mov`s), `step` as `cmp.lt` + `not` + `and` where etnaviv has
 `set.lt` (16; landed, `f6bf771e6`), the negate that `fuse_mul_add` did not
 look through (about 8; landed, `db3a85fd2`), the 72 gathers and 3 splat
-copies. At 446 the gap is 32; the classes were not re-counted. None is a
+copies. At 446 the gap was 32 and at 436 it is 22; the classes were not re-counted. None is a
 missed constant fold: the constant-divisor and negate folds hold, and
 `tests/gc_noise_folds.rs` keeps them.
 
