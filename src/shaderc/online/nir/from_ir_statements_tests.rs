@@ -774,12 +774,9 @@ fn the_statement_forms_are_mesa_s_nir_before_lower_vars_to_ssa() {
 fn statement_shapes_outside_the_rules_are_refused_by_name() {
     let vs = "attribute vec4 a_pos; varying mediump float b; varying mediump vec3 d; varying vec4 v; void main() { \
               gl_Position = a_pos; b = a_pos.x; d = a_pos.xyz; v = a_pos; }";
+    /* a lone mediump read as a look-up's bias (`textureCube(a, d,
+     * float(b))`) is a 32-bit read now (tests/mali_snir_tex_args.rs) */
     let cases: &[(&str, &str)] = &[
-        (
-            "precision mediump float; varying mediump float b; varying mediump vec3 d; uniform samplerCube a; void \
-             main() { gl_FragColor = textureCube(a, d, float(b)); }",
-            "a mediump variable of one lane read alone at 32 bits",
-        ),
         (
             "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
              = t * r; }",

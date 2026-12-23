@@ -18,8 +18,8 @@
 //! constant, and nowhere else (paths under `src/compiler/glsl/` of Mesa
 //! 26.2.1):
 //!
-//! - each argument of a call or a constructor that is a constant
-//!   expression is that constant (`process_parameters`,
+//! - each argument of a call (a texture look-up's too) or a constructor
+//!   that is a constant expression is that constant (`process_parameters`,
 //!   ast_function.cpp:60-64; a constructor's, :2442-2448);
 //! - a call to a built-in whose arguments are all constant is evaluated,
 //!   its body run on them (ast_function.cpp:656-665,
@@ -655,6 +655,17 @@ pub(super) fn fold<'a>(
                 }
                 /* each constant argument is its value (:60-64) */
                 for a in srcs {
+                    if !is_literal(a.val) {
+                        if let Some(b) = k[a.val.0 as usize].needed()? {
+                            to[a.val.0 as usize] = Some(b);
+                        }
+                    }
+                }
+            }
+            /* a look-up's argument too (from_ir/tex.rs; the sampler is
+             * no value of the table) */
+            (Op::Tex { .. }, Some(Origin::Builtin { args, .. })) => {
+                for a in m.origin_args_of(args) {
                     if !is_literal(a.val) {
                         if let Some(b) = k[a.val.0 as usize].needed()? {
                             to[a.val.0 as usize] = Some(b);
