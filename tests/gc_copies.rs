@@ -178,7 +178,10 @@ fn p_a_partial_copy_of_a_varying_is_read_through() {
         ),
     );
     show("P", &p);
-    assert_eq!(p.len(), 9, "four lane stores, two adds, two texld and the sum (10 before)");
+    /* 9 before item gc-quadvert-temp: the second `vec2(b.x, 0.0)` is now built
+     * in b's own register, where b.x dies (`alloc.rs` `partial_input_copy`),
+     * and its copy of b.x is a self-copy that goes. */
+    assert_eq!(p.len(), 8, "three lane stores, two adds, two texld and the sum (10 before)");
     assert!(!p.iter().any(|l| opcode(l) == "mov" && l.contains(".xy__,")), "no partial copy of uv: {p:#?}");
 }
 

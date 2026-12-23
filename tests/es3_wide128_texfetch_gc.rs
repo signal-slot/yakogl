@@ -278,7 +278,24 @@ fn texture_proj_divides_for_each_plane() {
     let s = listing(&split);
     let l = lookups(&s);
     assert_eq!(l.iter().map(|x| (x.op.as_str(), x.unit)).collect::<Vec<_>>(), [("texld", 0), ("texld", 5)], "{s:#?}");
-    assert_eq!(l[0].rest, l[1].rest, "{s:#?}");
+    /* The same operands but for the coordinate's register, and each
+     * coordinate the `mul` just before its look-up wrote (the allocator may
+     * give the two divides different registers: item gc-quadvert-temp builds
+     * `vec3(uv, 1.0)` in uv's own register, and the second divide reuses it). */
+    let coord = |rest: &str| rest.split_once('.').map(|(r, o)| (r.to_string(), o.to_string())).expect("a coordinate");
+    assert_eq!(coord(&l[0].rest).1, coord(&l[1].rest).1, "{s:#?}");
+    for (k, t) in s.iter().enumerate().filter(|(_, t)| t.starts_with("texld")) {
+        let reg = coord(&lookups(core::slice::from_ref(t))[0].rest).0;
+        let prev = k.checked_sub(1).map(|j| s[j].as_str()).unwrap_or("");
+        assert!(
+            prev.starts_with("mul")
+                && prev
+                    .split_whitespace()
+                    .nth(1)
+                    .is_some_and(|d| d.trim_end_matches(',').split('.').next() == Some(reg.as_str())),
+            "look-up {k} reads its own divide: {s:#?}"
+        );
+    }
     assert_eq!(s.iter().filter(|t| t.starts_with("rcp")).count(), 2, "the divide runs once a plane: {s:#?}");
     release_shader(&split);
     release_shader(&plain);
