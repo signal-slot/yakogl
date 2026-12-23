@@ -31,7 +31,7 @@
 //! The real programs (`mali-shader-nir` build only: the old walks refuse
 //! fs 4d26 and c549's look-ups): `real_main_program_links_and_draws` (vs
 //! 18bc with fs 4d26), `real_normal_pass_links_and_draws` (vs 8b69 with fs
-//! c549) and `real_noise_pass_links_or_is_refused_cleanly` (vs 8b69 with fs
+//! c549) and `real_noise_pass_links_and_draws` (vs 8b69 with fs
 //! 1637) read glmark2's own shader texts from the corpus (GPL-3.0 text,
 //! never committed: `build/glmark2-host/shaders/` or `GLMARK2_CORPUS`; made
 //! by `GM2_ENTRIES='^terrain$' GM2_WRITE=0 tools/hostharness/glmark2/run.sh
@@ -40,9 +40,8 @@
 //! program and the normal pass link with their active uniforms and samplers
 //! as declared and draw into FBOs as the scene does (the normal pass into a
 //! texture the main program then samples). The noise program is the one the
-//! board crashed on while it was refused: if it does not link, its
-//! `glUseProgram` is `GL_INVALID_OPERATION` and nothing reaches the back
-//! end; if it links, that assertion is skipped and the output says so.
+//! board crashed on while it was refused: it must link and draw into the
+//! height map's FBO, and the normal pass then reads that texture.
 //!
 //! Not yet a test row of tools/check.sh (a later check-rows item adds it).
 //!
@@ -1075,54 +1074,66 @@ fn real_normal_pass_links_and_draws() {
 }
 
 /// The noise program (vs 8b69 with fs 1637), the one the board crashed on
-/// while a refusal was not a clean GL error. Refused: the link fails with a
-/// log, `glUseProgram` is GL_INVALID_OPERATION and leaves the current
-/// program alone, and with no program current nothing reaches the back end.
-/// If it links (the arena and value-table fixes have landed) the error
-/// assertions are skipped and the output says so.
+/// while it was refused: it links on the shader NIR path (a refusal fails
+/// this test), draws into the height map's FBO as the scene's first pass,
+/// and the normal pass then draws reading that texture.
 #[cfg(feature = "mali-shader-nir")]
 #[test]
-fn real_noise_pass_links_or_is_refused_cleanly() {
-    let Some((vs, fs)) = corpus_pair("real_noise_pass_links_or_is_refused_cleanly", "8b69", "1637") else {
+fn real_noise_pass_links_and_draws() {
+    let Some((vs, fs)) = corpus_pair("real_noise_pass_links_and_draws", "8b69", "1637") else {
         return;
     };
     let _g = context();
-    // A good program is current, as the scene's earlier pass leaves it.
-    let (nvs, nfs) = (corpus_shader("vert", "8b69").unwrap(), corpus_shader("frag", "c549").unwrap());
-    let good = link_plain(&nvs, &nfs).expect("the normal pass links");
-    // SAFETY: plain GL call.
-    unsafe { glUseProgram(good) };
-    assert_eq!(err(), GL_NO_ERROR);
-    match link_plain(&vs, &fs) {
-        Ok(p) => {
-            println!(
-                "real_noise_pass_links_or_is_refused_cleanly: fs 1637 now links; the refused-program \
-                 assertions are skipped"
-            );
-            // SAFETY: plain GL call.
-            unsafe { glUseProgram(p) };
-            assert_eq!(err(), GL_NO_ERROR, "a linked program is usable");
-        }
-        Err((bad, log)) => {
-            assert!(bad != 0, "the shaders compile; the program's link is what is refused: {log}");
-            assert!(log.contains("refused"), "a message: {log}");
-            // SAFETY: plain GL calls.
-            unsafe {
-                assert_eq!(err(), GL_NO_ERROR, "the refused link raises no GL error");
-                glUseProgram(bad);
-            }
-            assert_eq!(err(), GL_INVALID_OPERATION, "glUseProgram on the refused noise program");
-            let mut cur: GLint = -1;
-            // SAFETY: plain GL call.
-            unsafe { glGetIntegerv(GL_CURRENT_PROGRAM, &mut cur) };
-            assert_eq!(cur as GLuint, good, "the refusal left the current program alone");
-            // With nothing current the refused pass's draw reaches nothing.
-            // SAFETY: plain GL call.
-            unsafe { glUseProgram(0) };
-            let (_, s) = draw(&QPOS, &QUV, 6);
-            assert!(s.is_empty(), "nothing reaches the Mali");
-            assert_eq!(err(), GL_NO_ERROR, "no further error");
-            println!("real_noise_pass_links_or_is_refused_cleanly: fs 1637 refused cleanly: {log}");
-        }
+    let p =
+        link_plain(&vs, &fs).unwrap_or_else(|e| panic!("terrain vs 8b69 + fs 1637 on the shader NIR build: {}", e.1));
+    let active = active_uniforms(p);
+    let ty = |n: &str| active.iter().find(|(m, _)| m == n).map(|(_, t)| *t);
+    assert_eq!(ty("time"), Some(GL_FLOAT), "time is the float: {active:?}");
+    for u in ["uvScale", "uvOffset"] {
+        assert!(ty(u).is_some(), "{u} is active: {active:?}");
     }
+
+    const HM: i32 = 64;
+    let (hm_tex, nm_tex) = (texture(HM, HM), texture(HM, HM));
+    let hm_fbo = fbo(hm_tex, HM, HM, false);
+    let nm_fbo = fbo(nm_tex, HM, HM, false);
+    assert_ne!(hm_fbo, nm_fbo);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, hm_fbo);
+        glViewport(0, 0, HM, HM);
+        glUseProgram(p);
+        assert_eq!(err(), GL_NO_ERROR, "a linked program is usable");
+        glUniform1f(uloc(p, c"time"), 1.5);
+        glUniform2f(uloc(p, c"uvScale"), 1.0, 1.0);
+        glUniform2f(uloc(p, c"uvOffset"), 0.0, 0.0);
+    }
+    let (e, seen) = draw_named(p, &[(c"position", 3, &QPOS)]);
+    assert_eq!(e, GL_NO_ERROR, "the noise draw raises no GL error");
+    assert_eq!(seen.len(), 1, "one draw reaches the back end");
+    let s = seen[0];
+    assert_eq!((s.target_w, s.target_h), (HM as u32, HM as u32), "into the height map's FBO");
+    assert_eq!((s.num_textures, s.num_vs_textures), (0, 0), "the noise pass reads no texture");
+    assert_eq!(s.mali, -ENODEV, "the Mali took the draw (ended at -ENODEV on the host)");
+
+    // The normal pass reads the noise pass's texture.
+    let (nvs, nfs) = (corpus_shader("vert", "8b69").unwrap(), corpus_shader("frag", "c549").unwrap());
+    let q = link_plain(&nvs, &nfs).expect("the normal pass links");
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, nm_fbo);
+        glViewport(0, 0, HM, HM);
+        glUseProgram(q);
+        glUniform1f(uloc(q, c"height"), 0.05);
+        glUniform2f(uloc(q, c"resolution"), HM as f32, HM as f32);
+        glUniform2f(uloc(q, c"uvScale"), 1.0, 1.0);
+        glUniform2f(uloc(q, c"uvOffset"), 0.0, 0.0);
+    }
+    bind_sampler(q, c"heightMap", 0, hm_tex);
+    let (e, seen) = draw_named(q, &[(c"position", 3, &QPOS)]);
+    assert_eq!(e, GL_NO_ERROR, "the normal draw raises no GL error");
+    assert_eq!(seen.len(), 1, "one draw reaches the back end");
+    assert_eq!((seen[0].num_textures, seen[0].num_vs_textures), (1, 0), "the noise texture is the one texture");
+    assert_eq!(seen[0].mali, -ENODEV);
+    assert_eq!(err(), GL_NO_ERROR);
 }
