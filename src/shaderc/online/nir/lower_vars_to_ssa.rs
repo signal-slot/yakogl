@@ -298,6 +298,8 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
      * lowered copies included, as the rescan of :864-870 finds them) */
     sh.calc_dominance();
     let mut pb = PhiBuilder::new(sh)?;
+    let values = st.direct.as_slice().iter().filter(|&&node| st.nodes[node as usize].lower_to_ssa).count();
+    pb.reserve_values(sh, values)?;
     for k in 0..st.direct.len() {
         let node = st.direct[k];
         if !st.nodes[node as usize].lower_to_ssa {
