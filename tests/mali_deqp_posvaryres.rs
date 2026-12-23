@@ -28,10 +28,9 @@
 //!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_posvaryres_*` reference on disk (`mali_ref::assert_contract`): each of
-//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
-//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! [`LOWERED`] stays byte-equal, and every other one compiles or is refused as
 //! a gap, never a back-end defect or a panic. The lowering step that lifts one
-//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! moves it to [`LOWERED`], drops its `#[ignore]` and updates
 //! the note. `references_parse` checks every file and the word counts the note
 //! quotes ([`WORDS`]).
 //!
@@ -47,7 +46,7 @@
 //! `var_float_sloop`, `var_vec2_static` and `var_vec4_sloop` are byte-equal,
 //! and `var_vec3_static` differs in its fragment shader only; `var_vec2_sloop`
 //! is byte-equal since its second load stands at its first reader (plan #336
-//! diff-row9). The other [`DIFFERS`] compile at fp32 where Mesa
+//! diff-row9). The others compile at fp32 where Mesa
 //! narrows to fp16 (vsunif V3) and with an equality select per element
 //! where Mesa bisects the index with `lt`
 //! (`docs/notes/mali-deqp-varylink.md`, lower-dynwrite).
@@ -84,24 +83,25 @@ const LOWERED: &[&str] = &[
 /// `mali_ref::differences` compares struct uniforms against zeros).
 const LOWERED_MEMBERS: &[&str] = &["struct_unif_loop"];
 
-/// The references that compile with other words than Mesa's on the old path
-/// (hazards).
-///
-/// Not listed here, because the shader NIR path (feature `mali-shader-nir`,
-/// issue #11251) gives Mesa's words for them, byte for byte (their old-path
-/// words still differ; the compare of this test is the old path's):
-///
-/// * `mat2_dyn`, `mat2_sloop`, `mat3_dyn`, `mat3_sloop`, `mat3_static`,
-///   `mat4_dyn`, `mat4_sloop`, `mat4_static`, `tmp_float_{dyn,sloop,static}`,
-///   `tmp_vec{2,3,4}_{dyn,sloop,static}` (there is no `tmp_vec4_static`
-///   reference): pinned by `deqp_snir_pvr_*` in
-///   `tests/mali_snir_posvaryres.rs` (plan #494 pin-posvaryres-snir);
-/// * `vec2_*`, `vec3_*` and `vec4_*` (`direct`, `dyn`, `sloop`, `static`,
-///   and `comp` for vec3 and vec4): pinned by `deqp_snir_vecidx_*` in `tests/mali_snir_vec_idx.rs`
-///   (plan #494 snir-vec-idx);
-/// * `var_vec3_static` has no `DIFFERS` entry (it is in [`LOWERED`]); the
-///   path's `deqp_snir_pvr_var_vec3_static` pins it too.
-const DIFFERS: &[&str] = &["struct_unif_dloop"];
+// No reference is listed as compiling with other words than Mesa's: the
+// shader NIR path (feature `mali-shader-nir`, issue #11251) gives Mesa's
+// words for each of the ones that differ on the old path, byte for byte
+// (their old-path words still differ; the compare of this test is the old
+// path's, so they are in neither list and only have to compile or be refused
+// as a gap):
+//
+// * `mat2_dyn`, `mat2_sloop`, `mat3_dyn`, `mat3_sloop`, `mat3_static`,
+//   `mat4_dyn`, `mat4_sloop`, `mat4_static`, `tmp_float_{dyn,sloop,static}`,
+//   `tmp_vec{2,3,4}_{dyn,sloop,static}` (there is no `tmp_vec4_static`
+//   reference): pinned by `deqp_snir_pvr_*` in
+//   `tests/mali_snir_posvaryres.rs` (plan #494 pin-posvaryres-snir);
+// * `vec2_*`, `vec3_*` and `vec4_*` (`direct`, `dyn`, `sloop`, `static`,
+//   and `comp` for vec3 and vec4): pinned by `deqp_snir_vecidx_*` in `tests/mali_snir_vec_idx.rs`
+//   (plan #494 snir-vec-idx);
+// * `struct_unif_dloop`: pinned by `tests/mali_snir_struct_dloop.rs` (plan
+//   #494 snir-struct-dloop);
+// * `var_vec3_static` is in [`LOWERED`]; the path's
+//   `deqp_snir_pvr_var_vec3_static` pins it too.
 
 /// The words of each reference's `vs.varying` (0: Mesa makes no varying
 /// program) and `fs.fragment` regions (the tail and the blend branch
@@ -592,7 +592,7 @@ fn references_parse() {
 /// The contract of every `deqp_posvaryres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_posvaryres_", &[LOWERED, LOWERED_MEMBERS].concat(), DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_posvaryres_", &[LOWERED, LOWERED_MEMBERS].concat(), &[], |name| {
         let r = mali_ref::Reference::load(name);
         let members = LOWERED_MEMBERS.iter().any(|n| name.strip_prefix("deqp_posvaryres_") == Some(n));
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| {
