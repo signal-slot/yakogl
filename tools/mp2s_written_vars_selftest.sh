@@ -28,10 +28,9 @@
 set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/.." && pwd)
 R=$HERE/board-stm32mp2-standalone.sh
-NOTE=$REPO/docs/notes/stm32mp257f-dk-standalone.md
-STENV=$REPO/driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt
+NOTE=$HERE/testdata/mp2s-note/stm32mp257f-dk-standalone.md   # fixture copies, not the live files
+STENV=$HERE/testdata/mp2s-st-env/stm32mp25-dk-initial-env.txt
 PRISTINE=$HERE/testdata/mp2s-env/pristine.bin
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
