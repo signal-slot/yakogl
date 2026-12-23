@@ -40,8 +40,8 @@
 //! ASTC0, which Mesa writes as 0x0c0c0c00 for every texture, stays 0 as in
 //! [`super::texture`]'s own descriptors; the words are otherwise Mesa's.
 //!
-//! Pure: no state, no allocation. Nothing calls it yet; item
-//! tiled-alloc-upload wires it into the descriptor of an owned binding.
+//! Pure: no state, no allocation. `texture.rs` `fill_descriptor` takes the
+//! words for a binding the GL core marks owned (`GlesTextureBind::owned`).
 
 use crate::backend::{
     gles_texfmt_bytes, GlesTextureBind, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,

@@ -182,6 +182,10 @@ struct gles_texture_bind {
 	/* 1: min_lod and max_lod hold GL_TEXTURE_MIN_LOD and _MAX_LOD; 0: GL's
 	 * defaults (-1000, 1000), which a zeroed bind keeps */
 	uint8_t  lod_set;
+	/* 1: the back end owns the storage's layout (the GL core's owned_layout
+	 * hook answered for the texture): base_gpu is the start of that layout
+	 * and stride_texels says nothing about the texels; 0: the linear chain */
+	uint8_t  owned;
 	uint64_t base_gpu;       /* GPU VA of the texels (level 0) */
 	uint32_t width, height, stride_texels;
 	uint32_t bytes;          /* size of the level-0 storage (compressed: the block grid) */

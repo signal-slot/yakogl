@@ -2341,6 +2341,7 @@ pub(crate) fn owned_bind(t: &GlTexture) -> backend::GlesTextureBind {
         mip_levels: t.chain_levels,
         bgra: (t.bgra || t.pe_order) as u8,
         content_gen: t.content_gen,
+        owned: 1,
         ..backend::GlesTextureBind::ZERO
     }
 }
