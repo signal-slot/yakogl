@@ -38,7 +38,7 @@ const BINARY: u64 = 0x7fff_ffff_e180;
 /// Case 163's clear: grey.
 const GREY: [f32; 4] = [128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0, 1.0];
 
-fn attachment(i: u64) -> Target {
+pub(super) fn attachment(i: u64) -> Target {
     Target {
         gpu: TARGET_GPU + i * 0x4000,
         width: 64,
@@ -87,33 +87,33 @@ fn context(heap: u64) -> Context {
 
 /// What a frame built: the descriptor arena, the RUN_IDVS registers (none
 /// without a draw) and the frame.
-struct Built {
-    desc: Vec<u8>,
-    regs: BTreeMap<u32, u32>,
-    frame: Frame,
+pub(super) struct Built {
+    pub(super) desc: Vec<u8>,
+    pub(super) regs: BTreeMap<u32, u32>,
+    pub(super) frame: Frame,
 }
 
 impl Built {
-    fn at(&self, gpu: u64, len: usize) -> &[u8] {
+    pub(super) fn at(&self, gpu: u64, len: usize) -> &[u8] {
         let o = (gpu - DESC) as usize;
         &self.desc[o..o + len]
     }
-    fn d(&self, r: u32) -> u64 {
+    pub(super) fn d(&self, r: u32) -> u64 {
         u64::from(self.regs[&r]) | u64::from(self.regs[&(r + 1)]) << 32
     }
-    fn params(&self) -> FramebufferParameters {
+    pub(super) fn params(&self) -> FramebufferParameters {
         let fbd = self.frame.layout.fbd.unwrap().gpu;
         FramebufferParameters::unpack(self.at(fbd, 64).try_into().unwrap()).unwrap()
     }
     /// The render target descriptor of slot `s` (no Z/S extension).
-    fn rt(&self, s: u64) -> RgbRenderTarget {
+    pub(super) fn rt(&self, s: u64) -> RgbRenderTarget {
         let fbd = self.frame.layout.fbd.unwrap().gpu;
         RgbRenderTarget::unpack_as(self.at(fbd + 128 + 64 * s, 64).try_into().unwrap(), &["Writeback Format"]).unwrap()
     }
 }
 
 /// A fixed-function blend descriptor's internal word (its second 8 bytes).
-fn internal(b: &[u8]) -> InternalBlend {
+pub(super) fn internal(b: &[u8]) -> InternalBlend {
     InternalBlend::unpack_as(
         b[8..16].try_into().unwrap(),
         &["Fixed-Function.Conversion.Memory Format", "Fixed-Function.Conversion.Raw"],
@@ -122,14 +122,14 @@ fn internal(b: &[u8]) -> InternalBlend {
 }
 
 /// A blend descriptor that is off: `Enable` (bit 9) clear and mode Off.
-fn is_off(b: &[u8]) -> bool {
+pub(super) fn is_off(b: &[u8]) -> bool {
     b[1] & 0x2 == 0 && internal(b).mode == BlendMode::OFF
 }
 
 /// The frame of `more` targets after target 0 `t`, with slots `empty`
 /// empty: cleared grey and one quad of a program writing `outputs`, or
 /// (`preload`) started from the targets' old images with no draw.
-fn build(t: Target, more: &[Target], empty: u8, outputs: u32, preload: bool) -> Result<Built, FrameError> {
+pub(super) fn build(t: Target, more: &[Target], empty: u8, outputs: u32, preload: bool) -> Result<Built, FrameError> {
     let (mut desc_m, mut code_m, mut spd_m, mut ctx_m) =
         (vec![0u8; 0x4000], vec![0u8; 0x800], vec![0u8; 0x100], vec![0u8; 0x200]);
     let mut words = vec![0u64; 512];

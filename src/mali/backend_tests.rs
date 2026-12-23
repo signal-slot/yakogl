@@ -921,7 +921,16 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             d.targets[1] = backend::GlesDrawTarget { gpu: t + 0x8000, ..d.targets[0] };
             d
         };
-        let gap = state(|d| d.num_targets = 2);
+        /* glDrawBuffers({ATT0, GL_NONE, ATT2}): target 1 stores nowhere */
+        let gap = {
+            let mut d = two(draw);
+            d.num_targets = 3;
+            d.targets[2] = backend::GlesDrawTarget { gpu: t + 0x10000, ..d.targets[0] };
+            d.targets[1] = backend::GlesDrawTarget::ZERO;
+            d
+        };
+        let mut gap_buffer_1 = gap;
+        (gap_buffer_1.index_count, gap_buffer_1.clear_target_mask) = (0, 0x2);
         let five = state(|d| d.num_targets = 5);
         let two_draw = two(draw);
         let two_clear = two(clear);
@@ -1090,7 +1099,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("a draw after a clear of two targets", why_after(&[two_clear], &two(no_clear_draw)), built),
             ("an RGBA16F second target is built", why(&two_rgba16f), built),
             ("glClearBuffer of both draw buffers is built", why(&two_buffers), built),
-            ("a GL_NONE draw buffer between targets", why(&gap), not_built(NOT_BUILT_TARGET_GAP)),
+            ("a GL_NONE draw buffer between targets is built", why(&gap), built),
+            ("glClearBuffer of a GL_NONE draw buffer between targets is built", why(&gap_buffer_1), built),
             ("more targets than the backend reports", why(&five), invalid(INVALID_TARGET_COUNT)),
             ("two targets of different sizes", why(&two_sizes), not_built(NOT_BUILT_TARGET_SIZES)),
             ("an R16F second target", why(&two_r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
@@ -1446,7 +1456,6 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
     let lines = [
         NO_MALI_PROGRAM,
         INVALID_NO_TARGET,
-        NOT_BUILT_TARGET_GAP,
         INVALID_TARGET_COUNT,
         NOT_BUILT_TARGET_SIZES,
         NOT_BUILT_TARGETS_PITCH,

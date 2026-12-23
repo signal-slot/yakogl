@@ -69,7 +69,6 @@ listed.
 | several colour targets with more than 8, mixed sample counts, a sample store reload, a 4x or depth/stencil preload or a blend shader | `NOT_BUILT_MRT` | `src/mali/frame.rs:239` | `src/mali/frame.rs:1796`, `src/mali/frame.rs:2062`, `src/mali/frame.rs:2537`, `src/mali/backend.rs:1515` |
 | draw that does not fit the open frame (`no_room()` makes the backend open a second frame) | `NOT_BUILT_FRAME_ROOM` | `src/mali/frame.rs:252` | `src/mali/frame.rs:2179`, `src/mali/backend.rs:3236` |
 | several colour targets of different sizes (`check_targets()`) | `NOT_BUILT_TARGET_SIZES` | `src/mali/backend.rs:187` | `src/mali/backend.rs:1505` |
-| a GL_NONE draw buffer between colour targets | `NOT_BUILT_TARGET_GAP` | `src/mali/backend.rs:190` | `src/mali/backend.rs:1502` |
 | several targets, the first not at the linear pitch of its width | `NOT_BUILT_TARGETS_PITCH` | `src/mali/backend.rs:196` | `src/mali/backend.rs:1512` |
 | several 4x targets in a frame that does not start from a whole clear (`open_frame()`) | `NOT_BUILT_TARGETS_PRELOAD` | `src/mali/backend.rs:200` | `src/mali/backend.rs:2888` |
 | colour clear of several targets that is masked, scissored or after a draw | `NOT_BUILT_TARGETS_CLEAR` | `src/mali/backend.rs:205` | `src/mali/backend.rs:1521`, `src/mali/backend.rs:3347` |

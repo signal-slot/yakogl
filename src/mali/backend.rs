@@ -171,9 +171,6 @@ pub const INVALID_TARGET_COUNT: &str = "mali: the draw has more colour targets t
 /// Targets 1.. of another size than target 0 (ES 3.0 draws the
 /// intersection; the frame's targets are of one size, frame::INVALID_MRT_SIZE).
 pub const NOT_BUILT_TARGET_SIZES: &str = "mali: several colour targets of different sizes are not built yet";
-/// glDrawBuffers({ATT0, GL_NONE, ATT2}): a slot that stores nowhere
-/// (`GlesDrawTarget::gpu` 0) before the last target.
-pub const NOT_BUILT_TARGET_GAP: &str = "mali: a GL_NONE draw buffer between colour targets is not built yet";
 /// The draw carries no row pitch for targets 1.. (`GlesDrawTarget`): they
 /// are taken at the GL core's linear pitch of their width
 /// ([`linear_row_stride`]), which a target 0 at another pitch (a level of a
@@ -482,8 +479,10 @@ struct TargetKey {
     objects: [(u32, u32); 2],
     ds_w: u32,
     ds_h: u32,
-    /// Colour targets 1.. of a draw of several, in order, `None` past the
-    /// last ([`colour_targets`]): another set is another frame.
+    /// Colour targets 1.. of a draw of several that store somewhere, in
+    /// order, `None` past the last ([`colour_targets`]): another set is
+    /// another frame. A GL_NONE draw buffer between them is not one of
+    /// them but an empty slot ([`TargetKey::empty`]).
     more: [Option<SampleKey>; DRAW_TARGETS - 1],
     /// `GlesDraw::target_id` / `target_gen`: the renderbuffer behind colour
     /// target 0 and its storage generation (0 for the window, a texture or
@@ -491,14 +490,17 @@ struct TargetKey {
     /// renderbuffer in the same memory is another target.
     id: u32,
     gen: u32,
-    /// `GlesDraw::target_ids[k]` / `target_gens[k]` of colour targets 1..
-    /// (`more[k - 1]`), (0, 0) past the last: the sample store's key of
+    /// `GlesDraw::target_ids` / `target_gens` of colour targets 1..
+    /// (`more[k]`'s), (0, 0) past the last: the sample store's key of
     /// each ([`sample_id_of`]), as `id` / `gen` are target 0's.
     more_ids: [(u32, u32); DRAW_TARGETS - 1],
-    /// `GlesDrawTarget::out_shift` of target 0: the leading GL_NONE draw
-    /// buffers, the frame's empty slots before target 0 ([`empty_slots`]).
+    /// The frame's empty render-target slots (bit s: slot s, draw buffer
+    /// s, fragment output s; [`frame::OpenFrame::empty_slots`]): the
+    /// leading GL_NONE draw buffers (`GlesDrawTarget::out_shift` of target
+    /// 0) and each GL_NONE draw buffer between two colour targets
+    /// (`GlesDrawTarget::gpu` 0, glDrawBuffers({ATT0, GL_NONE, ATT2})).
     /// Another list is another frame: the outputs go to other slots.
-    lead: u8,
+    empty: u8,
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -1696,10 +1698,10 @@ fn check(d: &GlesDraw) -> Result<(), FrameError> {
     }
     /* a depth-only draw has no colour target to check */
     if !depth_only(d) {
-        /* glDrawBuffers({GL_NONE, ATT1}): the leading GL_NONE draw buffers
-         * are empty render-target slots of the frame
-         * (`frame::OpenFrame::empty_slots`), each target at its draw
-         * buffer's slot */
+        /* glDrawBuffers({GL_NONE, ATT1}) and ({ATT0, GL_NONE, ATT2}): the
+         * leading GL_NONE draw buffers and those between targets are empty
+         * render-target slots of the frame (`frame::OpenFrame::empty_slots`,
+         * [`TargetKey::empty`]), each target at its draw buffer's slot */
         if usize::from(d.targets[0].out_shift) + usize::from(d.num_targets.max(1)) > DRAW_TARGETS {
             return Err(FrameError::Invalid(INVALID_TARGET_COUNT));
         }
@@ -1732,7 +1734,8 @@ fn depth_only(d: &GlesDraw) -> bool {
 }
 
 /// What a draw of several colour targets must be ([`check`]): targets 1..
-/// stored, each of target 0's size and of a format the frame renders,
+/// that store somewhere (a GL_NONE draw buffer between them is an empty
+/// slot, [`TargetKey::empty`]) each of target 0's size and of a format the frame renders,
 /// target 0 at the linear pitch the others are taken at, and a colour
 /// clear one whole clear of the draw buffers it names (one after a draw is
 /// refused by [`record_in`]). A 4x draw keeps every target's samples
@@ -1743,10 +1746,9 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     if n > DRAW_TARGETS {
         return Err(FrameError::Invalid(INVALID_TARGET_COUNT));
     }
-    for t in &d.targets[1..n] {
-        if t.gpu == 0 {
-            return not_built(NOT_BUILT_TARGET_GAP);
-        }
+    /* a GL_NONE draw buffer between targets (`gpu` 0) is an empty slot
+     * ([`TargetKey::empty`]): it has no surface to check */
+    for t in d.targets[1..n].iter().filter(|t| t.gpu != 0) {
         if (t.w, t.h) != (d.target_w, d.target_h) {
             return not_built(NOT_BUILT_TARGET_SIZES);
         }
@@ -3248,14 +3250,27 @@ impl TargetKey {
     fn of(d: &GlesDraw, row_stride: u32, format: frame::TargetFormat) -> TargetKey {
         let mut more = [None; DRAW_TARGETS - 1];
         let mut more_ids = [(0, 0); DRAW_TARGETS - 1];
-        let n = usize::from(d.num_targets).clamp(1, DRAW_TARGETS);
-        for (k, t) in d.targets[1..n].iter().enumerate() {
-            /* `check` refused a gap and a format the frame does not render */
+        /* a depth-only draw has no draw buffer */
+        let lead = if d.target_gpu == 0 { 0 } else { d.targets[0].out_shift };
+        let mut empty = ((1u32 << lead) - 1) as u8;
+        let mut k = 0;
+        for (i, t) in d.targets[..usize::from(d.num_targets).clamp(1, DRAW_TARGETS)].iter().enumerate().skip(1) {
+            /* a GL_NONE draw buffer between targets: its slot is empty; the
+             * GL core ends the list at the last target with memory */
+            if t.gpu == 0 {
+                empty |= 1 << (usize::from(lead) + i);
+                continue;
+            }
+            /* `check` refused a format the frame does not render */
             let format = surface_format(t.format).unwrap_or(format);
             more[k] =
                 Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
-            more_ids[k] = (d.target_ids[k + 1], d.target_gens[k + 1]);
+            more_ids[k] = (d.target_ids[i], d.target_gens[i]);
+            k += 1;
         }
+        /* a trailing GL_NONE draw buffer is no slot: its output goes past
+         * the frame's slots, nowhere, as any output past them */
+        empty &= ((1u32 << (usize::from(lead) + 1 + k)) - 1) as u8;
         TargetKey {
             gpu: d.target_gpu,
             w: d.target_w,
@@ -3272,8 +3287,7 @@ impl TargetKey {
             id: d.target_id,
             gen: d.target_gen,
             more_ids,
-            /* a depth-only draw has no draw buffer */
-            lead: if d.target_gpu == 0 { 0 } else { d.targets[0].out_shift },
+            empty,
         }
     }
 
@@ -3327,16 +3341,29 @@ fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize)
 }
 
 /// The frame's empty render-target slots ([`frame::OpenFrame::empty_slots`])
-/// for `key`: the leading GL_NONE draw buffers (bit s: slot s).
+/// for `key`: its GL_NONE draw buffers before the last target (bit s:
+/// slot s).
 fn empty_slots(key: &TargetKey) -> u8 {
-    ((1u32 << key.lead) - 1) as u8
+    key.empty
 }
 
 /// The index in `MaliState::target_preload` of the program that draws back
 /// every colour target of a frame for `key` with `n` targets 1..: their
-/// slots (`frame::OpenFrame::slot_mask`), each past the empty ones.
+/// slots (`frame::OpenFrame::slot_mask`), those of its slots that are not
+/// empty.
 fn every_slot(key: &TargetKey, n: usize) -> usize {
-    ((1usize << (n + 1)) - 1) << key.lead
+    let slots = n + 1 + key.empty.count_ones() as usize;
+    ((1usize << slots) - 1) & !usize::from(key.empty)
+}
+
+/// A colour clear's draw buffers (`GlesDraw::clear_target_mask`, bit k:
+/// `targets[k]`) as the frame's targets (bit k: target k, which counts
+/// only those with memory, [`TargetKey::more`]): a GL_NONE draw buffer's
+/// bit takes nothing.
+fn dense_clear_mask(d: &GlesDraw, mask: u8) -> u8 {
+    let n = usize::from(d.num_targets).clamp(1, DRAW_TARGETS);
+    let stored = (0..n).filter(|&i| i == 0 || d.targets[i].gpu != 0);
+    stored.enumerate().filter(|&(_, i)| mask >> i & 1 != 0).fold(0, |m, (k, _)| m | 1 << k)
 }
 
 /// The index in `MaliState::zs_preload` of the program that preloads the
@@ -3378,7 +3405,7 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     let (more, n) = colour_targets(&key);
     /* a frame of several slots: several targets, or an empty slot before
      * target 0 */
-    let several = n > 0 || key.lead != 0;
+    let several = n > 0 || key.empty != 0;
     if clear.is_none() && core::iter::once(&target).chain(&more[..n]).any(|m| m.format.is_integer()) {
         return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
     }
@@ -3942,7 +3969,11 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
      * several those of the draw buffers a glClearBuffer names (bit k:
      * target k) */
     let every = ((1u32 << (1 + key.more.iter().flatten().count())) - 1) as u8;
-    let reached = if key.more[0].is_none() || d.clear_target_mask == 0 { every } else { d.clear_target_mask & every };
+    let reached = match d.clear_target_mask {
+        0 => every,
+        _ if key.more[0].is_none() => every,
+        m => dense_clear_mask(d, m) & every,
+    };
     let do_clear = d.do_clear && !no_colour && reached != 0;
     let colour_whole = do_clear && !d.clear_quad && colour_clear_mask(d) == 0xf;
     let ds_whole = [d.do_clear_depth && !d.clear_quad, d.do_clear_stencil && !d.clear_quad];
@@ -4021,7 +4052,7 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR).into());
     }
     /* and output 0's slot is empty while draw buffer 0 is GL_NONE */
-    if quad.colour && key.lead != 0 {
+    if quad.colour && key.empty != 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_SHIFTED_CLEAR).into());
     }
     let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
@@ -4840,3 +4871,7 @@ pub(super) mod tests;
 #[cfg(test)]
 #[path = "npot_mip_tests.rs"]
 mod npot_mip_tests;
+
+#[cfg(test)]
+#[path = "frame_mrt_gap_tests.rs"]
+mod mrt_gap_tests;
