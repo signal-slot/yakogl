@@ -285,9 +285,9 @@ driver/samples/zephyr/glmark2/
                      links the 134 data files with .incbin (glmark2_assets.S,
                      generated in the build directory)
   Kconfig            GLMARK2_SIZE (default 800x600), GLMARK2_ARGS (default empty:
-                     the default list), GLMARK2_FRAME_DUMP (below) and three
+                     the default list), GLMARK2_FRAME_DUMP (below) and four
                      measurement knobs, GLMARK2_PVR_ONE_KICK_IN_FLIGHT,
-                     GLMARK2_GC_TILED_RT and GLMARK2_GC_TILED_RT_AB (one boot,
+                     GLMARK2_GC_TILED_RT, GLMARK2_GC_TILED_RT_AB and GLMARK2_GC_CHAIN_OPEN_KICK_AB (one boot,
                      gc_tiled_rt off then on, arm-tagged lines), off for a score
   prj.conf           C++ runtime, POSIX getopt, online shader compiler, 1 MiB stack,
                      96 MiB heap, board lifetime 900 s (CONFIG_YAKOGL_BOARD_LIFETIME_S)
@@ -728,6 +728,33 @@ i.MX8MP, the records; they judge nothing the sample did not print.
   table's form to review and paste into `glmark2-pictures.txt`;
   `--check-records <dir>` and `--self-test` are the others.
   `tools/cts/README.md` ("The glmark2 picture") has the judgement classes.
+
+### The chain_open_kick A/B image (`CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB`)
+
+A measurement knob for the GC7000 (the Vivante back end), declared in
+`driver/samples/zephyr/glmark2/Kconfig` beside `GLMARK2_GC_TILED_RT_AB` and
+read in `src/main.cpp`. Off for a score. It depends on the Vivante driver,
+selects `YAKOGL_TEST_KNOBS`, and excludes `GLMARK2_GC_TILED_RT` and
+`GLMARK2_GC_TILED_RT_AB`: one A/B image switches one knob.
+
+- Build: add `--conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y` to the scenes
+  script's build (`tools/cts/x2-glmark2-scenes.sh`, which allows exactly this
+  and the two gc_tiled_rt options and refuses two A/B options together). The
+  scene directories then get an `-ab_chain_open_kick` suffix.
+- The two arms: one boot runs the benchmark list twice. Arm `off` runs after
+  `gc_debug_set_chain_open_kick(0)`: a mipmap chain ends the open kick, as
+  before. Arm `on` runs after `gc_debug_set_chain_open_kick(1)`: the chain
+  stays in the open kick (docs/notes/gc-kick-continue.md C5). The console
+  lines carry `arm=off` or `arm=on`, and the arm line names the knob.
+- Console to slice: the script reads the knob from the arm line, so the same
+  command serves both A/B images:
+  `tools/cts/x2-glmark2-scenes.sh --ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir> --suffix <word> [--verdict <line>]...`
+  The directory must be named `<date>-x2-glmark2-<sha8>-<suffix>` (the suffix
+  is lower case letters and digits; `--commit` gives the sha8). The console
+  must be redacted first (`tools/cts/console-redact.py`); the script refuses
+  one that `check-redaction.py` flags. The slice has one `cases.tsv` row per
+  scene and arm, `glmark2 <scene> chain_open_kick=off|on`, and `slice.txt`
+  has `variant=chainkickab`. It is checked with `slices.py check`.
 
 ## 3. Public scores (opened 2026-10-03)
 
