@@ -7,7 +7,10 @@
 //! expect.json in every region and whose fragment print is Mesa's select
 //! print; the reference selects to Mesa's words and its record names the
 //! row. Every row of [`emit::NIR_ROWS`], which the walks never draw, is
-//! drawn here.
+//! drawn here. A row whose reference has no shim stderr is drawn by its
+//! whole program instead (`rows_compile_as_mesa`): the pair through the
+//! path (`product::compile_program`), its fragment words, work registers
+//! and preload Mesa's, its record naming the row.
 
 extern crate std;
 use std::boxed::Box;
@@ -39,6 +42,39 @@ fn rows_select_as_mesa(refs: &[(&str, Row)]) {
     }
 }
 
+/// Each reference's pair compiles through the path to Mesa's fragment
+/// words (`fs.fragment`: the words, the work registers, the preload) and
+/// its fragment record draws its row: a reference drawn by
+/// tools/mali/deqp_ref.sh, which keeps no shim stderr to select from.
+/// The product's program is the feature's (`mali-shader-nir`), so the
+/// lists it checks are checked in that build.
+#[cfg(feature = "mali-shader-nir")]
+fn rows_compile_as_mesa(refs: &[(&str, Row)]) {
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
+    for &(name, row) in refs {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(std::format!("{name}.{ext}"))).expect("the reference");
+        let (vert, frag) = (read("vert"), read("frag"));
+        let r = super::super::tests::region(&read("expect.json"), "fs.fragment").expect("an fs.fragment region");
+        let _k = store::test_keep();
+        let mut buf = std::vec![0u8; 64 << 20];
+        let a = crate::shaderc::online::arena::Arena::new(&mut buf);
+        let src = super::product::Sources { vs: vert.as_bytes(), fs: frag.as_bytes(), map: None };
+        let p = match super::product::compile_program(src, &a) {
+            Ok(p) => p,
+            Err(e) => panic!("{name}: the path refuses: {e:?}"),
+        };
+        let mut words = p.fs.code.to_vec();
+        while words.last() == Some(&0) {
+            words.pop();
+        }
+        assert_eq!(words, r.words, "{name}: the fragment words");
+        assert_eq!(p.fs.info.work_reg_count, r.work_reg_count, "{name}: work_reg_count");
+        assert_eq!(p.fs.info.preload, r.preload, "{name}: preload");
+        let bit = emit::bit(row);
+        assert!(bit != 0 && p.fs.rows & bit != 0, "{name} does not draw {row:?}");
+    }
+}
+
 const fn row(op: Alu, bits: u8, width: u8) -> Row {
     Row { op, bits, width }
 }
@@ -55,6 +91,18 @@ const LOGIC_16: [(&str, Row); 3] = [
 #[test]
 fn the_16bit_logic_rows_select_as_mesa() {
     rows_select_as_mesa(&LOGIC_16);
+}
+
+/// `inot` of one mediump lane, `bi_lshift_or_to(b, 16, dst, bi_zero(),
+/// bi_not(s0), bi_imm_u8(0))` (bifrost_compile.c:3387-3388) with the
+/// source's swizzle left to `bi_lower_swizzle`: deqp_sncf2_af_fragment_71's
+/// `LSHIFT_OR.v2i16 r0, 0x0, 0x0.b00, r0^.not` of a mediump `bool`'s `!`.
+const INOT_16: [(&str, Row); 1] = [("deqp_sncf2_af_fragment_71", row(Alu::Inot, 16, 1))];
+
+#[test]
+#[cfg(feature = "mali-shader-nir")]
+fn the_16bit_inot_of_one_lane_compiles_as_mesa() {
+    rows_compile_as_mesa(&INOT_16);
 }
 
 /// `iand` and `ior` of a mediump pair, `nir_copysign` of a vector `atan`'s
@@ -252,8 +300,9 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 12] = [
+    let lists: [&[(&str, Row)]; 13] = [
         &LOGIC_16,
+        &INOT_16,
         &LOGIC_16_PAIR,
         &FCMP_16,
         &ICMP_16,

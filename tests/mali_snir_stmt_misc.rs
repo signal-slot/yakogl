@@ -157,8 +157,13 @@ const UNREAD_CALL: &[&str] = &[
 /// The programs that go past either stop and stop later: the text of
 /// that stop.
 const LEFT: &[(&str, &str)] = &[
-    /* random.all_features.fragment.5, swizzle stop in the fs (old path: refused) */
-    ("deqp_snir_stmisc_c82bb72fd717c223", "bi_emit_alu: inot"),
+    /* random.all_features.fragment.5, swizzle stop in the fs (old path:
+     * refused); past the one-lane mediump `inot` since the path selects it
+     * (tests/mali_snir_sncf2.rs, fragment 71) */
+    (
+        "deqp_snir_stmisc_c82bb72fd717c223",
+        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
+    ),
     /* random.all_features.fragment.85, swizzle stop in the fs (old path: refused) */
     (
         "deqp_snir_stmisc_fd4bc6079f8d8742",
