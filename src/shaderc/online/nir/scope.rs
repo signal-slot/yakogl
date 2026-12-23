@@ -90,6 +90,16 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if !m.has_prec() {
         return out("no precision tables");
     }
+    /* A value's class is the one the translation builds it with: Mesa's
+     * (`Module::mesa_prec`, from_ir/precision.rs `mesa_classes`), not the
+     * old walk's table. That one records Unknown where the old walk has
+     * no form for a rounding Mesa's NIR folds itself: the argument of a
+     * mediump asin, pow or acos that is not known to vary (lower.rs
+     * `full_width_args`; deqp_snsj_trig51's `gl_FragColor - vec4(c, -8,
+     * b, a)`, a mediump Fadd, Medium in Mesa's table). A module without
+     * Mesa's table keeps the old one; the translation refuses it. */
+    let classes = super::from_ir::mesa_classes(m).ok();
+    let classes = classes.as_ref().unwrap_or(m);
     for (i, op) in m.instrs.iter().enumerate() {
         owns_op(m, op)?;
         /* what owns_op lets through makes a float, an int or a bool value
@@ -104,7 +114,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard)
             && (of_floats || !int_or_bool(m, ValueId(i as u32)))
         {
-            match m.prec_of(ValueId(i as u32)) {
+            match classes.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
                 /* a value of a lowered tree, a lowered built-in call, a
