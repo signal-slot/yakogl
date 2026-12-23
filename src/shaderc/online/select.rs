@@ -2466,6 +2466,50 @@ impl<'a> Sel<'a> {
         }
     }
 
+    /// A constructor's constant lane joined into an earlier one of the same
+    /// slot: `vec4(0.0, a, b, 1.0)` is `mov v.x, 0.0; mov v.y, a; mov v.z, b;
+    /// mov v.w, 1.0`, two immediates no single `mov` can carry (an immediate
+    /// is one scalar), so the earlier `mov` reads both from one constant-file
+    /// register, `mov v.x__w, c.xxxy`, as etnaviv writes it (glmark2
+    /// terrain-noise.frag's `permute`, plan #370 rank K). Only across plain
+    /// `mov`s of other lanes of the same slot that do not read it, in a slot
+    /// no branch touches; the constants are the exact bits the immediates
+    /// carried. True when `s` was joined (nothing to emit).
+    fn join_constant_lane(&mut self, local: ir::LocalId, v: VReg, mask: u8, s: SelSrc) -> Result<bool, SelectError> {
+        let f20 = |x: Option<SelSrc>| match x {
+            Some(SelSrc::Physical(p)) if p.is_immediate() => {
+                let b = p.imm_payload_bits()? << 12;
+                (build::Src::imm_f32(f32::from_bits(b)).ok() == Some(p)).then_some(b)
+            }
+            _ => None,
+        };
+        let Some(want) = f20(Some(s)) else { return Ok(false) };
+        if !self.f20_literals || mask == 0 || self.slot_under_control_flow(local) {
+            return Ok(false);
+        }
+        let n = self.instrs.len();
+        for k in (n.saturating_sub(4)..n).rev() {
+            let x = self.instrs[k];
+            if !x.op.is_mov() || x.cond.is_some() || x.saturate || x.rtz || x.target.is_some() || x.ty != OpType::F32 {
+                return Ok(false);
+            }
+            let Some(SelDst::Virtual { v: d, write_mask: m }) = x.dst else { return Ok(false) };
+            if d != v
+                || m & mask != 0
+                || x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v: r, .. } if r == v))
+            {
+                return Ok(false);
+            }
+            let Some(have) = f20(x.srcs[2]) else { continue };
+            let bits: [u32; 4] = core::array::from_fn(|c| if mask & (1 << c) != 0 { want } else { have });
+            let c = self.const_file_src(bits, ir::SWIZZLE_IDENTITY)?;
+            self.instrs[k].srcs[2] = Some(c);
+            self.instrs[k].dst = Some(SelDst::Virtual { v, write_mask: m | mask });
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// A float literal as an operand.
     ///
     /// A literal whose four lanes are one value, exactly representable, is
@@ -3768,6 +3812,9 @@ impl<'a> Sel<'a> {
                     && self.masked_stores_share_one_value(local)
                 {
                     note_site(|x| x.store_one_value += 1);
+                }
+                if self.join_constant_lane(local, v, write_mask, s)? {
+                    return Ok(());
                 }
                 self.emit(
                     SelInstr::new(self.mov, OpType::F32).dst(SelDst::Virtual { v, write_mask }).operand(MOV_OPERAND, s),

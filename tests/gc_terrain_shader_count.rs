@@ -40,7 +40,11 @@
 //! the last time (`alloc.rs` `born_partial`, item gc-temps-fix-2: normalmap 5
 //! temps to 4, noise 13 to 12, terrain.vert 9 to 8) and an output born by a
 //! copy of an input read again later sharing the input's register (`alloc.rs`
-//! `shares_input`, item gc-vert-fix: terrain.vert's `vUv = uv`, 40 to 39).
+//! `shares_input`, item gc-vert-fix: terrain.vert's `vUv = uv`, 40 to 39)
+//! and a constructor's constant lane joined into the `mov` of an earlier
+//! constant lane of the same register, both read from one constant-file
+//! register (`select.rs` `join_constant_lane`, item gc-noise-fix-6, rank K:
+//! `permute`'s `vec4(0.0, a, b, 1.0)`, noise 436 to 424; v1 3 to 2).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -151,8 +155,11 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// `literals_in_one_register`: taylorInvSqrt's `1.79 - 0.85 * r` was a `mul`
 /// and an `add` in each call, its two literals in two constant registers.
 /// 13 temps before `alloc.rs` `born_partial`, as normalmap's 5 and
-/// terrain.vert's 9.
-const NOISE: (u32, u32) = (436, 12);
+/// terrain.vert's 9. 436 before `join_constant_lane`: `permute`'s
+/// `vec4(0.0, i1.c, i2.c, 1.0)` wrote its 0.0 and 1.0 lanes with two `mov`s
+/// of immediates in each of its three uses per call; etnaviv's one `mov
+/// t.x__w, u.xxxy`.
+const NOISE: (u32, u32) = (424, 12);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -185,13 +192,15 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
     vec![
         // v1, terrain.vert's `vUv = uv`: a varying copied from an attribute read again after the
         // copy shares the attribute's register (`alloc.rs` `shares_input`, item gc-vert-fix), as
-        // etnaviv keeps `vUv` where `uv` came in: 4 before it, a `mov` into a register of its own
+        // etnaviv keeps `vUv` where `uv` came in: 4 before it, a `mov` into a register of its own;
+        // 3 before `join_constant_lane` (item gc-noise-fix-6) read the position's 0.0 and 1.0 lanes
+        // as one constant-file register in one `mov`
         (
             "v1",
             SHC_STAGE_VERTEX,
             "attribute vec2 uv;\nvarying vec2 v;\nvoid main() { v = uv; gl_Position = vec4(uv * 2.0, 0.0, 1.0); }\n"
                 .to_string(),
-            3,
+            2,
         ),
         // t1, rank 1: a one-iteration loop over a uniform array; etnaviv unrolls it
         // and reads the constant file, as select.rs `unrolled` does
