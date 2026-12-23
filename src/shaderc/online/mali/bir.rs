@@ -529,6 +529,15 @@ pub enum Op {
     CselS32 {
         cmpf: Cmpf,
     },
+    /// `CSEL.v2u16.cmpf dest, a, b, t, f`: [`Op::CselU32`] of each 16-bit
+    /// half, the four sources read whole (valhall.c: no swizzle, 16 bits).
+    /// `.eq mask, 0, a, b` is a `MUX.v2i16` whose three sources are
+    /// unswizzled (`bi_csel_from_mux`, `va_lower_isel`,
+    /// va_lower_isel.c:112-116): a 16-bit `bcsel_pan` of a pair whose
+    /// condition is a whole word.
+    CselV2u16 {
+        cmpf: Cmpf,
+    },
     /// `IABS.s32` (`nir_op_iabs`, bifrost_compile.c:3371-3373).
     IabsS32,
     /// `IMUL.i32` (`nir_op_imul`, bifrost_compile.c:3367-3369: the low word
@@ -633,6 +642,12 @@ pub enum Op {
     /// bifrost_compile.c:2972-2980; a byte vector of one byte,
     /// bi_lower_mkvec_swz.c:127-129).
     U8ToU32,
+    /// `V2U8_TO_V2U16 dest, x.bMN`: two bytes of a word, each
+    /// zero-extended into a 16-bit half (a byte vector `x.bM, 0, x.bN, 0`,
+    /// bi_lower_mkvec_swz.c:131-148). The source's swizzle is the half
+    /// swizzle `bMN`, which `enum bi_swizzle` names by the four bytes
+    /// `MMNN` (compiler.h:85-100; `B0`..`B3` are `b00`..`b33`).
+    V2u8ToV2u16,
     V2f32ToV2f16,
     MkvecV2i16,
     /// `IADD.v2u16 dest, x.hNN, 0`: a word of the halves of one 16-bit
@@ -742,6 +757,11 @@ pub enum Op {
     /// 16-bit half (a 16-bit NIR `ior`); the sources as
     /// [`Op::LshiftAndV2i16`]'s.
     LshiftOrV2i16,
+    /// `LSHIFT_OR.v4i8 dest, a.bKLMN, 0.b00, 0.b00`: the four bytes of a
+    /// word in an order that is no 16-bit swizzle (`SWZ.v4i8` on Valhall,
+    /// which has none: bi_lower_mkvec_swz.c:160-166); the sources as
+    /// [`Op::LshiftAndV2i16`]'s, 8 bits each.
+    LshiftOrV4i8,
     /// `LSHIFT_XOR.v2i16 dest, a, b, shift`: [`Op::LshiftXorI32`] of each
     /// 16-bit half (the sign fix of a 16-bit derivative); the sources as
     /// [`Op::LshiftAndV2i16`]'s.
@@ -1074,6 +1094,14 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         (Op::CubeSsel | Op::CubeTsel, 0..=1) => info(true, false, false, false, 32),
         (Op::CubeSsel | Op::CubeTsel, 2) => info(false, false, false, false, 32),
         (Op::MuxV2i16, 0..=2) => info(false, true, false, false, 16),
+        (Op::CselV2u16 { .. }, 0..=3) => info(false, false, false, false, 16),
+        (Op::V2u8ToV2u16, 0) => SrcInfo { halfswizzle: true, ..info(false, false, false, false, 8) },
+        /* LSHIFT_OR.v4i8: the value an 8-bit widen, the or-value a
+         * `notted` byte vector, the shift an 8-bit `lanes` source
+         * (valhall.c) */
+        (Op::LshiftOrV4i8, 0) => info(false, false, true, false, 8),
+        (Op::LshiftOrV4i8, 1) => SrcInfo { notted: true, ..info(false, false, false, false, 8) },
+        (Op::LshiftOrV4i8, 2) => SrcInfo { lanes: true, ..info(false, false, false, false, 8) },
         (Op::F32ToS32 | Op::F32ToS32Rte, 0) => info(true, false, false, false, 32),
         (Op::S32ToF32, 0) => info(false, false, true, false, 32),
         (Op::U16ToU32 | Op::S16ToS32, 0) => info(false, false, false, true, 16),
@@ -1212,6 +1240,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::F16ToS32
         | Op::U8ToF32
         | Op::U8ToU32
+        | Op::V2u8ToV2u16
         | Op::IabsS32
         | Op::U32ToF32
         | Op::F32ToU32
@@ -1248,6 +1277,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::LshiftAndV2i16
         | Op::LshiftOrV2i16
         | Op::LshiftXorV2i16
+        | Op::LshiftOrV4i8
         | Op::RshiftAndI32
         | Op::RshiftOrI32
         | Op::ArshiftOrI32
@@ -1259,7 +1289,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         Op::FcmpAndF32 { .. } | Op::IcmpAndS32 { .. } | Op::IcmpAndU32 { .. } => 3,
         Op::FcmpOrV2f16 { .. } | Op::IcmpOrV2u16 { .. } => 3,
         Op::MuxBitI32 | Op::Cubeface1 | Op::Cubeface2 | Op::CubeSsel | Op::CubeTsel => 3,
-        Op::CselU32 { .. } | Op::CselS32 { .. } => 4,
+        Op::CselU32 { .. } | Op::CselS32 { .. } | Op::CselV2u16 { .. } => 4,
     }
 }
 

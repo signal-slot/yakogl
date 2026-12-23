@@ -1246,8 +1246,8 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
              (IntValue for a constant, Arithmetic for a boolean operator, UniformType for a bool uniform)",
         ),
         E::BirLacksOp => Some(
-            "only the shader NIR path (snir/, tests only) makes these forms; the walks' BIR has no MKVEC.v4i8 \
-             or SWZ.v4i8, and no 16-bit MUX of whole words",
+            "only the shader NIR path (snir/, tests only) makes the form left, S32_TO_F32 of an S16_TO_S32 \
+             (opt.rs small_int_to_f32); the walks select no S16_TO_S32",
         ),
         E::UniformPrecision => Some(
             "every struct member is fp32 in the block whatever its precision, an array on its path or not, its \
@@ -3652,6 +3652,9 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::MuxV2i16 => "MUX_V2I16",
         O::CselU32 { .. } => "CSEL_U32",
         O::CselS32 { .. } => "CSEL_S32",
+        O::CselV2u16 { .. } => "CSEL_V2U16",
+        O::V2u8ToV2u16 => "V2U8_TO_V2U16",
+        O::LshiftOrV4i8 => "LSHIFT_OR_V4I8",
         O::IabsS32 => "IABS_S32",
         O::ImulI32 => "IMUL_I32",
         O::IsubS32 => "ISUB_S32",
@@ -3737,7 +3740,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
 /// Every op of [`bir::Op`], one value per variant (each width of LD_PKA and
 /// of the thread-local STORE and LOAD);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 120] = {
+const ALL_OPS: [bir::Op; 123] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3777,6 +3780,9 @@ const ALL_OPS: [bir::Op; 120] = {
         O::MuxV2i16,
         O::CselU32 { cmpf },
         O::CselS32 { cmpf },
+        O::CselV2u16 { cmpf },
+        O::V2u8ToV2u16,
+        O::LshiftOrV4i8,
         O::IabsS32,
         O::ImulI32,
         O::IsubS32,
@@ -3983,11 +3989,14 @@ fn op_number(op: &bir::Op) -> usize {
         O::IaddU32 => 103,
         O::StoreTls { .. } => 104,
         O::LoadTls { .. } => 105,
+        O::CselV2u16 { .. } => 106,
+        O::V2u8ToV2u16 => 107,
+        O::LshiftOrV4i8 => 108,
     }
 }
 
 /// The variants [`op_number`] numbers.
-const OP_VARIANTS: usize = 106;
+const OP_VARIANTS: usize = 109;
 
 /// [`ALL_OPS`] holds every variant of [`bir::Op`], so
 /// [`the_source_table_equals_mesa_26_2_1_valhall_c`] compares every op: a

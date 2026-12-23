@@ -67,6 +67,8 @@ const fn size(op: Op) -> u8 {
         | Op::LshiftOrV2i16
         | Op::LshiftXorV2i16
         | Op::MuxV2i16
+        | Op::CselV2u16 { .. }
+        | Op::V2u8ToV2u16
         | Op::FroundV2f16 { .. }
         | Op::FcmpOrV2f16 { .. }
         | Op::IcmpOrV2u16 { .. } => 16,
@@ -74,7 +76,7 @@ const fn size(op: Op) -> u8 {
         /* the shader NIR path's swizzles (`SWZ.v2i16`, `SWZ.v4i8`,
          * `MKVEC.v4i8`) */
         Op::SwzV2i16 => 16,
-        Op::SwzV4i8 | Op::MkvecV4i8 => 8,
+        Op::SwzV4i8 | Op::MkvecV4i8 | Op::LshiftOrV4i8 => 8,
         _ => 32,
     }
 }
@@ -483,23 +485,24 @@ pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
 /// `va_lower_isel` (va_lower_isel.c:112-116) for the ops here: a `MUX`
 /// whose three sources are unswizzled is a `CSEL` (`bi_csel_from_mux`:
 /// `CSEL.u32.eq mask, 0, a, b`, the signed form since `.int_zero` compares
-/// with zero). The 16-bit form's CSEL (`CSEL.v2u16`) has no reference and
-/// no BIR op: refused ([`MaliError::BirLacksOp`]; the walks select no such
-/// MUX, the shader NIR path does, a 16-bit `bcsel_pan` of a pair whose
-/// condition is a whole word).
+/// with zero). The 16-bit form is `CSEL.v2u16.eq` of the same sources
+/// (`bi_csel_for_mux(must_sign, b32 = false, BI_MUX_INT_ZERO)`,
+/// bir.c:260-292): the walks select no such MUX, the shader NIR path does,
+/// a 16-bit `bcsel_pan` of a pair whose condition is a whole word
+/// (deqp_birlk_* of tests/mali_birlacks.rs: `CSEL.v2u16.eq r2, r3, 0x0,
+/// r2^, r1`).
 pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
     for i in p.ins[..p.n].iter_mut() {
-        if !matches!(i.op, Op::MuxI32 | Op::MuxV2i16) {
-            continue;
-        }
+        let op = match i.op {
+            Op::MuxI32 => Op::CselU32 { cmpf: bir::Cmpf::Eq },
+            Op::MuxV2i16 => Op::CselV2u16 { cmpf: bir::Cmpf::Eq },
+            _ => continue,
+        };
         if i.srcs().iter().any(|s| s.swz != Swz::H01) {
             continue;
         }
-        if i.op == Op::MuxV2i16 {
-            return Err(MaliError::BirLacksOp);
-        }
         let srcs = [i.src[2], Src::of(Idx::Const(0)), i.src[0], i.src[1]];
-        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32 { cmpf: bir::Cmpf::Eq }, i.dests(), &srcs) };
+        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(op, i.dests(), &srcs) };
     }
     Ok(())
 }
@@ -1005,12 +1008,12 @@ mod early {
 
     /// `build_mkvec_v4i8_to` (:104-207) on Valhall (arch 10): the
     /// instructions that make the four bytes `src` (each a byte lane) into
-    /// `dst`, in program order (the last form takes a temporary of `p`). A
-    /// form whose instruction the BIR does not have (`V2U8_TO_V2U16`,
-    /// `LSHIFT_OR.v4i8`) is refused
-    /// ([`MaliError::BirLacksOp`]); so is a swizzle of one word's bytes
-    /// that is no 16-bit one, where Mesa asks whether `LSHIFT_OR.v4i8`
-    /// takes it.
+    /// `dst`, in program order (the last form takes a temporary of `p`).
+    /// Two bytes of one word with a zero byte above each are
+    /// `V2U8_TO_V2U16` of the word's half swizzle (:131-148); a swizzle of
+    /// one word's bytes that is no 16-bit one is `LSHIFT_OR.v4i8 x.swz, 0,
+    /// 0` when the op's 8-bit widen takes it ([`lshift_or_v4i8_takes`],
+    /// :160-166), and the later forms otherwise.
     fn mkvec_v4i8(p: &mut Prog<'_>, dst: Dest, src: [Src; 4]) -> Result<([Ins; 2], usize), MaliError> {
         let nop = Ins::NOP;
         let mut bytes = [0u8; 4];
@@ -1034,15 +1037,23 @@ mod early {
             return Ok(([Ins::new(Op::U8ToU32, &[dst], &[src[0]]), nop], 1));
         }
         if src[0].idx == src[2].idx && zero(1) && zero(3) {
-            return Err(MaliError::BirLacksOp);
+            /* the half swizzle `bMN` is `enum bi_swizzle`'s `BMMNN`, which
+             * has every pair (compiler.h:85-100; Mesa asserts it) */
+            let swz = swz_from_bytes([bytes[0], bytes[0], bytes[2], bytes[2]])
+                .ok_or(MaliError::Defect(super::super::Defect::Operand))?;
+            return Ok(([Ins::new(Op::V2u8ToV2u16, &[dst], &[src[0].swz(swz)]), nop], 1));
         }
         if src.iter().all(|s| s.idx == src[0].idx) {
             if let Some(swz) = swz_from_bytes(bytes) {
                 if matches!(swz, Swz::H00 | Swz::H01 | Swz::H10 | Swz::H11) {
                     return Ok(([swz_v2i16(dst, src[0].swz(swz)), nop], 1));
                 }
-                /* LSHIFT_OR.v4i8 when its swizzle takes it (:160-166) */
-                return Err(MaliError::BirLacksOp);
+                /* `bi_imm_u8(0)` twice: the shift and the or-value, each
+                 * the table's zero after the constants' lowering (fau.rs) */
+                if lshift_or_v4i8_takes(swz) {
+                    let zero_src = Src::of(Idx::Const(0));
+                    return Ok(([Ins::new(Op::LshiftOrV4i8, &[dst], &[src[0].swz(swz), zero_src, zero_src]), nop], 1));
+                }
             }
         }
         if let (Some(lo), Some(hi)) = (i8_pair_as_i16(src[0], src[1]), i8_pair_as_i16(src[2], src[3])) {
@@ -1063,6 +1074,14 @@ mod early {
         let t = p.temp()?;
         let acc = Ins::new(Op::MkvecV2i8, &[Dest::ssa(t)], &[src[2], src[3], zero_src]);
         Ok(([acc, Ins::new(Op::MkvecV2i8, &[dst], &[src[0], src[1], Src::ssa(t)])], 2))
+    }
+
+    /// `bi_op_supports_swizzle(BI_OPCODE_LSHIFT_OR_V4I8, 0, swz, 10)`
+    /// (bi_lower_swizzle.c:18-105, `va_op_swizzles`): the swizzles of an
+    /// 8-bit `widen` source (valhall.c LSHIFT_OR.v4i8, source 0) that are
+    /// no 16-bit one, which the caller has taken.
+    const fn lshift_or_v4i8_takes(s: Swz) -> bool {
+        matches!(s, Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 | Swz::B0011 | Swz::B2233 | Swz::B1032 | Swz::B3210)
     }
 
     /// `lower` (bi_lower_mkvec_swz.c:220-240) of the `MKVEC.v4i8`,
@@ -2037,24 +2056,72 @@ mod early {
                 &[k(1).swz(Swz::B0), k(2).swz(Swz::B0), k(0x300).swz(Swz::B1), k(4).swz(Swz::B0)],
             )];
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::MovI32, &[3], &[k(0x0403_0201)])]);
-            let prog = [i(Op::SwzV4i8, &[3], &[v(1).swz(Swz::B2233)])];
-            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
             let prog = [i(Op::SwzV2i16, &[3], &[v(1).swz(Swz::H10)])];
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::IaddV2u16, &[3], &[v(1).swz(Swz::H10), k(0)])]);
         }
 
         /// A byte with three zero bytes above it is `U8_TO_U32` of the byte;
         /// a byte and a byte of the same word in bytes 0 and 2, zeros
-        /// between, is `V2U8_TO_V2U16`, which the BIR does not have:
-        /// refused, never another form.
+        /// between, is `V2U8_TO_V2U16` of the word's half swizzle (`b13`,
+        /// which `enum bi_swizzle` names `B1133`), never another form.
         #[test]
-        fn a_byte_vector_of_a_form_the_bir_lacks_is_refused() {
+        fn a_byte_vector_of_two_zero_extended_bytes_is_v2u8_to_v2u16() {
             let prog =
                 [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), k(0).swz(Swz::B0), k(0).swz(Swz::B0)])];
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::U8ToU32, &[3], &[v(1).swz(Swz::B1)])]);
             let prog =
                 [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), v(1).swz(Swz::B3), k(0).swz(Swz::B0)])];
-            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
+            assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::V2u8ToV2u16, &[3], &[v(1).swz(Swz::B1133)])]);
+            /* the same byte twice is the half swizzle `b22` */
+            let prog =
+                [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B2), k(0).swz(Swz::B0), v(1).swz(Swz::B2), k(0).swz(Swz::B0)])];
+            assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::V2u8ToV2u16, &[3], &[v(1).swz(Swz::B2)])]);
+        }
+
+        /// A swizzle of one word's bytes that is no 16-bit one is
+        /// `LSHIFT_OR.v4i8 x.swz, 0, 0` when the op's 8-bit widen takes the
+        /// swizzle (bi_lower_mkvec_swz.c:160-166): the replications and
+        /// `b0011`, `b2233`, `b1032`, `b3210`. Another (`b0022`, a half
+        /// swizzle only) is two `MKVEC.v2i8`, the last form.
+        #[test]
+        fn a_byte_swizzle_of_one_word_is_lshift_or_v4i8() {
+            for swz in [Swz::B2233, Swz::B0011, Swz::B1032, Swz::B3210, Swz::B1, Swz::B3] {
+                let prog = [i(Op::SwzV4i8, &[3], &[v(1).swz(swz)])];
+                assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::LshiftOrV4i8, &[3], &[v(1).swz(swz), k(0), k(0)])]);
+            }
+            let b = |n| v(1).swz(n);
+            let prog = [i(Op::MkvecV4i8, &[3], &[b(Swz::B1), b(Swz::B0), b(Swz::B3), b(Swz::B2)])];
+            assert_eq!(
+                lower_mkvec(&prog, 4).unwrap(),
+                [i(Op::LshiftOrV4i8, &[3], &[v(1).swz(Swz::B1032), k(0), k(0)])]
+            );
+            let prog = [i(Op::SwzV4i8, &[3], &[v(1).swz(Swz::B0022)])];
+            let out = lower_mkvec(&prog, 4).unwrap();
+            assert_eq!(
+                out,
+                [
+                    i(Op::MkvecV2i8, &[4], &[b(Swz::B2), b(Swz::B2), k(0)]),
+                    i(Op::MkvecV2i8, &[3], &[b(Swz::B0), b(Swz::B0), v(4)]),
+                ]
+            );
+        }
+
+        /// `va_lower_isel`: a `MUX` of unswizzled sources is the `CSEL` of
+        /// its size, `.eq mask, 0, a, b`; a swizzled one stays a `MUX`.
+        #[test]
+        fn an_unswizzled_mux_is_the_csel_of_its_size() {
+            let eq = bir::Cmpf::Eq;
+            let prog = [i(Op::MuxI32, &[4], &[v(1), v(2), v(3)]), i(Op::MuxV2i16, &[5], &[v(1), v(2), v(3)])];
+            let out = run(&prog, 6, |p, _| super::super::lower_isel(p).unwrap());
+            assert_eq!(
+                out,
+                [
+                    i(Op::CselU32 { cmpf: eq }, &[4], &[v(3), k(0), v(1), v(2)]),
+                    i(Op::CselV2u16 { cmpf: eq }, &[5], &[v(3), k(0), v(1), v(2)]),
+                ]
+            );
+            let prog = [i(Op::MuxV2i16, &[5], &[v(1), v(2), v(3).swz(Swz::H00)])];
+            assert_eq!(run(&prog, 6, |p, _| super::super::lower_isel(p).unwrap()), prog);
         }
 
         /// The lowered form stays in the block of the instruction it

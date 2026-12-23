@@ -321,11 +321,13 @@ pub enum MaliError {
     /// Mesa's link into the vertex shader (motion.rs).
     MovedTooLarge,
     /// A form only the shader NIR path makes, which Mesa lowers to an
-    /// instruction the BIR does not have: a byte vector (`MKVEC.v4i8`,
-    /// `SWZ.v4i8`) that `bi_lower_mkvec_swz` makes `V2U8_TO_V2U16` or
-    /// `LSHIFT_OR.v4i8` (bi_lower_mkvec_swz.c:131-166),
-    /// or a 16-bit `MUX` of whole words that `va_lower_isel` makes
-    /// `CSEL.v2u16` (va_lower_isel.c:112-116).
+    /// instruction the BIR does not have. The three its message names are
+    /// lowered since plan #494 item mali-birlacks (`V2U8_TO_V2U16`,
+    /// `LSHIFT_OR.v4i8`, `CSEL.v2u16`: mali/opt.rs `mkvec_v4i8`,
+    /// `lower_isel`); what still raises it is `S32_TO_F32` of an
+    /// `S16_TO_S32`, Mesa's `S16_TO_F32` (mali/opt.rs `small_int_to_f32`).
+    /// The message keeps its text: the dEQP refusal families match it
+    /// (tools/cts/*-gles2-families.txt, BIR_LACKS_OP).
     BirLacksOp,
     /// A vertex shader whose attribute numbering the walk cannot model:
     /// a lane's fold that Mesa's back end makes after it numbers the

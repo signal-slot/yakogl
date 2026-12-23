@@ -129,6 +129,54 @@ fn byte(s: Swz) -> Result<u32, MaliError> {
     }
 }
 
+/// `va_pack_halfswizzle` (va_pack.c:354-393, valhall/ISA.xml
+/// `half_swizzles_8_bit`): the two bytes `bMN` an 8-bit pair reads, `M +
+/// 4 N`; `enum bi_swizzle` names `bMN` by its four bytes `MMNN`
+/// (compiler.h:85-100).
+fn halfswizzle(s: Swz) -> Result<u32, MaliError> {
+    let (m, n) = match s {
+        Swz::B0 => (0, 0),
+        Swz::B1100 => (1, 0),
+        Swz::B2200 => (2, 0),
+        Swz::B3300 => (3, 0),
+        Swz::B0011 => (0, 1),
+        Swz::B1 => (1, 1),
+        Swz::B2211 => (2, 1),
+        Swz::B3311 => (3, 1),
+        Swz::B0022 => (0, 2),
+        Swz::B1122 => (1, 2),
+        Swz::B2 => (2, 2),
+        Swz::B3322 => (3, 2),
+        Swz::B0033 => (0, 3),
+        Swz::B1133 => (1, 3),
+        Swz::B2233 => (2, 3),
+        Swz::B3 => (3, 3),
+        _ => return Err(MaliError::Defect(Defect::Operand)),
+    };
+    Ok(m + 4 * n)
+}
+
+/// `va_pack_widen` of an 8-bit source (va_pack.c:249-277, valhall/ISA.xml
+/// `swizzles_8_bit`): b0123 0, b3210 1, b0101 2, b2323 3, b0000..b3333
+/// 4..7, b2301 8, b1032 9, b0011 10, b2233 11.
+fn widen8(s: Swz) -> Result<u32, MaliError> {
+    match s {
+        Swz::H01 => Ok(0),
+        Swz::B3210 => Ok(1),
+        Swz::H00 => Ok(2),
+        Swz::H11 => Ok(3),
+        Swz::B0 => Ok(4),
+        Swz::B1 => Ok(5),
+        Swz::B2 => Ok(6),
+        Swz::B3 => Ok(7),
+        Swz::H10 => Ok(8),
+        Swz::B1032 => Ok(9),
+        Swz::B0011 => Ok(10),
+        Swz::B2233 => Ok(11),
+        _ => Err(MaliError::Defect(Defect::Operand)),
+    }
+}
+
 /// A 16-bit lane select (`MKVEC`'s `lane0`/`lane1`): h0 or h1.
 fn lane(s: Swz) -> Result<u32, MaliError> {
     match s {
@@ -365,6 +413,15 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("cmpf", cmpf as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
+        Op::CselV2u16 { cmpf } => {
+            f = Fill::new(IsaOp::CselV2u16);
+            for s in 0..4 {
+                whole(&i.src[s])?;
+                f.put(["src0", "src1", "src2", "src3"][s], src_byte(&i.src[s])?)?;
+            }
+            f.put("cmpf", cmpf as u32)?;
+            alu_dest(&mut f, i, "dest_width")?;
+        }
         Op::IabsS32 => {
             f = Fill::new(IsaOp::IabsS32);
             f.put("src0", src_byte(&i.src[0])?)?.put("widen0", widen_int(i.src[0].swz)?)?;
@@ -536,6 +593,11 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
         Op::U8ToF32 | Op::U8ToU32 => {
             f = Fill::new(if i.op == Op::U8ToF32 { IsaOp::U8ToF32 } else { IsaOp::U8ToU32 });
             f.put("src0", src_byte(&i.src[0])?)?.put("lane0", byte(i.src[0].swz)?)?;
+            alu_dest(&mut f, i, "dest_width")?;
+        }
+        Op::V2u8ToV2u16 => {
+            f = Fill::new(IsaOp::V2u8ToV2u16);
+            f.put("src0", src_byte(&i.src[0])?)?.put("swz0", halfswizzle(i.src[0].swz)?)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
         Op::FaddImmF32(imm) => {
@@ -836,6 +898,18 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("not_result", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
+        Op::LshiftOrV4i8 => {
+            f = Fill::new(IsaOp::LshiftOrV4i8);
+            /* as the 16-bit form (`va_swap_12`): the value's bytes its
+             * `lanes0` (an 8-bit widen), the or-value read whole, the
+             * shift a byte lane */
+            whole(&i.src[1])?;
+            f.put("src0", src_byte(&i.src[0])?)?.put("lanes0", widen8(i.src[0].swz)?)?;
+            f.put("src2", src_byte(&i.src[1])?)?.put("not2", u32::from(i.src[1].neg))?;
+            f.put("src1", src_byte(&i.src[2])?)?.put("lanes1", byte_lane(i.src[2].swz)?)?;
+            f.put("not_result", 0)?;
+            alu_dest(&mut f, i, "dest_width")?;
+        }
         Op::Clper => {
             f = Fill::new(IsaOp::Clper);
             /* `.subgroup4.xor` (clper_subgroup_size_m 1, clper_lane_op_m 1),
@@ -1130,6 +1204,67 @@ mod tests {
     fn ldexp_is_byte_equal_to_mesa_26_2_1() {
         /* LDEXP.f32 r2, 0x3F800000, u2.w0 */
         assert_eq!(pack(Op::LdexpF32, 2, &[lut(16), Src::of(Idx::Uniform(4))]), 0x00a4c200000684d0);
+    }
+
+    /// `deqp_birlk_0d19987a92d9c6e7.expect.json`'s `fs.fragment`, Mesa
+    /// 26.2.1: a 16-bit `bcsel_pan` of a pair on a whole word
+    /// (`va_lower_isel`'s `bi_csel_from_mux`).
+    #[test]
+    fn csel_v2u16_is_byte_equal_to_mesa_26_2_1() {
+        let eq = Op::CselV2u16 { cmpf: crate::shaderc::online::mali::bir::Cmpf::Eq };
+        /* CSEL.v2u16.eq r10, r10^, 0x0, r0, r8 */
+        assert_eq!(pack(eq, 10, &[last(10), lut(0), r(0), r(8)]), 0x0151ca000800c04a);
+        /* CSEL.v2u16.eq r8, r8^, 0x0, r10^, r1 */
+        assert_eq!(pack(eq, 8, &[last(8), lut(0), last(10), r(1)]), 0x0151c800014ac048);
+        /* no source of it swizzles (valhall.c) */
+        let i = Ins::new(eq, &[Dest { idx: Idx::Reg(1), swz: Swz::H01 }], &[r(1).swz(Swz::H00), lut(0), r(2), r(3)]);
+        assert_eq!(pack_one(&i, 0), Err(MaliError::Defect(Defect::Operand)));
+    }
+
+    /// The two byte forms `bi_lower_mkvec_swz` makes on Valhall
+    /// (bi_lower_mkvec_swz.c:131-166), which no reference holds: each word
+    /// read back by the ISA's description (isa/, Arm's isa-v9-v14.xml),
+    /// with the half swizzle and the 8-bit widen `va_pack_instr` packs
+    /// (va_pack.c:249-277, :354-393, both at bit 36).
+    #[test]
+    fn the_byte_forms_read_back_as_the_isa_describes_them() {
+        let text = |w: u64| {
+            let mut s = std::string::String::new();
+            crate::shaderc::online::mali::isa::describe_word(w, &mut s).expect("a Valhall word");
+            s
+        };
+        let b0 = lut(0).swz(Swz::B0);
+        for (swz, name) in [
+            (Swz::B0, "b00"),
+            (Swz::B1100, "b10"),
+            (Swz::B0011, "b01"),
+            (Swz::B2211, "b21"),
+            (Swz::B0022, "b02"),
+            (Swz::B1133, "b13"),
+            (Swz::B2233, "b23"),
+            (Swz::B3, "b33"),
+        ] {
+            let w = pack(Op::V2u8ToV2u16, 3, &[r(1).swz(swz)]);
+            assert_eq!(text(w), std::format!("V2U8_TO_V2U16 r3, r1.{name}"));
+        }
+        for (swz, name) in [
+            (Swz::B3210, ".b3210"),
+            (Swz::B0, ".b0000"),
+            (Swz::B3, ".b3333"),
+            (Swz::B1032, ".b1032"),
+            (Swz::B0011, ".b0011"),
+            (Swz::B2233, ".b2233"),
+        ] {
+            let w = pack(Op::LshiftOrV4i8, 3, &[r(1).swz(swz), lut(0), b0]);
+            assert_eq!(text(w), std::format!("LSHIFT_OR.v4i8 r3, r1{name}, 0x0.b00, 0x0"));
+        }
+        /* a half swizzle only (`b0022`) is no 8-bit widen */
+        let i = Ins::new(
+            Op::LshiftOrV4i8,
+            &[Dest { idx: Idx::Reg(3), swz: Swz::H01 }],
+            &[r(1).swz(Swz::B0022), lut(0), b0],
+        );
+        assert_eq!(pack_one(&i, 0), Err(MaliError::Defect(Defect::Operand)));
     }
 
     #[test]

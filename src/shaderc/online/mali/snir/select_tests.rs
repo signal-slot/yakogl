@@ -996,15 +996,17 @@ fn each_16_bit_alu_refusal_is_by_name() {
     assert_eq!(fs_text(fs_shader(&format!("{pair}    16x2   %1 = ixor %0, %0\n"))), alu("ixor"));
 }
 
-/// A form Mesa lowers to an instruction the BIR has not is refused by the
-/// passes after selection ([`super::super::MaliError::BirLacksOp`]): a
-/// 16-bit select of a pair whose condition is a whole word, which
-/// `va_lower_isel` makes `CSEL.v2u16` (deqp_intval3_idx_tmp_vec3_dynwrite_fs's
-/// `bcsel_pan` of a `vec2` of the `i2i16` of two equal `iand`s, which
-/// `bi_opt_cse` makes one only after copy propagation has left their
-/// `MKVEC.v2i16` a word; here of two varying lanes' compares).
+/// A 16-bit select of a pair whose condition is a whole word is
+/// `CSEL.v2u16.eq mask, 0, a, b` after the passes (`va_lower_isel`'s
+/// `bi_csel_from_mux`, opt.rs `lower_isel`; it was refused as
+/// `MaliError::BirLacksOp` while the BIR had no such op):
+/// deqp_intval3_idx_tmp_vec3_dynwrite_fs's `bcsel_pan` of a `vec2` of the
+/// `i2i16` of two equal `iand`s, which `bi_opt_cse` makes one only after
+/// copy propagation has left their `MKVEC.v2i16` a word; here of two
+/// varying lanes' compares. The words of whole programs with it are
+/// compared with Mesa's in tests/mali_birlacks.rs.
 #[test]
-fn a_form_the_bir_lacks_is_refused_after_selection() {
+fn a_16_bit_select_on_a_whole_word_is_csel_v2u16() {
     let text = fs_shader(
         "    32x2   %20 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
     32     %0 = load_const (0x00000000)
@@ -1035,8 +1037,22 @@ fn a_form_the_bir_lacks_is_refused_after_selection() {
     let ubo = super::super::select::UboLayout::NONE;
     let out = arena.alloc_filled(MAX_CODE_WORDS, 0u64).unwrap();
     let mut layout = fau::Layout::EMPTY;
-    let r = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default());
-    assert_eq!(r.err(), Some(super::super::MaliError::BirLacksOp));
+    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default()).unwrap();
+    let texts: Vec<String> = out[..c.words]
+        .iter()
+        .map(|&w| {
+            let mut s = String::new();
+            super::super::isa::describe_word(w, &mut s).expect("a Valhall word");
+            s
+        })
+        .collect();
+    let csel: Vec<&String> = texts.iter().filter(|t| t.starts_with("CSEL.")).collect();
+    assert_eq!(csel.len(), 1, "{texts:#?}");
+    /* the mask, the table's zero, then the two fp16 pairs, every source
+     * read whole (the pairs are FAU constants of one row; an instruction
+     * reads one FAU word of it, so the other is moved first) */
+    assert_eq!(csel[0], "CSEL.v2u16.eq.wait0126 r0, r0^, 0x0, u2.w0, r1^", "{texts:#?}");
+    assert!(!texts.iter().any(|t| t.starts_with("MUX.")), "{texts:#?}");
 }
 
 /// gl_FragCoord's state uniform `gl_FbWposYTransform` takes four fp32
