@@ -374,6 +374,24 @@ config DEQP_MP2_LANE_Z_LEVEL
 	  on. The menu needs YAKOGL_VIVANTE_ST (the DK's profile), so no
 	  other board's image has either symbol.
 
+config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
+	bool "Compile the level draw with the fragment z/w split off (test knob)"
+	default n
+	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
+	help
+	  The ST row splits fragment mul/mad z and w by default
+	  (ChipProfile::fs_mul_zw_split, docs/notes/stm32mp257f-dk-lane-z.md
+	  6.8), which hides the lane-z fault, so the level draw would read
+	  "exact" on every boot. This calls the library's test knob
+	  gc_debug_set_lane_z_literals(2) (constant-file literals, no split)
+	  around the level program's compile only and restores the previous
+	  mode after it; the cases keep the default compile. Without it the
+	  level line is "level=n/a step=unsplit-off rc=0": the level cannot be
+	  read. A level-reading session passes
+	  -DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y; no board conf sets it
+	  (a probe symbol for tools/cts/check-deqp-images.py: default n,
+	  depends on DEQP_TEST_KNOBS).
+
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL

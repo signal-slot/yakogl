@@ -24,6 +24,11 @@
  * mp2_bootstate's verdict word over the frame, its "none" printed as
  * "exact"; alpha is mp2_bootstate's alpha word of the centre pixel
  * (docs/notes/stm32mp257f-dk-lane-z.md), last on the line; n/a when the frame was not drawn, with "step=<step> rc=<rc>".
+ * The ST row splits fragment mul/mad z and w by default (section 6.8), which
+ * hides the fault, so the level program is compiled with the lane-z knob in
+ * mode 2 (no split; the mode before it is restored right after the compile)
+ * under CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT. Without it nothing is drawn and
+ * the line is "level=n/a step=unsplit-off rc=0": the level cannot be read.
  * Then the knob mode the cases run under (CONFIG_DEQP_MP2_LANE_Z_MODE):
  *   deqp: lane-z mode=0
  * or, for a mode other than 0, set through gc_debug_set_lane_z_literals
@@ -44,6 +49,15 @@
 #define LANE_Z_MODE CONFIG_DEQP_MP2_LANE_Z_MODE
 /* the library's test knob (CONFIG_YAKOGL_TEST_KNOBS, src/core/gpu/vivante/knobs_lane_z.rs) */
 int gc_debug_set_lane_z_literals(int mode);
+#endif
+
+#ifdef CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
+/* The same knob, for the level draw's own compile (see deqp_mp2_lane_z). */
+int gc_debug_set_lane_z_literals(int mode);
+/* knobs_lane_z.rs mode 2: float literals in the constant file, and none of
+ * the profile's own fragment mul/mad z/w split (the ST row splits by
+ * default, which hides the fault the level reads). */
+#define LANE_Z_LEVEL_MODE 2
 #endif
 
 void deqp_mp2_lane_z(void);
@@ -106,6 +120,14 @@ void deqp_mp2_lane_z(void)
 	char line[96];
 	int rc = 0;
 
+#ifndef CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
+	/* Without the unsplit level draw the frame would be compiled with the
+	 * ST row's default z/w split, which hides the fault, and read "exact"
+	 * on every boot: say the level cannot be read instead. */
+	dpy = EGL_NO_DISPLAY;
+	step = "unsplit-off";
+	goto out;
+#endif
 	if (!eglInitialize(dpy, NULL, NULL)) {
 		rc = eglGetError();
 		goto out;
@@ -123,7 +145,16 @@ void deqp_mp2_lane_z(void)
 		goto out;
 	}
 	step = "compile";
+#ifdef CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
+	/* the level program compiles with the split off; the mode before it is
+	 * back before anything else compiles (the cases run on the default) */
+	int prev = gc_debug_set_lane_z_literals(LANE_Z_LEVEL_MODE);
+
 	p = program(tex_vs_src, tex_scaled_fs_src);
+	gc_debug_set_lane_z_literals(prev);
+#else
+	p = program(tex_vs_src, tex_scaled_fs_src);
+#endif
 	if (!p) {
 		rc = -EINVAL;
 		goto out;
