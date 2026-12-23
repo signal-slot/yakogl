@@ -109,7 +109,7 @@ fn hooks() -> &'static BackendHooks {
 /// (`pvr_debug_set_narrow_la(0)`, `gc_debug_set_narrow_la(0)`, gl_test 132);
 /// the V3D always, as the TMU's R8 and RG8 with a swizzle (Mesa's L8_UNORM,
 /// A8_UNORM and L8A8_UNORM rows; the V3D's `texture::tmu_format`); the Mali
-/// samples nothing yet (`mali::backend::SAMPLED_TEXFMTS`) and says no.
+/// samples no narrow class (`mali::backend::SAMPLED_TEXFMTS`) and says no.
 pub fn narrow_la_texels() -> bool {
     (hooks().narrow_la_texels)()
 }
@@ -295,7 +295,7 @@ pub(crate) mod stand_in {
     use core::sync::atomic::{AtomicBool, Ordering};
 
     /// The narrow luminance/alpha store: every GPU's default but the Mali's,
-    /// which samples nothing yet.
+    /// which samples no narrow class.
     const NARROW_LA: bool = !cfg!(feature = "gpu-mali");
     /// The 4x window surface: the PowerVR and the Mali; the GC7000's and
     /// the V3D's switch is off by default.

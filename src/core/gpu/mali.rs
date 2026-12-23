@@ -16,10 +16,17 @@
 /// `mali_depth_resolve` (docs/notes/mali-depth-only.md).
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
 
-/// The texel formats this backend samples (`backend::sampled_texfmts`):
-/// none, until the texture descriptor (`genxml::v10::Texture`, `Plane`) is
-/// written by a draw.
-pub const SAMPLED_TEXFMTS: u32 = 0;
+/// The ES 3.0 texel classes this backend samples (`backend::sampled_texfmts`,
+/// bit [`crate::backend::gles_texfmt_bit`]): RGBA32I and RGBA32UI, each
+/// read in place as Mesa 26.2.1 panfrost reads R32G32B32A32_SINT/UINT on
+/// v10 (`RGBA32I` / `RGBA32UI` in the RGBA order, pan_format.c:443, 547;
+/// clump RAW128 by its 16-byte block, pan_texture.c:303-323;
+/// `mali::backend::texel_format`). So glTexImage2D(GL_RGBA32I / GL_RGBA32UI)
+/// is storage, and with [`INTEGER_RT_FORMATS`] a complete colour attachment
+/// (gl_test 228). The GL core's own classes (RGBA8, the float trio) are
+/// sampled too but not listed; no other ES 3.0 class is.
+pub const SAMPLED_TEXFMTS: u32 =
+    (1 << crate::backend::GLES_TEXFMT_RGBA32I) | (1 << crate::backend::GLES_TEXFMT_RGBA32UI);
 
 /// The integer colour surfaces it renders (`backend::INTEGER_RT_FORMATS`,
 /// bit `format - GLES_SURF_INT_FIRST`): RGBA32I and RGBA32UI, each a RAW128

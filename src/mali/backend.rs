@@ -2209,8 +2209,8 @@ struct TexelFormat {
     texel_bytes: u32,
 }
 
-/// The formats this backend samples (Mesa 26.2.1 pan_format.c:231-241, 508,
-/// 528, 538, 548); None for any other.
+/// The formats this backend samples (Mesa 26.2.1 pan_format.c:231-241, 443,
+/// 508, 528, 538, 547, 548); None for any other.
 fn texel_format(texfmt: u8) -> Option<TexelFormat> {
     use backend::{GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2_RGBA, GLES_TEXFMT_ETC2_RGB_PT, GLES_TEXFMT_RGBA8};
     const SRGB: u32 = 1 << 20;
@@ -2249,6 +2249,28 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
             texel_bytes: 8,
+        },
+        /* ES 3.0's GL_RGBA32I / GL_RGBA32UI (and GL_R32I, GL_RG32I,
+         * GL_R32UI, GL_RG32UI, which the GL core stores in them with the
+         * missing channels (0, 0, 1), src/gl/es3_formats.rs): Mesa's
+         * R32G32B32A32_SINT / _UINT, `RGBA32I RGBA` / `RGBA32UI RGBA`
+         * (pan_format.c:547, 443), 16-byte texels RAW128 (`pan_clump_format`
+         * by block size, pan_texture.c:303-323); read unfiltered (an
+         * integer texture is complete with NEAREST filters only, ES 3.0.6
+         * 3.8.13) by an `isampler2D` / `usampler2D` */
+        backend::GLES_TEXFMT_RGBA32I => TexelFormat {
+            format: Format::RGBA32I.0 << 12 | RgbComponentOrder::RGBA.0,
+            clump: ClumpFormat::RAW128,
+            swizzle: frame::SWIZZLE_RGBA,
+            block_bytes: 0,
+            texel_bytes: 16,
+        },
+        backend::GLES_TEXFMT_RGBA32UI => TexelFormat {
+            format: Format::RGBA32UI.0 << 12 | RgbComponentOrder::RGBA.0,
+            clump: ClumpFormat::RAW128,
+            swizzle: frame::SWIZZLE_RGBA,
+            block_bytes: 0,
+            texel_bytes: 16,
         },
         /* GL_R16F: Mesa's R16_FLOAT, `R16F` in the R001 order (RGB1 on
          * v9+), RAW16, read through Mesa's R001 swizzle (0xB20,
