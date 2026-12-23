@@ -30,6 +30,10 @@
 //! is `compiles` or `refused|<step>|<rc>|<log>`, each stage six fields
 //! ([`StageRow::fields`]). A tool for the script and for planning the
 //! translation work: it pins no count and fails on nothing.
+//!
+//! With `SNIR_DEQP_DUMP=<dir>`, a program whose words differ from Mesa's
+//! also writes `<name>.<region>.ours.words` and `.ref.words` there (one
+//! hex word per line, the first differing region), for `--dump-words`.
 
 extern crate std;
 use std::format;
@@ -104,6 +108,7 @@ fn flat(s: &str) -> String {
 
 /// A program's inputs.
 struct Program<'p> {
+    name: Option<&'p str>,
     vs: &'p str,
     fs: &'p str,
     fp16: &'p [Vec<String>; 2],
@@ -239,6 +244,18 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
     }
     row.nir = Some(Ok(()));
     row.select = Some(Ok(()));
+    if let (Some(dir), Some(json), Some(name)) = (std::env::var_os("SNIR_DEQP_DUMP"), p.json, p.name) {
+        let d = match &fs_prog {
+            Some(prog) => select_tests::fragment_differing_words(prog, json),
+            None => select_tests::vertex_differing_words(&vs_progs, json),
+        };
+        if let (Some((label, ours, theirs)), false) = (d, p.moved) {
+            let hex = |w: &[u64]| w.iter().map(|x| format!("{x:016x}\n")).collect::<String>();
+            let at = |side: &str| std::path::Path::new(&dir).join(format!("{name}.{label}.{side}.words"));
+            std::fs::write(at("ours"), hex(&ours)).expect("the dump directory");
+            std::fs::write(at("ref"), hex(&theirs)).expect("the dump directory");
+        }
+    }
     row.words = p.json.map(|json| match &fs_prog {
         _ if p.moved => Verdict::Refused(MOVED.into()),
         Some(prog) => select_tests::fragment_verdict(prog, json),
@@ -316,7 +333,7 @@ fn the_new_path_on_the_deqp_programs() {
             let row = match &inputs {
                 Err(e) => StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))),
                 Ok((fp16, places)) => {
-                    let p = Program { vs: &vs, fs: &fs, fp16, places, json: json.as_deref(), moved };
+                    let p = Program { name: Some(&name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref(), moved };
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| new_path(&p, stage, &mut buf)))
                         .unwrap_or_else(|e| StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))))
                 }
