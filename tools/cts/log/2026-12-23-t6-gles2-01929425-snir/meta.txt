@@ -1,0 +1,10 @@
+commit=019294258e2440cf6a72e80754bbae489dde8648
+session=adhoc
+rows=1-76
+tree=tools/cts/mali-gles2-tree.txt
+boot_id_before=f349e8af-3227-4625-9063-2a579337db75
+boot_id_after=f349e8af-3227-4625-9063-2a579337db75
+kernel=6.18.55-current-rockchip64
+lib=libGLESv2.so.2:afdd63b0dd76,libEGL.so.1:b7cb2d36423e,features=report-es2+mali-shader-nir
+started=2026-12-23T09:30:33Z
+ended=2026-12-23T09:47:19Z
