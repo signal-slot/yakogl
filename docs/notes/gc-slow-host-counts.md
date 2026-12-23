@@ -630,9 +630,10 @@ Reading rule for session A, shadow:
 | kicks (`Lag`, `Done`) | 3 | 3 | 0 |
 | waits outside the swap (`Lag`; `Done` 0) | 1 | 1 | 0 |
 | RS jobs, fill | 4 | 4 | 0 |
-| RS jobs, linear to tiled / tiled to linear | 0 / 0 | 0 / 0 | 0 |
+| RS jobs, linear to tiled / tiled to linear (copy-back) | 0 / 0 | 0 / 1 | +1 |
 | draws in the streams | 12 | 12 | 0 |
-| draws taking early depth | 0 | 0 | 0 |
+| draws taking a tiled shadow | 0 | 1 | +1 |
+| draws taking early depth | 0 | 1 | +1 |
 | stream words | 2924 | 2924 | 0 |
 | CPU depth resolves (1600x1200) | 1 | 1 | 0 |
 
@@ -1088,9 +1089,9 @@ Estimated ms a frame, **host-derived**:
   levels (`gc-tiled-wire.md` W11).
 - **Shadow: 0 ms**, no chain. **Refract: 0 ms**: its colour chain waits for
   W12 (`gc-tiled-wire.md` W11b: the colour is mipmapped; the depth texture alone no
-  longer refuses it, since W12a's shadow arm takes it). Read the harness's
-  `draws_tiled_shadow` for refract off `gc_scene_kicks_tiled`'s current run,
-  not from this paragraph.
+  longer refuses it, since W12a's shadow arm takes it). Refract's
+  `draws_tiled_shadow` in `gc_scene_kicks_tiled`'s current run is **1** with
+  `gc_tiled_rt` on (0 off), with 1 early-depth draw and 1 RS copy-back.
 
 Assumptions: W11b follows W10; the chain's level 0 is the W4 shadow of the
 terrain pass, so no resolve is wanted before it; the overlay's draw into the
@@ -1152,15 +1153,14 @@ all three of those plus `gc_chain_open_kick` (C5) on.
 | shadow | + `gc_tiled_sample` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 275 |
 | shadow | all on | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 276 |
 | refract | off | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 297 |
-| refract | `gc_tiled_rt` | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 298 |
-| refract | + `gc_tiled_sample` | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 299 |
-| refract | all on | 2 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 300 |
+| refract | `gc_tiled_rt` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 298 |
+| refract | + `gc_tiled_sample` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 299 |
+| refract | all on | 2 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 300 |
 
-- **Refract's three knob-on rows above are the state before W12a** (0 / 0
-  draws with a tiled shadow, no copy-back). Since W12a refract's pass takes a
-  tiled shadow and early depth with `gc_tiled_rt` on, 1 / 1 draws and one RS
-  copy back (`tests/gc_scene_kicks_tiled.rs` header table); read its counts
-  there. Its kicks (3) and RS other jobs (4) did not change.
+- **Refract's three knob-on rows above are W12a's**: since W12a refract's
+  pass takes a tiled shadow and early depth with `gc_tiled_rt` on (1 / 1
+  draws, one RS copy-back, RS total 5), as the run of `gc_scene_kicks_tiled`
+  prints. Its kicks (3, 2 with C5) and RS other jobs (4) did not change.
 
 - **Terrain's two copy-backs** stay in every knob-on setting, including
   `gc_tiled_sample` (test header, lines 49-55: why no later draw takes the
@@ -1195,8 +1195,10 @@ copy-back + other.
 | terrain | **on** | off | 11 | 11 / 0 | 2 | **0** | 9 | **11** | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:92` |
 | terrain | **on** | on | 1 | 0 / 1 | 2 | **0** | 9 | **11** | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:93` |
 | shadow | off or on | off or on | 2 | 0 / 1 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `tests/gc_scene_kicks_chain.rs:102`, `:104`, rows `:109`-`:112` |
-| refract | off or on | off | 3 | 2 / 1 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `tests/gc_scene_kicks_chain.rs:121`, `:120`, rows `:127`, `:129` |
-| refract | off or on | on | 2 | 0 / 1 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `tests/gc_scene_kicks_chain.rs:122`, `:120`, rows `:128`, `:130` |
+| refract | off | off | 3 | 2 / 1 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `tests/gc_scene_kicks_chain.rs`, `refract_chain_off_and_on` |
+| refract | off | on | 2 | 0 / 1 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | same |
+| refract | **on** | off | 3 | 2 / 1 | 0 | **0** | 4 | **4** | 12 | 1 / 1 | same |
+| refract | **on** | on | 2 | 0 / 1 | 0 | **0** | 4 | **4** | 12 | 1 / 1 | same |
 
 - Waits in the Done column are 0 in every row (`:85`, `:94`, `:103`, `:121`-`:122`).
 - **Terrain**: the chain drops the 2 copy-backs (`:92`, `:93`; the test doc
@@ -1205,5 +1207,6 @@ copy-back + other.
   rows (`:90`, `:91`). RS total 14 to 11 with C5 off, 13 to 11 with C5 on.
 - **Shadow**: the chain changes nothing; every column is the same
   (`:102`-`:112`, doc line 98-99).
-- **Refract**: the chain changes nothing; only C5 moves it, 3 kicks to 2
-  (`:121`-`:131`, doc line 117).
+- **Refract**: the chain drops its 1 copy-back (RS total 5 to 4), as
+  terrain's; only C5 moves the kicks, 3 to 2. The tiled-shadow / early-depth
+  draws (1 / 1) are W12a's and equal in all four rows (the test run above).
