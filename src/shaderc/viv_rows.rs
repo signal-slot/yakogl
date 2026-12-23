@@ -98,13 +98,24 @@ impl VivRows {
     /// varying has a row of its own at lane x, else every varying's row and
     /// lane, and the rows before `gl_PointCoord`'s.
     pub fn of_fragment(viv: &ShcViv) -> VivRows {
-        let list = viv.inputs();
-        let varying = |i: usize| !list[i].is_pad() && list[i].slot >= VARYING_SLOT_VAR0;
-        let rows = crate::shaderc::viv_rows(list).filter(|r| (r.first..r.end).any(|i| list[i].is_pad() || varying(i)));
-        let packed = crate::shaderc::viv_rows(list).any(|r| r.end - r.first > 1);
+        let packed = crate::shaderc::viv_rows(viv.inputs()).any(|r| r.end - r.first > 1);
         if !packed {
             return VivRows::NONE;
         }
+        VivRows::of_list(viv)
+    }
+
+    /// The plan a fragment shader's record holds, written out even when no
+    /// row is shared: every varying at the row and lane its input list
+    /// gives it. For a record with no shared row this is the explicit
+    /// row-per-varying plan, which [`VivRows::of_link`] gives a fragment
+    /// shader whose own packing would share a row the vertex shader's rows
+    /// keep apart (`Compiled::viv_rows_unshared`, online/backend.rs); NONE
+    /// for a record that reads no varying.
+    pub fn of_list(viv: &ShcViv) -> VivRows {
+        let list = viv.inputs();
+        let varying = |i: usize| !list[i].is_pad() && list[i].slot >= VARYING_SLOT_VAR0;
+        let rows = crate::shaderc::viv_rows(list).filter(|r| (r.first..r.end).any(|i| list[i].is_pad() || varying(i)));
         let n_rows = rows.count();
         let places = (0..list.len())
             .filter(|&i| varying(i))
@@ -118,7 +129,8 @@ impl VivRows {
 /// varyings are put in the rows and lanes the
 /// vertex shader writes them in, a row of the fragment shader for each row
 /// of the vertex shader it reads from, in the order it first reads them.
-/// NONE when every varying is in a vertex row of its own, at lane x; the
+/// NONE when every varying is in a vertex row of its own, at lane x, and
+/// `fs` keeps every varying in a row of its own as well; the
 /// link compares the plan with `VivRows::of_fragment(fs)` and keeps `fs`
 /// when they are the same. A varying the vertex shader does not
 /// write is left out (the link reads it as 0, or refuses the program).
@@ -155,7 +167,16 @@ impl VivRows {
             places[n] = (io.slot - VARYING_SLOT_VAR0, row as u8, lane);
             n += 1;
         }
-        if !moved {
+        /* Every varying in a vertex row of its own, at lane x: the
+         * row-per-varying layout. NONE stands for it only when the fragment
+         * shader's own packing is that layout too: compiled with NONE, a
+         * fragment shader packs what it reads by itself, and two varyings
+         * the vertex shader keeps in two rows would then share one
+         * (dEQP-GLES2 shaders.random.exponential.fragment.66: d, i, k, l
+         * fill the vertex shader's first row and q opens the second; the
+         * fragment shader reads only d and q, and packed them as one row).
+         * Otherwise the plan is written out, one row per varying. */
+        if !moved && VivRows::of_fragment(&fs.viv).is_none() {
             return VivRows::NONE;
         }
         VivRows::from_places(n_rows, places[..n].iter().copied()).unwrap_or(VivRows::NONE)
