@@ -2,13 +2,21 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # pvr-uniform-random-image-buffer: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Compile failed. uniform_api.random.83, the same cause, stays in
-# pvr-uniform-random83.txt (one case, one family). PowerVR: uniform_api.random.23 and .83 have a long vertex
-# shader (struct arrays of matrices, each compared inline) that builds to more
-# USC code than chain::MAX_IMAGE_BYTES held (64 KiB); encode_closed
-# (src/shaderc/online/powervr/assemble.rs) refused it with "the shader does not
-# fit the buffer". Issue #313. Fixed by a0ee07e34 (a 128 KiB image buffer),
-# expected to flip on rerun: it is not an ancestor of these cases' build
-# 637c0dd5. Pinned by d23072f95 (tests/pvr_uniform_random_compile.rs, which
-# fails at a0ee07e34^ and passes at the tip).
+# Compile failed. PowerVR: uniform_api.random.23 and .83 have a long vertex
+# shader (50 active uniforms, struct arrays of matrices and samplers, each
+# compared inline) that builds to more USC code than chain::MAX_IMAGE_BYTES
+# held (64 KiB); encode_closed (src/shaderc/online/powervr/assemble.rs)
+# refused it with "the shader does not fit the buffer". Not the uniform or
+# constant budget, not a refused shape: only the size of the image buffer.
+# Not the X2's gc-default-uniform-overflow. Issue #313.
+# Fixed by a0ee07e34 (a 128 KiB image buffer), expected to flip on rerun: it
+# is not an ancestor of these cases' build 637c0dd5 (slice
+# 2026-12-11-am62p-gles3-637c0dd5-rows42-46). Pinned by d23072f95
+# (tests/pvr_uniform_random_compile.rs, which fails at a0ee07e34^ and passes
+# at the tip) and, for .83, tests/es3_uniform_random83_pvr.rs (features
+# host-test,gpu-powervr,shaderc-online). One case, one family: .83 was in
+# the former pvr-uniform-random83.txt, merged here because the cause is the
+# same. The family stays until an AM62P slice of the uniform_api row built
+# after a0ee07e34 shows both cases passing.
 dEQP-GLES3.functional.uniform_api.random.23	^Compile failed$
+dEQP-GLES3.functional.uniform_api.random.83	^Compile failed$
