@@ -209,6 +209,21 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
                 row.nir = Some(Err(piped(e)));
                 return row;
             }
+            /* the uniforms the link moved into the vertex shader, as
+             * the product names them (product.rs `run`) */
+            let m = match super::super::lower_source(SHC_STAGE_FRAGMENT, p.fs.as_bytes(), &[], &arena)
+                .map_err(|e| format!("the old front end: {e:?}"))
+                .and_then(|fl| {
+                    let moved = super::select::moved_uniforms(&m, &fl.module, vsh).map_err(refusal)?;
+                    super::select::with_moved(&m, &fl.module, &moved, &arena).map_err(refusal)
+                }) {
+                Ok(m) => m,
+                Err(e) => {
+                    row.nir = Some(Ok(()));
+                    row.select = Some(Err(e));
+                    return row;
+                }
+            };
             match select_tests::variant_of(&m, vsh, &mut layout, &arena) {
                 Ok(prog) => vs_progs.push(prog),
                 Err(e) => {
