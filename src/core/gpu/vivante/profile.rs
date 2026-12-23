@@ -193,7 +193,7 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     non_power_of_two: true,            // :4921
     wideline_triangle_emu: true,       // :5182
     no_oneconst_limit: true,           // :5131
-    reads_lane_z_literals: false,      // measured: the lane-z literal fault (stm32mp257f-dk-p9.md), no board run yet
+    reads_lane_z_literals: false,      // measured: DK sweeps 2026-12-22-mp2-gles2-f2538b20 (stm32mp257f-dk-lane-z.md)
     fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
     vs_mul_zw_split: true,             // measured: lane-z knob mode 11 on the DK (stm32mp257f-dk-lane-z.md 6.9)
     no_index_const_on_a0: true,        // :5130
