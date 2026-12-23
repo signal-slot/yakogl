@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gles2-27e77735-flopinit: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=27e77735f63fb2477e8903e2befd1d6883c737a9
+date=2026-12-23
+result=none
+variant=flop-reset-init
+scope=dEQP-GLES2 shards 34, 46..48 of the 138-shard plan at 27e77735 with the driver option CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y (the PPU flop-reset job at every ring init) and CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y; no case ran: the GPU bring-up stops at the front end's idle wait; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
