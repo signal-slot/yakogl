@@ -151,13 +151,26 @@
 //!   `mul`/`mad` splits; one more temporary when a shader has one. No
 //!   profile does this; a diagnostic A/B mode, no board run has checked it.
 //!   Pinned in tests/vivante_lane_z_r1_lowering.rs.
+//! - [`LANE_Z_VS_OUT_SPLIT`] (13, debug name `vs-out-split`): mode 11, and
+//!   the vertex split treats the shader's output registers (the position,
+//!   the point size, the varyings) like temporaries, so no vertex `mul` or
+//!   `mad` writes lane z or w of any register
+//!   (`shaderc::online::vivante::vs_split`, called with no output
+//!   registers). Plan #443's vs-out-split, for vs-fsat-study's finding: the
+//!   wrong vertex values of the DK's gl_test case 182, which change from boot
+//!   to boot, come from vertex `mul`/`mad` writes to lanes z/w of an output
+//!   register, which mode 11 (and the ST default) leaves as they were. The
+//!   rewrite keeps every value: the lanes are computed in `T.xy` and a `mov`
+//!   copies them into the output's z and w. No profile does this; a
+//!   diagnostic A/B mode, no board run has checked it. Pinned in
+//!   tests/vivante_lane_z_vs_out_split.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 1-3 leave every `mul` and
 //! `mad` where it was on every row; mode 0 and modes 5-9 compile as the
 //! profile does (both splits on the ST row only); modes 4 and 10 leave
-//! every vertex shader unsplit on every row; modes 11 and 12 split both
-//! stages on every row. Modes 0-4 and 10-12 write the draw state as it was before the
+//! every vertex shader unsplit on every row; modes 11-13 split both
+//! stages on every row (mode 13 the vertex outputs too). Modes 0-4 and 10-13 write the draw state as it was before the
 //! knob, every mode but 6 writes the context init as it was before it, and
 //! every mode but 7 opens a frame with the context init.
 //!
@@ -227,6 +240,11 @@ pub const LANE_Z_FS_DP_SPLIT: i32 = 10;
 /// `dp4` computed as a `mul`/`mad` chain in lane x (`dp-mul-mad`,
 /// r1-study's H1). Never a profile's compile: a test mode only.
 pub const LANE_Z_DP_MUL_MAD: i32 = 12;
+/// [`LANE_Z_VS_ZW_SPLIT`], and the vertex split takes the output registers
+/// too: no vertex `mul` or `mad` writes lane z or w of any register
+/// (`vs-out-split`, vs-fsat-study). Never a profile's compile: a test mode
+/// only.
+pub const LANE_Z_VS_OUT_SPLIT: i32 = 13;
 
 /// The extra context-init state word `part` writes under `mode` right after
 /// `SH_CONFIG`: `Some((register, value))` only for modes 8 and 9 on the ST
@@ -293,7 +311,7 @@ pub const fn s20_literals_for(mode: i32) -> bool {
 /// [`LANE_Z_LITERALS_PROFILE`] and every other value.
 pub const fn fs_zw_split_for(mode: i32) -> bool {
     match mode {
-        LANE_Z_VS_ZW_SPLIT | LANE_Z_DP_MUL_MAD => true,
+        LANE_Z_VS_ZW_SPLIT | LANE_Z_DP_MUL_MAD | LANE_Z_VS_OUT_SPLIT => true,
         LANE_Z_FS_ZW_SPLIT => true,
         LANE_Z_FS_DP_SPLIT => true,
         LANE_Z_LITERALS_IMMEDIATE | LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
@@ -388,13 +406,13 @@ pub fn fs_zw_split() -> bool {
 }
 
 /// The mode whose literal placement `mode` compiles with: mode 4
-/// ([`LANE_Z_FS_ZW_SPLIT`]) for [`LANE_Z_VS_ZW_SPLIT`] and
-/// [`LANE_Z_DP_MUL_MAD`], `mode` itself for every other value.
-/// [`f20_literals`] and [`s20_literals`] ask [`f20_literals_for`] and
-/// [`s20_literals_for`] with it, so those two answer for the literal modes
-/// and not for modes 11 and 12.
+/// ([`LANE_Z_FS_ZW_SPLIT`]) for [`LANE_Z_VS_ZW_SPLIT`],
+/// [`LANE_Z_DP_MUL_MAD`] and [`LANE_Z_VS_OUT_SPLIT`], `mode` itself for
+/// every other value. [`f20_literals`] and [`s20_literals`] ask
+/// [`f20_literals_for`] and [`s20_literals_for`] with it, so those two
+/// answer for the literal modes and not for modes 11-13.
 pub const fn literal_mode_for(mode: i32) -> i32 {
-    if mode == LANE_Z_VS_ZW_SPLIT || mode == LANE_Z_DP_MUL_MAD {
+    if mode == LANE_Z_VS_ZW_SPLIT || mode == LANE_Z_DP_MUL_MAD || mode == LANE_Z_VS_OUT_SPLIT {
         LANE_Z_FS_ZW_SPLIT
     } else {
         mode
@@ -402,14 +420,14 @@ pub const fn literal_mode_for(mode: i32) -> i32 {
 }
 
 /// Whether a vertex shader's `mul`s and `mad`s that write temporaries are
-/// kept out of lanes z and w under `mode`: true for [`LANE_Z_VS_ZW_SPLIT`]
-/// and [`LANE_Z_DP_MUL_MAD`], false for the literal arms 1-3 and for the fragment-only split modes
+/// kept out of lanes z and w under `mode`: true for [`LANE_Z_VS_ZW_SPLIT`],
+/// [`LANE_Z_DP_MUL_MAD`] and [`LANE_Z_VS_OUT_SPLIT`], false for the literal arms 1-3 and for the fragment-only split modes
 /// [`LANE_Z_FS_ZW_SPLIT`] and [`LANE_Z_FS_DP_SPLIT`] (an A/B against the
 /// vertex split), and the profile's answer ([`super::VS_ZW_SPLIT`], true on
 /// the ST row only) for [`LANE_Z_LITERALS_PROFILE`] and every other value.
 pub const fn vs_zw_split_for(mode: i32) -> bool {
     match mode {
-        LANE_Z_VS_ZW_SPLIT | LANE_Z_DP_MUL_MAD => true,
+        LANE_Z_VS_ZW_SPLIT | LANE_Z_DP_MUL_MAD | LANE_Z_VS_OUT_SPLIT => true,
         LANE_Z_LITERALS_IMMEDIATE | LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
         LANE_Z_FS_ZW_SPLIT | LANE_Z_FS_DP_SPLIT => false,
         _ => super::VS_ZW_SPLIT,
@@ -420,6 +438,20 @@ pub const fn vs_zw_split_for(mode: i32) -> bool {
 /// `mad`s out of lanes z and w: what codegen asks, after allocation.
 pub fn vs_zw_split() -> bool {
     vs_zw_split_for(mode())
+}
+
+/// Whether the vertex split under `mode` takes the output registers too
+/// (every vertex `mul`/`mad` kept out of lanes z and w, the outputs'
+/// included): true only for [`LANE_Z_VS_OUT_SPLIT`]; no profile does it.
+pub const fn vs_out_split_for(mode: i32) -> bool {
+    mode == LANE_Z_VS_OUT_SPLIT
+}
+
+/// Whether a vertex shader compiled now splits the `mul`s and `mad`s that
+/// write its output registers too: what codegen asks when it hands the
+/// vertex split its output registers.
+pub fn vs_out_split() -> bool {
+    vs_out_split_for(mode())
 }
 
 /// The knob as it stands: [`LANE_Z_LITERALS_PROFILE`] unless a test set it.
@@ -466,8 +498,8 @@ pub fn set_mode(mode: i32) -> i32 {
 /// with every fragment-shader dot product kept out of lanes z and w too, 11
 /// mode 4 with the vertex `mul`/`mad` split too, 12 mode 11 with every
 /// `dp3` and `dp4` of both stages computed as a `mul`/`mad` chain in lane
-/// x); returns the
-/// previous mode, so a caller can put it back. A test knob: it
+/// x, 13 mode 11 with the vertex outputs' `mul`s and `mad`s split too);
+/// returns the previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].
 #[cfg(feature = "test-knobs")]
