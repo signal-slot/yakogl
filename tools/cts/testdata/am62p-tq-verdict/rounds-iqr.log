@@ -1,0 +1,22 @@
+gl: other case
+tq-round: 0 tq_us=150 render_us=400
+tq-round: 1 tq_us=155 render_us=410
+tq-round: 2 tq_us=160 render_us=420
+tq-round: 3 tq_us=165 render_us=430
+tq-round: 4 tq_us=170 render_us=400
+tq-round: 5 tq_us=175 render_us=410
+tq-round: 6 tq_us=180 render_us=420
+tq-round: 7 tq_us=185 render_us=430
+tq-round: 8 tq_us=190 render_us=400
+tq-round: 9 tq_us=195 render_us=410
+tq-round: 10 tq_us=200 render_us=420
+tq-round: 11 tq_us=205 render_us=430
+tq-round: 12 tq_us=210 render_us=400
+tq-round: 13 tq_us=215 render_us=410
+tq-round: 14 tq_us=220 render_us=420
+tq-round: 15 tq_us=225 render_us=430
+tq-round: 16 tq_us=230 render_us=400
+tq-round: 17 tq_us=235 render_us=410
+tq-round: 18 tq_us=240 render_us=420
+tq-round: 19 tq_us=245 render_us=430
+tq-probe: render_us=410 tq_us=195 n=50 verdict=PASS

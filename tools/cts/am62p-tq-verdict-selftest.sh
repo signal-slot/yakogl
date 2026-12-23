@@ -4,7 +4,7 @@
 #
 # am62p-tq-verdict.py on small synthetic gl_test logs: go, no-go, the middle
 # band (no-go for now), a FAIL line, too few rounds, a skipped case, and
-# per-round lines giving median and IQR.
+# per-round lines (rounds.log, rounds-iqr.log) giving median and IQR.
 # gate-row: row: tools   am62p-tq-verdict selftest (the TQ blit go/no-go verdict from a gl_test log)
 # gate-row: run: selftest_row tools/cts/am62p-tq-verdict-selftest.sh
 set -euo pipefail
@@ -22,6 +22,8 @@ for c in go:0:go no-go:0:no-go between:0:no-go fail:1:inconclusive short:1:incon
 done
 out=$(python3 -I "$tool" "$data/rounds.log")
 case $out in *"IQR"*) ;; *) fail "rounds: no IQR in '$out'" ;; esac
+out=$(python3 -I "$tool" "$data/rounds-iqr.log")
+case $out in *"render median 415 us, IQR 15 us"*"tq median 198 us, IQR 48 us"*) ;; *) fail "rounds-iqr: '$out'" ;; esac
 got=0; python3 -I "$tool" >/dev/null 2>&1 || got=$?
 [ "$got" = 2 ] || fail "no argument: exit $got, want 2"
 echo "am62p-tq-verdict selftest: ok"

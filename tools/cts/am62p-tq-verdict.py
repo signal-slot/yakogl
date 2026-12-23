@@ -17,11 +17,12 @@ G = 43 x c x (1 - rho), c = 0.35 ms (case 219) unless --c says otherwise.
   no-go    rho > 2/3, or Q >= R at any distance
   no-go    0.5 < rho <= 2/3 ("no-go for now", the rule's wording)
 
-gl_test prints only the two medians. If the log also carries per-round lines
+gl_test case 252 also prints one line per timing round
 
-    tq-round: render_us=<n> tq_us=<n>
+    tq-round: <i> tq_us=<n> render_us=<n>
 
-(not printed today), their median and IQR are reported beside the verdict.
+When they are present their median and IQR are reported beside the verdict;
+a log without them keeps its verdict unchanged.
 
 Usage: am62p-tq-verdict.py [--c MS] LOG
 Exit 0 for go / no-go, 1 for inconclusive, 2 for a usage error.
@@ -35,7 +36,7 @@ C_MS = 0.35
 MIN_N = 20
 
 LINE = re.compile(r"\btq-probe: render_us=(\d+) tq_us=(\d+|none) n=(\d+) verdict=(PASS|FAIL)\b")
-ROUND = re.compile(r"\btq-round: render_us=(\d+) tq_us=(\d+)\b")
+ROUND = re.compile(r"\btq-round: \d+ tq_us=(\d+) render_us=(\d+)\b")
 SKIP = re.compile(r"case 252 tqprobe: SKIP")
 
 
@@ -55,7 +56,7 @@ def verdict(text, c_ms):
         return "inconclusive", why
     m = found[-1]
     r, q, n, v = int(m[1]), m[2], int(m[3]), m[4]
-    rounds = [tuple(map(int, x.groups())) for x in map(ROUND.search, lines) if x]
+    rounds = [(int(x[2]), int(x[1])) for x in map(ROUND.search, lines) if x]  # (render, tq)
     extra = ""
     if rounds:
         extra = "; render " + spread([a for a, _ in rounds]) + "; tq " + spread([b for _, b in rounds])

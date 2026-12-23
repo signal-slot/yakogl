@@ -21761,18 +21761,22 @@ static void tqprobe_clean(void *p, size_t n) { (void)sys_cache_data_flush_range(
 static void tqprobe_invalidate(void *p, size_t n) { (void)sys_cache_data_invd_range(p, n); }
 #endif
 
-/* the median of `n` samples (sorts them) */
-static uint32_t tqprobe_median(uint32_t *v, int n)
+/* the median of `n` (<= TQPROBE_N) samples; v is left in round order */
+static uint32_t tqprobe_median(const uint32_t *v, int n)
 {
-	for (int i = 1; i < n; i++) {
+	uint32_t s[TQPROBE_N];
+
+	if (n <= 0 || n > TQPROBE_N)
+		return 0u;
+	for (int i = 0; i < n; i++) {
 		const uint32_t x = v[i];
 		int j = i - 1;
 
-		for (; j >= 0 && v[j] > x; j--)
-			v[j + 1] = v[j];
-		v[j + 1] = x;
+		for (; j >= 0 && s[j] > x; j--)
+			s[j + 1] = s[j];
+		s[j + 1] = x;
 	}
-	return n ? (n & 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2u) : 0u;
+	return n & 1 ? s[n / 2] : (s[n / 2 - 1] + s[n / 2]) / 2u;
 }
 
 /* FNV-1a over `n` bytes */
@@ -21936,6 +21940,9 @@ destroy:
 		ok = false;
 	}
 line:
+	if (tq_ran)
+		for (int i = 0; i < TQPROBE_N; i++)
+			pr_info("tq-round: %d tq_us=%u render_us=%u\n", i, (unsigned)tq_us[i], (unsigned)render_us[i]);
 	if (tq_ran)
 		pr_info("tq-probe: render_us=%u tq_us=%u n=%d verdict=%s\n", (unsigned)render_med, (unsigned)tq_med,
 			TQPROBE_N, ok ? "PASS" : "FAIL");
