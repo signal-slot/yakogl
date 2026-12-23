@@ -30,8 +30,10 @@
 //! values become new varyings. The shapes of the other stage pairs
 //! (tessellation, geometry, mesh, transform feedback, indirect indexing,
 //! colours, texture coordinates, 16-bit IO, centroid and sample
-//! interpolation) are refused by name; so is a code motion through a
-//! uniform array or structure element. The fragment shader may have
+//! interpolation) are refused by name. A code motion goes through a
+//! uniform array's element or a structure's member as Mesa's does (the
+//! chain from the variable rebuilt in the vertex shader, a structure type
+//! taken over by its name, `import_type`). The fragment shader may have
 //! control flow: Mesa gathers its loads in every block and its use
 //! post-dominance is over the SSA use graph, the blocks only ordering the
 //! numbering (`nir_calc_use_dominance_impl`); a phi is not movable
@@ -982,9 +984,52 @@ fn update_movable_flags(fs: &mut Shader, lk: &Linkage, i: InstrId) -> R<()> {
                 fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
                 return Ok(());
             }
+            /* the chain from the variable: a parent that cannot move
+             * keeps its element (:3934-3944) */
+            let parent = match dr.deref_type {
+                DerefType::Var => InstrId::NONE,
+                _ => fs.def_instr(fs.src_def(fs.instr_src(i, 0))),
+            };
+            if !parent.is_none() {
+                if need_update_movable_flags(fs, parent) {
+                    update_movable_flags(fs, lk, parent)?;
+                }
+                if fs.instr(parent).pass_flags & flag::UNMOVABLE != 0 {
+                    fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                    return Ok(());
+                }
+            }
             match dr.deref_type {
                 DerefType::Var => fs.instr_mut(i).pass_flags |= flag::MOVABLE,
-                _ => return refuse("a code motion through a uniform array or structure element"),
+                /* a member: its structure's flags (:3951-3954) */
+                DerefType::Struct(_) => {
+                    let f = fs.instr(parent).pass_flags;
+                    fs.instr_mut(i).pass_flags |= f;
+                }
+                /* an element: its array's and its index's interpolation
+                 * if they agree, the one that is not convergent
+                 * (:3956-3991) */
+                DerefType::Array => {
+                    let index = fs.def_instr(fs.src_def(fs.instr_src(i, 1)));
+                    if need_update_movable_flags(fs, index) {
+                        update_movable_flags(fs, lk, index)?;
+                    }
+                    let index_flags = fs.instr(index).pass_flags;
+                    let index_interp = index_flags & flag::INTERP_MASK;
+                    let parent_flags = fs.instr(parent).pass_flags;
+                    let parent_interp = parent_flags & flag::INTERP_MASK;
+                    if parent_interp != flag::INTERP_CONVERGENT
+                        && index_interp != flag::INTERP_CONVERGENT
+                        && parent_interp != index_interp
+                    {
+                        fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                        return Ok(());
+                    }
+                    let f = if parent_interp == flag::INTERP_CONVERGENT { index_flags } else { parent_flags };
+                    fs.instr_mut(i).pass_flags |= f;
+                }
+                /* can_move_deref_between_shaders takes no other type */
+                _ => fs.instr_mut(i).pass_flags |= flag::UNMOVABLE,
             }
         }
         _ => fs.instr_mut(i).pass_flags |= flag::UNMOVABLE,
@@ -1140,7 +1185,21 @@ fn gather_used_input_loads(fs: &mut Shader, i: InstrId, loads: &mut [InstrId; 64
                 fs.instr_mut(i).pass_flags |= flag::GATHER_LOADS_VISITED;
             }
         }
-        Kind::Deref(_) => {}
+        /* the parent's chain, and an element's index (:4059-4079) */
+        Kind::Deref(dr) => {
+            if dr.deref_type != DerefType::Var {
+                let parent = fs.def_instr(fs.src_def(fs.instr_src(i, 0)));
+                gather_used_input_loads(fs, parent, loads, n)?;
+            }
+            match dr.deref_type {
+                DerefType::Var | DerefType::Struct(_) => {}
+                DerefType::Array => {
+                    let index = fs.def_instr(fs.src_def(fs.instr_src(i, 1)));
+                    gather_used_input_loads(fs, index, loads, n)?;
+                }
+                _ => return refuse("an unexpected deref in a moved expression"),
+            }
+        }
         _ => return refuse("an unexpected instruction in a moved expression"),
     }
     Ok(())
@@ -1149,7 +1208,8 @@ fn gather_used_input_loads(fs: &mut Shader, i: InstrId, loads: &mut [InstrId; 64
 /// `clone_ssa_impl` (:2652-2796) into the vertex shader of a fragment
 /// shader expression: constants and undefs, ALU instructions with their
 /// swizzles and math flags, a uniform load (the uniform declared in the
-/// vertex shader when it is not, `nir_clone_uniform_variable`), and an
+/// vertex shader when it is not, `nir_clone_uniform_variable`; its deref
+/// chain of elements and members rebuilt from the variable), and an
 /// input load replaced by the value the vertex shader stores in its slot
 /// (`get_stored_value_for_load`). `memo` is the clones' hash table.
 fn clone_into_producer(
@@ -1205,18 +1265,51 @@ fn clone_into_producer(
         }
         Kind::Deref(dr) if dr.deref_type == DerefType::Var => {
             let var = *fs.var(dr.var);
+            let ty = import_type(fs, b.sh, var.ty, 0)?;
             let existing = (0..b.sh.num_vars()).map(super::VarId).find(|&v| {
                 let w = b.sh.var(v);
-                w.mode == var.mode && w.name == var.name && w.ty == var.ty
+                w.mode == var.mode && w.name == var.name && w.ty == ty
             });
             let v = match existing {
                 Some(v) => v,
                 None => {
                     let name = b.sh.arena.alloc_str(var.name).map_err(|_| MaliError::OutOfScratch)?;
-                    b.sh.var_create(super::Var { name, ..var })?
+                    b.sh.var_create(super::Var { name, ty, ..var })?
                 }
             };
             b.deref_var(v)?
+        }
+        /* an element or a member: the parent's clone, then the index's
+         * (:2764-2785) */
+        Kind::Deref(dr) => {
+            let parent = clone_into_producer(fs, b, lk, fs.src_def(fs.instr_src(i, 0)), memo, n)?;
+            let ni = match dr.deref_type {
+                DerefType::Array => {
+                    let index = clone_into_producer(fs, b, lk, fs.src_def(fs.instr_src(i, 1)), memo, n)?;
+                    b.sh.deref_array_create(parent, index)?
+                }
+                DerefType::Struct(f) => {
+                    /* the member by its name: the field's index in the
+                     * vertex shader's structure */
+                    let pi = fs.def_instr(fs.src_def(fs.instr_src(i, 0)));
+                    let field = match (fs.instr(pi).kind, b.sh.instr(b.sh.def_instr(parent)).kind) {
+                        (Kind::Deref(p), Kind::Deref(q)) => match (p.ty.base, q.ty.base) {
+                            (super::BaseType::Struct(s), super::BaseType::Struct(t)) => {
+                                fs.struct_field(s, f).and_then(|(name, _)| b.sh.struct_field_index(t, name))
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let Some(field) = field else {
+                        return refuse("a moved member the vertex shader's structure does not have");
+                    };
+                    b.sh.deref_struct_create(parent, field)?
+                }
+                _ => return refuse("an unexpected instruction to clone into the vertex shader"),
+            };
+            b.insert(ni)?;
+            b.sh.instr(ni).def
         }
         _ => return refuse("an unexpected instruction to clone into the vertex shader"),
     };
@@ -1226,6 +1319,54 @@ fn clone_into_producer(
     memo[*n] = (i, clone);
     *n += 1;
     Ok(clone)
+}
+
+/// The fragment shader's type `ty` in the vertex shader, for
+/// `nir_clone_uniform_variable` (nir_linking_helpers.c:1130-1154). Mesa's
+/// GLSL types are shared by both shaders; here a structure type is the
+/// shader's own ([`super::StructEntry`]), named by the uniform's path
+/// (from_ir/struct_uniforms.rs): the vertex shader's structure of that
+/// name when it has one with the same fields, else a copy made there.
+/// Refused: a structure of that name with other fields, or one whose
+/// layout either shader does not know (its fields only those a print
+/// names).
+fn import_type(fs: &Shader, vs: &mut Shader, ty: super::Type, depth: u32) -> R<super::Type> {
+    let super::BaseType::Struct(s) = ty.base else { return Ok(ty) };
+    if depth > 16 || !fs.struct_is_whole(s) {
+        return refuse("a moved uniform structure whose layout is not known");
+    }
+    let name = fs.struct_name(s);
+    let nfields = fs.struct_num_known_fields(s);
+    let mut fields = [("", ty); 64];
+    if nfields as usize > fields.len() {
+        return refuse("a moved uniform structure of more than 64 fields");
+    }
+    for k in 0..nfields {
+        let (f, t) = fs.struct_field(s, k).expect("a known field");
+        fields[k as usize] = (f, import_type(fs, vs, t, depth + 1)?);
+    }
+    let fields = &fields[..nfields as usize];
+    let t = match vs.struct_by_name(name) {
+        Some(t) => {
+            let same = vs.struct_is_whole(t)
+                && vs.struct_num_known_fields(t) == nfields
+                && fields.iter().enumerate().all(|(k, &(f, ft))| vs.struct_field(t, k as u32) == Some((f, ft)));
+            if !same {
+                return refuse("a moved uniform structure the vertex shader declares otherwise");
+            }
+            t
+        }
+        None => {
+            let oos = |_| MaliError::OutOfScratch;
+            let t = vs.struct_create(vs.arena.alloc_str(name).map_err(oos)?)?;
+            for &(f, ft) in fields {
+                vs.struct_field_add(t, vs.arena.alloc_str(f).map_err(oos)?, ft)?;
+            }
+            vs.struct_complete(t);
+            t
+        }
+    };
+    Ok(super::Type { base: super::BaseType::Struct(t), ..ty })
 }
 
 /// `try_move_postdominator` (:4090-4495): the post-dominator becomes a
