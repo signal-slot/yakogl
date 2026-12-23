@@ -28,7 +28,9 @@
 //! harvest (tools/cts/deps.toml) that stopped at either text at
 //! 161b84fb9, measured with tools/mali/snir_deqp.py. [`SWIZZLE`] and
 //! [`UNREAD_CALL`] now compile to Mesa's words; [`LEFT`] go past the stop
-//! and stop later, at the step named. Each is a reference pair under
+//! and stop later, at the step named; [`DIFFERS`] go past the stop and the
+//! later one and compile to other words than Mesa's, parting in the region
+//! named. Each is a reference pair under
 //! `tools/mali/testdata/deqp_snir_stmisc_<program id>.*` (the harvest's
 //! program id and a case that names it; Mesa 26.2.1's words drawn by
 //! tools/mali/deqp_ref.sh through tools/mali/corpus_diff.py's ref stage).
@@ -167,8 +169,6 @@ const UNREAD_CALL: &[&str] = &[
 /// The programs that go past either stop and stop later: the text of
 /// that stop.
 const LEFT: &[(&str, &str)] = &[
-    /* random.all_features.fragment.5, swizzle stop in the fs (old path: refused) */
-    ("deqp_snir_stmisc_c82bb72fd717c223", "bi_emit_alu: inot"),
     /* random.conditionals.combined.2, swizzle stop in the vs (old path: compiles) */
     (
         "deqp_snir_stmisc_20edff7fc9fa94f3",
@@ -180,6 +180,19 @@ const LEFT: &[(&str, &str)] = &[
     ("deqp_snir_stmisc_0ad5679eca98be56", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
     /* random.texture.fragment.127, unread call stop in the fs (old path: compiles) */
     ("deqp_snir_stmisc_d0a2539fca7fdee6", "a look-up's argument of constants other than a literal (GLSL folds it)"),
+];
+
+/// The programs that go past either stop and past the later one, but not
+/// to Mesa's words: the region where the words part.
+const DIFFERS: &[(&str, &str)] = &[
+    /* random.all_features.fragment.5, swizzle stop in the fs (old path:
+     * refused), then `bi_emit_alu: inot` until the 16-bit inot of one lane
+     * became a row (tests/mali_snir_boolvec.rs). texture2DProj's
+     * coordinate adds `-6.625` and `-4.5` to the 16-bit `atan` lanes: Mesa
+     * converts each lane and adds at 32 bits (`F16_TO_F32`, `FADD_IMM.f32`),
+     * the path adds the pair at 16 bits (`FADD_IMM.v2f16`) and converts
+     * after, so the program is one word shorter */
+    ("deqp_snir_stmisc_c82bb72fd717c223", "fs.fragment"),
 ];
 
 /// The two stops' texts, which no program here reaches any more.
@@ -230,8 +243,14 @@ fn every_reference_is_listed() {
         .filter_map(|n| n.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> =
-        SWIZZLE.iter().chain(UNREAD_CALL).copied().chain(LEFT.iter().map(|l| l.0)).map(str::to_string).collect();
+    let mut listed: Vec<String> = SWIZZLE
+        .iter()
+        .chain(UNREAD_CALL)
+        .copied()
+        .chain(LEFT.iter().map(|l| l.0))
+        .chain(DIFFERS.iter().map(|l| l.0))
+        .map(str::to_string)
+        .collect();
     listed.sort();
     assert_eq!(on_disk, listed, "a deqp_snir_stmisc_* reference is in no list, or a listed one is not on disk");
 }
@@ -274,6 +293,31 @@ fn each_program_left_stops_later() {
                     eprintln!("{name}: Mesa's words now; move it to its list");
                 } else {
                     bad.push(format!("{name}: compiles past `{stop}` to other words:\n  {}", d.join("\n  ")));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A program that differs compiles, and parts from Mesa's words in its
+/// region only, or, once another item makes the words equal, compiles to
+/// Mesa's words (then move it to its list); never at either of the two
+/// stops again.
+#[test]
+fn each_program_that_differs_parts_where_its_entry_says() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &(name, region) in DIFFERS {
+        let r = mali_ref::Reference::load(name);
+        match program(&r.vs, &r.fs) {
+            Err(e) => bad.push(format!("{name}: refused: {e}")),
+            Ok(pair) => {
+                let d = differences(&r, &pair);
+                if d.is_empty() {
+                    eprintln!("{name}: Mesa's words now; move it to its list");
+                } else if let Some(x) = d.iter().find(|x| !x.starts_with(region)) {
+                    bad.push(format!("{name}: differs outside {region}:\n  {x}"));
                 }
             }
         }

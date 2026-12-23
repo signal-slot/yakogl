@@ -229,6 +229,17 @@ fn ldexp_selects_as_mesa() {
     rows_select_as_mesa(&LDEXP);
 }
 
+/// `inot` of one mediump lane, `bi_lshift_or_to(b, 16, dst, bi_zero(),
+/// bi_not(s0), bi_imm_u8(0))` (bifrost_compile.c:3387-3388), its `.not`
+/// source's swizzle left to `bi_lower_swizzle`: deqp_boolvec_inot16_fs's
+/// `LSHIFT_OR.v2i16 r2, 0x0, 0x0.b00, r0.not` of `!a` beside `a`.
+const INOT_16: [(&str, Row); 1] = [("deqp_boolvec_inot16_fs", row(Alu::Inot, 16, 1))];
+
+#[test]
+fn the_16bit_inot_of_one_lane_selects_as_mesa() {
+    rows_select_as_mesa(&INOT_16);
+}
+
 /// The walks' entry refuses the rows only the shader NIR selection has a
 /// case for ([`emit::NIR_ONLY`], each a row of [`emit::NIR_ROWS`]), with
 /// the error a row without a case gives; the shader NIR's entry selects
@@ -252,7 +263,7 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 12] = [
+    let lists: [&[(&str, Row)]; 13] = [
         &LOGIC_16,
         &LOGIC_16_PAIR,
         &FCMP_16,
@@ -265,6 +276,7 @@ fn every_nir_row_is_drawn_by_an_equal_reference() {
         &EXTRACT_U8,
         &UOPS,
         &LDEXP,
+        &INOT_16,
     ];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");

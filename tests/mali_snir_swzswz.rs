@@ -34,6 +34,10 @@
 //!   that stops at another step or compiles to Mesa's words is printed, not
 //!   a failure; one that compiles to other words, or stops at this file's
 //!   refusal again, fails.
+//! - [`DIFFERS`]: the path goes past the swizzles and compiles to other
+//!   words than Mesa's, parting in the region named in each row; one that
+//!   compiles to Mesa's words is printed, one that is refused or parts
+//!   elsewhere fails.
 //!
 //! Each reference is `tools/mali/testdata/<name>.{vert,frag,expect.json}`,
 //! Mesa 26.2.1's words drawn by the gather and ref stages of
@@ -144,10 +148,20 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_fs_reduce_cond_fragment_64", KONST16), /* random.conditionals.fragment.64 */
     ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
     ("deqp_arith_random_fsqrt_fs_mediump", TEX_UBLOCK), /* random.all_features.fragment.0 */
-    ("deqp_constres_nzb_allfeat_fragment_5", TEX_UBLOCK), /* random.all_features.fragment.5 */
     ("deqp_snir_swzswz_1edd611ba9b7c39e", TEX_UBLOCK), /* random.all_features.fragment.86 */
     ("deqp_snso_allf_f88", TEX_UBLOCK),       /* random.all_features.fragment.88 */
     ("deqp_snir_swzswz_2c185c367687e2c8", TEX_UBLOCK), /* random.texture.vertex.12 */
+];
+
+/// The programs the path goes past the swizzles and compiles to other
+/// words than Mesa's: the region where the words part.
+const DIFFERS: &[(&str, &str)] = &[
+    /* random.all_features.fragment.5: texture2DProj's coordinate adds
+     * `-6.625` and `-4.5` to the 16-bit `atan` lanes; Mesa converts each
+     * lane and adds at 32 bits (`F16_TO_F32`, `FADD_IMM.f32`), the path
+     * adds the pair at 16 bits (`FADD_IMM.v2f16`) and converts after
+     * (tests/mali_snir_stmt_misc.rs, the same program) */
+    ("deqp_constres_nzb_allfeat_fragment_5", "fs.fragment"),
 ];
 
 /// This file's refusals: no program stops at either any more.
@@ -241,4 +255,22 @@ fn the_composed_shapes_are_not_refused_by_name() {
             assert!(!SITES.iter().any(|s| e.contains(s)), "{body}: {e}");
         }
     }
+}
+
+#[test]
+fn each_program_that_differs_parts_where_its_row_says() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &(name, region) in DIFFERS {
+        match path_differences(name) {
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
+            Ok(d) => {
+                if let Some(x) = d.iter().find(|x| !x.starts_with(region)) {
+                    bad.push(format!("{name}: the path differs outside {region}:\n  {x}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

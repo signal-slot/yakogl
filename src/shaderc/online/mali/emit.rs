@@ -571,7 +571,7 @@ pub const ROWS: [(Row, &str); 105] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 20] = [
+pub const NIR_ROWS: [(Row, &str); 21] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -584,6 +584,9 @@ pub const NIR_ROWS: [(Row, &str); 20] = [
      * deqp_intval4_bvec4_cmp_fs) */
     (row(Alu::Icmp(Cmpf::Eq), 16, 2), "nir_op_ieq_pan of two 16-bit lanes: ICMP_OR.v2u16.eq.m1"),
     (row(Alu::Icmp(Cmpf::Ne), 16, 2), "nir_op_ine_pan of two 16-bit lanes: ICMP_OR.v2u16.ne.m1"),
+    /* a mediump `!` of one lane kept by the passes (tools/mali/testdata/
+     * deqp_boolvec_inot16_fs: `LSHIFT_OR.v2i16 r0, 0x0, 0x0.b00, r0^.not`) */
+    (row(Alu::Inot, 16, 1), "nir_op_inot of one 16-bit lane: LSHIFT_OR.v2i16 #0, a.not, #0"),
     /* the fp32 transcendentals, a highp shader's or a mediump lane's
      * widened by `bi_lower_bit_size` (tools/mali/testdata/alu_transc,
      * deqp_arith_op_angle_sin_fs_highp, deqp_arith_op_angle_cos_fs_highp,
@@ -728,6 +731,10 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
             };
             ins(p, o, &[s[0], s[1], ZERO])?
         }
+        /* `bi_lshift_or_to(b, 16, dst, bi_zero(), bi_not(s0),
+         * bi_imm_u8(0))` (bifrost_compile.c:3387-3388) of one 16-bit lane,
+         * the `.not` source's swizzle left to `opt::lower_swizzle` */
+        (Alu::Inot, 16, 1) => ins(p, Op::LshiftOrV2i16, &[ZERO, Src { neg: true, ..s[0] }, ZERO])?,
         /* `bi_u16_to_u32_to(b, dst, s0)` (bifrost_compile.c:3216-3226): the
          * half `bi_alu_src_index` names, where the walks' row reads the
          * low half */

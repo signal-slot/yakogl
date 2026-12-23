@@ -114,3 +114,21 @@ pack_32_2x16
 # it (nir_lower_alu.c:119-159) is not ported: its guard refuses it. The
 # signed forms (imul_high) are not ported.
 umul_high
+# pan_nir_lower_bool_to_bitsize renames a 1-bit compare and bcsel to their
+# `_pan` twins (pan_nir_lower_bool_to_bitsize.c:166-183). A 1-bit vector
+# of them is left whole by nir_lower_alu_width before it (bi_vectorize_filter
+# gives 1-bit operations width 0, bifrost_nir.c:174-178) and split by the
+# nir_lower_alu_width after it (:350-351): bvec3 and bvec4 compares,
+# selects and constructors (dEQP-GLES2 equal, not_equal, bool_compare,
+# selection.bvec*, vector_combine).
+flt_pan
+fge_pan
+feq_pan
+fneu_pan
+ilt_pan
+ige_pan
+ieq_pan
+ine_pan
+ult_pan
+uge_pan
+bcsel_pan
