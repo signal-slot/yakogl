@@ -214,6 +214,13 @@ level changes within a boot, the cause is power-on state that yakogl's init
 leaves unprogrammed. If it does not, the cause is set once per boot, before
 yakogl runs.
 
+Reading the level (`level-unsplit-probe`, `level-unsplit-deqp`): since the ST
+row splits fragment mul/mad z and w by default (6.8), the level draw of the
+probe and of the deqp image's `CONFIG_DEQP_MP2_LANE_Z_LEVEL` would no longer
+show the lane-z gain. Both now compile that one draw with the split off, so
+they read the boot's level on main as the bootstate session did. The case
+shaders are not changed.
+
 ## 6. Remaining failures
 
 Each draft below is one cause. None is a pass/fail table: the numbers are in
@@ -305,31 +312,34 @@ one boot and record that boot's level.
 
 ### 6.4 Other shard clusters from the sweep
 
-**Title:** `DK (GC8000): dEQP-GLES2 shader clusters (shards 75, 82, 85, 96) and texture shards 119-121 fail with the boot level unrecorded`
+**Title:** `DK (GC8000): dEQP-GLES2 shader clusters (shards 75, 82, 85, 96) and texture shards 119-121: the boot level is read for 62..86, 116 and 117 only`
 
 **Body:** The sweep-b list for finding causes is shards 119-121 and the shader
-clusters 75, 82, 85 and 96. None of their runs recorded the boot level, so a
-failure there cannot be told apart from 6.1. Next: rerun them with a
-boot-level reading next to each shard (gl_test case 189, or the scaled texel
-frame of `mp2_bootstate`), then sort what still fails at both levels. The
+clusters 75, 82, 85 and 96. The sweep-b runs did not record the boot level, so
+a failure there could not be told apart from 6.1. The targeted slice
+`2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117` (section 9) records it:
+its image prints the lane-z level of its boot (level draw compiled with the
+z/w split off, `CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT`), and `times.tsv` has
+one `level` value per shard, so each of those shards can be sorted by its own
+boot. That closes the "level unrecorded" part for shards 62..86 (which hold
+75, 82 and 85) and 116 and 117. Left: shards 96 and 119-121 are outside that
+slice, and no sweep slice has the column. gl_test's five-case slice records no
+level (its image has no level reader; reading it needs one in the gl_test
+image, or a run of `mp2_bootstate` in the same boot). Next: rerun 96 and
+119-121 with the level reading, then sort what still fails at both levels. The
 integer immediates (`imm_s20`, `imm_u20`) show no signal under knob mode 3,
 so they are not a candidate until 6.1 is understood.
 
-### 6.5 mp2_bootstate aborts reading GPU+0x200
+### 6.5 mp2_bootstate aborts reading GPU+0x200 (closed)
 
-**Title:** `stm32mp2: mp2_bootstate's register window aborts at GPU offset 0x200 on the DK`
-
-**Body:** Built from origin/main as it stands, `mp2_bootstate` takes a
-synchronous external abort on its first window read after the RCC release
-(`ESR_ELn 0x96000210`, `FAR_ELn 0x48280200`), then
-`mp2: fatal error: PSCI SYSTEM_RESET`. Record:
-`records/stm32mp257f-dk/20261212-0810-bootstate-686abdc8-1`. `bootstate_mp2.c`
-assumes that a missing register answers `0xdeadde..`. That holds at 0x3a8,
-which `gc diag` reads, but not at 0x200. With the window cut to 0x000..0x1fc
-the probe ran clean on every later boot of the session (records `-2` ..
-`-10`). Fix: read only known ranges, or a table of offsets that answer. That
-also gives H3 (section 5) the registers from 0x200 up, where the per-core
-configuration of 6.1 would be.
+The abort is fixed on main (`bootstate-window`: "mp2_bootstate reads a table
+of answering GPU offsets that reaches above 0x1fc"). The probe now reads
+only the offsets that answer, so the window past 0x200 can be read without
+the external abort that `bootstate_mp2.c` took in boot 1 of the session
+(`ESR_ELn 0x96000210`, `FAR_ELn 0x48280200`, record
+`20261212-0810-bootstate-686abdc8-1`). No issue is needed. What is left of
+this draft is the use of the registers above 0x200 for H3 (section 5); that
+belongs to `bootstate-session2`, not to the probe.
 
 ### 6.6 No cold or NRST boot can be run from a task machine
 
@@ -544,11 +554,10 @@ prefix; the figures are not copied here):
 | gl_test set | `2f540d98` | `2026-12-15-mp2-gltest-2f540d98` | `20261215-0156-gltest-set-2f540d98` | `mp2-gltest-diff:` per run in that slice's `README.md` |
 | dEQP-GLES2, 138 shards in six parts | `7abb37b1` | `2026-12-12-mp2-gles2-7abb37b1-shards000-022`, `-shards023-045`, `-shards046-068`, `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `-shards092-114`, `-shards115-137` | `20261212-HHMM-shard-NNNN-7abb37b1` and `20261213-HHMM-shard-NNNN-7abb37b1` per shard | `mp2-p9-diff:` once per part, in the commit message of the commit that added the part (`4314356a9`, `3235eae20`, `5f67a1b57`, `c6f7c34d3`, `2bab7d339`, `83811a17a`); the whole-sweep line over all 138 shard logs is in the body of the commit whose subject is "docs: stm32mp257f-dk-lane-z.md points at the whole-sweep mp2-p9-diff lines of the 7abb37b1 and f2538b20 sweeps"; not in the slices |
 | dEQP-GLES2, parts 1 to 3 only | `2f540d98` | `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `-shards023-045`, `-shards046-068` | `gles2-2f540d98-p1`, `gles2-2f540d98-shards023-045`, `gles2-2f540d98-shards046-068` | `mp2-p9-diff:` in the commit message of each part (`36bcf9250`, `ab193555d`, `9256005df`); not in the slices |
+| gl_test 6, 11, 47, 182, 189 alone | `f1a37b23` | `2026-12-23-mp2-gltest-f1a37b23` | the record names in that slice's `README.md` (`gltest_c5_boot<n>`); the raw records were lost when the working copy was rebuilt, the slice holds the redacted consoles | `mp2-gltest-diff:` in the commit message of the commit whose subject is "tools/cts/log: DK gl_test 6/11/47/182/189 alone and the shaders.operator and texture.filtering.2d shards at f1a37b23, with the boot level per shard"; no boot level recorded |
+| dEQP-GLES2, shaders.operator (shards 62..86) and texture.filtering.2d (116, 117) | `f1a37b23` | `2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117` | per-shard runner rows in that slice's `README.md` (raw records lost, as above) | `mp2-p9-diff:` in the body of the same commit; the boot level of each shard is the `level` column of the slice's `times.tsv` |
 | dEQP-GLES2, 138 shards in six parts, z/w split default | `f2538b20` | `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `-shards115-137` | per shard, see each README | no per-part `mp2-p9-diff:` line (parts `55defd6b0`, `16cafc922`, `2b121ebf4`, `d3b248c88`, `0ee139bb5`, `e7fdd7075`); the whole-sweep line over all 138 shard logs is in the body of the commit whose subject is "docs: stm32mp257f-dk-lane-z.md points at the whole-sweep mp2-p9-diff lines of the 7abb37b1 and f2538b20 sweeps" |
 
 What is missing, not invented:
 
-- gl_test 6, 11, 47, 182, 189 alone and the fragment-arithmetic and
-  `texture.filtering.2d` shards at `1258e7c7`: records only (section 2), no
-  slice, no kept `mp2-gltest-diff:` line.
 - The `2f540d98` sweep stops at part 3; parts 4 to 6 were not run there.
