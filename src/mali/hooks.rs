@@ -20,6 +20,9 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     defers_depth_storage: hook_defers_depth_storage,
     storage_current: hook_storage_current,
     window_msaa: hook_window_msaa,
+    owned_layout: crate::gl::hooks::owns_no_layout,
+    write_texels: crate::gl::hooks::no_texels_written,
+    read_texels: crate::gl::hooks::no_texels_read,
     renderer: crate::mali::backend::renderer,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,

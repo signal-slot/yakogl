@@ -13,7 +13,43 @@
 //! answers (no rendered depth, no deferred storage, nothing to write back)
 //! and the narrow luminance/alpha store is the GPU's.
 
-use crate::backend::GlesTextureBind;
+use crate::backend::{GlesTexType, GlesTextureBind};
+use crate::gl::context::CAP_MIP_LEVELS;
+
+/// One level's place in a layout the back end owns ([`OwnedLayout`]): bytes
+/// from the storage's base, the row pitch in bytes the back end's engines
+/// address it with, and the step in bytes from one layer (cube face, array
+/// layer, 3D slice) to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnedLevel {
+    pub off: u32,
+    pub pitch: u32,
+    pub layer_stride: u32,
+}
+
+/// A storage layout the back end owns ([`owned_layout`]): the bytes and
+/// the base alignment the GL core allocates, and every level of the chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnedLayout {
+    pub bytes: u32,
+    /// The base alignment in bytes (a power of two; 0 or 1: none beyond the
+    /// heap's own).
+    pub align: u32,
+    /// The levels laid out: the `levels` [`owned_layout`] was asked for.
+    pub levels: u8,
+    pub level: [OwnedLevel; CAP_MIP_LEVELS],
+}
+
+/// A rectangle of one layer of one level of a texture, in texels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TexelRect {
+    pub level: u8,
+    pub layer: u32,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
 
 /// The answers of the build's back end; see the functions of this module,
 /// one per entry, for what each is asked.
@@ -28,6 +64,13 @@ pub struct BackendHooks {
     pub storage_current: fn(b: &GlesTextureBind),
     /// [`window_msaa`].
     pub window_msaa: fn() -> bool,
+    /// [`owned_layout`].
+    pub owned_layout:
+        fn(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout>,
+    /// [`write_texels`].
+    pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32),
+    /// [`read_texels`].
+    pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32),
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
@@ -153,6 +196,55 @@ pub fn window_msaa() -> bool {
     (hooks().window_msaa)()
 }
 
+/// Does the back end own the storage layout of a texture of this target
+/// ([`GlesTexType`]), format (`GLES_TEXFMT_*`), level-0 size, layer count
+/// (6 for a cube, the depth of a 3D texture, 1 for 2D) and level count?
+/// `None`: the GL core lays the texture out as its linear chain, as it does
+/// for every texture of a back end that answers nothing else (the V3D, the
+/// PowerVR, the Mali, and the GC7000 until docs/notes/gc-tiled-storage.md
+/// item tiled-alloc-upload; a mock table's build too). `Some`: the GL core
+/// allocates `bytes` on `align`, takes each level's offset from the layout,
+/// and moves the texture's texels only through [`write_texels`] and
+/// [`read_texels`] ("owned", `gl::texture::owned_layout_of`).
+///
+/// Asked only with what an allocation fixes and never for compressed or
+/// imported (EGLImage) storage, so the answer is the same for the
+/// texture's life: the GL core asks again whenever it needs the layout
+/// instead of keeping it (`GlTexture` has no room left, its size is part of
+/// the C ABI). The answer lays out exactly `levels` levels.
+pub fn owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
+    (hooks().owned_layout)(type_, texfmt, w, h, layers, levels)
+}
+
+/// Write rectangle `r` of owned texture `b` (an [`owned_layout`] answered
+/// for it; `b` names its storage, format, type, size, layers and levels)
+/// from `src`, rows `src_pitch` bytes apart, texels already in the
+/// storage's format (`b.format`): the back end places them in its layout
+/// and makes them visible to the GPU (cache flush). The GL core has waited
+/// for the kicks that read or render the texture (`settle_texture`). Never
+/// called for a texture that is not owned.
+///
+/// # Safety
+/// `src` holds `r.h` rows of `r.w` texels `src_pitch` bytes apart; `r` lies
+/// inside the level and layer.
+pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) {
+    // SAFETY: the caller's contract is the entry's.
+    unsafe { (hooks().write_texels)(b, r, src, src_pitch) }
+}
+
+/// Read rectangle `r` of owned texture `b` into `dst`, rows `dst_pitch`
+/// bytes apart, in the storage's format (the back end invalidates what it
+/// reads). The GL core has waited for the kicks that write the texture.
+/// Never called for a texture that is not owned.
+///
+/// # Safety
+/// `dst` holds `r.h` rows of `r.w` texels `dst_pitch` bytes apart; `r`
+/// lies inside the level and layer.
+pub unsafe fn read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) {
+    // SAFETY: the caller's contract is the entry's.
+    unsafe { (hooks().read_texels)(b, r, dst, dst_pitch) }
+}
+
 /// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
 /// backend found at `init` (`mali::backend::renderer`), one that names no
 /// model before that.
@@ -169,6 +261,26 @@ pub fn renderer() -> &'static [u8] {
 pub fn rig_reset() {
     (hooks().rig_reset)()
 }
+
+/// [`BackendHooks::owned_layout`] of a back end that owns no texture's
+/// layout: every texture is the GL core's linear chain.
+pub fn owns_no_layout(_: GlesTexType, _: u8, _: u32, _: u32, _: u32, _: u8) -> Option<OwnedLayout> {
+    None
+}
+
+/// [`BackendHooks::write_texels`] of a back end that owns no texture's
+/// layout ([`owns_no_layout`]): never called; does nothing.
+///
+/// # Safety
+/// None needed: it touches nothing.
+pub unsafe fn no_texels_written(_: &GlesTextureBind, _: &TexelRect, _: *const u8, _: u32) {}
+
+/// [`BackendHooks::read_texels`] of a back end that owns no texture's
+/// layout ([`owns_no_layout`]): never called; does nothing.
+///
+/// # Safety
+/// None needed: it touches nothing.
+pub unsafe fn no_texels_read(_: &GlesTextureBind, _: &TexelRect, _: *mut u8, _: u32) {}
 
 /// The answers in this crate's own unit tests, whose binary holds no back
 /// end: what each GPU's back end answers under a mock table (it is not
@@ -219,6 +331,9 @@ pub(crate) mod stand_in {
         defers_depth_storage: || false,
         storage_current: |_| {},
         window_msaa: || WINDOW_MSAA_NOW.load(Ordering::Relaxed),
+        owned_layout: super::owns_no_layout,
+        write_texels: super::no_texels_written,
+        read_texels: super::no_texels_read,
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
         #[cfg(feature = "host-test")]
