@@ -527,8 +527,9 @@ What the runs showed, in words:
   -3 < D < +0.7 ms "does nothing", and the measurement is in that band. The
   PERF pages were not read, so whether any small rise in the swap is the RS
   copy-backs is not told. The cause of terrain's frame is unchanged: most of
-  each frame is the wait for the GPU's fragment shading (rank 1), not the
-  target layout. The before reading at `72972ba4` exists:
+  each frame is the CPU waiting for the GPU's kicks (see the ab-ts
+  paragraph below), not the target layout; the earlier reading of that wait
+  as the GPU's fragment shading (rank 1) is superseded there. The before reading at `72972ba4` exists:
   slice `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, one image,
   one boot, `verdict=done`, console-green (its README quotes board.sh's line:
   `board.sh x2 gm-72972ba4 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0001,610c003f back_after=82s unsupported=0 (kexec-dev: a development run, never a row)`).
@@ -539,7 +540,7 @@ What the runs showed, in words:
   figure is not judged.
 - **Terrain, before against the tip.** The tip is faster than `72972ba4`.
   The `glmark2-steps` line of the before console puts nearly the whole frame
-  in the `gc frame` step (the wait for the GPU's fragment shading); at the tip
+  in the `gc frame` step (the CPU's waits on GPU kicks); at the tip
   (session A's console, knob off) that step is about half as long, and the
   other steps stay small in both. So the measured gain comes from `gc frame`,
   i.e. from plan #328's landed GPU-side fixes (terrain shader and compiler
@@ -641,15 +642,21 @@ Verdin i.MX8MP.
   `gc_tiled_chain`, not landed). Treat that as the host reading, not a board
   result.
 - **Verdict.** The knob's effect on the board frame lies inside the run-to-run
-  spread: no net effect. The terrain frame is the GPU's fragment shading
-  (rank 1 below); the knob does not move it.
+  spread: no net effect. Session A did not name the frame's cause beyond the
+  GPU side: its older reading, the GPU's fragment shading (rank 1 below), is
+  not what the later ab-ts slice
+  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`, section "W7 + W8 on
+  the X2" below) supports. That slice, with the host probe
+  `tests/gc_chain_open_kick.rs`, says terrain is held by the CPU waiting for
+  GPU kicks; the knob does not move those waits.
 
 ### Session A on the X2: terrain on against off (slice paths)
 
 Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, `verdict=done`; spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`).
 `gc_tiled_rt` on was within noise of off for terrain: neither faster nor
 slower. The cause is the host reading above: the knob adds RS jobs and early
-depth rejects almost nothing, while the frame is the GPU's fragment shading.
+depth rejects almost nothing, while the frame is held by the CPU's waits for
+GPU kicks (ab-ts section below), not by fill.
 Both arms are console-green by `gc-tiled-wire.md`'s rule, not `green`
 (the run ended `not_back`: the lease key was lost at the reset, the board was
 not hung). The session's gl_test A/B did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
@@ -698,3 +705,18 @@ cheaper colour clears and copies take nothing out of the chain the CPU waits
 behind. No A/B with tile status is pending for terrain; the next step is the
 waits themselves, not more tile status. No figure is quoted here; read the
 slice.
+
+### Which cause the ranking follows
+
+The ab-ts slice and the host probe `tests/gc_chain_open_kick.rs` replace
+session A's wording. On the host, `gc_chain_open_kick` (C5) cuts a terrain
+frame from 11 kicks to 1 and the waits outside the swap from 11 to 0; the
+board arms of the ranking table's rank 1 ("GPU shading of the 9 passes") were
+read as fragment-shading time, but the ab-ts result (tile status leaves
+fill cheaper and the frame unmoved) says the frame is the waits behind the
+kicks. Rank 1's row therefore stands for the GPU work the CPU waits behind,
+not proof that fragment shading is the held resource; the rank-1 text
+"early depth or tiled target" as the lever is not borne out by the board. The
+board measurement of `chain_open_kick` is pending (item
+`x2-glmark2-ab-chain-kick`); until that slice exists no board figure
+confirms that cutting the waits moves the frame.
