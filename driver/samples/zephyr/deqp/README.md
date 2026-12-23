@@ -166,6 +166,16 @@ the case filter line it prints
     deqp: lane-z level=<exact|low|high|other|n/a> texel=0x<centre> even=<e>/<l>/<h>/<o> odd=<e>/<l>/<h>/<o> alpha=<none|excess|short>
     deqp: lane-z mode=<n>[ was=<p> level=... texel=... even=... odd=...]
 
+The ST row splits fragment mul/mad z and w by default, which hides the
+fault, so the level program is compiled with the lane-z knob in mode 2 (no
+split) around that one compile and the previous mode is restored right after
+it; the cases keep the default compile. That needs
+`-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y` in the build (a test knob, default
+n, set by no board conf, so `tools/cts/check-deqp-images.py` keeps it out of
+every conformance image). Without it nothing is drawn and the first line is
+`deqp: lane-z level=n/a step=unsplit-off rc=0`: the level cannot be read
+(never a wrong `exact`).
+
 The first line is the scaled texel frame of mp2_bootstate (64x64,
 `texture2D * u_colorScale + u_colorBias`), counted by 2-pixel column-pair
 parity. The second line names the knob mode the cases run under. A session
