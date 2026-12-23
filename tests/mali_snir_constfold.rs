@@ -22,13 +22,12 @@
 //! walks, the literal of the variable's value, as `reassociated_int` does
 //! for an integer's; both programs are Mesa's words in both stages.
 //!
-//! Left refused by name, each stop outside the constant fold and owned by
-//! plan item snir-stmt-misc:
-//!
-//! - `random.all_features.{fragment,combined}.83`: a swizzle of a constant
-//!   in a 16-bit tree (from_ir, item J2);
-//! - `random.trigonometric.combined.6`: an assignment of a call nothing
-//!   reads (its vertex shader; GLSL keeps the call's instructions).
+//! `random.all_features.{fragment,combined}.83` (a swizzle of a constant
+//! in a 16-bit tree) and `random.trigonometric.combined.6` (an assignment
+//! of a call nothing reads, in its vertex shader) stopped outside the
+//! constant fold; 0e9df86a5 (snir-stmt-misc) lowered both shapes, and the
+//! three programs are Mesa's words too. No program is left refused; the
+//! REFUSED list stays for a reference that may be added.
 //!
 //! The references are tests/mali_glsl_constfold.rs's
 //! (`tools/mali/testdata/deqp_gcfold_*`, Mesa 26.2.1's drm-shim), reused.
@@ -50,7 +49,10 @@ const PREFIX: &str = "deqp_gcfold_";
 const EQUAL: &[&str] = &[
     "nested_builtin_funcs_fragment",
     "rnd_all_features_combined_8",
+    "rnd_all_features_combined_83",
     "rnd_all_features_fragment_8",
+    "rnd_all_features_fragment_83",
+    "rnd_trigonometric_combined_6",
     "rnd_trigonometric_fragment_6",
     "trig_cos_float_fragment",
     "trig_cos_vec2_fragment",
@@ -67,11 +69,7 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path still refuses, each with its stop.
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd_all_features_combined_83", "a swizzle of a constant in a 16-bit tree"),
-    ("rnd_all_features_fragment_83", "a swizzle of a constant in a 16-bit tree"),
-    ("rnd_trigonometric_combined_6", "an assignment to a variable nothing reads, of a call"),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
