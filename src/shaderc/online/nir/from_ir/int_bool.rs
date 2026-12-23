@@ -368,7 +368,7 @@ fn compare_leaf(m: &Module<'_>, v: ValueId) -> Option<LocalId> {
 /// `all_equal`.
 fn structure_compare(m: &Module<'_>, v: ValueId) -> bool {
     use AluOp::*;
-    let leaf = |x: Src| matches!(m.def(x.val), Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local));
+    let leaf = |x: Src| matches!(m.def(x.val), Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local) || super::is_uniform_copy_slot(m, local.0 as usize));
     match m.def(v) {
         Some(&Op::Alu(Feq | Ieq, c)) => leaf(c[0]) && leaf(c[1]),
         Some(&Op::Alu(Ball, b)) => matches!(m.def(b[0].val), Some(&Op::Alu(Feq | Ieq, c)) if leaf(c[0]) && leaf(c[1])),

@@ -191,6 +191,22 @@ pub(super) fn compare_fields(m: &Module<'_>, leaves: &[LocalId], runs: &mut [(us
     if n == 0 || n > runs.len() || n > 64 {
         return None;
     }
+    /* the copies of a structure uniform's leaves (from_ir/mod.rs
+     * `is_uniform_copy_slot`): each member of one structure of members
+     * only is a field of its own */
+    if leaves.iter().all(|l| super::uniform_copy_of(m, l.0 as usize).is_some()) {
+        let flat = |l: &LocalId| {
+            super::uniform_copy_of(m, l.0 as usize)
+                .is_some_and(|n| n.matches(['.', '[']).count() == 1 && n.contains('.'))
+        };
+        if !leaves.iter().all(flat) {
+            return None;
+        }
+        for (i, r) in runs[..n].iter_mut().enumerate() {
+            *r = (i, 1);
+        }
+        return Some(());
+    }
     let mut paths = [Path { steps: [Step::Elem(0); 8], n: 0 }; 64];
     for (i, &l) in leaves.iter().enumerate() {
         let s = local_slot(m, l.0 as usize)?;
@@ -899,8 +915,13 @@ fn same_type(m: &Module<'_>, a: u16, b: u16) -> bool {
 /// last store ([`Tx::whole_store`]).
 fn whole_copies(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
-        let Op::StoreLocal { src, .. } = m.instrs[i] else { continue };
+        let Op::StoreLocal { local, src, .. } = m.instrs[i] else { continue };
         let Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
+        /* a structure uniform's copy to compare it: a plain store of a
+         * leaf (from_ir/mod.rs `is_uniform_copy_slot`) */
+        if super::is_uniform_copy_slot(m, local.0 as usize) {
+            continue;
+        }
         if !matches!(m.def(src.val), Some(Op::LoadLocal { .. })) || uses.get(src.val.0 as usize) != Some(&1) {
             return Err(shape("a copy of a whole structure that is no local's, or whose reads are read again"));
         }
