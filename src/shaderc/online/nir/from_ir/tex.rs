@@ -72,12 +72,17 @@
 //! sampler its look-ups name is declared, in the order of the
 //! declarations ([`Tx::declare_samplers`]), whichever is looked up first.
 //!
-//! Refused by name: a
-//! projective coordinate whose GLSL width the IR does not keep (its last
-//! two lanes one lane: a vec4's `P.xyz` or `P.xyzz`), an argument GLSL folds (a
-//! constant expression other than a literal, ast_function.cpp:60-64), a
-//! look-up inside a look-up's argument, a matrix product inside an
-//! argument, and a grafted right-hand side whose look-up reads a local.
+//! An argument that is a constant expression is its constant
+//! (`process_parameters`, ast_function.cpp:60-64), folded by
+//! glsl_const::fold before the translation. A projective coordinate whose
+//! GLSL width the IR does not keep (its last two lanes one lane: `P.xyz`
+//! or `P.xyzz`) is taken as a vec3, which gives the same words
+//! ([`projective_width`]).
+//!
+//! Refused by name: an argument of constants that was not folded (a
+//! module glsl_const::fold did not see), a look-up inside a look-up's
+//! argument, a matrix product inside an argument, and a grafted
+//! right-hand side whose look-up reads a local.
 
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -236,14 +241,16 @@ pub(super) fn look_ups<'a>(
             _ => return Err(shape("a look-up read for several users (the front end shares it)")),
         }
         /* each copy of an argument reads it once (a value passed twice is
-         * one), and GLSL folds an argument of constants (ast_function.cpp
-         * :60-64), which glsl_const::fold does not do for a look-up */
+         * one); GLSL folds an argument of constants (ast_function.cpp
+         * :60-64), which glsl_const::fold has done before */
         for (k, a) in srcs.iter().enumerate() {
             if is_const(a.val) || srcs[..k].iter().any(|b| b.val == a.val) {
                 continue;
             }
             if constant_expr(m, a.val, 0) {
-                return Err(shape("a look-up's argument of constants other than a literal (GLSL folds it)"));
+                return Err(shape(
+                    "a look-up's argument of constants other than a literal (glsl_const::fold did not run)",
+                ));
             }
             if uses[a.val.0 as usize] != 0 {
                 return Err(shape("an argument of a look-up read outside the look-up"));
@@ -271,10 +278,17 @@ fn sampler_dim(dim: TexDim) -> SamplerDim {
 /// (`proj`, builtin_call.rs repeats a vec3's z there), or the lane of the
 /// front end's reciprocal (a projective form with a level or a bias,
 /// written out). The argument `p` names that lane at its z (vec3) or its
-/// w (vec4); where it names it at both (`P.xyz` and `P.xyzz` are one
-/// read in the IR) the width is lost, refused.
+/// w (vec4). Where it names it at both, the IR does not keep the width
+/// (`P.xyz` and `P.xyzz` are one read: lower.rs `swizzle` repeats the
+/// last lane named): 3 is taken. No word depends on it there. The
+/// argument's `ir_swizzle` is a `mov` of 3 or 4 lanes of the same value,
+/// the coordinate is its lanes x and y and the projector is the lane both
+/// widths name (its z or its w), so after `nir_copy_prop` the look-up
+/// reads the same lanes of the same value either way
+/// (tests/mali_snir_tex_args.rs: all_features.fragment.17, a bias form,
+/// and .43 give Mesa's words with either width).
 fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) -> Result<u8, PassError> {
-    let lost = || shape("a projective coordinate whose width the IR does not keep (its last two lanes one lane)");
+    let lost = || shape("a projective look-up that does not divide by its coordinate's last lane");
     let lane = if op_proj {
         if coord.val != p.val {
             return Err(shape("a projective look-up whose coordinate is not its argument"));
@@ -292,13 +306,12 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) 
     };
     match (p.swizzle[2] == lane, p.swizzle[3] == lane) {
         (true, false) => Ok(3),
+        /* both lanes: also a value of exactly three lanes read whole
+         * (`exp2(v.ywx)`, its `.xyz`; random.all_features.fragment.43,
+         * tests/mali_deqp_opform2.rs) */
+        (true, _) => Ok(3),
         (false, true) => Ok(4),
-        /* a value of exactly three lanes read whole (`exp2(v.ywx)`, its
-         * `.xyz`): GLSL's `P` is that vec3, a vec4 only through a swizzle
-         * that names z twice (`.xyzz`), which no dEQP-GLES2 program writes
-         * (random.all_features.fragment.43, tests/mali_deqp_opform2.rs) */
-        (true, true) if m.lanes_of(p.val) == Some(3) && p.swizzle[..3] == [0, 1, 2] => Ok(3),
-        _ => Err(lost()),
+        (false, false) => Err(lost()),
     }
 }
 
