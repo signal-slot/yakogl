@@ -209,24 +209,29 @@ impl Samplers {
         if out.n > MAX_LOOK_UPS {
             return refuse("a descriptor index past the record's sampler bindings");
         }
-        /* Mesa binds no texture at an index nothing reads
-         * (st_atom_texture.c:118-120); the draw binds one at every index of
-         * the list, which may not be one it can sample */
-        if textures != (1u64 << out.n).wrapping_sub(1) {
-            return refuse("a descriptor index no look-up reads below one that is read");
-        }
+        /* the uniform whose indices hold i */
+        let holder = |i: usize| {
+            (0..b.n).find(|&k| {
+                let first = b.index[k] as usize;
+                (first..first + sh.var(b.vars[k]).ty.array.max(1) as usize).contains(&i)
+            })
+        };
         for (i, slot) in out.binding[..out.n].iter_mut().enumerate() {
-            /* the uniform whose indices hold i: the last one starting at
-             * or below it (opaque_indices numbers them in order) */
-            let k = (0..b.n)
-                .rev()
-                .find(|&k| b.index[k] as usize <= i)
-                .map_or(refuse("a descriptor index of no sampler uniform"), Ok)?;
+            if (textures >> i) & 1 == 0 {
+                /* an index nothing reads: of a sampler of a structure the
+                 * stage does not look up (no variable holds it;
+                 * opaque_indices numbers it as Mesa's get_next_index does),
+                 * filled below; an element of a sampler array is refused,
+                 * Mesa binds no texture there either (st_atom_texture.c:
+                 * 118-120) and the old path takes it */
+                if holder(i).is_some() {
+                    return refuse("a descriptor index no look-up reads below one that is read");
+                }
+                continue;
+            }
+            let k = holder(i).map_or(refuse("a descriptor index of no sampler uniform"), Ok)?;
             let var = sh.var(b.vars[k]);
             let element = i - b.index[k] as usize;
-            if element >= var.ty.array.max(1) as usize {
-                return refuse("a descriptor index of no sampler uniform");
-            }
             /* a sampler in a structure: the split variable's element is
              * the one of its rows' (lower_samplers.rs `member_binding`) */
             if let Some(path) = var.name.strip_prefix(lower_samplers::SPLIT_PREFIX) {
@@ -248,6 +253,14 @@ impl Samplers {
             }
             *slot =
                 u8::try_from(usize::from(row.binding) + element).map_or(refuse("a sampler binding past 255"), Ok)?;
+        }
+        /* Mesa binds no texture at a structure's index nothing reads
+         * (st_atom_texture.c:118-120); the draw binds one at every index of
+         * the list, so the hole names the binding of the next index read,
+         * a texture the draw samples anyway (the old path's rule,
+         * mali/mod.rs) */
+        for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (textures >> i) & 1 == 0) {
+            out.binding[i] = out.binding[i + 1];
         }
         Ok(out)
     }
