@@ -568,10 +568,11 @@ pub const ROWS: [(Row, &str); 105] = [
 /// The rows only the shader NIR selection makes (snir/select.rs): the
 /// walks never draw them, so `the_selection_rows_are_the_references` does
 /// not either. Each is checked against Mesa's words by a committed shim
-/// reference that selects equal through the shader NIR and draws it
-/// (snir/select_alu_tests.rs). Their bits in a set of rows follow
+/// reference that selects equal through the shader NIR and draws it, or
+/// by a committed reference whose whole program the path compiles to
+/// Mesa's words and draws it (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 20] = [
+pub const NIR_ROWS: [(Row, &str); 21] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -616,6 +617,10 @@ pub const NIR_ROWS: [(Row, &str); 20] = [
      * r2^, 0x0.b00, u5.w1`, `LSHIFT_OR.v2i16 r0, r2^, 0x0.b00, r0^`) */
     (row(Alu::Iand, 16, 2), "nir_op_iand of two 16-bit lanes: LSHIFT_AND.v2i16 a, b, #0"),
     (row(Alu::Ior, 16, 2), "nir_op_ior of two 16-bit lanes: LSHIFT_OR.v2i16 a, b, #0"),
+    /* `!b` of one mediump lane (tools/mali/testdata/
+     * deqp_sncf2_af_fragment_71: `LSHIFT_OR.v2i16 r0, 0x0, 0x0.b00,
+     * r0^.not`) */
+    (row(Alu::Inot, 16, 1), "nir_op_inot of one 16-bit lane: LSHIFT_OR.v2i16 #0, a.not, #0"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -744,7 +749,7 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
 /// would select deqp_intval4_bvec4_cmp_fs with other words than Mesa's.
 /// The other rows of [`NIR_ROWS`] (the 16-bit float compares, the fp32
 /// transcendentals, `ult_pan`) have cases the walks use too.
-pub const NIR_ONLY: [Row; 8] = [
+pub const NIR_ONLY: [Row; 9] = [
     row(Alu::Icmp(Cmpf::Eq), 16, 2),
     row(Alu::Icmp(Cmpf::Ne), 16, 2),
     row(Alu::UaddSat, 32, 1),
@@ -753,6 +758,7 @@ pub const NIR_ONLY: [Row; 8] = [
     row(Alu::Umin, 32, 1),
     row(Alu::Insert16(1), 32, 1),
     row(Alu::Ldexp, 32, 1),
+    row(Alu::Inot, 16, 1),
 ];
 
 /// The value of `row` over sources `s` (its arity read), appended to `p`,
@@ -980,6 +986,17 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
             let a = match s[0].swz {
                 Swz::H01 => s[0],
                 _ => Src::ssa(ins(p, Op::IaddV2u16, &[s[0], ZERO])?),
+            };
+            ins(p, Op::LshiftOrV2i16, &[ZERO, Src { neg: true, ..a }, ZERO])?
+        }
+        /* `bi_lshift_or_to(b, 16, dst, bi_zero(), bi_not(s0), bi_imm_u8(0))`
+         * of one lane, then `bi_lower_swizzle` as the one-lane `ior`'s second
+         * source below: the low half read whole, the high half moved to
+         * both first (`IADD.v2u16 x.h11, 0`) */
+        (Alu::Inot, 16, 1) => {
+            let a = match lone(s[0]) {
+                x if x.swz == Swz::H11 => Src::ssa(ins(p, Op::IaddV2u16, &[x, ZERO])?),
+                x => x.swz(Swz::H01),
             };
             ins(p, Op::LshiftOrV2i16, &[ZERO, Src { neg: true, ..a }, ZERO])?
         }
