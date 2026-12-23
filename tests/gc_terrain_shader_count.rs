@@ -30,7 +30,9 @@
 //! `retarget_producers`, item gc-lum-fix: luminance 6 to 3, noise 446 to 444)
 //! and `1.0 - g` of a folded step `g = 1.0 - c` read as the compare `c` itself
 //! (`peephole.rs` `fold_step_complements`, item gc-noise-fix-4: noise 444 to
-//! 440).
+//! 440) and a temporary born by a partial copy of a dying input placed in the
+//! input's register (`alloc.rs` `partial_input_copy`, item gc-quadvert-temp:
+//! quad.vert 3 temps to 2).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -106,6 +108,10 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// start as the constant 0. Those two reads are all it changes; the back
 /// end's own folds take the 4 instructions from there (71, one fewer than
 /// etna's); `fold_constants` and `slot_constant_before` take it to 68.
+/// quad.vert was 4 instructions and 3 temps before `alloc.rs` let a
+/// temporary born by a copy of a dying input into some of its lanes take the
+/// input's register: the position stays in t0 where `position` came in, as
+/// etnaviv's does, and the `mov` of its xyz onto itself is dropped.
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("terrain.vert", SHC_STAGE_VERTEX, 40, 9),     // etna 39, 9
     ("terrain.frag", SHC_STAGE_FRAGMENT, 68, 11),  // etna 72, 11
@@ -115,7 +121,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("bloom_v.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
     ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 5), // etna 21, 4
     ("overlay.frag", SHC_STAGE_FRAGMENT, 2, 2),    // etna 2, 2
-    ("quad.vert", SHC_STAGE_VERTEX, 4, 3),         // etna 4, 2
+    ("quad.vert", SHC_STAGE_VERTEX, 3, 2),         // etna 4, 2
     ("luminance.frag", SHC_STAGE_FRAGMENT, 3, 3),  // etna 3, 3
 ];
 
@@ -176,12 +182,14 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             2,
         ),
         // t5, rank 5: two taps' offsets from one scalar; etnaviv one vec2 mul for both; rank T retargets
-        // the first sum's store into the vec4 past the second tap, cc-copies drops the output copy
+        // the first sum's store into the vec4 past the second tap, cc-copies drops the output copy;
+        // the second vec2 is built in b's own register where b.x dies (`alloc.rs`
+        // `partial_input_copy`, item gc-quadvert-temp), its copy of b.x dropped: 6 before it
         (
             "t5",
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = vec4(a.xy + vec2(-1.0 * b.x, 0.0), a.xy + vec2(1.0 * b.x, 0.0));"),
-            6,
+            5,
         ),
         // t5v, rank T: t5 with the lanes of each vec2 swapped, tilt_v's shape; the product is stored
         // after the constant lane (rank T, `docs/notes/gc-compiler-ranks-3-5.md`)

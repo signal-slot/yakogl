@@ -1700,6 +1700,18 @@ fn allocate<I: IntoIterator<Item = u8>>(
             && sel
                 .get(r.first)
                 .is_some_and(|s| matches!(s.dst, Some(SelDst::Fixed { reg, .. }) if pseudo_of(reg) == Some(v as u32)));
+        /* A temporary born the same way, by a copy of an input into some of
+         * its lanes with the rest written after (a vertex position assembled
+         * as `mov v.xyz, a_pos; mov v.w, 1.0` and then copied to the
+         * output), may take that input's register when the copy reads it
+         * last, for the same reason: nothing else in it is live at the copy.
+         * glmark2's terrain-texture.vert then keeps the position where its
+         * attribute came in (t0), as etnaviv does, and needs two temps. */
+        let partial_input_copy = lane.is_none()
+            && !born_whole
+            && sel
+                .get(r.first)
+                .is_some_and(|s| matches!(s.dst, Some(SelDst::Virtual { v: d, .. }) if d.0 as usize == v));
         let prefer = if lane.is_none() && (born_whole || partial_output) {
             sel.get(r.first).and_then(|s| copy_source_dying_here(s, r.first, v, ranges, &pseudo_of))
         } else {
@@ -1707,10 +1719,10 @@ fn allocate<I: IntoIterator<Item = u8>>(
         }
         .filter(|&sv| moved[sv] == NOT_MOVED && phys[sv] != u16::MAX && !reserved[phys[sv] as usize])
         .map(|sv| phys[sv] as usize)
-        /* or, for that output, an input register the copy reads last: an
-         * attribute copied into a packed row */
+        /* or, for that output (or that temporary), an input register the copy
+         * reads last: an attribute copied into a packed row */
         .or_else(|| {
-            let s = sel.get(r.first).filter(|_| partial_output)?;
+            let s = sel.get(r.first).filter(|_| partial_output || partial_input_copy)?;
             let reg = copied_input(s)?;
             (!reserved[reg] && busy[reg].iter().all(|&b| b == r.first as i32)).then_some(reg)
         });
@@ -1727,7 +1739,7 @@ fn allocate<I: IntoIterator<Item = u8>>(
             if reserved[reg] {
                 continue;
             }
-            if partial_output && Some(reg) == prefer {
+            if (partial_output || partial_input_copy) && Some(reg) == prefer {
                 if (0..4).all(|c| r.comps & (1 << c) == 0 || busy[reg][c] <= r.first as i32) {
                     placed = Some((reg, r.comps));
                     break;
@@ -2378,14 +2390,16 @@ fn copy_source_dying_here(
     (sv != v && identity && ranges.get(sv).is_some_and(|r| r.used && r.last == i)).then_some(sv)
 }
 
-/// The input register `s` copies unchanged: a `mov` with no guard,
-/// saturate or modifier from an input register through the identity
-/// swizzle on its write mask.
+/// The input register `s` copies unchanged: a `mov` into an output or a
+/// temporary with no guard, saturate or modifier from an input register
+/// through the identity swizzle on its write mask.
 fn copied_input(s: &SelInstr) -> Option<usize> {
     if !s.op.is_mov() || !matches!(s.cond, None | Some(Cond::True)) || s.saturate || s.target.is_some() {
         return None;
     }
-    let Some(SelDst::Fixed { write_mask, .. }) = s.dst else { return None };
+    let (Some(SelDst::Fixed { write_mask, .. }) | Some(SelDst::Virtual { write_mask, .. })) = s.dst else {
+        return None;
+    };
     let Some(SelSrc::Input { reg, swizzle, neg: false, abs: false }) = s.srcs[2] else { return None };
     (0..4).all(|c| write_mask & (1 << c) == 0 || swizzle[c] as usize == c).then_some(reg as usize)
 }
