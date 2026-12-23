@@ -39,7 +39,12 @@ libc = "0.2"
 # configuration of the Mali build: the in-process compiler, no table, no OSAL
 # (this crate is the OSAL) and no host-test. Every gate row that builds this
 # crate names it with `-p`, so these features never unify with another GPU's.
-yakogl = { path = "../../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table"] }
+# `msaa-fbo`: the Mali's 4x framebuffer objects (`max_samples` 4,
+# glRenderbufferStorageMultisample; src/mali/backend.rs, host-tested by
+# tests/es3_msaa_mali.rs), so panthor-gltest runs gl_test's multisample
+# renderbuffer steps (case 228's third step, 223) instead of skipping them.
+# tests/msaa_fbo.rs pins it.
+yakogl = { path = "../../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table", "msaa-fbo"] }
 # The gl_test runner, gl_test.c's walker (gl_test_run calls it): what
 # panthor-gltest's gl_test.o links against, beside the library.
 yakogl-gltest-runner = { path = "../../../driver/tools/pvrlab/runner" }
