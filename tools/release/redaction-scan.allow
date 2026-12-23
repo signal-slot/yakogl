@@ -22,6 +22,7 @@ drop | private-ipv4 | tools/cts/imx8mp-gles3-acceptance-selftest.sh | \bhost 192
 drop | email | tools/cts/imx8mp-gles3-acceptance.sh | \buser@host\.domain\b | the acceptance check c8's description of what it refuses
 # ST's compiled-in U-Boot default environment (a vendor value, not ours).
 drop | private-ipv4 | driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt | ^serverip=192\.168\.1\.1$ | ST's default serverip in the stm32mp25 initial env
+drop | private-ipv4 | tools/testdata/mp2s-st-env/stm32mp25-dk-initial-env.txt | ^serverip=192\.168\.1\.1$ | fixture copy of ST's default serverip in the stm32mp25 initial env
 # The preflight selftest's fake BOARD_UART canary (a look-alike, never a real value).
 drop | password | tools/cts/imx8mp-gles3-preflight-selftest.sh | SECRET\=ttyUSB | selftest fixture: the fake UART string the test asserts the preflight never prints
 # Product defaults and keywords.
