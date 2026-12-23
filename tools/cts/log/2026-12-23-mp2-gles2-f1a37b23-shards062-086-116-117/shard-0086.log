@@ -1,0 +1,2214 @@
+board-stm32mp2.sh <board-host>: shard-0086: build f1a37b231 boot uboot-sd image sha256 af7eb6973e447cb2 footprint 168828928
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: hook
+  yakogl-mp2: once=shard-0086-af7eb6973e447cb2-1798006737
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa07a3884 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 166646936 ticks
+  mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 6583 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0086 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=63s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record <workspace>/records/<board-host>/20261223-0540-gles2-targeted-f1a37b23/run/shard-0086/20261223-0618-shard-0086-af7eb697/INDEX.txt
+06:19:59  configuration information for: stm32mp_fuse
+06:19:59 INFO:    Using SDMMC
+06:19:59 INFO:      Instance 1
+06:19:59 INFO:    Boot used partition fsbl1
+06:19:59 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:19:59 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+06:19:59 INFO:    BL2: Loading image id 26
+06:19:59 INFO:    Loading image id=26 at address 0xe041000
+06:19:59 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+06:19:59 INFO:    BL2: Doing platform setup
+06:19:59 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+06:19:59 INFO:    Memory size = 0x100000000 (4096 MB)
+06:19:59 INFO:    BL2: Loading image id 1
+06:19:59 INFO:    Loading image id=1 at address 0xe000000
+06:19:59 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+06:19:59 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+06:19:59 INFO:    RISAF2: No configuration in DT, use default
+06:19:59 INFO:    BL31 max size = 0x17000 (94208B)
+06:19:59 INFO:    BL2: Loading image id 3
+06:19:59 INFO:    Loading image id=3 at address 0xe000000
+06:19:59 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+06:19:59 INFO:    BL2: Loading image id 19
+06:19:59 INFO:    Loading image id=19 at address 0x81fc0000
+06:19:59 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+06:19:59 INFO:    BL2: Loading image id 4
+06:19:59 INFO:    Loading image id=4 at address 0x82000000
+06:19:59 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+06:19:59 INFO:    OPTEE ep=0x82000000
+06:19:59 INFO:    OPTEE header info:
+06:19:59 INFO:          magic=0x4554504f
+06:19:59 INFO:          version=0x2
+06:19:59 INFO:          arch=0x1
+06:19:59 INFO:          flags=0x0
+06:19:59 INFO:          nb_images=0x1
+06:19:59 INFO:    BL2: Loading image id 8
+06:19:59 INFO:    Loading image id=8 at address 0x82000000
+06:19:59 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+06:19:59 INFO:    BL2: Loading image id 2
+06:19:59 INFO:    Loading image id=2 at address 0x84400000
+06:19:59 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+06:19:59 INFO:    BL2: Loading image id 5
+06:19:59 INFO:    Loading image id=5 at address 0x84000000
+06:19:59 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+06:19:59 NOTICE:  BL2: Booting BL31
+06:19:59 INFO:    Entry point address = 0xe000000
+06:19:59 INFO:    SPSR = 0x3cd
+06:19:59 INFO:    ARM GICv2 driver initialized
+06:19:59 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:19:59 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+06:19:59 INFO:    BL31: Initializing runtime services
+06:19:59 INFO:    BL31: Initializing BL32
+06:19:59 I/TC: Early console on UART#2
+06:19:59 I/TC: 
+06:19:59 I/TC: Embedded DTB found
+06:19:59 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+06:19:59 I/TC: WARNING: This OP-TEE configuration might be insecure!
+06:19:59 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+06:19:59 I/TC: Primary CPU initializing
+06:19:59 I/TC: WARNING: All debug access are allowed
+06:19:59 I/TC: Override the OTP 124: 0 to 0x18db6
+06:19:59 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+06:19:59 I/TC: PMIC STPMIC REFID:2.@ V1.1
+06:19:59 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+06:19:59 I/TC: OP-TEE ST profile: secure_and_system_services
+06:19:59 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+06:19:59 [    0.000000] 
+06:19:59 [    0.000000] [FWK] Module initialization complete!
+06:19:59 I/TC: Primary CPU switching to normal world boot
+06:19:59 INFO:    BL31: Preparing for EL3 exit to normal world
+06:19:59 INFO:    Entry point address = 0x84000000
+06:19:59 INFO:    SPSR = 0x3c9
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 
+06:19:59 
+06:19:59 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+06:19:59 
+06:19:59 CPU: STM32MP257FAK Rev.Y
+06:19:59 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:19:59 Board: stm32mp2 (st,<board-host>)
+06:19:59 Board: MB1605 Var1.0 Rev.C-01
+06:19:59 DRAM:  4 GiB
+06:19:59 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 Core:  420 devices, 42 uclasses, devicetree: board
+06:19:59 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+06:19:59 NAND:  0 MiB
+06:19:59 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+06:19:59 Loading Environment from MMC... OK
+06:19:59 In:    serial
+06:19:59 Out:   serial
+06:19:59 Err:   serial
+06:19:59 Net:   eth0: eth1@482c0000
+06:19:59 \x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8No EFI system partition
+06:19:59 No EFI system partition
+06:19:59 Failed to persist EFI variables
+06:19:59 yakogl-mp2: hook
+06:19:59 Hit any key to stop autoboot:  1 \x08\x08\x08 0 
+06:19:59 Boot over mmc0!
+06:19:59 switch to partitions #0, OK
+06:19:59 mmc0 is current device
+06:19:59 Scanning mmc 0:8...
+06:19:59 Found /mmc0_extlinux/extlinux.conf
+06:19:59 Retrieving file: /mmc0_extlinux/extlinux.conf
+06:19:59 Retrieving file: /splash_landscape.bmp
+06:19:59 1:	OpenSTLinux
+06:19:59 Enter choice: 1:	OpenSTLinux
+06:19:59 Retrieving file: /Image.gz
+06:19:59 Retrieving file: /st-image-resize-initrd
+06:19:59 append: root=PARTUUID=e91c4e10-16e6-4c0e-bd0e-77becf4a3582 rootwait rw   earlycon console=ttySTM0,115200
+06:19:59 Retrieving file: /<board-host>.dtb
+06:19:59    Uncompressing Kernel Image
+06:19:59 ## Flattened Device Tree blob at 90000000
+06:19:59    Booting using the fdt blob at 0x90000000
+06:19:59 Working FDT set to 90000000
+06:19:59    Loading Ramdisk to 8f7c0000, end 8ffff41a ... OK
+06:19:59    Loading Device Tree to 000000008f79f000, end 000000008f7bf24e ... OK
+06:19:59 Working FDT set to 8f79f000
+06:19:59 
+06:19:59 Starting kernel ...
+06:19:59 
+06:19:59 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd040]
+06:19:59 [    0.000000] Linux version 6.6.129 (oe-user@oe-host) (aarch64-ostl-linux-gcc (GCC) 13.4.0, GNU ld (GNU Binutils) 2.42.0.20240723) #1 SMP PREEMPT Thu Mar  5 15:03:43 UTC 2026
+06:19:59 [    0.000000] KASLR disabled due to lack of seed
+06:19:59 [    0.000000] Machine model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:19:59 [    0.000000] efi: UEFI not found.
+06:19:59 [    0.000000] Reserved memory: created CMA memory pool at 0x00000000f2800000, size 128 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node linux,cma, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000f2800000..0x00000000fa7fffff (131072 KiB) map reusable linux,cma
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a000000..0x000000000a01ffff (128 KiB) nomap non-reusable tfa-bl31@a000000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a020000..0x000000000a02ffff (64 KiB) nomap non-reusable hpdma1-lli@a020000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a030000..0x000000000a03dfff (56 KiB) nomap non-reusable hpdma2-lli@a030000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a03e000..0x000000000a03ffff (8 KiB) nomap non-reusable hpdma3-lli@a03e000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a040000..0x000000000a040fff (4 KiB) nomap non-reusable bsec-mirror@a040000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a041000..0x000000000a041fff (4 KiB) nomap non-reusable scmi-cid2-s@a041000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a042000..0x000000000a042fff (4 KiB) nomap non-reusable scmi-cid2-ns@a042000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a043000..0x000000000a05ffff (116 KiB) nomap non-reusable cm33-sram1@a043000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a060000..0x000000000a07ffff (128 KiB) nomap non-reusable cm33-sram2@a060000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a080000..0x000000000a09efff (124 KiB) nomap non-reusable cm33-retram@a080000
+06:19:59 [    0.000000] OF: reserved mem: 0x000000000a09f000..0x000000000a09ffff (4 KiB) nomap non-reusable ddr-param@a09f000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c0000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node cm0-cube-fw@200C0000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000200c0000..0x00000000200c3fff (16 KiB) nomap non-reusable cm0-cube-fw@200C0000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c4000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node cm0-cube-data@200C4000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000200c4000..0x00000000200c5fff (8 KiB) nomap non-reusable cm0-cube-data@200C4000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c6000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node ipc-shmem-2@200C6000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000200c6000..0x00000000200c7fff (8 KiB) nomap non-reusable ipc-shmem-2@200C6000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000042000000..0x0000000042000fff (4 KiB) nomap non-reusable bl31-lowpower@42000000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000042001000..0x0000000042001fff (4 KiB) nomap non-reusable tfm-its@42001000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000060000000..0x000000006fffffff (262144 KiB) nomap non-reusable mm-ospi@60000000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000080000000..0x00000000800fffff (1024 KiB) nomap non-reusable tfm-code@80000000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000080100000..0x00000000808fffff (8192 KiB) nomap non-reusable cm33-cube-fw@80100000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000080900000..0x00000000809fffff (1024 KiB) nomap non-reusable tfm-data@80900000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000080a00000..0x00000000811fffff (8192 KiB) nomap non-reusable cm33-cube-data@80a00000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x0000000081200000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node ipc-shmem-1@81200000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000081200000..0x00000000812f7fff (992 KiB) nomap non-reusable ipc-shmem-1@81200000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812f8000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node vdev0vring0@812f8000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000812f8000..0x00000000812f8fff (4 KiB) nomap non-reusable vdev0vring0@812f8000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812f9000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node vdev0vring1@812f9000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000812f9000..0x00000000812f9fff (4 KiB) nomap non-reusable vdev0vring1@812f9000
+06:19:59 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812fa000, size 0 MiB
+06:19:59 [    0.000000] OF: reserved mem: initialized node vdev0buffer@812fa000, compatible id shared-dma-pool
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000812fa000..0x00000000812fffff (24 KiB) nomap non-reusable vdev0buffer@812fa000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000081300000..0x0000000081fbffff (13056 KiB) nomap non-reusable spare1@81300000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000081fc0000..0x0000000081ffffff (256 KiB) nomap non-reusable bl31-context@81fc0000
+06:19:59 [    0.000000] OF: reserved mem: 0x0000000082000000..0x0000000083ffffff (32768 KiB) nomap non-reusable op-tee@82000000
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000fa800000..0x00000000fe7fffff (65536 KiB) nomap non-reusable gpu-reserved@fa800000
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000fe800000..0x00000000feffffff (8192 KiB) nomap non-reusable ltdc-sec-layer@fe800000
+06:19:59 [    0.000000] OF: reserved mem: 0x00000000ff000000..0x00000000ffffffff (16384 KiB) nomap non-reusable ltdc-sec-rotation@ff000000
+06:19:59 [    0.000000] earlycon: stm32 at MMIO 0x00000000400e0000 (options '115200n8')
+06:19:59 [    0.000000] printk: bootconsole [stm32] enabled
+06:19:59 [    0.000000] NUMA: No NUMA configuration found
+06:19:59 [    0.000000] NUMA: Faking a node at [mem 0x0000000080000000-0x000000017fffffff]
+06:19:59 [    0.000000] NUMA: NODE_DATA [mem 0x17f7a49c0-0x17f7a6fff]
+06:19:59 [    0.000000] Zone ranges:
+06:19:59 [    0.000000]   DMA      [mem 0x0000000080000000-0x00000000ffffffff]
+06:19:59 [    0.000000]   DMA32    empty
+06:19:59 [    0.000000]   Normal   [mem 0x0000000100000000-0x000000017fffffff]
+06:19:59 [    0.000000] Movable zone start for each node
+06:19:59 [    0.000000] Early memory node ranges
+06:19:59 [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+06:19:59 [    0.000000]   node   0: [mem 0x0000000084000000-0x00000000fa7fffff]
+06:19:59 [    0.000000]   node   0: [mem 0x00000000fa800000-0x00000000ffffffff]
+06:19:59 [    0.000000]   node   0: [mem 0x0000000100000000-0x000000017fffffff]
+06:19:59 [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000017fffffff]
+06:19:59 [    0.000000] psci: probing for conduit method from DT.
+06:19:59 [    0.000000] psci: PSCIv1.1 detected in firmware.
+06:19:59 [    0.000000] psci: Using standard PSCI v0.2 function IDs
+06:19:59 [    0.000000] psci: Trusted OS migration not required
+06:19:59 [    0.000000] psci: SMC Calling Convention v1.4
+06:19:59 [    0.000000] psci: OSI mode supported.
+06:19:59 [    0.000000] percpu: Embedded 22 pages/cpu s49640 r8192 d32280 u90112
+06:19:59 [    0.000000] Detected VIPT I-cache on CPU0
+06:19:59 [    0.000000] alternatives: applying boot alternatives
+06:19:59 [    0.000000] Kernel command line: root=PARTUUID=e91c4e10-16e6-4c0e-bd0e-77becf4a3582 rootwait rw   earlycon console=ttySTM0,115200
+06:19:59 [    0.000000] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+06:19:59 [    0.000000] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+06:19:59 [    0.000000] Fallback order for Node 0: 0 
+06:19:59 [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 1032192
+06:19:59 [    0.000000] Policy zone: Normal
+06:19:59 [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+06:19:59 [    0.000000] software IO TLB: area num 2.
+06:19:59 [    0.000000] software IO TLB: mapped [mem 0x00000000ee800000-0x00000000f2800000] (64MB)
+06:19:59 [    0.000000] Memory: 3724712K/4194304K available (15360K kernel code, 1680K rwdata, 6040K rodata, 3776K init, 475K bss, 338520K reserved, 131072K cma-reserved)
+06:19:59 [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+06:19:59 [    0.000000] rcu: Preemptible hierarchical RCU implementation.
+06:19:59 [    0.000000] rcu: 	RCU event tracing is enabled.
+06:19:59 [    0.000000] 	Trampoline variant of Tasks RCU enabled.
+06:19:59 [    0.000000] 	Tracing variant of Tasks RCU enabled.
+06:19:59 [    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+06:19:59 [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+06:19:59 [    0.000000] GIC: enabling workaround for 4kB GICC access disabled
+06:19:59 [    0.000000] Root IRQ handler: gic_handle_irq
+06:19:59 [    0.000000] GIC: Using split EOI/Deactivate mode
+06:19:59 [    0.000000] GICv2m: range[mem 0x48090000-0x48090fff], SPI[362:392]
+06:19:59 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+06:19:59 [    0.000000] arch_timer: cp15 timer(s) running at 40.00MHz (phys).
+06:19:59 [    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x939a85c40, max_idle_ns: 440795202120 ns
+06:19:59 [    0.000000] sched_clock: 56 bits at 40MHz, resolution 25ns, wraps every 4398046511100ns
+06:19:59 [    0.009078] Console: colour dummy device 80x25
+06:19:59 [    0.012496] Calibrating delay loop (skipped), value calculated using timer frequency.. 80.00 BogoMIPS (lpj=160000)
+06:19:59 [    0.022776] pid_max: default: 32768 minimum: 301
+06:19:59 [    0.027455] LSM: initializing lsm=capability,integrity
+06:19:59 [    0.032612] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+06:19:59 [    0.039920] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+06:19:59 [    0.048627] cacheinfo: Unable to detect cache hierarchy for CPU 0
+06:19:59 [    0.054728] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+06:19:59 [    0.062611] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+06:19:59 [    0.071958] rcu: Hierarchical SRCU implementation.
+06:19:59 [    0.076530] rcu: 	Max phase no-delay instances is 1000.
+06:19:59 [    0.084040] EFI services will not be available.
+06:19:59 [    0.086612] smp: Bringing up secondary CPUs ...
+06:19:59 I/TC: Secondary CPU 1 initializing
+06:19:59 I/TC: Secondary CPU 1 switching to normal world boot
+06:19:59 [    0.104303] Detected VIPT I-cache on CPU1
+06:19:59 [    0.104398] CPU1: Booted secondary processor 0x0000000001 [0x411fd040]
+06:19:59 [    0.104514] smp: Brought up 1 node, 2 CPUs
+06:19:59 [    0.113501] SMP: Total of 2 processors activated.
+06:19:59 [    0.118189] CPU features: detected: 32-bit EL0 Support
+06:19:59 [    0.123336] CPU features: detected: 32-bit EL1 Support
+06:19:59 [    0.128455] CPU features: detected: CRC32 instructions
+06:19:59 [    0.133646] CPU: All CPU(s) started at EL2
+06:19:59 [    0.137701] alternatives: applying system-wide alternatives
+06:19:59 [    0.145616] devtmpfs: initialized
+06:19:59 [    0.168880] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+06:19:59 [    0.173032] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+06:19:59 [    0.183777] pinctrl core: initialized pinctrl subsystem
+06:19:59 [    0.185661] DMI not present or invalid.
+06:19:59 [    0.189613] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+06:19:59 [    0.195615] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+06:19:59 [    0.201912] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+06:19:59 [    0.209708] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+06:19:59 [    0.218003] thermal_sys: Registered thermal governor 'step_wise'
+06:19:59 [    0.218010] thermal_sys: Registered thermal governor 'power_allocator'
+06:19:59 [    0.223486] cpuidle: using governor menu
+06:19:59 [    0.234066] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+06:19:59 [    0.240715] ASID allocator initialised with 65536 entries
+06:19:59 [    0.246272] Serial: AMBA PL011 UART driver
+06:19:59 [    0.267428] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.273604] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.284758] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.295421] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+06:19:59 [    0.307151] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.318050] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.328985] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.340214] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+06:19:59 [    0.350347] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+06:19:59 [    0.361202] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.371869] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.381925] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+06:19:59 [    0.393151] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.403325] /soc@0/clock-controller@44200000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.413238] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    0.423137] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+06:19:59 [    0.433307] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+06:19:59 [    0.443479] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+06:19:59 [    0.453673] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    0.464192] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    0.474396] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    0.484923] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    0.495524] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+06:19:59 [    0.506134] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+06:19:59 [    0.516676] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    0.527218] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    0.537424] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    0.547583] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    0.558764] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.569498] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.580651] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.591333] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+06:19:59 [    0.603067] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.613949] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.624919] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.636155] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+06:19:59 [    0.646303] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+06:19:59 [    0.657160] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.667801] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.677889] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+06:19:59 [    0.689116] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.699668] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.710926] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.722449] /soc@0/bus@42080000/i2c@40130000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.731807] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.742541] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+06:19:59 [    0.754324] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.766433] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.776222] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.787509] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.798178] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+06:19:59 [    0.808290] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+06:19:59 [    0.819373] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+06:19:59 [    0.829343] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    0.842010] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.850689] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.861305] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    0.871842] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+06:19:59 [    0.883237] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.896122] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.903787] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.914574] /soc@0/bus@42080000/i2c@40130000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.924216] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+06:19:59 [    0.935518] /soc@0/clock-controller@44200000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+06:19:59 [    0.948079] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    0.955206] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+06:19:59 [    0.965364] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+06:19:59 [    0.975549] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+06:19:59 [    0.985751] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    0.996268] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    1.006469] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    1.016991] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    1.027581] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+06:19:59 [    1.038196] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+06:19:59 [    1.048715] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    1.059249] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    1.069447] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    1.079604] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    1.090496] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+06:19:59 [    1.101317] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+06:19:59 [    1.112987] /soc@0/bus@42080000/mdf@404d0000/filter@84/mdf-dai: Fixed dependency cycle(s) with /dmic-0
+06:19:59 [    1.121120] /dmic-0: Fixed dependency cycle(s) with /soc@0/bus@42080000/mdf@404d0000/filter@84/mdf-dai
+06:19:59 [    1.130411] /soc@0/bus@42080000/mdf@404d0000/filter@104/mdf-dai: Fixed dependency cycle(s) with /dmic-1
+06:19:59 [    1.139808] /dmic-1: Fixed dependency cycle(s) with /soc@0/bus@42080000/mdf@404d0000/filter@104/mdf-dai
+06:19:59 [    1.149579] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /connector
+06:19:59 [    1.157850] /connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+06:19:59 [    1.167094] Modules: 25872 pages in range for non-PLT usage
+06:19:59 [    1.167101] Modules: 517392 pages in range for PLT usage
+06:19:59 [    1.172885] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+06:19:59 [    1.184065] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+06:19:59 [    1.190325] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+06:19:59 [    1.197100] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+06:19:59 [    1.203362] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+06:19:59 [    1.210143] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+06:19:59 [    1.216409] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+06:19:59 [    1.223191] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+06:19:59 [    1.231237] ACPI: Interpreter disabled.
+06:19:59 [    1.234000] iommu: Default domain type: Translated
+06:19:59 [    1.238071] iommu: DMA domain TLB invalidation policy: strict mode
+06:19:59 [    1.244537] SCSI subsystem initialized
+06:19:59 [    1.248405] usbcore: registered new interface driver usbfs
+06:19:59 [    1.253509] usbcore: registered new interface driver hub
+06:19:59 [    1.258797] usbcore: registered new device driver usb
+06:19:59 [    1.264218] pps_core: LinuxPPS API ver. 1 registered
+06:19:59 [    1.268771] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<email>>
+06:19:59 [    1.277920] PTP clock support registered
+06:19:59 [    1.282002] EDAC MC: Ver: 3.0.0
+06:19:59 [    1.285361] CPUidle PSCI: Initialized CPU PM domain topology using OSI mode
+06:19:59 [    1.292586] scmi_core: SCMI protocol bus registered
+06:19:59 [    1.297186] FPGA manager framework
+06:19:59 [    1.300291] Advanced Linux Sound Architecture Driver Initialized.
+06:19:59 [    1.307294] vgaarb: loaded
+06:19:59 [    1.309282] clocksource: Switched to clocksource arch_sys_counter
+06:19:59 [    1.315288] VFS: Disk quotas dquot_6.6.0
+06:19:59 [    1.318999] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+06:19:59 [    1.326211] pnp: PnP ACPI: disabled
+06:19:59 [    1.338049] NET: Registered PF_INET protocol family
+06:19:59 [    1.338310] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+06:19:59 [    1.349639] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+06:19:59 [    1.353298] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+06:19:59 [    1.360976] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+06:19:59 [    1.369125] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+06:19:59 [    1.377210] TCP: Hash tables configured (established 32768 bind 32768)
+06:19:59 [    1.382965] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+06:19:59 [    1.389585] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+06:19:59 [    1.396923] NET: Registered PF_UNIX/PF_LOCAL protocol family
+06:19:59 [    1.402775] RPC: Registered named UNIX socket transport module.
+06:19:59 [    1.408217] RPC: Registered udp transport module.
+06:19:59 [    1.412896] RPC: Registered tcp transport module.
+06:19:59 [    1.417592] RPC: Registered tcp-with-tls transport module.
+06:19:59 [    1.423073] RPC: Registered tcp NFSv4.1 backchannel transport module.
+06:19:59 [    1.429523] PCI: CLS 0 bytes, default 64
+06:19:59 [    1.433689] kvm [1]: IPA Size Limit: 40 bits
+06:19:59 [    1.433694] Unpacking initramfs...
+06:19:59 [    1.442855] kvm [1]: vgic interrupt IRQ9
+06:19:59 [    1.445023] kvm [1]: Hyp mode initialized successfully
+06:19:59 [    1.451701] Initialise system trusted keyrings
+06:19:59 [    1.454894] workingset: timestamp_bits=42 max_order=20 bucket_order=0
+06:19:59 [    1.461574] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+06:19:59 [    1.467335] NFS: Registering the id_resolver key type
+06:19:59 [    1.472017] Key type id_resolver registered
+06:19:59 [    1.476113] Key type id_legacy registered
+06:19:59 [    1.480130] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+06:19:59 [    1.486975] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+06:19:59 [    1.494296] jffs2: version 2.2. (NAND) \xc2\xa9 2001-2006 Red Hat, Inc.
+06:19:59 [    1.500672] fuse: init (API version 7.39)
+06:19:59 [    1.504537] 9p: Installing v9fs 9p2000 file system support
+06:19:59 [    1.562542] NET: Registered PF_ALG protocol family
+06:19:59 [    1.562593] Key type asymmetric registered
+06:19:59 [    1.565865] Asymmetric key parser 'x509' registered
+06:19:59 [    1.570777] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+06:19:59 [    1.578085] io scheduler mq-deadline registered
+06:19:59 [    1.582602] io scheduler kyber registered
+06:19:59 [    1.586669] io scheduler bfq registered
+06:19:59 [    1.590936] /soc@0/interrupt-controller@44220000: bank0
+06:19:59 [    1.595670] /soc@0/interrupt-controller@44220000: bank1
+06:19:59 [    1.600883] /soc@0/interrupt-controller@44220000: bank2
+06:19:59 [    1.606434] /soc@0/interrupt-controller@46230000: bank0
+06:19:59 [    1.611327] /soc@0/interrupt-controller@46230000: bank1
+06:19:59 [    1.616519] /soc@0/interrupt-controller@46230000: bank2
+06:19:59 [    1.622430] Registering stm32-rifsc firewall controller
+06:19:59 [    1.633392] EINJ: ACPI disabled.
+06:19:59 [    1.642483] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+06:19:59 [    1.646392] STM32 USART driver initialized
+06:19:59 [    1.654075] loop: module loaded
+06:19:59 [    1.655177] megasas: 192.0.2.1-rc1
+06:19:59 [    1.661141] thunder_xcv, ver 1.0
+06:19:59 [    1.661222] thunder_bgx, ver 1.0
+06:19:59 [    1.662029] nicpf, ver 1.0
+06:19:59 [    1.665260] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
+06:19:59 [    1.671881] hns3: Copyright (c) 2017 Huawei Corporation.
+06:19:59 [    1.677356] hclge is initializing
+06:19:59 [    1.680515] e1000: Intel(R) PRO/1000 Network Driver
+06:19:59 [    1.685361] e1000: Copyright (c) 1999-2006 Intel Corporation.
+06:19:59 [    1.691193] e1000e: Intel(R) PRO/1000 Network Driver
+06:19:59 [    1.696053] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+06:19:59 [    1.702070] igb: Intel(R) Gigabit Ethernet Network Driver
+06:19:59 [    1.707363] igb: Copyright (c) 2007-2014 Intel Corporation.
+06:19:59 [    1.713021] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+06:19:59 [    1.719194] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+06:19:59 [    1.725517] sky2: driver version 1.30
+06:19:59 [    1.733403] VFIO - User Level meta-driver version: 0.3
+06:19:59 [    1.735553] usbcore: registered new interface driver usb-storage
+06:19:59 [    1.740251] usbcore: registered new device driver onboard-usb-hub
+06:19:59 [    1.748971] i2c_dev: i2c /dev entries driver
+06:19:59 [    1.752161] arm_smc_wdt watchdog: Watchdog registered (timeout=32 sec, nowayout=0)
+06:19:59 [    1.759796] sdhci: Secure Digital Host Controller Interface driver
+06:19:59 [    1.764019] sdhci: Copyright(c) Pierre Ossman
+06:19:59 [    1.769012] Synopsys Designware Multimedia Card Interface Driver
+06:19:59 [    1.775115] sdhci-pltfm: SDHCI platform and OF driver helper
+06:19:59 [    1.781412] ledtrig-cpu: registered to indicate activity on CPUs
+06:19:59 [    1.787001] SMCCC: SOC_ID: ID = jep106:0020:0505 Revision = 0x00000011
+06:19:59 [    1.793621] usbcore: registered new interface driver usbhid
+06:19:59 [    1.798053] usbhid: USB HID core driver
+06:19:59 [    1.804085] hw perfevents: enabled with armv8_cortex_a35 PMU driver, 7 counters available
+06:19:59 [    1.812450] optee: probing for conduit method.
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 [    1.814506] optee: revision 4.0 (2a5b1d12)
+06:19:59 [    1.837499] optee: Asynchronous notifications enabled
+06:19:59 [    1.841008] optee: dynamic shared memory is enabled
+06:19:59 [    1.850452] random: crng init done
+06:19:59 [    1.850848] optee: initialized driver
+06:19:59 [    1.855335] NET: Registered PF_PACKET protocol family
+06:19:59 [    1.858377] 9pnet: Installing 9P2000 support
+06:19:59 [    1.862384] Key type dns_resolver registered
+06:19:59 [    1.880015] registered taskstats version 1
+06:19:59 [    1.880309] Loading compiled-in X.509 certificates
+06:19:59 [    1.901487] scmi_protocol scmi_dev.1: Enabled polling mode TX channel - prot_id:16
+06:19:59 [    1.903632] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
+06:19:59 [    1.910180] arm-scmi firmware:scmi: SCMI Protocol v2.0 'ST:ST' Firmware version 0x20d0000
+06:19:59 [    1.919671] cpu cpu0: EM: created perf domain
+06:19:59 [    1.926630] scmi-perf-domain scmi_dev.4: Initialized 2 performance domains
+06:19:59 [    1.933876] Freeing initrd memory: 8444K
+06:19:59 [    1.949472] scmi-regulator scmi_dev.7: Regulator vddio1 registered for domain [0]
+06:19:59 [    1.951478] scmi-regulator scmi_dev.7: Regulator vddio2 registered for domain [1]
+06:19:59 [    1.958969] scmi-regulator scmi_dev.7: Regulator vddio3 registered for domain [2]
+06:19:59 [    1.966430] scmi-regulator scmi_dev.7: Regulator vddio4 registered for domain [3]
+06:19:59 [    1.973917] scmi-regulator scmi_dev.7: Regulator reserved registered for domain [5]
+06:19:59 [    1.981567] scmi-regulator scmi_dev.7: Regulator vdda18adc registered for domain [7]
+06:19:59 [    1.989323] scmi-regulator scmi_dev.7: Regulator vddcore registered for domain [11]
+06:19:59 [    1.996978] scmi-regulator scmi_dev.7: Regulator v1v8 registered for domain [14]
+06:19:59 [    2.004354] scmi-regulator scmi_dev.7: Regulator v3v3 registered for domain [16]
+06:19:59 [    2.011746] scmi-regulator scmi_dev.7: Regulator vdd_emmc registered for domain [18]
+06:19:59 [    2.019510] scmi-regulator scmi_dev.7: Regulator vdd3v3_usb registered for domain [20]
+06:19:59 [    2.027410] scmi-regulator scmi_dev.7: Regulator v5v_hdmi registered for domain [21]
+06:19:59 [    2.035138] scmi-regulator scmi_dev.7: Regulator v5v_vconn registered for domain [22]
+06:19:59 [    2.042968] scmi-regulator scmi_dev.7: Regulator vdd_sdcard registered for domain [23]
+06:19:59 [    2.053021] stm32-ipcc 40490000.mailbox: ipcc rev:2.0 enabled, 16 chans, proc 0
+06:19:59 [    2.080475] Registering stm32mp25_rcc firewall controller
+06:19:59 [    2.081793] stm32-ipcc 46250000.mailbox: ipcc rev:2.0 enabled, 4 chans, proc 1
+06:19:59 [    2.088848] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOA bank added
+06:19:59 [    2.094447] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOB bank added
+06:19:59 [    2.101020] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOC bank added
+06:19:59 [    2.107639] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOD bank added
+06:19:59 [    2.114221] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOE bank added
+06:19:59 [    2.120861] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOF bank added
+06:19:59 [    2.127574] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOG bank added
+06:19:59 [    2.134123] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOH bank added
+06:19:59 [    2.140695] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOI bank added
+06:19:59 [    2.147053] stm32mp257-pinctrl soc@0:pinctrl@44240000: Pinctrl STM32 initialized
+06:19:59 [    2.156193] stm32mp257-pinctrl soc@0:pinctrl@46200000: GPIOZ bank added
+06:19:59 [    2.161026] stm32mp257-pinctrl soc@0:pinctrl@46200000: Pinctrl STM32 initialized
+06:19:59 [    2.168976] stm32-dma3 40400000.dma-controller: created LLI gen_pool at 0x000000000a020000, size 64KiB
+06:19:59 [    2.179813] stm32-dma3 40400000.dma-controller: STM32 DMA3 registered rev:1.3
+06:19:59 [    2.185390] stm32-dma3 40410000.dma-controller: created LLI gen_pool at 0x000000000a030000, size 56KiB
+06:19:59 [    2.196173] stm32-dma3 40410000.dma-controller: STM32 DMA3 registered rev:1.3
+06:19:59 [    2.201786] stm32-dma3 40420000.dma-controller: created LLI gen_pool at 0x000000000a03e000, size 8KiB
+06:19:59 [    2.210923] stm32-dma3 40420000.dma-controller: STM32 DMA3 registered rev:1.3
+06:19:59 [    2.219907] stm32-usart 40330000.serial: Wakeup might not be available: No autonomous clock
+06:19:59 [    2.226280] 40330000.serial: ttySTM2 at MMIO 0x40330000 (irq = 55, base_baud = 4000000) is a stm32-usart
+06:19:59 [    2.235740] serial serial0: tty port ttySTM2 registered
+06:19:59 [    2.242294] stm32_rtc 46000000.rtc: registered as rtc0
+06:19:59 [    2.245824] stm32_rtc 46000000.rtc: setting system clock to 2000-01-16T13:23:36 UTC (948029016)
+06:19:59 [    2.255670] stm32_rtc 46000000.rtc: Date/Time must be initialized
+06:19:59 [    2.260582] stm32_rtc 46000000.rtc: registered rev:3.4
+06:19:59 [    2.267792] stm32-usart 400e0000.serial: Wakeup might not be available: No autonomous clock
+06:19:59 [    2.268615] mmci-pl18x 48230000.mmc: mmc0: PL180 manf 53 rev3 at 0x48230000 irq 58,0 (pio)
+06:19:59 [    2.274182] stm32-usart 400e0000.serial: interrupt mode for rx (no dma)
+06:19:59 [    2.283252] mmci-pl18x 48240000.mmc: allocated mmc-pwrseq
+06:19:59 [    2.288945] stm32-usart 400e0000.serial: interrupt mode for tx (no dma)
+06:19:59 [    2.295032] mmci-pl18x 48220000.mmc: Got CD GPIO
+06:19:59 [    2.305566] 400e0000.serial: ttySTM0 at MMIO 0x400e0000 (irq = 57, base_baud = 4000000) is a stm32-usart
+06:19:59 [    2.306353] mmci-pl18x 48220000.mmc: mmc2: PL180 manf 53 rev3 at 0x48220000 irq 60,0 (pio)
+06:19:59 [    2.317373] mmci-pl18x 48240000.mmc: mmc1: PL180 manf 53 rev3 at 0x48240000 irq 59,0 (pio)
+06:19:59 [    2.337233] printk: console [ttySTM0] enabled
+06:19:59 [    2.337233] printk: console [ttySTM0] enabled
+06:19:59 [    2.340329] printk: bootconsole [stm32] disabled
+06:19:59 [    2.340329] printk: bootconsole [stm32] disabled
+06:19:59 [    2.354920] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+06:19:59 [    2.356836] clk: Disabling unused clocks
+06:19:59 [    2.360496] ALSA device list:
+06:19:59 [    2.363171]   No soundcards found.
+06:19:59 [    2.373259] Freeing unused kernel memory: 3776K
+06:19:59 [    2.373357] Run /init as init process
+06:19:59 [    2.420245] mmc0: new HS200 MMC card at address 0001
+06:19:59 [    2.421354] mmcblk0: mmc0:0001 008GB1 7.28 GiB
+06:19:59 [    2.433138] mmc2: new ultra high speed SDR104 SDXC card at address aaaa
+06:19:59 [    2.434802]  mmcblk0: p1 p2 p3 p4 p5 p6 p7 p8
+06:19:59 [    2.439521] mmcblk2: mmc2:aaaa SN64G 59.5 GiB
+06:19:59 [    2.444501] mmcblk0boot0: mmc0:0001 008GB1 4.00 MiB
+06:19:59 [    2.451784] mmcblk0boot1: mmc0:0001 008GB1 4.00 MiB
+06:19:59 [    2.454248]  mmcblk2: p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11
+06:19:59 [    2.458610] mmcblk0rpmb: mmc0:0001 008GB1 4.00 MiB, chardev (240:0)
+06:19:59 [    2.540051] mmc1: new high speed SDIO card at address 0001
+06:19:59 Starting systemd-udevd version 255.21^
+06:19:59 [    3.477756] EXT4-fs (mmcblk2p10): mounted filesystem b18b558e-7a48-4cfd-a961-3f4c0f2d10cd r/w with ordered data mode. Quota mode: none.
+06:19:59 [    4.063403] stm32-rproc 0.m33: wdg irq registered
+06:19:59 [    4.068114] remoteproc remoteproc1: m0 is available
+06:19:59 [    4.069540] stm32-rproc 0.m33: pdds sys config not defined
+06:19:59 [    4.075108] stm32-rproc 0.m33: rsc tbl syscon not supported
+06:19:59 [    4.081569] stm32-rproc 0.m33: mbox_request_channel_byname() could not locate channel named "detach"
+06:19:59 [    4.088189] remoteproc remoteproc0: cannot get detach mbox
+06:19:59 [    4.117496] remoteproc remoteproc0: m33 is available
+06:19:59 [    4.132943] usb-stm32-dwc3 42080000.bus:usb@48300000: configured in usb3 mode
+06:19:59 [    4.141237] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+06:19:59 [    4.153532] /soc@0/bus@42080000/usb@48300000/usb@48300000: Fixed dependency cycle(s) with /ahb@1/i2c@2/typec@35/connector
+06:19:59 [    4.204863] stm32-mdf 404d0000.mdf: No cache defaults, reading back from HW
+06:19:59 [    4.206855] stm32-crc32 404c0000.crc: Initialized
+06:19:59 [    4.226989] ehci-platform 482f0000.usb: EHCI Host Controller
+06:19:59 [    4.227044] ehci-platform 482f0000.usb: new USB bus registered, assigned bus number 1
+06:19:59 [    4.229737] st,stm32-i2s 400b0000.audio-controller: No cache defaults, reading back from HW
+06:19:59 [    4.241511] ehci-platform 482f0000.usb: irq 71, io mem 0x482f0000
+06:19:59 [    4.252293] mc: Linux media interface: v0.10
+06:19:59 [    4.265395] ehci-platform 482f0000.usb: USB 2.0 started, EHCI 1.00
+06:19:59 [    4.266965] hub 1-0:1.0: USB hub found
+06:19:59 [    4.270016] hub 1-0:1.0: 1 port detected
+06:19:59 [    4.287341] stm32-cryp 42030000.crypto: will run requests pump with realtime priority
+06:19:59 [    4.289905] stm32-cryp 42030000.crypto: Initialized
+06:19:59 [    4.345113] videodev: Linux video capture interface: v2.00
+06:19:59 [    4.348489] galcore: loading out-of-tree module taints kernel.
+06:19:59 [    4.374421] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+06:19:59 [    4.386186] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+06:19:59 [    4.419867] Galcore version 6.4.21.1.1058597
+06:19:59 [    4.422838] stm32f7-i2c 40130000.i2c: STM32F7 I2C-0 bus adapter
+06:19:59 [    4.431768] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+06:19:59 [    4.498536] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+06:19:59 [    4.499442] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+06:19:59 [    4.516995] Bluetooth: Core ver 2.22
+06:19:59 [    4.517129] NET: Registered PF_BLUETOOTH protocol family
+06:19:59 [    4.525580] Bluetooth: HCI device and connection manager initialized
+06:19:59 [    4.526946] Bluetooth: HCI socket layer initialized
+06:19:59 [    4.531838] usb 1-1: new high-speed USB device number 2 using ehci-platform
+06:19:59 [    4.538903] Bluetooth: L2CAP socket layer initialized
+06:19:59 [    4.544050] Bluetooth: SCO socket layer initialized
+06:19:59 [    4.559431] stm32-dwmac 482c0000.eth1: IRQ eth_lpi not found
+06:19:59 [    4.585632] stm32-csi 48020000.csi: Probed CSI with 2 lanes
+06:19:59 [    4.590072] stm32-dwmac 482c0000.eth1: User ID: 0x1a, Synopsys ID: 0x53
+06:19:59 [    4.592347] stm32-dwmac 482c0000.eth1: 	DWMAC4/5
+06:19:59 [    4.602654] dcmipp 48030000.dcmipp: Probe done
+06:19:59 [    4.612397] stm32-dwmac 482c0000.eth1: DMA HW capability register supported
+06:19:59 [    4.613801] stm32-dwmac 482c0000.eth1: RX Checksum Offload Engine supported
+06:19:59 [    4.620902] stm32-dwmac 482c0000.eth1: TX Checksum insertion supported
+06:19:59 [    4.627504] stm32-dwmac 482c0000.eth1: Wake-Up On Lan supported
+06:19:59 [    4.634089] stm32-dwmac 482c0000.eth1: TSO supported
+06:19:59 [    4.638533] stm32-dwmac 482c0000.eth1: Enable RX Mitigation via HW Watchdog Timer
+06:19:59 [    4.646027] stm32-dwmac 482c0000.eth1: Enabled L3L4 Flow TC (entries=2)
+06:19:59 [    4.652711] stm32-dwmac 482c0000.eth1: Enabled RFS Flow TC (entries=10)
+06:19:59 [    4.659391] stm32-dwmac 482c0000.eth1: TSO feature enabled
+06:19:59 [    4.662371] hantro-vpu 480d0000.vdec: registered st,stm32mp25-vdec-dec as /dev/video5
+06:19:59 [    4.664955] stm32-dwmac 482c0000.eth1: Using 32/32 bits DMA host/device width
+06:19:59 [    4.722365] hub 1-1:1.0: USB hub found
+06:19:59 [    4.722514] hub 1-1:1.0: 2 ports detected
+06:19:59 [    4.732041] hantro-vpu 480e0000.venc: registered st,stm32mp25-venc-enc as /dev/video6
+06:19:59 [    4.765545] Bluetooth: HCI UART driver ver 2.3
+06:19:59 [    4.765593] Bluetooth: HCI UART protocol H4 registered
+06:19:59 [    4.769749] Bluetooth: HCI UART protocol LL registered
+06:19:59 [    4.775256] Bluetooth: HCI UART protocol Broadcom registered
+06:19:59 [    4.781353] Bluetooth: HCI UART protocol QCA registered
+06:19:59 [    4.785839] Bluetooth: HCI UART protocol Marvell registered
+06:19:59 [    4.794170] Registering stm32-dbg-bus firewall controller
+06:19:59 [    4.818384] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    4.838929] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+06:19:59 [    4.844314] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+06:19:59 [    4.859597] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+06:19:59 [    4.866059] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    4.875566] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.885759] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    4.897386] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.907250] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.918125] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.928084] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.947944] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+06:19:59 [    4.954189] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+06:19:59 [    4.966335] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+06:19:59 [    4.977023] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+06:19:59 [    5.007291] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+06:19:59 [    5.020126] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    5.035188] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+06:19:59 [    5.042632] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    5.054381] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+06:19:59 [    5.063305] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+06:19:59 [    5.130286] Bluetooth: hci0: BCM: chip id 147
+06:19:59 [    5.130792] Bluetooth: hci0: BCM: features 0x0e
+06:19:59 [    5.135727] Bluetooth: hci0: CYW4343A2
+06:19:59 [    5.137458] Bluetooth: hci0: BCM (001.003.016) build 0000
+06:19:59 [    5.143250] brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac43439-sdio for chip BCM43439/5
+06:19:59 [    5.152621] Bluetooth: hci0: BCM 'brcm/BCM.st,<board-host>.hcd' Patch
+06:19:59 [    5.193439] imx335 0-001a: Error reading reg 0x3912: -6
+06:19:59 [    5.193486] imx335 0-001a: failed to find sensor: -6
+06:19:59 [    5.243769] stm32-mdf-adc 404d0084.filter: No cache defaults, reading back from HW
+06:19:59 [    5.308351] stm32-mdf-adc 404d0104.filter: No cache defaults, reading back from HW
+06:19:59 [    5.330437] brcmfmac: brcmf_c_process_txcap_blob: no txcap_blob available (err=-2)
+06:19:59 [    5.333233] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM43439/5 wl0: Apr 18 2024 01:55:03 version 7.95.86 (9a12fda CY) FWID 01-86edbd67
+06:19:59 [    5.345387] [drm] Initialized stm 1.0.0 20170330 for 48010000.display-controller on minor 0
+06:19:59 [    5.356449]  cs_system_cfg: CoreSight Configuration manager initialised
+06:19:59 [    5.387855] stm32-dwmac 482c0000.eth1 end0: renamed from eth0
+06:19:59 [    5.444126] coresight-tmc 4a040000.etr: Detected dma mask 32bits
+06:19:59 [    5.451046] CSCFG registered etm0
+06:19:59 [    5.451064] coresight etm0: CPU0: etm v4.0 initialized
+06:19:59 [    5.481053] CSCFG registered etm1
+06:19:59 [    5.481071] coresight etm1: CPU1: etm v4.0 initialized
+06:19:59 [    5.521243] coresight cti_sys0: CTI initialized
+06:19:59 [    5.534147] coresight cti_sys1: CTI initialized
+06:19:59 [    5.541194] coresight cti_cpu0: CTI initialized
+06:19:59 [    5.541351] coresight stm0: STM500 initialized
+06:19:59 [    5.543982] coresight cti_cpu1: CTI initialized
+06:19:59 ln: /etc/mtab: File exists
+06:19:59 [    5.758933] Bluetooth: hci0: BCM: features 0x0e
+06:19:59 [    5.760878] Bluetooth: hci0: UART 4343A2 wlbga_BU
+06:19:59 [    5.762774] Bluetooth: hci0: BCM (001.003.016) build 0000
+06:19:59 [    6.017087] systemd[1]: System time before build time, advancing clock.
+06:19:59 [    6.080560] NET: Registered PF_INET6 protocol family
+06:19:59 [    6.122001] Segment Routing with IPv6
+06:19:59 [    6.122079] In-situ OAM (IOAM) with IPv6
+06:19:59 [    6.165872] systemd[1]: systemd 255.21^ running in system mode (+PAM -AUDIT -SELINUX -APPARMOR +IMA -SMACK -SECCOMP -GCRYPT -GNUTLS -OPENSSL -ACL +BLKID -CURL -ELFUTILS -FIDO2 -IDN2 -IDN +IPTC +KMOD -LIBCRYPTSETUP +LIBFDISK -PCRE2 -PWQUALITY -P11KIT -QRENCODE -TPM2 -BZIP2 -LZ4 -XZ -ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+06:19:59 [    6.192600] systemd[1]: Detected architecture arm64.
+06:19:59 
+06:19:59 Welcome to \x1b[1mST OpenSTLinux - Weston - (A Yocto Project Based Distro) 5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 (scarthgap)\x1b[0m!
+06:19:59 
+06:19:59 [    6.222545] systemd[1]: Hostname set to <<board-host>>.
+06:19:59 [    6.292457] systemd[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+06:19:59 [    6.295872] systemd[1]: Watchdog running with a hardware timeout of 32s.
+06:19:59 [    6.805529] systemd[1]: Queued start job for default target Multi-User System.
+06:19:59 [    6.832247] systemd[1]: Created slice Slice /system/getty.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Created slice \x1b[0;1;39mSlice /system/getty\x1b[0m.
+06:19:59 [    6.855804] systemd[1]: Created slice Slice /system/modprobe.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Created slice \x1b[0;1;39mSlice /system/modprobe\x1b[0m.
+06:19:59 [    6.875668] systemd[1]: Created slice Slice /system/serial-getty.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Created slice \x1b[0;1;39mSlice /system/serial-getty\x1b[0m.
+06:19:59 [    6.894979] systemd[1]: Created slice User and Session Slice.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Created slice \x1b[0;1;39mUser and Session Slice\x1b[0m.
+06:19:59 [    6.913915] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mDispatch Password Requests to Console Directory Watch\x1b[0m.
+06:19:59 [    6.934025] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mForward Password Requests to Wall Directory Watch\x1b[0m.
+06:19:59 [    6.953674] systemd[1]: Expecting device /dev/dri/card0...
+06:19:59          Expecting device \x1b[0;1;39m/dev/dri/card0\x1b[0m...
+06:19:59 [    6.969648] systemd[1]: Expecting device /dev/hwrng...
+06:19:59          Expecting device \x1b[0;1;39m/dev/hwrng\x1b[0m...
+06:19:59 [    6.985678] systemd[1]: Expecting device /dev/tee0...
+06:19:59          Expecting device \x1b[0;1;39m/dev/tee0\x1b[0m...
+06:19:59 [    7.001828] systemd[1]: Reached target Path Units.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mPath Units\x1b[0m.
+06:19:59 [    7.017729] systemd[1]: Reached target Remote File Systems.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mRemote File Systems\x1b[0m.
+06:19:59 [    7.037647] systemd[1]: Reached target Slice Units.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSlice Units\x1b[0m.
+06:19:59 [    7.053739] systemd[1]: Reached target Swaps.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSwaps\x1b[0m.
+06:19:59 [    7.116164] systemd[1]: Listening on RPCbind Server Activation Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mRPCbind Server Activation Socket\x1b[0m.
+06:19:59 [    7.137773] systemd[1]: Reached target RPC Port Mapper.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mRPC Port Mapper\x1b[0m.
+06:19:59 [    7.154367] systemd[1]: Listening on Syslog Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mSyslog Socket\x1b[0m.
+06:19:59 [    7.177645] systemd[1]: Listening on Process Core Dump Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mProcess Core Dump Socket\x1b[0m.
+06:19:59 [    7.198012] systemd[1]: Listening on initctl Compatibility Named Pipe.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39minitctl Compatibility Named Pipe\x1b[0m.
+06:19:59 [    7.225200] systemd[1]: Journal Audit Socket was skipped because of an unmet condition check (ConditionSecurity=audit).
+06:19:59 [    7.231399] systemd[1]: Listening on Journal Socket (/dev/log).
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mJournal Socket (/dev/log)\x1b[0m.
+06:19:59 [    7.254490] systemd[1]: Listening on Journal Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mJournal Socket\x1b[0m.
+06:19:59 [    7.270566] systemd[1]: Listening on Network Service Netlink Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mNetwork Service Netlink Socket\x1b[0m.
+06:19:59 [    7.290523] systemd[1]: Listening on udev Control Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mudev Control Socket\x1b[0m.
+06:19:59 [    7.306303] systemd[1]: Listening on udev Kernel Socket.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mudev Kernel Socket\x1b[0m.
+06:19:59 [    7.341947] systemd[1]: Mounting Huge Pages File System...
+06:19:59          Mounting \x1b[0;1;39mHuge Pages File System\x1b[0m...
+06:19:59 [    7.366390] systemd[1]: Mounting POSIX Message Queue File System...
+06:19:59          Mounting \x1b[0;1;39mPOSIX Message Queue File System\x1b[0m...
+06:19:59 [    7.394549] systemd[1]: Mounting Kernel Debug File System...
+06:19:59          Mounting \x1b[0;1;39mKernel Debug File System\x1b[0m...
+06:19:59 [    7.410182] systemd[1]: Kernel Trace File System was skipped because of an unmet condition check (ConditionPathExists=/sys/kernel/tracing).
+06:19:59 [    7.422705] systemd[1]: Mounting Temporary Directory /tmp...
+06:19:59          Mounting \x1b[0;1;39mTemporary Directory /tmp\x1b[0m...
+06:19:59 [    7.446152] systemd[1]: Starting Create List of Static Device Nodes...
+06:19:59          Starting \x1b[0;1;39mCreate List of Static Device Nodes\x1b[0m...
+06:19:59 [    7.474218] systemd[1]: Starting Load Kernel Module configfs...
+06:19:59          Starting \x1b[0;1;39mLoad Kernel Module configfs\x1b[0m...
+06:19:59 [    7.498230] systemd[1]: Starting Load Kernel Module drm...
+06:19:59          Starting \x1b[0;1;39mLoad Kernel Module drm\x1b[0m...
+06:19:59 [    7.522194] systemd[1]: Starting Load Kernel Module fuse...
+06:19:59          Starting \x1b[0;1;39mLoad Kernel Module fuse\x1b[0m...
+06:19:59 [    7.546209] systemd[1]: Starting Mount partitions...
+06:19:59          Starting \x1b[0;1;39mMount partitions\x1b[0m...
+06:19:59 [    7.568631] systemd[1]: Starting RPC Bind...
+06:19:59          Starting \x1b[0;1;39mRPC Bind\x1b[0m...
+06:19:59 [    7.582079] systemd[1]: File System Check on Root Device was skipped because of an unmet condition check (ConditionPathIsReadWrite=!/).
+06:19:59 [    7.614476] systemd[1]: Starting Journal Service...
+06:19:59          Starting \x1b[0;1;39mJournal Service\x1b[0m...
+06:19:59 [    7.662950] systemd[1]: Starting Load Kernel Modules...
+06:19:59          Starting \x1b[0;1;39mLoad Kernel [    7.667157] systemd-journald[338]: Collecting audit messages is disabled.
+06:19:59 Modules\x1b[0m...
+06:19:59 [    7.718112] systemd[1]: Starting Generate network units from Kernel command line...
+06:19:59          Starting \x1b[0;1;39mGenerate network units from Kernel command line\x1b[0m...
+06:19:59 [    7.754747] tun: Universal TUN/TAP device driver, 1.6
+06:19:59 [    7.777889] systemd[1]: Starting Remount Root and Kernel File Systems...
+06:19:59          Starting \x1b[0;1;39mRemount Root and Kernel File Systems\x1b[0m...
+06:19:59 [    7.826119] systemd[1]: Starting Coldplug All udev Devices...
+06:19:59          Starting \x1b[0;1;39mColdplug All udev Devices\x1b[0m...
+06:19:59 [    7.882577] systemd[1]: Started RPC Bind.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mRPC Bind\x1b[0m.
+06:19:59 [    7.887983] EXT4-fs (mmcblk2p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd.
+06:19:59 [    7.912103] systemd[1]: Started Journal Service.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mJournal Service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mHuge Pages File System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mPOSIX Message Queue File System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mKernel Debug File System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mTemporary Directory /tmp\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mCreate List of Static Device Nodes\x1b[0m.
+06:19:59 [    8.008840] EXT4-fs (mmcblk2p8): mounted filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7 r/w with ordered data mode. Quota mode: none.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mLoad Kernel Module configfs\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mLoad Kernel Module drm\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mLoad Kernel Module fuse\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mLoad Kernel Modules\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mGenerate network units from Kernel command line\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mRemount Root and Kernel File Systems\x1b[0m.
+06:19:59          Mounting \x1b[0;1;39mFUSE Control File System\x1b[0m...
+06:19:59          Mounting \x1b[0;1;39mKernel Configuration File System\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mFlush Journal to Persistent Storage\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mApply Kernel Variables\x1b[0m...
+06:19:59 [    8.347746] systemd-journald[338]: Received client request to flush runtime journal.
+06:19:59          Starting \x1b[0;1;39mCreate Static Device Nodes in /dev gracefully\x1b[0m...
+06:19:59 [    8.375801] EXT4-fs (mmcblk2p9): mounted filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c r/w with ordered data mode. Quota mode: none.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mFUSE Control File System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39mKernel Configuration File System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mFlush Journal to Persistent Storage\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mApply Kernel Variables\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mCreate Static Device Nodes in /dev gracefully\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mCreate Static Device Nodes in /dev\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mCreate Static Device Nodes in /dev\x1b[0m.
+06:19:59 [    8.602762] EXT4-fs (mmcblk2p11): mounted filesystem b87251a7-26c4-4a20-a129-4744138a6dd8 r/w with ordered data mode. Quota mode: none.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mMount partitions\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mPreparation for Local File Systems\x1b[0m.
+06:19:59          Mounting \x1b[0;1;39m/var/volatile\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mRule-based Manager for Device Events and Files\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Mounted \x1b[0;1;39m/var/volatile\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mLocal File Systems\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mAutomatic Boot Loader Update\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mCreate System Files and Directories\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mRule-based Manager for Device Events and Files\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mAutomatic Boot Loader Update\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mCreate System Files and Directories\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mNetwork Name Resolution\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mNetwork Time Synchronization\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mRecord System Boot/Shutdown in UTMP\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mColdplug All udev Devices\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mRecord System Boot/Shutdown in UTMP\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mWait for udev To Complete Device Initialization\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mNetwork Time Synchronization\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Time Set\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mNetwork Name Resolution\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mHost and Network Name Lookups\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Found device \x1b[0;1;39m/dev/dri/card0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mStarts Psplash Boot screen\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Found device \x1b[0;1;39m/dev/hwrng\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Found device \x1b[0;1;39m/dev/tee0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mHardware RNG Entropy Gatherer Daemon\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mLoad/Save RF Kill Switch Status\x1b[0m...
+06:19:59 [   11.837868] configfs-gadget.g1 gadget.0: HOST MAC <mac>
+06:19:59 [   11.841020] configfs-gadget.g1 gadget.0: MAC <mac>
+06:19:59          Starting \x1b[0;1;39mVirtual Console Setup\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mLoad/Save RF Kill Switch Status\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mVirtual Console Setup\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mHardware activated USB gadget\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mWait for udev To Complete Device Initialization\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Initialization\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mServes stm32mp clocks calibration.\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mDaily Cleanup of Temporary Directories\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mTimer Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mD-Bus System Message Bus Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Listening on \x1b[0;1;39mdropbear.socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSocket Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mBasic System\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mST set alsa state configuration\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mBluetooth service\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mKernel Logging Service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mSystem Logging Service\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mD-Bus System Message Bus\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mIPv6 Packet Filtering Framework\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mIPv4 Packet Filtering Framework\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mSeat for Weston user\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mCalibrates HSI/CSI clocks\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mResets System Activity Logs\x1b[0m...
+06:19:59 [   12.812295] Bluetooth: MGMT ver 1.22
+06:19:59          Starting \x1b[0;1;39mUser Login Management\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mTEE Supplicant\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mCheck if the gpu are pres\xe2\x80\xa6the correct weston configuration\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mD-Bus System Message Bus\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mIPv6 Packet Filtering Framework\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mIPv4 Packet Filtering Framework\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mResets System Activity Logs\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mST set alsa state configuration\x1b[0m.
+06:19:59 [   13.111092] Default copro already stopped
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mBluetooth service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mUser Login Management\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mTEE Supplicant\x1b[0m.
+06:19:59 [   13.243557] remoteproc remoteproc0: powering up m33
+06:19:59 [   13.248886] remoteproc remoteproc0: Booting fw image USBPD_DRP_UCSI_CM33_NonSecure_stripped.elf, size 148256
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mBluetooth S[   13.258428] rproc-virtio rproc-virtio.2.auto: assigned reserved memory node vdev0buffer@812fa000
+06:19:59 [   13.269579] rproc-virtio rproc-virtio.2.auto: registered virtio0 (type 7)
+06:19:59 [   13.273807] remoteproc remoteproc0: remote processor m33 is now up
+06:19:59 upport\x1b[0m.
+06:19:59 [   13.287168] Booting fw image for <board-host>
+06:19:59 [   13.288546] virtio_rpmsg_bus virtio0: rpmsg host is online
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mPreparation for Network\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mHostname Service\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mNetwork Configuration\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mTailscale node agent\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mCheck if the gpu are pres\xe2\x80\xa6t the correct weston configuration\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSound Card\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mHostname Service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mNetwork Configuration\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mNetwork\x1b[0m.
+06:19:59 [   13.855362] stm32-dwmac 482c0000.eth1 end0: Register MEM_TYPE_PAGE_POOL RxQ-0
+06:19:59 [   13.859664] stm32-dwmac 482c0000.eth1 end0: Register MEM_TYPE_PAGE_POOL RxQ-1
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mIIO Daemon\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mReal time performance monitoring\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mST hostname\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mPermit User Sessions\x1b[0m...
+06:19:59          Starting \x1b[0;1;39mTarget Communication Framework agent\x1b[0m...
+06:19:59 [   14.049690] stm32-dwmac 482c0000.eth1 end0: PHY [stmmac-0:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mPermit User Sessions[   14.061553] dwmac4: Master AXI performs any burst length
+06:19:59 [   14.064435] stm32-dwmac 482c0000.eth1 end0: No Safety Features support found
+06:19:59 [   14.073049] stm32-dwmac 482c0000.eth1 end0: IEEE 1588-2008 Advanced Timestamp supported
+06:19:59 [   14.080755] stm32-dwmac 482c0000.eth1 end0: registered PTP clock
+06:19:59 \x1b[0m.
+06:19:59 [   14.094077] stm32-dwmac 482c0000.eth1 end0: FPE workqueue start
+06:19:59 [   14.094434] stm32-dwmac 482c0000.eth1 end0: configuring for phy/rgmii-id link mode
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mGetty on tty1\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mSerial Getty on ttySTM0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mLogin Prompts\x1b[0m.
+06:19:59 [   14.234234] virtio_rpmsg_bus virtio0: creating channel rpmsg-intc addr 0x400
+06:19:59 [   14.244710] virtio_rpmsg_bus virtio0: creating channel rpmsg_i2c addr 0x401
+06:19:59 [   14.246962] rpmsg_i2c virtio0.rpmsg_i2c.-1.1025: new channel: 0x401 -> 0x401!
+06:19:59          Starting \x1b[0;1;39mWeston graphical session\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mST hostname\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mTarget Communication Framework agent\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mReal time performance monitoring\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Created slice \x1b[0;1;39mUser Slice of UID 1000\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m.
+06:19:59          Starting \x1b[0;1;39mUser Manager for UID 1000\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mTailscale node agent\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mUser Manager for UID 1000\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mSession c1 of User weston\x1b[0m.
+06:19:59 [   17.200066] stm32-dwmac 482c0000.eth1 end0: Link is Up - 1Gbps/Full - flow control rx/tx
+06:19:59          Starting \x1b[0;1;39mAuthorization Manager\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mAuthorization Manager\x1b[0m.
+06:19:59 
+06:19:59 ST OpenSTLinux - Weston - (A Yocto Project Based Distro) 5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 <board-host> ttySTM0
+06:19:59 
+06:19:59 <board-host> login: root (automatic login)
+06:19:59 
+06:19:59 \x1b7\x1b[r\x1b[999;999H\x1b[6n[   23.318898] weston[1466]: memfd_create() called without MFD_EXEC or MFD_NOEXEC_SEAL set
+06:19:59 root@<board-host>:~# [   32.366119] vddio3: disabling
+06:19:59 [   32.366192] vddio4: disabling
+06:19:59 [   32.366581] v5v_vconn: disabling
+06:19:59 [   33.517519] icmp: detected local route for 192.0.2.2 during ICMP sending, src 192.0.2.3
+06:19:59 [   55.142478] tee (1688): drop_caches: 3
+06:19:59          Stopping \x1b[0;1;39mSession c2 of User root\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mSession c3 of User weston\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/modprobe\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mBluetooth Support\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mMulti-User System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mLogin Prompts\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mHost and Network Name Lookups\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mRPC Port Mapper\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSound Card\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mTimer Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mServes stm32mp clocks calibration.\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mDaily Cleanup of Temporary Directories\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSystem Time Set\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mHardware activated USB gadget\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mKernel Logging Service\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mSystem Logging Service\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mSSH Per-Connection Server (192.0.2.4:44174)\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mGetty on tty1\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mIIO Daemon\x1b[0m...
+06:19:59 [   57.883398] unbind driver hci_uart
+06:19:59          Stopping \x1b[0;1;39mReal time performance monitoring\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mAuthorization Manager\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mSerial Getty on ttySTM0\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mResets System Activity Logs\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mTailscale node agent\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mTarget Communication Framework agent\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mTEE Supplicant\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mWeston graphical session\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mKernel Logging Service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSystem Logging Service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTEE Supplicant\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTarget Communication Framework agent\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mGetty on tty1\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSerial Getty on ttySTM0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAuthorization Manager\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSSH Per-Connection Server (192.0.2.4:44174)\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSession c3 of User weston\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSession c2 of User root\x1b[0m.
+06:19:59 [   58.451791] remoteproc remoteproc0: stopped remote processor m33
+06:19:59 [   58.454992] Stopping fw image <board-host>
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/dropbear\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/getty\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/serial-getty\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mST set alsa state configuration\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mBluetooth service\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mUser Login Management\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mUser Manager for UID 0\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mUser Manager for UID 1000\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mBluetooth service\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIIO Daemon\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Manager for UID 0\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mUser Runtime Directory /run/user/0\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Login Management\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/run/user/0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Runtime Directory /run/user/0\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mWeston graphical session\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser Slice of UID 0\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mSeat for Weston user\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCheck if the gpu are prese\xe2\x80\xa6t the correct weston configuration\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSeat for Weston user\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Manager for UID 1000\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mPermit User Sessions\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mPermit User Sessions\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mRemote File Systems\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/run/user/1000\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser Slice of UID 1000\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mD-Bus System Message Bus\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mD-Bus System Message Bus\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTailscale node agent\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mReal time performance monitoring\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mNetwork\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mNetwork Configuration\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Configuration\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPreparation for Network\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIPv6 Packet Filtering Framework\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIPv4 Packet Filtering Framework\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mBasic System\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPath Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mDispatch Password Requests to Console Directory Watch\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mForward Password Requests to Wall Directory Watch\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSlice Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser and Session Slice\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSocket Units\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mD-Bus System Message Bus Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mdropbear.socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSystem Initialization\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mSyslog Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mNetwork Service Netlink Socket\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mHardware RNG Entropy Gatherer Daemon\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAutomatic Boot Loader Update\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mGenerate network units from Kernel command line\x1b[0m.
+06:19:59          Stopping \x1b[0;1;39mNetwork Name Resolution\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mNetwork Time Synchronization\x1b[0m...
+06:19:59          Stopping \x1b[0;1;39mRecord System Boot/Shutdown in UTMP\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Name Resolution\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Time Synchronization\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mHardware RNG Entropy Gatherer Daemon\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mApply Kernel Variables\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mProcess Core Dump Socket\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mLoad Kernel Modules\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mRecord System Boot/Shutdown in UTMP\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate System Files and Directories\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mLocal File Systems\x1b[0m.
+06:19:59          Unmounting \x1b[0;1;39m/boot\x1b[0m...
+06:19:59          Unmounting \x1b[0;1;39mTemporary Directory /tmp\x1b[0m...
+06:19:59          Unmounting \x1b[0;1;39m/usr/local\x1b[0m...
+06:19:59 [   61.591781] EXT4-fs (mmcblk2p8): unmounting filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7.
+06:19:59          Unmounting \x1b[0;1;39m/var/volatile\x1b[0m...
+06:19:59 [   61.643743] EXT4-fs (mmcblk2p11): unmounting filesystem b87251a7-26c4-4a20-a129-4744138a6dd8.
+06:19:59          Unmounting \x1b[0;1;39m/vendor\x1b[0m...
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/boot\x1b[0m.
+06:19:59 [   61.698977] EXT4-fs (mmcblk2p9): unmounting filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39mTemporary Directory /tmp\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/usr/local\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/var/volatile\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/vendor\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPreparation for Local File Systems\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSwaps\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mUnmount All Filesystems\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mRemount Root and Kernel File Systems\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate Static Device Nodes in /dev\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate Static Device Nodes in /dev gracefully\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Shutdown\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mLate Shutdown Services\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mSystem Reboot\x1b[0m.
+06:19:59 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Reboot\x1b[0m.
+06:19:59 [   61.986527] watchdog: watchdog0: watchdog did not stop!
+06:19:59 [   62.003434] systemd-shutdown[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+06:19:59 [   62.007740] systemd-shutdown[1]: Watchdog running with a hardware timeout of 32s.
+06:19:59 [   62.097515] systemd-shutdown[1]: Syncing filesystems and block devices.
+06:19:59 [   62.258174] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+06:19:59 [   62.282081] systemd-journald[338]: Received SIGTERM from PID 1 (systemd-shutdow).
+06:19:59 [   62.310428] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+06:19:59 [   62.331725] systemd-shutdown[1]: Unmounting file systems.
+06:19:59 [   62.335440] (sd-remount)[1953]: Remounting '/' read-only with options ''.
+06:19:59 [   62.370912] EXT4-fs (mmcblk2p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd ro.
+06:19:59 [   62.378509] systemd-shutdown[1]: All filesystems unmounted.
+06:19:59 [   62.378763] systemd-shutdown[1]: Deactivating swaps.
+06:19:59 [   62.384027] systemd-shutdown[1]: All swaps deactivated.
+06:19:59 [   62.389159] systemd-shutdown[1]: Detaching loop devices.
+06:19:59 [   62.402828] systemd-shutdown[1]: All loop devices detached.
+06:19:59 [   62.402871] systemd-shutdown[1]: Stopping MD devices.
+06:19:59 [   62.408357] systemd-shutdown[1]: All MD devices stopped.
+06:19:59 [   62.413216] systemd-shutdown[1]: Detaching DM devices.
+06:19:59 [   62.418806] systemd-shutdown[1]: All DM devices detached.
+06:19:59 [   62.424099] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+06:19:59 [   62.462056] systemd-shutdown[1]: Syncing filesystems and block devices.
+06:19:59 [   62.464150] systemd-shutdown[1]: Rebooting.
+06:19:59 [   62.541103] stm32-dwmac 482c0000.eth1 end0: stmmac_dvr_remove: removing driver
+06:19:59 [   62.565841] stm32-dwmac 482c0000.eth1 end0: FPE workqueue stop
+06:19:59 [   62.658855] kvm: exiting hardware virtualization
+06:19:59 [   62.658904] reboot: Restarting system
+06:19:59 INFO:    PSCI Power Domain Map:
+06:19:59 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+06:19:59 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+06:19:59 INFO:      CPU Node : MPID 0x1, parent_node 3, State ON (0x0)
+06:19:59 \xef\xbf\xbdNOTICE:  CPU: STM32MP257FAK Rev.Y
+06:19:59 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:19:59 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+06:19:59 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+06:19:59 INFO:    PMIC2 version = 0x11
+06:19:59 INFO:    PMIC2 product ID = 0x20
+06:19:59 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+06:19:59 INFO:    Using SDMMC
+06:19:59 INFO:      Instance 1
+06:19:59 INFO:    Boot used partition fsbl1
+06:19:59 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:19:59 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+06:19:59 INFO:    BL2: Loading image id 26
+06:19:59 INFO:    Loading image id=26 at address 0xe041000
+06:19:59 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+06:19:59 INFO:    BL2: Doing platform setup
+06:19:59 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+06:19:59 INFO:    Memory size = 0x100000000 (4096 MB)
+06:19:59 INFO:    BL2: Loading image id 1
+06:19:59 INFO:    Loading image id=1 at address 0xe000000
+06:19:59 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+06:19:59 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+06:19:59 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+06:19:59 INFO:    RISAF2: No configuration in DT, use default
+06:19:59 INFO:    BL31 max size = 0x17000 (94208B)
+06:19:59 INFO:    BL2: Loading image id 3
+06:19:59 INFO:    Loading image id=3 at address 0xe000000
+06:19:59 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+06:19:59 INFO:    BL2: Loading image id 19
+06:19:59 INFO:    Loading image id=19 at address 0x81fc0000
+06:19:59 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+06:19:59 INFO:    BL2: Loading image id 4
+06:19:59 INFO:    Loading image id=4 at address 0x82000000
+06:19:59 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+06:19:59 INFO:    OPTEE ep=0x82000000
+06:19:59 INFO:    OPTEE header info:
+06:19:59 INFO:          magic=0x4554504f
+06:19:59 INFO:          version=0x2
+06:19:59 INFO:          arch=0x1
+06:19:59 INFO:          flags=0x0
+06:19:59 INFO:          nb_images=0x1
+06:19:59 INFO:    BL2: Loading image id 8
+06:19:59 INFO:    Loading image id=8 at address 0x82000000
+06:19:59 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+06:19:59 INFO:    BL2: Loading image id 2
+06:19:59 INFO:    Loading image id=2 at address 0x84400000
+06:19:59 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+06:19:59 INFO:    BL2: Loading image id 5
+06:19:59 INFO:    Loading image id=5 at address 0x84000000
+06:19:59 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+06:19:59 NOTICE:  BL2: Booting BL31
+06:19:59 INFO:    Entry point address = 0xe000000
+06:19:59 INFO:    SPSR = 0x3cd
+06:19:59 INFO:    ARM GICv2 driver initialized
+06:19:59 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:19:59 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+06:19:59 INFO:    BL31: Initializing runtime services
+06:19:59 INFO:    BL31: Initializing BL32
+06:19:59 I/TC: Early console on UART#2
+06:19:59 I/TC: 
+06:19:59 I/TC: Embedded DTB found
+06:19:59 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+06:19:59 I/TC: WARNING: This OP-TEE configuration might be insecure!
+06:19:59 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+06:19:59 I/TC: Primary CPU initializing
+06:19:59 I/TC: WARNING: All debug access are allowed
+06:19:59 I/TC: Override the OTP 124: 0 to 0x18db6
+06:19:59 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+06:19:59 I/TC: PMIC STPMIC REFID:2.@ V1.1
+06:19:59 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+06:19:59 I/TC: OP-TEE ST profile: secure_and_system_services
+06:19:59 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+06:19:59 [    0.000000] 
+06:19:59 [    0.000000] [FWK] Module initialization complete!
+06:19:59 I/TC: Primary CPU switching to normal world boot
+06:19:59 INFO:    BL31: Preparing for EL3 exit to normal world
+06:19:59 INFO:    Entry point address = 0x84000000
+06:19:59 INFO:    SPSR = 0x3c9
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 
+06:19:59 
+06:19:59 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+06:19:59 
+06:19:59 CPU: STM32MP257FAK Rev.Y
+06:19:59 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:19:59 Board: stm32mp2 (st,<board-host>)
+06:19:59 Board: MB1605 Var1.0 Rev.C-01
+06:19:59 DRAM:  4 GiB
+06:19:59 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 Core:  420 devices, 42 uclasses, devicetree: board
+06:19:59 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+06:19:59 NAND:  0 MiB
+06:19:59 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+06:19:59 Loading Environment from MMC... OK
+06:19:59 In:    serial
+06:19:59 Out:   serial
+06:19:59 Err:   serial
+06:19:59 Net:   eth0: eth1@482c0000
+06:19:59 \x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8No EFI system partition
+06:19:59 No EFI system partition
+06:19:59 Failed to persist EFI variables
+06:19:59 yakogl-mp2: hook
+06:19:59 yakogl-mp2: once=shard-0086-af7eb6973e447cb2-1798006737
+06:19:59 Saving Environment to MMC... Writing to redundant MMC(0)... OK
+06:19:59 yakogl-mp2: cleared
+06:19:59 11237928 bytes read in 677 ms (15.8 MiB/s)
+06:19:59 yakogl-mp2: go 0xa0000000
+06:19:59 ## Starting application at 0xA0000000 ...
+06:19:59 
+06:19:59 MP2:A EL2
+06:19:59 MP2:A1
+06:19:59 MP2:B console up (USART2, polled)
+06:19:59 mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa07a3884 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+06:19:59 mp2: system counter at PRE_KERNEL_1: 166646936 ticks
+06:19:59 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+06:19:59 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+06:19:59 sample: build tree=f1a37b231 table=6c5b8a70
+06:19:59 gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa0bbc000
+06:19:59 I/TC: Reserved shared memory is disabled
+06:19:59 I/TC: Dynamic shared memory is enabled
+06:19:59 I/TC: Normal World virtualization support is disabled
+06:19:59 I/TC: Asynchronous notifications are enabled
+06:19:59 gc_power: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+06:19:59 gc_power: optee msg > 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000d0bba00000000000100000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000d0bba00000000000100000000000000100000000000000
+06:19:59 gc_power: optee msg > 00000000000000000000000000000000000000000000000000000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 00000000000000000100000000000000000000000000000004000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+06:19:59 gc_power: optee msg > 01000000030000000100000000000000000000000000000000000000010000000300000000000000000000000000000002000000000000000000000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 01000000030000000100000000000000000000000000000004000000010000000300000000000000000000000000000002000000000000000000000000000000
+06:19:59 gc_power: scmi > 004c0400
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:19:59 gc_power: scmi < 004c04000000000000000200
+06:19:59 gc_power: scmi > 084c040001000000
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:19:59 gc_power: scmi < 084c0400000000000008af2f
+06:19:59 gc_power: scmi > 074c0400010000000008af2f
+06:19:59 gc_power: optee msg > 01000000040000000100000000000000000000000000000000000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 01000000040000000100000000000000000000000000000004000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+06:19:59 gc_power: scmi < 074c040000000000
+06:19:59 gc_power: scmi > 084c040001000000
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:19:59 gc_power: scmi < 084c0400000000000008af2f
+06:19:59 gc_power: scmi > 00440400
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:19:59 gc_power: scmi < 004404000000000000000200
+06:19:59 gc_power: scmi > 04440400000000000000000000000000
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 0100000004000000010000000000000000000000000000000400000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+06:19:59 gc_power: scmi < 0444040000000000
+06:19:59 gc_power: scmi > 0544040000000000
+06:19:59 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:19:59 gc_power: scmi < 054404000000000000000000
+06:19:59 gc_power: rcc gpucfgr 0x00000006 at entry
+06:19:59 gc_power: rcc gpucfgr 0x00000007 (reset held)
+06:19:59 gc_power: rcc gpucfgr 0x00000006
+06:19:59 gc_power: rcc reset released after 1 reads
+06:19:59 gc_power: gpu idle 0x7fffffff after 1 reads
+06:19:59 gc_power: optee msg > 0200000000000000010000000000000000000000000000000000000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 0200000000000000010000000000000000000000000000000300000000000000
+06:19:59 gc_power: optee msg > 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+06:19:59 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:19:59 gc_power: optee msg < 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+06:19:59 gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+06:19:59 gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+06:19:59 gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:19:59 gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:19:59 gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+06:19:59 gc_power: ahb-reset-release off
+06:19:59 gc_power: flop-reset off
+06:19:59 gc_power: sh-eu-cg-off off
+06:19:59 I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+06:19:59 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:19:59 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:19:59 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:19:59 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:19:59 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:19:59 I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+06:19:59 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:19:59 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:19:59 deqp: slot filter, 10099 bytes
+06:19:59 deqp: case filter 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_float_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_vertex,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_fragment,dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_vertex,dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_fragment,dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_vertex,dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_vertex,dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_fragment,dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_vertex,dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_fragment,dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_vertex,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_fragment,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_vertex,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_fragment,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_vertex,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_fragment,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_vertex,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_fragment,dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.error_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.error_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_fragment,dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_vertex,dEQP-GLES2.functional.shaders.preprocessor.directive.version_not_first_statement_1_fragment'
+06:19:59 I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+06:19:59 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+06:19:59 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+06:19:59 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+06:19:59 I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+06:19:59 I: irq 215 connected
+06:19:59 gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+06:19:59 gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+06:19:59 I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+06:19:59 I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+06:19:59 I: render service up: 30 events, pool 65152 KiB free
+06:19:59 I: osal(gc): ready
+06:19:59 I: yakogl: program 2 has no uniform 'u_x'
+06:19:59 I: yakogl: program 2 has no uniform 'u_q'
+06:19:59 I: yakogl: program 2 has no uniform 'u_a'
+06:19:59 I: yakogl: program 2 has no uniform 'u_b'
+06:19:59 deqp: lane-z level=high texel=0x80808080 even=1984/0/64/0 odd=64/0/1984/0 alpha=none
+06:19:59 deqp: lane-z mode=0
+06:19:59 deqp: colorout-t1 off
+06:19:59 Writing test log into deqp.qpa
+06:19:59 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+06:19:59   target implementation = 'YakoGL-Zephyr'
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_float_vertex'..
+06:19:59 I: yakogl: program 2 has no uniform 'ub_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_three'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_six'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_three'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_four'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_six'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_third'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fourth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fifth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_sixth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seventh'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eighth'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_black'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_gray'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_white'
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_float_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_fragment'..
+06:19:59 I: yakogl: program 2 has no uniform 'ub_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_three'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_six'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_three'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_four'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_six'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_third'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fourth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fifth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_sixth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seventh'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eighth'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_black'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_gray'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_white'
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_vertex'..
+06:19:59 I: yakogl: program 2 has no uniform 'ub_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_true'
+06:19:59 I: yakogl: program 2 has no uniform 'ub4_false'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_three'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_six'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui2_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui3_five'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_one'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_two'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_four'
+06:19:59 I: yakogl: program 2 has no uniform 'ui4_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_three'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_four'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_five'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_six'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seven'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eight'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_third'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fourth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_fifth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_sixth'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_seventh'
+06:19:59 I: yakogl: program 2 has no uniform 'uf_eighth'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv2_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_half'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_one'
+06:19:59 I: yakogl: program 2 has no uniform 'uv3_two'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_zero'
+06:19:59 I: yakogl: program 2 has no uniform 'uv4_half'
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_int_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_ivec4_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_result.mediump_vec4_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_fragment'..
+06:19:59 I: yakogl-refusal: form=1
+06:19:59 I: glCompileShader(5): 0:4: '1e' : invalid suffix on an integer constant [fragment stage, 53 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '1e' : invalid suffix on an integer constant [vertex stage, 53 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.correct_phases_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_function_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.empty_object_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: 'defin' : invalid preprocessor directive [fragment stage, 28 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: 'defin' : invalid preprocessor directive [vertex stage, 28 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_directive_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_fragment'..
+06:19:59 I: glCompileShader(5): 0:5: '1x' : invalid suffix on an integer constant [fragment stage, 56 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_vertex'..
+06:19:59 I: glCompileShader(3): 0:5: '1x' : invalid suffix on an integer constant [vertex stage, 56 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.invalid_identifier_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#define' : #define requires a macro name [fragment stage, 25 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#define' : #define requires a macro name [vertex stage, 25 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.missing_identifier_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.basic.null_directive_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '#line' : #line requires a line number [fragment stage, 77 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '#line' : #line requires a line number [vertex stage, 76 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.empty_line_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '1.234' : #line requires an integer [fragment stage, 121 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '1.234' : #line requires an integer [vertex stage, 120 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '2' : extra tokens at the end of the directive [fragment stage, 121 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '2' : extra tokens at the end of the directive [vertex stage, 120 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: 'foobar' : #line requires an integer [fragment stage, 119 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: 'foobar' : #line requires an integer [vertex stage, 118 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.invalid_line_file_4_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.line_and_file_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.builtin.line_defined_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.comment_trick_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '*' : expected an expression [fragment stage, 81 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '*' : expected an expression [vertex stage, 80 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.invalid_comment_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.multiline_comment_define_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.nested_comment_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '/*' : end of file in comment [fragment stage, 48 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '/*' : end of file in comment [vertex stage, 48 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '/*' : end of file in comment [fragment stage, 44 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '/*' : end of file in comment [vertex stage, 44 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.comments.unterminated_comment_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_4_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.basic_5_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditional_inclusion.unary_ops_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifdef_3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.ifndef_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '1' : #ifdef requires a macro name [fragment stage, 87 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '1' : #ifdef requires a macro name [vertex stage, 86 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifdef_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_fragment'..
+06:19:59 I: glCompileShader(5): 0:4: '1' : #ifdef requires a macro name [fragment stage, 88 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_vertex'..
+06:19:59 I: glCompileShader(3): 0:4: '1' : #ifdef requires a macro name [vertex stage, 87 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.invalid_ifndef_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.mixed_conditional_inclusion_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.nested_if_3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_fragment'..
+06:19:59 I: glCompileShader(5): 0:5: '#if' : #if without #endif [fragment stage, 87 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_vertex'..
+06:19:59 I: glCompileShader(3): 0:5: '#if' : #if without #endif [vertex stage, 86 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.conditionals.unterminated_nested_blocks_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.define_value_and_function_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_vertex'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_function_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_fragment'..
+06:19:59 I: glCompileShader(5): 0:2: '__VERSION__' : cannot undefine a predefined macro [fragment stage, 99 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_vertex'..
+06:19:59 I: glCompileShader(3): 0:2: '__VERSION__' : cannot undefine a predefined macro [vertex stage, 98 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_3_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_fragment'..
+06:19:59 I: glCompileShader(5): 0:2: 'GL_ES' : cannot undefine a predefined macro [fragment stage, 87 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_vertex'..
+06:19:59 I: glCompileShader(3): 0:2: 'GL_ES' : cannot undefine a predefined macro [vertex stage, 86 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_invalid_object_4_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_fragment'..
+06:19:59 I: glCompileShader(5): 0:3: 'sdflkjfds' : extra tokens at the end of the directive [fragment stage, 171 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_vertex'..
+06:19:59 I: glCompileShader(3): 0:3: 'sdflkjfds' : extra tokens at the end of the directive [vertex stage, 170 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.definitions.undefine_object_invalid_syntax_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: 'foobar' : expected 'es' after the version number [fragment stage, 135 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: 'foobar' : expected 'es' after the version number [vertex stage, 134 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.additional_tokens_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.error_fragment'..
+06:19:59 I: glCompileShader(5): 0:2: '1' : #error [fragment stage, 161 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.error_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.error_vertex'..
+06:19:59 I: glCompileShader(3): 0:2: '1' : #error [vertex stage, 160 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.error_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '' : #error [fragment stage, 122 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '' : #error [vertex stage, 121 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.error_with_no_tokens_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#version' : #version requires a version number [fragment stage, 128 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#version' : #version requires a version number [vertex stage, 127 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.invalid_version_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_fragment'..
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '100.0' : #version requires a version number [fragment stage, 130 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '100.0' : #version requires a version number [vertex stage, 129 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_1_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#version' : #version requires a version number [fragment stage, 131 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#version' : #version requires a version number [vertex stage, 130 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_invalid_token_2_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler [fragment stage, 127 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler [vertex stage, 126 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_less_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler [fragment stage, 128 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler [vertex stage, 127 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_is_more_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_fragment'..
+06:19:59 I: glCompileShader(5): 0:1: '#version' : #version requires a version number [fragment stage, 124 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_vertex'..
+06:19:59 I: glCompileShader(3): 0:1: '#version' : #version requires a version number [vertex stage, 123 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_missing_vertex
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 Test case 'dEQP-GLES2.functional.shaders.preprocessor.directive.version_not_first_statement_1_fragment'..
+06:19:59 I: glCompileShader(5): 0:2: '#version' : #version must be the first directive in the shader [fragment stage, 84 bytes]
+06:19:59 deqp: Pass dEQP-GLES2.functional.shaders.preprocessor.directive.version_not_first_statement_1_fragment
+06:19:59   Pass (Pass)
+06:19:59 
+06:19:59 DONE!
+06:19:59 
+06:19:59 Test run totals:
+06:19:59   Passed:        125/125 (100.0%)
+06:19:59   Failed:        0/125 (0.0%)
+06:19:59   Not supported: 0/125 (0.0%)
+06:19:59   Warnings:      0/125 (0.0%)
+06:19:59   Waived:        0/125 (0.0%)
+06:19:59 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+06:19:59 deqp: summary: 125 cases begun, 125 with a result, 0 without
+06:19:59 shaderc: keep high-water 6848 of 1048576 bytes (0 held now)
+06:19:59 yakogl: draws refused 0
+06:19:59 deqp: PASS
+06:19:59 yk-record: 594b0201 00000001 00000000 00000000
+06:19:59 board: holding 0 s, then the reset
+06:19:59 mp2: board: run over: PSCI SYSTEM_RESET at 6583 ms
+06:19:59 INFO:    PSCI Power Domain Map:
+06:19:59 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+06:19:59 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+06:19:59 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+06:19:59 INFO:      CPU Node : MPID 0xffffffffffffffff, parent_node 3, State OFF (0x3)
+06:19:59 \xef\xbf\xbdNOTICE:  CPU: STM32MP257FAK Rev.Y
+06:19:59 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:19:59 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+06:19:59 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+06:19:59 INFO:    PMIC2 version = 0x11
+06:19:59 INFO:    PMIC2 product ID = 0x20
+06:19:59 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+06:20:32 INFO:    FCONF: Reading firmware configuration information fo
+mp2-deqp-sweep: shard 0086 console_source=- sdlog=- row_eligible=- sdlog_lost=- runner_rc=0: counted

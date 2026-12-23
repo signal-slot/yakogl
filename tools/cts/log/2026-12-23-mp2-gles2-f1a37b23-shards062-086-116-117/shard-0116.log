@@ -1,0 +1,1025 @@
+board-stm32mp2.sh <board-host>: shard-0116: build f1a37b231 boot uboot-sd image sha256 5baa3d3e899a74e2 footprint 168828928
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+** WARNING: connection is not using a post-quantum key exchange algorithm.\x0d
+** This session may be vulnerable to "store now, decrypt later" attacks.\x0d
+** The server may need to be upgraded. See https://openssh.com/pq.html\x0d
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: once=shard-0116-5baa3d3e899a74e2-1798006852
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa07a3884 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 165606389 ticks
+  mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 5380 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0116 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=58s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record <workspace>/records/<board-host>/20261223-0540-gles2-targeted-f1a37b23/run/shard-0116/20261223-0620-shard-0116-5baa3d3e/INDEX.txt
+06:21:53 [   86.859123] tee (1716): drop_caches: 3
+06:21:53 [   87.756555] icmp: detected local route for 192.0.2.1 during ICMP sending, src 192.0.2.2
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSSH Per-Connection Server (192.0.2.3:34212)\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mSession c2 of User root\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mSession c3 of User weston\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/dropbear\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/modprobe\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mBluetooth Support\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mMulti-User System\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mLogin Prompts\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mHost and Network Name Lookups\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mRPC Port Mapper\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSound Card\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mTimer Units\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mServes stm32mp clocks calibration.\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mDaily Cleanup of Temporary Directories\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSystem Time Set\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mHardware activated USB gadget\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mKernel Logging Service\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mSystem Logging Service\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mGetty on tty1\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mIIO Daemon\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mReal time performance monitoring\x1b[0m...
+06:21:53 [   89.541870] unbind driver hci_uart
+06:21:53          Stopping \x1b[0;1;39mAuthorization Manager\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mSerial Getty on ttySTM0\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mResets System Activity Logs\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mTailscale node agent\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mTarget Communication Framework agent\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mTEE Supplicant\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mWeston graphical session\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAvahi mDNS/DNS-SD Stack\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mKernel Logging Service\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSystem Logging Service\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTEE Supplicant\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTarget Communication Framework agent\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mGetty on tty1\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSerial Getty on ttySTM0\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAuthorization Manager\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSave/Restore Sound Card State\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mBluetooth brcmfmac reboot hook\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mLoad/Save OS Random Seed\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSession c3 of User weston\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSession c2 of User root\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/getty\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mSlice /system/serial-getty\x1b[0m.
+06:21:53 [   90.150289] remoteproc remoteproc0: stopped remote processor m33
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] St[   90.155270] Stopping fw image <board-host>
+06:21:53 opped \x1b[0;1;39mST set alsa state configuration\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mBluetooth service\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mUser Login Management\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mUser Manager for UID 0\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mUser Manager for UID 1000\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mBluetooth service\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIIO Daemon\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mST Load M33 firmware via remoteproc\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Login Management\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Manager for UID 0\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mUser Runtime Directory /run/user/0\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/run/user/0\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Runtime Directory /run/user/0\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser Slice of UID 0\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mWeston graphical session\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mSeat for Weston user\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCheck if the gpu are prese\xe2\x80\xa6t the correct weston configuration\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mSeat for Weston user\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Manager for UID 1000\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mPermit User Sessions\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mPermit User Sessions\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mRemote File Systems\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/run/user/1000\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mUser Runtime Directory /run/user/1000\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser Slice of UID 1000\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mD-Bus System Message Bus\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mD-Bus System Message Bus\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mTailscale node agent\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mReal time performance monitoring\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mNetwork\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mNetwork Configuration\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Configuration\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPreparation for Network\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIPv6 Packet Filtering Framework\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mIPv4 Packet Filtering Framework\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mBasic System\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPath Units\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mDispatch Password Requests to Console Directory Watch\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mForward Password Requests to Wall Directory Watch\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSlice Units\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Removed slice \x1b[0;1;39mUser and Session Slice\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSocket Units\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mD-Bus System Message Bus Socket\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mdropbear.socket\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSystem Initialization\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mSyslog Socket\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mNetwork Service Netlink Socket\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mHardware RNG Entropy Gatherer Daemon\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mAutomatic Boot Loader Update\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mGenerate network units from Kernel command line\x1b[0m.
+06:21:53          Stopping \x1b[0;1;39mNetwork Name Resolution\x1b[0m...
+06:21:53          Stopping \x1b[0;1;39mNetwork Time Synchronization\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Name Resolution\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mHardware RNG Entropy Gatherer Daemon\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mApply Kernel Variables\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Closed \x1b[0;1;39mProcess Core Dump Socket\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mLoad Kernel Modules\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mNetwork Time Synchronization\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate System Files and Directories\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mLocal File Systems\x1b[0m.
+06:21:53          Unmounting \x1b[0;1;39m/boot\x1b[0m...
+06:21:53          Unmounting \x1b[0;1;39mTemporary Directory /tmp\x1b[0m...[   94.985338] EXT4-fs (mmcblk2p8): unmounting filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7.
+06:21:53 
+06:21:53          Unmounting \x1b[0;1;39m/usr/local\x1b[0m...
+06:21:53 [   95.045025] EXT4-fs (mmcblk2p11): unmounting filesystem b87251a7-26c4-4a20-a129-4744138a6dd8.
+06:21:53          Unmounting \x1b[0;1;39m/var/volatile\x1b[0m...
+06:21:53          Unmounting \x1b[0;1;39m/vendor\x1b[0m...
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/boot\x1b[0m.
+06:21:53 [   95.109473] EXT4-fs (mmcblk2p9): unmounting filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39mTemporary Directory /tmp\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/usr/local\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/var/volatile\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Unmounted \x1b[0;1;39m/vendor\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mPreparation for Local File Systems\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped target \x1b[0;1;39mSwaps\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mUnmount All Filesystems\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mRemount Root and Kernel File Systems\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate Static Device Nodes in /dev\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Stopped \x1b[0;1;39mCreate Static Device Nodes in /dev gracefully\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Shutdown\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mLate Shutdown Services\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Finished \x1b[0;1;39mSystem Reboot\x1b[0m.
+06:21:53 [\x1b[0;32m  OK  \x1b[0m] Reached target \x1b[0;1;39mSystem Reboot\x1b[0m.
+06:21:53 [   95.409934] watchdog: watchdog0: watchdog did not stop!
+06:21:53 [   95.428424] systemd-shutdown[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+06:21:53 [   95.432732] systemd-shutdown[1]: Watchdog running with a hardware timeout of 32s.
+06:21:53 [   95.522577] systemd-shutdown[1]: Syncing filesystems and block devices.
+06:21:53 [   95.680034] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+06:21:53 [   95.704831] systemd-journald[342]: Received SIGTERM from PID 1 (systemd-shutdow).
+06:21:53 [   95.722057] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+06:21:53 [   95.743223] systemd-shutdown[1]: Unmounting file systems.
+06:21:53 [   95.746357] (sd-remount)[1980]: Remounting '/' read-only with options ''.
+06:21:53 [   95.785184] EXT4-fs (mmcblk2p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd ro.
+06:21:53 [   95.794703] systemd-shutdown[1]: All filesystems unmounted.
+06:21:53 [   95.794759] systemd-shutdown[1]: Deactivating swaps.
+06:21:53 [   95.799980] systemd-shutdown[1]: All swaps deactivated.
+06:21:53 [   95.805035] systemd-shutdown[1]: Detaching loop devices.
+06:21:53 [   95.818182] systemd-shutdown[1]: All loop devices detached.
+06:21:53 [   95.818230] systemd-shutdown[1]: Stopping MD devices.
+06:21:53 [   95.823798] systemd-shutdown[1]: All MD devices stopped.
+06:21:53 [   95.829388] systemd-shutdown[1]: Detaching DM devices.
+06:21:53 [   95.834224] systemd-shutdown[1]: All DM devices detached.
+06:21:53 [   95.839548] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+06:21:53 [   95.879321] systemd-shutdown[1]: Syncing filesystems and block devices.
+06:21:53 [   95.881872] systemd-shutdown[1]: Rebooting.
+06:21:53 [   95.955376] stm32-dwmac 482c0000.eth1 end0: stmmac_dvr_remove: removing driver
+06:21:53 [   95.979253] stm32-dwmac 482c0000.eth1 end0: FPE workqueue stop
+06:21:53 [   96.058054] kvm: exiting hardware virtualization
+06:21:53 [   96.058108] reboot: Restarting system
+06:21:53 INFO:    PSCI Power Domain Map:
+06:21:53 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+06:21:53 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+06:21:53 INFO:      CPU Node : MPID 0x1, parent_node 3, State ON (0x0)
+06:21:53 \xef\xbf\xbdNOTICE:  CPU: STM32MP257FAK Rev.Y
+06:21:53 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:21:53 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+06:21:53 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+06:21:53 INFO:    PMIC2 version = 0x11
+06:21:53 INFO:    PMIC2 product ID = 0x20
+06:21:53 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+06:21:53 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+06:21:53 INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+06:21:53 INFO:    Using SDMMC
+06:21:53 INFO:      Instance 1
+06:21:53 INFO:    Boot used partition fsbl1
+06:21:53 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:21:53 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+06:21:53 INFO:    BL2: Loading image id 26
+06:21:53 INFO:    Loading image id=26 at address 0xe041000
+06:21:53 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+06:21:53 INFO:    BL2: Doing platform setup
+06:21:53 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+06:21:53 INFO:    Memory size = 0x100000000 (4096 MB)
+06:21:53 INFO:    BL2: Loading image id 1
+06:21:53 INFO:    Loading image id=1 at address 0xe000000
+06:21:53 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+06:21:53 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+06:21:53 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+06:21:53 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+06:21:53 INFO:    RISAF2: No configuration in DT, use default
+06:21:53 INFO:    BL31 max size = 0x17000 (94208B)
+06:21:53 INFO:    BL2: Loading image id 3
+06:21:53 INFO:    Loading image id=3 at address 0xe000000
+06:21:53 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+06:21:53 INFO:    BL2: Loading image id 19
+06:21:53 INFO:    Loading image id=19 at address 0x81fc0000
+06:21:53 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+06:21:53 INFO:    BL2: Loading image id 4
+06:21:53 INFO:    Loading image id=4 at address 0x82000000
+06:21:53 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+06:21:53 INFO:    OPTEE ep=0x82000000
+06:21:53 INFO:    OPTEE header info:
+06:21:53 INFO:          magic=0x4554504f
+06:21:53 INFO:          version=0x2
+06:21:53 INFO:          arch=0x1
+06:21:53 INFO:          flags=0x0
+06:21:53 INFO:          nb_images=0x1
+06:21:53 INFO:    BL2: Loading image id 8
+06:21:53 INFO:    Loading image id=8 at address 0x82000000
+06:21:53 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+06:21:53 INFO:    BL2: Loading image id 2
+06:21:53 INFO:    Loading image id=2 at address 0x84400000
+06:21:53 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+06:21:53 INFO:    BL2: Loading image id 5
+06:21:53 INFO:    Loading image id=5 at address 0x84000000
+06:21:53 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+06:21:53 NOTICE:  BL2: Booting BL31
+06:21:53 INFO:    Entry point address = 0xe000000
+06:21:53 INFO:    SPSR = 0x3cd
+06:21:53 INFO:    ARM GICv2 driver initialized
+06:21:53 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+06:21:53 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+06:21:53 INFO:    BL31: Initializing runtime services
+06:21:53 INFO:    BL31: Initializing BL32
+06:21:53 I/TC: Early console on UART#2
+06:21:53 I/TC: 
+06:21:53 I/TC: Embedded DTB found
+06:21:53 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+06:21:53 I/TC: WARNING: This OP-TEE configuration might be insecure!
+06:21:53 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+06:21:53 I/TC: Primary CPU initializing
+06:21:53 I/TC: WARNING: All debug access are allowed
+06:21:53 I/TC: Override the OTP 124: 0 to 0x18db6
+06:21:53 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+06:21:53 I/TC: PMIC STPMIC REFID:2.@ V1.1
+06:21:53 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+06:21:53 I/TC: OP-TEE ST profile: secure_and_system_services
+06:21:53 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+06:21:53 [    0.000000] 
+06:21:53 [    0.000000] [FWK] Module initialization complete!
+06:21:53 I/TC: Primary CPU switching to normal world boot
+06:21:53 INFO:    BL31: Preparing for EL3 exit to normal world
+06:21:53 INFO:    Entry point address = 0x84000000
+06:21:53 INFO:    SPSR = 0x3c9
+06:21:53 I/TC: Reserved shared memory is disabled
+06:21:53 I/TC: Dynamic shared memory is enabled
+06:21:53 I/TC: Normal World virtualization support is disabled
+06:21:53 I/TC: Asynchronous notifications are enabled
+06:21:53 
+06:21:53 
+06:21:53 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+06:21:53 
+06:21:53 CPU: STM32MP257FAK Rev.Y
+06:21:53 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:21:53 Board: stm32mp2 (st,<board-host>)
+06:21:53 Board: MB1605 Var1.0 Rev.C-01
+06:21:53 DRAM:  4 GiB
+06:21:53 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+06:21:53 I/TC: Reserved shared memory is disabled
+06:21:53 I/TC: Dynamic shared memory is enabled
+06:21:53 I/TC: Normal World virtualization support is disabled
+06:21:53 I/TC: Asynchronous notifications are enabled
+06:21:53 Core:  420 devices, 42 uclasses, devicetree: board
+06:21:53 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+06:21:53 NAND:  0 MiB
+06:21:53 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+06:21:53 Loading Environment from MMC... OK
+06:21:53 In:    serial
+06:21:53 Out:   serial
+06:21:53 Err:   serial
+06:21:53 Net:   eth0: eth1@482c0000
+06:21:53 \x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8No EFI system partition
+06:21:53 No EFI system partition
+06:21:53 Failed to persist EFI variables
+06:21:53 yakogl-mp2: hook
+06:21:53 yakogl-mp2: once=shard-0116-5baa3d3e899a74e2-1798006852
+06:21:53 Saving Environment to MMC... Writing to redundant MMC(0)... OK
+06:21:53 yakogl-mp2: cleared
+06:21:53 11237928 bytes read in 677 ms (15.8 MiB/s)
+06:21:53 yakogl-mp2: go 0xa0000000
+06:21:53 ## Starting application at 0xA0000000 ...
+06:21:53 
+06:21:53 MP2:A EL2
+06:21:53 MP2:A1
+06:21:53 MP2:B console up (USART2, polled)
+06:21:53 mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa07a3884 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+06:21:53 mp2: system counter at PRE_KERNEL_1: 165606389 ticks
+06:21:53 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+06:21:53 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+06:21:53 sample: build tree=f1a37b231 table=6c5b8a70
+06:21:53 gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa0bbc000
+06:21:53 I/TC: Reserved shared memory is disabled
+06:21:53 I/TC: Dynamic shared memory is enabled
+06:21:53 I/TC: Normal World virtualization support is disabled
+06:21:53 I/TC: Asynchronous notifications are enabled
+06:21:53 gc_power: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+06:21:53 gc_power: optee msg > 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000d0bba00000000000100000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000d0bba00000000000100000000000000100000000000000
+06:21:53 gc_power: optee msg > 00000000000000000000000000000000000000000000000000000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 00000000000000000100000000000000000000000000000004000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+06:21:53 gc_power: optee msg > 01000000030000000100000000000000000000000000000000000000010000000300000000000000000000000000000002000000000000000000000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 01000000030000000100000000000000000000000000000004000000010000000300000000000000000000000000000002000000000000000000000000000000
+06:21:53 gc_power: scmi > 004c0400
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:21:53 gc_power: scmi < 004c04000000000000000200
+06:21:53 gc_power: scmi > 084c040001000000
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:21:53 gc_power: scmi < 084c0400000000000008af2f
+06:21:53 gc_power: scmi > 074c0400010000000008af2f
+06:21:53 gc_power: optee msg > 01000000040000000100000000000000000000000000000000000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 01000000040000000100000000000000000000000000000004000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+06:21:53 gc_power: scmi < 074c040000000000
+06:21:53 gc_power: scmi > 084c040001000000
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:21:53 gc_power: scmi < 084c0400000000000008af2f
+06:21:53 gc_power: scmi > 00440400
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:21:53 gc_power: scmi < 004404000000000000000200
+06:21:53 gc_power: scmi > 04440400000000000000000000000000
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 0100000004000000010000000000000000000000000000000400000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+06:21:53 gc_power: scmi < 0444040000000000
+06:21:53 gc_power: scmi > 0544040000000000
+06:21:53 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+06:21:53 gc_power: scmi < 054404000000000000000000
+06:21:53 gc_power: rcc gpucfgr 0x00000006 at entry
+06:21:53 gc_power: rcc gpucfgr 0x00000007 (reset held)
+06:21:53 gc_power: rcc gpucfgr 0x00000006
+06:21:53 gc_power: rcc reset released after 1 reads
+06:21:53 gc_power: gpu idle 0x7fffffff after 1 reads
+06:21:53 gc_power: optee msg > 0200000000000000010000000000000000000000000000000000000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 0200000000000000010000000000000000000000000000000300000000000000
+06:21:53 gc_power: optee msg > 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+06:21:53 gc_power: optee smc 0x32000039 0x0 0xa0bbc000 0x0 -> 0x0 0x0 0x0 0x0
+06:21:53 gc_power: optee msg < 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+06:21:53 gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+06:21:53 gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+06:21:53 gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:21:53 gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:21:53 gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+06:21:53 gc_power: ahb-reset-release off
+06:21:53 gc_power: flop-reset off
+06:21:53 gc_power: sh-eu-cg-off off
+06:21:53 I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+06:21:53 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:21:53 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:21:53 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:21:53 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:21:53 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:21:53 I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+06:21:53 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:21:53 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:21:53 deqp: slot filter, 9643 bytes
+06:21:53 deqp: case filter 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameteri,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameterf,dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameteri,dEQP-GLES2.functional.texture.completeness.2d.empty_object,dEQP-GLES2.functional.texture.completeness.2d.extra_level,dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance,dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha,dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba,dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb,dEQP-GLES2.functional.texture.completeness.2d.last_level_missing,dEQP-GLES2.functional.texture.completeness.2d.missing_level_1,dEQP-GLES2.functional.texture.completeness.2d.missing_level_3,dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0,dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat,dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat,dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat,dEQP-GLES2.functional.texture.completeness.2d.npot_size,dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0,dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1,dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat,dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot,dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot,dEQP-GLES2.functional.texture.completeness.cube.empty_object,dEQP-GLES2.functional.texture.completeness.cube.extra_level,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0,dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z,dEQP-GLES2.functional.texture.completeness.cube.missing_level_1,dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y,dEQP-GLES2.functional.texture.completeness.cube.missing_level_3,dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y,dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0,dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat,dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat,dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat,dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0,dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x,dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1,dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x,dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444,dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot,dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot,dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1,dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot,dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot'
+06:21:53 I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+06:21:53 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+06:21:53 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+06:21:53 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+06:21:53 I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+06:21:53 I: irq 215 connected
+06:21:53 gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+06:21:53 gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+06:21:53 I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+06:21:53 I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+06:21:53 I: render service up: 30 events, pool 65152 KiB free
+06:21:53 I: osal(gc): ready
+06:21:53 I: yakogl: program 2 has no uniform 'u_x'
+06:21:53 I: yakogl: program 2 has no uniform 'u_q'
+06:21:53 I: yakogl: program 2 has no uniform 'u_a'
+06:21:53 I: yakogl: program 2 has no uniform 'u_b'
+06:21:53 deqp: lane-z level=high texel=0x80808080 even=1984/0/64/0 odd=64/0/1984/0 alpha=none
+06:21:53 deqp: lane-z mode=0
+06:21:53 deqp: colorout-t1 off
+06:21:53 Writing test log into deqp.qpa
+06:21:53 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+06:21:53   target implementation = 'YakoGL-Zephyr'
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameterf'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameterf
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameteri'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameteri
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.empty_object'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.empty_object
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.extra_level'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.extra_level
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance'..
+06:21:53 I: a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but a level of the chain has another size or format (target 0xde1, 128x128, levels 8 of 8, min filter 0x2700, wrap 0x2901/0x2901)
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.last_level_missing'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.last_level_missing
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.missing_level_1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.missing_level_1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.missing_level_3'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.missing_level_3
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_size
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.empty_object'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.empty_object
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.extra_level'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.extra_level
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.missing_level_1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_3'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.missing_level_3
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot'..
+06:21:53 deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot
+06:21:53   Pass (Pass)
+06:21:53 
+06:21:53 DONE!
+06:21:53 
+06:21:53 Test run totals:
+06:21:53   Passed:        125/125 (100.0%)
+06:21:53   Failed:        0/125 (0.0%)
+06:21:53   Not supported: 0/125 (0.0%)
+06:21:53   Warnings:      0/125 (0.0%)
+06:21:53   Waived:        0/125 (0.0%)
+06:21:53 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+06:21:53 deqp: summary: 125 cases begun, 125 with a result, 0 without
+06:21:53 shaderc: keep high-water 6912 of 1048576 bytes (0 held now)
+06:21:53 yakogl: draws refused 0
+06:21:53 deqp: PASS
+06:21:53 yk-record: 594b0201 00000001 00000000 00000000
+06:21:53 board: holding 0 s, then the reset
+06:21:53 mp2: board: run over: PSCI SYSTEM_RESET at 5380 ms
+06:21:53 INFO:    PSCI Power Domain Map:
+06:21:53 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+06:21:53 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+06:21:53 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+06:21:53 INFO:      CPU Node : MPID 0xffffffffffffffff, parent_node 3, State OFF (0x3)
+06:21:53 \xef\xbf\xbdNOTICE:  CPU: STM32MP257FAK Rev.Y
+06:21:53 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+06:21:53 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+06:21:53 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+06:21:53 INFO:    PMIC2 version = 0x11
+06:21:53 INFO:    PMIC2 product ID = 0x20
+06:21:53 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+06:21:53 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+06:22:22 INFO:    FCONF: Reading firmware configuration information
+mp2-deqp-sweep: shard 0116 console_source=- sdlog=- row_eligible=- sdlog_lost=- runner_rc=0: counted

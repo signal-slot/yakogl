@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The shard plan rows of the STM32MP257F-DK dEQP-GLES2 targeted run at f1a37b23, shards 62..86, 116 and 117 (README.md).

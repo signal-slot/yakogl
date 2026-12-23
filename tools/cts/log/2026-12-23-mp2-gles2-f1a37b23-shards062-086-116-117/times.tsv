@@ -1,0 +1,29 @@
+# one row per run shard, measured on the DK; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, level the image's 'deqp: lane-z level=' reading of its boot (level draw compiled with the z/w split off), verdict the runner's rc, verdict and result
+index	cases	level	run_ms	lifetime_ms	back_after_s	pass	fail	notsupported	other	noresult	verdict
+62	125	high	9988	600000	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+63	125	high	13168	600000	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+64	125	high	9951	600000	60	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+65	125	high	12968	600000	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+66	125	exact	13184	600000	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+67	125	low	13920	600000	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+68	125	high	12993	600000	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+69	125	high	9574	600000	51	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+70	125	low	10845	600000	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+71	125	high	11158	600000	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+72	125	high	10072	600000	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+73	125	low	9996	600000	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+74	125	high	10312	600000	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+75	125	high	14999	600000	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+76	125	high	14951	600000	75	117	8	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+77	125	high	12912	600000	57	113	12	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+78	125	high	12107	600000	70	121	4	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+79	125	high	9151	600000	52	123	2	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+80	125	low	9923	600000	71	124	1	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+81	125	low	11166	600000	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+82	125	high	12756	600000	61	119	6	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+83	125	high	14490	600000	58	119	6	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+84	125	high	14635	600000	71	116	9	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+85	125	high	16115	600000	58	107	18	0	0	0	rc=4 verdict=failed boot_verdict=complete result=record:APP
+86	125	high	6583	600000	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+116	125	high	5380	600000	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+117	125	high	8146	600000	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
