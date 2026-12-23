@@ -505,9 +505,14 @@ cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
 
 The knob adds work only where a draw qualifies for a tiled shadow
 (`gc-tiled-wire.md`, W4: one 4-byte colour target, `w % 16 == 0`, `h % 4 == 0`,
-depth test on with a depth **renderbuffer**). In this harness that is terrain's
-800x600 pass with the depth16 renderbuffer; refract's 1600x1200 pass has a
-depth **texture** and is not taken. Shadow's depth-only pass (no colour target)
+depth test on with a depth **renderbuffer**). W12a's shadow arm
+(`ds_cache::shadow_depth_tiled_ok`, pinned by `tests/gc_depth_view_tiled_rt.rs`
+and described in the header of `tests/gc_scene_kicks_tiled.rs`) widens that
+for the depth: a renderbuffer depth, or a depth texture at scale 1 with its
+own stencil or none, never the window's. In this harness that is terrain's
+800x600 pass with the depth16 renderbuffer and refract's 1600x1200 pass,
+whose depth texture is laid out super-tiled under its tiled colour shadow;
+the knob-on kick counts do not change for either. Shadow's depth-only pass (no colour target)
 takes W12a's no-colour arm instead (`tests/gc_scene_kicks_tiled.rs:60-66`). Why each other draw is
 refused is item tiled-qualify-census's, not traced here.
 
@@ -631,9 +636,11 @@ Reading rule for session A, shadow:
 | stream words | 2924 | 2924 | 0 |
 | CPU depth resolves (1600x1200) | 1 | 1 | 0 |
 
-Predicted change, **host-derived**: **0 ms**, for shadow's reason: the
-1600x1200 colour and depth pass has a depth texture and is not taken. The frame
-is bound by the same CPU depth resolve (`gc-slow-shadow-refract.md`, cause 1).
+Predicted change, **host-derived**: the 1600x1200 colour and depth pass takes
+W12a's shadow arm with the knob on (a tiled colour shadow over a super-tiled
+depth texture, early depth, no depth tile status), so the draw counts show it
+where the older text said it was refused; no kick or wait goes away. The frame
+is still bound by the same CPU depth resolve (`gc-slow-shadow-refract.md`, cause 1).
 The early-depth range for refract is 0 to 2 ms (`gc-tiled-targets.md`, "5. Early
 depth", refract).
 
@@ -663,7 +670,9 @@ is super-tiled with early depth (`tiled_ez`, `backend.rs:1055-1066`) and no RS
 copy, and no colour shadow exists for W8 to fast-clear. W9 would reach that
 surface only once it gets a TS buffer and a TS-aware reader (W12b, unwired), so
 it is still **0 B** until then. Refract's 1600x1200 pass has a colour target
-and a depth texture and is refused in both states (its fills need W10 to W12).
+and a depth texture; it takes W12a's shadow arm with the knob on, but no depth
+tile status is wired for it, so W9 reaches nothing of it yet (its fills need
+W10 to W12).
 Where a row below says "after W12" or "with W10 to W12", it is this
 dependency.
 
@@ -740,7 +749,7 @@ carry this section's byte-priced rows (item stale-figures).
   makes that texture's surface super-tiled with early depth and no RS copy
   (`tests/gc_scene_kicks_tiled.rs` header, lines 59-65), but with no TS and no
   colour shadow, so W7 to W9 still reach nothing of it until a depth TS and
-  W12b's TS-aware read exist. Refract's pass is refused in both states. A
+  W12b's TS-aware read exist. Refract's pass takes W12a's shadow arm with the knob on (no TS). A
   mipmapped or sampled colour texture needs W10 and W11.
 
 ### The clears of one frame, from the harness
@@ -1034,8 +1043,9 @@ Estimated ms a frame, **host-derived**:
 - **Shadow: 0 ms from W10's copy rule** (it has no colour target to resolve
   or sample; its depth-only pass takes W12a's no-colour arm, see the draw
   and RS-job counts under Shadow in the table below, so the knob does change
-  that one draw's target). **Refract: 0 ms**: its colour is mipmapped and its
-  depth a texture, which the tiled rule refuses.
+  that one draw's target). **Refract: 0 ms** from this copy rule: its colour is mipmapped
+  (W12a's shadow arm accepts its depth texture, so the depth side is not
+  what refuses it here).
 
 Assumptions: `wanted_vs` is false for a shadowed texture, so the RS copy is
 dropped, not made as well; the maps' passes qualify without depth under the
@@ -1077,8 +1087,10 @@ Estimated ms a frame, **host-derived**:
   (-0.9 to +2.3). Not modelled: the sampler's cache locality over tiled
   levels (`gc-tiled-wire.md` W11).
 - **Shadow: 0 ms**, no chain. **Refract: 0 ms**: its colour chain waits for
-  W12 (`gc-tiled-wire.md` W11b: the pass has a depth texture, so no shadow),
-  and the harness counts `draws_tiled_shadow` 0 in it with the knob on.
+  W12 (`gc-tiled-wire.md` W11b: the colour is mipmapped; the depth texture alone no
+  longer refuses it, since W12a's shadow arm takes it). Read the harness's
+  `draws_tiled_shadow` for refract off `gc_scene_kicks_tiled`'s current run,
+  not from this paragraph.
 
 Assumptions: W11b follows W10; the chain's level 0 is the W4 shadow of the
 terrain pass, so no resolve is wanted before it; the overlay's draw into the
@@ -1159,8 +1171,9 @@ all three of those plus `gc_chain_open_kick` (C5) on.
 - Shadow's one tiled-shadow / early-depth draw is W12a's depth-only arm
   (lines 258-266, 304-324): no RS copy, in every knob combination with
   `gc_tiled_rt` on, 0 with it off. Refract's 1600x1200 pass has a colour
-  target and a depth texture, which the tiled rule refuses, so it equals
-  knob off in every count except C5's kicks (3 to 2).
+  target and a depth texture; W12a's shadow arm takes it with
+  `gc_tiled_rt` on (one tiled-shadow draw, one copy back), and the kick, wait
+  and RS-job counts stay as knob off except C5's kicks (3 to 2).
 - Waits in the same pins (Lag, outside the swap / in the swap): terrain
   11 / 0, then 0 / 1 with C5; shadow 0 / 1; refract 2 / 1, then 0 / 1 with C5.
   Every count is exact in the test (`assert_eq!`), so this table is what the
