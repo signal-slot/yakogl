@@ -259,7 +259,7 @@ fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize, u8, u8, u
 
 /// A matrix variable whose column a load reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Matrix {
+pub(super) enum Matrix {
     /// The matrix local whose column 0 is this local.
     Local(usize),
     /// The input whose column 0 is this declaration.
@@ -270,7 +270,7 @@ enum Matrix {
 
 /// The matrix and the column the load `v` reads whole: `None` for any
 /// other value.
-fn column_load(m: &Module<'_>, v: ValueId) -> Option<(Matrix, u8, u8)> {
+pub(super) fn column_load(m: &Module<'_>, v: ValueId) -> Option<(Matrix, u8, u8)> {
     column_read(m, *m.def(v)?)
 }
 
@@ -1056,7 +1056,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The variable of a matrix.
-    fn matrix_var(&mut self, x: Matrix) -> Result<VarId, PassError> {
+    pub(super) fn matrix_var(&mut self, x: Matrix) -> Result<VarId, PassError> {
         match x {
             Matrix::Local(base) => {
                 let l = matrix_local(self.m, base).ok_or(shape("a matrix local"))?;

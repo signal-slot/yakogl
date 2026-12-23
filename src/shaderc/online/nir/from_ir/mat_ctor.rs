@@ -219,19 +219,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.mat_consts.push(self.arena, (ct, values)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         self.copy(tmp, ct, cols)?;
         self.end_statement()?;
-        /* `f2fmp` of each column for a 16-bit global (a mediump or lowp
-         * `const`, statements.rs `half_const`; `lower_variables_visitor`,
-         * lower_precision.cpp:1160-1191), as `global_init` of a vector */
+        /* a 16-bit global (a mediump or lowp `const`, statements.rs
+         * `half_const`): `g = f2fmp(assignment_tmp)`
+         * (`lower_variables_visitor`, lower_precision.cpp:1160-1191), an
+         * expression of a matrix operand that `do_mat_op_to_vec` flattens
+         * into its own temporary, one assignment per column (precision.rs
+         * `convert_matrix`), then copied to the global */
         if self.var_bits(var) == 16 {
-            let dd = self.b.deref_var(var)?;
-            let sd = self.b.deref_var(tmp)?;
-            for j in 0..cols {
-                let s = self.array_imm(sd, j)?;
-                let d = self.array_imm(dd, j)?;
-                let v = self.load_deref(s, rows)?;
-                let v = self.convert_rhs(v, 16)?;
-                self.store_deref(d, v, rows, (1 << rows) - 1)?;
-            }
+            let t = self.convert_matrix(tmp, cols, 16)?;
+            self.copy(var, t, cols)?;
         } else {
             self.copy(var, tmp, cols)?;
         }
