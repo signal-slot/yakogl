@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gles2-762bddf0-alphaboots: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=762bddf0a6badf6762f1e96513dc614dfcc7f9d4
+date=2026-12-23
+result=none
+variant=levelunsplit
+scope=the alpha mipmap-generate family (texture.mipmap.2d.generate.{a8,la88,rgba4444,rgba8888}_fastest, texture.mipmap.cube.generate.a8_fastest, texture.format.a8_2d_pot) and texture.format.rgba8888_2d_pot as the control, one image, 10 separate boots, each boot's lane-z level read before the first case; the same seven cases on every boot, so no cases.tsv

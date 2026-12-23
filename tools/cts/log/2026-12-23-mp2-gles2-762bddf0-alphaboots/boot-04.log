@@ -1,0 +1,84 @@
+board-stm32mp2.sh <board-host>: boot-04: build 762bddf0a boot uboot-sd image sha256 7f2ce7b669df7026 footprint 168824832
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <rundir>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+console lines of ours:
+  none (no console: MP2_NO_CONSOLE=1)
+board-stm32mp2.sh stm32mp257f-dk boot-04 rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=44s
+board-stm32mp2.sh <board-host>: record <run>/boot-04/20261223-0723-boot-04-7f2ce7b6/INDEX.txt
+--- judge
+board-stm32mp2.sh stm32mp257f-dk boot-04 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=44s resets=absent record=594b0201,00000001,00000000,00000000 console=external
+--- console.txt (the image's own lines, from serial_read: *** Booting Zephyr to the layer's PSCI SYSTEM_RESET line)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+deqp: slot filter, 415 bytes
+deqp: case filter 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest,dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest,dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest,dEQP-GLES2.functional.texture.format.a8_2d_pot,dEQP-GLES2.functional.texture.format.rgba8888_2d_pot'
+I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 65152 KiB free
+I: osal(gc): ready
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+deqp: lane-z level=high texel=0x80808080 even=1984/0/64/0 odd=64/0/1984/0 alpha=none
+deqp: lane-z mode=0
+deqp: colorout-t1 off
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+
+Test case 'dEQP-GLES2.functional.texture.format.a8_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.a8_2d_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba8888_2d_pot
+  Pass (Pass)
+I: yakogl-refusal: form=1
+I: glLinkProgram(2): online shaderc: fragment varying 'v_color' is not declared in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+
+Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest'..
+deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest'..
+deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest'..
+I: yakogl/vivante: the GPU made the 7-level chain of a 64x64 texture: glGenerateMipmap filters nothing
+deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest'..
+deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest'..
+deqp: QualityWarning dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest
+  QualityWarning (Low-quality method used)
+
+DONE!
+
+Test run totals:
+  Passed:        6/7 (85.7%)
+  Failed:        0/7 (0.0%)
+  Not supported: 0/7 (0.0%)
+  Warnings:      1/7 (14.3%)
+  Waived:        0/7 (0.0%)
+deqp: done: 6 passed, 0 failed, 0 not supported, 1 warnings, complete=1
+deqp: summary: 7 cases begun, 7 with a result, 0 without
+shaderc: keep high-water 6912 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+deqp: PASS
+yk-record: 594b0201 00000001 00000000 00000000
+board: holding 0 s, then the reset
+mp2: board: run over: PSCI SYSTEM_RESET at 1165 ms
