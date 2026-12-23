@@ -309,11 +309,12 @@ Measured on the Armadillo-X2, not the Verdin.
 Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
 `glmark2-steps` lines (the figures are only in the slices):
 
-- **terrain: faster.** The frame is the `gc frame` step; the ab-ts slice
-  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) and the host probe
-  `tests/gc_chain_open_kick.rs` show it is held by the CPU's waits on GPU kicks.
-  It is about half as long at the tip. Plan #328's shader
-  and compiler fixes and its kick and copy changes are the cause.
+- **terrain: held by the CPU's waits on GPU kicks.** The frame is the `gc frame`
+  step; the ab-ts slice (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) and
+  the host probe `tests/gc_chain_open_kick.rs` show that the CPU waits on GPU kicks
+  during the frame. Plan #328's shader and compiler fixes and its kick and copy
+  changes shortened that work; the before and tip figures are only in the slices,
+  and no claim of how much is made here.
 - **shadow: much faster.** The per-frame `textures` step, which held nearly the
   whole frame before, is gone at the tip (the depth resolve no longer runs on
   the CPU per frame); the frame is now held by the display (the ab-ts slice
