@@ -878,6 +878,11 @@ fn blit_colour(
         if cut.empty() {
             continue;
         }
+        /* a chain the backend made in its own image comes back into the
+         * storage before the CPU writes a texel of it (settle_texture) */
+        if let Some((ti, _)) = d.tex {
+            super::texture::chain_back(c, ti);
+        }
         /* the CPU's lines of the image may be stale: dropped before the
          * pixels are written, so the write-back carries only fresh bytes */
         invalidate(c, d);

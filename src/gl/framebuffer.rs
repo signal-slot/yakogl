@@ -2661,6 +2661,12 @@ pub unsafe extern "C" fn glFramebufferTextureLayer(
         c.set_error(GL_INVALID_VALUE, FN);
         return;
     }
+    /* as glFramebufferTexture2D: a level above 0 is rendered into and read
+     * through the storage, so a chain the backend made in its own image
+     * comes back first */
+    if level > 0 {
+        super::texture::chain_back(c, texture as usize);
+    }
     widen_colour_texture(c, attachment, texture, FN);
     if let Some(fb) = c.framebuffer(bound) {
         set_attachment(fb, attachment, GL_TEXTURE, texture, level, layer);
