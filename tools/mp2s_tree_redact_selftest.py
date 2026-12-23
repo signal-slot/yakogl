@@ -94,6 +94,8 @@ ALLOW = (
      "the env diff test's inputs"),
     ("tools/mp2s_fakeboard_selftest.sh",
      "the bare tailnet-suffix needle it searches captured storage for"),
+    ("tools/testdata/mp2s-st-env/stm32mp25-dk-initial-env.txt",
+     "ST stock serverip= factory default, a public default, not a lab address"),
     ("tools/testdata/mp2s-env/both-bad.bin", "ST stock env serverip default"),
     ("tools/testdata/mp2s-env/counting1.bin", "ST stock env serverip default"),
     ("tools/testdata/mp2s-env/counting2.bin", "ST stock env serverip default"),

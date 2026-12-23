@@ -63,7 +63,7 @@ pos serverip-doc  ipv4 "serverip=192.0.2.10" 192.0.2.10
 pos serverip-doc2 ipv4 "ipaddr=198.51.100.7" 198.51.100.7
 pos stock-else    ipv4 "gw 192.168"".1.1" 192.168"".1.1
 pos stock-other   ipv4 "serverip=192.168"".1.2" 192.168"".1.2
-st=$here/../driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt
+st=$here/testdata/mp2s-st-env/stm32mp25-dk-initial-env.txt
 if [ -f "$st" ] && [ -n "$(run "$st")" ]; then fail "ST stock env fixture flagged"; fi
 
 printf 'addr 192.0.2.44 gw 198.51.100.1\n' > "$T/p.txt"

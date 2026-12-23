@@ -29,9 +29,8 @@
 set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/.." && pwd)
 R="$HERE/board-stm32mp2-standalone.sh"
-NOTE=${MP2S_NOTE:-$REPO/docs/notes/stm32mp257f-dk-standalone.md}
+NOTE=${MP2S_NOTE:-$HERE/testdata/mp2s-note/stm32mp257f-dk-standalone.md}   # a fixture copy, not the live note
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 
