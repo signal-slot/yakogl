@@ -228,6 +228,14 @@ case "$out" in *"Fail	dEQP-GLES3.a	${A:0:8}	2026-11-01-pi4-gles3-${A:0:8}-a-reru
 case "$out" in *"Pass	dEQP-GLES3.b	${B:0:8}"*) ok "state: the newer commit wins";; *) bad "newer commit: $out";; esac
 case "$out" in *"pi4 gles3 variant=knob: 1 cases"*) ok "state: a variant is shown apart";; *) bad "variant: $out";; esac
 printf 'dEQP-GLES3.a\n' > "$t/mustpass.txt"
+# a commit whose slices every case of a newer run replaced is named, with its dates and slice count
+t0=$t; t="$t0/hist"
+printf 'dEQP-GLES3.a\tFail\t-\t\n' | mk "2026-11-01-pi4-gles3-${A:0:8}" "$A" 2026-11-01 cases
+printf 'dEQP-GLES3.a\tFail\t-\t\n' | mk "2026-11-02-pi4-gles3-${A:0:8}-more" "$A" 2026-11-02 cases
+printf 'dEQP-GLES3.a\tPass\t-\t\n' | mk "2026-11-05-pi4-gles3-${B:0:8}" "$B" 2026-11-05 cases
+out=$(python3 -I "$tool" state --log "$t/log" 2>&1); t=$t0
+case "$out" in *"commits: ${B:0:8}"*"earlier runs: ${A:0:8} (2026-11-01 .. 2026-11-02, 2 slices)"*) ok "state names the earlier runs a newer commit superseded";; *) bad "earlier runs: $out";; esac
+case "$(python3 -I "$tool" state --log "$t/log")" in *"earlier runs"*) bad "earlier runs shown with none superseded";; *) ok "state: no earlier-runs line when nothing is superseded";; esac
 out=$(python3 -I "$tool" state --log "$t/log" --variant "" --mustpass "$t/mustpass.txt")
 case "$out" in *"1 cases of 1 in the list, 0 with no result"*) ok "state --mustpass";; *) bad "mustpass: $out";; esac
 # a gl_test case named in one slice (gl_test.N.name) and unnamed in a newer
