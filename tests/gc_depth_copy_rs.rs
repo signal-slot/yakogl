@@ -85,6 +85,8 @@ fn check(w: u32, h: u32) {
     mem.map(SURF as u32, lin.clone());
     mem.map(COPY as u32, vec![0xcd; bytes]);
     let mut rs = RsInterp::new();
+    // the copy's destination is a super-tiled depth surface: RsInterp lays it out in the Interleaved order
+    rs.depth_surfaces.push(COPY as u32);
     rs.run(&wr, &mut mem);
     assert_eq!(rs.jobs.len(), 1);
     assert_eq!(rs.jobs[0].dst.layout, Layout::SuperTiled, "{w}x{h}");
@@ -95,7 +97,8 @@ fn check(w: u32, h: u32) {
     assert_eq!(s.linear_stride, v.stride);
     for y in 0..h {
         for x in 0..w {
-            let a = s.texel_addr(x, y).unwrap();
+            // the surface is depth: read it in the Interleaved order, not texel_addr's colour order
+            let a = s.lod0 + layout::depth_offset(Layout::SuperTiled, x, y, 4, s.linear_stride) as u64;
             let got = u32::from_le_bytes(mem.read(a, 4).try_into().unwrap());
             // D24X8 reads bits 31..8: the depth, bit for bit; the stencil byte is X
             assert_eq!(got >> 8, word(x, y) >> 8, "{w}x{h}: depth at ({x}, {y})");
