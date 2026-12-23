@@ -935,6 +935,16 @@ def cmd_state(a):
         print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES if st in counts))
         print("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
                                         sorted(commits.items(), key=lambda x: -times.get(x[0], 0))))
+        old = {}
+        for s in ss:
+            if s.commit not in commits:
+                old.setdefault(s.commit, []).append(s)
+        if old:
+            print("  earlier runs: " + ", ".join(
+                "%s (%s, %d slice%s)" % (c[:8], v[0] if v[0] == v[-1] else "%s .. %s" % (v[0], v[-1]), len(x),
+                                         "" if len(x) == 1 else "s")
+                for c, x in sorted(old.items(), key=lambda i: -times.get(i[0], 0))
+                for v in [sorted(s.date for s in x)]))
         print("  run: %s .. %s; slices giving a case: %d of %d" % (dates[0], dates[-1], len(used), len(ss))
               if dates else "  no case")
         for name in sorted(used):
