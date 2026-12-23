@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Runner output, judge verdict and the serial console excerpt of one boot of the
+STM32MP257F-DK alpha mipmap-generate session at 762bddf0, redacted (README.md).
