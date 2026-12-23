@@ -776,6 +776,10 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             Ok(())
         }
         NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch => emit_scratch(p, cx, sh, i, op),
+        /* a vertex cube look-up's coordinate (:2109-2137, any stage) */
+        NirIntrinsic::CubefacePan | NirIntrinsic::CubeSselPan | NirIntrinsic::CubeTselPan => {
+            emit_cube(p, cx, sh, i, op)
+        }
         _ => refuse("an intrinsic other than the vertex ones of step 1"),
     }
 }
@@ -1223,12 +1227,13 @@ fn tex_handle_indices(h: u32) -> Option<(u32, u32)> {
 ///
 /// The BIR's `TEX_SINGLE` has no gradient, gather or offset form and
 /// takes the handle's narrow word only: a look-up in another form is
-/// refused by name, as a 2D array or 3D one (no reference yet) and one in
-/// a vertex shader are.
+/// refused by name, as a 2D array or 3D one (no reference yet) is. A
+/// vertex look-up is the same instruction (`bi_emit_tex_valhall` takes any
+/// stage); `nir_lower_tex`'s `lower_invalid_implicit_lod` has made its
+/// implicit level the zero one. The descriptors are noted in the
+/// fragment record in either stage; [`vs_variant`] moves them into the
+/// vertex one ([`VsRecord::textures`]).
 fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32) -> R<()> {
-    if sh.stage != Stage::Fragment {
-        return refuse("a texture look-up in a vertex shader");
-    }
     let tex = *sh.tex(n);
     let (mut tex_h, mut sr0, mut sr1) = (None, None, None);
     for s in sh.instr_srcs(i) {
