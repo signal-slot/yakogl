@@ -46,6 +46,8 @@
 //!
 //! The matrix argument above is a structure uniform's member in all of
 //! them but .80, whose arguments are uniform arrays' elements (`u_var0[2]`).
+//! snir-struct-uniform takes structure uniforms: where each of them stops
+//! now is tests/mali_snir_struct_uniform.rs's.
 //! `deqp_snir_lstruct_rnd70` and `_rnd80` (uniform_api.random.70 and .80,
 //! the two that pass no structure member as a matrix argument) are kept
 //! with Mesa's words for the items after this one; here they only must not
