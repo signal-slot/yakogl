@@ -90,8 +90,10 @@ impl Bindings {
 ///
 /// A uniform of a structure type (or an array of one) takes the indices
 /// of the samplers in it first (`get_next_index`, :797-829, as the type is
-/// walked field by field); its fields here are only those a print names
-/// ([`super::StructEntry`]), so a sampler after it is refused. So is a
+/// walked field by field). One the translation made whole with no sampler
+/// in it takes none; one whose fields are only those a print names
+/// ([`super::StructEntry`]) may hold samplers, so a sampler after it is
+/// refused. So is a
 /// sampler array `update_array_sizes` left no element (an unsized
 /// array).
 pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
@@ -104,7 +106,9 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
             continue;
         }
         if var.ty.holds_struct() {
-            after_struct = true;
+            if !holds_no_sampler(sh, var.ty) {
+                after_struct = true;
+            }
             continue;
         }
         if !matches!(var.ty.base, super::BaseType::Sampler(_)) {
@@ -131,6 +135,27 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
         next += var.ty.array.max(1);
     }
     Ok(b)
+}
+
+/// Whether a uniform of the structure type `ty` (or an array of one) holds
+/// no sampler, so `get_next_index` (:797-829) gives it no index and the
+/// samplers after it keep theirs. Known only of a structure the shader
+/// has made whole ([`Shader::struct_complete`], from_ir/struct_uniforms.rs
+/// makes its structure uniforms so): a print's structure names the fields
+/// a deref reaches, and an unnamed one may be a sampler.
+fn holds_no_sampler(sh: &Shader, ty: super::Type) -> bool {
+    let super::BaseType::Struct(s) = ty.base else { return false };
+    if !sh.struct_is_whole(s) {
+        return false;
+    }
+    let mut k = 0;
+    while let Some((_, f)) = sh.struct_field(s, k) {
+        if matches!(f.base, super::BaseType::Sampler(_)) || (f.holds_struct() && !holds_no_sampler(sh, f)) {
+            return false;
+        }
+        k += 1;
+    }
+    true
 }
 
 /// The prefix of the variable `gl_nir_lower_samplers_as_deref` makes for
