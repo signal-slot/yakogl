@@ -6,6 +6,9 @@
 //!
 //!   cargo test --test gl_renderer_string --no-default-features --features host-test,shaderc-online,gpu-v3d
 //!   cargo test --test gl_renderer_string --no-default-features --features host-test,shaderc-online,gpu-v3d71
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online
+//! gate: test host-test,gpu-v3d71,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-v3d"))]
 
