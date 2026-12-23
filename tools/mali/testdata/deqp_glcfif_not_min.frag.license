@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A vertex shape of dEQP-GLES2.functional.shaders.random.all_features.vertex.0 and .78 minimised to one if of two built-ins' calls with an empty then-branch (do_if_simplification's logic_not); plan #435 item glcfif-rest.

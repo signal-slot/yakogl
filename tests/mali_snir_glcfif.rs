@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The `deqp_glcfif_*` references (tools/mali/testdata/<name>.expect.json,
-//! Mesa 26.2.1's words): glmark2-es2 shading=cel fragment shaders with a
-//! built-in's call inside an `if`'s condition, on the Mali's shader NIR
+//! Mesa 26.2.1's words): glmark2-es2 shading=cel fragment shaders and
+//! dEQP-GLES2 vertex shaders with a built-in's call inside an `if`'s
+//! condition, on the Mali's shader NIR
 //! path (feature `mali-shader-nir`, src/shaderc/online/nir/, issue
 //! #11251, docs/notes/mali-shader-nir.md).
 //!
@@ -22,6 +23,17 @@
 //! (cond_calls.rs is gone), the mediump call a highp operation reads last
 //! (lower_precision's `lowerp` temporary, which the graft fills), and
 //! glsl_ir.rs nests the graft inside an argument.
+//!
+//! The `deqp_glcfif_not_*` references are vertex shaders of dEQP-GLES2
+//! `shaders.random.all_features.vertex.0` and `.78` (verbatim) and their
+//! shape minimised: two calls in the condition of an `if` whose
+//! then-branch is empty, which do_if_simplification turns into the `!` of
+//! the condition with the else-branch as its then-branch
+//! (opt_if_simplification.cpp:77-127). The calls' statements stay ahead
+//! of the `if` in the expression's order; the path refused them ("two
+//! built-ins' calls inside a condition of more than one if") and now
+//! takes the `!` of one `if`'s condition as the condition itself (cf.rs
+//! `one_retval`).
 //!
 //! Every reference is in [`LOWERED`]: the path compiles the program to
 //! Mesa's words, and the product (the GL core's compile and link,
@@ -44,6 +56,7 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The refusals of the sites these references were made for.
 const SITES: &[&str] = &[
     "two built-ins' calls inside one if's condition",
+    "two built-ins' calls inside a condition of more than one if",
     "a grafted right-hand side with a shared value or a matrix product",
 ];
 
@@ -54,6 +67,9 @@ const LOWERED: &[&str] = &[
     "deqp_glcfif_cel_dot",
     "deqp_glcfif_cel_length",
     "deqp_glcfif_cel_mix",
+    "deqp_glcfif_not_allf_vertex_0",
+    "deqp_glcfif_not_allf_vertex_78",
+    "deqp_glcfif_not_min",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
