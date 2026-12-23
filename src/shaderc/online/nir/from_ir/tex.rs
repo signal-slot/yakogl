@@ -297,6 +297,14 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) 
     }
 }
 
+impl LookUp {
+    /// The sampler's row in `Module::uniforms` (a structure's split
+    /// sampler: the first row of its member path).
+    pub(super) fn uniform_row(&self) -> usize {
+        usize::from(self.uniform)
+    }
+}
+
 /// The declaration of the sampler at unit `unit` (lower.rs `operand`: an
 /// array's element k at its binding + k), and the element.
 fn sampler_of(m: &Module<'_>, unit: u8, dim: TexDim) -> Result<(u16, Option<u8>), PassError> {
@@ -353,11 +361,12 @@ struct Member {
 
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// Refused by name: a structure that holds a value of the block too (its
-/// variable is the whole structure until the split, whose uniform words
-/// the translation does not place), a member inside two arrays of
-/// structures, and a sampler array inside an array of structures (both
-/// arrays of arrays, `glsl_get_aoa_size`).
+/// Refused by name: a structure that holds a value of the block too, none
+/// of which the stage reads (its variable is the whole structure until
+/// the split, its words placed among the uniforms; the translation's
+/// structure variable, struct_uniforms.rs, goes when no value is read),
+/// a member inside two arrays of structures, and a sampler array inside
+/// an array of structures (both arrays of arrays, `glsl_get_aoa_size`).
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
@@ -365,8 +374,13 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
         .uniforms
         .iter()
         .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && root_of(u.name) == root && u.name.len() > root.len());
-    if block {
-        return Err(shape("a structure holding a sampler and a value of the uniform block"));
+    /* its values are the structure variable's (struct_uniforms.rs), which
+     * Mesa keeps, words and all, while a look-up reads it */
+    if block && !super::struct_uniforms::reads_a_value(m, root) {
+        return Err(shape(
+            "a structure holding a sampler and a value of the uniform block, of which the stage reads no value (Mesa \
+             keeps its words)",
+        ));
     }
     let arrays = d.name.matches("].").count();
     if arrays > 1 {

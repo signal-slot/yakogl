@@ -32,11 +32,19 @@
 //! A member's array read at a run-time index (`s.m2[i]`) is the chain to
 //! the member and a `deref_array` by the index, made first (uniform_index.rs).
 //!
-//! Refused by name: a structure holding a sampler (tex.rs splits a
-//! structure of samplers only), a built-in structure (`gl_DepthRange`), a
-//! leaf whose row's type is no float, int or bool one, and an element of
-//! an array of structures read at a run-time index (the front end makes
-//! that a select among the elements' rows, not built).
+//! A sampler in the structure is split out of it at its look-up as
+//! `gl_nir_lower_samplers_as_deref` splits it (tex.rs); the type leaves
+//! it out ([`Tx::member_type`]).
+//!
+//! Refused by name: a stage that looks up none of a structure's samplers
+//! but a sampler declared after them (Mesa numbers the structure's
+//! samplers where it stands, `get_next_index`), a stage that looks up a
+//! sampler of a structure and reads none of its values (tex.rs
+//! `member_of`: Mesa keeps the structure's words placed), a built-in
+//! structure (`gl_DepthRange`), a leaf whose row's type is no float, int
+//! or bool one, and an element of an array of structures read at a
+//! run-time index (the front end makes that a select among the elements'
+//! rows, not built).
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::vars::{uniform_type, At};
@@ -73,6 +81,18 @@ pub(super) fn declares(m: &Module<'_>, u: usize) -> bool {
     d.dword_off != SHC_UNIFORM_NO_BLOCK
         && !root.starts_with("gl_")
         && m.uniforms.iter().position(|x| x.dword_off != SHC_UNIFORM_NO_BLOCK && under(x.name, root)) == Some(u)
+}
+
+/// Whether the stage reads a value of the structure uniform `root` (a
+/// load of one of its block rows).
+pub(super) fn reads_a_value(m: &Module<'_>, root: &str) -> bool {
+    m.instrs.iter().any(|op| match *op {
+        Op::LoadUniform { dword_off, .. } => super::vars::uniform_at(m, dword_off).is_some_and(|(u, _)| {
+            let d = m.uniforms[u];
+            d.dword_off != SHC_UNIFORM_NO_BLOCK && struct_root(d.name) == Some(root)
+        }),
+        _ => false,
+    })
 }
 
 /// Whether the row `name` is under the path `p`: `p` itself, or `p`
@@ -123,11 +143,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if depth > MAX_DEPTH {
             return Err(shape("a structure uniform nested deeper than the front end's rows describe"));
         }
-        let mut rows = m.uniforms.iter().filter(|u| under(u.name, p));
+        /* the block's rows: a sampler member is split out at its look-up
+         * (tex.rs) and left out of the type; it takes no dword
+         * (`glsl_count_dword_slots`), so every member's place is Mesa's,
+         * only a later field's index differs, which no word shows (a
+         * DELIBERATE deviation of the type, seen in a print alone) */
+        let block = |u: &&crate::shaderc::online::ir::UniformDecl<'a>| u.dword_off != SHC_UNIFORM_NO_BLOCK;
+        let mut rows = m.uniforms.iter().filter(|u| under(u.name, p)).filter(block);
         let first = rows.next().ok_or(shape("a structure uniform's member of no row"))?;
-        if first.dword_off == SHC_UNIFORM_NO_BLOCK {
-            return Err(shape("a structure uniform holding a sampler and a value of the uniform block"));
-        }
         if first.name.len() == p.len() {
             let (_, vec, cols, base) = uniform_type(first.gl_type)
                 .ok_or(shape("a structure uniform's member of a type other than float, int or bool"))?;
@@ -142,7 +165,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 return Err(shape("a structure uniform's array whose first row is not element 0"));
             }
             let mut len = 0u32;
-            for u in m.uniforms.iter().filter(|u| under(u.name, p)) {
+            for u in m.uniforms.iter().filter(|u| under(u.name, p)).filter(block) {
                 let mut l = [Link::Elem(0); MAX_LINKS];
                 let n = links(&u.name[p.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
                 let (true, Link::Elem(k)) = (n > 0, l[0]) else {
@@ -159,7 +182,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* a structure: its fields in the order the rows first name them */
         let mut fields: [(&'a str, Type); 64] = [("", Type::vec(BaseType::Float, 1)); 64];
         let mut n = 0;
-        for u in m.uniforms.iter().filter(|u| under(u.name, p)) {
+        for u in m.uniforms.iter().filter(|u| under(u.name, p)).filter(block) {
             let mut l = [Link::Elem(0); MAX_LINKS];
             let k = links(&u.name[p.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
             let (true, Link::Field(f)) = (k > 0, l[0]) else {
@@ -193,11 +216,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if root.starts_with("gl_") {
             return Err(shape("a built-in structure uniform (gl_DepthRange)"));
         }
-        if m.uniforms.iter().any(|d| d.dword_off == SHC_UNIFORM_NO_BLOCK && under(d.name, root)) {
-            return Err(shape("a structure uniform holding a sampler and a value of the uniform block"));
+        /* a structure's samplers Mesa numbers where the structure stands
+         * whether looked up or not (tex.rs `struct_read_whole` takes them
+         * all when one is): when the stage looks up none of them, a later
+         * sampler's index would be Mesa's only with none looked up after */
+        if let Some(last) = (0..m.uniforms.len())
+            .filter(|&k| m.uniforms[k].dword_off == SHC_UNIFORM_NO_BLOCK && under(m.uniforms[k].name, root))
+            .max()
+        {
+            let mine = |k: usize| under(m.uniforms[k].name, root);
+            let looks = self.looks;
+            if !looks.iter().any(|l| mine(l.uniform_row())) && looks.iter().any(|l| l.uniform_row() > last) {
+                return Err(shape(
+                    "a sampler looked up after a structure uniform none of whose samplers the stage looks up (Mesa \
+                     numbers them)",
+                ));
+            }
         }
-        let first =
-            m.uniforms.iter().position(|d| under(d.name, root)).ok_or(shape("a structure uniform's row name"))?;
+        let first = m
+            .uniforms
+            .iter()
+            .position(|d| d.dword_off != SHC_UNIFORM_NO_BLOCK && under(d.name, root))
+            .ok_or(shape("a structure uniform's row name"))?;
         if self.uniforms[first].is_none() {
             let ty = self.member_type(root, 0)?;
             /* a structure has no precision (ast_to_hir.cpp

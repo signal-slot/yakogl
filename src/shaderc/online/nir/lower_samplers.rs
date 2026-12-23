@@ -83,6 +83,25 @@ impl Bindings {
     }
 }
 
+/// Whether `ty`, of a structure whose fields the shader knows, holds a
+/// sampler.
+fn holds_sampler(sh: &Shader, ty: super::Type) -> bool {
+    match ty.base {
+        super::BaseType::Sampler(_) => true,
+        super::BaseType::Struct(s) => {
+            let mut i = 0;
+            while let Some((_, f)) = sh.struct_field(s, i) {
+                if holds_sampler(sh, f) {
+                    return true;
+                }
+                i += 1;
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 /// The sampler uniforms' indices of the stage `sh`, as
 /// `gl_nir_link_uniforms` gives them (the module's text): its uniform
 /// variables in list order (`nir_foreach_gl_uniform_variable`), each
@@ -91,7 +110,8 @@ impl Bindings {
 /// A uniform of a structure type (or an array of one) takes the indices
 /// of the samplers in it first (`get_next_index`, :797-829, as the type is
 /// walked field by field); its fields here are only those a print names
-/// ([`super::StructEntry`]), so a sampler after it is refused. So is a
+/// ([`super::StructEntry`]), so a sampler after it is refused, unless the
+/// structure is whole and holds no sampler. So is a
 /// sampler array `update_array_sizes` left no element (an unsized
 /// array).
 pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
@@ -104,7 +124,11 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
             continue;
         }
         if var.ty.holds_struct() {
-            after_struct = true;
+            /* a whole structure of no sampler takes no index */
+            after_struct |=
+                super::io_offset::size_of(sh, "gl_nir_lower_samplers", var.ty, super::io_link::type_size_dwords)
+                    .is_err()
+                    || holds_sampler(sh, var.ty);
             continue;
         }
         if !matches!(var.ty.base, super::BaseType::Sampler(_)) {

@@ -1795,12 +1795,19 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
         }
         /* a structure uniform's variable (from_ir/struct_uniforms.rs):
          * its leaf rows, in the module's order, each at its packed words
-         * after the ones before it (`glsl_count_dword_slots`) */
+         * after the ones before it (`glsl_count_dword_slots`); an array
+         * of structures `update_array_sizes` shortened keeps the rows of
+         * the elements left */
         if v.ty.holds_struct() {
+            let size = super::io_offset::size_of(sh, "ubo_layout", v.ty, super::io_link::type_size_dwords)?;
+            let end = u32::from(v.driver_location as u16) + size;
             let mut word = v.driver_location as u16;
             for d in m.uniforms.iter().filter(|d| d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
                 if !d.name.strip_prefix(v.name).is_some_and(|r| r.starts_with(['.', '['])) {
                     continue;
+                }
+                if u32::from(word) >= end {
+                    break;
                 }
                 *uniforms.get_mut(nu).map_or(refuse_layout("more than 128 uniforms"), Ok)? = (d.name, word, false);
                 nu += 1;
