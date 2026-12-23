@@ -330,11 +330,16 @@ fn front<'a>(stage: u32, glsl: &[u8], map: Option<&ShcAttribMap>, a: &'a Arena<'
 }
 
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
-/// pipeline_tests.rs `translated_at_ssa`).
+/// pipeline_tests.rs `translated_at_ssa`). The translation keeps the
+/// instruction table at the arena's far end, where it grows in place
+/// (`Shader::instrs_to_far_end`); with `keep_far` it stays there, for the
+/// run's own stage, whose passes grow it further; otherwise it is given
+/// back, for the other stage's translation.
 fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
+    keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
@@ -350,6 +355,9 @@ fn at_ssa<'r, 'a>(
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
     // SAFETY: the two passes return no data of their own.
     unsafe { sh.compact(mark) }?;
+    if !keep_far {
+        sh.instrs_from_far_end()?;
+    }
     Ok(sh)
 }
 
@@ -389,8 +397,18 @@ fn run<'a>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    let mut vsh = at_ssa(&vm, &fm, &fp16v, a)?;
-    let mut fsh = at_ssa(&fm, &vm, &fp16f, a)?;
+    /* the run's own stage last: it keeps the far end for its passes
+     * (`at_ssa`) until the back end, when the other stage has used it */
+    let (mut vsh, mut fsh) = match which {
+        Which::Vertex(_) => {
+            let fsh = at_ssa(&fm, &vm, &fp16f, false, a)?;
+            (at_ssa(&vm, &fm, &fp16v, true, a)?, fsh)
+        }
+        Which::Fragment => {
+            let vsh = at_ssa(&vm, &fm, &fp16v, false, a)?;
+            (vsh, at_ssa(&fm, &vm, &fp16f, true, a)?)
+        }
+    };
     let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;
     let fs_prec3 = precisions(&fsh, mode::SHADER_IN, a)?;
     let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
@@ -419,6 +437,8 @@ fn run<'a>(
                 return refuse("a vertex shader's cube look-up in a build that reports ES 2.0 (read as six layers)");
             }
             let tls_size = vsh.scratch_size;
+            /* the far end goes back with the shader, which is not read again */
+            vsh.drop_instrs();
             // SAFETY: from here on the run reads `p` and Copy values on the
             // stack (`rec`, `samplers`, `ubo`, `tls_size`) alone; the
             // shaders, the modules and every table above `mark` are not
@@ -455,6 +475,7 @@ fn run<'a>(
             cap_values(&mut p, &fsh, &caps)?;
             let samplers = stage_samplers(&fsh, &linked.samplers, &fm, rec.textures, rec.samplers, rec.cube_textures)?;
             let tls_size = fsh.scratch_size;
+            fsh.drop_instrs();
             // SAFETY: as in the vertex arm (`generic` is Copy too).
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;

@@ -355,6 +355,11 @@ pub(super) use user_calls::{Body as CallBody, Role};
 /// (mod.rs `reads_at_vertex_locations`); the tests take the committed
 /// pair's other file. Without it a stage that uses a varying is refused
 /// ([`link_varyings::alone`]).
+///
+/// The shader's instruction table is at `arena`'s far end when no other
+/// vector held it ([`Shader::instrs_to_far_end`]); the caller gives it
+/// back with [`Shader::instrs_from_far_end`] once it has packed the
+/// shader, so that the other stage's translation can take it.
 pub fn shader_of<'r, 'a>(
     m: &Module<'a>,
     partner: Option<&Module<'_>>,
@@ -422,6 +427,10 @@ fn translate<'r, 'a>(
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
     let mut sh = Shader::new(arena, stage)?;
+    /* the instruction table grows all through the walk while the walk
+     * allocates after it: at the arena's far end it grows in place
+     * (the caller gives the far end back, `Shader::instrs_from_far_end`) */
+    sh.instrs_to_far_end()?;
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let vals = arena.alloc_filled(n, Val::NONE).map_err(oom)?;

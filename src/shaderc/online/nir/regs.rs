@@ -388,6 +388,38 @@ pub(super) enum Slot {
     Def(DefId),
 }
 
+/// A [`Slot`] as [`PhiBuilder::slots`] holds it, four bytes: a def's
+/// index, or one of the two values no def has. The table has a slot per
+/// value per block, so its size is what lowering many variables in many
+/// blocks costs (Mesa's values keep a hash table of the blocks they were
+/// asked for, nir_phi_builder.c:62-64).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Packed(u32);
+
+impl Packed {
+    const ABSENT: Packed = Packed(DefId::NONE.0);
+    const NEEDS_PHI: Packed = Packed(DefId::NONE.0 - 1);
+
+    fn of(s: Slot) -> Packed {
+        match s {
+            Slot::Absent => Packed::ABSENT,
+            Slot::NeedsPhi => Packed::NEEDS_PHI,
+            Slot::Def(d) => {
+                debug_assert!(d.0 < Packed::NEEDS_PHI.0, "a def index the slot table holds");
+                Packed(d.0)
+            }
+        }
+    }
+
+    fn slot(self) -> Slot {
+        match self {
+            Packed::ABSENT => Slot::Absent,
+            Packed::NEEDS_PHI => Slot::NeedsPhi,
+            Packed(d) => Slot::Def(DefId(d)),
+        }
+    }
+}
+
 /// A `nir_phi_builder_value`: its size and where its block table starts
 /// in [`PhiBuilder::slots`].
 #[derive(Clone, Copy)]
@@ -406,7 +438,7 @@ pub(super) struct PhiBuilder<'a> {
     frontier: AVec<'a, (u32, BlockId)>,
     values: AVec<'a, Value>,
     /// Every value's block table, `num_blocks` entries each.
-    slots: AVec<'a, Slot>,
+    slots: AVec<'a, Packed>,
     /// The phis made and not yet placed, with their value, oldest first
     /// (each value's `phis` list; a value's list only grows while that
     /// value is asked for).
@@ -450,7 +482,7 @@ impl<'a> PhiBuilder<'a> {
     pub(super) fn add_value(&mut self, sh: &Shader<'_, 'a>, comps: u8, bits: u8, defs: &[bool]) -> R<u32> {
         let base = self.slots.len();
         for _ in 0..self.num_blocks {
-            self.slots.push(sh.arena, Slot::Absent).map_err(oos)?;
+            self.slots.push(sh.arena, Packed::ABSENT).map_err(oos)?;
         }
         let queued = sh.arena.alloc_filled(self.num_blocks, false).map_err(oos)?;
         let mut work: AVec<u32> = AVec::new();
@@ -470,8 +502,8 @@ impl<'a> PhiBuilder<'a> {
                     continue;
                 }
                 let n = sh.block(next).index as usize;
-                if self.slots[base + n] == Slot::Absent {
-                    self.slots.as_mut_slice()[base + n] = Slot::NeedsPhi;
+                if self.slots[base + n] == Packed::ABSENT {
+                    self.slots.as_mut_slice()[base + n] = Packed::NEEDS_PHI;
                     if !queued[n] {
                         queued[n] = true;
                         work.push(sh.arena, n as u32).map_err(oos)?;
@@ -485,19 +517,29 @@ impl<'a> PhiBuilder<'a> {
         Ok(v)
     }
 
+    /// Room for `values` more values' block tables at once: a table that
+    /// grows by doubling while each value's work lists are allocated after
+    /// it moves at every doubling and leaves its old buffer behind.
+    pub(super) fn reserve_values(&mut self, sh: &Shader<'_, 'a>, values: usize) -> R<()> {
+        let slots = values.checked_mul(self.num_blocks).ok_or(MaliError::OutOfScratch)?;
+        self.slots.reserve(sh.arena, slots).map_err(oos)?;
+        self.values.reserve(sh.arena, values).map_err(oos)?;
+        Ok(())
+    }
+
     /// `impl->num_blocks`: the size of a value's `defs`.
     pub(super) fn num_blocks(&self) -> usize {
         self.num_blocks
     }
 
     fn slot(&self, sh: &Shader, v: u32, b: BlockId) -> Slot {
-        self.slots[self.values[v as usize].base + sh.block(b).index as usize]
+        self.slots[self.values[v as usize].base + sh.block(b).index as usize].slot()
     }
 
     /// `nir_phi_builder_value_set_block_def` (:178-188).
     pub(super) fn set(&mut self, sh: &Shader, v: u32, b: BlockId, s: Slot) {
         let n = self.values[v as usize].base + sh.block(b).index as usize;
-        self.slots.as_mut_slice()[n] = s;
+        self.slots.as_mut_slice()[n] = Packed::of(s);
     }
 
     /// `nir_phi_builder_value_get_block_def` (:190-262): the closest
