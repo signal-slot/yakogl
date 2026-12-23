@@ -34,7 +34,9 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const EQUAL: &[&str] = &["sas_random9", "sas_random48", "sas_random49", "sas_random62"];
 
 fn testdata(name: &str) -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mali_snir_sampler_after_struct").join(name);
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/mali_snir_sampler_after_struct")
+        .join(name);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
