@@ -587,3 +587,170 @@ fn get_phi_query<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, resu
     }
     Ok(())
 }
+
+/// `nir_alu_src_comp_get_uint` (nir.h:3343-3353): the constant behind
+/// component `comp` of ALU source `k` of `alu`, through movs and vectors.
+fn alu_src_comp_get_uint(sh: &Shader, alu: super::InstrId, k: u32, comp: u8) -> Option<u64> {
+    let s = sh.instr_src(alu, k);
+    let scalar = super::nir_builder::scalar_chase_movs(sh, sh.src_def(s), sh.src(s).swizzle[comp as usize]);
+    is_const(sh, scalar).then(|| as_uint(sh, scalar))
+}
+
+/// `nir_def_bits_used` (nir_range_analysis.c:2476-2480): the bits of
+/// component `comp` of `d` that its users read, as far as two levels of
+/// users tell (`ssa_def_bits_used`, :2190-2474). The intrinsic cases are
+/// subgroup and Intel operations no ES 2 shader has: an intrinsic use
+/// gives every bit, as Mesa's default does.
+pub fn def_bits_used(sh: &Shader, d: DefId, comp: u8) -> u64 {
+    ssa_def_bits_used(sh, d, comp, 2)
+}
+
+fn ssa_def_bits_used(sh: &Shader, d: DefId, comp: u8, recur: i32) -> u64 {
+    let bit_size = sh.def(d).bits as u32;
+    let all_bits = if bit_size >= 64 { u64::MAX } else { (1u64 << bit_size) - 1 };
+    let mut bits_used = 0u64;
+    /* Limit recursion */
+    if recur <= 0 {
+        return all_bits;
+    }
+    let recur = recur - 1;
+    /* Mesa's `comp` is the parameter itself: a scalar use sets it to 0
+     * for the uses after it too. */
+    let mut comp = comp;
+    for s in sh.foreach_use(d) {
+        let super::Parent::Instr(user) = sh.src_parent(s) else { return all_bits };
+        match sh.instr(user).kind {
+            Kind::Alu { op, .. } => {
+                let src_idx = sh.instr_srcs(user).position(|x| x == s).unwrap_or(0) as u32;
+                let user_def = sh.instr(user).def;
+                let swz = sh.src(s).swizzle;
+                /* Only look at scalar or trivial ALU. */
+                if sh.def(user_def).comps == 1 && swz[0] == comp {
+                    comp = 0;
+                } else {
+                    let n = sh.ssa_alu_instr_src_components(user, src_idx) as usize;
+                    let trivial = sh.def(d).comps as usize == n && (0..n).all(|k| swz[k] as usize == k);
+                    if !trivial {
+                        return all_bits;
+                    }
+                }
+                match op {
+                    NirOp::U2u8
+                    | NirOp::I2i8
+                    | NirOp::U2u16
+                    | NirOp::I2i16
+                    | NirOp::U2u32
+                    | NirOp::I2i32
+                    | NirOp::U2u64
+                    | NirOp::I2i64 => {
+                        let mut def_bits_used = ssa_def_bits_used(sh, user_def, comp, recur);
+                        /* If one of the sign-extended bits is used, set the
+                         * last src bit as used. */
+                        if matches!(op, NirOp::I2i8 | NirOp::I2i16 | NirOp::I2i32 | NirOp::I2i64)
+                            && def_bits_used & !all_bits != 0
+                        {
+                            def_bits_used |= 1u64 << (bit_size - 1);
+                        }
+                        bits_used |= def_bits_used & all_bits;
+                    }
+                    NirOp::ExtractU8 | NirOp::ExtractI8 | NirOp::ExtractU16 | NirOp::ExtractI16 => {
+                        let Some(chunk) = (if src_idx == 0 { alu_src_comp_get_uint(sh, user, 1, comp) } else { None })
+                        else {
+                            return all_bits;
+                        };
+                        let mut defs_bits_used = ssa_def_bits_used(sh, user_def, comp, recur);
+                        let field_bits: u64 = if matches!(op, NirOp::ExtractU8 | NirOp::ExtractI8) { 8 } else { 16 };
+                        let field_bitmask = (1u64 << field_bits) - 1;
+                        if matches!(op, NirOp::ExtractI8 | NirOp::ExtractI16) && defs_bits_used & !field_bitmask != 0 {
+                            defs_bits_used |= 1u64 << (field_bits - 1);
+                        }
+                        bits_used |= (field_bitmask & defs_bits_used).wrapping_shl((chunk * field_bits) as u32);
+                    }
+                    NirOp::Ishl | NirOp::Ishr | NirOp::Ushr => {
+                        let shift = if src_idx == 0 { alu_src_comp_get_uint(sh, user, 1, comp) } else { None };
+                        if let Some(shift) = shift {
+                            let shift = (shift & (bit_size as u64 - 1)) as u32;
+                            let mut def_bits_used = ssa_def_bits_used(sh, user_def, comp, recur);
+                            /* If one of the sign-extended bits is used, set
+                             * the "last src bit before shifting" as used. */
+                            if op == NirOp::Ishr && def_bits_used & !(all_bits >> shift) != 0 {
+                                def_bits_used |= 1u64 << (bit_size - 1 - shift);
+                            }
+                            /* Reverse the shift to get the bits before
+                             * shifting. */
+                            if op == NirOp::Ushr || op == NirOp::Ishr {
+                                bits_used |= (def_bits_used << shift) & all_bits;
+                            } else {
+                                bits_used |= def_bits_used >> shift;
+                            }
+                        } else if src_idx == 1 {
+                            bits_used |= sh.def(user_def).bits as u64 - 1;
+                        } else {
+                            return all_bits;
+                        }
+                    }
+                    NirOp::Iand | NirOp::Ior => {
+                        let Some(other_src) = alu_src_comp_get_uint(sh, user, 1 - src_idx, comp) else {
+                            return all_bits;
+                        };
+                        let used = ssa_def_bits_used(sh, user_def, comp, recur);
+                        if op == NirOp::Iand {
+                            bits_used |= used & other_src;
+                        } else {
+                            bits_used |= used & !other_src;
+                        }
+                    }
+                    NirOp::Ibfe | NirOp::Ubfe => {
+                        let offset = if src_idx == 0 { alu_src_comp_get_uint(sh, user, 1, comp) } else { None };
+                        if let Some(offset) = offset {
+                            let mut def_bits_used = ssa_def_bits_used(sh, user_def, comp, recur);
+                            let ubits = sh.def(user_def).bits as u64;
+                            let offset = offset & (ubits - 1);
+                            let bits_c = alu_src_comp_get_uint(sh, user, 2, comp);
+                            let bits = match bits_c {
+                                Some(v) => v & (ubits - 1),
+                                /* Worst case if bits is not constant. */
+                                None => ubits - offset,
+                            };
+                            let field_bitmask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
+                            /* Mesa's `~1u` is 32 bits wide, zero-extended. */
+                            let not_test = if bits_c.is_some() { !field_bitmask } else { (!1u32) as u64 };
+                            if op == NirOp::Ibfe && def_bits_used & not_test != 0 {
+                                if bits_c.is_some() {
+                                    def_bits_used |= 1u64.wrapping_shl(bits.wrapping_sub(1) as u32);
+                                } else {
+                                    def_bits_used |= field_bitmask;
+                                }
+                            }
+                            bits_used |= (field_bitmask & def_bits_used) << offset;
+                        } else if src_idx == 1 || src_idx == 2 {
+                            let s0 = sh.src_def(sh.instr_src(user, 0));
+                            bits_used |= sh.def(s0).bits as u64 - 1;
+                        } else {
+                            return all_bits;
+                        }
+                    }
+                    NirOp::Imul24 | NirOp::Umul24 => bits_used |= all_bits & 0xff_ffff,
+                    NirOp::Mov => bits_used |= ssa_def_bits_used(sh, user_def, comp, recur),
+                    NirOp::Bcsel => {
+                        if src_idx == 0 {
+                            bits_used |= 0x1;
+                        } else {
+                            bits_used |= ssa_def_bits_used(sh, user_def, comp, recur);
+                        }
+                    }
+                    /* We don't know what this op does */
+                    _ => return all_bits,
+                }
+            }
+            Kind::Phi => bits_used |= ssa_def_bits_used(sh, sh.instr(user).def, comp, recur),
+            _ => return all_bits,
+        }
+        /* If we've somehow shown that all our bits are used, we're done */
+        debug_assert!(bits_used & !all_bits == 0);
+        if bits_used == all_bits {
+            return all_bits;
+        }
+    }
+    bits_used
+}

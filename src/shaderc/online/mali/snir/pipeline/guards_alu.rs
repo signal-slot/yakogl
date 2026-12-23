@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The guards on ALU operations: the lowerings of `nir_lower_alu`,
-//! `nir_lower_pack`, the 64-bit passes and `nir_lower_idiv` find nothing.
+//! `nir_lower_pack` and the 64-bit passes find nothing.
 
 use super::super::{Kind, NirOp, Shader};
 use super::guards::{alu_op, each};
@@ -9,8 +9,10 @@ use super::{refuse, R};
 
 /// `nir_lower_alu` on panfrost lowers `umul_high` and `imul_high`
 /// (`lower_mul_high`, bifrost_compile.h:120; nir_lower_alu.c:119-159);
-/// the lowering is not ported. `nir_opt_idiv_const` makes a `umul_high`
-/// for an unsigned division by a constant; `imul_high` is outside
+/// `bifrost_postprocess_nir` runs the port ([`super::super::lower_alu`])
+/// before this guard, the link's `gl_nir_opts` does not.
+/// `nir_opt_idiv_const` makes a `umul_high` for an unsigned division by a
+/// constant; `imul_high` is outside
 /// `REACHABLE`. The bit-count and bit-reverse operations are refused too
 /// (panfrost does not lower them; the check is kept from before).
 pub(super) fn no_lower_alu_op(sh: &Shader, pass: &'static str) -> R<()> {
@@ -95,14 +97,5 @@ pub(super) fn int64_native(sh: &Shader, pass: &'static str) -> R<()> {
             return refuse(pass, "a 64-bit operation it lowers (only iadd and isub stay on v10)");
         }
         Ok(())
-    })
-}
-
-pub(super) fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match alu_op(sh, i) {
-        Some(op) if matches!(op.info().name, "idiv" | "udiv" | "imod" | "umod" | "irem") => {
-            refuse(pass, "an integer division")
-        }
-        _ => Ok(()),
     })
 }

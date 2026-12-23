@@ -14,10 +14,12 @@
 //! after the stage's own passes.
 
 use super::super::io_vs::{self, VaryingSlot};
+use super::super::lower_alu;
 use super::super::lower_alu_width;
 use super::super::lower_bit_size;
 use super::super::lower_explicit_io;
 use super::super::lower_flrp;
+use super::super::lower_idiv;
 use super::super::lower_indirect_derefs;
 use super::super::lower_load_const_to_scalar;
 use super::super::lower_phis_to_scalar;
@@ -32,7 +34,7 @@ use super::super::pan_lower_tex;
 use super::super::remove_dead_variables;
 use super::super::Shader;
 use super::guards::{has_local_variables, not_in_the_table};
-use super::guards_alu::{int64_native, no_int_division, no_lower_alu_op, no_wide_phi};
+use super::guards_alu::{int64_native, no_lower_alu_op, no_wide_phi};
 use super::loops::bi_optimize_loop;
 use super::resize_varying_io::resize_varying_io;
 use super::{Run, R};
@@ -81,8 +83,9 @@ pub(super) fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<(
     run.pass(sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
     run.guard(sh, "nir_lower_64bit_phis", no_wide_phi)?;
     run.guard(sh, "nir_lower_int64", int64_native)?;
-    run.guard(sh, "nir_lower_idiv", no_int_division)?;
+    run.pass(sh, "nir_lower_idiv", lower_idiv::lower_idiv)?;
     run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
+    run.pass(sh, "nir_lower_alu", lower_alu::lower_alu)?;
     run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
     run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
     run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;

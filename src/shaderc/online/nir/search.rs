@@ -56,15 +56,15 @@
 //! instructions before it refuses, so a refused shader is dropped, not
 //! compiled. `is_unsigned_multiple_of_*` asks `nir_def_num_lsb_zero`
 //! ([`super::range_analysis::num_lsb_zero`], its table cleared after each
-//! replacement as Mesa's `numlsb_ht`). The condition not ported is
-//! `only_lower_{8,16}_bits_used` of a scalar (`nir_def_bits_used`).
+//! replacement as Mesa's `numlsb_ht`); `only_lower_{8,16}_bits_used`
+//! asks `nir_def_bits_used` ([`super::range_analysis::def_bits_used`]).
 //!
 //! Everything lives in the scratch arena: the states, the worklists and
 //! the class analysis's stacks, given back when the pass ends.
 
 use super::super::MaliError;
 use super::fp_class::{alu_of, const_as_float, fc, is_const, FpState};
-use super::range_analysis::{num_lsb_zero, RangeHt};
+use super::range_analysis::{def_bits_used, num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
     alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
@@ -695,12 +695,10 @@ impl<'p, 'a> Search<'p, 'a> {
             ExprCond::IsNotOnlyUsedByFadd => !self.only_used_by_fadd(sh, d, 0)?,
             /* nir_search_helpers.h:872-876 */
             ExprCond::NoSignedWrap => matches!(sh.instr(instr).kind, Kind::Alu { nsw: true, .. }),
+            /* nir_search_helpers.h:657-675 */
             ExprCond::OnlyLower8BitsUsed | ExprCond::OnlyLower16BitsUsed => {
-                if sh.def(d).comps > 1 {
-                    false
-                } else {
-                    return Err(self.refused(c.name()));
-                }
+                let mask = if c == ExprCond::OnlyLower8BitsUsed { 0xff } else { 0xffff };
+                sh.def(d).comps == 1 && def_bits_used(sh, d, 0) & !mask == 0
             }
         })
     }
