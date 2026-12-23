@@ -682,3 +682,62 @@ path and in the product:
 
 **1637 after this.** Nothing changes: on the path it still meets cause 3
 (`mod`'s body) next, then cause 4.
+
+### 5.14 The back end's per-value tables (snir-1637-values, cause 5)
+
+On the shader NIR path the BIR takes NIR's def indices as its SSA values
+(`bi_def_index`, snir/select.rs `def_index`), and nothing squeezes them
+before the RA's `squeeze_index`. terrain fs 1637 has 2400 indices in its
+1040 instructions; the RA squeezes them to 1039. The back end kept every
+per-value table at `bir::MAX_NODES` = 1536 entries, so the compile was
+refused with "a program defining more than the back end's 1536 SSA
+values" once the arena was large enough (study-1637-snir-rest, cause 5).
+
+The tables were fixed arrays, on the stack or in the arena, all of the
+same size:
+
+| Pass | Table | Was |
+|---|---|---|
+| sched.rs `liveness_ssa` | each block's live-in and live-out bits | `MAX_BLOCKS` sets of 1536 bits, arena |
+| sched.rs `schedule_block`, `schedule_capped` | the walking sets | copies of a 1536-bit set, stack |
+| sched.rs `create_dag` | each value's last writer | `[Option<u16>; 1536]`, stack |
+| ra.rs `LiveRa` | each block's live-in and live-out words per value | `MAX_BLOCKS * 1536` bytes twice, arena |
+| ra.rs `liveness_ra`, `lower_vector`, `allocate_registers` | the walking set | `[u8; 1536]`, stack |
+| ra.rs `lower_split_64bit`, `out_of_ssa`, `lower_vector`, `squeeze` | producers, uses, remaps, renumbering | `[_; 1536]`, stack |
+| flow.rs `analyze_helper_requirements` | the helper dependencies | `[bool; 1536]`, stack |
+| opt.rs `lower_swizzle` | the replicated values | 1536 bits, stack |
+| snir/select.rs `Ctx` | the collect cache (`allocated_vec`) | 1536 entries, arena |
+| bir.rs `Prog::cap`, `cap_words` | the kept loops' pass counters | 1536-bit sets |
+
+The redesign sizes each table from the program. `Prog::value_count` is
+`ssa_alloc`, or one past the highest value an instruction names if that is
+higher, as it can be in a program built by hand. Each pass takes its table
+from the scratch arena at that size when it starts. A value the pass makes
+itself is past the table's end, and the pass reads it as having no entry,
+which is what the fixed table held for it. The RA's live sets are taken
+after the out-of-SSA pass, the last pass that makes values; the
+renumbering after it only lowers them. A set the schedulers walk is a row
+of the arena, not a copy on the stack. The collect cache is a growing
+arena vector, with room for the NIR defs taken at the start and an entry
+made when a temporary is cached. Mesa keeps it in a hash table. The two
+pass-counter sets are lists of at most `6 * MAX_LOOPS` values, because
+every walk bounds its own list at three per kept loop. A list that would
+overflow marks itself, and the schedulers refuse the program as a defect.
+
+`MAX_NODES` is now `u16::MAX`, the range of the index (`Idx::Ssa`'s `u16`,
+`ssa_alloc`), and no table is sized by it. A program meets the
+instruction table (1536 entries, at most four values each) or the front
+end's IR values long before that, so `ValueTableFull` has no ES 1.00 case
+any more (tests.rs `unreachable_from_es100`). The table sizes now follow
+the program, so a small program takes less arena than before: one block
+of 50 values took 2 x 128 x 1536 bytes for the RA's live sets and now
+takes 2 x 50.
+
+The test is `tests/mali_gm2_terrain_values.rs`. A program of two blocks
+and 936 instructions has its values numbered `3k + 7`, as NIR numbers
+1637's, which is up to 2815. It is scheduled and allocated on a thread of
+128 KiB of stack, to the same instructions and registers as the same
+program numbered from 0. With the glmark2 corpus, 1637 and its vertex
+shader 8b69 compile and link on the path in a 256 MiB arena. The
+product's own arena is cause 6 (snir-1637-scratch). The stack bound of a
+whole compile is still `tests/mali_locals.rs`'s.

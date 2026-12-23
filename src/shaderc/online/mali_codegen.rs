@@ -296,7 +296,8 @@ pub enum MaliError {
     TooManyConstants,
     /// A program longer than `bir::MAX_INSTRS`.
     InstrTableFull,
-    /// A program defining more than `bir::MAX_NODES` SSA values.
+    /// A program defining more than `bir::MAX_NODES` SSA values (the
+    /// range of its `u16` index; no table is sized by it).
     ValueTableFull,
     /// A shader of more blocks than `bir::MAX_BLOCKS` or more `if`s than
     /// `nir::MAX_IFS`.
@@ -576,7 +577,7 @@ impl MaliError {
                 "Valhall: a program longer than the back end's 1536-instruction table is not lowered yet"
             }
             MaliError::ValueTableFull => {
-                "Valhall: a program defining more than the back end's 1536 SSA values is not lowered yet"
+                "Valhall: a program defining more than the back end's 65535 SSA values (its 16-bit value index) is not lowered yet"
             }
             MaliError::BlockTableFull => {
                 "Valhall: a shader of more than 128 basic blocks or 32 ifs is not lowered yet"

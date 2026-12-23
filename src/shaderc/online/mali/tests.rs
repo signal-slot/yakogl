@@ -1233,7 +1233,11 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "the sysvals are at most 6 words (VS) and 4 (FS) of 128, pushed first; uniforms that do not fit are \
              loaded from the UBO (or UboFallback)",
         ),
-        E::Spill | E::TooManyConstants | E::InstrTableFull | E::ValueTableFull | E::BlockTableFull => None,
+        E::ValueTableFull => Some(
+            "the values' index is a u16 (bir.rs MAX_NODES) and no table is sized by it: a program reaches the \
+             instruction table (1536, at most four values each) or the front end's IR values long before 65535",
+        ),
+        E::Spill | E::TooManyConstants | E::InstrTableFull | E::BlockTableFull => None,
         E::TooManyUniforms => {
             Some("a stage's uniforms are bounded by MAX_*_UNIFORM_VECTORS, far below the record's 65,535 rows (#7106)")
         }
@@ -4807,7 +4811,7 @@ fn the_tables_high_water_marks_are_measured() {
             ("locals", 2, 512),
             ("NIR instructions", 156, 2048),
             ("BIR instructions", 183, 1536),
-            ("BIR values", 102, 1536),
+            ("BIR values", 102, 65535),
             ("FAU words", 64, 128),
             ("immediates", 17, 512),
             ("uniform rows", 70, 256),
@@ -4903,9 +4907,11 @@ fn a_chain_of_additions_is_mesa_s_rebalanced_tree() {
 fn stress_cases() -> Vec<(u32, String, MaliError)> {
     const VS: u32 = SHC_STAGE_VERTEX;
     /* 93 matrix products in one block: past the program's 1536
-     * instructions (bir.rs MAX_INSTRS) after the values table took them
-     * (60 compile; 80 outgrow the scratch arena at the register
-     * allocator's table first) */
+     * instructions (bir.rs MAX_INSTRS; 60 compile; 80 outgrow the scratch
+     * arena at the register allocator's table first). 94 filled the
+     * values table of 1536 before it; the per-program value tables
+     * (docs/notes/mali-fs-arith.md 5.14) have no such cap to reach
+     * (`unreachable_from_es100`) */
     let chain = |n: usize| {
         format!(
             "attribute vec4 a; uniform mat4 m; void main(){{ vec4 t = a; {} gl_Position = t; }}",
@@ -4913,10 +4919,6 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
         )
     };
     let instrs = chain(93);
-    /* 94 of them: selection defines a value per FMA and fills the values
-     * table (1536) before the block reaches the scheduler; 93 are refused
-     * at the instruction table, 95 by the front end's IR values (2048) */
-    let values = chain(94);
     /* 516 distinct fused addends, four a statement: past the constant
      * histogram's 512 (fau.rs MAX_CONSTANTS) */
     let mut body = String::new();
@@ -4948,7 +4950,6 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
     vec![
         (SHC_STAGE_FRAGMENT, chain, MaliError::FragmentTooLarge),
         (VS, instrs, MaliError::InstrTableFull),
-        (VS, values, MaliError::ValueTableFull),
         (VS, consts, MaliError::TooManyConstants),
         (VS, spill, MaliError::Spill),
     ]
@@ -7622,7 +7623,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
             ("IR values", 1658, 4608),
             ("NIR instructions", 611, 2048),
             ("BIR instructions", 329, 1536),
-            ("BIR values", 330, 1536)
+            ("BIR values", 330, 65535)
         ],
         "(table, offarm256's use, capacity)"
     );

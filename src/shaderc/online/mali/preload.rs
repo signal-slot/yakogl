@@ -265,7 +265,7 @@ fn finish<'s>(mut p: Prog<'_>, out: &'s mut [u64], scratch: &Arena<'_>) -> Resul
     if fau.count != 0 {
         return Err(MaliError::Defect(super::Defect::FauOverflow));
     }
-    flow::analyze_helper_requirements(&mut p);
+    flow::analyze_helper_requirements(&mut p, scratch)?;
     sched::pressure_schedule(&mut p, scratch)?;
     let work_reg_count = ra::allocate(&mut p, scratch)?;
     flow::assign_slots(&mut p);

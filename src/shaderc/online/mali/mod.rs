@@ -508,7 +508,7 @@ fn early_passes_nir(
     ubo: &select::UboLayout,
     scratch: &Arena<'_>,
 ) -> Result<bool, MaliError> {
-    opt::lower_swizzle(p)?;
+    opt::lower_swizzle(p, scratch)?;
     let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
     opt::copy_prop(p, scratch, true)?;
     while opt::constant_fold(p)? {
@@ -557,7 +557,7 @@ fn finish_tail(
     marks.note(Table::Constants, fau::lower_constants(p, fau_layout, true)?);
     opt::lower_branch(p);
     if fragment {
-        flow::analyze_helper_requirements(p);
+        flow::analyze_helper_requirements(p, scratch)?;
     }
     sched::iterator_schedule(p)?;
     sched::pressure_schedule(p, scratch)?;
