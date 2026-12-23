@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-pi5-gles2-0e958d2a-LA: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.light_amount.10dir	Pass	-	
+dEQP-GLES2.functional.light_amount.10omni	Pass	-	
+dEQP-GLES2.functional.light_amount.12dir	Pass	-	
+dEQP-GLES2.functional.light_amount.12omni	Pass	-	
+dEQP-GLES2.functional.light_amount.14dir	Pass	-	
+dEQP-GLES2.functional.light_amount.14omni	Pass	-	
+dEQP-GLES2.functional.light_amount.16dir	Pass	-	
+dEQP-GLES2.functional.light_amount.16omni	Pass	-	
+dEQP-GLES2.functional.light_amount.1dir	Pass	-	
+dEQP-GLES2.functional.light_amount.1omni	Pass	-	
+dEQP-GLES2.functional.light_amount.2dir	Pass	-	
+dEQP-GLES2.functional.light_amount.2omni	Pass	-	
+dEQP-GLES2.functional.light_amount.4dir	Pass	-	
+dEQP-GLES2.functional.light_amount.4omni	Pass	-	
+dEQP-GLES2.functional.light_amount.6dir	Pass	-	
+dEQP-GLES2.functional.light_amount.6omni	Pass	-	
+dEQP-GLES2.functional.light_amount.8dir	Pass	-	
+dEQP-GLES2.functional.light_amount.8omni	Pass	-	
+dEQP-GLES2.functional.light_amount.none	Pass	-	
