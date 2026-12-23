@@ -6,9 +6,9 @@ commit 5b091df8e18fefc73b3ef67908c65072511328c5
 
 These ES 2.0 regression rows were measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with `tools/board.sh x2`, not on the Verdin i.MX8MP, which is off the farm. The rows are entries of `tools/cts/imx8mp-full-tree.txt`; the baseline they are compared with is `tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv` (`python3 -I tools/cts/imx8mp-es2-regress.py <this directory>`). One directory holds all board sessions of the commit; a session adds its entries to it (`tools/cts/x2-es2-slice.py`).
 
-Entries in this directory: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21, 22, 23, 24, 25, 26, 27, 28.
+Entries in this directory: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28.
 
-Records (gitignored): `20261215-0539-es2-5b091df8-00-04-93b89d09`, `20261215-0912-es2-5b091df8-05-09-cad668b7`, `20261218-2055-es2-20-24-5b091df8`, `20261222-0138-es2-25-28-5b091df8`, `20261223-0946-es2-10-14-5b091df8`
+Records (gitignored): `20261215-0539-es2-5b091df8-00-04-93b89d09`, `20261215-0912-es2-5b091df8-05-09-cad668b7`, `20261218-2055-es2-20-24-5b091df8`, `20261222-0138-es2-25-28-5b091df8`, `20261223-0946-es2-10-14-5b091df8`, `20261223-1639-es2-15-19-5b091df8`
 
 ## Verdict lines
 
@@ -30,6 +30,11 @@ board.sh x2 e11 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08a0,00000070,00000000 back_after=70s (kexec-dev: a development run, never a row)
 board.sh x2 e13 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0808,00000024,00000000 back_after=41s (kexec-dev: a development run, never a row)
 board.sh x2 e14 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08a0,00000062,000e0000 back_after=48s (kexec-dev: a development run, never a row)
+board.sh x2 e15 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0860,00000050,00000000 back_after=53s (kexec-dev: a development run, never a row)
+board.sh x2 e16 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0840,000000c0,00000000 back_after=65s (kexec-dev: a development run, never a row)
+board.sh x2 e17 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0874,0000005a,00000000 back_after=59s (kexec-dev: a development run, never a row)
+board.sh x2 e18 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0834,0000003a,00000000 back_after=38s (kexec-dev: a development run, never a row)
+board.sh x2 e19 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0808,00000424,00000000 back_after=73s (kexec-dev: a development run, never a row)
 board.sh x2 e20 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b087e,0000035f,00000000 back_after=131s (kexec-dev: a development run, never a row)
 board.sh x2 e21 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b084e,000002c7,00000000 back_after=66s (kexec-dev: a development run, never a row)
 board.sh x2 e22 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08ac,000000ed,00000009 back_after=39s (kexec-dev: a development run, never a row)
