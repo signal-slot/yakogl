@@ -47,14 +47,20 @@
 //! | evalorder2_fs | functions.misc.argument_eval_order_2_fragment | glsl_to_nir: a right-hand side the IR computes ahead of a store to a local it reads |
 //! | uapi_random_54 | uniform_api.random.54 | glsl_to_nir: a structure holding a sampler and a value of the uniform block (gles2-triage O4) |
 //!
-//! [`RETURNS`] are the cases of the contract's return half, not built:
-//! they stop where they did (the record's refusal, lower.rs).
+//! [`RETURNS`] are the cases of the contract's return half. The aggregate
+//! returns are not built: they stop where they did (the record's refusal,
+//! lower.rs). The returns in loops are tests/mali_snir_retloop.rs's
+//! (cf.rs `call_returns` and `lower_returns`): Mesa's words but for a
+//! kept loop's pass counter, the back end's one deliberate deviation
+//! (src/shaderc/online/mali/snir/loop_cap.rs), left out of the compare as
+//! that test leaves it out (`mali_ref::differences_but_cap`).
 //!
-//! | reference | case | stop |
+//! | reference | case | state |
 //! |---|---|---|
 //! | mat3_fs, mat3_vs, mat4_vs | functions.datatypes.mat3_fragment, mat3_vertex, mat4_vertex | glsl_to_nir: a function that returns a matrix, a structure or an array |
-//! | mixed_rbc_vs | functions.control_flow.mixed_return_break_continue_vertex | glsl_to_nir: a return inside a loop, or in an if that returns on some paths |
-//! | ret_dloop_dyn_vs, ret_sloop_dyn_fs, ret_sloop_dyn_vs | return.return_in_dynamic_loop_dynamic_vertex, return_in_static_loop_dynamic_fragment, return_in_static_loop_dynamic_vertex | the same |
+//! | mixed_rbc_vs | functions.control_flow.mixed_return_break_continue_vertex | Mesa's words but for the pass counter |
+//! | ret_dloop_dyn_vs | return.return_in_dynamic_loop_dynamic_vertex | the same |
+//! | ret_sloop_dyn_fs, ret_sloop_dyn_vs | return.return_in_static_loop_dynamic_fragment, return_in_static_loop_dynamic_vertex | Mesa's words |
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -196,7 +202,8 @@ fn the_rest_pass_the_sites() {
 }
 
 /// The return half's programs are refused (by the record's name) or are
-/// Mesa's words: never other words.
+/// Mesa's words: never other words, a kept loop's pass counter left out
+/// (`mali_ref::differences_but_cap`, as tests/mali_snir_retloop.rs).
 #[test]
 fn the_return_half_is_refused_or_mesa_s_words() {
     let _one = serial();
@@ -204,9 +211,14 @@ fn the_return_half_is_refused_or_mesa_s_words() {
         let r = mali_ref::Reference::load(&full(name));
         match on_the_path(&r) {
             Err(e) => println!("{name}: refused: {e}"),
+            Ok(d) if d.is_empty() => println!("{name}: Mesa's words: move it to EQUAL"),
             Ok(d) => {
-                assert!(d.is_empty(), "{name}: the path differs:\n  {}", d.join("\n  "));
-                println!("{name}: Mesa's words: move it to EQUAL");
+                /* through the back end's entry points, with and without
+                 * the counter */
+                let capped =
+                    mali_ref::outcome(&full(name)).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+                assert!(capped.is_empty(), "{name}: the path differs:\n  {}", d.join("\n  "));
+                println!("{name}: Mesa's words but for the pass counter");
             }
         }
     }
