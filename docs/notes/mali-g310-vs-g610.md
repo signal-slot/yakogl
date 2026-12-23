@@ -489,10 +489,9 @@ What stays G610-specific:
   `TILE_25_0_CAUSE`).
 - The code takes the variant from the board's registers: `1d3eb1c84:tools/cts/RESULTS.md`
   row `imx95_ident` records GPU_ID 0xac740001, SHADER_PRESENT 0x1 and
-  CORE_FEATURES 0x1, Mesa's G310v2 with one core. `G310_ASSUMED` is gone from
-  `src/` and remains only as a fixture of the kernel side's mock
-  (`driver/rust/src/gpu/mali/mock.rs`, the name is kept from when its values
-  were guesses): `core_features: 0x1`, `mmu_features: 0x2830`,
+  CORE_FEATURES 0x1, Mesa's G310v2 with one core. `G310_READS` is a fixture only (not in
+  `src/`) of the kernel side's mock
+  (`driver/rust/src/gpu/mali/mock.rs`): `core_features: 0x1`, `mmu_features: 0x2830`,
   `as_present: 0xff`, `shader_present: 0x1` are the board's reads (the
   OK3572-C's core mask is 0x1 too); `tiler_present: 1` and `l2_present: 1`
   are the only two not read by name. It decides nothing but the mock.
@@ -508,8 +507,7 @@ What the board measured (`4dada1cb7:tools/cts/RESULTS.md`, row `imx95_ident`, re
 unknown and the arch revision nibble 7 is not assumed: both are the board's
 reads, and the sweep's variant 1 (`g310v2`) is the board's variant.
 
-`G310_ASSUMED` is gone from `src/` (`grep -rn G310_ASSUMED src/` finds
-nothing). It remains in the kernel side's mock,
+`G310_READS` is not in `src/`. It lives in the kernel side's mock,
 `driver/rust/src/gpu/mali/mock.rs`, with `core_features: 0x1` and
 `shader_present: 0x1`, the words `imx95_ident` reads, so the mock's table
 carries the board's values. It decides nothing but the mock.

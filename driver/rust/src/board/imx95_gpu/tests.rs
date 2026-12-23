@@ -21,7 +21,7 @@ use crate::firmware::scmi;
 use crate::gpu::mali::csf::tests::{GPU, MEM};
 use crate::gpu::mali::csf::{MCU_CONTROL, MCU_CONTROL_AUTO};
 use crate::gpu::mali::fw::synth;
-use crate::gpu::mali::mock::{G310, G310_ASSUMED, G310_GPU_ID};
+use crate::gpu::mali::mock::{G310, G310_GPU_ID, G310_READS};
 use crate::gpu::mali::pgtable::{Table, ENTRIES};
 use crate::gpu::mali::{CMD_SOFT_RESET, GPU_CMD, GPU_ID, L2_PWRON};
 use crate::soc::imx95::gpu_power::{Status, Step, CLK_GPU_CGC, PD_GPU};
@@ -209,7 +209,7 @@ fn the_imx95_powers_the_g310_over_scmi_then_boots_its_firmware() {
     assert_eq!((r.handed_over[0].power, r.handed_over[0].ident.gpu_id), (Some(up), 0));
     assert_eq!((r.z1.stop, r.z1.refusal, r.z1.detail, r.z1.power_error), (Stop::None, 0, 0, None));
     assert_eq!(r.z1.ident_after_reset.gpu_id, G310_GPU_ID);
-    assert_eq!(r.z1.ident_after_reset.shader_present, u64::from(G310_ASSUMED.shader_present));
+    assert_eq!(r.z1.ident_after_reset.shader_present, u64::from(G310_READS.shader_present));
 
     // Z3's record: the G310's identity, its two cores enabled, the boot
     // acknowledged, no supply of ours
