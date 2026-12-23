@@ -181,6 +181,10 @@
 //!   (cf.rs `L::Call`) with its initializers at its top
 //!   ([`Tx::call_body`]).
 //!
+//! - loop_jumps.rs: a loop whose body ends in a jump: its continue
+//!   construct, and `nir_lower_continue_constructs`
+//!   ([`Tx::continue_construct`], [`loop_jumps::continue_constructs`]).
+//!
 //! - local_arrays.rs: structure and array parameters of a call: one
 //!   `param` variable, the argument copied to it and back whole
 //!   ([`local_arrays::copy_in`], [`local_arrays::copy_back`]).
@@ -261,6 +265,7 @@ mod io_precision;
 mod lanes;
 mod local_arrays;
 mod locals;
+mod loop_jumps;
 mod mat_ctor;
 mod matrix;
 mod matrix_params;
@@ -531,7 +536,11 @@ fn translate<'r, 'a>(
         /* the body, its control flow as cf.rs says; the return that ends
          * main is nir_lower_returns' (scope::owns) */
         t.walk(tree)?;
+        let top = t.b.sh.block_first_instr(start);
         t.initializers()?;
+        /* glsl_to_nir's nir_lower_continue_constructs, its undefs where
+         * they are once the initializers are stored (loop_jumps.rs) */
+        loop_jumps::continue_constructs(t.b.sh, top)?;
         /* an invariant output's exact (invariant.rs) */
         let Tx { b, outputs, .. } = t;
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;

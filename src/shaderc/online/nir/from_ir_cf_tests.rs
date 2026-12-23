@@ -1266,8 +1266,6 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         )
     };
     let cases: &[(String, &str)] = &[
-        /* nir_lower_continue_constructs' jump flag */
-        (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* a bool built-in's _retval inside a condition's expression: not built */
         (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of a look-up, an int or a bool"),
         /* two calls' _retval statements: their order is not built */
@@ -1287,19 +1285,14 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
     }
 }
 
-/// The increments, constant conditions, breaks and returns refused by name
+/// The increments, constant conditions and returns refused by name (a loop
+/// whose body ends in a break is built: from_ir/loop_jumps.rs)
 /// (from_ir/cf.rs).
 #[test]
 fn values_and_returns_outside_the_rules_are_refused_by_name() {
     use super::from_ir_tests::{refused, vs};
     /* a lane's post-increment read as a value (from_ir/cf.rs) */
     refused(SHC_STAGE_VERTEX, &vs("vec4 t = a * u; gl_Position = vec4(t.x++);"), "an increment or decrement");
-    /* a loop whose body ends in a break (from_ir/cf.rs) */
-    refused(
-        SHC_STAGE_VERTEX,
-        &vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; break; }"),
-        "a loop whose body ends in a break",
-    );
     /* int and bool values and ?: are built (from_ir_int_bool_tests.rs,
      * from_ir_cf_tests.rs); a ?: of a constant condition is not */
     refused(SHC_STAGE_VERTEX, &vs("gl_Position = a * (true ? u.y : u.z);"), "a ?: of a constant condition");

@@ -73,9 +73,8 @@
 //! (lower_returns.rs).
 //!
 //! Refused by name: a `return` before the end of `main` beside a call of
-//! the shader's own functions, a loop whose body ends in a `break` (the
-//! jump flag of `nir_lower_continue_constructs`), a look-up's, an int's or
-//! a bool's built-in call inside a condition's expression (its `_retval`
+//! the shader's own functions, a look-up's, an int's or a bool's built-in
+//! call inside a condition's expression (its `_retval`
 //! stays; a float one's is built, [`Tx::cond_retval`]), two built-ins'
 //! calls inside one condition (the order of their `_retval` statements), a
 //! `?:` of a constant condition, an increment read as a value in other
@@ -1333,22 +1332,6 @@ fn lower_list<'a>(
                     x.extend_from_slice(arena, b).map_err(oom)?;
                     b = x.into_slice();
                 }
-                /* nir_lower_continue_constructs (nir_lower_continue_constructs
-                 * .c:250-262) simplifies a loop whose last block ends in a
-                 * jump with a jump flag register, which
-                 * nir_lower_reg_intrinsics_to_ssa leaves as a constant and
-                 * undefs */
-                if matches!(b.last(), Some(L::Break)) && cont.is_empty() {
-                    return Err(shape(
-                        "a loop whose body ends in a break (nir_lower_continue_constructs' jump flag; not built)",
-                    ));
-                }
-                if matches!(b.last(), Some(L::Break)) {
-                    return Err(shape(
-                        "a loop whose body ends in a break before its continue instructions (nir_lower_continue_\
-                         constructs deletes them; not built)",
-                    ));
-                }
                 out.push(arena, L::Loop { body: b, cont, do_while, flag: own }).map_err(oom)?;
             }
             L::If { cond, then_, else_ } => {
@@ -1697,6 +1680,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         self.flags.push(self.arena, var).map_err(oom)?;
                     }
                     self.walk(body)?;
+                    /* a body that ends in a jump: the continue construct
+                     * nir_lower_continue_constructs deletes (loop_jumps.rs) */
+                    self.continue_construct(lp)?;
                     self.walk(cont)?;
                     if flag {
                         self.flags.pop();

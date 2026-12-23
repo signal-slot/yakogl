@@ -461,6 +461,43 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(lp)
     }
 
+    /// `nir_loop_add_continue_construct` (nir_control_flow.c:420-435) of
+    /// the loop `lp` whose body ends in a jump, after the body is built:
+    /// its continue list, one empty block, which glsl_to_nir fills
+    /// (glsl_to_nir.cpp:796-797). Such a block has no predecessor (no
+    /// `continue` reaches it, no block falls into it), and
+    /// [`Shader::loop_delete_continue_construct`] deletes it before any
+    /// pass reads the CFG (nir_lower_continue_constructs.c:280-282), so its
+    /// edge to the header (`link_blocks(cont, header)`, and the header's
+    /// predecessor from it) is not made.
+    pub fn loop_add_continue_construct(&mut self, lp: CfId) -> Result<BlockId, MaliError> {
+        let CfKind::Loop { cont, .. } = self.cf(lp).kind else { return Err(MaliError::ControlFlow) };
+        if !cont.first.is_none() {
+            return Err(MaliError::ControlFlow);
+        }
+        let b = self.block_create(lp)?;
+        let bc = self.block(b).cf;
+        if let CfKind::Loop { cont: ref mut l, .. } = self.cfs[lp.ix()].kind {
+            *l = CfList { first: bc, last: bc };
+        }
+        Ok(b)
+    }
+
+    /// The continue construct of [`Shader::loop_add_continue_construct`]
+    /// deleted: `nir_cf_list_extract` and `nir_cf_delete` of its list (an
+    /// `undef` at the top of the impl for each def of its instructions,
+    /// [`Shader::cf_delete`]), then `nir_loop_remove_continue_construct`
+    /// (nir_control_flow.c:438-450).
+    pub fn loop_delete_continue_construct(&mut self, lp: CfId) -> Result<(), MaliError> {
+        let CfKind::Loop { cont, .. } = self.cf(lp).kind else { return Err(MaliError::ControlFlow) };
+        self.cf_delete(cont)?;
+        if let CfKind::Loop { cont: ref mut l, .. } = self.cfs[lp.ix()].kind {
+            *l = CfList { first: CfId::NONE, last: CfId::NONE };
+        }
+        self.imp.valid_metadata = metadata::NONE;
+        Ok(())
+    }
+
     /// `nearest_loop` (:410-418): the innermost loop around `c`.
     fn nearest_loop(&self, mut c: CfId) -> Option<CfId> {
         while !c.is_none() {
