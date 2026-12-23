@@ -1,0 +1,687 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image M4P1 at 161b84fb: the console of the run (README.md)
+08:02:24  27.95 [sdcard] pieeprom.upd not found
+08:02:24  27.96 [sdcard] recover4.elf not found
+08:02:24  27.00 [sdcard] recovery.elf not found
+08:02:24  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+08:02:24  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+08:02:24  27.50 0x00c03140 0x00000000 0x00001fff
+08:02:24  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+08:02:24  27.09 Starting start4.elf @ 0xfec00200 partition 0
+08:02:24  27.32 PCI0 reset
+08:02:24  27.82 +
+08:02:24 
+08:02:24 MESS:00:00:28.083129:0: arasan: arasan_emmc_open
+08:02:24 MESS:00:00:28.084791:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+08:02:24 MESS:00:00:28.205032:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+08:02:24 MESS:00:00:28.217903:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+08:02:24 MESS:00:00:28.268726:0: boot-part: 0 fs-type: 0
+08:02:24 MESS:00:00:28.270138:0: boot-part: 0 fs-type: 3
+08:02:24 MESS:00:00:28.274517:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+08:02:24 MESS:00:00:28.440933:0: brfs: File read: /mfs/sd/tryboot.txt
+08:02:24 MESS:00:00:28.443774:0: brfs: File read: 166 bytes
+08:02:24 MESS:00:00:28.528648:0: HDMI1:EDID error reading EDID block 0 attempt 0
+08:02:24 MESS:00:00:28.533155:0: HDMI1:EDID giving up on reading EDID block 0
+08:02:24 MESS:00:00:28.539164:0: brfs: File read: /mfs/sd/tryboot.txt
+08:02:24 MESS:00:00:28.543862:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+08:02:24 MESS:00:00:28.550824:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+08:02:24 MESS:00:00:29.020377:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+08:02:24 MESS:00:00:29.026016:0: *** Restart logging
+08:02:24 MESS:00:00:29.028661:0: brfs: File read: 166 bytes
+08:02:24 MESS:00:00:29.099011:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+08:02:24 MESS:00:00:29.104035:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+08:02:24 MESS:00:00:29.118735:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+08:02:24 MESS:00:00:29.126206:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+08:02:24 MESS:00:00:29.130018:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+08:02:24 MESS:00:00:29.138775:0: HDMI0: hdmi_pixel_encoding: 300000000
+08:02:24 MESS:00:00:29.144266:0: HDMI1: hdmi_pixel_encoding: 300000000
+08:02:24 MESS:00:00:29.161282:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+08:02:24 MESS:00:00:29.176562:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+08:02:24 MESS:00:00:29.179857:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+08:02:24 MESS:00:00:29.221135:0: brfs: File read: 56810 bytes
+08:02:24 MESS:00:00:29.238695:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+08:02:24 MESS:00:00:29.304077:0: brfs: File read: 5887 bytes
+08:02:24 MESS:00:00:29.306763:0: brfs: File read: /mfs/sd/tryboot.txt
+08:02:24 MESS:00:00:29.356315:0: brfs: File read: 166 bytes
+08:02:24 MESS:00:00:29.360076:0: brfs: File read: /mfs/sd/cmdline.txt
+08:02:24 MESS:00:00:29.363490:0: Read command line from file 'cmdline.txt':
+08:02:24 MESS:00:00:29.369325:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+08:02:24 MESS:00:00:29.519172:0: brfs: File read: 195 bytes
+08:02:24 MESS:00:00:32.351752:0: brfs: File read: /mfs/sd/yakogl-M4P1.bin
+08:02:24 MESS:00:00:32.354652:0: Loaded 'yakogl-M4P1.bin' to 0x200000 size 0x103b3f0
+08:02:24 MESS:00:00:32.361352:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+08:02:24 MESS:00:00:32.370146:0: uart: Set PL011 baud rate to 103448.300000 Hz
+08:02:24 MESS:00:00:32.376654:0: uart: Baud rate change done...
+08:02:24 MESS:00:00:32.378676:0:board: watchdog armed
+08:02:24 *** Booting Zephyr OS build af17c0c8aa2a ***
+08:02:24 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+08:02:24 v3d_deqp: build 161b84fb9
+08:02:24 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+08:02:24 v3d_deqp: the record at 210 s after boot at the latest
+08:02:24 V3D clock 250000000 -> 500000000 Hz (0)
+08:02:24 deqp: case filter 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.*'
+08:02:24 deqp: v3d_debug_set_draw_targets(4) -> 3 (CONFIG_V3D_DEQP_MRT4=y)
+08:02:24 Writing test log into deqp.qpa
+08:02:24 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+08:02:24   target implementation = 'YakoGL-Zephyr'
+08:02:24 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+08:02:24 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+08:02:24 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+08:02:24 osal(v3d): UIFCFG 0x00000045
+08:02:24 osal(v3d): ready: carve-out 48 MiB at phys 0x27e5000, GPU VA 0x181000..0x3100000
+08:02:24 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+08:02:24 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+08:02:24 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+08:02:24 yakogl/v3d: clear program built: 400 bytes of code
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_fragment.mat2'..
+08:02:24 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+08:02:24 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_fragment.mat2
+08:02:24 v3d_deqp: case #0 P 486ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_fragment.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_vertex.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_vertex.mat2
+08:02:24 v3d_deqp: case #1 P 332ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.highp_vertex.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_fragment.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_fragment.mat2
+08:02:24 v3d_deqp: case #2 P 347ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_fragment.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_vertex.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_vertex.mat2
+08:02:24 v3d_deqp: case #3 P 345ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.lowp_vertex.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_fragment.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_fragment.mat2
+08:02:24 v3d_deqp: case #4 P 338ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_fragment.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_vertex.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_vertex.mat2
+08:02:24 v3d_deqp: case #5 P 334ms k2/9 c20653/20746 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.determinant.mediump_vertex.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2
+08:02:24 v3d_deqp: case #6 P 297ms k2/10 c20929/21775 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3'..
+08:02:24 yakogl/v3d: a draw's client data outgrew the job's data arena (201408 bytes): staged in GPU memory of its own
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3
+08:02:24 v3d_deqp: case #7 P 417ms k2/10 c21190/22369 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4
+08:02:24 v3d_deqp: case #8 P 520ms k2/10 c21452/22892 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3
+08:02:24 v3d_deqp: case #9 P 579ms k2/11 c21847/23412 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2
+08:02:24 v3d_deqp: case #10 P 408ms k2/11 c21847/23412 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4
+08:02:24 v3d_deqp: case #11 P 743ms k2/11 c21977/23999 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4
+08:02:24 v3d_deqp: case #12 P 989ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2
+08:02:24 v3d_deqp: case #13 P 524ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3
+08:02:24 v3d_deqp: case #14 P 743ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2
+08:02:24 v3d_deqp: case #15 P 296ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3
+08:02:24 v3d_deqp: case #16 P 406ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4
+08:02:24 v3d_deqp: case #17 P 516ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3
+08:02:24 v3d_deqp: case #18 P 576ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2
+08:02:24 v3d_deqp: case #19 P 407ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4
+08:02:24 v3d_deqp: case #20 P 736ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4
+08:02:24 v3d_deqp: case #21 P 977ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2
+08:02:24 v3d_deqp: case #22 P 518ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3
+08:02:24 v3d_deqp: case #23 P 739ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2
+08:02:24 v3d_deqp: case #24 P 304ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3
+08:02:24 v3d_deqp: case #25 P 420ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4'..
+08:02:24 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4
+08:02:24 v3d_deqp: case #26 P 531ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4
+08:02:24   Pass (Pass)
+08:02:24 
+08:02:24 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3
+08:03:33 v3d_deqp: case #27 P 593ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2
+08:03:33 v3d_deqp: case #28 P 418ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4
+08:03:33 v3d_deqp: case #29 P 760ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4
+08:03:33 v3d_deqp: case #30 P 1009ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2
+08:03:33 v3d_deqp: case #31 P 531ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3
+08:03:33 v3d_deqp: case #32 P 762ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2
+08:03:33 v3d_deqp: case #33 P 302ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3
+08:03:33 v3d_deqp: case #34 P 418ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4
+08:03:33 v3d_deqp: case #35 P 526ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3
+08:03:33 v3d_deqp: case #36 P 590ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2
+08:03:33 v3d_deqp: case #37 P 417ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4
+08:03:33 v3d_deqp: case #38 P 754ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4
+08:03:33 v3d_deqp: case #39 P 1000ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2
+08:03:33 v3d_deqp: case #40 P 529ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3
+08:03:33 v3d_deqp: case #41 P 756ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2
+08:03:33 v3d_deqp: case #42 P 302ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3
+08:03:33 v3d_deqp: case #43 P 416ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4
+08:03:33 v3d_deqp: case #44 P 526ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3
+08:03:33 v3d_deqp: case #45 P 588ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2
+08:03:33 v3d_deqp: case #46 P 416ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4
+08:03:33 v3d_deqp: case #47 P 756ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4
+08:03:33 v3d_deqp: case #48 P 1002ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2
+08:03:33 v3d_deqp: case #49 P 528ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3
+08:03:33 v3d_deqp: case #50 P 755ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2
+08:03:33 v3d_deqp: case #51 P 300ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3
+08:03:33 v3d_deqp: case #52 P 415ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4
+08:03:33 v3d_deqp: case #53 P 523ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3
+08:03:33 v3d_deqp: case #54 P 585ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2
+08:03:33 v3d_deqp: case #55 P 414ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4
+08:03:33 v3d_deqp: case #56 P 749ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4
+08:03:33 v3d_deqp: case #57 P 992ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2
+08:03:33 v3d_deqp: case #58 P 528ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3
+08:03:33 v3d_deqp: case #59 P 751ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2
+08:03:33 v3d_deqp: case #60 P 211ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3
+08:03:33 v3d_deqp: case #61 P 259ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4
+08:03:33 v3d_deqp: case #62 P 309ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3
+08:03:33 v3d_deqp: case #63 P 326ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2
+08:03:33 v3d_deqp: case #64 P 259ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4
+08:03:33 v3d_deqp: case #65 P 388ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4
+08:03:33 v3d_deqp: case #66 P 463ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2
+08:03:33 v3d_deqp: case #67 P 309ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3
+08:03:33 v3d_deqp: case #68 P 387ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3
+08:03:33   Pass (Pass)
+08:03:33 
+08:03:33 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2'..
+08:03:33 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2
+08:03:33 v3d_deqp: case #69 P 212ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2
+08:03:33   Pass (Pass)
+08:03:33 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3
+08:04:42 v3d_deqp: case #70 P 260ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4
+08:04:42 v3d_deqp: case #71 P 311ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3
+08:04:42 v3d_deqp: case #72 P 328ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2
+08:04:42 v3d_deqp: case #73 P 260ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4
+08:04:42 v3d_deqp: case #74 P 391ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4
+08:04:42 v3d_deqp: case #75 P 470ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2
+08:04:42 v3d_deqp: case #76 P 311ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3
+08:04:42 v3d_deqp: case #77 P 391ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2
+08:04:42 v3d_deqp: case #78 P 221ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3
+08:04:42 v3d_deqp: case #79 P 275ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4
+08:04:42 v3d_deqp: case #80 P 329ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3
+08:04:42 v3d_deqp: case #81 P 347ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2
+08:04:42 v3d_deqp: case #82 P 274ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4
+08:04:42 v3d_deqp: case #83 P 417ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4
+08:04:42 v3d_deqp: case #84 P 503ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2
+08:04:42 v3d_deqp: case #85 P 329ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3
+08:04:42 v3d_deqp: case #86 P 417ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2
+08:04:42 v3d_deqp: case #87 P 221ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3
+08:04:42 v3d_deqp: case #88 P 276ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4
+08:04:42 v3d_deqp: case #89 P 330ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3
+08:04:42 v3d_deqp: case #90 P 349ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2
+08:04:42 v3d_deqp: case #91 P 275ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4
+08:04:42 v3d_deqp: case #92 P 422ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4
+08:04:42 v3d_deqp: case #93 P 508ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2
+08:04:42 v3d_deqp: case #94 P 330ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3
+08:04:42 v3d_deqp: case #95 P 421ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2
+08:04:42 v3d_deqp: case #96 P 215ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3
+08:04:42 v3d_deqp: case #97 P 267ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4
+08:04:42 v3d_deqp: case #98 P 316ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3
+08:04:42 v3d_deqp: case #99 P 333ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2
+08:04:42 v3d_deqp: case #100 P 265ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4
+08:04:42 v3d_deqp: case #101 P 397ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4
+08:04:42 v3d_deqp: case #102 P 474ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2
+08:04:42 v3d_deqp: case #103 P 315ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3
+08:04:42 v3d_deqp: case #104 P 397ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2
+08:04:42 v3d_deqp: case #105 P 216ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3
+08:04:42 v3d_deqp: case #106 P 266ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4
+08:04:42 v3d_deqp: case #107 P 317ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3
+08:04:42 v3d_deqp: case #108 P 335ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2
+08:04:42 v3d_deqp: case #109 P 266ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4
+08:04:42 v3d_deqp: case #110 P 400ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4
+08:04:42 v3d_deqp: case #111 P 481ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2'..
+08:04:42 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2
+08:04:42 v3d_deqp: case #112 P 317ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2
+08:04:42   Pass (Pass)
+08:04:42 
+08:04:42 Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3'..
+08:05:03 deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3
+08:05:03 v3d_deqp: case #113 P 401ms k2/12 c22507/25379 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3
+08:05:03   Pass (Pass)
+08:05:03 
+08:05:03 DONE!
+08:05:03 
+08:05:03 Test run totals:
+08:05:03   Passed:        114/114 (100.0%)
+08:05:03   Failed:        0/114 (0.0%)
+08:05:03   Not supported: 0/114 (0.0%)
+08:05:03   Warnings:      0/114 (0.0%)
+08:05:03   Waived:        0/114 (0.0%)
+08:05:03 deqp: done: 114 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+08:05:03 deqp: summary: 114 cases begun, 114 with a result, 0 without
+08:05:03 v3d_deqp DONE, all passed: build 161b84fb9, filter 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders...
+08:05:03   114 cases in 51806 ms, record at 51 s after boot, reset at ~250 s
+08:05:03   totals: P 114  (R: not passed, a draw was refused in it; passed with one refused: 0)
+08:05:03   done: 114 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+08:05:03   summary: 114 cases begun, 114 with a result, 0 without
+08:05:03   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 12; slowest #30 1009 ms
+08:05:03   carve-out (KiB, of 48636): after #0 20653, last 22507, high-water 25379
+08:05:03   jobs: slow in 0 cases; no job hung or timed out
+08:05:03 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+08:05:03 FIRST FAILURE: none (no timeout)
+08:05:03 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+08:05:03 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+08:05:03 binning by interrupt (IRQ 106): 276 interrupts, 0 overflow blocks fed by the ISR
+08:05:03 carve-out: 22519296 bytes used now, 25988352 at most, of 49803264; 0 frees held
+08:05:03 osal(v3d): pending frees: high-water 6/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+08:05:03 carve-out find: 754 calls, 138132 map reads (183 a call, at most 1153 in one); free runs 10, longest 23757824 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+08:05:03 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 276 jobs ended; emitted 2283, skipped 0; groups compared 0, mismatches 0
+08:05:03 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+08:05:03 UIFCFG 0x00000045 (read at init)
+08:05:03 log: 0 causes logged once, 0 repeats not printed
+08:05:03 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+08:05:03     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+08:05:03 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+08:05:03 driver: osal(v3d): UIFCFG 0x00000045
+08:05:03 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27e5000, GPU VA 0x181000..0x3100000
+08:05:03 driver: ... 7 more lines (UART)
+08:05:03 v3d_deqp: build 161b84fb9 DONE, all passed: 114 cases, P 114 F 0 R 0 N 0 other 0
