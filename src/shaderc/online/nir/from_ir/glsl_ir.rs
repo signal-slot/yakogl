@@ -616,7 +616,7 @@ fn rhs_reads_local(
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's
 /// argument, once for each copy of it the body makes (builtins.rs
 /// [`builtins::reads`]), of each copy of that call.
-fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
+pub(super) fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
     let mut n = 1u32;
     let mut v = i;
     while let Chain::Arg { call, k } = chain[v] {

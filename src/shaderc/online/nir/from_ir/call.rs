@@ -571,6 +571,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.first[i] = self.made_since(at);
                 continue;
             }
+            /* a call read by more than one copy of the argument: its
+             * `<name>_retval`, made once before the statement */
+            if let Some(&c) = self.calls.iter().find(|c| c.r == w) {
+                if super::glsl_ir::reads_of(self.chain, self.calls, i) > 1 {
+                    self.retval_read(c, was)?;
+                    continue;
+                }
+            }
             /* a grafted local's read inside a look-up's or a built-in
              * body's argument (glsl_ir.rs `grafts`): its right-hand side */
             let graft = match m.def(ValueId(w)) {
@@ -589,6 +597,53 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.chain[i] = was;
             r?;
         }
+        Ok(())
+    }
+
+    /// The call `c` inside an argument that its caller's body reads more
+    /// than once ([`Tx::remake`]), read here. ast_function.cpp:667-687
+    /// puts every call before its statement, its value in a
+    /// `<name>_retval` temporary, and the inliner gives each read of a
+    /// built-in's parameter a copy of the argument
+    /// (opt_function_inlining.cpp:101-131 `should_replace_variable`, :245),
+    /// here the retval's dereference. do_tree_grafting moves an assignment
+    /// into its read only when the variable has that one read
+    /// (opt_tree_grafting.cpp:389-395, `referenced_count != 2`), so this
+    /// call stays before the statement, made once (`tan(atan(x))`: atan
+    /// first, then the statement with `sin` and `cos` of its retval). The
+    /// first read makes it there (the variable is the value's
+    /// [`Tx::flat`]); each read is a load of it. `was` is the value's
+    /// chain, kept while it is made.
+    fn retval_read(&mut self, c: Call, was: Chain) -> Result<(), PassError> {
+        let i = c.r as usize;
+        if self.flat[i].is_none() {
+            let at = self.statement_start();
+            let prev = self.b.cursor;
+            self.b.cursor = at;
+            let var = if self.medium(ValueId(c.r)) {
+                self.half_temp("compiler_temp", c.width)?
+            } else {
+                self.temp("compiler_temp", c.width, 0)?
+            };
+            let deref = self.b.deref_var(var)?;
+            self.chain[i] = Chain::No;
+            self.vals[i] = Val::NONE;
+            self.first[i] = InstrId::NONE;
+            let r = self.instr(ValueId(c.r));
+            self.chain[i] = was;
+            r?;
+            /* the body's value, whole ([`Tx::call`]) */
+            self.store_deref(deref, self.vals[i].def, c.width, (1 << c.width) - 1)?;
+            self.end_statement()?;
+            if prev != at {
+                self.b.cursor = prev;
+            }
+            self.flat[i] = var;
+        }
+        let mark = self.mark(self.b.cursor);
+        let d = self.b.deref_var(self.flat[i])?;
+        self.vals[i] = Val { def: self.load_deref(d, c.width)?, swz: [0, 1, 2, 3] };
+        self.first[i] = self.made_since(mark);
         Ok(())
     }
 }
