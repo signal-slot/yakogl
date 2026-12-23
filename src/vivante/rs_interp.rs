@@ -177,6 +177,10 @@ pub struct Side {
     pub stride: u32,
     /// The RS format code (`GC_RS_FORMAT_*`).
     pub format: u32,
+    /// The side's address is one of [`RsInterp::depth_surfaces`]: a
+    /// super-tiled surface is then laid out in the depth order
+    /// ([`layout::depth_offset`], Interleaved), not the colour order.
+    pub depth: bool,
 }
 
 /// The fill of an RS job: `RS_CLEAR_CONTROL`'s clear bits and the four fill
@@ -219,6 +223,11 @@ pub struct RsInterp {
     /// Read sources through tile status (see the module doc). Off by
     /// default: the TS registers are tracked but not applied.
     pub ts_source: bool,
+    /// GPU addresses of depth/stencil surfaces. An RS job carries no depth
+    /// flag, so the caller names them; a super-tiled side at one of these
+    /// addresses is read and written in the Interleaved order
+    /// (`layout::DEPTH_SUPER_ORDER`). Empty by default: colour order.
+    pub depth_surfaces: Vec<u32>,
     /// Every job run so far, in order.
     pub jobs: Vec<RsJob>,
 }
@@ -276,8 +285,10 @@ impl RsInterp {
             assert_eq!(self.reg_or(rs_pipe_offset(i), 0), 0, "rs_interp: RS_PIPE_OFFSET[{i}] not modelled");
         }
         assert_eq!(self.reg_or(GC_RS_EXTRA_CONFIG, 0), 0, "rs_interp: RS_EXTRA_CONFIG not modelled");
-        let src = side(src_addr, config & GC_RS_SOURCE_TILED != 0, ss, config & 0x1f);
-        let dst = side(dst_addr, config & GC_RS_DEST_TILED != 0, ds, (config >> 8) & 0x1f);
+        let mut src = side(src_addr, config & GC_RS_SOURCE_TILED != 0, ss, config & 0x1f);
+        let mut dst = side(dst_addr, config & GC_RS_DEST_TILED != 0, ds, (config >> 8) & 0x1f);
+        src.depth = self.depth_surfaces.contains(&src_addr);
+        dst.depth = self.depth_surfaces.contains(&dst_addr);
         let win = self.reg(GC_RS_WINDOW_SIZE);
         let clear = self.reg_or(GC_RS_CLEAR_CONTROL, 0);
         let fill = (clear & !GC_RS_CLEAR_CONTROL_BITS_ALL != 0).then(|| Fill {
@@ -340,14 +351,21 @@ fn side(addr: u32, tiled: bool, stride: u32, format: u32) -> Side {
         assert!(value.is_multiple_of(4), "rs_interp: tiled stride {value:#x} is not a multiple of 4");
         value / 4
     };
-    Side { addr, layout, stride, format }
+    Side { addr, layout, stride, format, depth: false }
 }
 
 /// Run `job` over `mem`.
 pub fn execute(job: &RsJob, mem: &mut Memory) {
     let bpp = bpp_of(job.dst.format);
     let n = bpp as usize;
-    let at = |s: &Side, x: u32, y: u32| s.addr as u64 + layout::offset(s.layout, x, y, bpp, s.stride) as u64;
+    let at = |s: &Side, x: u32, y: u32| {
+        let o = if s.depth {
+            layout::depth_offset(s.layout, x, y, bpp, s.stride)
+        } else {
+            layout::offset(s.layout, x, y, bpp, s.stride)
+        };
+        s.addr as u64 + o as u64
+    };
     if let Some(f) = job.fill {
         // Every modelled format is 32 bits or less: word 0 alone, repeated.
         let word = f.value[0].to_le_bytes();
@@ -557,6 +575,46 @@ mod tests {
         assert_eq!(rs.jobs[1].src.layout, Layout::SuperTiled);
         assert_eq!(mem.region(s), &lay(Layout::SuperTiled, &lin, w, h, stride, size)[..], "layout.rs's super-tiles");
         assert_eq!(mem.region(b), &lin[..]);
+    }
+
+    #[test]
+    fn a_super_tiled_depth_surface_is_laid_out_interleaved() {
+        let (w, h) = (128u32, 64u32);
+        let stride = layout::stride(Layout::SuperTiled, w, 4, true);
+        let size = layout::size(Layout::SuperTiled, w, h, 4, true);
+        let lin = pattern((w * h * 4) as usize);
+        let st = stride_word(Layout::SuperTiled, stride);
+        let (a, d, b) = (0x0010_0000u32, 0x0020_0000u32, 0x0030_0000u32);
+        let run = |depth: bool| {
+            let mut mem = Memory::new();
+            mem.map(a, lin.clone());
+            mem.map(d, vec![0; size]);
+            mem.map(b, vec![0; lin.len()]);
+            let mut writes = job_writes(fmt() | GC_RS_DEST_TILED, a, w * 4, d, st, w, h, 0, 0);
+            writes.extend(job_writes(fmt() | GC_RS_SOURCE_TILED, d, st, b, w * 4, w, h, 0, 0));
+            let mut rs = RsInterp::new();
+            if depth {
+                rs.depth_surfaces.push(d);
+            }
+            rs.run(&writes, &mut mem);
+            (mem.region(d).to_vec(), mem.region(b).to_vec())
+        };
+        let (surf, back) = run(true);
+        let mut want = vec![0u8; size];
+        let mut drm = vec![0u8; size];
+        for y in 0..h {
+            for x in 0..w {
+                let l = ((y * w + x) * 4) as usize;
+                let o = layout::depth_offset(Layout::SuperTiled, x, y, 4, stride);
+                want[o..o + 4].copy_from_slice(&lin[l..l + 4]);
+                let o = layout::offset(Layout::SuperTiled, x, y, 4, stride);
+                drm[o..o + 4].copy_from_slice(&lin[l..l + 4]);
+            }
+        }
+        assert_ne!(want, drm, "the two orders differ on this surface");
+        assert_eq!(surf, want, "depth_offset's super-tiles");
+        assert_eq!(back, lin, "and the read back through the same order");
+        assert_eq!(run(false).0, drm, "an unnamed surface keeps the colour order");
     }
 
     #[test]

@@ -386,7 +386,8 @@ const DEPTH_DRAWN: u32 = 0x1234_5600;
 /// names the draw's super-tiled depth surface (nothing else of the model
 /// reads or writes depth) and `PE_DEPTH_CONFIG` has `WRITE_ENABLE`: each
 /// pixel it paints touches the depth TS ([`pe_ts_touch`]) at the pixel's
-/// super-tiled place (`layout::offset`, `PE_DEPTH_STRIDE` bytes a row) and
+/// super-tiled place (`layout::depth_offset`, the Interleaved order;
+/// `PE_DEPTH_STRIDE` bytes a row) and
 /// writes [`DEPTH_DRAWN`] there.
 fn pe_depth_model(p: &mut Platform, regs: &BTreeMap<u32, u32>, (w, h): (u32, u32)) {
     use yakogl::vivante::layout::{self, Layout};
@@ -405,7 +406,7 @@ fn pe_depth_model(p: &mut Platform, regs: &BTreeMap<u32, u32>, (w, h): (u32, u32
     let stride = reg(GC_PE_DEPTH_STRIDE);
     for y in 0..h {
         for x in 0..p.paint_cols.unwrap_or(w).min(w) {
-            let off = layout::offset(Layout::SuperTiled, x, y, 4, stride);
+            let off = layout::depth_offset(Layout::SuperTiled, x, y, 4, stride);
             pe_ts_touch(p, &t, off);
             match word_at(p, addr, off) {
                 Some(d) => *d = DEPTH_DRAWN.to_ne_bytes(),
@@ -1579,7 +1580,7 @@ fn w9_a_whole_depth_clear_is_the_depth_ts_fast_clear_and_the_stream_resolves_it(
             assert_eq!(on.depth.len() as u32, d.stride * d.rows / 4);
             for y in 0..d.rows {
                 for x in 0..d.stride / 4 {
-                    let at = layout::offset(Layout::SuperTiled, x, y, 4, d.stride) / 4;
+                    let at = layout::depth_offset(Layout::SuperTiled, x, y, 4, d.stride) / 4;
                     let want = if x < w / 2 && y < h { DEPTH_DRAWN } else { word };
                     assert_eq!(on.depth[at], want, "{w}x{h}, {what}: depth ({x},{y})");
                 }
