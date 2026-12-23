@@ -74,6 +74,34 @@
  * case) */
 #include "lanez_level.c"
 
+/* The ST row splits fragment mul/mad z and w by default (docs/notes/
+ * stm32mp257f-dk-lane-z.md 6.8), which hides the fault the level draws read:
+ * compiled that way every boot reads none/exact. So the four level programs
+ * compile with the library's test knob in mode 2 (constant-file literals, no
+ * split), and the previous mode is back right after each compile. Without
+ * CONFIG_YAKOGL_TEST_KNOBS (prj.conf sets it) the draws still run but the
+ * level they read is not the boot's: a line says so. */
+#ifdef CONFIG_YAKOGL_TEST_KNOBS
+int gc_debug_set_lane_z_literals(int mode);
+#define LEVEL_UNSPLIT_MODE 2
+
+static GLuint level_program(const char *vs, const char *fs)
+{
+	int prev = gc_debug_set_lane_z_literals(LEVEL_UNSPLIT_MODE);
+	GLuint p = program(vs, fs);
+
+	gc_debug_set_lane_z_literals(prev);
+	return p;
+}
+#else
+static GLuint level_program(const char *vs, const char *fs)
+{
+	printk("bootstate: level cannot be read: CONFIG_YAKOGL_TEST_KNOBS is off, "
+	       "the z/w split hides the lane-z fault (frames read none/exact)\n");
+	return program(vs, fs);
+}
+#endif
+
 #define NAME "mp2_bootstate"
 
 /* gpu::vivante's front-end opcodes (regs.rs) */
@@ -526,10 +554,10 @@ static int read_level(const char **step)
 		return -ENOMEM;
 	}
 	*step = "compile";
-	p_half = program(vs_src, half_fs_src);
-	p_mods = program(vs_src, mods_fs_src);
-	p_scaled = program(tex_vs_src, tex_scaled_fs_src);
-	p_bare = program(tex_vs_src, tex_bare_fs_src);
+	p_half = level_program(vs_src, half_fs_src);
+	p_mods = level_program(vs_src, mods_fs_src);
+	p_scaled = level_program(tex_vs_src, tex_scaled_fs_src);
+	p_bare = level_program(tex_vs_src, tex_bare_fs_src);
 	if (!p_half || !p_mods || !p_scaled || !p_bare) {
 		return -EINVAL;
 	}
@@ -698,10 +726,10 @@ struct sweep_gl {
 /* The programs and the texel pair's texture, as read_level made them. */
 static int sweep_gl_init(struct sweep_gl *p)
 {
-	p->half = program(vs_src, half_fs_src);
-	p->mods = program(vs_src, mods_fs_src);
-	p->scaled = program(tex_vs_src, tex_scaled_fs_src);
-	p->bare = program(tex_vs_src, tex_bare_fs_src);
+	p->half = level_program(vs_src, half_fs_src);
+	p->mods = level_program(vs_src, mods_fs_src);
+	p->scaled = level_program(tex_vs_src, tex_scaled_fs_src);
+	p->bare = level_program(tex_vs_src, tex_bare_fs_src);
 	if (!p->half || !p->mods || !p->scaled || !p->bare) {
 		return -EINVAL;
 	}

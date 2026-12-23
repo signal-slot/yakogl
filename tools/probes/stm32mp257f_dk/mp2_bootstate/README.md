@@ -167,7 +167,19 @@ before `main()`:
 
 The level draw (`program`, `draw_full`, `classify`, `level_word`, the
 scaled texel program and texture) is `src/lanez_level.c`, which `src/main.c`
-includes. The DK's dEQP image compiles the same file to print its boot's
+includes. The four level programs (`half`, `mods`, `scaled`, `bare`) are
+compiled by `level_program` in `src/main.c` with the library's test knob
+`gc_debug_set_lane_z_literals(2)` (constant-file literals, no fragment z/w
+split) set around each compile and the previous mode restored after it:
+the ST row splits fragment mul/mad z and w by default
+(docs/notes/stm32mp257f-dk-lane-z.md 6.8), which hides the fault, and a
+level read from split programs is `none` on every boot (session
+bootstate-session2). `prj.conf` sets `CONFIG_YAKOGL_TEST_KNOBS=y`. An image
+built without it prints `bootstate: level cannot be read:
+CONFIG_YAKOGL_TEST_KNOBS is off ...` before each draw's compile; read its
+frame counts and `level=` lines as `none` by construction, not as a reading.
+The frame-count lines remain the level reading; no output line changed.
+The DK's dEQP image compiles the same file to print its boot's
 level before its first case (`driver/samples/zephyr/deqp`,
 `CONFIG_DEQP_MP2_LANE_Z_LEVEL`).
 
