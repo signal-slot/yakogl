@@ -36,9 +36,6 @@
 //! forward: the lowering that takes it fails that test and moves the form
 //! into `CASES`.
 //!
-//! Not yet a test row of tools/check.sh (a later check-rows item adds it);
-//! the nightly's `clippy $MALI_CONFIG --all-targets` row builds it.
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_cfl_draw
 //! ```

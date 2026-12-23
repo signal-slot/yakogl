@@ -25,8 +25,6 @@
 //! keeps to it); a draw between clears with the depth test on. glGetError is
 //! checked after every step.
 //!
-//! Not yet a tools/check.sh row (a later check-rows item adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_clear_draw
 //! ```
