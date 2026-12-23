@@ -1,0 +1,3 @@
+2026-12-20T00:00:00.1234567Z check.sh: --changed 6666666: 3 path(s), every row: tools/check.sh (outside the row definitions)
+2026-12-20T00:00:03.1234567Z ok    host-test,gpu-powervr,shaderc-online [800s]
+2026-12-20T00:00:04.1234567Z 10 ok, 0 failed, 0 gap(s)

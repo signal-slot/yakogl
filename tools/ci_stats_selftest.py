@@ -118,6 +118,16 @@ check("full scope: unknown", (fs["unknown"], fs["unknown_no_log"], fs["runs_unkn
       (1, 1, [1006]))
 check("scoped log is not all", cs.parse_log(load("log-2001.txt"))["scopes"], "tools docs")
 check("full-scope log", cs.parse_log(load("log-2005.txt"))["scopes"], "all")
+# the current scope line: 'N path(s), <reason>' ('every row: ...', 'reads record of ...')
+for name, want_full in (("log-2005.txt", True), ("log-2001.txt", False),
+                        ("log-scope-every.txt", True), ("log-scope-reads.txt", False)):
+    pl = cs.parse_log(load(name))
+    check("scope line parsed: " + name, (pl["scopes"] is not None, pl["paths"] is not None), (True, True))
+    check("scope line full: " + name, cs.is_full_scope(pl["scopes"]), want_full)
+check("scope line 'every row' reason", cs.parse_log(load("log-scope-every.txt"))["scopes"].startswith("every row: "), True)
+check("scope line 'reads record' reason", cs.parse_log(load("log-scope-reads.txt"))["scopes"].startswith("reads record of "), True)
+check("log and notice classify alike", cs.is_full_scope(cs.parse_notices(
+    [{"title": "gate-scope", "message": "3 path(s), every row: x"}])["scope"]), True)
 check("log without a scope line is unknown",
       cs.analyze(runs[:1], jobs, pulls, {2001: "no scope here"}, SINCE, UNTIL)
       ["measures"]["full_scope"]["unknown_no_scope_line"], 1)
