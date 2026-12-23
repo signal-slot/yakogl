@@ -15,6 +15,12 @@
 # every runner exit code (0 2 3 4 5 6 7 8 129 130 143, and an unknown one stops); the
 # stop on runner exit 5 and 7 and on SIGINT/SIGTERM (undo lines shown, no next
 # shard, no diff, exit 3 / 130 / 143) and the RUN_BOUND default (lifetime + 100 s).
+# MP2_SDLOG=1 with a fake blind runner that writes meta.txt as the runner's
+# sdlog_collect does: the dry run (MP2_SDLOG passed on, the ring size against
+# the console estimate, refusals), sdlog ok, and a shard whose sdlog is
+# missing, truncated, refused or ok-but-wrapped (not row_eligible): not run,
+# its log moved aside, its cases neither missing nor Fail, listed for a
+# retry, and run again (alone, with only that run's console) on resume.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -247,6 +253,99 @@ out=$(RUN_BOUND=77 MP2_SWEEP_RUNNER=$D/rb.sh bash "$SWEEP" --report-only --case-
 chk "set: the caller's value kept" grep -qx 'RB=77' "$D/calls.txt"
 out=$(env -u RUN_BOUND bash "$SWEEP" --dry-run "$D/zephyr.bin" "$D/orb3" 2>&1)
 chk "dry run prints RUN_BOUND" grep -q "RUN_BOUND=$((life + 100)) " <<<"$out"
+
+echo "MP2_SDLOG=1"
+# the image's .config as the runner reads it (MP2_RAMLOG_CONFIG)
+cfgw() { printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_STM32MP2_SDLOG=y\nCONFIG_YAKOGL_RAMLOG_SIZE=%s\n' "$2" > "$1"; }
+cfgw "$D/big.config" 0x100000
+cfgw "$D/tiny.config" 0x10000
+printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_RAMLOG_SIZE=0x100000\n' > "$D/nosd.config"
+# a fake blind runner: a run directory of its own per run, with meta.txt as
+# board-stm32mp2.sh's sdlog_collect writes it; FAKE_BAD_SHARD gets
+# FAKE_BAD_STATE (missing, truncated, refused, or wrapped: sdlog=ok, the
+# ring lost its start, row_eligible=no) and exit FAKE_BAD_RC (default 0)
+cat >"$D/sdrun.sh" <<'EOS'
+#!/bin/bash
+[ "$1" = run ] || exit 2
+echo "$2 $3 $4 MP2_SDLOG=${MP2_SDLOG-unset}" >> "$FAKE_CALLS"
+st=ok rc=0
+if [ "$4" = "${FAKE_BAD_SHARD:-}" ]; then st=$FAKE_BAD_STATE rc=${FAKE_BAD_RC:-0}; fi
+d=$3/$(date +%s%N)-$4; mkdir -p "$d"
+printf 'name=%s\nblind=1\n' "$4" > "$d/meta.txt"
+cases=$(python3 -I - "$2" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read()
+at = d.find(b"yakogl-deqp-case-slot/1\0") + 36
+print(d[at:d.index(b"\0", at)].decode().replace(",", "\n"))
+PY
+)
+case $st in
+ok)      sed 's/^/deqp: Pass /' <<<"$cases" > "$d/console.txt"; echo 'mp2: done: PSCI SYSTEM_RESET at 9000 ms' >> "$d/console.txt"
+         printf 'sdlog=ok\nconsole_source=sdlog\nrow_eligible=yes\n' >> "$d/meta.txt" ;;
+wrapped) tail -n 1 <<<"$cases" | sed 's/^/deqp: Fail /' > "$d/console.txt"
+         printf 'sdlog=ok\nsdlog_lost=4096\nconsole_source=sdlog\nrow_eligible=no\n' >> "$d/meta.txt" ;;
+*)       printf 'sdlog=%s\n' "$st" >> "$d/meta.txt" ;;
+esac
+echo "fake runner: $4 sdlog=$st"
+exit "$rc"
+EOS
+chmod +x "$D/sdrun.sh"
+sd() { MP2_SDLOG=1 MP2_SWEEP_RUNNER=$D/sdrun.sh sw "$@"; }
+
+out=$(MP2_RAMLOG_CONFIG=$D/big.config sd --dry-run "$D/zephyr.bin" "$D/sd0" 2>&1); rc=$?
+chk "sdlog dry: exit 0" test $rc -eq 0
+chk "sdlog dry: the runner gets MP2_SDLOG=1" grep -q "^MP2_SDLOG=1 $D/sdrun.sh run .*slot-NNNN.bin" <<<"$out"
+chk "sdlog dry: the estimate's source is named" grep -q '^mp2-deqp-sweep: MP2_SDLOG=1: ring 1048544 bytes .* holds a shard.*blind-channel-study bound' <<<"$out"
+chk "sdlog dry: not-run shards named" grep -q 'notrun/.*retry.txt' <<<"$out"
+chk "sdlog dry: nothing made" test ! -e "$D/sd0"
+out=$(MP2_RAMLOG_CONFIG=$D/tiny.config sd --dry-run "$D/zephyr.bin" "$D/sd0" 2>&1); rc=$?
+chk "sdlog dry, small ring: exit 2" test $rc -eq 2
+chk "sdlog dry, small ring: REFUSED with the bound's source" grep -q 'REFUSED: .*blind-channel-study bound.*does not fit the ring of CONFIG_YAKOGL_RAMLOG_SIZE=0x10000 ' <<<"$out"
+out=$(MP2_RAMLOG_CONFIG=$D/nosd.config sd --dry-run "$D/zephyr.bin" "$D/sd0" 2>&1); rc=$?
+chk "sdlog dry, no SDLOG in .config: refused, exit 2" test $rc -eq 2 -a -n "$(grep 'REFUSED: .*CONFIG_YAKOGL_STM32MP2_SDLOG=y' <<<"$out")"
+out=$(MP2_RAMLOG_CONFIG=$D/none.config sd --dry-run "$D/zephyr.bin" "$D/sd0" 2>&1); rc=$?
+chk "sdlog dry, no .config: refused, exit 2" test $rc -eq 2 -a -n "$(grep 'REFUSED: .*needs the image' <<<"$out")"
+: > "$D/calls.txt"
+out=$(MP2_RAMLOG_CONFIG=$D/tiny.config sd "$D/zephyr.bin" "$D/sd0" 2>&1); rc=$?
+chk "sdlog, small ring: a real sweep is refused too, no runner call" test $rc -eq 2 -a ! -s "$D/calls.txt"
+
+export MP2_RAMLOG_CONFIG=$D/big.config
+: > "$D/calls.txt"
+out=$(sd "$D/zephyr.bin" "$D/sdok" 2>&1); rc=$?
+chk "sdlog ok: exit 0" test $rc -eq 0
+chk "sdlog ok: the runner got MP2_SDLOG=1" test "$(grep -c 'MP2_SDLOG=1$' "$D/calls.txt")" -eq "$(wc -l < "$D/calls.txt")"
+chk "sdlog ok: every shard's source recorded" test "$(grep -c $'\tsdlog\tok\tyes\t-\t0\tcounted$' "$D/sdok/sources.tsv")" -eq "$(ls "$D"/sdok/shards/shard-*.txt | wc -l)"
+chk "sdlog ok: the log says its source" grep -q '^mp2-deqp-sweep: shard 0001 console_source=sdlog sdlog=ok row_eligible=yes .*: counted$' "$D/sdok/shard-0001.log"
+chk "sdlog ok: the console reached the log" grep -qx "deqp: Pass $(sed -n 3p "$D/cases.txt")" "$D/sdok/shard-0001.log"
+chk "sdlog ok: no retry" test ! -e "$D/sdok/retry.txt"
+chk "sdlog ok: nothing missing" grep -q '^mp2-p9-diff: .*missing 0$' <<<"$out"
+chk "sdlog ok: the diff gets cases.txt" test ! -e "$D/sdok/cases-counted.txt"
+
+for st in missing truncated refused wrapped; do
+    : > "$D/calls.txt"
+    o=$D/sd-$st; brc=0; [ $st = wrapped ] && brc=4
+    out=$(FAKE_BAD_SHARD=shard-0002 FAKE_BAD_STATE=$st FAKE_BAD_RC=$brc sd "$D/zephyr.bin" "$o" 2>&1); rc=$?
+    chk "sdlog $st: exit 1" test $rc -eq 1
+    chk "sdlog $st: every shard ran" test "$(wc -l < "$D/calls.txt")" -eq "$(ls "$o"/shards/shard-*.txt | wc -l)"
+    chk "sdlog $st: shard 2 not run, its log moved" test ! -e "$o/shard-0002.log" -a -f "$o/notrun/shard-0002.log"
+    chk "sdlog $st: its source and state recorded" grep -q $'^0002\t[^\t]*\t'"$( [ $st = wrapped ] && echo ok || echo $st )"$'\t.*\tnot_run$' "$o/sources.tsv"
+    chk "sdlog $st: the others counted" test "$(grep -c $'\tcounted$' "$o/sources.tsv")" -eq $(( $(ls "$o"/shards/shard-*.txt | wc -l) - 1 ))
+    chk "sdlog $st: listed for a retry" test "$(cat "$o/retry.txt")" = 0002
+    chk "sdlog $st: retry line" grep -q '^mp2-deqp-sweep: retry: shards 0002 ' <<<"$out"
+    chk "sdlog $st: summary" grep -q ' 0 failed, 0 lifetime, 1 not run$' <<<"$out"
+    chk "sdlog $st: its cases are neither missing" grep -q '^mp2-p9-diff: .*missing 0$' <<<"$out"
+    chk "sdlog $st: nor new failures" grep -q '^mp2-p9-diff: shared [0-9]*, new 0,' <<<"$out"
+    chk "sdlog $st: the diff's cases leave shard 2 out" test -z "$(grep -Fxf "$o/shards/shard-0002.txt" "$o/cases-counted.txt")" -a "$(wc -l < "$o/cases-counted.txt")" -eq $(( $(wc -l < "$o/cases.txt") - $(wc -l < "$o/shards/shard-0002.txt") ))
+    # the retry: a resume runs only the not-run shard, with this run's console alone
+    : > "$D/calls.txt"
+    out=$(sd "$D/zephyr.bin" "$o" 2>&1); rc=$?
+    chk "sdlog $st retry: exit 0" test $rc -eq 0
+    chk "sdlog $st retry: only shard 2 ran" test "$(wc -l < "$D/calls.txt")" -eq 1 -a -n "$(grep ' shard-0002 ' "$D/calls.txt")"
+    chk "sdlog $st retry: no retry left" test ! -e "$o/retry.txt" -a ! -e "$o/notrun/shard-0002.log"
+    chk "sdlog $st retry: the log has this run's console only" test "$(grep -c '^deqp: ' "$o/shard-0002.log")" -eq "$(wc -l < "$o/shards/shard-0002.txt")" -a -z "$(grep '^deqp: Fail' "$o/shard-0002.log")"
+    chk "sdlog $st retry: now counted" grep -q $'^0002\tsdlog\tok\tyes\t-\t0\tcounted$' "$o/sources.tsv"
+done
+unset MP2_RAMLOG_CONFIG
 
 echo "default list"
 out=$(bash "$SWEEP" --dry-run "$D/zephyr.bin" "$D/o6" 2>&1)
