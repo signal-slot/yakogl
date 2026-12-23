@@ -1394,6 +1394,15 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
 /// - the operand is read by this operation alone and is a tree of
 ///   literals, `fadd`, `fmul` and `fneg` of one width: NIR folds each of
 ///   them in fp32 as [`evaluate`] does, rounding each step.
+///
+/// The other way round, at any precision: a literal operand, and the
+/// constant expression GLSL's walk meets in the other tree is no literal
+/// (`(x + (k * r) * q) + c` of `const vec4 r, q`, GLSL's `(c + (k * r) *
+/// q) + x`, random.all_features.fragment.38). That operand, read once and
+/// a tree of literals, `const` variables' reads, `fadd`, `fmul` and
+/// `fneg`, is made the literal of its value, so the walk of
+/// `glsl::passes_nir` meets it and makes GLSL's swap; NIR folds the pair in
+/// fp32 before any narrowing, as it folds GLSL's.
 pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
@@ -1425,10 +1434,13 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             }
         }
     }
-    /* a tree of literals, `fadd`, `fmul` and `fneg` of `w` lanes */
+    /* a tree of literals, `const` variables' reads (GLSL's folded
+     * initializers, literals once GLSL's constant propagation ran),
+     * `fadd`, `fmul` and `fneg` of `w` lanes */
     fn exact(m: &Module<'_>, v: ValueId, w: usize, depth: u32) -> bool {
         match m.def(v) {
             Some(Op::ConstF32(_)) => true,
+            Some(&Op::LoadLocal { local, index: None, .. }) => depth > 0 && const_init(m, local.0).is_some(),
             Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s)) if depth < 16 && width(m, v) == w => {
                 let n = if a == AluOp::Fneg { 1 } else { 2 };
                 s[..n].iter().all(|x| exact(m, x.val, w, depth + 1))
@@ -1448,19 +1460,24 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     for i in 0..n {
         let v = ValueId(i as u32);
         let Some((a, s)) = tree(v) else { continue };
-        if m.prec_of(v) != Prec::High {
-            continue;
-        }
         let at = match (konst(s[0].val), konst(s[1].val)) {
             (true, false) => 0,
             (false, true) => 1,
             _ => continue,
         };
-        let c = s[at].val;
-        if literal(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
+        let Some(met) = meets(&tree, &konst, a, s[1 - at].val, 0) else { continue };
+        /* the constant to make a literal: this operation's own (highp), or,
+         * beside a literal of this operation, the one GLSL's walk meets
+         * (any precision: GLSL swaps the literal next to it, and NIR folds
+         * the pair in fp32 as it folds the literal made of it) */
+        let c = if literal(met) && m.prec_of(v) == Prec::High {
+            s[at].val
+        } else if literal(s[at].val) {
+            met
+        } else {
             continue;
-        }
-        if !meets(&tree, &konst, a, s[1 - at].val, 0).is_some_and(literal) {
+        };
+        if literal(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
             continue;
         }
         let Some(b) = k[c.0 as usize].needed()? else { continue };
