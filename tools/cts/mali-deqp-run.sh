@@ -7,7 +7,7 @@
 # per row of a tree table, into one slice directory.
 #
 #   BOARD_HOST=root@<t6> tools/cts/mali-deqp-run.sh --build DIR --out SLICEDIR \
-#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--dry-run]
+#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--shader-nir] [--dry-run]
 #   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--tree T] [--session S]
 #
 # --dry-run prints the plan and touches nothing: no ssh or scp, no board lock,
@@ -18,6 +18,21 @@
 # build/mali-deqp-slice/<session>-rows<A>-<B> (gitignored), and creates nothing.
 # The default tree is tools/cts/mali-gles2-tree.txt, or $MALI_DEQP_TREE; a
 # tree that does not exist is said so and exits 1, dry run or not.
+#
+# The compile path (t6-snir-runner): this script runs a build, it does not make
+# one. The shader NIR path (the root crate's cargo feature mali-shader-nir) is
+# in the build when its library was made so:
+#   tools/mali/panthor-gles/build.sh --shader-nir LIBDIR
+#   tools/cts/mali-deqp-build.sh --out DIR --gles-lib LIBDIR
+# (build.txt then says lib_features=... mali-shader-nir). --shader-nir (or
+# MALI_SHADER_NIR=1 in the environment) makes the run require that: a build
+# whose build.txt does not name mali-shader-nir is refused (exit 1). Without
+# it the default is unchanged: whichever path the build has runs. Either way
+# meta.txt says shader_nir=yes|no|unknown (unknown: build.txt has no
+# lib_features, an older build). A slice of a shader_nir=yes run is named
+# with the suffix -snir (<date>-t6-gles2-<sha8>-snir; slices.py check takes any
+# suffix) and says scope=shader NIR path (mali-shader-nir) in its slice.txt
+# (tools/cts/log/README.md).
 #
 # --reruns NAME[,NAME...] marks the run as a rerun of earlier slices: each NAME
 # is a slice directory basename of the <tag>-gles2 naming of tools/cts/log/README.md
@@ -84,7 +99,8 @@
 #   meta.txt     commit, session, rows, [reruns,] [replaces,] tree, boot_id_before, boot_id_after,
 #                kernel, lib, started, ended (key=value); lib is the two
 #                libraries' sha256 prefixes, then ,features=<list, + for space>
-#                when the build said which path the library has (build.sh)
+#                when the build said which path the library has (build.sh);
+#                shader_nir=yes|no|unknown follows it (the compile path above)
 #   chunks.tsv   row label cases status seconds kmsg resets ssh_after
 #                boot_same exit_line; status done|crash|hang|fault|lost,
 #                "-" where a value is unknown (a row never run, a lost capture)
@@ -169,7 +185,7 @@ usage() {
   exit 1
 }
 
-build= out= rows= reruns= replaces= tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
+need_nir=0 build= out= rows= reruns= replaces= tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
 while [ $# -gt 0 ]; do
   case $1 in
     --build) build=${2:?}; shift 2 ;;
@@ -179,12 +195,14 @@ while [ $# -gt 0 ]; do
     --session) session=${2:?}; shift 2 ;;
     --reruns) reruns=${2:?}; shift 2 ;;
     --replaces) replaces=${2:?}; shift 2 ;;
+    --shader-nir) need_nir=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h | --help) usage ;;
     *) echo "$me: unknown argument '$1'" >&2; usage ;;
   esac
 done
 [ -n "$rows" ] || usage
+case "${MALI_SHADER_NIR:-}" in 1) need_nir=1 ;; '' | 0) ;; *) echo "$me: MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 or 0" >&2; exit 2 ;; esac
 [ "$dry" = 1 ] || { [ -n "$build" ] && [ -n "$out" ] || usage; }
 [[ $rows =~ ^([0-9]+)-([0-9]+)$ ]] || { echo "$me: --rows wants A-B, not '$rows'" >&2; exit 1; }
 row_a=${BASH_REMATCH[1]} row_b=${BASH_REMATCH[2]}
@@ -209,6 +227,7 @@ mustpass=${MALI_DEQP_MUSTPASS:-$HERE/gles2-mustpass.txt}
 # The build directory (a dry run may go without one).
 main_ref=${MALI_DEQP_MAIN_REF:-origin/main}
 if [ -z "$build" ]; then
+  shader_nir=unknown
   commit='not given' on_main='skipped (no build)' lib_id='skipped (no build)' sha8='<sha8>'
   stage=$MALI_STAGE_ROOT/$sha8
 else
@@ -232,6 +251,15 @@ else
     printf '%s:%s\n' "$l" "$(sha256sum < "$build/lib/$l" | cut -c1-12)"; done | paste -sd,)
   lib_features=$(sed -n 's/^lib_features=//p' "$build/build.txt" | head -1)
   [ -z "$lib_features" ] || lib_id="$lib_id,features=${lib_features// /+}"
+  case " $lib_features " in
+    *" mali-shader-nir "*) shader_nir=yes ;;
+    "  ") shader_nir=unknown ;;
+    *) shader_nir=no ;;
+  esac
+  if [ "$need_nir" = 1 ] && [ "$shader_nir" != yes ]; then
+    echo "$me: --shader-nir: build.txt says lib_features=${lib_features:-<none>}, not mali-shader-nir (build the pair with tools/mali/panthor-gles/build.sh --shader-nir)" >&2
+    exit 1
+  fi
   lib_id=$(sed -n 's/^lib=//p' "$build/build.txt" | head -1 | grep . || echo "$lib_id")
 fi
 tree_rel=$(realpath --relative-to="$REPO" "$tree")
@@ -582,6 +610,7 @@ if [ "$dry" = 1 ]; then
     echo "$me: build $build, commit $commit, on $main_ref: $on_main$([ "$on_main" = yes ] || echo ' (a real run refuses it)')"
   fi
   echo "$me: library $lib_id"
+  echo "$me: compile path: shader_nir=$shader_nir (--shader-nir/MALI_SHADER_NIR=1 requires yes)"
   echo "$me: session $session, rows $row_a-$row_b of $tree_rel: $nrows row(s), $total case(s)"
   [ -z "$reruns" ] || echo "$me: reruns=$reruns"
   [ -z "$replaces" ] || echo "$me: replaces=$replaces"
@@ -665,7 +694,7 @@ fix_meta() {
   local k
   [ -f "$raw/meta.txt" ] || return 0
   cp "$raw/meta.txt" "$raw/meta.kv"
-  for k in commit session rows reruns replaces board tree boot_id_before boot_id_after kernel lib started ended; do
+  for k in commit session rows reruns replaces board tree boot_id_before boot_id_after kernel lib shader_nir started ended; do
     case $k in reruns | replaces | board) grep -q "^$k=" "$raw/meta.kv" || continue ;; esac
     printf '%s=%s\n' "$k" "$(sed -n "s/^$k=//p" "$raw/meta.kv" | tail -1)"
   done > "$raw/meta.txt"
@@ -685,6 +714,7 @@ mkdir -p "$raw/qpa" "$raw/kmsg" "$raw/log" "$out"
   [ "$MALI_BOARD" = nanopc-t6 ] || echo "board=$MALI_BOARD"
   echo "tree=$tree_rel"
   echo "lib=$lib_id"
+  echo "shader_nir=$shader_nir"
   echo "started=$(date -u +%FT%TZ)"
 } > "$raw/meta.txt"
 
