@@ -51,6 +51,8 @@ const LOWERED: &[&str] = &[
     "deqp_snbody_tan_fs_mediump_float",
     "deqp_snbody_tan_vs_highp_float",
     "deqp_snbody_tan_vs_mediump_vec4",
+    /* past the 16-bit pair's iand and ior since 667072f1f */
+    "deqp_snbody_atan_vs_mediump_vec4",
 ];
 
 /// The programs the path compiles to Mesa's words while the product
@@ -60,8 +62,10 @@ const PATH_ONLY: &[(&str, &str)] =
 
 /// The programs the path refuses, each with its refusal's text.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snbody_atan_fs_mediump_atan2vec3", "bi_emit_alu: iand"),
-    ("deqp_snbody_atan_vs_mediump_vec4", "bi_emit_alu: iand"),
+    /* past the 16-bit pair's iand and ior since 667072f1f: the range
+     * reduction's bcsel of a pair, `CSEL.v2u16` in Mesa (va_lower_isel's
+     * `bi_csel_from_mux`), which the BIR has no op for */
+    ("deqp_snbody_atan_fs_mediump_atan2vec3", "a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16"),
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
