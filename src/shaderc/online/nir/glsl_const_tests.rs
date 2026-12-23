@@ -12,8 +12,9 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     refused(
         SHC_STAGE_VERTEX,
         /* mediump: glsl_const.rs `reassociated` takes a highp operation
-         * only */
-        &vs("mediump vec4 m = a; gl_Position = (m * 2.0) * -3.0;"),
+         * only for an operand that is a tree of constants (a negated
+         * literal, exact at either width, it takes at mediump too) */
+        &vs("mediump vec4 m = a; gl_Position = (m * 2.0) * (3.0 * 1.1);"),
         "a constant expression that is no literal in a sum or product with a constant",
     );
     /* a highp `-3.0` (a negation of a literal) and a `const` variable's

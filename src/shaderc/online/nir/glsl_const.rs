@@ -1376,7 +1376,11 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
 /// a tree of literals, `const` variables' reads, `fadd`, `fmul` and
 /// `fneg`, is made the literal of its value, so the walk of
 /// `glsl::passes_nir` meets it and makes GLSL's swap; NIR folds the pair in
-/// fp32 before any narrowing, as it folds GLSL's.
+/// fp32 before any narrowing, as it folds GLSL's. A negated literal (a
+/// read-once `fneg` of a literal) for the operand is made its literal
+/// first, at either precision (a negation is exact), so the same rule
+/// takes the constant GLSL's walk meets (`-66.875 * d * -1.0`,
+/// random.all_features.fragment.82).
 ///
 /// A `const` variable's read, read by one operation, is made its literal
 /// at either precision wherever it is the constant operand of such an
@@ -1533,9 +1537,22 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
          * variable's read met there was made its literal above (`(l * C) *
          * (T * g)` of `const vec4 l, g`, GLSL's `g * (T * (l * C))`,
          * random.all_features.vertex.14) */
+        /* a negated literal (`-66.875`, ast_neg's `ir_unop_neg` of the
+         * literal), read by this operation alone, for this operation's
+         * own: its literal is the same value bit for bit at either
+         * precision (a negation rounds nothing), so it is made one and the
+         * rule beside a literal takes the constant GLSL's walk meets
+         * (`-66.875 * d * -1.0`, GLSL's `(-66.875 * -1.0) * d`,
+         * random.all_features.fragment.82) */
+        let negated_literal = |c: ValueId| {
+            uses[c.0 as usize] == 1 && matches!(m.def(c), Some(&Op::Alu(AluOp::Fneg, t)) if literal(t[0].val))
+        };
         let c = if (literal(met) || const_read(met)) && m.prec_of(v) == Prec::High {
             s[at].val
         } else if literal(s[at].val) {
+            met
+        } else if negated_literal(s[at].val) {
+            make(s[at].val, &mut to)?;
             met
         } else {
             continue;
