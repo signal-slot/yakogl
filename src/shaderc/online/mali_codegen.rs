@@ -877,9 +877,55 @@ impl ProgramReads {
     }
 }
 
+/// Whether the link asks the shader NIR path (mali/snir/product.rs,
+/// docs/notes/mali-shader-nir.md section 7.1) for a program. With
+/// `mali-shader-nir` always: that is the product's route. A `host-test`
+/// build without the feature carries the same route and takes it only on
+/// a thread that turned it on ([`set_shader_nir_route`]), so that one
+/// test binary checks the product the feature builds (the glmark2 board
+/// build, tests/mali_glmark2_corpus.rs) while every other test keeps the
+/// old path. Off by default; per thread, so tests in parallel do not race.
+#[cfg(feature = "mali-shader-nir")]
+pub fn shader_nir_route() -> bool {
+    true
+}
+
+#[cfg(all(feature = "host-test", not(feature = "mali-shader-nir"), not(target_os = "none")))]
+std::thread_local! {
+    /// [`shader_nir_route`] on this thread.
+    static SHADER_NIR_ROUTE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// [`shader_nir_route`] of a `host-test` build without `mali-shader-nir`:
+/// this thread's switch.
+#[cfg(all(feature = "host-test", not(feature = "mali-shader-nir"), not(target_os = "none")))]
+pub fn shader_nir_route() -> bool {
+    SHADER_NIR_ROUTE.with(|c| c.get())
+}
+
+/// A bare-metal `host-test` build has no thread-local switch: the old path.
+#[cfg(all(feature = "host-test", not(feature = "mali-shader-nir"), target_os = "none"))]
+pub fn shader_nir_route() -> bool {
+    false
+}
+
+/// Turns this thread's route to the shader NIR path on or off
+/// ([`shader_nir_route`]) and returns what it was. With `mali-shader-nir`
+/// the route is always on and this changes nothing.
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+pub fn set_shader_nir_route(on: bool) -> bool {
+    #[cfg(feature = "mali-shader-nir")]
+    {
+        let _ = on;
+        true
+    }
+    #[cfg(not(feature = "mali-shader-nir"))]
+    SHADER_NIR_ROUTE.with(|c| c.replace(on))
+}
+
 /// The two sources of a program and its attribute map (gl/program.rs
 /// `attrib_layout`, `None` when the link keeps the front end's locations).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 #[derive(Clone, Copy)]
 pub struct Sources<'p> {
     pub vs: &'p [u8],
@@ -944,7 +990,7 @@ pub type ReadsAtVertexLocations =
 /// [`MaliCodegen::compile_program_stage`]: the stage, the program's
 /// sources, the program's mark on the record, the scratch and the keep
 /// region.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 pub type CompileProgramStage =
     for<'s> fn(u32, Sources<'_>, u64, &'s Arena<'s>, &'static Arena<'static>) -> Option<(ShcShader, Blocks<'s>)>;
 
@@ -987,11 +1033,11 @@ pub struct MaliCodegen {
     /// One stage of a program through the shader NIR path
     /// (`mali::compile_program_stage`); None when the path does not take
     /// the program.
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     pub compile_program_stage: CompileProgramStage,
     /// The refusal a record waits for its program with
     /// (`mali::MaliShader::awaits_program`); None for every other shader.
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     pub awaits_program: fn(&ShcShader) -> Option<MaliError>,
     /// The C library of the constant folds.
     #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]

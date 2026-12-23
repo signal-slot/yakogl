@@ -16,6 +16,17 @@
 //! MALI_GLMARK2_WRITE=1 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture
 //! ```
 //!
+//! The verdicts are those of the product the glmark2 board build runs
+//! (`tools/cts/mali-glmark2-build.sh`, the pair with `mali-shader-nir`):
+//! the test turns this thread's route to the shader NIR path on
+//! (`mali_codegen::set_shader_nir_route`, docs/notes/mali-shader-nir.md
+//! section 7.1), so a `host-test` build without the feature links through
+//! the same route as the build with it, and both rows below hold the same
+//! fixture. A stage the old path refuses and the shader NIR path may own
+//! compiles and waits for its program (`MaliShader::awaits_program`); its
+//! verdict is then the link's. Other Mali builds (the Zephyr and dEQP
+//! images) keep the old path alone: an `ok` here is the glmark2 build's.
+//!
 //! Each shader is compiled as glCompileShader compiles it; each program an
 //! index entry links ([`PROGRAMS`]) whose two stages compile is built as
 //! glLinkProgram builds it on the Mali (`src/gl/program.rs`): the vertex
@@ -23,8 +34,10 @@
 //! then the link. Per scene, stage and shader the verdict is `ok`, the
 //! compile refusal (`MaliError::message`'s text, or the whole log when the
 //! refusal is not the code generator's), or `link <vs>+<fs>: <log>`, the
-//! first refusal of a program the shader is in. A shader whose partner is
-//! refused is `ok` itself. A scene is compile-clean when every one of its
+//! first refusal of a program the shader is in. A link refusal that names
+//! its stage (`refused this vertex shader`, `refused this fragment shader`:
+//! a stage that waited for its program) is that stage's alone. A shader
+//! whose partner is refused is `ok` itself. A scene is compile-clean when every one of its
 //! shaders is `ok`: all of its programs compile and link. The test prints
 //! every verdict, `verdict: <key>: <verdict>` (with `--nocapture`); that is
 //! the input of `tools/cts/glmark2-mali-tally.py --host-verdicts`.
@@ -34,6 +47,7 @@
 //! and is printed; the second command above lists it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use core::ffi::c_char;
 use std::collections::BTreeMap;
@@ -213,6 +227,8 @@ fn short(file: &str) -> (&'static str, &str) {
 
 #[test]
 fn mali_glmark2_verdicts_only_move_forward() {
+    /* the glmark2 board build's route: through the shader NIR path */
+    yakogl::shaderc::online::mali_codegen::set_shader_nir_route(true);
     let named = std::env::var_os("GLMARK2_CORPUS");
     let dir = match &named {
         Some(d) => std::path::PathBuf::from(d),
@@ -289,8 +305,16 @@ fn mali_glmark2_verdicts_only_move_forward() {
                 tried.insert(key.clone(), link(&vs_src, vs, &mut fs));
             }
             if let Err(m) = &tried[&key] {
-                for s in [&v, &f] {
-                    why.entry(s.clone()).or_insert_with(|| format!("link {p}: {m}"));
+                /* a refusal that names its stage is that stage's alone */
+                let charged: &[&String] = if m.contains("refused this vertex shader") {
+                    &[&v]
+                } else if m.contains("refused this fragment shader") {
+                    &[&f]
+                } else {
+                    &[&v, &f]
+                };
+                for s in charged {
+                    why.entry((*s).clone()).or_insert_with(|| format!("link {p}: {m}"));
                 }
             }
         }
@@ -317,7 +341,8 @@ fn mali_glmark2_verdicts_only_move_forward() {
         keys.sort_by_key(|k| (k.split(' ').next().unwrap().parse::<usize>().unwrap(), k.to_string()));
         let mut out = String::from(
             "# tests/mali_glmark2_corpus.rs: the glmark2 shaders, per scene, the Mali compiler compiles and links\n\
-             # (glmark2 22c527cb). Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).\n",
+             # (glmark2 22c527cb), as the glmark2 board build (mali-shader-nir) compiles them; other Mali\n\
+             # builds keep the old path alone. Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).\n",
         );
         for k in keys.into_iter().filter(|k| m[*k] == "ok") {
             out.push_str(&format!("{k}: ok\n"));

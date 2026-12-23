@@ -1,5 +1,6 @@
 # tests/mali_glmark2_corpus.rs: the glmark2 shaders, per scene, the Mali compiler compiles and links
-# (glmark2 22c527cb). Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).
+# (glmark2 22c527cb), as the glmark2 board build (mali-shader-nir) compiles them; other Mali
+# builds keep the old path alone. Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).
 0 build:use-vbo=false fs 4748: ok
 0 build:use-vbo=false vs ace2: ok
 1 build:use-vbo=true fs 4748: ok
