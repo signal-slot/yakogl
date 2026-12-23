@@ -2,9 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gl-npot-2darray-levels: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. Shared: src/gl/texture.rs npot_mip_chains keeps only level 0 of a NPOT
-# 2D array (K4, docs/notes/pvr-npot-array-levels.md). Fixed by abfff918, which
+# Fail. The cause, stated once for both 2D-array families: src/gl/texture.rs
+# npot_mip_chains (fn at line 1428 on the tip) kept only level 0 of a NPOT 2D
+# array (K4, docs/notes/pvr-npot-array-levels.md). Fixed by abfff918, which
 # the builds of these cases (df957890) do not have. Under #313.
+# This file holds the texture.specification cases and the 63x63x63 filtering
+# sizes; pvr-2darray-mip-filtering.txt holds the other texture.filtering.2d_array
+# cases (combinations, 3x7x5) of the same cause. The names stay separate
+# because tests/es3_2darray_mip_filtering_pvr.rs names the latter.
 dEQP-GLES3.functional.texture.specification.*_2d_array	^Image comparison failed$
 dEQP-GLES3.functional.texture.specification.texstorage3d.size.2d_array_*	^Image comparison failed$
 
