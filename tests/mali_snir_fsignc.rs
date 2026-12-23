@@ -42,6 +42,10 @@ const LOWERED: &[&str] = &[
     "deqp_fsignc_trig_vertex_74",
     "deqp_fsignc_trig_vertex_93",
     "deqp_fsignc_allf_vertex_83",
+    "deqp_fsignc_trig_vertex_51",
+    "deqp_fsignc_allf_vertex_26",
+    "deqp_fsignc_allf_vertex_28",
+    "deqp_fsignc_allf_vertex_58",
 ];
 
 /// The product's gap of each program it still refuses (the old walk's).
@@ -51,6 +55,7 @@ const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 /// refuses them, each with the product's gap; why the product does not
 /// take the path, when the test was written, in the comment.
 const PATH_ONLY: &[(&str, &str)] = &[
+    ("deqp_fsignc_trig_vertex_26", ARITH),
     /* scope::owns: a read of the local v_color has no precision class
      * (Prec::Unknown) */
     ("deqp_fsignc_trig_vertex_64", ARITH),
@@ -61,20 +66,7 @@ const PATH_ONLY: &[(&str, &str)] = &[
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: a call to tan (Mesa's body is not translated yet) */
-    ("deqp_fsignc_trig_vertex_26", ARITH),
-    /* the path: a grafted right-hand side with a shared value */
-    ("deqp_fsignc_trig_vertex_51", ARITH),
-    /* the path: glsl_const, a folded constant read through a swizzle */
-    ("deqp_fsignc_allf_vertex_26", ARITH),
-    /* the path: a call to tan */
-    ("deqp_fsignc_allf_vertex_28", ARITH),
-    /* the path: glsl_const, a folded constant read through a swizzle */
-    ("deqp_fsignc_allf_vertex_58", ARITH),
-    /* the path: a call to tan */
-    ("deqp_fsignc_allf_vertex_93", ARITH),
-];
+const REFUSED: &[(&str, &str)] = &[/* the path: a call to tan */ ("deqp_fsignc_allf_vertex_93", ARITH)];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

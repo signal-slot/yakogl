@@ -75,22 +75,15 @@ const LOWERED: &[&str] = &[
     "deqp_snir_explog_shape_sqrtlog2",
     "deqp_snir_explog_shape_expivec",
     "deqp_snir_explog_shape_loglog",
+    "deqp_fcoord16_exp15",
+    /* shaders.random.all_features.fragment.81 */
+    "deqp_snir_explog_5dec10211fab342e",
 ];
 
 /// The programs whose first stop on the path is another class's, each
 /// with the product's gap; the path's own step, when the test was
 /// written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* shaders.random.all_features.fragment.81; the path: a call to tan
-     * (Mesa's body is not translated yet, the TAN class) */
-    (
-        "deqp_snir_explog_5dec10211fab342e",
-        "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)",
-    ),
-    /* shaders.random.exponential.fragment.15; the path: a swizzle of a
-     * swizzle (the SWZK class) */
-    ("deqp_fcoord16_exp15", "a gl_FragColor lane other than the varying's own lane or a constant"),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

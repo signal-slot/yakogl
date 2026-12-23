@@ -49,22 +49,13 @@ const LOWERED: &[&str] = &[
     "deqp_snsc_exp38",
     "deqp_snsc_sconv4",
     "deqp_snsc_sconv47",
+    "deqp_snsc_allf40",
+    "deqp_snsc_tex24",
 ];
-
-/// The product's gaps of the programs still refused.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: a value read through two different swizzles of swizzles
-     * (statements.rs `chains`) */
-    ("deqp_snsc_allf40", ARITH),
-    /* the path: a look-up and a uniform of the block (where Mesa declares
-     * the sampler among the uniforms, #25284) */
-    ("deqp_snsc_tex24", FRAGCOLOR),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The refusal this file is about: no program of it stops there any more.
 const SITE: &str = "a mediump variable of one lane read alone at 32 bits";
