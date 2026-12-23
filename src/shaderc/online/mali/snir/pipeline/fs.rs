@@ -52,7 +52,7 @@ use super::super::opt_undef;
 use super::super::remove_dead_variables;
 use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType};
 use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
-use super::guards_io::{constant_io_offsets, no_builtin_input, no_noperspective_load, no_sample_mask_store};
+use super::guards_io::{no_builtin_input, no_noperspective_load, no_sample_mask_store};
 use super::guards_vars::no_constant_local_array;
 use super::link::{final_places, link_stages, link_uniforms_sizes};
 use super::loops::{bi_optimize_late, bi_optimize_loop, gl_nir_opts};
@@ -214,7 +214,11 @@ pub(super) fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Vec4))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.guard(sh, "nir_lower_io_indirect_loads", constant_io_offsets)?;
+    /* no nir_lower_io_indirect_loads: Panfrost's support_indirect_inputs
+     * has MESA_SHADER_FRAGMENT (bifrost_compile.h:146-148), so a varying
+     * array read at a run-time index stays an input load at that offset,
+     * which nir_unlower_io_to_vars makes an array deref again and
+     * pan_shader.c:568-569 a search on the index */
     run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
     run.pass(sh, "nir_remove_dead_variables", |sh| {
