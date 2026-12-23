@@ -61,7 +61,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::fmath;
-use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Prec, Splat, Src, ValueId};
+use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Splat, Src, ValueId};
 
 use super::super::MaliError;
 use super::fold_libm;
@@ -1387,13 +1387,18 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
 /// before that pass: the same swap, and the same constant once NIR has
 /// folded the pair. Taken only where that holds bit for bit:
 ///
-/// - a highp `fadd` or `fmul` of the source (`Origin::Plain`) with one
-///   constant operand, the other a tree of the same operation in which
-///   GLSL's walk meets a literal first (the operand's partner after the
-///   swap; a constant expression there stays refused);
+/// - an `fadd` or `fmul` of the source (`Origin::Plain`), highp or mediump,
+///   with one constant operand, the other a tree of the same operation in
+///   which GLSL's walk meets a literal first (the operand's partner after
+///   the swap; a constant expression there stays refused). GLSL folds a
+///   mediump constant expression in fp32 as a highp one
+///   (ir_constant_expression.cpp), and the literal is that value:
+///   random.all_features.fragment.50's `(y * 0.5) * x`;
 /// - the operand is read by this operation alone and is a tree of
-///   literals, `fadd`, `fmul` and `fneg` of one width: NIR folds each of
-///   them in fp32 as [`evaluate`] does, rounding each step.
+///   literals, `const` variables' reads (GLSL's constant propagation makes
+///   each its initializer's literal before glsl_to_nir, as in
+///   [`reassociated_int`]), `fadd`, `fmul` and `fneg` of one width: NIR
+///   folds each of them in fp32 as [`evaluate`] does, rounding each step.
 ///
 /// The other way round, at any precision: a literal operand, and the
 /// constant expression GLSL's walk meets in the other tree is no literal
@@ -1446,7 +1451,7 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     fn exact(m: &Module<'_>, v: ValueId, w: usize, depth: u32) -> bool {
         match m.def(v) {
             Some(Op::ConstF32(_)) => true,
-            Some(&Op::LoadLocal { local, index: None, .. }) => depth > 0 && const_init(m, local.0).is_some(),
+            Some(&Op::LoadLocal { local, index: None, .. }) => const_init(m, local.0).is_some(),
             Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s)) if depth < 16 && width(m, v) == w => {
                 let n = if a == AluOp::Fneg { 1 } else { 2 };
                 s[..n].iter().all(|x| exact(m, x.val, w, depth + 1))
@@ -1521,11 +1526,11 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             }
         }
         let Some(met) = meets(&tree, &konst, a, s[1 - at].val, 0) else { continue };
-        /* the constant to make a literal: this operation's own (highp), or,
+        /* the constant to make a literal: this operation's own, or,
          * beside a literal of this operation, the one GLSL's walk meets
          * (any precision: GLSL swaps the literal next to it, and NIR folds
          * the pair in fp32 as it folds the literal made of it) */
-        let c = if literal(met) && m.prec_of(v) == Prec::High {
+        let c = if literal(met) {
             s[at].val
         } else if literal(s[at].val) {
             met

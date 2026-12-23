@@ -20,6 +20,20 @@
 //! a temporary's tree as it drops an r-value's (`builtin_tree`). A named
 //! local of the source assigned a call stays refused.
 //!
+//! Three more (fragment 89, vertex 58 and 7) give Mesa's words since the
+//! path's later work on main. Two (fragment 49 and 95) stopped at a swizzle
+//! of a constant in a 16-bit tree (from_ir/precision.rs, item J2); since the
+//! path reads that constant and then swizzles it, as Mesa's glsl_to_nir does
+//! (tests/mali_snir_stmt_misc.rs), they give Mesa's words too. Fragment 71
+//! stays refused at a mediump `!b` of one lane (`bi_emit_alu: inot`, 16
+//! bits, one lane): selecting it (`LSHIFT_OR.v2i16 #0, a.not, #0`) gives
+//! fragment 71 Mesa's words, but it also lets random.all_features.fragment.5
+//! (deqp_snir_stmisc_c82bb72fd717c223, deqp_constres_nzb_allfeat_fragment_5)
+//! through to other words than Mesa's: a mediump sum of a folded constant
+//! and `atan`'s lanes that is read as a highp texture coordinate is added
+//! in 16 bits and then converted, where Mesa converts `atan`'s lanes and
+//! adds the constant in 32 bits (`FADD_IMM.f32`). The row waits for that.
+//!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
@@ -53,26 +67,29 @@ const LOWERED: &[&str] = &[
      * (exp2; log) */
     "deqp_sncf2_af_fragment_77",
     "deqp_sncf2_af_vertex_26",
+    /* the integer sum or product GLSL's reassociate_constant reorders,
+     * and the chain of three or more additions or multiplications: Mesa's
+     * words since the path's later work */
     "deqp_sncf2_af_fragment_89",
     "deqp_sncf2_af_vertex_58",
     "deqp_sncf2_af_vertex_7",
+    /* a swizzle of a constant in a 16-bit tree (item J2), read and then
+     * swizzled */
+    "deqp_sncf2_af_fragment_49",
+    "deqp_sncf2_af_fragment_95",
 ];
 
-/// The product's gaps of the programs still refused.
+/// The product's gap of the program still refused.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const UNIFORM16: &str = "a mediump fragment shader uniform other than a float";
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: two built-ins' calls inside one if's condition (cf.rs) */
-    ("deqp_sncf2_af_fragment_49", UNIFORM16),
-    /* the path: an integer sum or product GLSL's reassociate_constant
-     * reorders (past the unread temporary of asin's call) */
+    /* the path: `bi_emit_alu: inot`, a mediump `!b` of one lane (past the
+     * integer sum GLSL's reassociate_constant reorders); the row waits for
+     * random.all_features.fragment.5's 16-bit sum before a texture
+     * coordinate (this file's head) */
     ("deqp_sncf2_af_fragment_71", ARITH),
-    /* the path: a swizzle of a constant in a 16-bit tree (item J2; past
-     * the unread temporary of log's call) */
-    ("deqp_sncf2_af_fragment_95", ARITH),
 ];
 
 /// The refusal the references were drawn for: no program stops there.
