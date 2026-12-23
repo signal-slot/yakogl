@@ -7319,26 +7319,44 @@ impl<'a> Lower<'_, 'a> {
                     acc
                 }
                 (BaseType::Struct(sname), BaseType::Struct(other)) if sname == other => {
-                    let ra = self.struct_temp(lhs, sname, out)?;
-                    let rb = self.struct_temp(rhs, sname, out)?;
-                    let mut shapes: AVec<(ir::ScalarType, u8)> = AVec::new();
-                    self.struct_leaf_shapes(sname, 0, &mut shapes)?;
+                    /* a structure uniform is read leaf by leaf where it is
+                     * compared, as GLSL's per-field compare reads it: no
+                     * temporary copy of it */
+                    let ua = self.is_struct_uniform_chain(lhs);
+                    let ub = self.is_struct_uniform_chain(rhs);
+                    let ra = if ua { ir::LocalId(0) } else { self.struct_temp(lhs, sname, out)? };
+                    let rb = if ub { ir::LocalId(0) } else { self.struct_temp(rhs, sname, out)? };
+                    let mut shapes: AVec<Leaf<'a>> = AVec::new();
+                    self.struct_leaf_list(sname, "", 0, &mut shapes)?;
                     let mut acc: Option<Src> = None;
-                    for (k, &(scalar, w)) in shapes.as_slice().iter().enumerate() {
-                        let x = self.push_instr(Op::LoadLocal {
-                            local: ir::LocalId(ra.0 + k as u32),
-                            index: None,
-                            comps: w,
-                        })?;
-                        out.push(self.a, Node::Instr(ir::InstrId(x.0)))?;
-                        let y = self.push_instr(Op::LoadLocal {
-                            local: ir::LocalId(rb.0 + k as u32),
-                            index: None,
-                            comps: w,
-                        })?;
-                        out.push(self.a, Node::Instr(ir::InstrId(y.0)))?;
-                        let eq = self.all_equal(Src::id(x), Src::id(y), w, scalar, out)?;
-                        self.leaf_compare_class(sname, k, scalar, x)?;
+                    for (k, lf) in shapes.as_slice().iter().enumerate() {
+                        let (scalar, w) = (lf.scalar, lf.comps);
+                        let mut side = |this: &mut Self, uni: bool, e: ExprId, base: ir::LocalId| -> R<'a, Src> {
+                            if uni {
+                                let load = match lf.element {
+                                    Some(el) => LeafLoad::Element(el),
+                                    None => LeafLoad::Value,
+                                };
+                                match this.uniform_leaf(e, lf.path, load, w, out)? {
+                                    Some(v) => Ok(v),
+                                    None => {
+                                        Err(this.err(sname, "a struct value that is not a variable is not lowered yet"))
+                                    }
+                                }
+                            } else {
+                                let x = this.push_instr(Op::LoadLocal {
+                                    local: ir::LocalId(base.0 + k as u32),
+                                    index: None,
+                                    comps: w,
+                                })?;
+                                out.push(this.a, Node::Instr(ir::InstrId(x.0)))?;
+                                Ok(Src::id(x))
+                            }
+                        };
+                        let x = side(self, ua, lhs, ra)?;
+                        let y = side(self, ub, rhs, rb)?;
+                        let eq = self.all_equal(x, y, w, scalar, out)?;
+                        self.leaf_compare_class(sname, k, scalar, x.val)?;
                         acc = Some(self.and_bools(acc, eq, out)?);
                     }
                     acc
@@ -7501,6 +7519,19 @@ impl<'a> Lower<'_, 'a> {
         let tmp = Local { name: "", id, comps: 1, run, value: None };
         self.struct_fill(e, tmp, BaseType::Struct(sname), sname, out)?;
         Ok(id)
+    }
+
+    /// Whether `e` is a structure uniform or a member of one that is a
+    /// structure, with no index: its leaves are read from the block.
+    fn is_struct_uniform_chain(&self, e: ExprId) -> bool {
+        match *self.ast.expr(e) {
+            Expr::Ident(u) => self.uniform_ident(u).is_some(),
+            Expr::Field(b, _) => {
+                let bt = self.types.of(b);
+                matches!(bt.base, BaseType::Struct(_)) && !bt.is_array() && self.is_struct_uniform_chain(b)
+            }
+            _ => false,
+        }
     }
 
     /// Each leaf of `sname`'s scalar kind and width, in slot order.

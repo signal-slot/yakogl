@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A program of the form of dEQP-GLES2 shaders.struct.uniform.{equal,not_equal}_{vertex,fragment}, for tests/mali_snir_structeq.rs.

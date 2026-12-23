@@ -349,18 +349,39 @@ fn sole_reader(m: &Module<'_>, v: ValueId) -> Option<ValueId> {
     found
 }
 
-/// The local of the first operand of a field's compare ([`structure_compare`]).
-fn compare_leaf(m: &Module<'_>, v: ValueId) -> Option<LocalId> {
+/// The member of a structure uniform that `x` reads (a `LoadUniform` of a
+/// row named `s.member`): whether the structure is flat (no structure or
+/// array member of it, which `compare_fields` has no locals to place).
+fn struct_uniform_leaf(m: &Module<'_>, x: Src) -> Option<bool> {
+    let Some(&Op::LoadUniform { dword_off, .. }) = m.def(x.val) else { return None };
+    let u = m.uniforms.iter().find(|u| {
+        (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1))).contains(&u32::from(dword_off))
+    })?;
+    let dots = u.name.matches('.').count();
+    (dots >= 1).then_some(dots == 1 && !u.name.contains('['))
+}
+
+/// The local of a field's compare ([`structure_compare`]): the first
+/// operand's, else the second's. `Some(None)` when both operands are
+/// members of flat structure uniforms.
+fn compare_leaf(m: &Module<'_>, v: ValueId) -> Option<Option<LocalId>> {
     use AluOp::*;
     let c = match *m.def(v)? {
         Op::Alu(Ball, b) => b[0].val,
         _ => v,
     };
     let Op::Alu(Feq | Ieq, s) = *m.def(c)? else { return None };
-    match *m.def(s[0].val)? {
-        Op::LoadLocal { local, index: None, .. } => Some(local),
+    let local = |x: Src| match m.def(x.val) {
+        Some(&Op::LoadLocal { local, index: None, .. }) => Some(local),
         _ => None,
+    };
+    if let Some(l) = local(s[0]) {
+        return Some(Some(l));
     }
+    if let Some(l) = local(s[1]) {
+        return Some(Some(l));
+    }
+    (struct_uniform_leaf(m, s[0])? && struct_uniform_leaf(m, s[1])?).then_some(None)
 }
 
 /// The value `v` is a compare of two leaves of local structures (a
@@ -368,7 +389,10 @@ fn compare_leaf(m: &Module<'_>, v: ValueId) -> Option<LocalId> {
 /// `all_equal`.
 fn structure_compare(m: &Module<'_>, v: ValueId) -> bool {
     use AluOp::*;
-    let leaf = |x: Src| matches!(m.def(x.val), Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local));
+    let leaf = |x: Src| {
+        matches!(m.def(x.val), Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local))
+            || struct_uniform_leaf(m, x).is_some()
+    };
     match m.def(v) {
         Some(&Op::Alu(Feq | Ieq, c)) => leaf(c[0]) && leaf(c[1]),
         Some(&Op::Alu(Ball, b)) => matches!(m.def(b[0].val), Some(&Op::Alu(Feq | Ieq, c)) if leaf(c[0]) && leaf(c[1])),
@@ -570,7 +594,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* leaf i's compare: the first one's is the first join's
          * operand, leaf i's (i >= 1) its join's second */
         let mut eqs = [ValueId(0); 64];
-        let mut leaves = [LocalId(0); 64];
+        let mut leaves = [None; 64];
         for i in 0..=n {
             let e = if i == 0 {
                 let Some(&Op::Alu(_, s)) = m.def(joins[0]) else { return Err(bad()) };
@@ -583,7 +607,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             leaves[i] = compare_leaf(m, e).ok_or_else(bad)?;
         }
         let mut runs = [(0usize, 0usize); 64];
-        super::aggregates::compare_fields(m, &leaves[..=n], &mut runs).ok_or_else(bad)?;
+        if leaves[..=n].iter().all(Option::is_none) {
+            /* two structure uniforms: flat, each leaf a field of its own */
+            for (i, r) in runs.iter_mut().enumerate().take(n + 1) {
+                *r = (i, 1);
+            }
+        } else {
+            let mut ls = [LocalId(0); 64];
+            for (l, x) in ls.iter_mut().zip(&leaves[..=n]) {
+                *l = (*x).ok_or_else(bad)?;
+            }
+            super::aggregates::compare_fields(m, &ls[..=n], &mut runs).ok_or_else(bad)?;
+        }
         let k = 1 + joins[..n].iter().position(|&j| j == v).ok_or_else(bad)?;
         let (start, len) = runs[k];
         let op = if structure_ne(m, v) { NirOp::Ior } else { NirOp::Iand };
