@@ -34,9 +34,10 @@
 //!
 //! Refused by name: a structure holding a sampler (tex.rs splits a
 //! structure of samplers only), a built-in structure (`gl_DepthRange`), a
-//! leaf whose row's type is no float, int or bool one, and an element of
-//! an array of structures read at a run-time index (the front end makes
-//! that a select among the elements' rows, not built).
+//! leaf whose row's type is no float, int or bool one. A leaf member of an
+//! element of an array of structures read at a run-time index (`s[i].a`,
+//! which the front end makes a select among the elements' rows) is
+//! aggregate_uniform.rs's.
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::vars::{uniform_type, At};
@@ -45,11 +46,11 @@ use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
 /// The most links of a member's chain (lower.rs bounds a structure's
 /// nesting at 16, an element and a column at most two more).
-const MAX_LINKS: usize = 20;
+pub(super) const MAX_LINKS: usize = 20;
 
 /// One link of a member's chain, as its name spells it.
 #[derive(Clone, Copy, Debug)]
-enum Link<'a> {
+pub(super) enum Link<'a> {
     /// `[k]`: an array's element (or a matrix's column).
     Elem(u32),
     /// `.f`: a structure's field.
@@ -82,7 +83,7 @@ fn under(name: &str, p: &str) -> bool {
 }
 
 /// The links of `rest`, the part of a row's name after a path.
-fn links<'a>(rest: &'a str, out: &mut [Link<'a>; MAX_LINKS]) -> Option<usize> {
+pub(super) fn links<'a>(rest: &'a str, out: &mut [Link<'a>; MAX_LINKS]) -> Option<usize> {
     let mut n = 0;
     let mut r = rest;
     while !r.is_empty() {
