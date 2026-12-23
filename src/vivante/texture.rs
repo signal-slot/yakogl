@@ -38,7 +38,7 @@ use super::state::*;
 /// writes (`etna_log2_fixp88`, `(int32_t)(log2f(v) * 256)`). The target has no
 /// libm, so the fraction is taken bit by bit: squaring m in [1, 2) doubles its
 /// log2, so the square reaching 2 means the next fraction bit is 1.
-fn log2_fixp88(v: u32) -> u32 {
+pub(crate) fn log2_fixp88(v: u32) -> u32 {
     if v == 0 {
         return 0;
     }
