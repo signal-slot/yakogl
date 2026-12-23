@@ -201,8 +201,8 @@ pub fn window_msaa() -> bool {
 /// (6 for a cube, the depth of a 3D texture, 1 for 2D) and level count?
 /// `None`: the GL core lays the texture out as its linear chain, as it does
 /// for every texture of a back end that answers nothing else (the V3D, the
-/// PowerVR, the Mali, and the GC7000 until docs/notes/gc-tiled-storage.md
-/// item tiled-alloc-upload; a mock table's build too). `Some`: the GL core
+/// PowerVR, the Mali, and the GC7000 while `vivante::owned::enabled` is off,
+/// docs/notes/gc-tiled-storage.md; a mock table's build too). `Some`: the GL core
 /// allocates `bytes` on `align`, takes each level's offset from the layout,
 /// and moves the texture's texels only through [`write_texels`] and
 /// [`read_texels`] ("owned", `gl::texture::owned_layout_of`).

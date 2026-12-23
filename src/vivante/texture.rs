@@ -463,6 +463,23 @@ fn build_descriptor(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, plane: u32)
 
 /// The words of `t`'s descriptor into `desc` (all zero on entry).
 fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
+    /* a binding whose storage this back end owns (owned.rs) is that one
+     * TILED resource: Mesa's words for it (owned_desc.rs), plane 1 the
+     * companion's. The levels are the ones the binding hands over, through
+     * BASELOD's base level; each is where the storage's layout has it. */
+    if t.owned != 0 {
+        let levels = t.mip_levels.max(t.base_level.saturating_add(1)).clamp(1, super::owned::MAX_LEVELS as u8);
+        let words = super::owned::bind_layout(t, levels)
+            .and_then(|l| super::owned_desc::owned_descriptor(&l, t, t.base_gpu))
+            .and_then(|d| if plane == 1 { d.companion } else { Some(d.words) });
+        if let Some(w) = words {
+            *desc = w;
+            return;
+        }
+        /* never for a binding the GL core marked: its layout is this
+         * module's own answer */
+        crate::glog_once!("vivante: an owned binding has no owned descriptor (format {})", t.format);
+    }
     let fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
     /* a mipmapped layered texture, and one with 64-bit texels, is sampled
      * from its tiled copy (tiled_copy.rs) */
@@ -727,7 +744,11 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
      * its companion slot -- or, with no companion slot or no copy, the black
      * texel in both, by name. */
     let wide = wide128_sampled(t);
-    let planes = wide && companion.is_some() && super::tiled_copy::lookup(t, super::backend::gc_kick_id()).is_some();
+    /* the planes are the tiled copy's, or the storage's own when the back
+     * end owns its layout (owned.rs) */
+    let planes = wide
+        && companion.is_some()
+        && (t.owned != 0 || super::tiled_copy::lookup(t, super::backend::gc_kick_id()).is_some());
     let undecoded = t.incomplete == 0 && !gc_texfmt(t.format).decoded && !planes;
     if undecoded && wide {
         crate::glog_once!(

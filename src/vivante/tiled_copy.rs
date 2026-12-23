@@ -142,7 +142,14 @@ fn cache() -> &'static mut Cache {
 ///
 /// And a texture with 64-bit texels always, whatever its type and levels
 /// (`wide_texels`).
+///
+/// Never a binding whose storage the back end owns (`t.owned`,
+/// [`super::owned`]): that storage is the tiled resource itself, and its
+/// descriptor names it ([`super::owned_desc`]).
 pub fn wanted(t: &GlesTextureBind) -> bool {
+    if t.owned != 0 {
+        return false;
+    }
     let layered = t.type_ == GLES_TEXTYPE_CUBE || t.type_ == GLES_TEXTYPE_2D_ARRAY || t.type_ == GLES_TEXTYPE_3D;
     let padded = t.stride_texels * t.height != align4(t.width) * align4(t.height);
     (layered && (t.mip_levels > 1 || padded) || wide_texels(t))
@@ -168,8 +175,10 @@ pub fn wanted(t: &GlesTextureBind) -> bool {
 /// texels too, and Mesa keeps such a texture TILED whatever it is bound for
 /// (etnaviv_resource.c:592-594). Only while it is sampled that way: a class
 /// the mask does not hold is sampled as the black texel, and makes no copy.
+///
+/// Not an owned binding (`t.owned`): its storage is TILED on a page already.
 fn wide_texels(t: &GlesTextureBind) -> bool {
-    gles_texfmt_bytes(t.format) == 8 || super::texture::wide128_sampled(t)
+    t.owned == 0 && (gles_texfmt_bytes(t.format) == 8 || super::texture::wide128_sampled(t))
 }
 
 /// Bytes a texel of the copy takes: a 128-bit texel is two 8-byte ones, one
@@ -201,9 +210,11 @@ pub fn second_plane_offset(t: &GlesTextureBind, level: u32) -> usize {
 /// and every plain 2D one too, tiled like a layered one, because Mesa never
 /// lets this core's vertex stage read a linear texture (tools/vivante golden
 /// mode 26: every level is resolved into a TILED texture first).
+/// An owned binding (`t.owned`) is TILED as it is, in either stage.
 fn wanted_vs(t: &GlesTextureBind) -> bool {
     wanted(t)
         || (t.type_ == GLES_TEXTYPE_2D
+            && t.owned == 0
             && t.incomplete == 0
             && !t.cpu.is_null()
             && !super::texture::is_block_format(t.format))

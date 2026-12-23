@@ -373,6 +373,40 @@ on the Armadillo-X2 standing in for the Verdin i.MX8MP): the texture.units,
 texture.size.cube, texture.mipmap/filtering cube, 2d_array and 3d images,
 gl_test and glmark2 terrain, from one origin/main commit with items 1 to 7.
 
+### Item 2 as built (tiled-alloc-upload)
+
+`src/vivante/owned.rs` `layout_of` is the class predicate and the layout
+(`PAD_X` 16 is the one place that says the padding), `hooks.rs` holds the
+three hook arms, `texture.rs` `fill_descriptor` takes `owned_desc`'s words
+for a binding with `GlesTextureBind::owned` (offset 7 of the C struct; set
+by the GL core in `draw.rs` and `texture::owned_bind`), and `tiled_copy`
+makes no twin for such a binding. Three things differ from the rows above:
+
+- **The answer is behind `owned::enabled`, off by default**
+  (`owned::set_enabled`). Only the upload is routed through the hooks so
+  far: the CPU mipmap filter, the re-layout that keeps levels, the
+  attachment address, the readback, the blits and transform-feedback
+  capture still read an owned texture's storage as a linear chain (rows 6,
+  8, 9, 11, 12, 14 and 15). Turning the answer on before items 3 to 5 reach
+  those paths would hand them tiled bytes, so the twin stays the default
+  until then, and the tests that pin the twin stay as they are; the item
+  that routes the last path turns the switch on, deletes it and rewrites
+  those tests (section 5 row 2's list) in the same commit.
+- **A cube or 2D array of `GLES_TEXFMT_R32F` is not owned.** The GL core
+  stores every depth texture in that class, and `owned_layout` is asked
+  with the storage format alone, so the hook cannot tell a depth cube from
+  a GL_R32F one. Depth texels stay linear (section 1), so both do, with the
+  twin, until the question carries the difference (a flag in the hook, or
+  the GL core not asking for a depth texture). A 3D texture is never depth
+  and takes R32F.
+- **The page base of wide texels is not honoured by the allocation.** The
+  GL core refuses storage that is off `OwnedLayout::align`
+  (`owned_base_ok`) instead of placing it, and the GC7000 OSAL aligns to 64
+  bytes: on the board a 64-bit or 128-bit texture would fail to allocate
+  unless the pool happens to give a page. The allocation has to place the
+  base (over-allocate and skip, as the twin's `base_skip` does, or an
+  aligned OSAL allocation) before the switch goes on.
+
 ### Hard constraints every item keeps
 
 - **64-byte level alignment.** Every level starts on 64 bytes from the base

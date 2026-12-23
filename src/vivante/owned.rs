@@ -33,10 +33,96 @@
 //! rectangle stay as they are. Pure functions over byte slices, no `unsafe`;
 //! a rectangle or a buffer out of bounds panics.
 //!
-//! Nothing calls this module yet: the hooks of item gl-texel-hooks and the
-//! allocation of item tiled-alloc-upload will.
+//! [`layout_of`] says which textures are owned (step A of the note's
+//! section 1) and lays one out at [`PAD_X`]; the GL core asks it through
+//! the `owned_layout` hook (hooks.rs) and moves an owned texture's texels
+//! through `write_texels` and `read_texels`, which are [`write_rect`] and
+//! [`read_rect`] on the storage; the descriptor of an owned binding is
+//! [`super::owned_desc`]'s, and no tiled twin is made for it
+//! (`tiled_copy::wanted`).
+//!
+//! Temporary: the answer is given only while [`enabled`], which is off
+//! until [`set_enabled`] turns it on. The GL core routes the upload of an
+//! owned texture through the hooks and nothing else yet: its CPU mipmap
+//! filter, the re-layout that keeps levels, the framebuffer attachment, the
+//! readback and the blits still read the storage as its linear chain, and
+//! the allocation does not place a wide texture on a page
+//! (docs/notes/gc-tiled-storage.md section 5, items tiled-render,
+//! tiled-mipmap and tiled-readback). The switch goes, with the tiled twin,
+//! when those paths reach an owned texture.
+
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::tiled_texels::{tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
+use crate::backend::{gles_texfmt_bytes, GlesTextureBind, GLES_TEXFMT_R32F};
+
+/// The horizontal padding of every level of an owned texture: 16, Mesa's
+/// `rs_align` TILED layout, sampled under HALIGN SIXTEEN. The one place that
+/// says so: 4 here is the note's fallback (4x4, HALIGN FOUR, today's twin's
+/// layout) should the board refute the layer step of a layered chain under
+/// SIXTEEN, which no record shows yet.
+pub const PAD_X: u32 = 16;
+
+/// [`enabled`].
+static ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Does the back end own the layout of the textures [`layout_of`] names?
+/// Off until [`set_enabled`] (the module's header says why and until when).
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
+/// Turn [`enabled`] on or off; returns what it was. Only while no texture
+/// has storage: the answer for a texture must not change during its life
+/// (the GL core asks it again instead of keeping it).
+pub fn set_enabled(on: bool) -> bool {
+    ENABLED.swap(on, Ordering::Relaxed)
+}
+
+/// The layout of a texture of GL type `type_` (`GLES_TEXTYPE_*`), storage
+/// format `texfmt` (`GLES_TEXFMT_*`), `w x h` at level 0, `layers` (an
+/// array's layers, a 3D texture's depth) and `levels` levels, when its
+/// storage is one this back end owns; `None` for every other texture, whose
+/// storage stays the GL core's linear chain. Step A of
+/// docs/notes/gc-tiled-storage.md section 1: every cube, 2D array and 3D
+/// texture of an uncompressed colour format, and every texture of 8-byte or
+/// 16-byte texels whatever its type.
+///
+/// Not owned: a block format; a plain 2D texture of narrower texels (step
+/// B); and a cube or 2D array of `GLES_TEXFMT_R32F`. The last is the class
+/// the GL core stores every depth texture in, and the question does not
+/// say whether the texels are depth: a depth texture's texels are written
+/// and resolved linear (ds_cache.rs, depth_sample.rs), so until the question
+/// can tell the two apart a GL_R32F cube or array stays linear with it. A
+/// 3D texture is never depth, and takes R32F.
+///
+/// The answer reads only its arguments, so it is the same for the
+/// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
+/// ask it again for a texture that was laid out by it.
+pub fn layout_of(type_: u8, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<Layout> {
+    let kind = super::owned_desc::kind_of(type_)?;
+    if super::texture::is_block_format(texfmt) {
+        return None;
+    }
+    let bpp = gles_texfmt_bytes(texfmt);
+    let owned = match kind {
+        Kind::Tex2D => bpp >= PLANE_BPP,
+        Kind::Cube | Kind::Array2D => texfmt != GLES_TEXFMT_R32F,
+        Kind::Tex3D => true,
+    };
+    if !owned {
+        return None;
+    }
+    owned_layout(kind, bpp, w, h, layers, levels, PAD_X)
+}
+
+/// The layout of the storage binding `b` names, laid out by [`layout_of`]
+/// with `levels` levels (`b.owned` is the GL core's word that it was).
+/// A level's place does not depend on the levels after it, so any `levels`
+/// up to the texture's own gives those levels where the storage has them.
+pub fn bind_layout(b: &GlesTextureBind, levels: u8) -> Option<Layout> {
+    layout_of(b.type_, b.format, b.width, b.height, u32::from(b.layers.max(1)), levels)
+}
 
 /// Levels a [`Layout`] holds at most (the GL core's chains hold 13).
 pub const MAX_LEVELS: usize = 16;
@@ -286,4 +372,27 @@ pub fn read_rect(
         Some(p1) => untile_rect_planes(dst, dst_pitch, src, p1 as usize, lv.padded_width, x, y, w, h),
         None => untile_rect(dst, dst_pitch, src, lv.padded_width, x, y, w, h, layout.bpp),
     }
+}
+
+/// The bytes of a layer [`write_rect`] writes and [`read_rect`] reads for
+/// the rectangle (`x`, `y`, `w`, `h`) of level `level`, as (offset from the
+/// layer's start, length): the tiles of the rectangle's one row of tiles, or
+/// every tile of the rows of tiles it spans. For the cache flush and
+/// invalidate around the two; a 128-bit level has the same range in each
+/// plane. (0, 0) for an empty rectangle. Panics when the level is not one of
+/// the layout's.
+pub fn touched(layout: &Layout, level: u8, x: u32, y: u32, w: u32, h: u32) -> (usize, usize) {
+    let lv = layout.level_at(level);
+    if w == 0 || h == 0 {
+        return (0, 0);
+    }
+    let tile = 16 * layout.plane_bpp() as usize;
+    let tile_row = (lv.padded_width / 4) as usize * tile;
+    let (ty0, ty1) = ((y / 4) as usize, ((y + h - 1) / 4) as usize);
+    let (start, end) = if ty0 == ty1 {
+        (ty0 * tile_row + (x / 4) as usize * tile, ty0 * tile_row + ((x + w - 1) / 4 + 1) as usize * tile)
+    } else {
+        (ty0 * tile_row, (ty1 + 1) * tile_row)
+    };
+    (start, end.min(lv.layer_stride as usize) - start)
 }

@@ -289,6 +289,7 @@ _Static_assert(offsetof(struct gles_texture_bind, type) == 2, "struct gles_textu
 _Static_assert(offsetof(struct gles_texture_bind, base_level) == 3, "struct gles_texture_bind.base_level");
 _Static_assert(offsetof(struct gles_texture_bind, layers) == 4, "struct gles_texture_bind.layers");
 _Static_assert(offsetof(struct gles_texture_bind, lod_set) == 6, "struct gles_texture_bind.lod_set");
+_Static_assert(offsetof(struct gles_texture_bind, owned) == 7, "struct gles_texture_bind.owned");
 _Static_assert(offsetof(struct gles_texture_bind, base_gpu) == 8, "struct gles_texture_bind.base_gpu");
 _Static_assert(offsetof(struct gles_texture_bind, width) == 16, "struct gles_texture_bind.width");
 _Static_assert(offsetof(struct gles_texture_bind, height) == 20, "struct gles_texture_bind.height");

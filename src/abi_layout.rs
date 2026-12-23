@@ -260,6 +260,7 @@ const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, type_) == 2);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, base_level) == 3);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, layers) == 4);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, lod_set) == 6);
+const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, owned) == 7);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, base_gpu) == 8);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, width) == 16);
 const _: () = assert!(offset_of!(crate::backend::GlesTextureBind, height) == 20);

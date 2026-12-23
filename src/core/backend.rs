@@ -1119,6 +1119,13 @@ pub struct GlesTextureBind {
     /// and written through [`lod_range`](Self::lod_range) and
     /// [`set_lod_range`](Self::set_lod_range).
     pub lod_set: u8,
+    /// 1: the back end owns the storage's layout
+    /// (`gl::hooks::owned_layout` answered for the texture): `base_gpu` is
+    /// the start of that layout, the texels are where the back end's
+    /// layout puts them, and `stride_texels` says nothing about them. 0:
+    /// the GL core's linear chain, as every texture of a back end that owns
+    /// none. Offset 7, what was padding.
+    pub owned: u8,
     pub base_gpu: u64,
     pub width: u32,
     pub height: u32,
@@ -1296,6 +1303,7 @@ impl GlesTextureBind {
         cpu: core::ptr::null(),
         swizzle: [GLES_SWIZZLE_SAME; 4],
         lod_set: 0,
+        owned: 0,
         min_lod: 0,
         max_lod: 0,
     };
