@@ -142,12 +142,43 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
     }
 
+    /// Keep the instruction table at the end of the shader's arena
+    /// ([`AVec::to_far_end`]) until [`Shader::instrs_from_far_end`]: there
+    /// it grows in place, while the translation and the passes allocate
+    /// after it, instead of leaving each old buffer behind when it doubles
+    /// (it is the translation's largest table, 80 bytes an instruction).
+    /// `false` when another vector of the arena
+    /// holds the far end. [`Shader::compact`] packs the other tables and
+    /// leaves this one where it is.
+    ///
+    /// [`AVec::to_far_end`]: crate::shaderc::online::arena::AVec::to_far_end
+    pub fn instrs_to_far_end(&mut self) -> Result<bool, MaliError> {
+        self.instrs.to_far_end(self.arena).map_err(|_| MaliError::OutOfScratch)
+    }
+
+    /// Give the far end back (a no-op when the instruction table is not
+    /// there): the table moves to the top of the arena, so call it after a
+    /// [`Shader::compact`], when little lies below.
+    pub fn instrs_from_far_end(&mut self) -> Result<(), MaliError> {
+        self.instrs.from_far_end(self.arena).map_err(|_| MaliError::OutOfScratch)
+    }
+
+    /// Drop the instruction table, and the far end with it when it holds
+    /// it, without copying it: for a shader nothing reads again (the
+    /// product before its back end, snir/product.rs `run`).
+    pub fn drop_instrs(&mut self) {
+        core::mem::take(&mut self.instrs).release(self.arena);
+    }
+
     /// The places and capacities of the shader's tables, hashed: equal
-    /// while no table has moved or grown.
+    /// while no table has moved or grown. The far-end table
+    /// ([`Shader::instrs_to_far_end`]) grows where it is and gives no
+    /// buffer back, so its growth does not count.
     fn tables_sig(&self) -> u64 {
+        let far = |v: (usize, usize), is_far: bool| if is_far { (0, 0) } else { v };
         let raw = [
             self.defs.raw(),
-            self.instrs.raw(),
+            far(self.instrs.raw(), self.instrs.is_far(self.arena)),
             self.srcs.raw(),
             self.blocks.raw(),
             self.cfs.raw(),
