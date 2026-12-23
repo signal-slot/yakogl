@@ -119,6 +119,12 @@ umul_high
 # after it rebuild such an instruction with the builder (bi_optimize_late's
 # nir_opt_vectorize joins two 16-bit lanes into one pair,
 # nir_opt_vectorize.c), so every opcode the pass makes is one snir builds.
+# The renaming is pan_nir_lower_bool_to_bitsize.c:166-183. A 1-bit vector
+# of them is also left whole by nir_lower_alu_width before it (bi_vectorize_filter
+# gives 1-bit operations width 0, bifrost_nir.c:174-178) and split by the
+# nir_lower_alu_width after it (:350-351): bvec3 and bvec4 compares,
+# selects and constructors (dEQP-GLES2 equal, not_equal, bool_compare,
+# selection.bvec*, vector_combine).
 flt_pan
 fge_pan
 feq_pan

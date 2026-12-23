@@ -73,8 +73,10 @@ fn the_16bit_logic_rows_of_a_pair_select_as_mesa() {
 /// `!c` of one mediump compare read as an int (gles2-triage O13, all_features
 /// fragment.71): `LSHIFT_OR.v2i16 #0, a.not, #0` of one lane
 /// (bifrost_compile.c:3387-3388), the `.not` source's low half read whole
-/// by `bi_lower_swizzle`.
-const INOT_16: [(&str, Row); 1] = [("deqp_snir_selmisc_inot16", row(Alu::Inot, 16, 1))];
+/// by `bi_lower_swizzle`; deqp_boolvec_inot16_fs's `LSHIFT_OR.v2i16 r2,
+/// 0x0, 0x0.b00, r0.not` of `!a` beside `a` (issue #31799).
+const INOT_16: [(&str, Row); 2] =
+    [("deqp_snir_selmisc_inot16", row(Alu::Inot, 16, 1)), ("deqp_boolvec_inot16_fs", row(Alu::Inot, 16, 1))];
 
 #[test]
 fn the_16bit_inot_row_of_one_lane_selects_as_mesa() {
