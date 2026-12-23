@@ -36,7 +36,17 @@
 //! And [`a_fragment_refusal_before_the_link_is_the_program_s`]: a program
 //! whose fragment shader is refused before the link while its vertex
 //! shader stores a generic varying is refused with the fragment shader's
-//! refusal.
+//! refusal: `deqp_snloc_fs_struct_arr_nested`, whose fragment shader is
+//! refused at `nir_lower_vars_to_explicit_types`
+//! (`deqp_cfold5_idx_varying_vec4_dloop_dyn`, the program first used, compiles
+//! since 69b037b91, tests/mali_snir_varying_dynread.rs). And
+//! [`a_hand_fragment_refusal_before_the_link_is_the_program_s`]: the same
+//! branch on hand shaders at the `ssa` point, run through
+//! `snir::pipeline::vertex` (as pipeline/link_tests.rs), so it keeps a case
+//! when no committed program is refused there: a fragment shader that
+//! `nir_opt_algebraic` refuses in the link's first `gl_nir_opts`
+//! (`fragment_at_link`), beside a vertex shader that stores the varying it
+//! reads.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -50,7 +60,10 @@ mod mali_ref;
 use core::ffi::c_char;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::backend::release;
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::io_link::VaryingLink;
+use yakogl::shaderc::online::mali::snir::link_varyings::{Final, Place, VARYING_SLOT_VAR0};
+use yakogl::shaderc::online::mali::snir::pipeline::{vertex, Options, Variant};
+use yakogl::shaderc::online::mali::snir::{parse, product, PassError, Stage};
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -85,6 +98,47 @@ const FS_REFUSED: &str = "deqp_snloc_fs_struct_arr_nested";
 
 /// The fragment shader's refusal of [`FS_REFUSED`].
 const FS_REFUSAL: &str = "nir_lower_vars_to_explicit_types: a structure local in scratch memory";
+
+/// The vertex shader `v = a_pos; gl_Position = a_pos;` at the `ssa`
+/// point: it stores the generic varying `v` (VAR0).
+const VS_VARYING: &str = "decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &v (shader_out highp vec4)
+               @store_deref (%3, %2) (wrmask=xyzw, access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+
+/// A fragment shader that reads `v` and is refused before the link: its
+/// `bit_count` is outside REACHABLE, which `nir_opt_algebraic` refuses
+/// in the first `gl_nir_opts` of `fragment_at_link`.
+const FS_HAND_REFUSED: &str = "decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32x4  %3 = bit_count %2
+               @store_deref (%0, %3) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+
+/// The fragment shader's refusal, which the program must give.
+const FS_REFUSAL: PassError = PassError::Refused {
+    pass: "nir_opt_algebraic",
+    shape: "an operation outside REACHABLE (its transforms are not in the tables)",
+};
 
 /// The refusal of a vertex shader that links alone with a generic varying,
 /// which the fragment shader's refusal replaces.
@@ -291,6 +345,44 @@ fn a_fragment_refusal_before_the_link_is_the_program_s() {
             );
         }
     }
+}
+
+/// [`FS_HAND_REFUSED`] is refused before the link and [`VS_VARYING`]
+/// stores a generic varying: the vertex shader's run is refused with the
+/// fragment shader's refusal, not with [`NOT_KNOWN`], which it gives with
+/// no fragment shader.
+#[test]
+fn a_hand_fragment_refusal_before_the_link_is_the_program_s() {
+    let places = [Place {
+        temp: VARYING_SLOT_VAR0,
+        fin: Final { location: VARYING_SLOT_VAR0, frac: 0, comps: 4, packed: false },
+    }];
+    /* v: VAR0, component 0, highp in both stages */
+    let vs_precision = [(VARYING_SLOT_VAR0 as u8, 0, 1)];
+    let fs_precision = [(VARYING_SLOT_VAR0 as u8, 1)];
+    let opts = Options {
+        arch: 10,
+        link: VaryingLink {
+            fs_precision: Some(&fs_precision),
+            vs_precision: Some(&vs_precision),
+            places: Some(&places),
+        },
+    };
+    let run = |fs: Option<&'static str>| {
+        let mut buf = vec![0u8; PRODUCT_SCRATCH];
+        let arena = Arena::new(&mut buf);
+        let mut vs = parse::shader(&arena, Stage::Vertex, VS_VARYING);
+        let mut fbuf = vec![0u8; PRODUCT_SCRATCH];
+        let farena = Arena::new(&mut fbuf);
+        let mut fsh = fs.map(|t| parse::shader(&farena, Stage::Fragment, t));
+        vertex(&mut vs, fsh.as_mut(), Variant::Position, &opts, None)
+    };
+    assert_eq!(run(Some(FS_HAND_REFUSED)), Err(FS_REFUSAL), "the fragment shader's refusal is not the program's");
+    assert_eq!(
+        run(None),
+        Err(PassError::Refused { pass: "nir_opt_varyings", shape: NOT_KNOWN }),
+        "the vertex shader alone is no longer refused as {NOT_KNOWN:?}: the case above tests nothing"
+    );
 }
 
 /// The table names every `deqp_snir_prr2_*` reference on disk, once.
