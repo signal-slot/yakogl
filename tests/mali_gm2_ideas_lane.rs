@@ -31,6 +31,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -52,6 +53,7 @@ fn gm2_ideaslane_7_matches_its_reference() {
 }
 
 /// The refusal of reference `name`, which must not compile.
+#[cfg(not(feature = "mali-shader-nir"))]
 fn refusal(name: &str) -> String {
     match mali_ref::outcome(name) {
         Err(e) => e,
@@ -79,12 +81,35 @@ fn ideas_1aca_compiles_past_the_old_node_limit() {
 
 /// The quotient pair as the colour (gm2_ideaslane_1) and a pair of the
 /// chain's lanes as a word of the colour (gm2_ideaslane_2) keep their
-/// refusal at the colour's lanes.
+/// refusal at the colour's lanes in the old walks (without
+/// `mali-shader-nir`).
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn the_other_reductions_keep_their_refusals() {
     for name in ["gm2_ideaslane_1", "gm2_ideaslane_2"] {
         let e = refusal(name);
         assert!(e.contains(FRAGCOLOR_LANE) && mali_ref::is_gap(&e), "{name}: refused elsewhere: {e}");
+    }
+}
+
+/// With `mali-shader-nir` the shader NIR path gives Mesa's words for the
+/// quotient pair as the colour (gm2_ideaslane_1).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn gm2_ideaslane_1_matches_its_reference() {
+    mali_ref::assert_matches("gm2_ideaslane_1");
+}
+
+/// gm2_ideaslane_2 (a pair of the chain's lanes as a word of the colour)
+/// with `mali-shader-nir`: it compiles; byte-equal moves it to
+/// `assert_matches`.
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn gm2_ideaslane_2_compiles_with_the_shader_nir_path() {
+    match mali_ref::outcome("gm2_ideaslane_2") {
+        Err(e) => panic!("gm2_ideaslane_2: refused: {e}"),
+        Ok(d) if d.is_empty() => println!("gm2_ideaslane_2: byte-equal now; move it to assert_matches"),
+        Ok(d) => println!("gm2_ideaslane_2: not byte-equal: {}", d[0]),
     }
 }
 

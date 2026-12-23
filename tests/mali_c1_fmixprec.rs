@@ -24,6 +24,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -68,11 +69,20 @@ const VS: &str = "attribute highp vec4 a_position; attribute highp vec4 a_in0; v
                   void main() { gl_Position = a_position; v_in0 = a_in0; }";
 
 /// The fragment shader `body` makes with the highp varying `v_in0` is
-/// still refused (as a mix of precisions, or by a gap that stands before
-/// it): no words are made for it.
+/// still refused by the old walks (as a mix of precisions, or by a gap that
+/// stands before it): no words are made for it. With `mali-shader-nir` the
+/// shader NIR path compiles it; no Mesa reference of these forms is in the
+/// tree, so it is only required to compile there.
 fn refused(body: &str) {
     let fs = format!("varying highp vec4 v_in0; void main() {{ {body} }}");
-    assert!(mali_ref::compile_pair(VS, &fs).is_err(), "compiled: {fs}");
+    let r = mali_ref::compile_pair(VS, &fs);
+    if cfg!(feature = "mali-shader-nir") {
+        if let Err(e) = r {
+            panic!("the shader NIR path refuses: {fs}: {e}");
+        }
+    } else {
+        assert!(r.is_err(), "compiled: {fs}");
+    }
 }
 
 /// A highp reader of the kernel's result is fp32 arithmetic in Mesa's

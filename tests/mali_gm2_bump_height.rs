@@ -27,6 +27,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -83,7 +84,9 @@ const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; attribute vec3 a_n;
 /// `dx`'s right-hand side, from_ir glsl_ir.rs `grafts`): measured out of
 /// the tree against Mesa 26.2.1's drm-shim draw (tools/mali/deqp_ref.sh,
 /// `--uniform-values`), every region is Mesa's to the byte. No reference
-/// of it is in the tree, so here it only compiles.
+/// of it is in the tree, so here it only compiles. The other two (a uniform
+/// `u` in the colour, two textures) compile with the feature too, and no
+/// reference draws them either: with the feature all three only compile.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let head = "precision mediump float; uniform sampler2D s; uniform sampler2D s1; uniform float u; \
@@ -96,9 +99,9 @@ fn forms_without_a_reference_stay_refused() {
         "float c = texture2D(s, v_uv).x; float dx = texture2D(s1, v_uv + vec2(0.125, 0.0)).x - c; \
          gl_FragColor = vec4(v_n - 13.0 * dx * v_t, 1.0);",
     ];
-    for (i, b) in bodies.into_iter().enumerate() {
+    for b in bodies {
         let fs = format!("{head} {b} }}");
-        if i == 0 && cfg!(feature = "mali-shader-nir") {
+        if cfg!(feature = "mali-shader-nir") {
             if let Err(e) = mali_ref::compile_pair(VS, &fs) {
                 panic!("`{b}`: the shader NIR path refuses it: {e}");
             }
