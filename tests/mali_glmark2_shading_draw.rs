@@ -27,7 +27,7 @@
 //!
 //! The last four tests link and draw the scene's real pairs (read at run time
 //! from the glmark2 source, see the section at the end; SKIP without it): the
-//! cel pair (fs fea0) is `#[ignore]` until cel-fea0-land.
+//! cel pair (fs fea0) compiles and draws like the others.
 //!
 //! Not yet a tools/check.sh row (check-rows-367c adds it).
 //!
@@ -688,9 +688,8 @@ fn real_phong_pair_links_and_draws() {
 }
 
 /// The cel pair: light-phong.vert (vs e5f2, ok) with light-cel.frag (fs
-/// fea0, refused today: a fragment operand of a form no reference draws).
+/// fea0, ok since cel-fea0-land).
 #[test]
-#[ignore = "fs fea0 refused until cel-fea0-land"]
 fn real_cel_pair_links_and_draws() {
     run_real("cel");
 }
