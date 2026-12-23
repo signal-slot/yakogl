@@ -56,24 +56,17 @@ const LOWERED: &[&str] = &[
     "deqp_sncf2_af_fragment_89",
     "deqp_sncf2_af_vertex_58",
     "deqp_sncf2_af_vertex_7",
+    /* the guard on a swizzle of a constant in a 16-bit tree dropped
+     * (0e9df86a5; log); the one-lane 16-bit inot row (74ecd4905; asin);
+     * a mediump int fragment uniform in the product) */
+    "deqp_sncf2_af_fragment_95",
+    "deqp_sncf2_af_fragment_71",
+    "deqp_sncf2_af_fragment_49",
 ];
-
-/// The product's gaps of the programs still refused.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const UNIFORM16: &str = "a mediump fragment shader uniform other than a float";
 
 /// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: two built-ins' calls inside one if's condition (cf.rs) */
-    ("deqp_sncf2_af_fragment_49", UNIFORM16),
-    /* the path: an integer sum or product GLSL's reassociate_constant
-     * reorders (past the unread temporary of asin's call) */
-    ("deqp_sncf2_af_fragment_71", ARITH),
-    /* the path: a swizzle of a constant in a 16-bit tree (item J2; past
-     * the unread temporary of log's call) */
-    ("deqp_sncf2_af_fragment_95", ARITH),
-];
+/// own step, when the test was written, in the comment. None now.
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The refusal the references were drawn for: no program stops there.
 const SITE: &str = "a folded constant read through a swizzle";
