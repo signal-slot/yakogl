@@ -16,27 +16,32 @@ the differences with that model.
 
 ## Answer in short
 
-- **Today (`ec44588d6`, plans #421 and #370) the ten shaders are 227
+- **Today (`f56aadc8a`, plans #421 and #370) the ten shaders are 222
   instructions against etnaviv's 279** (475 at `723a75c8`, 338 at
-  `85afd0cf`, 234 at `3df3adfc9`), pinned by
+  `85afd0cf`, 234 at `3df3adfc9`, 227 at `ec44588d6`), pinned by
   `tests/gc_terrain_shader_count.rs`. Instructions (temporaries), ours then
-  etnaviv: terrain.frag 68 (11) / 72 (11), terrain.vert 40 (9) / 39 (9),
+  etnaviv: terrain.frag 68 (11) / 72 (11), terrain.vert 39 (8) / 39 (9),
   tilt_h and tilt_v 29 (5) each / 46 (5), bloom_h and bloom_v 16 (5) each /
-  24 (5), normalmap 17 (5) / 21 (4), quad.vert 4 (3) / 4 (2), luminance 6 (4)
-  / 3 (3), overlay 2 (2) / 2 (2). The tilt and bloom blurs and terrain.frag
-  are shorter than etnaviv's; terrain.vert is 1 above it, luminance 3.
-- The model's GPU time of the drawn ones is **48.2 ms** (101.5 at
-  `723a75c8`, 70.1 at `85afd0cf`, 50.2 at `3df3adfc9`, etnaviv's 59.6), at 0.6 ns, cover x
+  24 (5), normalmap 17 (4) / 21 (4), quad.vert 3 (2) / 4 (2), luminance 3 (3)
+  / 3 (3), overlay 2 (2) / 2 (2). Every shader but terrain.vert, luminance
+  and overlay is shorter than etnaviv's, and those three are equal; the
+  temporaries are equal or below etnaviv's everywhere. What is left against
+  etnaviv on GC7000 is the noise shader (436 / 12 against 414 / 12,
+  `gc-terrain-shaders.md`).
+- The model's GPU time of the drawn ones is **47.2 ms** (101.5 at
+  `723a75c8`, 70.1 at `85afd0cf`, 50.2 at `3df3adfc9`, 48.2 at `ec44588d6`,
+  etnaviv's 59.6), at 0.6 ns, cover x
   overdraw 1.0. Not measured per shader; terrain's frame before and after
   the ranks was measured on the Armadillo-X2 (standing in for the Verdin
-  i.MX8MP) at `85afd0cf` and `7183f671`; the figures are in the X2 slices
-  under `tools/cts/log/`, not here.
+  i.MX8MP) at `85afd0cf`, `7183f671` and `a11abb6f` (every commit below but
+  `f56aadc8a`); the figures are not written here.
 - All five ranks below landed (state column of the ranked table). The text
-  from here on, up to "Landed", is the state at `723a75c8`. What stays open
-  at `ec44588d6`: terrain.vert 40 against 39 (its `vUv` alias and a vec4 sum
-  with a zero w), luminance.frag 6 against 3, quad.vert's third temporary,
-  normalmap's fifth (etna 4), and the noise shader's 32 instructions
-  (`gc-terrain-shaders.md`); about 1.3 ms a frame together by the model.
+  from here on, up to "Landed", is the state at `723a75c8`. What was open at
+  `ec44588d6` has closed since: luminance 6 to 3 (`3687a82a5`), quad.vert's
+  third temporary (`96ed9c002`), normalmap's fifth (`f1ceb3a06`) and
+  terrain.vert's 40th instruction (`f56aadc8a`: its `vUv` output shares the
+  register of the input it copies). Open: the noise shader's 22 instructions
+  (`gc-terrain-shaders.md`), under 1 ms a frame by the model.
 - **Temporaries** (`b2939140d`; the thread-occupancy effect is modelled,
   not measured): `sink_definitions` (`alloc.rs`) moved a definition down to
   its first reader even across a definition whose value was still live
@@ -363,6 +368,10 @@ etnaviv in brackets:
 | `b2939140d` (plan #370) | `sink_definitions` stops before a value live past its reader | 40 / 9 | 75 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 234 | 455 / 13 |
 | `dfab8f0b8` (#29232) | `dead_branch`: the two light sums' zero start read as the constant 0 | 40 / 9 | 71 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 230 | 454 / 13 |
 | `4f3eb1d50` (plan #370) | constant slot reads, an if-join's constant false operand | 40 / 9 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | **227** | 446 / 13 |
+| `3687a82a5`, `96ed9c002` | luminance's lane copies join (6 -> 3); quad.vert 3 / 2 | 40 / 9 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 222 | 444 / 13 |
+| `a9e4917e7`, `7c0780312` | one minus a folded `step`; a `mad`'s two literals in one constant register | 40 / 9 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 5 | 222 | 436 / 13 |
+| `f1ceb3a06` | a vector born lane by lane takes a register its first write reads last | 40 / 8 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | 222 | 436 / 12 |
+| `f56aadc8a` | an output shares the register of the input it copies | **39 / 8** | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | **222** | 436 / 12 |
 | etnaviv | | [39 / 9] | [72 / 11] | [46 / 5] | [24 / 5] | [21 / 4] | [279] | [414 / 12] |
 
 - **Rank 3, `Sel::fuse_mul_add`** (`select.rs`, after `propagate_copies`):
@@ -479,9 +488,10 @@ checked on the X2. terrain.frag is now 9 instructions from etnaviv's 72.
 
 - The after row of the compiler changes is measured: terrain on the
   Armadillo-X2 (standing in for the Verdin i.MX8MP) was measured at
-  `85afd0cf`, before ranks 3, 2 (rest) and 5', and at `7183f671`; the gain
-  was well under the model's about 23.2 ms for the three (slices under
-  `tools/cts/log/`; `gc-slow-terrain.md`, "Plan #421"). The GC7000's
+  `85afd0cf`, before ranks 3, 2 (rest) and 5', at `7183f671` and at
+  `a11abb6f` (every commit above but `f56aadc8a`); the gain
+  was well under the model's (`gc-slow-terrain.md`, "Plan #370"; no figure is
+  written here; `gc-slow-terrain.md`, "Plan #421"). The GC7000's
   `mad` rounding is read from the frames, not from the host. The per-pass GPU
   time from the PERF pages of fb-counters is the other check.
 - The costs assume 0.6 ns an instruction and one instruction per clock
