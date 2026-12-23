@@ -36,6 +36,10 @@ pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> 
             {
                 (s[1], AluOp::Ineg)
             }
+            /* a subtraction of constants the front end folded, as GLSL's
+             * constant folding does (`int(-3.0 * 1.0) - i.g` of a const
+             * `i`): a constant, nothing absorbed */
+            (Some(Origin::Sub | Origin::Div { literal: None }), Op::ConstF32(_) | Op::ConstI32(_)) => continue,
             (Some(Origin::Sub | Origin::Div { literal: None }), _) => {
                 return Err(shape("a subtraction or division of another form than the front end's"))
             }
@@ -43,12 +47,31 @@ pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> 
         };
         let (s, want) = inner;
         let k = s.val.0 as usize;
-        if !matches!(m.def(s.val), Some(&Op::Alu(a, _)) if a == want) || uses.get(k) != Some(&1) {
+        /* `--m` of a whole matrix: GLSL's one `m - 1.0`, whose columns
+         * the front end makes as adds of one negated one (locals.rs
+         * `MatStep`, `column_op`) */
+        let shared = want == AluOp::Fneg && uses.get(k).is_some_and(|&n| n > 1 && n == step_readers(m, s.val));
+        if !matches!(m.def(s.val), Some(&Op::Alu(a, _)) if a == want) || (uses.get(k) != Some(&1) && !shared) {
             return Err(shape("a subtraction or division whose negation or reciprocal is shared"));
         }
         absorbed[k] = true;
     }
     Ok(())
+}
+
+/// How many of the IR's operations are [`Origin::IncDec`] adds of the
+/// negation `neg` as their second operand: the columns of one `--m`
+/// ([`operators`]).
+pub(super) fn step_readers(m: &Module<'_>, neg: ValueId) -> u16 {
+    let mut n = 0u16;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let &Op::Alu(AluOp::Fadd, s) = op {
+            if s[1].val == neg && s[0].val != neg && m.origin_of(ValueId(i as u32)) == Some(Origin::IncDec) {
+                n = n.saturating_add(1);
+            }
+        }
+    }
+    n
 }
 
 /// The source `s`, which reads an absorbed `fneg` or `frcp` ([`operators`]),
@@ -164,7 +187,12 @@ pub(super) fn grafts(
          * call's variable is NIR's, or GLSL's `_retval` that no assignment
          * writes, and an `out` argument is written by the call
          * (user_calls.rs) */
+        /* an output the front end shadows (locals.rs `shadowed_output`)
+         * is GLSL's output variable, which it never grafts
+         * (opt_tree_grafting.cpp `tree_grafting_basic_block` skips
+         * ir_var_shader_out) */
         if super::locals::matrix_local(m, l).is_some()
+            || super::locals::shadowed_output(m, l).is_some()
             || super::aggregates::local_slot(m, l).is_some()
             || roles.get(l).is_some_and(|r| *r != super::user_calls::Role::None)
         {

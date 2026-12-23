@@ -1631,7 +1631,10 @@ pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) 
             return Err(as_value);
         }
         if let Some(&Op::Alu(AluOp::Fneg | AluOp::Ineg, _)) = m.def(s[1].val) {
-            if uses.get(s[1].val.0 as usize) != Some(&1) {
+            /* `--m` of a whole matrix negates its one once for all
+             * columns (glsl_ir.rs `operators`) */
+            let n = uses.get(s[1].val.0 as usize).copied();
+            if n != Some(1) && n != Some(super::glsl_ir::step_readers(m, s[1].val)) {
                 return Err(shape("a decrement whose negated one is shared"));
             }
             absorbed[s[1].val.0 as usize] = true;
