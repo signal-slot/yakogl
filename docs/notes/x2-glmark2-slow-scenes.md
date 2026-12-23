@@ -261,8 +261,11 @@ not hung and needs no person. The before commit was measured later, with
 `X2_KEEP_KEY=1` (see "The before slice").
 
 Per scene, on against off: terrain, shadow and refract were each within noise.
-The cause is the one in "Causes": terrain's frame is the wait for the GPU's
-fragment shading, which the target layout does not change; refract had a colour
+The ab-ts slice (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) found
+terrain's frame held by the CPU's waits on GPU kicks, not by fragment shading
+instead: the host probe `tests/gc_chain_open_kick.rs` shows which kicks of a
+terrain frame make the CPU wait, and the target layout does not change them;
+shadow and refract are held by the display, not by the GPU. Refract had a colour
 target with a depth texture, which the tiled-target rule then refused, so it
 rendered the same stream both ways (since W12a its pass takes a tiled shadow); shadow's depth-only pass takes the no-colour arm but
 the frame stays held by the display (shadow and refract are rounded to whole
@@ -306,12 +309,15 @@ Measured on the Armadillo-X2, not the Verdin.
 Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
 `glmark2-steps` lines (the figures are only in the slices):
 
-- **terrain: faster.** The frame is the `gc frame` step, the wait for the GPU's
-  fragment shading; it is about half as long at the tip. Plan #328's shader
+- **terrain: faster.** The frame is the `gc frame` step; the ab-ts slice
+  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) and the host probe
+  `tests/gc_chain_open_kick.rs` show it is held by the CPU's waits on GPU kicks.
+  It is about half as long at the tip. Plan #328's shader
   and compiler fixes and its kick and copy changes are the cause.
 - **shadow: much faster.** The per-frame `textures` step, which held nearly the
   whole frame before, is gone at the tip (the depth resolve no longer runs on
-  the CPU per frame); the frame is now the swap's fence wait.
+  the CPU per frame); the frame is now held by the display (the ab-ts slice
+  `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`), not by a GPU wait.
 - **refract: much faster.** Same: the `textures` step is gone, and `gc frame`
   fell as well.
 - Reading caveat: the two code versions meet the cold display differently
