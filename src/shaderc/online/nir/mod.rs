@@ -138,11 +138,13 @@ pub mod link_varyings_tests;
 pub mod loop_analyze;
 #[cfg(test)]
 mod loop_tests;
+pub mod lower_alu;
 pub mod lower_alu_width;
 pub mod lower_bit_size;
 pub mod lower_explicit_io;
 pub mod lower_flrp;
 pub mod lower_frag_coord;
+pub mod lower_idiv;
 pub mod lower_indirect_derefs;
 #[cfg(test)]
 mod lower_indirect_derefs_tests;
