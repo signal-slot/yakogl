@@ -22,7 +22,8 @@
 //!   at that link, `[j]` for element `j`, the array as long as the list).
 //! - [`index_tree`]: the index is a variable's read or an expression of
 //!   such reads and constants that nothing else reads; its values are
-//!   made at the dereference ([`Chain::Index`] of the select, aggregates.rs
+//!   made at the dereference ([`Chain::Index`] of the select for the read,
+//!   of the read for its expression's values, aggregates.rs
 //!   `Tx::dynamic_index`), in their order.
 //! - [`Tx::struct_element_read`]: the chain with the run-time index at its
 //!   place, `load_deref` of the leaf, and the read's conversion
@@ -124,9 +125,10 @@ pub(super) fn elements(m: &Module<'_>, els: &[Src]) -> Option<StructElements> {
 const MAX_TREE: usize = 16;
 
 /// The run-time index `x` of the select whose last `Bcsel` is `root`, read
-/// by the select's `want` compares: its values, each marked
-/// [`Chain::Index`] of the select (made at the dereference, in their
-/// order), and its read counted once.
+/// by the select's `want` compares: its read marked [`Chain::Index`] of
+/// the select and counted once, the values of its expression each marked
+/// [`Chain::Index`] of the read (made at the dereference before it, in
+/// their order, as aggregates.rs `index_tree`).
 pub(super) fn index_tree(
     m: &Module<'_>,
     uses: &mut [u16],
@@ -172,9 +174,10 @@ pub(super) fn index_tree(
             n += 1;
         }
     }
-    for v in &tree[..n] {
-        chain[v.0 as usize] = Chain::Index(root.0);
+    for v in &tree[1..n] {
+        chain[v.0 as usize] = Chain::Index(x.0);
     }
+    chain[xi] = Chain::Index(root.0);
     uses[xi] = 1;
     Ok(())
 }

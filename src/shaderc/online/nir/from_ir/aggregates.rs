@@ -436,7 +436,22 @@ fn select(m: &Module<'_>, root: ValueId) -> Result<Select, PassError> {
         s.eqs[s.n] = c.val;
         s.els[s.n] = e;
         s.n += 1;
-        if m.origin_of(rest.val) == Some(Origin::Index) && matches!(m.def(rest.val), Some(Op::Alu(AluOp::Bcsel, _))) {
+        /* the rest: the next compare of this index, or the last element,
+         * which may be a select of the chain's next index ([`reads`]) */
+        let next = match m.def(rest.val) {
+            Some(&Op::Alu(AluOp::Bcsel, [c, _, _])) if m.origin_of(rest.val) == Some(Origin::Index) => {
+                match m.def(c.val) {
+                    Some(&Op::Alu(AluOp::Ieq, [j, k, _])) => {
+                        j.val == s.index.val
+                            && j.swizzle[0] == s.index.swizzle[0]
+                            && matches!(m.def(k.val), Some(&Op::ConstI32(kv)) if kv[k.swizzle[0] as usize & 3] == s.n as i32)
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if next {
             at = rest.val;
             continue;
         }
@@ -497,19 +512,257 @@ pub(super) fn uniform_column_of(m: &Module<'_>, v: ValueId) -> Option<UniColumn>
     uniform_select(m, &select(m, v).ok()?)
 }
 
-/// The holder, the place of the run-time index in the chain, and slot of
-/// element 0, of a select's elements: each a whole read of one slot of
-/// one holder ([`elements`]).
-fn select_elements(m: &Module<'_>, s: &Select) -> Result<(Slot, usize), PassError> {
+/// The most run-time indices one dereference chain takes (`s[i].b[j]`).
+const MAX_LEVELS: usize = 4;
+
+/// The values of a read at run-time indices that are not made: the
+/// compares, the selects but the last one, the elements.
+const MAX_INNER: usize = 4 * MAX_ELEMENTS;
+
+/// A read at one or more run-time indices. GLSL dereferences
+/// `s[i].b[j].x` once, each index evaluated once; the front end makes a
+/// select over `i` among selects over `j`, one for each element of `s`,
+/// all comparing the one read of `j` (lower.rs `select_among`): level 0 is
+/// the first index of the chain, the select whose last `Bcsel` is the
+/// root.
+struct Reads {
+    /// Each level's index, the length of its array, and how many compares
+    /// read the index.
+    index: [Src; MAX_LEVELS],
+    len: [usize; MAX_LEVELS],
+    eqs: [usize; MAX_LEVELS],
+    levels: usize,
+    /// The level of the elements' reads.
+    leaf_level: Option<usize>,
+    /// The elements, in the order of their indices (level 0's first).
+    leaves: [Src; MAX_ELEMENTS],
+    n: usize,
+    /// The compares, and the selects but the root.
+    inner: [ValueId; MAX_INNER],
+    n_inner: usize,
+}
+
+/// [`Reads`] of the select whose last `Bcsel` is `root`.
+fn reads(m: &Module<'_>, root: ValueId) -> Result<Reads, PassError> {
+    let mut r = Reads {
+        index: [Src::id(root); MAX_LEVELS],
+        len: [0; MAX_LEVELS],
+        eqs: [0; MAX_LEVELS],
+        levels: 0,
+        leaf_level: None,
+        leaves: [Src::id(root); MAX_ELEMENTS],
+        n: 0,
+        inner: [root; MAX_INNER],
+        n_inner: 0,
+    };
+    gather(m, root, 0, &mut r)?;
+    Ok(r)
+}
+
+/// The select whose last `Bcsel` is `at`, at level `level` of `r`: its
+/// compares and selects, then its elements, each the select of the next
+/// level or, all of them, an element's read.
+fn gather(m: &Module<'_>, at: ValueId, level: usize, r: &mut Reads) -> Result<(), PassError> {
     let bad = || shape(DYN_SHAPE);
-    let w = usize::from(width(m, s.els[0].val));
+    let s = select(m, at)?;
+    if level == r.levels {
+        if level == MAX_LEVELS {
+            return Err(bad());
+        }
+        r.levels += 1;
+        r.index[level] = s.index;
+        r.len[level] = s.n;
+    } else if r.index[level].val != s.index.val
+        || r.index[level].swizzle[0] != s.index.swizzle[0]
+        || r.len[level] != s.n
+    {
+        return Err(bad());
+    }
+    r.eqs[level] += s.n - 1;
+    for k in 0..s.n - 1 {
+        for (x, own) in [(s.eqs[k], true), (s.sels[k], level > 0 || k > 0)] {
+            if !own {
+                continue;
+            }
+            if r.n_inner == MAX_INNER {
+                return Err(bad());
+            }
+            r.inner[r.n_inner] = x;
+            r.n_inner += 1;
+        }
+    }
+    let nested =
+        |e: &Src| m.origin_of(e.val) == Some(Origin::Index) && matches!(m.def(e.val), Some(Op::Alu(AluOp::Bcsel, _)));
+    let deeper = s.els[..s.n].iter().filter(|e| nested(e)).count();
+    if deeper == s.n {
+        for e in &s.els[..s.n] {
+            let w = usize::from(width(m, e.val));
+            if (0..w).any(|c| usize::from(e.swizzle[c]) != c) {
+                return Err(bad());
+            }
+            gather(m, e.val, level + 1, r)?;
+        }
+        return Ok(());
+    }
+    if deeper != 0 || r.leaf_level.is_some_and(|l| l != level) || r.n + s.n > MAX_ELEMENTS {
+        return Err(bad());
+    }
+    r.leaf_level = Some(level);
+    r.leaves[r.n..r.n + s.n].copy_from_slice(&s.els[..s.n]);
+    r.n += s.n;
+    Ok(())
+}
+
+/// The slot of element 0, and the place in the chain of each level's
+/// index, of a read at run-time indices: each element a whole read of one
+/// slot of one holder, the chains alike but at those places, where
+/// element `(j0, j1, ..)` is `j0` at level 0's place, `j1` at level 1's
+/// ([`elements`] for one index).
+fn read_slots(m: &Module<'_>, r: &Reads) -> Result<(Slot, [usize; MAX_LEVELS]), PassError> {
+    let bad = || shape(DYN_SHAPE);
+    let w = usize::from(width(m, r.leaves[0].val));
     let mut slots_ = [None; MAX_ELEMENTS];
-    for (j, e) in s.els[..s.n].iter().enumerate() {
+    for (j, e) in r.leaves[..r.n].iter().enumerate() {
         let op = *m.def(e.val).ok_or_else(bad)?;
         let whole = (0..w).all(|c| usize::from(e.swizzle[c]) == c) && usize::from(width(m, e.val)) == w;
         slots_[j] = load_slot(m, op).filter(|_| whole);
     }
-    elements(m, &slots_[..s.n])
+    let mut at = [0; MAX_LEVELS];
+    if r.levels == 1 {
+        let (s0, a) = elements(m, &slots_[..r.n])?;
+        at[0] = a;
+        return Ok((s0, at));
+    }
+    /* element (j0, j1, ..) is the leaf at sum(j_d * stride_d) */
+    let mut stride = [1usize; MAX_LEVELS];
+    for d in (0..r.levels - 1).rev() {
+        stride[d] = stride[d + 1] * r.len[d + 1];
+    }
+    if stride[0] * r.len[0] != r.n {
+        return Err(bad());
+    }
+    let s0 = slots_[0].ok_or_else(bad)?;
+    let p0 = slot_path(m, s0).ok_or_else(bad)?;
+    let path_of = |x: Option<Slot>| -> Result<Path, PassError> {
+        let x = x.ok_or_else(bad)?;
+        let p = slot_path(m, x).ok_or_else(bad)?;
+        if x.holder != s0.holder || p.n != p0.n {
+            return Err(bad());
+        }
+        Ok(p)
+    };
+    for d in 0..r.levels {
+        /* the element 1 of level d, 0 of the others: its one step */
+        let p = path_of(slots_[stride[d]])?;
+        let mut diff = (0..p.n).filter(|&i| p.steps[i] != p0.steps[i]);
+        let (Some(i), None) = (diff.next(), diff.next()) else { return Err(bad()) };
+        if (p.steps[i], p0.steps[i]) != (Step::Elem(1), Step::Elem(0))
+            || at[..d].contains(&i)
+            || array_len_at(m, s0.holder, &p0, i) != Some(r.len[d] as u16)
+        {
+            return Err(bad());
+        }
+        at[d] = i;
+    }
+    for (k, x) in slots_[..r.n].iter().enumerate() {
+        let p = path_of(*x)?;
+        let mut want = p0;
+        for d in 0..r.levels {
+            want.steps[at[d]] = Step::Elem(((k / stride[d]) % r.len[d]) as u16);
+        }
+        if want.steps[..want.n] != p.steps[..p.n] {
+            return Err(bad());
+        }
+    }
+    Ok((s0, at))
+}
+
+/// The values the read at run-time indices whose last `Bcsel` is `v`
+/// reads, written to `out`: its elements' reads, and each index with the
+/// values of its expression ([`index_reads`] marked them). `None` when
+/// `v` is no such read, or `out` is too short. A grafted right-hand side
+/// that holds the read moves it whole (glsl_ir.rs `grafts`): the reads
+/// are what a store between kills.
+pub(super) fn index_read_values(m: &Module<'_>, chain: &[Chain], v: ValueId, out: &mut [ValueId]) -> Option<usize> {
+    if m.origin_of(v) != Some(Origin::Index)
+        || !matches!(m.def(v), Some(Op::Alu(AluOp::Bcsel, _)))
+        || chain.get(v.0 as usize) != Some(&Chain::No)
+    {
+        return None;
+    }
+    let r = reads(m, v).ok()?;
+    let mut n = 0;
+    let mut put = |x: ValueId| -> Option<()> {
+        *out.get_mut(n)? = x;
+        n += 1;
+        Some(())
+    };
+    for e in &r.leaves[..r.n] {
+        put(e.val)?;
+    }
+    for d in 0..r.levels {
+        let x = r.index[d].val;
+        if chain.get(x.0 as usize) != Some(&Chain::Index(v.0)) {
+            return None;
+        }
+        put(x)?;
+        for (k, c) in chain.iter().enumerate() {
+            if *c == Chain::Index(x.0) {
+                put(ValueId(k as u32))?;
+            }
+        }
+    }
+    Some(n)
+}
+
+/// The values of the run-time index `x` below it, when it is an
+/// expression (`s[2 - i]`, `b[ui_one + 1]`): GLSL keeps the expression in
+/// the `ir_dereference_array`'s index, never grafted or shared
+/// (opt_tree_grafting.cpp:178-300), and glsl_to_nir evaluates it where it
+/// dereferences ([`Tx::dynamic_index`]). Each value an operation of the
+/// source (no built-in's step) or a variable's read, read once, by the
+/// expression; the constants are made at their use. `None` when `x` is no
+/// such expression.
+fn index_tree(m: &Module<'_>, uses: &[u16], chain: &[Chain], x: ValueId) -> Option<([ValueId; 16], usize)> {
+    let read = |v: ValueId| {
+        matches!(m.def(v), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }))
+    };
+    let op = |v: ValueId| {
+        matches!(m.def(v), Some(Op::Alu(a, _)) if *a != AluOp::Bcsel)
+            && matches!(m.origin_of(v), Some(Origin::Plain | Origin::Sub))
+    };
+    if !op(x) {
+        return None;
+    }
+    let mut tree = [x; 16];
+    let (mut n, mut k) = (0, 0);
+    let mut at = x;
+    loop {
+        if let Some(&Op::Alu(a, srcs)) = m.def(at).filter(|_| op(at)) {
+            for s in &srcs[..a.arity()] {
+                let v = s.val;
+                if int_bool::is_konst(m, v) {
+                    continue;
+                }
+                if v == x
+                    || tree[..n].contains(&v)
+                    || n == tree.len()
+                    || uses.get(v.0 as usize) != Some(&1)
+                    || chain[v.0 as usize] != Chain::No
+                    || !(read(v) || op(v))
+                {
+                    return None;
+                }
+                tree[n] = v;
+                n += 1;
+            }
+        }
+        if k == n {
+            return Some((tree, n));
+        }
+        at = tree[k];
+        k += 1;
+    }
 }
 
 /// The slot of element 0 and the place of the run-time index in the
@@ -687,9 +940,10 @@ fn index_writes(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result
 /// [`Origin::Index`]): each element's read, compare and inner select is
 /// [`Chain::Inner`] (not made); the index's read is [`Chain::Index`] of the
 /// select's last `Bcsel`, made where glsl_to_nir evaluates it
-/// ([`Tx::index_read`]), and read once. Refused: what [`select`] and
-/// [`select_elements`] do not take, an index that is no variable's read
-/// or that something else reads too.
+/// ([`Tx::index_read`]), and read once; an index that is an expression is
+/// made there whole ([`index_tree`]). A chain of several run-time indices
+/// is one read ([`reads`]). Refused: what [`reads`] and [`read_slots`] do
+/// not take, an index of another form or that something else reads too.
 pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     index_writes(m, uses, chain)?;
     whole_copies(m, uses, chain)?;
@@ -704,9 +958,10 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
         if m.origin_of(v) != Some(Origin::Index) || !matches!(m.instrs[i], Op::Alu(AluOp::Bcsel, _)) {
             continue;
         }
-        /* the last Bcsel of its select: no other select's rest */
+        /* the last Bcsel of its select: no other select's rest, nor an
+         * element of a select of the chain's earlier index ([`reads`]) */
         let inner = m.instrs.iter().enumerate().any(|(k, op)| {
-            matches!(*op, Op::Alu(AluOp::Bcsel, [_, _, r]) if r.val == v && m.origin_of(ValueId(k as u32)) == Some(Origin::Index))
+            matches!(*op, Op::Alu(AluOp::Bcsel, [_, e, r]) if (r.val == v || e.val == v) && m.origin_of(ValueId(k as u32)) == Some(Origin::Index))
         });
         if inner {
             continue;
@@ -714,13 +969,22 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
         let s = select(m, v)?;
         /* a structure uniform array's member (aggregate_uniform.rs) */
         let structure = uniform_select(m, &s).is_none() && aggregate_uniform::elements(m, &s.els[..s.n]).is_some();
-        if uniform_select(m, &s).is_none() && !structure {
-            select_elements(m, &s)?;
-        }
+        /* a matrix uniform array's column or a structure uniform array's
+         * member: one level; else the levels of the chain ([`reads`]) */
+        let r = if uniform_select(m, &s).is_some() || structure {
+            let r = reads(m, v)?;
+            if r.levels != 1 {
+                return Err(shape(DYN_SHAPE));
+            }
+            r
+        } else {
+            let r = reads(m, v)?;
+            read_slots(m, &r)?;
+            r
+        };
         let one = |x: ValueId| uses.get(x.0 as usize) == Some(&1);
-        if s.els[..s.n].iter().any(|e| !one(e.val) || chain[e.val.0 as usize] != Chain::No)
-            || s.eqs[..s.n - 1].iter().any(|&e| !one(e))
-            || s.sels[1..s.n - 1].iter().any(|&b| !one(b))
+        if r.leaves[..r.n].iter().any(|e| !one(e.val) || chain[e.val.0 as usize] != Chain::No)
+            || r.inner[..r.n_inner].iter().any(|&x| !one(x))
         {
             return Err(shape("a run-time index's select whose values are read for something else too"));
         }
@@ -737,30 +1001,41 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             }
             continue;
         }
-        let x = s.index.val.0 as usize;
-        if !matches!(
-            m.def(s.index.val),
-            Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
-        ) {
-            return Err(shape("a run-time index that is no variable's read (an expression: not built)"));
-        }
-        if uses.get(x) != Some(&((s.n - 1) as u16))
-            || chain[x] != Chain::No
-            || m.origin_of(s.index.val) != Some(Origin::Plain)
-        {
-            return Err(shape("a run-time index whose read is read for something else too"));
-        }
-        for e in &s.els[..s.n] {
-            chain[e.val.0 as usize] = Chain::Inner;
-        }
-        for k in 0..s.n - 1 {
-            chain[s.eqs[k].0 as usize] = Chain::Inner;
-            if k > 0 {
-                chain[s.sels[k].0 as usize] = Chain::Inner;
+        /* each level's index: a variable's read or an expression, read by
+         * that level's compares alone */
+        let mut trees = [([v; 16], 0); MAX_LEVELS];
+        for d in 0..r.levels {
+            let x = r.index[d].val;
+            let i = x.0 as usize;
+            let var = matches!(
+                m.def(x),
+                Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+            ) && m.origin_of(x) == Some(Origin::Plain);
+            if !var {
+                trees[d] = index_tree(m, uses, chain, x)
+                    .ok_or(shape("a run-time index that is an expression of a form not built"))?;
+            }
+            if uses.get(i) != Some(&(r.eqs[d] as u16))
+                || chain[i] != Chain::No
+                || r.index[..d].iter().any(|y| y.val == x)
+            {
+                return Err(shape("a run-time index whose read is read for something else too"));
             }
         }
-        chain[x] = Chain::Index(v.0);
-        uses[x] = 1;
+        for e in &r.leaves[..r.n] {
+            chain[e.val.0 as usize] = Chain::Inner;
+        }
+        for &x in &r.inner[..r.n_inner] {
+            chain[x.0 as usize] = Chain::Inner;
+        }
+        for (d, (tree, n)) in trees.iter().enumerate().take(r.levels) {
+            let x = r.index[d].val;
+            for t in &tree[..*n] {
+                chain[t.0 as usize] = Chain::Index(x.0);
+            }
+            chain[x.0 as usize] = Chain::Index(v.0);
+            uses[x.0 as usize] = 1;
+        }
     }
     Ok(())
 }
@@ -1215,10 +1490,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The dereference of slot `s`: the indices of its chain from the last
     /// to the first (glsl_to_nir.cpp:2916-2929 evaluates an array's index
     /// before the array), each an `ir_constant`'s `const_temp` read
-    /// ([`Tx::index`]) but at the place `dynamic` names, whose index is the
-    /// read made there ([`Tx::dynamic_index`]); then `deref_var` and the
+    /// ([`Tx::index`]) but at the places `dynamic` names (the select's root
+    /// and, per run-time index, its place and its index), whose index is
+    /// the read made there ([`Tx::dynamic_index`]); then `deref_var` and the
     /// chain.
-    fn slot_deref(&mut self, s: Slot, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
+    fn slot_deref(&mut self, s: Slot, dynamic: Option<(ValueId, &[(usize, Src)])>) -> Result<DefId, PassError> {
         let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
         self.chain_deref(s, p.n, dynamic)
     }
@@ -1246,15 +1522,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// [`Tx::slot_deref`] of the first `len` steps of slot `s`'s chain.
-    fn chain_deref(&mut self, s: Slot, len: usize, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
+    fn chain_deref(
+        &mut self,
+        s: Slot,
+        len: usize,
+        dynamic: Option<(ValueId, &[(usize, Src)])>,
+    ) -> Result<DefId, PassError> {
         let mut p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
         p.n = len.min(p.n);
         let mut index = [DefId::NONE; 8];
         for i in (0..p.n).rev() {
             let Step::Elem(e) = p.steps[i] else { continue };
-            index[i] = match dynamic {
-                Some((at, root, x)) if at == i => self.dynamic_index(root, x)?,
-                _ => self.index(u32::from(e))?,
+            let at = dynamic.and_then(|(root, d)| d.iter().find(|x| x.0 == i).map(|x| (root, x.1)));
+            index[i] = match at {
+                Some((root, x)) => self.dynamic_index(root, x)?,
+                None => self.index(u32::from(e))?,
             };
         }
         let var = self.holder_var(s.holder)?;
@@ -1271,21 +1553,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The run-time index `x` of the select whose last `Bcsel` is `root`:
-    /// its read made here ([`Chain::Index`]), one lane of it; an index
-    /// expression's values before it, in their order (aggregate_uniform.rs
-    /// `index_tree`).
+    /// its read made here ([`Chain::Index`]), one lane of it. An index
+    /// that is an expression is made here whole, its values in their order,
+    /// as glsl_to_nir evaluates the `ir_dereference_array`'s index
+    /// (glsl_to_nir.cpp:2916-2929), each value marked of the index
+    /// ([`index_tree`], aggregate_uniform.rs `index_tree`).
     pub(super) fn dynamic_index(&mut self, root: ValueId, x: Src) -> Result<DefId, PassError> {
         let i = x.val.0 as usize;
         if self.chain[i] != Chain::Index(root.0) {
             return Err(shape(DYN_SHAPE));
         }
+        self.chain[i] = Chain::No;
         for k in 0..i {
-            if self.chain[k] == Chain::Index(root.0) {
+            if self.chain[k] == Chain::Index(x.val.0) {
                 self.chain[k] = Chain::No;
                 self.instr(ValueId(k as u32))?;
             }
         }
-        self.chain[i] = Chain::No;
         self.instr(x.val)?;
         let s = self.src(Src { val: x.val, swizzle: [x.swizzle[0]; 4] }, 1)?;
         if self.b.sh.def(s.def).comps == 1 {
@@ -1332,7 +1616,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let w = write(m, v)?;
             let (s0, at) = write_elements(m, &w)?;
             let start = self.statement_start();
-            let (deref, _) = self.at(start, |t| t.slot_deref(s0, Some((at, v, w.index))))?;
+            let (deref, _) = self.at(start, |t| t.slot_deref(s0, Some((v, &[(at, w.index)]))))?;
             let comps = self.deref_comps(deref);
             let want = self.deref_bits(deref);
             self.store_to(None, deref, want, comps, w.value, write_mask & ((1 << comps) - 1), true)?;
@@ -1586,8 +1870,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(Val { def, swz: [0, 1, 2, 3] })
     }
 
-    /// The read at a run-time index whose select's last `Bcsel` is `root`
-    /// ([`index_reads`]): the element's chain with the index's read made
+    /// The read at run-time indices whose select's last `Bcsel` is `root`
+    /// ([`index_reads`]): the element's chain with each index's read made
     /// at its place among the indices, then `load_deref`.
     pub(super) fn index_read(&mut self, root: ValueId) -> Result<Val, PassError> {
         let s = select(self.m, root)?;
@@ -1597,9 +1881,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(e) = aggregate_uniform::elements(self.m, &s.els[..s.n]) {
             return self.struct_element_read(root, s.index, &e);
         }
-        let (s0, at) = select_elements(self.m, &s)?;
+        let r = reads(self.m, root)?;
+        let (s0, at) = read_slots(self.m, &r)?;
+        let mut dynamic = [(0, Src::id(root)); MAX_LEVELS];
+        for (d, x) in dynamic.iter_mut().enumerate().take(r.levels) {
+            *x = (at[d], r.index[d]);
+        }
         let mark = self.mark(self.b.cursor);
-        let d = self.slot_deref(s0, Some((at, root, s.index)))?;
+        let d = self.slot_deref(s0, Some((root, &dynamic[..r.levels])))?;
         let comps = self.deref_comps(d);
         let def = self.load_deref(d, comps)?;
         let def = self.narrow_read(root, def)?;
