@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
-//    reflect, mix, step, smoothstep, pow, cross, clamp and mod)
+//    reflect, mix, step, smoothstep, pow, cross, clamp, mod, radians and degrees)
 // Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
 // Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
 // Upstream-License: MIT
@@ -66,6 +66,7 @@ pub(super) mod asin;
 pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
+pub(super) mod degrees;
 pub(super) mod distance;
 pub(super) mod exp;
 pub(super) mod faceforward;
@@ -75,6 +76,7 @@ pub(super) mod log;
 pub(super) mod mix;
 pub(super) mod normalize;
 pub(super) mod pow;
+pub(super) mod radians;
 pub(super) mod reflect;
 pub(super) mod refract;
 pub(super) mod smoothstep;
@@ -125,6 +127,7 @@ bodies! {
     atan => Atan,
     clamp => Clamp,
     cross => Cross,
+    degrees => Degrees,
     distance => Distance,
     exp => Exp,
     faceforward => Faceforward,
@@ -134,6 +137,7 @@ bodies! {
     mix => Mix,
     normalize => Normalize,
     pow => Pow,
+    radians => Radians,
     reflect => Reflect,
     refract => Refract,
     smoothstep => Smoothstep,
@@ -161,6 +165,12 @@ pub(super) const DOT_WIDE: &[&str] = &[distance::NAME, length::NAME];
 
 /// The refusal of an overload no file here takes.
 const NO_OVERLOAD: &str = "a call to a built-in of an overload whose Mesa body is not translated";
+
+/// The refusal of a call to radians or degrees that is a factor of
+/// another product, or of a product: GLSL's `reassociate_constant`
+/// (opt_algebraic.cpp:175-226) moves the body's constant across it.
+const REASSOC: &str = "a call to radians or degrees in a product, or of one (GLSL's reassociate_constant moves its \
+                       constant)";
 
 /// A genType argument of a call of `width` lanes, or a float one of a
 /// vector call.
