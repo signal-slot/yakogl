@@ -205,17 +205,17 @@ one); an open gap is a change to a file that this note does not make.
 | G1 | `BOARD_BOOT=standalone` forwarded only `run` and `status`; `install`, `uninstall`, `disarm`, `probe` and `--expect-watchdog` were refused | `tools/board.sh` | **closed** by `18d061ecd`: `uboot-sd` forwards every verb but `tree` |
 | G2 | The DK's default `run` was the typed route, which writes the console, and the verdict line names `boot=uboot-sd`, which was not in the DK's `BOOTS` | `tools/board.sh` | **closed** by `18d061ecd`: `uboot-sd` is the first of `BOOTS` (`:840`), so the default; `BOARD_BOOT=uboot-mmc` keeps the typed route |
 | G3 | Three verdict-line shapes; `resets=` and `record=` absent on the DK's lines because nothing decoded the image's `yk-record:` lines | `tools/board-stm32mp2.sh`, `tools/board-stm32mp2-uboot.sh` | **closed**: `fd97eb027` (typed runner), `42d93d33a` (env-armed runner). The two runners still print different verdict variants (section 4); board.sh prints none of its own for the DK |
-| G4 | `tally` and `diff` are not DK verbs in board.sh (the verb gate, `:543-555`); the DK's tally is `tools/board-stm32mp2.sh tally <rundir>` (`:2225`). `tree` is refused for the DK (`:4677`): the DK's dEQP and gl_test sweeps are driven by `tools/cts/mp2-deqp-sweep.sh` and `tools/cts/mp2-gltest-shards.py` | `tools/board.sh` | open (plan item p10-tally-diff) |
+| G4 | `tally` and `diff` were not DK verbs in board.sh; `tree` is refused for the DK | `tools/board.sh`, `tools/board/stm32mp257f-dk.sh` | **closed for `uboot-sd`** (plan item p10-tally-diff): `tally <rundir>` runs `tools/board-stm32mp2.sh tally <rundir>` and `diff <a> <b>` runs `tools/cts/mp2-p9-diff.py --baseline <a> <b>` (a directory means its `results.tsv`), both host-only (`mp2_hostread`: no lease, no board). The typed routes (`uboot-mmc`, `uboot-tftp`) still refuse both ("not a BOARD_BOOT=... verb", rc 2). `tree` passes the verb gate on every DK backend and then dies with rc 2 (`cmd_tree`, `tools/board/lib/tree.sh`): the DK's dEQP and gl_test sweeps are still driven by `tools/cts/mp2-deqp-sweep.sh` and `tools/cts/mp2-gltest-shards.py` |
 | G5 | The counted default has no `run`-like verb: `default <image> N` reboots nothing and reads nothing; the reboot, the N-boot console scan and the come-back check are `tools/mp2s_session.sh`, `tools/mp2s_console_watch.py`, `tools/mp2s_record_check.py` and `tools/mp2s_comeback.sh`, none called from board.sh. Its proof is one session, not a row | `tools/board.sh`, `tools/board-stm32mp2-standalone.sh` | open; the P10 session's |
 | G6 | `not_back` left the board to a person, and the runner's NEEDS A PERSON line did not say what comes next | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a`: the line names `resource:stm32mp257f-dk-reset`, a single power-cycle, `disarm`, `status`, BL2's `Reset reason:` (`:1470`) |
 | G7 | The runners' headers disagreed on the card's device name; a comment only, the code goes by `device/type` | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a` (`:164-172`, `:887-903`), together with a print-only restore |
-| G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G4 and G5 move; the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
-| G9 | A `watchdog_reset` run (the hang trial) was not a board.sh flag | `tools/board.sh` | **closed for `uboot-sd`** by `18d061ecd`: `--expect-watchdog` reaches the runner and sets the lease's hold (`:4309`; the self-test pins it, `tools/board/selftest/stm32mp257f-dk_selftest.sh`). On the typed route it is still "call the runner directly" (`:4190-4192`); the plan item p10-watchdog-flag is about this and had not landed when this note was refreshed. No board run has used the flag through board.sh |
+| G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G5 moves (G4's tally and diff are pinned by it); the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
+| G9 | A `watchdog_reset` run (the hang trial) was not a board.sh flag | `tools/board.sh`, `tools/board/stm32mp257f-dk.sh` | **closed for `uboot-sd`**: `run --expect-watchdog` is forwarded by `mp2_oneshot` to `tools/board-stm32mp2.sh` (verdict `watchdog_reset`) and sets the lease's hold from `WDOG_BOUND`; the self-test pins it (`tools/board/selftest/stm32mp257f-dk_selftest.sh`). The typed route does not carry the flag (the comment at `tools/board.sh:1092-1095`): there it stays "call the runner directly". No board run has used the flag through board.sh |
 | G10 | The env-armed route held no board lease before `18d061ecd`: the runner took its own host lock only, so two hosts could drive the DK. `mp2_oneshot` (`tools/board.sh:4287-4337`) takes the lease, gives it back on return and on the EXIT trap; a SIGKILL leaves it until its expiry | `tools/board.sh` | **closed** by `18d061ecd`; the lease's place is the open question in section 7 |
 | G11 | `tools/board-stm32mp2.sh` had no console-from-file mode (`BOARD_UART=file:<path>`, `BOARD_CONSOLE_LOG`), so on the farm, where the DK's console is a leased serial resource and not a bridge on the host, every DK run was blind (`MP2_NO_CONSOLE=1`) and never a row | `tools/board-stm32mp2.sh` | **closed** by `af8ff04d5` (`:628-700`); a fatal-error reset is also no clean end there. Not yet run on the board |
 
-What is still open is in files outside this note (G4, G8 and the typed route's
-flag of G9, in `tools/board.sh` and `tools/board/selftest/stm32mp257f-dk_selftest.sh`) and G5, which is
+What is still open is in files outside this note (`tree` of G4, G8 and the typed
+route's flag of G9, in `tools/board.sh` and `tools/board/selftest/stm32mp257f-dk_selftest.sh`) and G5, which is
 the P10 session's.
 
 ## 6. The order of the board sessions
@@ -244,8 +244,8 @@ first.
    and the `/boot` listing compared with the one before (`mp2s-boot: same`).
    No `forever`.
 5. **The sign-off set through board.sh**: the same images as P9's slices, a
-   row each (`gl_test` set, dEQP shards as the sweep tool splits them), after
-   G4 is closed, with the board.sh verdict lines in the notes' "Board
+   row each (`gl_test` set, dEQP shards as the sweep tool splits them), with
+   `tally` and `diff` (G4, closed for `uboot-sd`; `tree` stays refused), and the board.sh verdict lines in the notes' "Board
    verdicts" and the run's slice under `tools/cts/log/`.
 6. **The undo walk**: `uninstall` (stock boot files `same`, `preboot` and the
    `yako_*` variables gone, the environment equal to the pristine image apart
