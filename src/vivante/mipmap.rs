@@ -61,7 +61,8 @@ use crate::util::Global;
 
 use super::backend::{self, g};
 use super::internal::{GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
-use super::regs::GC_TEXDESC_LOD_ALIGN;
+use super::owned::{self, Layout as OwnedLayout};
+use super::regs::{texdesc_halign, GC_TEXDESC_LOD_ALIGN, GC_TEXTURE_HALIGN_SIXTEEN};
 use super::tex_layout::{self, Chain, Layout, MAX_LEVELS};
 use super::tiled_rt::{self, Spec, Track};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
@@ -536,7 +537,11 @@ pub(super) fn chain_backed(t: &Track) -> bool {
 
 /// Is `target` a level above 0 of a tiled chain (a [`record_level`] draw)?
 pub(super) fn tiled_level_target(target: u64) -> bool {
-    tiled().iter().flatten().any(|e| (1..e.chain.levels).any(|l| e.gpu + e.chain.level[l as usize].offset == target))
+    owned_level_target(target)
+        || tiled()
+            .iter()
+            .flatten()
+            .any(|e| (1..e.chain.levels).any(|l| e.gpu + e.chain.level[l as usize].offset == target))
 }
 
 /// The descriptor words [`tiled_sample`] gives: CONFIG1's HALIGN bits, the
@@ -555,6 +560,9 @@ pub(super) struct TiledWords {
 /// binds), or one level of a chain (a [`record_level`] draw's source: that
 /// level alone, its own pitch). `None`: no chain holds it.
 pub(super) fn tiled_sample(t: &GlesTextureBind) -> Option<TiledWords> {
+    if let Some(w) = owned_sample(t) {
+        return Some(w);
+    }
     for e in tiled().iter().flatten() {
         let w = &e.chain.words;
         if e.samples_whole(t) {
@@ -650,10 +658,7 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
      * ([`tiled_plan`]); with a spec when the chain is new, and its level 0
      * is tiled in from the storage after the shadow's copy back */
     let plan = tiled_plan(t, n as u32, end);
-    if !open_kick {
-        let _ = backend::gc_flush();
-        super::dedup::invalidate();
-    }
+    chain_open(open_kick);
     if let Some((i, Some(spec))) = plan {
         let l0 = tiled()[i].as_ref().map_or(0, |e| e.gpu);
         if backend::tiled_chain_tile_in(&spec, l0) != 0 {
@@ -686,13 +691,31 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
         }
     }
     g().chain_stream = false;
+    chain_close(open_kick, t.base_gpu)
+}
+
+/// Before a chain's levels are recorded ([`chain_gpu`], [`gc_owned_chain`]):
+/// the frame still open is submitted and every state group forgotten,
+/// unless the chain stays in the open kick (`gc_chain_open_kick`).
+fn chain_open(open_kick: bool) {
+    if !open_kick {
+        let _ = backend::gc_flush();
+        super::dedup::invalidate();
+    }
+}
+
+/// After a chain's last level is recorded: the kick that holds it noted for
+/// [`gc_return_mipmap_chain`] (the open kick's id with `gc_chain_open_kick`
+/// on; else the chain's last kick submitted and its fence), and the chain of
+/// the storage at `base` for [`chain_kick_pending`].
+fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
     if open_kick {
         /* the open kick holds the chain's last level; a chain before it,
          * by kick or by fence, is in this kick or an earlier one */
         let g = g();
         g.mip_kick = backend::gc_kick_id();
         g.mip_fence = 0;
-        note_chain(t.base_gpu, backend::gc_kick_id());
+        note_chain(base, backend::gc_kick_id());
         return Ok(());
     }
     if backend::gc_flush() != 0 {
@@ -703,8 +726,149 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
     let g = g();
     g.mip_fence = backend::last_submitted_fence();
     g.mip_kick = 0;
-    note_chain(t.base_gpu, backend::gc_kick_id().wrapping_sub(1));
+    note_chain(base, backend::gc_kick_id().wrapping_sub(1));
     Ok(())
+}
+
+/* ---- owned chains (issue #24) ---------------------------------------------- */
+//
+// docs/notes/gc-tiled-storage.md section 2 row 7 and section 5 row 4: a
+// texture this back end owns (`owned.rs`) is one TILED resource with no
+// linear copy, so its chain is drawn in place: level `l` of one layer is
+// rendered TILED into the resource at `base + off_l + layer * layer_stride_l`
+// with the level's pitch, sampling level `l - 1` of the same layer TILED (one
+// level, HALIGN SIXTEEN, its own pitch and layer stride). No tile-in, no
+// untile, no `tiled_copy::storage_rewritten` (an owned texture has no tiled
+// copy) and no allocation; level 0 is already in the resource.
+// `gc_return_mipmap_chain` is then the wait alone (no W11 entry holds the
+// storage). The table is known to the draw path only while the chain is
+// recorded ([`OWNED`]): `backend::trt_takes` asks [`tiled_level_target`],
+// `texture.rs` `build_descriptor` asks [`tiled_sample`].
+
+/// The owned table a chain is being recorded into: base, layout, layer and
+/// levels drawn. `None` outside [`gc_owned_chain`].
+#[derive(Clone, Copy)]
+struct OwnedChain {
+    base: u64,
+    layout: OwnedLayout,
+    layer: u32,
+    levels: u32,
+}
+
+impl OwnedChain {
+    /// Level `l` of the chain's layer, for [`record_level`].
+    fn surf(&self, l: usize) -> LevelSurf {
+        let lv = &self.layout.level[l];
+        LevelSurf {
+            gpu: self.base + self.layout.layer_offset(l as u8, self.layer) as u64,
+            stride: lv.pitch / RGBA8_BYTES,
+            w: lv.width,
+            h: lv.height,
+            bytes: lv.layer_stride,
+        }
+    }
+}
+
+static OWNED: Global<Option<OwnedChain>> = Global::new(None);
+
+fn owned_chain() -> &'static mut Option<OwnedChain> {
+    // SAFETY: single-threaded by contract; each caller takes it for one step.
+    unsafe { OWNED.get() }
+}
+
+/// Is `target` a level above 0 of the owned chain being recorded?
+fn owned_level_target(target: u64) -> bool {
+    owned_chain().is_some_and(|c| (1..c.levels as usize).any(|l| c.surf(l).gpu == target))
+}
+
+/// The words that read a level of the owned chain being recorded, as a
+/// [`record_level`] draw binds it: that level alone, TILED, HALIGN SIXTEEN,
+/// its pitch and layer stride.
+fn owned_sample(t: &GlesTextureBind) -> Option<TiledWords> {
+    let c = owned_chain().as_ref()?;
+    (0..c.levels as usize).map(|l| c.surf(l)).find_map(|s| {
+        (t.base_gpu == s.gpu && (t.width, t.height) == (s.w, s.h) && t.mip_levels <= 1).then(|| {
+            let mut lod = [0u64; MAX_LEVELS];
+            lod[0] = s.gpu;
+            TiledWords {
+                config1_halign: texdesc_halign(GC_TEXTURE_HALIGN_SIXTEEN),
+                linear_stride: s.stride * RGBA8_BYTES,
+                slice: s.bytes,
+                levels: 1,
+                lod,
+            }
+        })
+    })
+}
+
+/// glGenerateMipmap of one layer of a texture this back end owns: levels 1
+/// to `levels - 1` of layer `layer` (0 for a 2D texture, the face of a cube,
+/// the layer of a 2D array) drawn on the GPU in place into the TILED
+/// resource at GPU address `base` laid out by `layout`
+/// ([`owned::owned_layout`], 16x4 padding), whose level 0 holds the texels
+/// already. One [`record_level`] draw a level, each rendering level `l`
+/// TILED at `base + off_l` (plus the layer) with the level's pitch and
+/// sampling level `l - 1` TILED; the kicks as [`chain_gpu`]'s (one stream,
+/// submitted before this returns, or left in the open kick with
+/// `gc_chain_open_kick` on), so [`gc_return_mipmap_chain`] is the wait. No
+/// tile-in, no untile, no allocation. Err with the reason, nothing drawn,
+/// for a layout this path does not draw (not RGBA8, the 4x4 padding, a 3D
+/// texture, a layer or level count outside it), a base off its alignment or
+/// past 32 bits, or a back end not running; Err after a level's draw or the
+/// last kick was refused, the kicks recorded so far waited for.
+///
+/// Not called from the GL path yet (issue #24, item tiled-mipmap wires it
+/// from [`gc_generate_mipmap`] for an owned binding).
+pub fn gc_owned_chain(base: u64, layout: &OwnedLayout, layer: u32, levels: u32) -> Result<(), &'static str> {
+    if !g().inited {
+        return Err("the back end is not running");
+    }
+    if layout.bpp != RGBA8_BYTES {
+        return Err("not an RGBA8 texture");
+    }
+    if layout.kind == owned::Kind::Tex3D {
+        return Err("a 3D texture");
+    }
+    if layout.pad_x != 16 {
+        return Err("not the 16x4 padding the pixel engine renders tiled");
+    }
+    if levels < 2 || levels > u32::from(layout.levels) {
+        return Err("a level count outside the layout");
+    }
+    if layer >= layout.level[0].layers {
+        return Err("a layer outside the layout");
+    }
+    /* the PE renders a tiled level at `tiled_rt::stride` of its width */
+    if (1..levels as usize).any(|l| layout.level[l].pitch != tiled_rt::stride(layout.level[l].width)) {
+        return Err("a level pitch the pixel engine does not render tiled");
+    }
+    if base == 0 || !base.is_multiple_of(u64::from(layout.align)) {
+        return Err("a base off the layout's alignment");
+    }
+    match base.checked_add(u64::from(layout.bytes)) {
+        Some(e) if e <= u64::from(u32::MAX) + 1 => {}
+        _ => return Err("an image address past the 32-bit address space"),
+    }
+    if g().mipgen_ps_code.impl_.is_null() {
+        return Err("no mipmap program");
+    }
+    let chain = OwnedChain { base, layout: *layout, layer, levels };
+    let open_kick = backend::chain_open_kick_on();
+    chain_open(open_kick);
+    *owned_chain() = Some(chain);
+    g().chain_stream = true;
+    for l in 1..levels as usize {
+        if record_level(&chain.surf(l - 1), &chain.surf(l)) != 0 {
+            g().chain_stream = false;
+            *owned_chain() = None;
+            /* the levels recorded so far may be in flight */
+            let _ = backend::gc_finish();
+            return Err("a level's draw was refused");
+        }
+    }
+    g().chain_stream = false;
+    *owned_chain() = None;
+    chain_close(open_kick, base)
 }
 
 /// glGenerateMipmap on the 2D texture `b` describes, whose storage holds a
