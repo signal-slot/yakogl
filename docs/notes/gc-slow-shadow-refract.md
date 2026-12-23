@@ -9,7 +9,7 @@ calls, CPU passes over GPU memory, waits, kicks), the ranked causes of their
 slow frames on the i.MX8MP (board work measured on the Armadillo-X2 in place
 of the Verdin iMX8MP) with a fix for each, and the PERF values that confirm
 them. With the depth view as the default no CPU depth resolve runs, and both
-scenes are bound by the swap's fence wait. Board run results are slice
+scenes are held by the display (see "W7+W8 on the X2" below). Board run results are slice
 directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`; this note holds
 no run figure.
 
@@ -433,10 +433,11 @@ and #15's scene rows are filled by X2 sessions only.
 
 ### The measured cause, as the host gives it
 
-- **With the knob on, refract's passes are not taken; shadow's depth-only
-  pass is.** Earlier text of this section said the knob took neither
-  scene's passes; that held until W12a's no-colour arm (`44d81e41f`) and is
-  stated as the header of `tests/gc_scene_kicks_tiled.rs` states it now.
+- **With the knob on, shadow's depth-only pass is taken, and since W12a
+  refract's pass is too.** Earlier text of this section said the knob took
+  neither scene's passes, and the paragraph after this one still describes
+  the state before W12a's shadow arm for refract; the next bullet states the
+  current rule.
   `tiled_rt_spec` (`src/vivante/backend.rs:993-1011`) and
   `tiled_rt::spec_of` (`src/vivante/tiled_rt.rs:156`) accept a 4-byte colour
   target with the depth test on; refract's 1600x1200 pass has a colour
@@ -454,6 +455,14 @@ and #15's scene rows are filled by X2 sessions only.
   `depth_sample::tiled_view_binding`). The RS resolve of the tiled colour
   targets the first version of this bullet had in mind belongs to terrain
   only (2 tile-in and 2 copy backs there).
+- **Since W12a, refract takes a tiled shadow.**
+  `ds_cache::shadow_depth_tiled_ok(gl, scale)` lets the shadow arm take a
+  renderbuffer depth, or a depth texture at scale 1 whose stencil is its own
+  or none; it never takes the window's depth. With `gc_tiled_rt` on,
+  refract's pass (a colour target with a depth texture) therefore gets a
+  tiled shadow, early depth, one copy back and a colour fast clear. The
+  statements below that refract's pass is refused, or takes no tiled
+  shadow, describe the state before W12a, not the tip.
 - **Counts, a frame, `Lag`, knob off and on, the same in kicks and RS jobs**
   (`tests/gc_scene_kicks_tiled.rs` header table, `:35-48`): shadow 2 kicks,
   RS other 3, 3 draws, RS tile-in and copy back 0; refract 3 kicks, RS other
@@ -545,10 +554,9 @@ plus the flush, the verdict code 3 of `gc-depth-sample-wire.md`), PERF page 4
 v3 reads zero for shadow, refract and terrain: the CPU D24S8-to-R32F resolve
 no longer runs (`dtpu mode 4` is logged for shadow's 1600x1200 depth
 texture). Refract's frame fell by a large factor against the X2 reading at
-`dfabc888`. Both scenes are now bound by the swap's fence wait, the GPU
-(almost all of the frame sits in swap, the GL calls take under a ms), as the
-PowerVR was after `21099fcd`. Shadow's frame is a whole number of 60 Hz
-periods, so the present may round the GPU time up. Terrain never used the
+`dfabc888`. Almost all of the frame of both scenes sits in swap, and the GL
+calls take under a ms. The later sr-display-hold-probe found that the
+display holds them, not the GPU's fence wait (see "W7+W8 on the X2"). Terrain never used the
 resolve (v3 and v1 zero in every mode), so it is the control and shows no
 effect of mode 4. The X2 before reading at `72972ba4` for shadow and
 refract exists now: slice `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (see "Session A for shadow and
@@ -563,8 +571,8 @@ the Armadillo-X2 standing in for the Verdin iMX8MP).** At one commit,
 runs of one arm. That is the prediction of `gc-slow-host-counts.md`
 ("Predicted effect of gc_tiled_rt"): 0 for both, because no draw of refract's
 and no colour draw of shadow's takes a tiled shadow. The knob neither gains
-nor loses here. The cause of each frame is the swap's fence wait, the GPU;
-GL-call CPU time is a small part. The pictures' means are equal for shadow
+nor loses here. The frame sits in swap; GL-call CPU time is a small part,
+and the later A/B slice shows the display holds the frame. The pictures' means are equal for shadow
 and within one level for refract, and both look right on HDMI. Those runs
 did not end `verdict=done` and gl_test 3, 44 and 169 were not run, so that
 session A was not green; later sessions grade by gc-tiled-wire.md's
@@ -598,7 +606,7 @@ no GL errors and no refused draws.
   frame of both scenes sits in the per-frame `textures` step of
   `glmark2-steps` (the CPU's depth-to-texture resolve and its wait); at the tip
   (the session A console) that step is gone, a few microseconds, and the
-  frame is the swap's fence wait. Refract also lost most of its `gc frame`
+  frame sits in swap. Refract also lost most of its `gc frame`
   time. Both scenes are far faster at the tip than before; the figures are in
   the slices' `cases.tsv`. The gain is plan #328's depth-resolve fixes (wide
   loads, the resolve on its own kick, no cache maintenance on the carve-out,
@@ -613,16 +621,16 @@ no GL errors and no refused draws.
   bullet above states; the count of kicks and RS
   jobs does not move and the board time does not either. Refract's pass has a
   colour target and a depth texture, which `tiled_rt_spec` refuses.
-- **What the frame is:** the swap's fence wait, i.e. the GPU.
+- **What the frame is:** time in swap, held by the display (see "W7+W8 on
+  the X2").
 
 ### Session A on the X2: shadow and refract on against off (slice paths)
 
 Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, `verdict=done`; spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`).
 Shadow and refract were each within noise with `gc_tiled_rt` on against off:
-neither faster nor slower. Cause: refract's pass is refused by the tiled rule
-and renders the same stream; shadow's depth-only pass takes the no-colour arm,
-but the frame is the swap's fence wait, so the kick and RS counts do not move
-the board time. Both arms are console-green by `gc-tiled-wire.md`'s rule, not
+neither faster nor slower. Cause (as read then; refract's pass takes a tiled shadow since W12a, see
+above): shadow's depth-only pass takes the no-colour arm, but the frame is
+held by the display, so the kick and RS counts do not move the board time. Both arms are console-green by `gc-tiled-wire.md`'s rule, not
 `green` (the run ended `not_back`: the lease key was lost at the reset, the
 board was not hung). The gl_test A/B that would show the pictures' texture-unit
 side did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
@@ -639,6 +647,16 @@ console shows every swap shown and `swap` the wait for the 60 Hz display in both
 arms, so work the knob removes from the GPU does not reach the frame time.
 W9 (depth tile status) is therefore not expected to move them while the display
 holds them.
+
+sr-display-hold-probe went further. At one screen buffer the frame is
+rounded to whole display periods (a model constant, 1080p60), and the screen
+copy runs in series with the GPU frame, so the GPU's share is hidden. Why the
+copy runs in series is open. The candidates are DRAM contention from the
+non-cacheable copy, or when the GPU starts the kick. Any gain from the GPU
+side shows only with more screen buffers. With `gc_tiled_rt` on, refract's
+pass gets a tiled shadow, early depth, one copy back and a colour fast clear
+since W12a; the display hides that too. The measuring slice is
+`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
 
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
