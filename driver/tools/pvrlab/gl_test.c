@@ -21913,6 +21913,9 @@ static int case_tqprobe(void)
 			tq_us[i] = (uint32_t)(tqprobe_us() - t0);
 	}
 	tq_ran = true;
+	/* the rounds as they were timed (tqprobe_median sorts in place, so print first) */
+	for (int i = 0; i < TQPROBE_N; i++)
+		pr_info("tq-round: %d tq_us=%u render_us=%u\n", i, (unsigned)tq_us[i], (unsigned)render_us[i]);
 	tq_med = tqprobe_median(tq_us, TQPROBE_N);
 	/* the TQ's result against the render's, every channel of every pixel */
 	tqprobe_invalidate(b.dst_cpu, TQPROBE_DST_BYTES);

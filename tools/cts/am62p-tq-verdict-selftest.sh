@@ -21,7 +21,7 @@ for c in go:0:go no-go:0:no-go between:0:no-go fail:1:inconclusive short:1:incon
 	case $out in "tq-verdict: $word: "*) ;; *) fail "$name: '$out'" ;; esac
 done
 out=$(python3 -I "$tool" "$data/rounds.log")
-case $out in *"IQR"*) ;; *) fail "rounds: no IQR in '$out'" ;; esac
+case $out in *"render median 415 us, IQR 20 us"*"tq median 188 us, IQR 20 us"*) ;; *) fail "rounds: median/IQR missing in '$out'" ;; esac
 got=0; python3 -I "$tool" >/dev/null 2>&1 || got=$?
 [ "$got" = 2 ] || fail "no argument: exit $got, want 2"
 echo "am62p-tq-verdict selftest: ok"
