@@ -119,7 +119,7 @@ pub const fn plane1_offset(level_dims: (u32, u32), layers: u32) -> usize {
 /// geometry both directions share.
 fn check_rect(level_w_padded: u32, x: u32, y: u32, w: u32, h: u32, bpp: u32) {
     assert!(matches!(bpp, 1 | 2 | 4 | 8 | 16), "texel size {bpp} is not 1, 2, 4, 8 or 16");
-    assert!(level_w_padded % 4 == 0, "a tiled level is a multiple of 4 texels wide");
+    assert!(level_w_padded.is_multiple_of(4), "a tiled level is a multiple of 4 texels wide");
     assert!(
         x.checked_add(w).is_some_and(|e| e <= level_w_padded),
         "rectangle {x}+{w} is outside the {level_w_padded}-texel level"
