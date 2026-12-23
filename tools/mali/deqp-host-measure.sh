@@ -24,7 +24,10 @@
 #                          OK3572-C's Mali-G310v2 (docs/notes/mali-g310-vs-g610.md)
 # Any other value stops the script (exit 2). The run stage prints the identity
 # and writes it to the 'gpu=' line of OUT/commit. The tiler features and the
-# command stream register counts stay the G610's under both names.
+# command stream register counts stay the G610's under both names. The shim
+# answers OSAL_QUERY_MALI_THREADS too (THREAD_MAX_THREADS and SHADER_PRESENT:
+# 2048 and 0x50005 for the g610, 1024 and 0x1 for the g310v2), which a program
+# that uses thread-local storage needs.
 #
 # Shader NIR compiler path (environment, opt-in)
 # ----------------------------------------------
@@ -168,11 +171,15 @@ done
 # the identity the shim reports (MALI_HOST_GPU); the numbers are the single
 # source: exported for the shim (host_osal.c) and recorded in OUT/commit
 case ${MALI_HOST_GPU:-g610} in
-g610) gpu_name=g610 MALI_HOST_GPU_ID=0xa8670005 MALI_HOST_GPU_CORE_FEATURES=0x0 ;;
-g310v2) gpu_name=g310v2 MALI_HOST_GPU_ID=0xacb41000 MALI_HOST_GPU_CORE_FEATURES=0x1 ;;
+g610) gpu_name=g610 MALI_HOST_GPU_ID=0xa8670005 MALI_HOST_GPU_CORE_FEATURES=0x0
+	MALI_HOST_GPU_MAX_THREADS=2048 MALI_HOST_GPU_SHADER_PRESENT=0x50005 ;;
+# the thread counts are the boards' reads (docs/notes/mali-g310-vs-g610.md:
+# the T6's THREAD_MAX_THREADS/SHADER_PRESENT; the OK3572-C's 0x400 and 0x1)
+g310v2) gpu_name=g310v2 MALI_HOST_GPU_ID=0xacb41000 MALI_HOST_GPU_CORE_FEATURES=0x1
+	MALI_HOST_GPU_MAX_THREADS=1024 MALI_HOST_GPU_SHADER_PRESENT=0x1 ;;
 *) echo "$me: MALI_HOST_GPU must be g610 or g310v2, not '$MALI_HOST_GPU'" >&2; exit 2 ;;
 esac
-export MALI_HOST_GPU_ID MALI_HOST_GPU_CORE_FEATURES
+export MALI_HOST_GPU_ID MALI_HOST_GPU_CORE_FEATURES MALI_HOST_GPU_MAX_THREADS MALI_HOST_GPU_SHADER_PRESENT
 
 # the library's cargo features; MALI_SHADER_NIR=1 adds mali-shader-nir
 LIB_FEATURES="osal-linux gpu-mali shaderc-online no-shader-table report-es2"
@@ -364,9 +371,14 @@ extern void osal_set_ops(const struct osal_ops *ops);
 #define HM_KEEP_BYTES (512u << 10)
 #define OSAL_QUERY_MALI_GPU 15u
 #define OSAL_QUERY_MALI_TILER_HEAP 16u
+#define OSAL_QUERY_MALI_THREADS 23u
 /* src/osal/osal_internal.h's layout (20 bytes since core_features) */
 struct osal_mali_gpu {
 	uint32_t gpu_id, tiler_features, cs_reg_count, unpreserved_cs_reg_count, core_features;
+};
+struct osal_mali_threads {
+	uint32_t max_threads, reserved;
+	uint64_t shader_present;
 };
 struct osal_mali_heap {
 	uint64_t ctx_gpu, first_chunk_gpu;
@@ -426,6 +438,21 @@ static int hm_query(uint32_t what, void *out, size_t out_sz)
 		if (!out || out_sz != sizeof(gpu))
 			return -22;
 		memcpy(out, &gpu, sizeof(gpu));
+		return 0;
+	}
+	if (what == OSAL_QUERY_MALI_THREADS) {
+		/* THREAD_MAX_THREADS and SHADER_PRESENT of MALI_HOST_GPU (exported by
+		 * the script); unset gives the G610's */
+		const char *mt = getenv("MALI_HOST_GPU_MAX_THREADS");
+		const char *sp = getenv("MALI_HOST_GPU_SHADER_PRESENT");
+		struct osal_mali_threads t = {
+			.max_threads = mt ? (uint32_t)strtoul(mt, NULL, 0) : 2048u,
+			.shader_present = sp ? strtoull(sp, NULL, 0) : 0x50005ull,
+		};
+
+		if (!out || out_sz != sizeof(t))
+			return -22;
+		memcpy(out, &t, sizeof(t));
 		return 0;
 	}
 	if (what == OSAL_QUERY_MALI_TILER_HEAP) {
