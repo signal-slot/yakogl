@@ -39,6 +39,7 @@
 //! | [`msaa_fbo`] | the samples of 4x framebuffer objects across jobs: one supertiled scratch per live 4x colour target, keyed on its address (`msaa-fbo`) |
 //! | [`profile`] | the part: the ids, limits and feature bits of its hardware database row |
 //! | [`tiled_texels`] | pure CPU tiling and untiling of a sub-rectangle of a 4x4-tiled level (1 to 16-byte texels, the 128-bit two-plane split), and the layout formulas of a tiled chain ([`tiled_copy`] calls them) |
+//! | [`owned`] | the layout of a texture this back end owns as one TILED resource (Mesa's setup_miptree, 16x4 or 4x4 padding, the 128-bit two planes) and the CPU write and read of a rectangle of one layer of one level in it (issue #24; nothing calls it yet) |
 //! | [`tiled_copy`] | the tiled copies the texture unit samples instead of some linear textures |
 //! | [`wide_target`] | the tiled shadow a 64-bit colour target is rendered into |
 //! | [`tiled_rt`] | the tiled shadow of a 32-bit colour target, resolved back by the resolve engine in the same stream (`gc_tiled_rt`, off by default) |
@@ -81,6 +82,7 @@ pub mod narrow_rt;
 pub mod pe_overwrite;
 pub mod pe_zs;
 pub use yakogl_core::gpu::vivante::profile;
+pub mod owned;
 pub mod regs;
 pub mod rs_clear;
 /// A model of the resolve engine over captured streams: host tests only.
