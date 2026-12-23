@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# GC7000 texture descriptor: base level and level range
+# GC7000 texture descriptor: base level, level range and the sampler's LOD clamp
 
 The GC7000UL (i.MX8MP, measured on the Armadillo-X2) texture descriptor
 names the levels a sampler may read in one word, BASELOD: the base level
 (bits 0-3) and the last level (bits 8-11). This note says how
 `src/vivante/texture.rs` `build_descriptor` fills it and the words that go
-with it, and why. Citations are to Mesa 26.2.1
+with it, and why. Section 4 covers the sampler's own LOD clamp,
+SAMP_LOD_MINMAX. Citations are to Mesa 26.2.1
 (`third_party/mesa-26.2.1/UPSTREAM`); the etnaviv sources are not vendored,
 they are read from the release tarball's `src/gallium/drivers/etnaviv/`.
 
@@ -26,7 +27,7 @@ they are read from the release tarball's `src/gallium/drivers/etnaviv/`.
 
 The level LOD the sampler computes is then relative to the base level; the
 sampler's own LOD clamp (SAMP_LOD_MINMAX, GL_TEXTURE_MIN_LOD / MAX_LOD) is
-a separate register (`:117-123`).
+a separate register (`:117-123`; section 4).
 
 ## 2. What we do
 
@@ -55,5 +56,54 @@ a separate register (`:117-123`).
   GL_TEXTURE_MAX_LEVEL below the base level the copy has no base level, and
   the base level's address is the copy's start (level 0), as before this
   change.
-- The sampler's LOD range (SAMP_LOD_MINMAX) is not set from the texture here;
-  that is the gc-mipmap-lod-range family's.
+- The sampler's LOD range (SAMP_LOD_MINMAX) is not part of the descriptor;
+  section 4 says how it is written.
+
+## 4. The sampler's LOD clamp: SAMP_LOD_MINMAX
+
+GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD go to the per-slot register
+SAMP_LOD_MINMAX, beside SAMP_CTRL0/1, in `texture::write_sampler`. The word
+is built by `samp_lod_minmax_word` as Mesa's etnaviv builds it
+(`etnaviv_texture_desc.c:86-123`, `etna_lod_to_fixp58`).
+
+- **Format.** Two 16-bit fields, the maximum in bits 0-15 (`samp_lod_max`)
+  and the minimum in bits 16-31 (`samp_lod_min`), each an unsigned 5.8 fixed
+  point value: 1/256 of a level per step. The largest value is 0xfff
+  (`GC_SAMP_LOD_FP58_MAX`, 15 + 255/256 levels). The GL core already holds a
+  bind's range in 1/256 of a level (`GlesTextureBind::LOD_ONE`, rounded
+  down), so no further scaling is needed; Mesa truncates toward zero, which
+  differs only for a negative maximum's last 1/256.
+- **Clamping.** Each value is clamped to [-16, 15 + 255/256] levels, and
+  only its low 16 bits enter the field. GL's default MAX_LOD of 1000
+  therefore saturates to 0xfff. The minimum is never below 0: Mesa's GL core
+  stores `MAX2(min_lod, 0)` ("Gallium doesn't allow negative numbers"), so
+  GL's default -1000 and every negative MIN_LOD write 0. A negative maximum
+  keeps its two's-complement low 16 bits.
+- **Filter floor.** When the minification and magnification filters differ,
+  the maximum is at least 4 (1/64 of a level), compared as an unsigned
+  value as Mesa's `MAX2` does. This keeps the hardware from treating a
+  mixed-filter sampler as magnification only.
+- **Relative to the base level.** The range is relative to
+  GL_TEXTURE_BASE_LEVEL, as GL's lambda is (ES 3.0.6 3.8.10.1). The word is
+  written unchanged next to the descriptor's BASELOD (section 2), so a
+  changed base level does not alter it, and GL_TEXTURE_MAX_LEVEL acts only
+  through BASELOD's last level and `mip_levels`. The LOD clamp and the
+  level range are two separate clamps; the sampler register does not name
+  the last level (an earlier version put `(levels - 1) << 8` here, which
+  clamped the same limit a second time and cut off the last level of a
+  minified draw).
+- **Which state wins.** `gl::draw` fills the bind with
+  `es3::sampler_lod(unit)`, the sampler object's range when one is bound to
+  the unit, else the texture's own (ES 3.0.6 3.8.2), and calls
+  `GlesTextureBind::set_lod_range`, which sets `lod_set`. The back end sees
+  only the resulting values; it does not know which object they came from.
+- **No range given.** A bind with `lod_set == 0` (every ES 2.0 draw, which
+  cannot set either value, and the back end's own draws from
+  `GlesTextureBind::ZERO`) writes GL's defaults, min 0 and max 0xfff, the
+  word this register held before it carried the range. GL's defaults
+  written through `set_lod_range` give the same word.
+- **128-bit bindings.** The companion slot takes the same word as its
+  binding's slot, as Mesa writes it (`etnaviv_texture_desc.c:499-513`).
+
+The PowerVR back end does not read the range (`pvr::texture`); this note is
+about the vivante one only.
