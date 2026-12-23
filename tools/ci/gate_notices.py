@@ -9,7 +9,9 @@ Prints exactly three workflow commands, so that the facts of a run can be
 read without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
-  ::notice title=gate-scope::<scope line, e.g. 5 path(s), scopes: all>
+  ::notice title=gate-scope::<scope line: path count and reason, e.g.
+                          5 path(s), every row: tools/check.sh (outside the row
+                          definitions: data:ROW_DEF_VOLATILE)>
   ::notice title=gate-failed-rows::<row names, one space between>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
 
@@ -25,19 +27,41 @@ import sys
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_SCOPE = re.compile(r"check\.sh: --changed \S+: (\d+ path\(s\), scopes: .*?)\s*$")
+_SCOPE = re.compile(r"check\.sh: --changed \S+: (\d+ path\(s\)(?:, scopes: .*?)?)\s*$")
+# What tools/gate/change.sh prints today after the path count, as the reason a
+# diff reached every row (or how many rows a reads record answers):
+#       every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)
+#   check.sh: reads record of <sha>: not used, every row: <why>
+#   check.sh: reads record of <sha>: N row(s) answer by what they read, M of them reached; ...
+_EVERYROW = re.compile(r"^\s+(every row: .*?)\s*$")
+_READS = re.compile(r"^check\.sh: reads record of (\S+?): (.*?)\s*$")
 _ROW = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
 
 
 def parse(text):
     scope, failed, times = None, [], {}
+    reason = answer = None  # the first every-row reason, else the record's answer
+    sco = False
     for ln in text.splitlines():
         ln = _ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r")
         m = _SCOPE.search(ln)
         if m:
-            scope = m.group(1)
+            scope, sco, reason, answer = m.group(1), True, None, None
             continue
+        if sco and reason is None:
+            m = _EVERYROW.match(ln)
+            if m:
+                reason = m.group(1)
+                continue
+            m = _READS.match(ln)
+            if m:
+                body = m.group(2)
+                if "every row" in body:
+                    reason = body[body.index("every row"):]
+                elif "row(s) answer" in body:
+                    answer = "reads record of %s: %s" % (m.group(1), body)
+                continue
         m = _ROW.match(ln)
         if m:
             kind, label, secs = m.group(1), m.group(2), int(m.group(3))
@@ -49,6 +73,8 @@ def parse(text):
         m = _FAILNOTIME.match(ln)
         if m:
             failed.append(re.sub(r":\s.*$", "", m.group(1)))
+    if scope and "scopes:" not in scope and (reason or answer):
+        scope += ", " + (reason or answer)
     return scope, list(dict.fromkeys(failed)), times
 
 

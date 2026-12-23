@@ -24,6 +24,12 @@ expect scoped "$fx/scoped.log" '::notice title=gate-scope::5 path(s), scopes: to
 expect full "$fx/full.log" '::notice title=gate-scope::5 path(s), scopes: all
 ::notice title=gate-failed-rows::none
 ::notice title=gate-slow-rows::host-test,gpu-vivante,shaderc-online=2001, host-test,gpu-powervr,shaderc-online=793, fmt=3'
+expect every-row "$fx/every-row.log" '::notice title=gate-scope::3 path(s), every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)
+::notice title=gate-failed-rows::none
+::notice title=gate-slow-rows::fmt=3'
+expect reads-record "$fx/reads.log" '::notice title=gate-scope::4 path(s), reads record of abcdef1234: 300 row(s) answer by what they read, 12 of them reached; 0 added path(s) cargo would find as a target
+::notice title=gate-failed-rows::none
+::notice title=gate-slow-rows::fmt=3'
 expect failed "$fx/failed.log" '::notice title=gate-scope::2 path(s), scopes: tools tests
 ::notice title=gate-failed-rows::tools,check-gles3-failures-doc-selftest test,es3_foo cargo fmt --check
 ::notice title=gate-slow-rows::test,es3_foo=77, tools,check-gles3-failures-doc-selftest=5'
