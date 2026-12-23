@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   check_reads.py check: every read of the rows that ended in this recording run reaches its row
+# gate-row: run: python3 -I tools/check_reads.py check
 """The files each gate row reads, recorded on main, and the rows a change reaches by them.
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
@@ -8,6 +10,7 @@ usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py merge <rows dir> <commit> <out.json>
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
        tools/check_reads.py fns <record.json>
+       tools/check_reads.py check [<record.json> [<selection.json>]]
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
 nightly on main) runs every process under tools/reads/rowtrace.so, which
@@ -139,6 +142,41 @@ file then changes too, in this diff or in the change since the record
 (drift). An added path .gitignore ignores is the one the record cannot
 answer for (its probes are not kept): `every <path>`, and check.sh runs
 every row.
+
+check: what each row read against what selects it (plan criterion c13). A
+row's reads are its record in <record.json>; the reads it declares, by
+which `--changed` selects it, are its record in <selection.json> (the
+record a pull request's run is given; <record.json> itself when there is
+no second file). For each read of each row of <record.json>, a change of
+that path must reach the row by plan's rules (Change.reaches) on the
+selection: a file it read, modified; a new name in a directory it listed;
+the path it looked for, added; a pathspec of `git ls-files` or `git grep`,
+or the whole tree's names or contents, read in the selection by the same or
+a wider one. A row the selection has no record of runs for any change, so
+its reads are covered. Each read that is not covered is a line
+
+    row <label> reads tracked path <path> (<kind>), not covered
+
+(`looks for path` for a probe, `every tracked path's names|contents` for a
+git read of the whole tree) and the exit is 1; otherwise 0. The paths are
+taken in the tree of <record.json>'s commit, which must be here. With no
+file (its gate row, declared above): a row of a recording run
+(tools/check.sh with YAKOGL_CHECK_READS_RECORD; its rows see
+YAKOGL_CHECK_READS_PRELOADED) checks the records of the rows that have
+ended so far in that run (<dir>/rows/*.json, reduce-row's) at HEAD, each
+against itself: that plan's rules reach a row by every kind of read the
+recording gives it. Outside a recording run there is no record to check:
+it says so and exits 0. The comparison with the record a pull request
+selects by (two files) is the self-test's (tools/check_reads_selftest.sh,
+the c35b3702 case): a row's checks do not see that record (tools/check.sh
+unsets YAKOGL_CHECK_READS before the rows).
+
+The check is one pass over the record: each selection row's reads are made
+into sets once (Cover), and each read is a lookup in them, Change.reaches'
+rule for a change of that one path. Building a Change per read (it copies
+the whole tree) took about 38 ms a read, about 18 hours on the nightly's
+record of 2026-12-22 (1543 rows, 1,686,246 reads), and 0e958d2a8 reverted
+the mode for it. The self-test checks a record of that size in a bound.
 """
 import fnmatch
 import glob
@@ -807,7 +845,145 @@ def plan(record_file, stale_file, base, paths):
     return 0
 
 
+class Cover:
+    """The reads by which a change of one path reaches a row of the
+    selection record (<s>, the row's record): plan's rule, Change.reaches,
+    taken for a change of a single path. Built once per row, then one
+    lookup per read: a Change built per read copies the whole tree (its
+    tree after the change), which took about 38 ms a read on the nightly's
+    record (1,686,246 reads)."""
+
+    def __init__(self, s, before):
+        self.before = before
+        self.git = set(s.get("git", []))
+        self.contents = "contents" in self.git
+        self.names = "names" in self.git
+        self.files = set(s.get("files", []))
+        self.dirs = set(s.get("dirs", []))
+        self.probes = set(s.get("probes", []))
+        self.ls_contents = list(s.get("ls_contents", []))
+        self.ls_contents_set = set(self.ls_contents)
+        self.ls_names = list(s.get("ls_names", []))
+        self.ls_names_set = set(self.ls_names)
+
+    def _listing(self, path):
+        # listing_dir(path, files | dirs) of the tree before, without the union
+        bfiles, bdirs = self.before
+        parts = path.split("/")
+        for n in range(1, len(parts) + 1):
+            p = "/".join(parts[:n])
+            if p not in bfiles and p not in bdirs:
+                return "/".join(parts[:n - 1])
+        return None
+
+    def change(self, path):
+        """Whether Change(before, [path], {path}).reaches(the row): a path
+        of the tree before, modified; any other, added."""
+        if self.contents:
+            return True
+        if path in self.files:
+            return True
+        if any(spec_match(path, sp) for sp in self.ls_contents):
+            return True
+        if path in self.before[0]:
+            return False  # modified: named by no listing, probe or names read
+        # added: its name, the listing it enters, the probes of it and the
+        # directories above it, and the names pathspecs
+        if self.names:
+            return True
+        if self.probes:
+            p = path
+            while p:
+                if p in self.probes:
+                    return True
+                p = os.path.dirname(p)
+        if self.dirs and self._listing(path) in self.dirs:
+            return True
+        return any(spec_match(path, sp) for sp in self.ls_names)
+
+    def read(self, kind, path):
+        """Whether a change of the tracked path the read (<kind>, <path>)
+        names reaches the row."""
+        if kind in ("files", "probes"):
+            # the file modified; the path looked for, added (or modified,
+            # when it is in the tree)
+            return self.change(path)
+        if kind == "dirs":
+            # a new name in the directory changes its listing
+            new = os.path.join(path, "check-reads-new-name") if path else "check-reads-new-name"
+            while new in self.before[0] or new in self.before[1]:
+                new += "-"
+            return self.change(new)
+        # git: what a pathspec or the whole tree read is read by the same or more
+        if kind == "git":
+            return self.contents or path in self.git
+        if kind == "ls_contents":
+            return self.contents or path in self.ls_contents_set
+        # ls_names
+        return bool(self.git) or path in self.ls_names_set or path in self.ls_contents_set
+
+
+def uncovered(record, sel, before):
+    """[(label, kind, path)]: each read of a row of <record> that a change of
+    that path would not reach the row by in the selection <sel> (a row the
+    selection has no record of runs for any change: its reads are covered).
+    One pass: each selection row's Cover is built once, each read is one
+    lookup in it."""
+    out = []
+    for label, r in sorted(record.items()):
+        if label not in sel:
+            continue
+        cover = Cover(sel[label], before)
+        for kind in ("files", "dirs", "probes", "git", "ls_names", "ls_contents"):
+            for path in r.get(kind, []):
+                if not cover.read(kind, path):
+                    out.append((label, kind, path))
+    return out
+
+
+def check(args):
+    """check [<record.json> [<selection.json>]]: see the module's header."""
+    if args:
+        with open(args[0]) as f:
+            rec = json.load(f)
+        sel = rec
+        if len(args) > 1:
+            with open(args[1]) as f:
+                sel = json.load(f)
+        rows, commit, what = rec["rows"], rec["commit"], args[0]
+        sel_rows = sel["rows"]
+    else:
+        # a row of a recording run: the records of the rows that have ended
+        # (tools/check.sh's READS_DIR/rows/*.json, reduce-row's), at HEAD
+        top = os.environ.get("YAKOGL_CHECK_READS_PRELOADED", "")
+        rdir = os.path.join(top, "rows") if top else ""
+        if not rdir or not os.path.isdir(rdir):
+            print("check_reads.py check: not a recording run (no YAKOGL_CHECK_READS_PRELOADED/rows): "
+                  "no recorded reads to check")
+            return 0
+        rows = {}
+        for name in sorted(os.listdir(rdir)):
+            if name.endswith(".json"):
+                with open(os.path.join(rdir, name)) as f:
+                    rows.update(json.load(f))
+        sel_rows, commit, what = rows, "HEAD", "the rows of this recording run that ended"
+    if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], capture_output=True).returncode != 0:
+        sys.exit("check_reads.py check: the record's commit %s is not here" % commit)
+    bad = uncovered(rows, sel_rows, tree_at(commit))
+    for label, kind, path in bad:
+        if kind == "git":
+            print("row %s reads every tracked path's %s (git), not covered" % (label, path))
+        elif kind == "probes":
+            print("row %s looks for path %s (probes), not covered" % (label, path))
+        else:
+            print("row %s reads tracked path %s (%s), not covered" % (label, path or ".", kind))
+    print("check_reads.py check: %s: %d row(s), %d read(s) not covered" % (what, len(rows), len(bad)))
+    return 1 if bad else 0
+
+
 def main(argv):
+    if argv and argv[0] == "check" and len(argv) <= 3:
+        return check(argv[1:])
     if len(argv) == 5 and argv[0] == "reduce":
         return reduce(*argv[1:])
     if len(argv) in (4, 5) and argv[0] == "reduce-row":

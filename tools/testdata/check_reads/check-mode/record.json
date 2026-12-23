@@ -1,0 +1,44 @@
+{
+ "commit": "@COMMIT@",
+ "rows": {
+  "tools    new": {
+   "dirs": [],
+   "files": [
+    "tools/reader.sh"
+   ],
+   "git": [],
+   "ls_contents": [],
+   "ls_names": [],
+   "probes": []
+  },
+  "tools    reader": {
+   "dirs": [
+    "data"
+   ],
+   "files": [
+    "docs/doc.md",
+    "tools/reader.sh"
+   ],
+   "git": [],
+   "ls_contents": [],
+   "ls_names": [
+    "data"
+   ],
+   "probes": [
+    "data/opt.txt"
+   ]
+  },
+  "tools    whole": {
+   "dirs": [],
+   "files": [
+    "tools/whole.sh"
+   ],
+   "git": [
+    "contents"
+   ],
+   "ls_contents": [],
+   "ls_names": [],
+   "probes": []
+  }
+ }
+}
