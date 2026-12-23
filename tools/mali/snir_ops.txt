@@ -114,3 +114,19 @@ pack_32_2x16
 # it (nir_lower_alu.c:119-159) is not ported: its guard refuses it. The
 # signed forms (imul_high) are not ported.
 umul_high
+# pan_nir_lower_bool_to_bitsize (pan_nir_lower_bool_to_bitsize.c) turns
+# each 1-bit compare and bcsel into its _pan form in place; the passes
+# after it rebuild such an instruction with the builder (bi_optimize_late's
+# nir_opt_vectorize joins two 16-bit lanes into one pair,
+# nir_opt_vectorize.c), so every opcode the pass makes is one snir builds.
+flt_pan
+fge_pan
+feq_pan
+fneu_pan
+ilt_pan
+ige_pan
+ieq_pan
+ine_pan
+ult_pan
+uge_pan
+bcsel_pan
