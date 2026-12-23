@@ -1419,6 +1419,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     };
                     self.b.sh.struct_field_add(id, fname, t)?;
                 }
+                /* every field in declaration order: its layout is known
+                 * (nir_lower_vars_to_explicit_types lays out a structure
+                 * local Mesa keeps in scratch memory) */
+                self.b.sh.struct_complete(id);
                 Ok(Type::structure(id))
             }
             Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),

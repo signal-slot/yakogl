@@ -21,25 +21,32 @@
 //! size).
 //!
 //! What the variables of an ES 2 shader can be here: an array of scalars
-//! or vectors of float, float16, int or uint. A structure (the print does
-//! not give its layout, [`super::StructEntry`]), a matrix, a boolean (its
-//! 32-bit storage and the `b2b1`/`b2b32` around it) and a cast or
-//! `ptr_as_array` deref are refused by name.
+//! or vectors of float, float16, int or uint, and an array of structures
+//! of such members whose fields are all known (a structure the
+//! translation makes in declaration order, [`super::StructEntry`]): each
+//! field at its natural alignment, the structure as aligned as its most
+//! aligned field and its size a multiple of that
+//! (`glsl_get_explicit_type_for_size_align`). A structure of a print (its
+//! layout not known), a matrix, a boolean (its 32-bit storage and the
+//! `b2b1`/`b2b32` around it) and a cast or `ptr_as_array` deref are
+//! refused by name.
 
 use super::super::MaliError;
 use super::deref;
 use super::{metadata, mode, BaseType, Builder, Cursor, DefId, DerefType, InstrId, Kind, NirIntrinsic, NirOp};
-use super::{Ix, NirIndex, PassError, Shader, Type, VarId};
+use super::{Ix, NirIndex, PassError, Shader, StructId, Type, VarId};
 
 type R<T> = Result<T, PassError>;
 
 const EXPLICIT_TYPES: &str = "nir_lower_vars_to_explicit_types";
 const EXPLICIT_IO: &str = "nir_lower_explicit_io";
 
-/// A deref of a scratch variable other than the variable or one of its
-/// array elements: a structure field, a cast, a `ptr_as_array`.
-const NOT_VAR_OR_ELEMENT: PassError =
-    PassError::Refused { pass: EXPLICIT_IO, shape: "a scratch deref other than a variable or an array element" };
+/// A deref of a scratch variable other than the variable, an array
+/// element or a structure field: a cast, a `ptr_as_array`.
+const NOT_VAR_OR_ELEMENT: PassError = PassError::Refused {
+    pass: EXPLICIT_IO,
+    shape: "a scratch deref other than a variable, an array element or a structure field",
+};
 
 /// The scalar or vector element of a type this pass lays out: its
 /// component bytes and count (`glsl_get_natural_size_align_bytes`,
@@ -49,7 +56,7 @@ fn element_bytes(pass: &'static str, t: Type) -> R<(u32, u32)> {
         BaseType::Float | BaseType::Int | BaseType::Uint => 4,
         BaseType::Float16 => 2,
         BaseType::Bool => return Err(PassError::Refused { pass, shape: "a boolean local in scratch memory" }),
-        BaseType::Struct(_) => return Err(PassError::Refused { pass, shape: "a structure local in scratch memory" }),
+        BaseType::Struct(_) => unreachable!("a structure is laid out by struct_layout"),
         BaseType::Sampler(_) => return Err(PassError::Refused { pass, shape: "a sampler local in scratch memory" }),
     };
     if t.cols != 1 {
@@ -59,19 +66,67 @@ fn element_bytes(pass: &'static str, t: Type) -> R<(u32, u32)> {
 }
 
 /// `glsl_get_explicit_type_for_size_align(t, glsl_get_natural_size_align_bytes)`
-/// (glsl_types.c:2711-2744): the size and alignment of `t`, and the
-/// array stride (0 for a scalar or vector).
-fn natural_size_align(pass: &'static str, t: Type) -> R<(u32, u32, u32)> {
+/// (glsl_types.c:2711-2788): the size and alignment of `t`, and the
+/// array stride (0 for a scalar, a vector or a structure).
+fn natural_size_align(sh: &Shader, pass: &'static str, t: Type) -> R<(u32, u32, u32)> {
     if t.unsized_array {
         return Err(PassError::Refused { pass, shape: "an unsized array local" });
     }
-    let (bytes, comps) = element_bytes(pass, t)?;
-    let (elem_size, elem_align) = (bytes * comps, bytes);
+    let (elem_size, elem_align) = match t.base {
+        BaseType::Struct(s) => struct_layout(sh, pass, s, None)?,
+        _ => {
+            let (bytes, comps) = element_bytes(pass, t)?;
+            (bytes * comps, bytes)
+        }
+    };
     if t.array == 0 {
         return Ok((elem_size, elem_align, 0));
     }
     let stride = elem_size.next_multiple_of(elem_align);
     Ok((stride * (t.array - 1) + elem_size, elem_align, stride))
+}
+
+/// The structure branch of `glsl_get_explicit_type_for_size_align`
+/// (glsl_types.c:2745-2774), not packed: each field at the next offset
+/// its alignment allows, the structure aligned as its most aligned field
+/// and its size rounded up to that. With `field`, the offset of that
+/// field (`glsl_get_struct_field_offset`) and its alignment instead.
+/// Refused: a structure whose fields are not all known.
+fn struct_layout(sh: &Shader, pass: &'static str, s: StructId, field: Option<u32>) -> R<(u32, u32)> {
+    if !sh.struct_is_whole(s) {
+        return Err(PassError::Refused {
+            pass,
+            shape: "a structure local in scratch memory (its layout is not known)",
+        });
+    }
+    let (mut size, mut alignment) = (0u32, 1u32);
+    let mut k = 0;
+    while let Some((_, ft)) = sh.struct_field(s, k) {
+        let (field_size, field_align, _) = natural_size_align(sh, pass, ft)?;
+        let offset = size.next_multiple_of(field_align);
+        if field == Some(k) {
+            return Ok((offset, field_align));
+        }
+        size = offset + field_size;
+        alignment = alignment.max(field_align);
+        k += 1;
+    }
+    if field.is_some() {
+        return Err(PassError::Refused { pass, shape: "a deref of a structure field the structure does not have" });
+    }
+    Ok((size.next_multiple_of(alignment), alignment))
+}
+
+/// `glsl_get_struct_field_offset` of field `index` of the structure the
+/// deref `parent` gives.
+fn field_offset(sh: &Shader, parent: InstrId, index: u32) -> R<u32> {
+    let BaseType::Struct(s) = deref::deref(sh, parent).ty.base else {
+        return Err(PassError::Refused {
+            pass: EXPLICIT_IO,
+            shape: "a structure deref of a value that is no structure",
+        });
+    };
+    Ok(struct_layout(sh, EXPLICIT_IO, s, Some(index))?.0)
 }
 
 /// `nir_lower_vars_to_explicit_types(shader, nir_var_function_temp,
@@ -90,7 +145,7 @@ pub fn lower_vars_to_explicit_types(sh: &mut Shader) -> R<bool> {
         if sh.var(var).mode != mode::FUNCTION_TEMP {
             continue;
         }
-        let (size, alignment, _) = natural_size_align(EXPLICIT_TYPES, sh.var(var).ty)?;
+        let (size, alignment, _) = natural_size_align(sh, EXPLICIT_TYPES, sh.var(var).ty)?;
         let at = offset.next_multiple_of(alignment);
         sh.var_mut(var).driver_location = at;
         offset = at + size;
@@ -120,25 +175,12 @@ fn amul_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
     b.alu(NirOp::Imul, &[x.into(), c.into()])
 }
 
-/// The variable a function-temp deref chain starts at (only variable and
-/// array derefs are taken).
-fn chain_var(sh: &Shader, d: InstrId) -> R<VarId> {
-    let mut at = d;
-    loop {
-        let dr = deref::deref(sh, at);
-        match dr.deref_type {
-            DerefType::Var => return Ok(dr.var),
-            DerefType::Array => at = deref::parent(sh, at),
-            _ => return Err(NOT_VAR_OR_ELEMENT),
-        }
-    }
-}
-
 /// `nir_deref_instr_array_stride` of an array deref: the stride of its
-/// parent's (the variable's) array type.
+/// parent's array type, laid out as [`lower_vars_to_explicit_types`]
+/// lays out the variable.
 fn array_stride(sh: &Shader, d: InstrId) -> R<u32> {
-    let var = chain_var(sh, d)?;
-    let (_, _, stride) = natural_size_align(EXPLICIT_IO, sh.var(var).ty)?;
+    let parent = deref::parent(sh, d);
+    let (_, _, stride) = natural_size_align(sh, EXPLICIT_IO, deref::deref(sh, parent).ty)?;
     if stride == 0 {
         return Err(PassError::Refused { pass: EXPLICIT_IO, shape: "an array deref of a local that is no array" });
     }
@@ -146,9 +188,10 @@ fn array_stride(sh: &Shader, d: InstrId) -> R<u32> {
 }
 
 /// `nir_get_explicit_deref_align(deref, true, ...)` (:1579-1673) for a
-/// variable or an array element: 256 and the offset modulo 256 for the
-/// variable; an element at a constant index keeps the parent's multiple,
-/// one at a run-time index the power of two of the stride.
+/// variable, an array element or a structure field: 256 and the offset
+/// modulo 256 for the variable; an element at a constant index and a
+/// field keep the parent's multiple, an element at a run-time index the
+/// power of two of the stride.
 fn explicit_deref_align(sh: &Shader, d: InstrId) -> R<(u32, u32)> {
     let dr = deref::deref(sh, d);
     match dr.deref_type {
@@ -167,6 +210,12 @@ fn explicit_deref_align(sh: &Shader, d: InstrId) -> R<(u32, u32)> {
                 }
             }
         }
+        DerefType::Struct(f) => {
+            let parent = deref::parent(sh, d);
+            let (parent_mul, parent_offset) = explicit_deref_align(sh, parent)?;
+            let offset = field_offset(sh, parent, f)?;
+            Ok((parent_mul, parent_offset.wrapping_add(offset) % parent_mul))
+        }
         _ => Err(NOT_VAR_OR_ELEMENT),
     }
 }
@@ -174,8 +223,8 @@ fn explicit_deref_align(sh: &Shader, d: InstrId) -> R<(u32, u32)> {
 /// `lower_explicit_io_deref` (:1675-1712): an unused deref is removed;
 /// otherwise its address after it (`build_addr_for_var` for the
 /// variable, :147-231: its offset; `explicit_io_offset_from_deref` for an
-/// element, :1186-1250, added to the parent's address), which takes its
-/// uses.
+/// element or a field, :1186-1276, added to the parent's address), which
+/// takes its uses.
 fn lower_deref(sh: &mut Shader, d: InstrId) -> R<()> {
     let def = sh.instr(d).def;
     if sh.def_is_unused(def) {
@@ -199,6 +248,16 @@ fn lower_deref(sh: &mut Shader, d: InstrId) -> R<()> {
             }
             let offset = amul_imm(&mut b, index, stride as u64)?;
             /* nir_build_addr_iadd, 32bit_offset (:2392-2405) */
+            b.alu(NirOp::Iadd, &[base.into(), offset.into()])?
+        }
+        DerefType::Struct(f) => {
+            let parent = deref::parent(b.sh, d);
+            let offset = field_offset(b.sh, parent, f)?;
+            let base = b.sh.instr(parent).def;
+            /* the field's offset as an immediate, then nir_build_addr_iadd
+             * (an offset of 0 included: explicit_io_offset_from_deref
+             * returns its immediate) */
+            let offset = b.imm(32, offset as u64)?;
             b.alu(NirOp::Iadd, &[base.into(), offset.into()])?
         }
         _ => return Err(NOT_VAR_OR_ELEMENT),
