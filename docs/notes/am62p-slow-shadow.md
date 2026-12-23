@@ -395,6 +395,29 @@ Not candidates:
   site in the `glmark2-counters:` line would check the wait table above
   instead of only its sum, and would show at once what `4157ca675` changed.
 
+## The re-attach guard
+
+Since this note was written, a default-off guard exists in the library:
+`gl_set_reattach_same_keeps(1)` (`src/gl/framebuffer.rs`). With it on,
+attaching to a framebuffer the texture it already has attached changes
+nothing, so the parked window clear that the re-attach of the shadow-map
+depth texture every frame used to add ("What could be cut, ranked",
+candidate 1) is not queued. The glmark2 sample turns it on with
+`CONFIG_GLMARK2_REATTACH_SAME_KEEPS` (default n); the sample's
+`glmark2: options:` line names it.
+
+Host kicks run with the guard on (`tools/hostharness/am62p-shadow/run.sh`
+in `kicks` mode, 20 frames, the guard switched on in the host shim for the
+run): a frame is 2 kicks, `fb1+0 fb0+1 fb0+0`, instead of the three of the
+runs above (`fb1+1 fb0+1 fb0+0`). The depth pass's own kick (the one a
+`fb1` draw is followed by) and the window's ground and horse draws are
+unchanged; what is gone is the `+1` of `fb1+1`: the window's clear-only
+kick, which held no draw. The first frame still queues its set-up kicks.
+
+Not done: the board run. Whether the frame gets faster, and whether the
+pictures still match, is open until an AM62P glmark2 run of the guard arm
+against arm A at one commit.
+
 ## Board records
 
 The AM62P glmark2 slices that carry shadow's `glmark2-frame:`,
