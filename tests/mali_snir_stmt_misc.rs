@@ -122,6 +122,12 @@ const SWIZZLE: &[&str] = &[
     "deqp_snir_stmisc_a8ec358b837db0db",
     /* random.trigonometric.vertex.45, vs (old path: refused) */
     "deqp_snir_stmisc_a4f69654989ca3b0",
+    /* random.conditionals.combined.2, vs (old path: compiles) */
+    "deqp_snir_stmisc_20edff7fc9fa94f3",
+    /* random.texture.vertex.2, vs (old path: compiles) */
+    "deqp_snir_stmisc_0b52d7399352ec8e",
+    /* random.texture.vertex.3, vs (old path: compiles) */
+    "deqp_snir_stmisc_0ad5679eca98be56",
 ];
 
 /// The programs that stopped at the assignment of a call nothing reads.
@@ -170,15 +176,6 @@ const UNREAD_CALL: &[&str] = &[
 /// past its later stop `bi_emit_alu: inot` to other words than Mesa's: it
 /// is held in tests/mali_snir_sel_misc.rs, the item that lowered that stop.)
 const LEFT: &[(&str, &str)] = &[
-    /* random.conditionals.combined.2, swizzle stop in the vs (old path: compiles) */
-    (
-        "deqp_snir_stmisc_20edff7fc9fa94f3",
-        "a constant expression that is no literal in a sum or product with a constant",
-    ),
-    /* random.texture.vertex.2, swizzle stop in the vs (old path: compiles) */
-    ("deqp_snir_stmisc_0b52d7399352ec8e", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
-    /* random.texture.vertex.3, swizzle stop in the vs (old path: compiles) */
-    ("deqp_snir_stmisc_0ad5679eca98be56", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
     /* random.texture.fragment.127, unread call stop in the fs (old path: compiles) */
     ("deqp_snir_stmisc_d0a2539fca7fdee6", "a look-up's argument of constants other than a literal (GLSL folds it)"),
 ];
