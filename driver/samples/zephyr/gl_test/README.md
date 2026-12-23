@@ -202,16 +202,16 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
 - `GL_TEST_MP2_LANE_Z_AB` (off by default): the lane-z A/B of plan #426.
   The selected cases (`GL_TEST_MP2_CASES`, for example `"189"`) run once
   per arm on one context under the library's test knob
-  `gc_debug_set_lane_z_literals` (`src/core/gpu/vivante/knobs_lane_z.rs`), in the order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 7, 0:
+  `gc_debug_set_lane_z_literals` (`src/core/gpu/vivante/knobs_lane_z.rs`), in the order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0:
   the ST profile's own (arm 0), the dual16 SH_CONFIG (arm 5, `dual16-sh-config`), Mesa's context-init
   PS_MSAA_CONFIG (arm 6, `ps-msaa-config-init`), arm 0 again, galcore's PPU flop-reset job at every
-  context init (arms 8 `vs-8b8-init`: VS_HALTI5_UNK008B8 = 0x300; 9 `usc-control-init`: GL_USC_CONTROL = 0x20000, each followed by arm 0), the FS dot-product split (arm 10, `fs-dp-split`) and the VS z/w split (arm 11, `vs-zw-split`), each followed by arm 0, galcore's PPU flop-reset job at every
+  context init (arms 8 `vs-8b8-init`: VS_HALTI5_UNK008B8 = 0x300; 9 `usc-control-init`: GL_USC_CONTROL = 0x20000, each followed by arm 0), the FS dot-product split (arm 10, `fs-dp-split`) and the VS z/w split (arm 11, `vs-zw-split`) and the VS z/w split that also covers output (varying) registers (arm 13, `vs-out-split`), each followed by arm 0, galcore's PPU flop-reset job at every
   frame's open (arm 7, `flop-reset`; it sticks until power-off, so it comes after every other arm),
   then arm 0 last (so the tally, the last `gl_test: all:`
   line and the record are the image's own). Each arm starts with
   `gl_test: lane-z arm <mode> <name>: ...` and ends with
   `gl_test: lane-z arm <mode> <name>: rc <rc>`; then
-  `gl_test: lane-z A/B: immediate rc -, constant-file rc -, profile rc R0, constant-file-int rc -, fs-zw-split rc -, dual16-sh-config rc R5, ps-msaa-config-init rc R6, profile-first rc R0a, profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8, usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11`
+  `gl_test: lane-z A/B: immediate rc -, constant-file rc -, profile rc R0, constant-file-int rc -, fs-zw-split rc -, dual16-sh-config rc R5, ps-msaa-config-init rc R6, profile-first rc R0a, profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8, usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11, vs-out-split rc R13`
   (the literal arms 1-4 no longer run and read `-`; R0 is the last arm's).
 
 A one-case run (`GL_TEST_MP2_CASE` other than 7, a `SET_HEAD` of one case,
