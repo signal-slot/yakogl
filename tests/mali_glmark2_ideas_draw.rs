@@ -31,9 +31,9 @@
 //! test prints a SKIP line and returns) and draw one frame of each, set up as
 //! `src/scene-ideas.cpp` and `src/scene-ideas/{table,logo,lamp}.cc` set it up:
 //! VBO and element buffer, the uniforms by name, depth and cull state of the
-//! scene's order, the logo's shadow texture. The lit lamp (fs 1aca) is still
-//! refused by the compiler (`ideas-1aca-finish`); its test is `#[ignore]`.
-//! The logo's fs c565 compiles since `fix-op-ideas`, so its test runs.
+//! scene's order, the logo's shadow texture. The lit lamp (fs 1aca) compiles
+//! since `ideas-1aca-finish` and the logo's fs c565 since `fix-op-ideas`, so
+//! their tests run.
 //!
 //!
 //! ```text
@@ -767,9 +767,8 @@ fn real_logo() {
     lit("logo", &[c"light0Position"]);
 }
 
-/// ideas fs 1aca is refused at this tip (the pair graph past 255 nodes).
+/// ideas fs 1aca (the lit lamp) compiles since `ideas-1aca-finish`.
 #[test]
-#[ignore = "ideas-1aca-finish: fs 1aca (the lit lamp) is refused; ideas-c565-divide covers the other fragment shader"]
 fn real_lamp_lit() {
     lit("lamp-lit", &[c"light0Position", c"light1Position", c"light2Position"]);
 }
