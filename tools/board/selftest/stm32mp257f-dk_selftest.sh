@@ -185,6 +185,22 @@ check "uboot-sd: diff <a> <b> reaches the diff tool as --baseline <a> <b> (direc
 check "uboot-sd: tally and diff with the wrong number of arguments: rc 2, nothing run" \
     eval 'ok=1; : > "$MP2O_STUB_LOG"; "$B" stm32mp257f-dk tally > "$S/mp2o.out" 2>&1; [ $? = 2 ] || ok=0
           "$B" stm32mp257f-dk diff "$S/mp2td/a" > "$S/mp2o.out" 2>&1; [ $? = 2 ] || ok=0; ! grep -q "stub" "$S/mp2o.out" || ok=0; [ ! -s "$MP2O_STUB_LOG" ] && [ "$ok" = 1 ]'
+# a gl_test run directory (console.txt with gl_test verdict lines): diff <rundir>
+# reaches the gl_test diff tool with the baseline and its console.txt, rc kept
+cat > "$S/mp2g-stub.py" <<'STUB'
+import sys
+print("gltest stub ran:" + "".join(" [%s]" % a for a in sys.argv[1:]))
+sys.exit(1)
+STUB
+mkdir -p "$S/mp2td/g"
+printf 'gl_test: case 1 clear: PASS\n' > "$S/mp2td/g/console.txt"
+: > "$S/mp2g-base.log"
+check "uboot-sd: diff <gl_test rundir> reaches mp2-gltest-diff with the baseline and the run's console.txt, rc kept, no runner run" \
+    eval ': > "$MP2O_STUB_LOG"; MP2_GLTEST_DIFF_TOOL=$S/mp2g-stub.py MP2_GLTEST_BASELINE=$S/mp2g-base.log "$B" stm32mp257f-dk diff "$S/mp2td/g" > "$S/mp2o.out" 2>&1; rc=$?
+          [ "$rc" = 1 ] && grep -qxF "gltest stub ran: [--baseline] [$S/mp2g-base.log] [$S/mp2td/g/console.txt]" "$S/mp2o.out" && [ ! -s "$MP2O_STUB_LOG" ]'
+check "uboot-sd: diff <gl_test rundir> with the real tool and the in-tree baseline prints the mp2-gltest-diff: line" \
+    eval 'mkdir -p "$S/mp2td/g2"; cp "$HERE/cts/log/2026-12-22-mp2-gltest-f2538b20/shard-0000-run1.console.txt" "$S/mp2td/g2/console.txt"
+          "$B" stm32mp257f-dk diff "$S/mp2td/g2" > "$S/mp2o.out" 2>&1; grep -q "^mp2-gltest-diff: new" "$S/mp2o.out"'
 unset MP2_DIFF_TOOL
 unset MP2_ONESHOT_RUNNER MP2O_STUB_LOG
 unset MP2_RUNNER MP2U_STUB_LOG
