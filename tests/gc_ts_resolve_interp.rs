@@ -75,7 +75,7 @@ struct Case {
 }
 
 fn tile_entry_of(l: Layout, x: u32, y: u32, stride: u32) -> usize {
-    layout::offset(l, x, y, 4, stride) / ts::tile_size(ts::TS_MODE_128B) as usize
+    layout::depth_offset(l, x, y, 4, stride) / ts::tile_size(ts::TS_MODE_128B) as usize
 }
 
 fn setup(w: u32, h: u32, l: Layout, written: impl Fn(usize) -> bool) -> Case {
@@ -93,7 +93,7 @@ fn setup(w: u32, h: u32, l: Layout, written: impl Fn(usize) -> bool) -> Case {
     let mut surf = vec![0u8; (pw * ph * 4) as usize];
     for y in 0..ph {
         for x in 0..pw {
-            let o = layout::offset(l, x, y, 4, stride);
+            let o = layout::depth_offset(l, x, y, 4, stride);
             surf[o..o + 4].copy_from_slice(&px(x, y));
         }
     }
@@ -103,6 +103,11 @@ fn setup(w: u32, h: u32, l: Layout, written: impl Fn(usize) -> bool) -> Case {
     mem.map(DEST, vec![0u8; (pw * ph * 4) as usize]);
     let mut interp = RsInterp::new();
     interp.ts_source = true;
+    // A super-tiled surface here is a depth surface: rs_interp lays it out in
+    // the Interleaved depth order only for registered addresses.
+    if sup {
+        interp.depth_surfaces.push(SURFACE);
+    }
     // rs_interp wants a source address even for a fill; ts_fill writes none
     // (the RS fill does not read its source). See the report.
     interp.write(GC_RS_SOURCE_ADDR, SURFACE, &mut mem);
@@ -262,6 +267,7 @@ fn depth_fast_clear_fills_ts_inplace_not_modelled() {
     mem.map(TS_BUF, vec![0u8; ts_bytes as usize]);
     let mut interp = RsInterp::new();
     interp.ts_source = true;
+    interp.depth_surfaces.push(SURFACE); // a super-tiled depth surface
     interp.write(GC_RS_SOURCE_ADDR, SURFACE, &mut mem); // as in setup()
     let dc = depth_fast_clear(&DepthFastClear {
         target,
