@@ -66,9 +66,13 @@ No change to the X2 conf or overlay is needed for this.
 - **The copy:** a copied window writes 800x600 pixels into the top-left of the
   1920x1200 buffer (`:432-435`). That region is inside 1080 rows, so the picture
   is whole on screen. It costs the same as at 1200 lines.
-- **The three slow scenes (terrain, shadow, refract):** each frame spans several display periods,
-  so the period does not bound them. What
-  matters for them is the same before and after.
+- **The three slow scenes (terrain, shadow, refract):** terrain is held by waits on GPU
+  kicks. Shadow and refract frames are now short enough that, with one screen
+  buffer, the swap rounds them to whole display periods (16.67 ms each at
+  1080p60), which hides a GPU gain. A 3-buffer image
+  (`CONFIG_YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS=3`) is the way to see such a
+  gain; the default buffer count stays until plan #351's board run is done.
+  What matters for them is the same before and after.
 - **The 30 VSYNC-bound scenes:** `board_show` waits for the panel's latch
   (`board_imx8mp.c` "The latch"), so a scene runs at a whole number of display
   periods (`imx8mp-frame-floor.md`, 17.0 ms on the Verdin's 58.76 Hz panel). The
