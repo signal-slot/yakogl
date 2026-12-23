@@ -84,43 +84,24 @@ const LOWERED: &[&str] = &[
 /// `mali_ref::differences` compares struct uniforms against zeros).
 const LOWERED_MEMBERS: &[&str] = &["struct_unif_loop"];
 
-/// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[
-    "mat2_dyn",
-    "mat2_sloop",
-    "mat3_dyn",
-    "mat3_sloop",
-    "mat3_static",
-    "mat4_dyn",
-    "mat4_sloop",
-    "mat4_static",
-    "struct_unif_dloop",
-    "tmp_float_dyn",
-    "tmp_float_sloop",
-    "tmp_float_static",
-    "tmp_vec2_dyn",
-    "tmp_vec2_sloop",
-    "tmp_vec2_static",
-    "tmp_vec3_dyn",
-    "tmp_vec3_sloop",
-    "tmp_vec3_static",
-    "tmp_vec4_dyn",
-    "tmp_vec4_sloop",
-    "vec2_direct",
-    "vec2_dyn",
-    "vec2_sloop",
-    "vec2_static",
-    "vec3_comp",
-    "vec3_direct",
-    "vec3_dyn",
-    "vec3_sloop",
-    "vec3_static",
-    "vec4_comp",
-    "vec4_direct",
-    "vec4_dyn",
-    "vec4_sloop",
-    "vec4_static",
-];
+/// The references that compile with other words than Mesa's on the old path
+/// (hazards).
+///
+/// Not listed here, because the shader NIR path (feature `mali-shader-nir`,
+/// issue #11251) gives Mesa's words for them, byte for byte (their old-path
+/// words still differ; the compare of this test is the old path's):
+///
+/// * `mat2_dyn`, `mat2_sloop`, `mat3_dyn`, `mat3_sloop`, `mat3_static`,
+///   `mat4_dyn`, `mat4_sloop`, `mat4_static`, `tmp_float_{dyn,sloop,static}`,
+///   `tmp_vec{2,3,4}_{dyn,sloop,static}` (there is no `tmp_vec4_static`
+///   reference): pinned by `deqp_snir_pvr_*` in
+///   `tests/mali_snir_posvaryres.rs` (plan #494 pin-posvaryres-snir);
+/// * `vec2_*`, `vec3_*` and `vec4_*` (`direct`, `dyn`, `sloop`, `static`,
+///   and `comp` for vec3 and vec4): pinned by `deqp_snir_vecidx_*` in `tests/mali_snir_vec_idx.rs`
+///   (plan #494 snir-vec-idx);
+/// * `var_vec3_static` has no `DIFFERS` entry (it is in [`LOWERED`]); the
+///   path's `deqp_snir_pvr_var_vec3_static` pins it too.
+const DIFFERS: &[&str] = &["struct_unif_dloop"];
 
 /// The words of each reference's `vs.varying` (0: Mesa makes no varying
 /// program) and `fs.fragment` regions (the tail and the blend branch
