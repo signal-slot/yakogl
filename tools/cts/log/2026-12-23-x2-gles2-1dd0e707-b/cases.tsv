@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles2-1dd0e707-b: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.clip_control.depth_mode_one_to_one	NotSupported	-	
+dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one	NotSupported	-	
+dEQP-GLES2.functional.clip_control.errors	NotSupported	-	
+dEQP-GLES2.functional.clip_control.face_culling	NotSupported	-	
+dEQP-GLES2.functional.clip_control.initial	NotSupported	-	
+dEQP-GLES2.functional.clip_control.modify_get	NotSupported	-	
+dEQP-GLES2.functional.clip_control.origin	NotSupported	-	
+dEQP-GLES2.functional.clip_control.viewport_bounds	NotSupported	-	
+dEQP-GLES2.functional.multisample.common_edge_big_quad	NotSupported	-	
+dEQP-GLES2.functional.multisample.common_edge_small_quads	NotSupported	-	
+dEQP-GLES2.functional.multisample.common_edge_viewport_quad	NotSupported	-	
+dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage	NotSupported	-	
+dEQP-GLES2.functional.multisample.constancy_both	NotSupported	-	
+dEQP-GLES2.functional.multisample.constancy_both_inverted	NotSupported	-	
+dEQP-GLES2.functional.multisample.constancy_sample_coverage	NotSupported	-	
+dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted	NotSupported	-	
+dEQP-GLES2.functional.multisample.depth	NotSupported	-	
+dEQP-GLES2.functional.multisample.num_samples_line	NotSupported	-	
+dEQP-GLES2.functional.multisample.num_samples_polygon	NotSupported	-	
+dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage	NotSupported	-	
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage	NotSupported	-	
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted	NotSupported	-	
+dEQP-GLES2.functional.multisample.sample_coverage_invert	NotSupported	-	
+dEQP-GLES2.functional.multisample.stencil	NotSupported	-	
+dEQP-GLES2.functional.multisampled_render_to_texture.readpixels	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_size	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_target	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_cube	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_tex2d	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_cube	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_tex2d	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_wdt_hgt	NotSupported	-	
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_offset_allowed	NotSupported	-	
+dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip	QualityWarning	-	
+dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide	QualityWarning	-	
+dEQP-GLES2.functional.rasterization.interpolation.basic.lines	QualityWarning	-	
+dEQP-GLES2.functional.rasterization.interpolation.projected.lines	QualityWarning	-	
+dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide	QualityWarning	-	
