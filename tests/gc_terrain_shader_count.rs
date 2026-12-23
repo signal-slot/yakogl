@@ -32,7 +32,10 @@
 //! (`peephole.rs` `fold_step_complements`, item gc-noise-fix-4: noise 444 to
 //! 440) and a temporary born by a partial copy of a dying input placed in the
 //! input's register (`alloc.rs` `partial_input_copy`, item gc-quadvert-temp:
-//! quad.vert 3 temps to 2).
+//! quad.vert 3 temps to 2) and a `mad` whose two literals were placed in two
+//! constant registers reading both from one register that holds them or has
+//! room (`select.rs` `literals_in_one_register`, item gc-noise-fix-5:
+//! taylorInvSqrt's `1.79 - 0.85 * r`, noise 440 to 436).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -131,8 +134,10 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// (issue #29232): two slots are now read as the constants stored in them,
 /// the sum `surface3` starts at zero and the constant vector `snoise` reads.
 /// 444 before `fold_step_complements`: each call's `l = 1.0 - g` was one
-/// `add` more than reading `g`'s compare.
-const NOISE: (u32, u32) = (440, 13);
+/// `add` more than reading `g`'s compare. 440 before
+/// `literals_in_one_register`: taylorInvSqrt's `1.79 - 0.85 * r` was a `mul`
+/// and an `add` in each call, its two literals in two constant registers.
+const NOISE: (u32, u32) = (436, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -222,6 +227,15 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
                 "vec3 g = step(a.yzx, a.xyz); vec3 l = 1.0 - g; gl_FragColor = vec4(min(g, l.zxy), max(g, l.zxy).x);",
             ),
             4,
+        ),
+        // t8, noise rank N3: taylorInvSqrt's `1.79 - 0.85 * r` with 0.85 placed in the last free
+        // lane of a register and 1.79 in the next, as in the noise shader; the `mad` reads both from
+        // the second (`select.rs` `literals_in_one_register`), as etnaviv's one `mad`: 3 before it
+        (
+            "t8",
+            SHC_STAGE_FRAGMENT,
+            fs("", "gl_FragColor = vec4(a.x * 0.11, a.y * 0.13, a.z * 0.17, 1.79 - 0.85 * b.x);"),
+            2,
         ),
     ]
 }
