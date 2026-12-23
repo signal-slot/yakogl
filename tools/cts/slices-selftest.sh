@@ -349,6 +349,14 @@ rn="2026-12-08-reterminal-gles3-${B:0:8}-rows00-15"; mkdir -p "$t/rt/$rn"
 if python3 -I "$tool" check "$t/rt/$rn" >/dev/null; then ok "a reterminal gles3 slice passes check"; else bad "reterminal slice: $(python3 -I "$tool" check "$t/rt/$rn" 2>&1)"; fi
 out=$(python3 -I "$tool" state --log "$t/rt" --board reterminal --set gles3 2>&1)
 case "$out" in *"reterminal gles3"*"Fail 1"*) ok "state --board reterminal --set gles3 shows it";; *) bad "reterminal state: $out";; esac
+# an older commit whose every case a newer commit's slice gives again: `state` names it as an earlier run
+on="2026-12-07-reterminal-gles3-${A:0:8}-rows00-15"; cp -r "$t/rt/$rn" "$t/rt/$on"
+sed -i "s/^commit=.*/commit=$A/; s/^date=.*/date=2026-12-07/" "$t/rt/$on/slice.txt"
+out=$(python3 -I "$tool" state --log "$t/rt" --board reterminal --set gles3 2>&1)
+if grep -q "^  commits: ${B:0:8} (" <<<"$out" && grep -q "^  earlier runs: ${A:0:8} (2026-12-07 .. 2026-12-07, 1 slice)" <<<"$out"; then
+  ok "state names a wholly superseded earlier commit as an earlier run"
+else bad "state earlier runs: $out"; fi
+rm -rf "$t/rt/$on"
 cn="2026-12-08-cm4-gles3-${B:0:8}-rows00-15"; cp -r "$t/rt/$rn" "$t/rt/$cn"; sed -i 's/^board=reterminal/board=cm4/' "$t/rt/$cn/slice.txt"
 expect_bad "a slice whose board is cm4 (the alias, not a slice board)" "board=cm4" "$t/rt/$cn"
 rm -rf "$t/rt/$cn"

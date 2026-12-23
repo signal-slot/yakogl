@@ -935,6 +935,15 @@ def cmd_state(a):
         print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES if st in counts))
         print("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
                                         sorted(commits.items(), key=lambda x: -times.get(x[0], 0))))
+        gone = {}  # commit -> slices of it that give no case: its whole run was superseded
+        for s in ss:
+            if s.commit not in commits:
+                gone.setdefault(s.commit, []).append(s)
+        if gone:
+            print("  earlier runs: " + ", ".join(
+                "%s (%s .. %s, %d slice%s)" % (c[:8], min(x.date for x in v), max(x.date for x in v), len(v),
+                                              "" if len(v) == 1 else "s")
+                for c, v in sorted(gone.items(), key=lambda x: -times.get(x[0], 0))))
         print("  run: %s .. %s; slices giving a case: %d of %d" % (dates[0], dates[-1], len(used), len(ss))
               if dates else "  no case")
         for name in sorted(used):
