@@ -239,6 +239,6 @@ target_compile_definitions(app PRIVATE
 target_link_libraries(app PRIVATE glmark2_upstream)
 # The HWPerf drains around one named scene and the switch for the re-ring knob
 # (src/gm_hwperf_scene.h): compiled only into an image that asks for one.
-if(CONFIG_GLMARK2_HWPERF_SCENE_ASKED OR CONFIG_GLMARK2_PVR_WAIT_RERING)
+if(CONFIG_GLMARK2_HWPERF_SCENE_ASKED OR CONFIG_GLMARK2_PVR_WAIT_RERING OR CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
   target_sources(app PRIVATE src/gm_hwperf_scene.c)
 endif()
