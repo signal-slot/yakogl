@@ -115,6 +115,7 @@ const LOWERED: &[&str] = &[
     "deqp_snir_swzswz_2c56f6da0165841e",           /* random.texture.fragment.28 */
     "deqp_tc5_rnd_58",                             /* random.texture.fragment.58 */
     "deqp_varyload_tex110",                        /* random.texture.fragment.110 */
+    "deqp_snir_swzswz_cea298566704879f",           /* random.texture.vertex.43 */
 ];
 
 /// The path's stops of the programs still refused, each another class's.
@@ -130,8 +131,6 @@ const KONST16: &str = "a swizzle of a constant in a 16-bit tree";
 const GRAFT_MAT: &str = "a grafted local read by a matrix product";
 /// A look-up's argument of constants other than a literal.
 const TEX_KARG: &str = "a look-up's argument of constants other than a literal";
-/// nir_opt_algebraic_late's is_only_used_as_float of a texture source.
-const TEX_FLOAT_USE: &str = "is_only_used_as_float of a texture source";
 
 /// The programs the path refuses at another class's step, with that step.
 const REFUSED: &[(&str, &str)] = &[
@@ -143,7 +142,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_c1_vredchain_rnd_conditionals_combined_34", KONST16), /* random.conditionals.combined.34 */
     ("deqp_fs_reduce_cond_combined_64", KONST16), /* random.conditionals.combined.64 */
     ("deqp_fs_reduce_cond_fragment_64", KONST16), /* random.conditionals.fragment.64 */
-    ("deqp_snir_swzswz_cea298566704879f", TEX_FLOAT_USE), /* random.texture.vertex.43 */
     ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
     ("deqp_arith_random_fsqrt_fs_mediump", TEX_UBLOCK), /* random.all_features.fragment.0 */
     ("deqp_constres_nzb_allfeat_fragment_5", TEX_UBLOCK), /* random.all_features.fragment.5 */
