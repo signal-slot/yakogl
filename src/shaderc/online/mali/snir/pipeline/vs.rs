@@ -242,7 +242,13 @@ pub(super) fn vs_state_tracker(run: &mut Run, sh: &mut Shader, arch: u32) -> R<(
     run.guard(sh, "nir_opt_intrinsics", not_in_the_table)?;
     /* st_finalize_nir in the variant (st_program.c:854) */
     run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::ST))?;
-    let (io, ubo) = io_link::lower_uniforms(sh)?;
+    /* no NIR_PASS; in `silent` so that its working tables go back */
+    let mut ubo = false;
+    let io = run.silent(sh, |sh| {
+        let (io, u) = io_link::lower_uniforms(sh)?;
+        ubo = u;
+        Ok(io)
+    })?;
     if io {
         run.passes(sh, &["nir_lower_io", "nir_lower_uniforms_to_ubo"], |_| Ok(ubo))?;
     }
