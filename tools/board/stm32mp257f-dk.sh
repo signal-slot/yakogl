@@ -163,6 +163,8 @@ mp2_oneshot() {
 
 # mp2_hostread: tally and diff read files on this host only: no lease, no board.
 #   tally <rundir>  -> tools/board-stm32mp2.sh tally <rundir> (its verdict line, its rc)
+#   diff <rundir>   -> a gl_test run directory: tools/cts/mp2-gltest-diff.py
+#                      --baseline <i.MX8MP gl_test console> <rundir>/console.txt
 #   diff <a> <b>    -> tools/cts/mp2-p9-diff.py --baseline <a> <b>; a directory
 #                      argument means its results.tsv. Exit code kept.
 mp2_hostread() {
@@ -175,6 +177,17 @@ mp2_hostread() {
         bash "$runner" tally "$1"
         ;;
     diff)
+        # one argument, a gl_test run directory (its console.txt has gl_test
+        # verdict lines): its verdicts against the i.MX8MP gl_test baseline,
+        # by tools/cts/mp2-gltest-diff.py (the mp2-gltest-diff: line)
+        if [ $# -eq 1 ] && [ -d "$1" ] && [ ! -f "$1/results.tsv" ] && [ -f "$1/console.txt" ] &&
+            grep -q 'gl_test: case [0-9]' "$1/console.txt"; then
+            local gt=${MP2_GLTEST_DIFF_TOOL:-$HERE/cts/mp2-gltest-diff.py} base=${MP2_GLTEST_BASELINE:-$HERE/cts/log/2026-12-09-imx8mp-gltest-07d901c6/console.txt}
+            [ -f "$gt" ] || die "no $gt" 2
+            [ -f "$base" ] || die "no gl_test baseline $base (MP2_GLTEST_BASELINE)" 2
+            python3 -I "$gt" --baseline "$base" "$1/console.txt"
+            return $?
+        fi
         [ $# -eq 2 ] || die "usage: board.sh stm32mp257f-dk diff <results-a> <results-b>" 2
         [ -f "$tool" ] || die "no $tool" 2
         for x in "$1" "$2"; do
