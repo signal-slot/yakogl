@@ -530,6 +530,13 @@ struct gles_draw {
 	 * target as four channels and must make an alpha-less target 1..3 read
 	 * 1 (the V3D with four draw targets). In what was tail padding. */
 	uint8_t  target_alpha_bits_rt[GLES_MAX_TARGETS];
+	/* Bit k: targets[k] (bit 0 the frame's own target) is a level, face,
+	 * layer or slice of a texture whose storage layout the back end owns
+	 * (the owned_layout hook): gpu is that layer's place in the layout,
+	 * its row pitch the layout's, rendered in the back end's own (tiled)
+	 * layout; its CPU view is NULL. 0 for every target of a back end that
+	 * owns no layout. In what was tail padding. */
+	uint8_t  target_tiled;
 	/* The CPU view of each targets[k]'s storage (the attached level, face
 	 * or layer, as target_cpu is for the frame's own target; [0] is
 	 * target_cpu), NULL for a slot with no memory or no CPU view and past
