@@ -1090,6 +1090,55 @@ stages, as the measures make them (`snir/product.rs`).
   (the road note: the new half replaces `nir.rs`, `nir_fs.rs` and
   `vec16.rs`), each removal its own commit.
 
+### 7.5 The scratch arena
+
+A program's three runs (7.4) each get the product's scratch
+(`store::SCRATCH_BYTES`) less the two code buffers and the room kept for
+the record (`snir/product.rs` `RECORD_ROOM`). The arena is a bump
+allocator: nothing allocated is freed on its own. Three things filled it
+on glmark2's terrain fs `1637` (plan #508 snir-1637-scratch), and its
+size was not changed to fit them:
+
+- **What a step leaves behind.** The translation (`from_ir::shader_of`)
+  rewrites the module several times and keeps tables per IR value. Every
+  pass allocates its own worklists and maps. All of that stayed below or
+  between the shader's tables after the step had ended. The shader is the
+  only thing that lives from one step to the next, so
+  `Shader::compact(mark)` (nir/shader/compact.rs) now runs after the
+  translation, after `nir_lower_vars_to_ssa` at the `ssa` point
+  (`product.rs` `at_ssa`), and after every pass the pipeline runs
+  (`pipeline/mod.rs` `kept`, under `pass`, `passes`, `silent` and
+  `guard`). It moves the shader's tables and the names allocated above the
+  mark down to it (`Arena::pack_above`) and gives everything else above
+  the mark back. This is safe only where the shader is all that is alive
+  above the mark. A pass's closure therefore returns its progress alone:
+  it captures values or data allocated before the pass, and touches no
+  other shader. `io_link::lower_uniforms`, which ran outside any pass,
+  now runs in `silent` for the same reason.
+- **A table that grows leaves its old buffer.** A table of the shader
+  that grows past its capacity moves, and its old buffer becomes a hole.
+  When the shader is still at the top of the arena where the last compact
+  packed it (`Shader::packed`: nothing allocated after it, and no table
+  moved since), the next compact packs from the start of that region, so
+  the holes go back too.
+  A packed table keeps room for its length plus a quarter, and never more
+  than it had (`AVec::block`). A pass that adds a few instructions then
+  grows the table in place, and the slack a doubling left goes back.
+- **A table sized from the rules, not from the shader.** The algebraic
+  passes (`nir/search.rs`) kept, per def, a bit set over every item of the
+  rule table: 24 words (192 bytes) for the 1511 items of
+  `nir_opt_algebraic`, for every def of a shader that
+  `nir_lower_alu_width` has just scalarised. Mesa keeps a state number per def, and its states are distinct item
+  sets. So a def now keeps the number of its set among the distinct sets
+  the run met, interned by a hash (`Search::intern`). The worklist reads
+  "the state changed" exactly as before, because two equal sets have one
+  number.
+
+Still open: the translation's own peak (its module rewrites live together
+until the shader is made), and the holes the vertex shader's passes leave
+in a fragment run (its tables are below the fragment shader's, so it is
+never the arena's top).
+
 ## 8. The cut into steps
 
 All sizes and days are **estimates** (lines of Rust or Python we write,

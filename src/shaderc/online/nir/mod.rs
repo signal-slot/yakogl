@@ -1022,6 +1022,11 @@ pub struct Shader<'r, 'a> {
     vars: AVec<'a, Var<'a>>,
     /// The structure types and their fields ([`StructEntry`]).
     structs: AVec<'a, StructEntry<'a>>,
+    /// `[from, to)` of the arena that the last [`Shader::compact`] packed
+    /// the shader into, which held nothing else then, and the tables'
+    /// places and capacities there ([`Shader::tables_sig`]); `(0, 0, 0)`
+    /// before one.
+    packed: (usize, usize, u64),
 }
 
 /// The blocks at the ends of an `if`'s lists.

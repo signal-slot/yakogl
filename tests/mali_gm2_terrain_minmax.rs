@@ -72,15 +72,16 @@ fn the_old_walks_keep_a_gap_or_compile() {
 
 /// terrain fs `1637` of the corpus on the shader NIR path, past `step`
 /// and past GLSL's fold of `const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0)`
-/// (tests/mali_gm2_terrain_constdiv.rs): the next refusal is `mod`'s body,
-/// which glsl_to_nir does not build yet (S10c; cause 3 of the note's
-/// 5.10, 5.11). The corpus is GPL-3.0 text, never committed
+/// (tests/mali_gm2_terrain_constdiv.rs) and `mod`'s body
+/// (tests/mali_gm2_terrain_mod.rs): glsl_to_nir translates it whole, and
+/// what it meets after the translation is pinned in
+/// tests/mali_gm2_terrain_scratch.rs. The corpus is GPL-3.0 text, never committed
 /// (`tests/mali_glmark2_corpus.rs` says how to make it); with none at
 /// `GLMARK2_CORPUS` or `build/glmark2-host/shaders` the test prints a
 /// SKIP line and returns.
 #[cfg(feature = "mali-shader-nir")]
 #[test]
-fn terrain_1637_on_the_shader_nir_path_meets_mod_next() {
+fn terrain_1637_on_the_shader_nir_path_translates_whole() {
     use yakogl::shaderc::online::arena::Arena;
     use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};
     let _one = one_at_a_time();
@@ -95,7 +96,7 @@ fn terrain_1637_on_the_shader_nir_path_meets_mod_next() {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!("SKIP terrain_1637_on_the_shader_nir_path_meets_mod_next: no glmark2 corpus at {}", dir.display());
+        println!("SKIP terrain_1637_on_the_shader_nir_path_translates_whole: no glmark2 corpus at {}", dir.display());
         return;
     };
     let read = |p: std::path::PathBuf| std::fs::read(p).expect("a corpus file");
@@ -114,8 +115,5 @@ fn terrain_1637_on_the_shader_nir_path_meets_mod_next() {
         .expect("a thread")
         .join()
         .expect("no panic");
-    assert!(
-        got.contains("glsl_to_nir") && got.contains("a call to mod"),
-        "terrain fs 1637 on the shader NIR path: expected glsl_to_nir's call to mod, got: {got}"
-    );
+    assert!(!got.contains("glsl_to_nir"), "terrain fs 1637 on the shader NIR path: refused in glsl_to_nir: {got}");
 }

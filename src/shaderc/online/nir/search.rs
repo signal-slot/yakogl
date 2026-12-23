@@ -25,10 +25,15 @@
 //! rules_bifrost.rs) as Mesa runs the C table nir_algebraic.py makes:
 //!
 //! - the automaton: a value's state is the set of automaton items it
-//!   matches (the note's section 3.3, rule 3), kept per def as a bit set.
-//!   Mesa's numbered states are distinct item sets, so "the state number
-//!   changed" is "the set changed", which is all the worklist reads
-//!   (`nir_algebraic_automaton`, :756-805). The tables keep every item
+//!   matches (the note's section 3.3, rule 3). Mesa's numbered states are
+//!   distinct item sets, so "the state number changed" is "the set
+//!   changed", which is all the worklist reads (`nir_algebraic_automaton`,
+//!   :756-805). As Mesa keeps a state number per def (`states`, :853),
+//!   each def keeps the number of its set among the distinct sets the run
+//!   met (`Search::sets`), not a set of every item of the table: a
+//!   shader has few distinct sets, and a bit set per def of the 1511 items
+//!   of `nir_opt_algebraic` was 192 bytes a def (docs/notes/
+//!   mali-shader-nir.md, "The scratch arena"). The tables keep every item
 //!   built of opcodes the shader NIR can hold, whatever the rule
 //!   conditions say, so the sets change when Mesa's states do;
 //! - the worklist: every ALU instruction, the last one first; after a
@@ -66,7 +71,7 @@ use super::{
     alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
     Parent, PassError, Shader, Stage,
 };
-use crate::shaderc::online::arena::AVec;
+use crate::shaderc::online::arena::{AVec, Arena};
 
 /// Why an algebraic pass stopped. The shape is the one every snir pass
 /// returns (a shape it does not port, named by the pass and the shape; a
@@ -149,9 +154,16 @@ struct Search<'p, 'a> {
     stage: u8,
     /// `u64` words of one state.
     words: usize,
-    /// The state of each def (by [`DefId`]), `words` words each; item 0,
-    /// the wildcard, is in every state and not stored.
-    states: AVec<'a, u64>,
+    /// The state of each def (by [`DefId`]): the number of its item set in
+    /// `sets`; 0 is the empty set. Item 0, the wildcard, is in every state
+    /// and not stored.
+    states: AVec<'a, u32>,
+    /// The distinct item sets, `words` words each, in the order the run met
+    /// them; set 0 is the empty one.
+    sets: AVec<'a, u64>,
+    /// `sets` by hash, open addressing: a set's number + 1, 0 a free slot;
+    /// a power of two long, at most half full.
+    set_index: AVec<'a, u32>,
     /// The items of each search key: `items_of[key_start[k]..key_start[k + 1]]`.
     key_start: AVec<'a, u32>,
     items_of: AVec<'a, u16>,
@@ -178,7 +190,9 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
         stage,
         words,
         /* Mesa sizes its range table at 1.25 times ssa_alloc */
-        states: AVec::with_capacity(arena, (sh.defs.len() + sh.defs.len() / 4 + 8) * words).map_err(oos)?,
+        states: AVec::with_capacity(arena, sh.defs.len() + sh.defs.len() / 4 + 8).map_err(oos)?,
+        sets: AVec::new(),
+        set_index: AVec::new(),
         key_start: AVec::new(),
         items_of: AVec::new(),
         scratch_state: AVec::new(),
@@ -191,7 +205,18 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
     };
     let r = s.run(sh);
     let Search {
-        states, key_start, items_of, scratch_state, worklist, automaton_worklist, candidates, fp, numlsb, ..
+        states,
+        sets,
+        set_index,
+        key_start,
+        items_of,
+        scratch_state,
+        worklist,
+        automaton_worklist,
+        candidates,
+        fp,
+        numlsb,
+        ..
     } = s;
     numlsb.release(sh);
     fp.release(arena);
@@ -201,6 +226,8 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
     scratch_state.release(arena);
     items_of.release(arena);
     key_start.release(arena);
+    set_index.release(arena);
+    sets.release(arena);
     states.release(arena);
     let progress = r?;
     if progress {
@@ -237,7 +264,13 @@ impl<'p, 'a> Search<'p, 'a> {
         }
         for _ in 0..self.words {
             self.scratch_state.push(arena, 0).map_err(oos)?;
+            /* set 0, the empty one */
+            self.sets.push(arena, 0).map_err(oos)?;
         }
+        for _ in 0..16 {
+            self.set_index.push(arena, 0).map_err(oos)?;
+        }
+        self.index_set(0);
 
         /* the automaton's states, top to bottom */
         let mut blocks: AVec<'a, super::BlockId> = AVec::new();
@@ -284,11 +317,17 @@ impl<'p, 'a> Search<'p, 'a> {
 
     /// Room for the state of every def the shader has.
     fn ensure_states(&mut self, sh: &Shader<'_, 'a>) -> R<()> {
-        let want = sh.defs.len() * self.words;
+        let want = sh.defs.len();
         while self.states.len() < want {
             self.states.push(sh.arena, 0).map_err(oos)?;
         }
         Ok(())
+    }
+
+    /// The words of `d`'s item set.
+    fn set_of(&self, d: usize) -> &[u64] {
+        let n = self.states.as_slice().get(d).copied().unwrap_or(0) as usize;
+        &self.sets.as_slice()[n * self.words..(n + 1) * self.words]
     }
 
     /// Whether `d`'s state holds item `it`.
@@ -296,8 +335,62 @@ impl<'p, 'a> Search<'p, 'a> {
         if it == 0 {
             return true;
         }
-        let at = d.0 as usize * self.words + it as usize / 64;
-        at < self.states.len() && self.states[at] >> (it % 64) & 1 == 1
+        self.set_of(d.0 as usize)[it as usize / 64] >> (it % 64) & 1 == 1
+    }
+
+    /// FNV-1a of a set's words.
+    fn hash(words: &[u64]) -> usize {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &w in words {
+            h = (h ^ w).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        (h ^ (h >> 29)) as usize
+    }
+
+    /// Put set `n` of `sets` into `set_index` (which has a free slot).
+    fn index_set(&mut self, n: usize) {
+        let w = self.words;
+        let mask = self.set_index.len() - 1;
+        let mut at = Self::hash(&self.sets.as_slice()[n * w..(n + 1) * w]) & mask;
+        while self.set_index[at] != 0 {
+            at = (at + 1) & mask;
+        }
+        self.set_index[at] = n as u32 + 1;
+    }
+
+    /// The number of the set in `scratch_state`, added to `sets` when the
+    /// run has not met it yet.
+    fn intern(&mut self, a: &Arena<'a>) -> R<u32> {
+        let w = self.words;
+        let mask = self.set_index.len() - 1;
+        let mut at = Self::hash(self.scratch_state.as_slice()) & mask;
+        loop {
+            let slot = self.set_index[at] as usize;
+            if slot == 0 {
+                break;
+            }
+            if self.sets.as_slice()[(slot - 1) * w..slot * w] == *self.scratch_state.as_slice() {
+                return Ok(slot as u32 - 1);
+            }
+            at = (at + 1) & mask;
+        }
+        let n = self.sets.len() / w;
+        self.sets.extend_from_slice(a, self.scratch_state.as_slice()).map_err(oos)?;
+        if (n + 1) * 2 > self.set_index.len() {
+            /* twice as long, every set placed again */
+            let len = self.set_index.len() * 2;
+            core::mem::take(&mut self.set_index).release(a);
+            self.set_index = AVec::with_capacity(a, len).map_err(oos)?;
+            for _ in 0..len {
+                self.set_index.push(a, 0).map_err(oos)?;
+            }
+            for m in 0..=n {
+                self.index_set(m);
+            }
+        } else {
+            self.index_set(n);
+        }
+        Ok(n as u32)
     }
 
     /// `nir_algebraic_automaton` (:756-805): the state of `i`'s def from
@@ -325,22 +418,25 @@ impl<'p, 'a> Search<'p, 'a> {
                         self.scratch_state[it.id as usize / 64] |= 1 << (it.id % 64);
                     }
                 }
-                let d = sh.instr(i).def.0 as usize * w;
-                let changed = self.states.as_slice()[d..d + w] != *self.scratch_state.as_slice();
-                if changed {
-                    for x in 0..w {
-                        self.states[d + x] = self.scratch_state[x];
-                    }
-                }
+                let d = sh.instr(i).def.0 as usize;
+                let n = self.intern(sh.arena)?;
+                let changed = self.states[d] != n;
+                self.states[d] = n;
                 Ok(changed)
             }
             Kind::LoadConst { .. } => {
                 self.ensure_states(sh)?;
                 /* CONST_STATE: the constant item and the wildcard */
-                let d = sh.instr(i).def.0 as usize * w;
-                let changed = self.states[d] & 2 == 0;
-                self.states[d] |= 2;
-                Ok(changed)
+                let d = sh.instr(i).def.0 as usize;
+                if self.set_of(d)[0] & 2 != 0 {
+                    return Ok(false);
+                }
+                for x in 0..w {
+                    self.scratch_state[x] = self.set_of(d)[x];
+                }
+                self.scratch_state[0] |= 2;
+                self.states[d] = self.intern(sh.arena)?;
+                Ok(true)
             }
             _ => Ok(false),
         }
@@ -392,8 +488,7 @@ impl<'p, 'a> Search<'p, 'a> {
         let d = sh.instr(i).def.0 as usize;
         while self.candidates.pop().is_some() {}
         for x in 0..self.words {
-            let at = d * self.words + x;
-            let mut bits = if at < self.states.len() { self.states[at] } else { 0 };
+            let mut bits = self.set_of(d)[x];
             if x == 0 {
                 bits |= 1;
             }

@@ -337,9 +337,19 @@ fn at_ssa<'r, 'a>(
     fp16: &Fp16<'_>,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
+    /* the translation's own tables and the module's rewrites are dead once
+     * the shader is made: only the shader stays above the mark (the note's
+     * "The scratch arena") */
+    let mark = a.used();
     let mut sh = super::from_ir::shader_of(m, Some(partner), &|n: &str| fp16.has(n), a)?;
+    // SAFETY: shader_of returns the shader alone; nothing else it allocated
+    // is read again.
+    unsafe { sh.compact(mark) }?;
+    let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
+    // SAFETY: the two passes return no data of their own.
+    unsafe { sh.compact(mark) }?;
     Ok(sh)
 }
 
