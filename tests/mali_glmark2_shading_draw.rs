@@ -29,8 +29,6 @@
 //! from the glmark2 source, see the section at the end; SKIP without it): the
 //! cel pair (fs fea0) compiles and draws like the others.
 //!
-//! Not yet a tools/check.sh row (check-rows-367c adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_shading_draw
 //! ```

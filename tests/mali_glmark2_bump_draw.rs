@@ -52,8 +52,6 @@
 //! (a height map on unit 0, the `HeightMap` sampler, the two matrices,
 //! position, texcoord, normal and tangent arrays) and draws one frame.
 //!
-//! Not yet a tools/check.sh row (a later check-rows item adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_bump_draw
 //! ```
