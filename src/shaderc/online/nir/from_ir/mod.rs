@@ -338,7 +338,6 @@ pub(super) fn uniform_copy_of<'a>(m: &Module<'a>, l: usize) -> Option<&'a str> {
 }
 pub(super) use matrix::column_of;
 use matrix::mat_vec_chains;
-#[cfg(any(test, feature = "host-test"))]
 pub use precision::mesa_classes;
 use tex::LookUp;
 pub use user_calls::{is_param_slot, same_body};
