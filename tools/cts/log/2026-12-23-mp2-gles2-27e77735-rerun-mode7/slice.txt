@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gles2-27e77735-rerun-mode7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=27e77735f63fb2477e8903e2befd1d6883c737a9
+date=2026-12-23
+result=cases
+variant=lanez-mode7
+scope=dEQP-GLES2 rerun at 27e77735 of the mp2 gles2 families' shards, flop-reset arm: lane-z knob mode 7 (CONFIG_DEQP_MP2_LANE_Z_MODE=7, galcore's PPU flop-reset job at each frame's open, shaders compiled as mode 0) and CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y; shards 34, 46..48, 58..62, 79..82 and 118..120 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases); console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
