@@ -30,7 +30,7 @@
 //! (`bi_analyze_helper_terminate`, bi_helper_invocations.c). The
 //! scoreboard and the register liveness flow across the blocks' edges.
 
-use super::bir::{flow, props, Idx, Ins, Msg, Op, Prog, MAX_BLOCKS, MAX_NODES};
+use super::bir::{flow, props, Idx, Ins, Msg, Op, Prog, MAX_BLOCKS};
 use super::ra::{postra_live, postra_liveness};
 use super::MaliError;
 
@@ -49,9 +49,13 @@ pub fn uses_helpers(i: &Ins) -> bool {
 /// and the value a conditional branch tests
 /// (`bi_add_branch_compare_values`), and every value they are computed
 /// from, are needed by helper invocations; a look-up whose result is none
-/// of them sets `skip`.
-pub fn analyze_helper_requirements(p: &mut Prog<'_>) {
-    let mut deps = [false; MAX_NODES];
+/// of them sets `skip`. The flags, one per value of the program
+/// ([`Prog::value_count`]), are in the scratch arena.
+pub fn analyze_helper_requirements(
+    p: &mut Prog<'_>,
+    scratch: &crate::shaderc::online::arena::Arena<'_>,
+) -> Result<(), MaliError> {
+    let deps = scratch.alloc_filled(p.value_count(), false).map_err(|_| MaliError::OutOfScratch)?;
     let ssa_srcs = |i: &Ins| {
         let mut v = [None::<u16>; super::bir::MAX_SRCS];
         for (k, x) in i.srcs().iter().enumerate() {
@@ -86,6 +90,7 @@ pub fn analyze_helper_requirements(p: &mut Prog<'_>) {
             *skip = !exec && lod != super::bir::LodMode::Fetch;
         }
     }
+    Ok(())
 }
 
 /// The general slots (`VA_NUM_GENERAL_SLOTS`).

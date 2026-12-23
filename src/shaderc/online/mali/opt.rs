@@ -960,7 +960,7 @@ pub use early::{constant_fold, copy_prop, fold_constant, lower_swizzle};
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 mod early {
     use super::super::MaliError;
-    use super::bir::{self, Dest, Idx, Ins, Msg, Op, Prog, Src, Swz, MAX_NODES};
+    use super::bir::{self, Dest, Idx, Ins, Msg, Op, Prog, Src, Swz};
     use super::size;
     use crate::shaderc::online::arena::Arena;
 
@@ -1390,10 +1390,11 @@ mod early {
         matches!(op, Op::FaddF32 | Op::FaddLscaleF32 | Op::FabsnegF32 | Op::FmaF32)
     }
 
-    /// One bit per SSA value (`BITSET_WORD *`).
-    struct Bits([u64; MAX_NODES / 64]);
+    /// One bit per SSA value (`BITSET_WORD *`), [`Prog::value_count`]'s
+    /// bits in the scratch arena.
+    struct Bits<'s>(&'s mut [u64]);
 
-    impl Bits {
+    impl Bits<'_> {
         fn set(&mut self, v: u16) {
             if let Some(w) = self.0.get_mut(v as usize / 64) {
                 *w |= 1 << (v % 64);
@@ -1406,7 +1407,7 @@ mod early {
 
     /// `bi_instr_replicates` (bi_lower_swizzle.c:161-221): the 16-bit
     /// result's two halves are equal.
-    fn replicates(i: &Ins, rep: &Bits) -> bool {
+    fn replicates(i: &Ins, rep: &Bits<'_>) -> bool {
         match i.op {
             Op::MkvecV2i16 | Op::V2f32ToV2f16 => return value_equiv(&i.src[0], &i.src[1]),
             Op::FrcpF16 | Op::FrsqF16 => return false,
@@ -1432,7 +1433,7 @@ mod early {
     /// `SWZ.v2i16` after it (:112-122). Then a `SWZ.v2i16` of a replicated
     /// 16-bit value is a `MOV.i32` (:251-255) and every destination swizzle
     /// but a converting op's is the identity (:257-267).
-    pub fn lower_swizzle(p: &mut Prog<'_>) -> Result<(), MaliError> {
+    pub fn lower_swizzle(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
         let mut k = 0;
         while k < p.n {
             /* `bi_foreach_instr_global_safe`: the walk goes on at the
@@ -1474,7 +1475,8 @@ mod early {
             }
             k = next;
         }
-        let mut rep = Bits([0; MAX_NODES / 64]);
+        let words = p.value_count().div_ceil(64);
+        let mut rep = Bits(scratch.alloc_filled(words, 0u64).map_err(|_| MaliError::OutOfScratch)?);
         for i in p.ins[..p.n].iter_mut() {
             if i.nd > 0 && replicates(i, &rep) {
                 if let Some(v) = ssa(i.dest[0].idx) {
@@ -1944,7 +1946,7 @@ mod early {
         }
 
         fn lower(prog: &[Ins], values: u16) -> Vec<Ins> {
-            run(prog, values, |p, _| lower_swizzle(p).expect("lowers"))
+            run(prog, values, |p, a| lower_swizzle(p, a).expect("lowers"))
         }
 
         fn prop(prog: &[Ins], values: u16, after_push: bool) -> Vec<Ins> {

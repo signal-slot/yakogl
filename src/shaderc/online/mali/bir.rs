@@ -42,10 +42,15 @@
 /// measured, femtovg's filter_image (24 unrolled passes of two look-ups,
 /// Mesa's 949 words), holds 1419; case 194's offarm256 329.
 pub const MAX_INSTRS: usize = 1536;
-/// The most SSA values a program may define (the RA's node count);
+/// The most SSA values a program may define: what the `u16` of
+/// [`Idx::Ssa`] names ([`Prog::ssa_alloc`] is a `u16` too). No table is
+/// sized by it: each pass that keeps something per value takes a table of
+/// [`Prog::value_count`] entries from the scratch arena, so a program's
+/// tables grow with its own values (docs/notes/mali-fs-arith.md 5.14).
 /// filter_image defines 946 by selection and more than 1280 by the end
-/// (the RA's copies), offarm256 330.
-pub const MAX_NODES: usize = 1536;
+/// (the RA's copies), offarm256 330, glmark2 terrain fs 1637 on the shader
+/// NIR path 2400 (NIR's def indices, not squeezed before the RA).
+pub const MAX_NODES: usize = u16::MAX as usize;
 /// Sources of one instruction (BLEND has five: colour, coverage, the blend
 /// descriptor's two words, the dual-source colour).
 pub const MAX_SRCS: usize = 5;
@@ -1503,12 +1508,12 @@ pub struct Prog<'s> {
     /// `loop_cap_limit`, a DELIBERATE deviation from Mesa): the pre-RA
     /// scheduler schedules a block as Mesa does without them
     /// (sched.rs `schedule_capped`).
-    pub cap: super::sched::Live,
+    pub cap: super::sched::Cap,
     /// Every value of the kept loops' pass counters, [`Prog::cap`]'s and
     /// those of the kept vertex loops without jumps (nir.rs `cap_head`):
     /// what `bi_iterator_schedule`'s transcription looks through
     /// (sched.rs `iterator_schedule`).
-    pub cap_words: super::sched::Live,
+    pub cap_words: super::sched::Cap,
 }
 
 /// The program would not fit one of its tables.
@@ -1532,13 +1537,34 @@ impl<'s> Prog<'s> {
             blocks: [Block::NONE; MAX_BLOCKS],
             nblocks: 1,
             cur: 0,
-            cap: super::sched::Live::EMPTY,
-            cap_words: super::sched::Live::EMPTY,
+            cap: super::sched::Cap::EMPTY,
+            cap_words: super::sched::Cap::EMPTY,
         }
     }
 
     pub fn as_slice(&self) -> &[Ins] {
         &self.ins[..self.n]
+    }
+
+    /// The size of a table with an entry per SSA value of the program as
+    /// it is now: [`Prog::ssa_alloc`], or one past the highest value an
+    /// instruction names if that is higher (a program built by hand). A
+    /// value made after the table was taken is past its end.
+    pub fn value_count(&self) -> usize {
+        let mut n = self.ssa_alloc as usize;
+        for i in self.as_slice() {
+            for d in i.dests() {
+                if let Idx::Ssa(v, _) = d.idx {
+                    n = n.max(v as usize + 1);
+                }
+            }
+            for x in i.srcs() {
+                if let Some(v) = x.ssa_value() {
+                    n = n.max(v as usize + 1);
+                }
+            }
+        }
+        n
     }
 
     /// A fresh SSA value (`bi_temp`).

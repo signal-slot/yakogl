@@ -44,32 +44,44 @@
 //! is over 64, `bi_spill_ssa`); neither is transcribed: a program the full
 //! file does not hold is refused as [`MaliError::Spill`].
 
-use super::bir::{self, props, Dest, Idx, Ins, Op, Prog, Src, MAX_BLOCKS, MAX_NODES};
+use super::bir::{self, props, Dest, Idx, Ins, Op, Prog, Src, MAX_BLOCKS};
 use super::MaliError;
 use crate::shaderc::online::arena::Arena;
 
 /// Each block's live-in and live-out words per value
-/// (`bi_block::live_in`/`live_out`), `MAX_NODES` bytes a block.
+/// (`bi_block::live_in`/`live_out`), `nv` bytes a block, and the set of
+/// the block being walked ([`LiveRa::walk_out`]): the program's own
+/// blocks and values when [`allocate`] took them (after the out-of-SSA
+/// pass, the last to make values; the renumbering after it only lowers
+/// them), in the scratch arena.
 pub struct LiveRa<'s> {
+    nv: usize,
     live_in: &'s mut [u8],
     live_out: &'s mut [u8],
+    live: &'s mut [u8],
 }
 
 impl<'s> LiveRa<'s> {
-    fn new(scratch: &Arena<'s>) -> Result<LiveRa<'s>, MaliError> {
+    fn new(p: &Prog<'_>, scratch: &Arena<'s>) -> Result<LiveRa<'s>, MaliError> {
         let oom = |_| MaliError::OutOfScratch;
+        let (nb, nv) = (p.nblocks as usize, p.value_count());
         Ok(LiveRa {
-            live_in: scratch.alloc_filled(MAX_BLOCKS * MAX_NODES, 0u8).map_err(oom)?,
-            live_out: scratch.alloc_filled(MAX_BLOCKS * MAX_NODES, 0u8).map_err(oom)?,
+            nv,
+            live_in: scratch.alloc_filled(nb * nv, 0u8).map_err(oom)?,
+            live_out: scratch.alloc_filled(nb * nv, 0u8).map_err(oom)?,
+            live: scratch.alloc_filled(nv, 0u8).map_err(oom)?,
         })
     }
 
     pub fn live_out(&self, b: u8) -> &[u8] {
-        &self.live_out[b as usize * MAX_NODES..(b as usize + 1) * MAX_NODES]
+        &self.live_out[b as usize * self.nv..(b as usize + 1) * self.nv]
     }
 
-    fn live_in(&self, b: u8) -> &[u8] {
-        &self.live_in[b as usize * MAX_NODES..(b as usize + 1) * MAX_NODES]
+    /// The walking set, a copy of block `b`'s live-out set.
+    fn walk_out(&mut self, b: u8) -> &mut [u8] {
+        let row = b as usize * self.nv..(b as usize + 1) * self.nv;
+        self.live.copy_from_slice(&self.live_out[row]);
+        self.live
     }
 }
 
@@ -78,29 +90,29 @@ impl<'s> LiveRa<'s> {
 /// (live-out through the instructions backwards), to a fixed point over
 /// the blocks in reverse layout order.
 pub fn liveness_ra(p: &Prog<'_>, l: &mut LiveRa<'_>) {
-    for x in l.live_in.iter_mut().chain(l.live_out.iter_mut()) {
-        *x = 0;
-    }
-    let mut live = [0u8; MAX_NODES];
+    let LiveRa { nv, live_in, live_out, live } = l;
+    let nv = *nv;
+    live_in.fill(0);
+    live_out.fill(0);
     loop {
         let mut changed = false;
         for b in (0..p.nblocks).rev().filter(|&b| !p.blocks[b as usize].dead) {
             live.fill(0);
             for s in p.blocks[b as usize].succs() {
-                for (x, y) in live.iter_mut().zip(l.live_in(s)) {
+                for (x, y) in live.iter_mut().zip(&live_in[s as usize * nv..(s as usize + 1) * nv]) {
                     *x |= *y;
                 }
             }
-            let out = b as usize * MAX_NODES;
-            if l.live_out[out..out + MAX_NODES] != live {
-                l.live_out[out..out + MAX_NODES].copy_from_slice(&live);
+            let row = b as usize * nv..(b as usize + 1) * nv;
+            if live_out[row.clone()] != **live {
+                live_out[row.clone()].copy_from_slice(live);
                 changed = true;
             }
             for k in (p.block_start(b)..p.block_end(b)).rev() {
-                live_update(&mut live, &p.ins[k]);
+                live_update(live, &p.ins[k]);
             }
-            if l.live_in[out..out + MAX_NODES] != live {
-                l.live_in[out..out + MAX_NODES].copy_from_slice(&live);
+            if live_in[row.clone()] != **live {
+                live_in[row].copy_from_slice(live);
                 changed = true;
             }
         }
@@ -155,7 +167,7 @@ fn logical_end(p: &Prog<'_>, b: u8) -> usize {
 /// (:1077-1146: the block scanned from its end, a write of the register
 /// after a read of it or before the writer stops the search). Returns the
 /// first of the new values (`first_reg`).
-fn out_of_ssa(p: &mut Prog<'_>) -> Result<u16, MaliError> {
+fn out_of_ssa(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<u16, MaliError> {
     let first_reg = p.ssa_alloc;
     for b in 0..p.nblocks {
         if p.blocks[b as usize].dead {
@@ -194,8 +206,9 @@ fn out_of_ssa(p: &mut Prog<'_>) -> Result<u16, MaliError> {
         }
     }
     /* the local propagation of the moves made */
-    let mut used = [false; MAX_NODES];
-    let mut multiple = [false; MAX_NODES];
+    let nv = p.value_count();
+    let used = scratch.alloc_filled(nv, false).map_err(|_| MaliError::OutOfScratch)?;
+    let multiple = scratch.alloc_filled(nv, false).map_err(|_| MaliError::OutOfScratch)?;
     for i in p.as_slice() {
         for s in i.srcs() {
             if let Some(v) = s.ssa_value() {
@@ -290,10 +303,12 @@ fn temp(p: &mut Prog<'_>) -> Result<u16, MaliError> {
 }
 
 /// `va_lower_split_64bit` (va_lower_split_64bit.c:17-91).
-fn lower_split_64bit(p: &mut Prog<'_>) -> Result<(), MaliError> {
-    /* producers, recorded before the pass adds any */
-    let mut lut_op = [None::<Op>; MAX_NODES];
-    let mut lut_src0 = [Src::NULL; MAX_NODES];
+fn lower_split_64bit(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    /* producers, recorded before the pass adds any (a value it adds has
+     * no entry: no producer) */
+    let nv = p.value_count();
+    let lut_op = scratch.alloc_filled(nv, None::<Op>).map_err(|_| MaliError::OutOfScratch)?;
+    let lut_src0 = scratch.alloc_filled(nv, Src::NULL).map_err(|_| MaliError::OutOfScratch)?;
     for i in p.as_slice() {
         for d in i.dests() {
             if let Idx::Ssa(v, _) = d.idx {
@@ -324,10 +339,11 @@ fn lower_split_64bit(p: &mut Prog<'_>) -> Result<(), MaliError> {
                 continue;
             }
             if let (Idx::Ssa(va, _), Idx::Ssa(vb, _)) = (a.idx, b.idx) {
-                if lut_op[va as usize] == Some(Op::Split) && same_producer(p, va, vb) {
+                let lut = |v: u16| lut_op.get(v as usize).copied().flatten();
+                if lut(va) == Some(Op::Split) && same_producer(p, va, vb) {
                     let split_src = lut_src0[va as usize];
                     match split_src.idx {
-                        Idx::Ssa(w, _) if lut_op[w as usize] != Some(Op::Collect) => {}
+                        Idx::Ssa(w, _) if lut(w) != Some(Op::Collect) => {}
                         _ => continue,
                     }
                 }
@@ -375,8 +391,8 @@ fn live_update(live: &mut [u8], i: &Ins) {
 /// `bi_lower_vector` (bi_ra.c:819-895): a SPLIT's destinations below
 /// `first_reg` (SSA values, not a phi's register) read the source's words
 /// directly; the dead moves of each block go, from its live-out set.
-fn lower_vector(p: &mut Prog<'_>, first_reg: u16, l: &mut LiveRa<'_>) -> Result<(), MaliError> {
-    let mut remap = [None::<(u16, u8)>; MAX_NODES];
+fn lower_vector(p: &mut Prog<'_>, first_reg: u16, l: &mut LiveRa<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    let remap = scratch.alloc_filled(first_reg as usize, None::<(u16, u8)>).map_err(|_| MaliError::OutOfScratch)?;
     let mut k = 0;
     while k < p.n {
         let i = p.ins[k];
@@ -429,12 +445,11 @@ fn lower_vector(p: &mut Prog<'_>, first_reg: u16, l: &mut LiveRa<'_>) -> Result<
     }
     /* the dead moves, per block from its successors' live-in (:868-895) */
     liveness_ra(p, l);
-    let mut live = [0u8; MAX_NODES];
     for b in (0..p.nblocks).rev() {
         if p.blocks[b as usize].dead {
             continue;
         }
-        live.copy_from_slice(l.live_out(b));
+        let live = l.walk_out(b);
         let mut k = p.block_end(b);
         let start = p.block_start(b);
         while k > start {
@@ -447,7 +462,7 @@ fn lower_vector(p: &mut Prog<'_>, first_reg: u16, l: &mut LiveRa<'_>) -> Result<
             if all_null && !i.side_effects() {
                 p.remove(k);
             } else {
-                live_update(&mut live, &i);
+                live_update(live, &i);
             }
         }
     }
@@ -455,10 +470,10 @@ fn lower_vector(p: &mut Prog<'_>, first_reg: u16, l: &mut LiveRa<'_>) -> Result<
 }
 
 /// `squeeze_index` (bi_ra.c:957-977).
-fn squeeze(p: &mut Prog<'_>) -> u16 {
-    let mut map = [0u16; MAX_NODES];
+fn squeeze(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<u16, MaliError> {
+    let map = scratch.alloc_filled(p.value_count(), 0u16).map_err(|_| MaliError::OutOfScratch)?;
     let mut alloc = 0u16;
-    let mut get = |map: &mut [u16; MAX_NODES], v: u16| -> u16 {
+    let mut get = |map: &mut [u16], v: u16| -> u16 {
         if map[v as usize] == 0 {
             alloc += 1;
             map[v as usize] = alloc;
@@ -468,17 +483,17 @@ fn squeeze(p: &mut Prog<'_>) -> u16 {
     for k in 0..p.n {
         for d in 0..p.ins[k].nd as usize {
             if let Idx::Ssa(v, off) = p.ins[k].dest[d].idx {
-                p.ins[k].dest[d].idx = Idx::Ssa(get(&mut map, v), off);
+                p.ins[k].dest[d].idx = Idx::Ssa(get(map, v), off);
             }
         }
         for s in 0..p.ins[k].ns as usize {
             if let Idx::Ssa(v, off) = p.ins[k].src[s].idx {
-                p.ins[k].src[s].idx = Idx::Ssa(get(&mut map, v), off);
+                p.ins[k].src[s].idx = Idx::Ssa(get(map, v), off);
             }
         }
     }
     p.ssa_alloc = alloc;
-    alloc
+    Ok(alloc)
 }
 
 struct Lcra<'s> {
@@ -604,11 +619,11 @@ pub fn allocate_blend(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<u8, MaliE
 }
 
 fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8, MaliError> {
-    lower_split_64bit(p)?;
-    let first_reg = out_of_ssa(p)?;
-    let mut lr = LiveRa::new(scratch)?;
-    lower_vector(p, first_reg, &mut lr)?;
-    let n = squeeze(p) as usize;
+    lower_split_64bit(p, scratch)?;
+    let first_reg = out_of_ssa(p, scratch)?;
+    let mut lr = LiveRa::new(p, scratch)?;
+    lower_vector(p, first_reg, &mut lr, scratch)?;
+    let n = squeeze(p, scratch)? as usize;
     let oom = |_| MaliError::OutOfScratch;
     let mut l = Lcra {
         n,
@@ -719,9 +734,8 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
     let split_file = !full_regs;
     liveness_ra(p, lr);
     let (_, reg_out) = postra_liveness(p);
-    let mut live = [0u8; MAX_NODES];
     for b in (0..p.nblocks).rev().filter(|&b| !p.blocks[b as usize].dead) {
-        live.copy_from_slice(lr.live_out(b));
+        let live = lr.walk_out(b);
         let mut preload_live = reg_out[b as usize];
         for i in p.as_slice()[p.block_start(b)..p.block_end(b)].iter().rev() {
             for (d, x) in i.dests().iter().enumerate() {
@@ -766,7 +780,7 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
                 }
             }
             preload_live = postra_live(preload_live, i);
-            live_update(&mut live, i);
+            live_update(live, i);
         }
     }
     /* coalesce the moves from preloaded registers (bi_ra.c:490-522) */

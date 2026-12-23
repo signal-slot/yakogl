@@ -100,7 +100,7 @@ use super::{
     rows, AluType, BaseType, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, SamplerDim, Shader, SrcId,
     Stage, TexOp, TexSrcType,
 };
-use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::ir::Module;
 
 type R<T> = Result<T, PassError>;
@@ -187,9 +187,13 @@ impl VsRecord {
 }
 
 /// The state of one selection: the words of each value a split or a
-/// collect cached (`ctx->allocated_vec`).
+/// collect cached (`ctx->allocated_vec`, a hash table in Mesa): an entry
+/// per value up to the highest one cached, in the scratch arena, with room
+/// for the NIR defs taken at the start ([`emit_body`]); no table is sized
+/// by the index's range (bir.rs `MAX_NODES`).
 struct Ctx<'c> {
-    vec: &'c mut [([Src; 4], u8)],
+    vec: AVec<'c, ([Src; 4], u8)>,
+    scratch: &'c Arena<'c>,
     rec: VsRecord,
     fs: FsRecord,
     /// The fragment shader writes a colour target past the first
@@ -249,7 +253,7 @@ impl Ctx<'_> {
     /// word 0 itself.
     fn extract(&self, vec: Src, c: usize) -> R<Src> {
         if let Some(v) = vec.ssa_value() {
-            if let Some(&(words, n)) = self.vec.get(usize::from(v)) {
+            if let Some(&(words, n)) = self.vec.as_slice().get(usize::from(v)) {
                 if n > 0 {
                     return if c < usize::from(n) { Ok(words[c]) } else { defect() };
                 }
@@ -264,7 +268,15 @@ impl Ctx<'_> {
 
     /// `bi_cache_collect` (:139-149).
     fn cache(&mut self, v: u16, words: &[Src]) -> R<()> {
-        let e = self.vec.get_mut(usize::from(v)).map_or(defect(), Ok)?;
+        let oos = |_| PassError::Mali(MaliError::OutOfScratch);
+        let want = usize::from(v) + 1;
+        if self.vec.len() < want {
+            self.vec.reserve(self.scratch, want - self.vec.len()).map_err(oos)?;
+            while self.vec.len() < want {
+                self.vec.push(self.scratch, ([Src::NULL; 4], 0)).map_err(oos)?;
+            }
+        }
+        let e = self.vec.as_mut_slice().get_mut(usize::from(v)).map_or(defect(), Ok)?;
         e.0[..words.len()].copy_from_slice(words);
         e.1 = words.len() as u8;
         Ok(())
@@ -754,7 +766,7 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             }
             let addr = src_index(sh, addr_src)?;
             let v = addr.ssa_value().map_or(defect(), Ok)?;
-            if cx.vec.get(usize::from(v)).is_none_or(|e| e.1 == 0) {
+            if cx.vec.as_slice().get(usize::from(v)).is_none_or(|e| e.1 == 0) {
                 cached_split_i32(p, cx, v, 2)?;
             }
             let (lo, hi) = (cx.extract(addr, 0)?, cx.extract(addr, 1)?);
@@ -1414,8 +1426,14 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     if sh.stage != Stage::Vertex {
         return refuse("a stage other than the vertex shader");
     }
-    let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false, break_block: None };
+    let mut cx = Ctx {
+        vec: AVec::new(),
+        scratch,
+        rec: VsRecord::NONE,
+        fs: FsRecord::NONE,
+        copy_colour: false,
+        break_block: None,
+    };
     emit_body(p, &mut cx, sh)?;
     numbered_attributes(&mut cx.rec, sh)?;
     /* the look-ups' descriptors, which `emit_tex` notes in either stage */
@@ -1558,9 +1576,9 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     if sh.stage != Stage::Fragment {
         return refuse("a stage other than the fragment shader");
     }
-    let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };
+    let mut cx =
+        Ctx { vec: AVec::new(), scratch, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };
     emit_body(p, &mut cx, sh)?;
     cx.fs.rows = cx.rec.rows;
     cx.fs.can_discard = info.uses_discard;
@@ -1577,6 +1595,9 @@ fn emit_body(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &mut Shader) -> R<()> {
     sh.index_blocks();
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
+    /* the defs' entries of the collect cache, at once */
+    let defs = usize::from(p.ssa_alloc);
+    cx.vec.reserve(cx.scratch, defs).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     for _ in 1..sh.block(sh.imp.end_block).index {
         p.new_block().map_err(full)?;
     }

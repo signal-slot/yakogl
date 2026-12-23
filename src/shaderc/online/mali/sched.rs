@@ -32,11 +32,9 @@
 //! (bi_liveness.c:26-104, [`liveness_ssa`]): a phi's write is killed and
 //! its source for the predecessor made live on that edge.
 
-use super::bir::{props, Dest, Idx, Ins, Msg, Op, Prog, Src, MAX_BLOCKS, MAX_INSTRS, MAX_NODES, MAX_SRCS};
+use super::bir::{props, Dest, Idx, Ins, Msg, Op, Prog, Src, MAX_INSTRS, MAX_SRCS};
 use super::MaliError;
 use crate::shaderc::online::arena::Arena;
-
-const WORDS: usize = MAX_NODES.div_ceil(64);
 
 /// The children one DAG node may have: every edge [`create_dag`] adds goes
 /// from the node it is creating, to the last writer of each of its SSA
@@ -46,26 +44,77 @@ const WORDS: usize = MAX_NODES.div_ceil(64);
 /// block, which [`MAX_INSTRS`] alone bounds.
 const MAX_CHILDREN: usize = MAX_SRCS + 4;
 
-/// A set of SSA values.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Live(pub [u64; WORDS]);
+/// The values one [`Cap`] holds: each walk names at most three per kept
+/// loop (its `cap_nodes`, `snir/loop_cap.rs` `Caps`), and
+/// [`Prog::cap_words`] takes those of the loops without jumps as well.
+pub const MAX_CAP: usize = 6 * super::nir::MAX_LOOPS;
 
-impl Live {
-    pub const EMPTY: Live = Live([0; WORDS]);
+/// The kept loops' pass-counter values ([`Prog::cap`], [`Prog::cap_words`]),
+/// as a list: a handful of values whatever the program's size, where a
+/// bit per value of the program would have to be sized by a cap on the
+/// values. A value past [`MAX_CAP`] marks the set over (a defect: every
+/// walk bounds its list); the schedulers then refuse the program.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Cap {
+    v: [u16; MAX_CAP],
+    n: u8,
+    over: bool,
+}
+
+impl Cap {
+    pub const EMPTY: Cap = Cap { v: [0; MAX_CAP], n: 0, over: false };
 
     pub fn test(&self, v: u16) -> bool {
-        self.0[v as usize / 64] >> (v % 64) & 1 != 0
+        self.v[..self.n as usize].contains(&v)
     }
     pub fn set(&mut self, v: u16) {
-        self.0[v as usize / 64] |= 1 << (v % 64);
-    }
-    fn clear(&mut self, v: u16) {
-        self.0[v as usize / 64] &= !(1 << (v % 64));
-    }
-    fn or(&mut self, o: &Live) {
-        for (a, b) in self.0.iter_mut().zip(o.0.iter()) {
-            *a |= *b;
+        if self.test(v) {
+            return;
         }
+        match self.v.get_mut(self.n as usize) {
+            Some(x) => {
+                *x = v;
+                self.n += 1;
+            }
+            None => self.over = true,
+        }
+    }
+    fn values(&self) -> &[u16] {
+        &self.v[..self.n as usize]
+    }
+}
+
+/* A set of SSA values: a bit per value of the program, `words(p)` words
+ * ([`Prog::value_count`]), in the scratch arena. */
+
+fn words(p: &Prog<'_>) -> usize {
+    p.value_count().div_ceil(64)
+}
+
+fn test(live: &[u64], v: u16) -> bool {
+    live[v as usize / 64] >> (v % 64) & 1 != 0
+}
+fn set(live: &mut [u64], v: u16) {
+    live[v as usize / 64] |= 1 << (v % 64);
+}
+fn clear(live: &mut [u64], v: u16) {
+    live[v as usize / 64] &= !(1 << (v % 64));
+}
+fn or(live: &mut [u64], o: &[u64]) {
+    for (a, b) in live.iter_mut().zip(o.iter()) {
+        *a |= *b;
+    }
+}
+
+/// Each block's live-out set ([`liveness_ssa`]): `words` words a block.
+pub struct LiveSsa<'s> {
+    words: usize,
+    out: &'s mut [u64],
+}
+
+impl LiveSsa<'_> {
+    fn out(&self, b: usize) -> &[u64] {
+        &self.out[b * self.words..(b + 1) * self.words]
     }
 }
 
@@ -81,12 +130,12 @@ fn ssa_srcs(i: &Ins) -> impl Iterator<Item = (usize, u16)> + '_ {
 }
 
 /// `bi_liveness_ins_update_ssa` (bi_liveness.c:11-24).
-fn update(live: &mut Live, i: &Ins) {
+fn update(live: &mut [u64], i: &Ins) {
     for (_, v) in ssa_dests(i) {
-        live.clear(v);
+        clear(live, v);
     }
     for (_, v) in ssa_srcs(i) {
-        live.set(v);
+        set(live, v);
     }
 }
 
@@ -96,66 +145,68 @@ fn update(live: &mut Live, i: &Ins) {
 /// is its live-out through its instructions backwards, stopping at its
 /// phis (:53-64); a predecessor's live-out gains that live-in with the
 /// phis' writes killed and the phis' sources for the predecessor made
-/// live (:73-99). The sets are in the scratch arena: at [`MAX_BLOCKS`]
-/// blocks of [`MAX_NODES`] values they are too large for a compiling
-/// thread's stack.
-pub fn liveness_ssa<'s>(p: &Prog<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Live], MaliError> {
+/// live (:73-99). The sets are in the scratch arena, a bit per value of
+/// the program ([`Prog::value_count`]) for each of its blocks.
+pub fn liveness_ssa<'s>(p: &Prog<'_>, scratch: &Arena<'s>) -> Result<LiveSsa<'s>, MaliError> {
     let oos = |_| MaliError::OutOfScratch;
-    let live_in = scratch.alloc_filled(MAX_BLOCKS, Live::EMPTY).map_err(oos)?;
-    let live_out = scratch.alloc_filled(MAX_BLOCKS, Live::EMPTY).map_err(oos)?;
-    let nb = p.nblocks as usize;
+    let (nb, w) = (p.nblocks as usize, words(p));
+    let live_in = scratch.alloc_filled(nb * w, 0u64).map_err(oos)?;
+    let live_out = scratch.alloc_filled(nb * w, 0u64).map_err(oos)?;
+    let out = scratch.alloc_filled(w, 0u64).map_err(oos)?;
+    let l = scratch.alloc_filled(w, 0u64).map_err(oos)?;
     loop {
         let mut changed = false;
         for b in (0..nb).rev().filter(|&b| !p.blocks[b].dead) {
-            let mut out = Live::EMPTY;
+            out.fill(0);
             for s in p.blocks[b].succs() {
-                let mut l = live_in[s as usize];
+                l.copy_from_slice(&live_in[s as usize * w..(s as usize + 1) * w]);
                 let (start, end) = (p.block_start(s), p.block_end(s));
                 let phis = (start..end).take_while(|&k| p.ins[k].op == Op::Phi);
                 for k in phis.clone() {
                     for (_, v) in ssa_dests(&p.ins[k]) {
-                        l.clear(v);
+                        clear(l, v);
                     }
                 }
                 if let Some(i) = p.blocks[s as usize].pred_index(b as u8) {
                     for k in phis {
                         if let Some(v) = p.ins[k].src.get(i).and_then(|x| x.ssa_value()) {
-                            l.set(v);
+                            set(l, v);
                         }
                     }
                 }
-                out.or(&l);
+                or(out, l);
             }
-            let mut l = out;
+            l.copy_from_slice(out);
             for k in (p.block_start(b as u8)..p.block_end(b as u8)).rev() {
                 if p.ins[k].op == Op::Phi {
                     break;
                 }
-                update(&mut l, &p.ins[k]);
+                update(l, &p.ins[k]);
             }
-            if out != live_out[b] || l != live_in[b] {
+            let row = b * w..(b + 1) * w;
+            if *out != live_out[row.clone()] || *l != live_in[row.clone()] {
                 changed = true;
-                live_out[b] = out;
-                live_in[b] = l;
+                live_out[row.clone()].copy_from_slice(out);
+                live_in[row].copy_from_slice(l);
             }
         }
         if !changed {
-            return Ok(live_out);
+            return Ok(LiveSsa { words: w, out: live_out });
         }
     }
 }
 
 /// `calculate_pressure_delta` (bi_pressure_schedule.c:175-202).
-fn delta(i: &Ins, live: &Live) -> i32 {
+fn delta(i: &Ins, live: &[u64]) -> i32 {
     let mut d = 0i32;
     for (k, v) in ssa_dests(i) {
-        if live.test(v) {
+        if test(live, v) {
             d -= i.count_write(k) as i32;
         }
     }
     for (s, v) in ssa_srcs(i) {
         let dupe = i.srcs()[..s].iter().any(|x| x.ssa_value() == Some(v));
-        if !dupe && !live.test(v) {
+        if !dupe && !test(live, v) {
             d += i.count_read(s) as i32;
         }
     }
@@ -176,8 +227,12 @@ struct Dag<'s> {
     full: bool,
 }
 
-/// The scheduler's scratch tables, sized by the largest block.
+/// The scheduler's scratch tables, sized by the largest block, and by the
+/// program's values (`last_write` an entry, the two sets a bit, each).
 struct Tables<'s> {
+    last_write: &'s mut [Option<u16>],
+    live: &'s mut [u64],
+    live_out: &'s mut [u64],
     edges: &'s mut [u16],
     nedges: &'s mut [u16],
     parents: &'s mut [u16],
@@ -238,9 +293,10 @@ impl<'s> Dag<'s> {
 }
 
 /// `create_dag` (bi_pressure_schedule.c:33-164) over one block's
-/// instructions before its branch, for the messages here.
-fn create_dag(ins: &[Ins], dag: &mut Dag<'_>) {
-    let mut last_write = [None::<u16>; MAX_NODES];
+/// instructions before its branch, for the messages here. `last_write`
+/// has an entry per value the instructions name.
+fn create_dag(ins: &[Ins], dag: &mut Dag<'_>, last_write: &mut [Option<u16>]) {
+    last_write.fill(None);
     /* a thread-local LOAD and a DISCARD record a memory load (:70-82,
      * :141-149) */
     let (mut coverage, mut preload, mut memory_load, mut memory_store) = (None, None, None::<u16>, None);
@@ -305,7 +361,7 @@ fn create_dag(ins: &[Ins], dag: &mut Dag<'_>) {
 fn schedule_block(
     p: &mut Prog<'_>,
     (start, stop, end): (usize, usize, usize),
-    live_out: &Live,
+    live_out: &[u64],
     tables: &mut Tables<'_>,
     out: &mut [Ins],
 ) -> Result<(), MaliError> {
@@ -313,11 +369,12 @@ fn schedule_block(
         return schedule_capped(p, (start, stop, end), live_out, tables, out);
     }
     let (mut pressure, mut orig_max) = (0i32, 0i32);
-    let mut live = *live_out;
+    let live = &mut *tables.live;
+    live.copy_from_slice(live_out);
     for k in (start..end).rev() {
-        pressure += delta(&p.ins[k], &live);
+        pressure += delta(&p.ins[k], live);
         orig_max = orig_max.max(pressure);
-        update(&mut live, &p.ins[k]);
+        update(live, &p.ins[k]);
     }
     let n = stop - start;
     if n == 0 {
@@ -326,11 +383,12 @@ fn schedule_block(
     tables.nedges[..n].fill(0);
     tables.parents[..n].fill(0);
     let mut dag = Dag::new(&mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
-    create_dag(&p.ins[start..stop], &mut dag);
+    create_dag(&p.ins[start..stop], &mut dag, tables.last_write);
     if dag.full {
         return Err(MaliError::Defect(super::Defect::ScheduleTable));
     }
-    let mut live = *live_out;
+    let live = &mut *tables.live;
+    live.copy_from_slice(live_out);
     let (mut pressure, mut max) = (0i32, 0i32);
     let schedule = &mut *tables.schedule;
     let mut ns = 0usize;
@@ -339,19 +397,19 @@ fn schedule_block(
         let mut best = None;
         let mut min = i32::MAX;
         for &h in &dag.heads[..dag.nheads] {
-            let d = delta(&p.ins[start + h as usize], &live);
+            let d = delta(&p.ins[start + h as usize], live);
             if d < min {
                 min = d;
                 best = Some(h);
             }
         }
         let b = best.ok_or(MaliError::Defect(super::Defect::Schedule))?;
-        pressure += delta(&p.ins[start + b as usize], &live);
+        pressure += delta(&p.ins[start + b as usize], live);
         max = max.max(pressure);
         dag.prune(b);
         schedule[ns] = b;
         ns += 1;
-        update(&mut live, &p.ins[start + b as usize]);
+        update(live, &p.ins[start + b as usize]);
     }
     if ns != n {
         return Err(MaliError::Defect(super::Defect::Schedule));
@@ -369,13 +427,13 @@ fn schedule_block(
 
 /// Instruction `i` reads or writes a value of the kept-loop cap (`cap`,
 /// [`Prog::cap`]).
-fn touches(i: &Ins, cap: &Live) -> bool {
+fn touches(i: &Ins, cap: &Cap) -> bool {
     ssa_dests(i).any(|(_, v)| cap.test(v)) || ssa_srcs(i).any(|(_, v)| cap.test(v))
 }
 
 /// Instruction `i` computes a value of the cap (its counter's step or its
 /// compare with 0; not its phi, which stays with the block's phis).
-fn of_cap(i: &Ins, cap: &Live) -> bool {
+fn of_cap(i: &Ins, cap: &Cap) -> bool {
     i.op != Op::Phi && ssa_dests(i).any(|(_, v)| cap.test(v))
 }
 
@@ -392,7 +450,7 @@ fn of_cap(i: &Ins, cap: &Live) -> bool {
 fn schedule_capped(
     p: &mut Prog<'_>,
     (start, stop, end): (usize, usize, usize),
-    live_out: &Live,
+    live_out: &[u64],
     tables: &mut Tables<'_>,
     out: &mut [Ins],
 ) -> Result<(), MaliError> {
@@ -427,16 +485,20 @@ fn schedule_capped(
         out[e] = blind(&p.ins[k]);
         e += 1;
     }
-    let mut live_out = *live_out;
-    for (w, c) in live_out.0.iter_mut().zip(cap.0.iter()) {
-        *w &= !c;
+    let masked = &mut *tables.live_out;
+    masked.copy_from_slice(live_out);
+    for &v in cap.values() {
+        if (v as usize) < 64 * masked.len() {
+            clear(masked, v);
+        }
     }
     let (mut pressure, mut orig_max) = (0i32, 0i32);
-    let mut live = live_out;
+    let live = &mut *tables.live;
+    live.copy_from_slice(masked);
     for i in out[..e].iter().rev() {
-        pressure += delta(i, &live);
+        pressure += delta(i, live);
         orig_max = orig_max.max(pressure);
-        update(&mut live, i);
+        update(live, i);
     }
     if m == 0 {
         return Ok(());
@@ -444,11 +506,12 @@ fn schedule_capped(
     tables.nedges[..m].fill(0);
     tables.parents[..m].fill(0);
     let mut dag = Dag::new(&mut *tables.edges, &mut *tables.nedges, &mut *tables.parents, &mut *tables.heads);
-    create_dag(&out[..m], &mut dag);
+    create_dag(&out[..m], &mut dag, tables.last_write);
     if dag.full {
         return Err(MaliError::Defect(super::Defect::ScheduleTable));
     }
-    let mut live = live_out;
+    let live = &mut *tables.live;
+    live.copy_from_slice(tables.live_out);
     let (mut pressure, mut max) = (0i32, 0i32);
     let schedule = &mut *tables.schedule;
     let mut ns = 0usize;
@@ -456,19 +519,19 @@ fn schedule_capped(
         let mut best = None;
         let mut min = i32::MAX;
         for &h in &dag.heads[..dag.nheads] {
-            let d = delta(&out[h as usize], &live);
+            let d = delta(&out[h as usize], live);
             if d < min {
                 min = d;
                 best = Some(h);
             }
         }
         let b = best.ok_or(MaliError::Defect(super::Defect::Schedule))?;
-        pressure += delta(&out[b as usize], &live);
+        pressure += delta(&out[b as usize], live);
         max = max.max(pressure);
         dag.prune(b);
         schedule[ns] = b;
         ns += 1;
-        update(&mut live, &out[b as usize]);
+        update(live, &out[b as usize]);
     }
     if ns != m {
         return Err(MaliError::Defect(super::Defect::Schedule));
@@ -513,7 +576,7 @@ fn place_caps(
     start: usize,
     stop: usize,
     i: &Ins,
-    cap: &Live,
+    cap: &Cap,
     placed: &mut [bool],
     ordered: &mut [Ins],
     o: &mut usize,
@@ -561,6 +624,9 @@ fn place_caps(
 /// `MKVEC.v2i16` straight into the value. More than 64 iterators are
 /// refused (the list is on the stack).
 pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
+    if p.cap.over || p.cap_words.over {
+        return Err(MaliError::Defect(super::Defect::ScheduleTable));
+    }
     let writer = |p: &Prog<'_>, v: u16| (0..p.n).find(|&j| ssa_dests(&p.ins[j]).any(|(_, d)| d == v));
     let mut its = [0u16; 64];
     let mut ni = 0usize;
@@ -612,7 +678,7 @@ pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
 
 /// `bi_pressure_schedule` (:278-293): each block, with its live-out set.
 pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
-    if p.n > MAX_INSTRS {
+    if p.n > MAX_INSTRS || p.cap.over || p.cap_words.over {
         return Err(MaliError::Defect(super::Defect::ScheduleTable));
     }
     let live_out = liveness_ssa(p, scratch)?;
@@ -625,7 +691,11 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
         .max()
         .unwrap_or(0);
     let oos = |_| MaliError::OutOfScratch;
+    let (nv, w) = (p.value_count(), live_out.words);
     let mut tables = Tables {
+        last_write: scratch.alloc_filled(nv, None).map_err(oos)?,
+        live: scratch.alloc_filled(w, 0u64).map_err(oos)?,
+        live_out: scratch.alloc_filled(w, 0u64).map_err(oos)?,
         edges: scratch.alloc_filled(max_n * MAX_CHILDREN, 0u16).map_err(oos)?,
         nedges: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
         parents: scratch.alloc_filled(max_n, 0u16).map_err(oos)?,
@@ -644,7 +714,7 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
         let (start, end) = (p.block_start(b), p.block_end(b));
         /* "Leave branches at the end" (:52-53) */
         let stop = (start..end).find(|&k| props(p.ins[k].op).branch).unwrap_or(end);
-        schedule_block(p, (start, stop, end), &live_out[b as usize], &mut tables, out)?;
+        schedule_block(p, (start, stop, end), live_out.out(b as usize), &mut tables, out)?;
     }
     Ok(())
 }
@@ -731,7 +801,7 @@ mod tests {
         let mut edges = vec![0u16; N * MAX_CHILDREN];
         let (mut nedges, mut parents, mut heads) = (vec![0u16; N], vec![0u16; N], vec![0u16; N]);
         let mut dag = Dag::new(&mut edges, &mut nedges, &mut parents, &mut heads);
-        create_dag(&ins, &mut dag);
+        create_dag(&ins, &mut dag, &mut []);
         assert_eq!(dag.nheads, N);
         assert_eq!(dag.heads[N - 1], N as u16 - 1);
         assert!(nedges.iter().all(|&e| e == 0));
@@ -755,7 +825,7 @@ mod tests {
         let mut edges = vec![0u16; N * MAX_CHILDREN];
         let (mut nedges, mut parents, mut heads) = (vec![0u16; N], vec![0u16; N], vec![0u16; N]);
         let mut dag = Dag::new(&mut edges, &mut nedges, &mut parents, &mut heads);
-        create_dag(&dag_ins, &mut dag);
+        create_dag(&dag_ins, &mut dag, &mut [None; MAX_SRCS]);
         assert!(!dag.full);
         assert_eq!(dag.edges[at * MAX_CHILDREN..at * MAX_CHILDREN + MAX_SRCS], [0, 1, 2, 3, 4]);
         for c in (0..N as u16).filter(|&c| c as usize != at) {
