@@ -318,6 +318,51 @@ pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
 }
 
 /* --------------------------------------------------------------------------- */
+/* CPU reads of an owned texture (docs/notes/gc-tiled-storage.md) */
+
+/// The texels glReadPixels untiles from an owned texture at a time, into a
+/// buffer on the stack (the widest texel is 16 bytes).
+const OWNED_CHUNK: usize = 64;
+
+/// The texture of attachment `a` when the back end owns its layout
+/// ([`texture::owned_layout_of`]): its slot, the attached level and layer
+/// (cube face, array layer, 3D slice). Its texels are read only through
+/// [`owned_read`].
+pub(super) fn owned_attachment(c: &GlContext, a: &GlAttachment) -> Option<(usize, u8, u32)> {
+    if a.type_ != GL_TEXTURE || a.level < 0 || a.layer < 0 {
+        return None;
+    }
+    let t = c.texture_ref(a.name)?;
+    texture::owned_layout_of(t)?;
+    Some((a.name as usize, u8::try_from(a.level).ok()?, a.layer as u32))
+}
+
+/// [`owned_attachment`] of colour attachment 0 of the bound framebuffer,
+/// the one glReadPixels reads.
+fn owned_target(c: &GlContext) -> Option<(usize, u8, u32)> {
+    if c.bound_framebuffer == 0 {
+        return None;
+    }
+    let fb = c.framebuffer_ref(c.bound_framebuffer)?;
+    owned_attachment(c, color_attachment(fb, 0)?)
+}
+
+/// Read rectangle `r` of owned texture `ti` into `dst` (rows `dst_pitch`
+/// bytes apart, the storage's texels) through [`crate::gl::hooks::read_texels`]:
+/// the binding carries the kick that last rendered the texture
+/// ([`texture_target_use`]), which the back end waits for.
+///
+/// # Safety
+/// `dst` holds `r.h` rows of `r.w` texels of the texture's format,
+/// `dst_pitch` bytes apart; `r` lies inside the level and layer.
+pub(super) unsafe fn owned_read(c: &GlContext, ti: usize, r: &backend::TexelRect, dst: *mut u8, dst_pitch: u32) {
+    let mut b = texture::owned_bind(&c.objs_ref().textures[ti]);
+    b.target_kick = texture_target_use(c, ti);
+    // SAFETY: the caller's contract is the hook's.
+    unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) }
+}
+
+/* --------------------------------------------------------------------------- */
 /* attachment resolution */
 
 /// GL_COLOR_ATTACHMENTi with i below GL_MAX_COLOR_ATTACHMENTS: a colour
@@ -3710,7 +3755,9 @@ pub fn read_pixels_sync(c: &mut GlContext) -> bool {
     // SAFETY: `m` points at a descriptor inside the current context.
     let cpu = unsafe { (*m).cpu } as *const u8;
 
-    if !cpu.is_null() {
+    /* an owned texture's level is not linear at `toff`: the read hook
+     * invalidates the tiles it untiles (`owned_read`) */
+    if !cpu.is_null() && owned_target(c).is_none() {
         if let Some(invd) = ops.cache_invd {
             // SAFETY: the target's CPU mapping covers the attached level's
             // pitch x height pixels from `toff` on.
@@ -3922,7 +3969,20 @@ pub unsafe fn read_pixels(
     let pitch = loc_pitch(c, loc, tw) as usize;
     let m: *mut OsalGpuMem = mem_at_mut(c, loc);
     // SAFETY: `m` points at a descriptor inside the current context.
-    let cpu = unsafe { (*m).cpu } as *const u8;
+    let storage_cpu = unsafe { (*m).cpu } as *const u8;
+    /* An owned texture (docs/notes/gc-tiled-storage.md section 2, row 11)
+     * is read through the back end: each row's columns untiled into
+     * `stage`, OWNED_CHUNK texels at a time, which the row code below
+     * reads instead of the storage. */
+    let owned = owned_target(c);
+    if let Some((ti, ..)) = owned {
+        let texel = gles_texfmt_bytes(c.objs_ref().textures[ti].texfmt) as usize;
+        if texel != bpp || bpp > 16 {
+            glog!("glReadPixels: owned texture {} has {}-byte texels, its surface {}", ti, texel, bpp);
+            return;
+        }
+    }
+    let mut stage = [0u8; OWNED_CHUNK * 16];
 
     for j in 0..height {
         let gy = y.wrapping_add(j); /* GL window row (bottom-up) */
@@ -3943,107 +4003,127 @@ pub unsafe fn read_pixels(
             continue;
         }
 
-        let count = (x1 - x0) as usize;
-        /* the target's pair-padded pitch, inside the attached level/layer */
-        let src_off = toff as usize + (row as usize * pitch + x0 as usize) * bpp;
-        let n = count * bpp;
-        // SAFETY: the application's buffer holds `height` rows of `width`
-        // pixels of out_bpp bytes; this is the part of row j covering columns
-        // x0 .. x1 (u8: no alignment requirement).
-        let o = unsafe {
-            core::slice::from_raw_parts_mut(
-                dst.add(j as usize * row_stride + x0.wrapping_sub(x) as usize * out_bpp),
-                count * out_bpp,
-            )
-        };
-
-        if let Some(l) = int_layout {
-            io_failed |= !read_int_row(ops, m, cpu, src_off, l, count, o);
-            /* an R or RG texture held in a four-channel surface: the channels
-             * its format lacks read 0, 0, 1 whatever the store holds */
-            if own != 0xf {
-                for px in o.as_chunks_mut::<16>().0 {
-                    for ch in (0..4).filter(|ch| own & (1 << ch) == 0) {
-                        px[ch * 4..ch * 4 + 4].copy_from_slice(&u32::from(ch == 3).to_ne_bytes());
-                    }
+        /* one span of columns, or OWNED_CHUNK of them at a time from an
+         * owned texture (`stage`) */
+        let mut next = x0;
+        while next < x1 {
+            let x0 = next;
+            let x1 = if owned.is_some() { x1.min(x0.saturating_add(OWNED_CHUNK as GLint)) } else { x1 };
+            next = x1;
+            let count = (x1 - x0) as usize;
+            /* the target's pair-padded pitch, inside the attached level/layer;
+             * an owned texture's span untiled into `stage` */
+            let (cpu, src_off) = match owned {
+                Some((ti, level, layer)) => {
+                    let r = backend::TexelRect { level, layer, x: x0 as u32, y: row, w: count as u32, h: 1 };
+                    // SAFETY: `stage` holds OWNED_CHUNK texels of up to 16
+                    // bytes (checked above) and `count` is at most that; the
+                    // span lies inside the attached level (row < th, x1 <=
+                    // tw: the level's size, `attachment_storage`) and layer.
+                    unsafe { owned_read(c, ti, &r, stage.as_mut_ptr(), (count * bpp) as u32) };
+                    (stage.as_ptr(), 0)
                 }
-            }
-            continue;
-        }
-        if float_target {
-            io_failed |= !read_float_row(ops, m, cpu, src_off, fmt, count, o, type_);
-            /* a format without a channel reads 0 there (alpha: 1), whatever the
-             * RGBA16F storage holds */
-            if let Some(bits) = absent_bits {
-                for px in o.chunks_exact_mut(out_bpp) {
-                    for ch in (0..4).filter(|&ch| bits[ch] == 0) {
-                        if type_ == GL_FLOAT {
-                            px[ch * 4..ch * 4 + 4].copy_from_slice(&f32::from(ch == 3).to_ne_bytes());
-                        } else {
-                            px[ch] = if ch == 3 { 255 } else { 0 };
+                None => (storage_cpu, toff as usize + (row as usize * pitch + x0 as usize) * bpp),
+            };
+            let n = count * bpp;
+            // SAFETY: the application's buffer holds `height` rows of `width`
+            // pixels of out_bpp bytes; this is the part of row j covering columns
+            // x0 .. x1 (u8: no alignment requirement).
+            let o = unsafe {
+                core::slice::from_raw_parts_mut(
+                    dst.add(j as usize * row_stride + x0.wrapping_sub(x) as usize * out_bpp),
+                    count * out_bpp,
+                )
+            };
+
+            if let Some(l) = int_layout {
+                io_failed |= !read_int_row(ops, m, cpu, src_off, l, count, o);
+                /* an R or RG texture held in a four-channel surface: the channels
+                 * its format lacks read 0, 0, 1 whatever the store holds */
+                if own != 0xf {
+                    for px in o.as_chunks_mut::<16>().0 {
+                        for ch in (0..4).filter(|ch| own & (1 << ch) == 0) {
+                            px[ch * 4..ch * 4 + 4].copy_from_slice(&u32::from(ch == 3).to_ne_bytes());
                         }
                     }
                 }
+                continue;
             }
-            continue;
-        }
+            if float_target {
+                io_failed |= !read_float_row(ops, m, cpu, src_off, fmt, count, o, type_);
+                /* a format without a channel reads 0 there (alpha: 1), whatever the
+                 * RGBA16F storage holds */
+                if let Some(bits) = absent_bits {
+                    for px in o.chunks_exact_mut(out_bpp) {
+                        for ch in (0..4).filter(|&ch| bits[ch] == 0) {
+                            if type_ == GL_FLOAT {
+                                px[ch * 4..ch * 4 + 4].copy_from_slice(&f32::from(ch == 3).to_ne_bytes());
+                            } else {
+                                px[ch] = if ch == 3 { 255 } else { 0 };
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
 
-        if !cpu.is_null() {
-            // SAFETY: row < th and x1 <= tw, so the span lies inside the
-            // target's CPU mapping (pitch x th pixels of bpp bytes).
-            o[..n].copy_from_slice(unsafe { core::slice::from_raw_parts(cpu.add(src_off), n) });
-        } else if let Some(gpu_read) = ops.gpu_read {
-            // SAFETY: `m` is a live descriptor and `o` has room for n bytes.
-            if unsafe { gpu_read(m, src_off, o.as_mut_ptr() as *mut c_void, n) } != 0 {
-                /* the platform could not read the pixels: hand back zeros
-                 * rather than whatever the buffer held, and say so */
+            if !cpu.is_null() {
+                // SAFETY: row < th and x1 <= tw, so the span lies inside the
+                // target's CPU mapping (pitch x th pixels of bpp bytes).
+                o[..n].copy_from_slice(unsafe { core::slice::from_raw_parts(cpu.add(src_off), n) });
+            } else if let Some(gpu_read) = ops.gpu_read {
+                // SAFETY: `m` is a live descriptor and `o` has room for n bytes.
+                if unsafe { gpu_read(m, src_off, o.as_mut_ptr() as *mut c_void, n) } != 0 {
+                    /* the platform could not read the pixels: hand back zeros
+                     * rather than whatever the buffer held, and say so */
+                    o.fill(0);
+                    io_failed = true;
+                    continue;
+                }
+            } else {
                 o.fill(0);
                 io_failed = true;
                 continue;
             }
-        } else {
-            o.fill(0);
-            io_failed = true;
-            continue;
-        }
-        if fmt == GLES_SURF_RGB565 {
-            /* expand the 16-bit pixels in place, last pixel first: the
-             * 4-byte destination of pixel i starts at or after its source */
-            for i in (0..n / 2).rev() {
-                let v = o[i * 2] as u32 | (o[i * 2 + 1] as u32) << 8;
-                let (r5, g6, b5) = ((v >> 11) & 0x1f, (v >> 5) & 0x3f, v & 0x1f);
+            if fmt == GLES_SURF_RGB565 {
+                /* expand the 16-bit pixels in place, last pixel first: the
+                 * 4-byte destination of pixel i starts at or after its source */
+                for i in (0..n / 2).rev() {
+                    let v = o[i * 2] as u32 | (o[i * 2 + 1] as u32) << 8;
+                    let (r5, g6, b5) = ((v >> 11) & 0x1f, (v >> 5) & 0x3f, v & 0x1f);
 
-                o[i * 4] = ((r5 << 3) | (r5 >> 2)) as u8;
-                o[i * 4 + 1] = ((g6 << 2) | (g6 >> 4)) as u8;
-                o[i * 4 + 2] = ((b5 << 3) | (b5 >> 2)) as u8;
-                o[i * 4 + 3] = 0xff;
-            }
-        }
-        if fmt == GLES_SURF_RGB10_A2 && type_ == GL_UNSIGNED_BYTE {
-            /* each 10-bit field (2-bit alpha) scaled to a byte */
-            for px in o[..n].as_chunks_mut::<4>().0 {
-                let w = u32::from_le_bytes(*px);
-                let f = |v: u32, max: u32| ((v * 255 + max / 2) / max) as u8;
-                *px = [f(w & 0x3ff, 1023), f((w >> 10) & 0x3ff, 1023), f((w >> 20) & 0x3ff, 1023), f(w >> 30, 3)];
-            }
-        }
-        if bgra {
-            /* the surface stores B,G,R,X or B,G,R,A; hand back R,G,B,A */
-            for px in o[..n].as_chunks_mut::<4>().0 {
-                px.swap(0, 2);
-                if opaque {
-                    px[3] = 0xff;
+                    o[i * 4] = ((r5 << 3) | (r5 >> 2)) as u8;
+                    o[i * 4 + 1] = ((g6 << 2) | (g6 >> 4)) as u8;
+                    o[i * 4 + 2] = ((b5 << 3) | (b5 >> 2)) as u8;
+                    o[i * 4 + 3] = 0xff;
                 }
             }
-        }
-        /* ES 3.0 4.3.2: a channel the attachment's format lacks reads 0 (alpha:
-         * 1), whatever the RGBA8 store's byte there holds -- the G and B a
-         * plain-colour draw or clear left in an R8 / RG8 buffer, the alpha byte
-         * of a zero-filled RGB8 / RGB565 renderbuffer no draw writes */
-        if let Some(bits) = absent_bits {
-            for px in o[..count * 4].as_chunks_mut::<4>().0 {
-                for ch in (0..4).filter(|&ch| bits[ch] == 0) {
-                    px[ch] = if ch == 3 { 255 } else { 0 };
+            if fmt == GLES_SURF_RGB10_A2 && type_ == GL_UNSIGNED_BYTE {
+                /* each 10-bit field (2-bit alpha) scaled to a byte */
+                for px in o[..n].as_chunks_mut::<4>().0 {
+                    let w = u32::from_le_bytes(*px);
+                    let f = |v: u32, max: u32| ((v * 255 + max / 2) / max) as u8;
+                    *px = [f(w & 0x3ff, 1023), f((w >> 10) & 0x3ff, 1023), f((w >> 20) & 0x3ff, 1023), f(w >> 30, 3)];
+                }
+            }
+            if bgra {
+                /* the surface stores B,G,R,X or B,G,R,A; hand back R,G,B,A */
+                for px in o[..n].as_chunks_mut::<4>().0 {
+                    px.swap(0, 2);
+                    if opaque {
+                        px[3] = 0xff;
+                    }
+                }
+            }
+            /* ES 3.0 4.3.2: a channel the attachment's format lacks reads 0 (alpha:
+             * 1), whatever the RGBA8 store's byte there holds -- the G and B a
+             * plain-colour draw or clear left in an R8 / RG8 buffer, the alpha byte
+             * of a zero-filled RGB8 / RGB565 renderbuffer no draw writes */
+            if let Some(bits) = absent_bits {
+                for px in o[..count * 4].as_chunks_mut::<4>().0 {
+                    for ch in (0..4).filter(|&ch| bits[ch] == 0) {
+                        px[ch] = if ch == 3 { 255 } else { 0 };
+                    }
                 }
             }
         }

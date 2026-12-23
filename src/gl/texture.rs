@@ -1660,6 +1660,38 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
     true
 }
 
+/// Level `l` of owned texture `t` ([`owned_layout_of`]) untiled into `dst`:
+/// its layers one after another, `rows` rows of `row` bytes in all (a
+/// layer's rows, then the next layer's), through [`hooks::read_texels`].
+///
+/// # Safety
+/// `dst` holds `rows * row` bytes; `row` is the level's width in texels of
+/// `t`'s format and `rows` a whole number of its layers' rows.
+unsafe fn owned_level_out(t: &GlTexture, l: u32, rows: usize, row: usize, dst: *mut u8) {
+    let b = owned_bind(t);
+    let (lw, lh) = level_size(t, l);
+    for k in 0..rows / lh.max(1) as usize {
+        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh };
+        // SAFETY: the caller's contract: layer k's rows lie inside `dst`.
+        unsafe { hooks::read_texels(&b, &r, dst.add(k * lh as usize * row), row as u32) };
+    }
+}
+
+/// [`owned_level_out`]'s rows tiled back into level `l` of owned texture
+/// `t`, through [`hooks::write_texels`].
+///
+/// # Safety
+/// As [`owned_level_out`], with `src` for `dst`.
+unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *const u8) {
+    let b = owned_bind(t);
+    let (lw, lh) = level_size(t, l);
+    for k in 0..rows / lh.max(1) as usize {
+        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh };
+        // SAFETY: the caller's contract: layer k's rows lie inside `src`.
+        unsafe { hooks::write_texels(&b, &r, src.add(k * lh as usize * row), row as u32) };
+    }
+}
+
 /// Lay a chain out again for a level 0 of `w x h` while level 0 itself has
 /// not been specified yet, keeping the levels already uploaded that have the
 /// same size in the new chain (their texels copied across, their record
@@ -1723,7 +1755,16 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     }
     let mut at = 0usize;
     let old_faces = t.level_faces;
-    for &(_, off, pitch, row, rows) in &kept[..n] {
+    /* an owned layout's levels are not rows at `pitch`: untiled through the
+     * back end, layer by layer (docs/notes/gc-tiled-storage.md row 15) */
+    let old_owned = owned_layout_of(t).is_some();
+    for &(l, off, pitch, row, rows) in &kept[..n] {
+        if old_owned {
+            // SAFETY: `buf` holds `total` bytes, `rows` rows of `row` from `at`.
+            unsafe { owned_level_out(t, l, rows, row, buf.add(at)) };
+            at += rows * row;
+            continue;
+        }
         for r in 0..rows {
             // SAFETY: the level lies inside the old storage (its layout said
             // so); `buf` holds `total` bytes.
@@ -1743,10 +1784,16 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     if ok && !t.mem.cpu.is_null() {
         at = 0;
         let mut top = 0u32;
+        let new_owned = owned_layout_of(t).is_some();
         for &(l, _, _, row, rows) in &kept[..n] {
             let pitch = t.level_pitch_at(l) as usize * bpp;
             let off = t.level_off[l as usize] as usize;
-            for r in 0..rows {
+            if new_owned {
+                // SAFETY: `buf` holds `rows` rows of `row` from `at`.
+                unsafe { owned_level_in(t, l, rows, row, buf.add(at)) };
+                at += rows * row;
+            }
+            for r in (0..rows).filter(|_| !new_owned) {
                 // SAFETY: the level lies inside the new storage (same size
                 // in the new chain); `buf` holds `total` bytes.
                 unsafe {
@@ -1947,7 +1994,16 @@ fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt:
         unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
     }
     let mut at = 0usize;
+    /* an owned layout's slices are untiled through the back end (row 15) */
+    let old_owned = owned_layout_of(t).is_some();
     for &(l, row, lh, ld) in &kept[..n] {
+        if old_owned {
+            let rows = (lh * ld) as usize;
+            // SAFETY: `buf` holds `total` bytes, `rows` rows of `row` from `at`.
+            unsafe { owned_level_out(t, l, rows, row, buf.add(at)) };
+            at += rows * row;
+            continue;
+        }
         for z in 0..ld {
             for y in 0..lh {
                 // SAFETY: the row lies inside the old storage (its layout said
@@ -1969,8 +2025,15 @@ fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt:
     t.level_defined = 0;
     if ok && !t.mem.cpu.is_null() {
         at = 0;
+        let new_owned = owned_layout_of(t).is_some();
         for &(l, row, lh, ld) in &kept[..n] {
-            for z in 0..ld {
+            if new_owned {
+                let rows = (lh * ld) as usize;
+                // SAFETY: `buf` holds `rows` rows of `row` from `at`.
+                unsafe { owned_level_in(t, l, rows, row, buf.add(at)) };
+                at += rows * row;
+            }
+            for z in (0..ld).filter(|_| !new_owned) {
                 for y in 0..lh {
                     // SAFETY: the level lies inside the new storage (same size
                     // in the new chain); `buf` holds `total` bytes.
