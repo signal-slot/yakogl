@@ -174,6 +174,18 @@ found:
 
 The tailnet name, port and adapter stay in the farm's environment.
 
+**What a board session needs (`rt-console-path-diag`, 2026-12-23).** A session
+that runs `tools/board.sh reterminal run|tree` needs both the board (ssh) and
+the farm's `reterminal-console` lease (`resource:reterminal-console`, beside
+`resource:reterminal`): the tryboot Zephyr images stop Linux and report only on
+the UART, and `board.sh` refuses to run with no console. A session that leases
+only `resource:reterminal` fails there, and nothing is missing from the task
+image (pyserial, `tools/uart_rfc2217.py` and `tools/console_unescape.py` are all
+present). The console is a single-client serial service, so `board.sh` reads it
+through `BOARD_UART=file:<path>` or `RETERMINAL_CONSOLE_LOG`, fed by a
+`serial_read` loop whose chunks go through `tools/console_unescape.py --json`.
+A whole console needs a `RUN_BOUND` above the 420 s default (1800 was used).
+
 ### Row times (`rt-row-times`)
 
 The Pi 4 dEQP-GLES3 tree has **151 rows** by the item's count (the planner's
