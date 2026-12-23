@@ -213,6 +213,25 @@ pub(super) fn vertex_verdict(progs: &[Program], json: &str) -> Verdict {
     Verdict::Equal
 }
 
+/// The words of the first region of a vertex pair that differs from the
+/// reference's (as [`vertex_verdict`] compares them): its label, our words
+/// and the reference's. For `snir_deqp.py --dump-words`.
+pub(super) fn vertex_differing_words(progs: &[Program], json: &str) -> Option<(&'static str, Vec<u64>, Vec<u64>)> {
+    let rp = region(json, "vs.position")?;
+    if differ("vs.position", &progs[0], &rp).is_some() {
+        return Some(("vs.position", progs[0].words.clone(), rp.words));
+    }
+    let p = progs.get(1).filter(|p| !p.words.is_empty())?;
+    let rv = region(json, "vs.varying")?;
+    differ("vs.varying", p, &rv).map(|_| ("vs.varying", p.words.clone(), rv.words))
+}
+
+/// The same for a fragment program: label, ours, the reference's.
+pub(super) fn fragment_differing_words(ours: &FsProgram, json: &str) -> Option<(&'static str, Vec<u64>, Vec<u64>)> {
+    let r = region(json, "fs.fragment")?;
+    (ours.words != r.words).then(|| ("fs.fragment", ours.words.clone(), r.words))
+}
+
 /// The record of fbload_fbload's position variant: attribute 0 from
 /// record 0, the four position words, no point size, no varying.
 #[test]

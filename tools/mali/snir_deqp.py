@@ -8,6 +8,7 @@ HOST-ONLY: no board.
     python3 -I tools/mali/snir_deqp.py <out> [--programs DIR] [--deqp-run RUN]
         [--mesa-cache DIR | --no-mesa] [--slice DIR]... [--mustpass FILE]
         [--cases-tsv DIR|FILE [--all-rows] [--list]] [--jobs N]
+        [--dump-words DIR]
 
 The programs (both read, joined by their text):
 
@@ -69,6 +70,15 @@ names it would take, one per line, and exits (no programs, no cargo).
 a case with different statuses in two of them is an error naming both.
 --slice and --mustpass keep working as before; a --slice directory with
 only cases.tsv gives its not-pass cases as the case list, as --cases-tsv does.
+
+--dump-words DIR  for each program whose words differ from Mesa's, writes
+into DIR (the lib test, SNIR_DEQP_DUMP): <program>.<region>.ours.words and
+.ref.words (one hex word per line), <program>.<region>.ours.txt and
+.ref.txt (Mesa's Valhall disassembly, tools/mali/va_disasm_ref.sh's, one
+instruction per line) and <program>.<region>.first-diff.txt (the first
+differing instruction, both sides). <region> is the first differing region
+(vs.position, vs.varying or fs.fragment). It needs python3 with mako and a
+C compiler (tools/mali/va_disasm_ref.sh). The other output is unchanged.
 
 Output, in <out> (nothing is written in the tree): programs.tsv (one row per
 program), cases.tsv (one row per case), summary.md (the tables; also
@@ -250,7 +260,67 @@ def test_binary():
     return exe[0]
 
 
-def measure(exe, corpus, cache, jobs, tmp):
+def build_disasm(tmp):
+    """Mesa's Valhall disassembler (tools/mali/va_disasm_ref.sh's build), in
+    tmp; its path."""
+    va = os.path.join(ROOT, "third_party", "mesa-26.2.1", "src", "panfrost", "compiler", "bifrost", "valhall")
+    src = os.path.join(tmp, "valhall_disasm.c")
+    r = subprocess.run([sys.executable, os.path.join(va, "disasm.py"), "--xml", os.path.join(va, "ISA.xml")],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    if r.returncode != 0:
+        raise SystemExit("snir_deqp: --dump-words: disasm.py failed: " + r.stderr[-500:])
+    with open(src, "w", encoding="utf-8") as f:
+        f.write(r.stdout)
+    exe = os.path.join(tmp, "va_disasm_ref")
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-I" + va, "-o", exe, src,
+                        os.path.join(ROOT, "tools", "mali", "va_disasm_ref.c")],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        raise SystemExit("snir_deqp: --dump-words: the disassembler does not build: " + r.stderr[-500:])
+    return exe
+
+
+def disassemble(exe, words):
+    """Mesa's text of each 64-bit word (hex strings), one line each."""
+    lines = []
+    for w in words:
+        b = bytes.fromhex(w)[::-1]
+        lines.append(" ".join("%02x" % x for x in b) + "    \n")
+    r = subprocess.run([exe], input="".join(lines), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        raise SystemExit("snir_deqp: --dump-words: the disassembler failed: " + r.stderr[-300:])
+    return [l[27:].strip() for l in r.stdout.splitlines()]
+
+
+def dump_disassembly(dump, tmp):
+    """Next to each <p>.<region>.ours.words and .ref.words of dump: the two
+    disassemblies and the first differing instruction. The names written."""
+    exe = build_disasm(tmp)
+    done = []
+    for n in sorted(os.listdir(dump)):
+        if not n.endswith(".ours.words"):
+            continue
+        base = n[:-len(".ours.words")]
+        side = {}
+        for k in ("ours", "ref"):
+            with open(os.path.join(dump, "%s.%s.words" % (base, k)), encoding="utf-8") as f:
+                side[k] = [l.strip() for l in f if l.strip()]
+        text = {k: disassemble(exe, side[k]) for k in side}
+        for k in text:
+            with open(os.path.join(dump, "%s.%s.txt" % (base, k)), "w", encoding="utf-8") as f:
+                f.write("".join("%3d  %s  %s\n" % (i, side[k][i], t) for i, t in enumerate(text[k])))
+        first = next((i for i in range(min(len(side["ours"]), len(side["ref"]))) if side["ours"][i] != side["ref"][i]),
+                     min(len(side["ours"]), len(side["ref"])))
+        with open(os.path.join(dump, base + ".first-diff.txt"), "w", encoding="utf-8") as f:
+            f.write("first differing instruction: %d (%d ours, %d reference)\n" % (first, len(side["ours"]), len(side["ref"])))
+            for k, label in (("ours", "ours"), ("ref", "reference")):
+                at = text[k][first] if first < len(text[k]) else "(none: the program ends)"
+                f.write("%-10s %s\n" % (label + ":", at))
+        done.append(base)
+    return done
+
+
+def measure(exe, corpus, cache, jobs, tmp, dump=None):
     """{key: [old, vs fields..., fs fields...]} of the test over every
     program, in `jobs` processes at once. A process that dies leaves the
     rest of its share: the program after its last line is an error, the rest
@@ -272,6 +342,8 @@ def measure(exe, corpus, cache, jobs, tmp):
                     v, fr = corpus.paths[key]
                     f.write("%s\t%s\t%s\t%s\n" % (key, v, fr, ref(key)))
             env = dict(os.environ, SNIR_DEQP_LIST=lst)
+            if dump:
+                env["SNIR_DEQP_DUMP"] = dump
             r = subprocess.run([exe, TEST, "--exact", "--nocapture", "--test-threads", "1"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
             return share, r
@@ -569,10 +641,14 @@ def main(argv=None):
                     help="case list from a board slice directory or cases.tsv (not-pass rows only)")
     ap.add_argument("--all-rows", action="store_true", help="with --cases-tsv: every row, passes too")
     ap.add_argument("--list", action="store_true", help="with --cases-tsv: print the case names and exit")
+    ap.add_argument("--dump-words", metavar="DIR",
+                    help="for each program whose words differ from Mesa's: both words and disassemblies, and the first differing instruction")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     a = ap.parse_args(argv)
     if a.no_mesa and a.mesa_cache:
         ap.error("--no-mesa and --mesa-cache exclude each other")
+    if a.dump_words and a.no_mesa:
+        ap.error("--dump-words needs Mesa's references")
     if (a.all_rows or a.list) and not a.cases_tsv:
         ap.error("--all-rows and --list need --cases-tsv")
     if not a.out and not a.list:
@@ -620,7 +696,12 @@ def main(argv=None):
     exe = test_binary()
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="snir_deqp.", dir=out) as tmp:
-        results = measure(exe, corpus, cache, a.jobs, tmp)
+        dump = os.path.abspath(a.dump_words) if a.dump_words else None
+        if dump:
+            os.makedirs(dump, exist_ok=True)
+        results = measure(exe, corpus, cache, a.jobs, tmp, dump)
+        if dump:
+            dump_disassembly(dump, tmp)
     seconds = time.monotonic() - t0
     rows = program_rows(corpus, results, cache)
     cases = case_rows(corpus, rows, mustpass)

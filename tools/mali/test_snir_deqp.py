@@ -324,5 +324,28 @@ class TestBinary(unittest.TestCase):
             self.assertIn(flag, cmd)
 
 
+class DumpWords(unittest.TestCase):
+    """--dump-words: the two disassemblies and the first differing
+    instruction, on two words of the committed board fixture (needs the
+    vendored Valhall ISA, python3 with mako and a C compiler)."""
+
+    def test_first_difference(self):
+        a, b, c = "0866800412017d7c", "00b2c00000008180", "00b2c10000008382"
+        with tempfile.TemporaryDirectory() as d:
+            for k, w in (("ours", [a, b]), ("ref", [a, c])):
+                with open(os.path.join(d, "p.fs.fragment.%s.words" % k), "w") as f:
+                    f.write("".join(x + "\n" for x in w))
+            self.assertEqual(s.dump_disassembly(d, d), ["p.fs.fragment"])
+            first = open(os.path.join(d, "p.fs.fragment.first-diff.txt")).read()
+            self.assertIn("first differing instruction: 1 ", first)
+            ours = open(os.path.join(d, "p.fs.fragment.ours.txt")).read().splitlines()
+            ref = open(os.path.join(d, "p.fs.fragment.ref.txt")).read().splitlines()
+            self.assertIn("LD_ATTR_IMM", ours[0])
+            self.assertEqual(ours[0], ref[0])
+            self.assertNotEqual(ours[1], ref[1])
+            self.assertIn(ours[1].split(None, 2)[2], first)
+            self.assertIn(ref[1].split(None, 2)[2], first)
+
+
 if __name__ == "__main__":
     unittest.main()
