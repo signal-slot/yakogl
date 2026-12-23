@@ -551,7 +551,8 @@ Where the numbers come from:
 
 Three items, in this order; the first two are host work.
 
-**gc-shadow-sampler** (done: `7f58523dd`; the brief as it was written:
+**gc-shadow-sampler** (done: `7f58523dd`, now `samp_ctrl0_word` in
+`src/vivante/texture.rs`, section 8; the brief as it was written:
 `src/vivante/regs.rs`, `src/vivante/texture.rs`,
 cases 1-6 of the new GC shadow test file of section 5). Words: SAMP_CTRL0 bit 17 `COMPARE_ENABLE`,
 bits 18-20 `COMPARE_FUNC` (`N:1974-1977`), table `[7,2,4,0,3,5,1,6]` (`X:132-139`),
@@ -562,27 +563,25 @@ gets `compare_op = 16` (4.1). Adds the swizzle clause if gc-swizzle landed. No
 table-struct field is added. Docs: `docs/es3/backend-caps.md` (GC7000UL, "Compare
 sampler"), RC5 in `docs/es3-cts-failures.md`.)
 
-**gc-shadow-compiler** (done: section 4.4; the brief as it was written:
-`src/shaderc/online/select.rs`,
-`src/shaderc/online/vivante/builtins.rs`, cases 7-10 of the same new test
-file).
-Instructions: `texld` with src2 = the reference lane (`K:555-558`, `M:206-233`),
-`texldlpcf` for an explicit level; one-lane result; shadow with a bias, a
-projective form, an offset or gradients stays refused by name. **First step: a
-reference listing** of the four probe shaders of section 3 from the reference
-compiler (`$ETNA_SHC`, the `etna_shc` built from Mesa 26.2.1, a deps-cache tree on
-the nodes that have it) to fix the destination mask, `TEX_SWIZ` and SRC2 swizzle,
-and add them to the corpus; until then the arm is "transcribed, not measured".
-Regenerate whatever moves in the same commit (`src/vivante/internal.rs`, pinned
-fixtures: none expected to move). Host dEQP target: `texture.shadow.` 432
-compile refusals -> 0 (the picture is the board's).)
+**gc-shadow-compiler** (done: section 4.4 and `src/shaderc/online/select/tex_shadow.rs`,
+reached from the dispatcher `select/tex_es3.rs` through `Sel::tex_shadow`;
+emission through `builtins::tex_instr`; pinned by `tests/es3_shadow_gc.rs`
+and `tests/es3_shadow_offset_proj_gc.rs`). The brief as it was first written
+asked for `texld` with SRC2 and `texldlpcf` only, and for a bias, a projective
+form, an offset or gradients to stay refused by name; that is not what main
+does: all of them select now (section 8), `texldb` takes the bias, `texldgpcf`
+the gradients. The reference listing of the probe shaders is section 4.4's.
+HOST-ONLY: what the compiler emits, not what a GPU draws.
 
-**gc-shadow-board** (open; board, #28 / #24 session, on the Armadillo-X2
-while the Verdin is away): TE compare on `EXT_R32F` texels, PCF with LINEAR,
-cube and 2D array, the SRC2 form and the one-lane destination of 4.4
-(`texld` and `texldb` with SRC2, `texldlpcf` and `texldgpcf` have never run
-on the GPU from this compiler); the 32f clamp divergence (4.1). If (a) fails, the choices are the `D24X8`/`D16` sample of
-`gc-depth-sample.md` or the shader route (4.3, a per-draw key beside `LodKey`).
+**gc-shadow-board** (a board session on the Armadillo-X2 while the Verdin is
+away; the brief as it stands): TE compare on `EXT_R32F` texels, PCF with
+LINEAR, cube and 2D array, the SRC2 form and the one-lane destination of 4.4
+(`texld` and `texldb` with SRC2, `texldlpcf` and `texldgpcf` are transcribed
+from Mesa; only the first three have a reference listing); the 32f clamp
+divergence (4.1). A board verdict is a slice directory under `tools/cts/log/`
+(`*-x2-gles3-gc-texfn-*`), never a figure in this note. If the compare fails
+on the board, the choices are the `D24X8`/`D16` sample of `gc-depth-sample.md`
+or the shader route (4.3, a per-draw key beside `LodKey`).
 
 Ordering against running work: `wide128-shader` (touches `src/gl/draw.rs`) and
 `etc2-srgb-desc` (`src/vivante/texture.rs`) first; `gc-shadow-sampler` and
