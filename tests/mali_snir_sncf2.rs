@@ -53,12 +53,14 @@ const LOWERED: &[&str] = &[
      * (exp2; log) */
     "deqp_sncf2_af_fragment_77",
     "deqp_sncf2_af_vertex_26",
+    "deqp_sncf2_af_fragment_89",
+    "deqp_sncf2_af_vertex_58",
+    "deqp_sncf2_af_vertex_7",
 ];
 
 /// The product's gaps of the programs still refused.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 const UNIFORM16: &str = "a mediump fragment shader uniform other than a float";
-const CF: &str = "control flow (if, a loop, a return before the end)";
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
@@ -68,17 +70,9 @@ const REFUSED: &[(&str, &str)] = &[
     /* the path: an integer sum or product GLSL's reassociate_constant
      * reorders (past the unread temporary of asin's call) */
     ("deqp_sncf2_af_fragment_71", ARITH),
-    /* the path: the same integer sum or product */
-    ("deqp_sncf2_af_fragment_89", ARITH),
     /* the path: a swizzle of a constant in a 16-bit tree (item J2; past
      * the unread temporary of log's call) */
     ("deqp_sncf2_af_fragment_95", ARITH),
-    /* the path: the same integer sum or product (past the unread
-     * temporary of abs's call) */
-    ("deqp_sncf2_af_vertex_58", ARITH),
-    /* the path: three or more additions or multiplications in a chain
-     * (do_rebalance_tree) */
-    ("deqp_sncf2_af_vertex_7", CF),
 ];
 
 /// The refusal the references were drawn for: no program stops there.

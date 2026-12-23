@@ -42,6 +42,10 @@ const LOWERED: &[&str] = &[
     /* Flog2: `log2(log(x))`, `sqrt(log(a))`; `log` is glsl_to_nir's
      * flog2 times 1 / log2(e) */
     "deqp_fspair_flog2_2",
+    "deqp_fspair_f2f16_1",
+    "deqp_fspair_f2f16_2",
+    "deqp_fspair_fexp2_2",
+    "deqp_fspair_flog2_1",
 ];
 
 /// The product's gap of each program still refused.
@@ -50,18 +54,9 @@ const LANE: &str = "a gl_FragColor lane other than the varying's own lane or a c
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: a call to acos (nir_acos, not translated yet) */
-    ("deqp_fspair_f2f16_1", LANE),
-    /* the path: a call to asin (nir_asin, not translated yet) */
-    ("deqp_fspair_f2f16_2", LANE),
     /* the path: glsl_const, a constant expression that is no literal in
      * a sum or product with a constant (reassociate_constant) */
     ("deqp_fspair_fexp2_1", LANE),
-    /* the path: an assignment to a variable nothing reads, of a call */
-    ("deqp_fspair_fexp2_2", LANE),
-    /* the path: a local read once, inside a built-in's argument (GLSL
-     * grafts it into the body) */
-    ("deqp_fspair_flog2_1", LANE),
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.

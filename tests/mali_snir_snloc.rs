@@ -41,26 +41,22 @@ const LOWERED: &[&str] = &[
     /* `++m` of a whole matrix read as a value: `assignment_tmp = m + 1.0;
      * m = assignment_tmp;` (locals.rs `MatStep`) */
     "deqp_snloc_fs_mat2_preinc",
+    "deqp_snloc_fs_arr_vec2_const",
+    "deqp_snloc_fs_mat4_sub_loop",
+    "deqp_snloc_vs_arr_vec3_loop",
+    "deqp_snloc_vs_arr_vec4_loop",
+    "deqp_snloc_vs_mat3_sub_loop",
+    "deqp_snloc_vs_struct_nested",
 ];
 
 /// The product's gaps (the old walk's) of the programs it still refuses.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const CONST_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
 const VS_LOOP: &str = "a loop in a vertex shader";
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: nir_lower_vars_to_explicit_types, a local variable left
-     * after nir_lower_vars_to_ssa (Mesa keeps `arr[40]` in scratch:
-     * STORE/LOAD through thread_local_pointer; select.rs has no
-     * load_scratch/store_scratch) */
-    ("deqp_snloc_fs_arr_vec2_const", ARITH),
-    /* the path: glsl_to_nir, a select of a run-time index that is not the
-     * elements of one array at one place of a chain (aggregates.rs) */
-    ("deqp_snloc_fs_mat4_sub_loop", FRAGCOLOR),
-    /* the path: the same select (aggregates.rs) */
     ("deqp_snloc_fs_struct_arr_loop", FRAGCOLOR),
     /* the path: glsl_to_nir, a run-time index that is no variable's read
      * (an expression, aggregates.rs) */
@@ -71,16 +67,7 @@ const REFUSED: &[(&str, &str)] = &[
      * bare (`return max(..)`, user_calls.rs `returned_builtins`) */
     ("deqp_snloc_vs_arr_float_arg", ARITH),
     /* the path: the select of aggregates.rs */
-    ("deqp_snloc_vs_arr_vec3_loop", CONST_PRODUCT),
-    /* the path: the select of aggregates.rs */
-    ("deqp_snloc_vs_arr_vec4_loop", CONST_PRODUCT),
-    /* the path: the select of aggregates.rs */
-    ("deqp_snloc_vs_mat3_sub_loop", CONST_PRODUCT),
-    /* the path: the select of aggregates.rs */
     ("deqp_snloc_vs_struct_arr_loop", VS_LOOP),
-    /* the path: glsl_to_nir, a structure with a mediump or lowp float
-     * member (lower_precision converts its reads, aggregates.rs) */
-    ("deqp_snloc_vs_struct_nested", ARITH),
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.

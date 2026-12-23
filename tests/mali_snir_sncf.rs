@@ -26,6 +26,8 @@
 //!   words, which the product's record fills after the path, left out), and
 //!   the product (the GL core's compile and link, `mali_ref::assert_matches`)
 //!   is byte-equal to the reference in every region.
+//! - [`PATH_ONLY`]: the path compiles the program to Mesa's words while the
+//!   product still refuses it, at the gap named.
 //! - [`REFUSED`]: the path goes past the swizzled read and stops at a later
 //!   step (named in the comment, when the test was written); the product
 //!   refuses the program at the gap it names (`mali_ref::refusal_change`: a
@@ -51,30 +53,25 @@ const LOWERED: &[&str] = &[
     /* the one read of a folded call's lane in an operation that stays
      * (`exp2(vec2(..)).y` times a varying's term) */
     "deqp_sncf_af_fragment_90",
+    "deqp_sncf_af_fragment_63",
+    "deqp_sncf_af_vertex_1",
+    "deqp_sncf_af_fragment_54",
+    "deqp_sncf_af_fragment_92",
+    "deqp_sncf_af_fragment_64",
 ];
+
+/// The programs the path compiles to Mesa's words while the product
+/// refuses them, each with the product's gap.
+const PATH_ONLY: &[(&str, &str)] =
+    &[("deqp_sncf_af_fragment_10", ARITH), ("deqp_sncf_af_vertex_40", ARITH), ("deqp_sncf_af_vertex_39", ARITH)];
 
 /// The product's gaps of the programs still refused.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
-const OFFSETS: &str = "a Mali link whose stages place a varying at different offsets";
 const CF: &str = "control flow (if, a loop, a return before the end)";
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.
 const REFUSED: &[(&str, &str)] = &[
-    /* the path: a call to tan (Mesa's body, S10c) */
-    ("deqp_sncf_af_fragment_10", ARITH),
-    ("deqp_sncf_af_fragment_63", ARITH),
-    ("deqp_sncf_af_vertex_1", ARITH),
-    ("deqp_sncf_af_vertex_40", ARITH),
-    /* the path: a call to atan (Mesa's body, S10c) */
-    ("deqp_sncf_af_vertex_39", ARITH),
-    /* the path: a look-up and a uniform of the block (#25284) */
-    ("deqp_sncf_af_fragment_54", OPERAND),
-    ("deqp_sncf_af_fragment_92", ARITH),
-    /* the path: a swizzle of a swizzle (GLSL's two ir_swizzles) */
-    ("deqp_sncf_af_fragment_64", OFFSETS),
-    /* the path: an assignment to a variable nothing reads, of a call */
     ("deqp_sncf_af_vertex_0", ARITH),
     /* the path: glsl_const, a literal times or plus a constant expression
      * of the same operation with a literal in it (reassociate_constant) */
@@ -137,6 +134,23 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     for &name in LOWERED {
         mali_ref::assert_matches(name);
     }
+}
+
+#[test]
+fn each_path_only_pair_is_mesa_s_words_on_the_path_and_stays_at_its_product_gap() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &(name, gap) in PATH_ONLY {
+        match path_differences(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+        }
+        if let Some(m) = mali_ref::refusal_change(name, gap) {
+            bad.push(m);
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[test]

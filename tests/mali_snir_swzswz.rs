@@ -99,6 +99,22 @@ const LOWERED: &[&str] = &[
     "deqp_snir_swzswz_16f2498f46a15104",           /* random.trigonometric.vertex.12 */
     "deqp_cfrand_r2_trigonometric_vertex_30",      /* random.trigonometric.vertex.30 */
     "deqp_snir_swzswz_014205b79f9e6999",           /* random.trigonometric.vertex.58 */
+    "deqp_snsc_allf40",                            /* random.all_features.fragment.40 */
+    "deqp_snir_swzswz_5dc343b44c57297b",           /* random.all_features.vertex.15 */
+    "deqp_snir_swzswz_a4fed2b783a57de5",           /* random.all_features.vertex.47 */
+    "deqp_vs_oldeq_random_all_features_vertex_85", /* random.all_features.vertex.85 */
+    "deqp_snso_allf_f61",                          /* random.all_features.fragment.61 */
+    "deqp_snir_swzswz_b4bdb4e9356e169b",           /* random.all_features.fragment.47 */
+    "deqp_snir_swzswz_5d4d7aabae8db564",           /* random.all_features.vertex.62 */
+    "deqp_snir_swzswz_817a48dfe1eecce6",           /* random.all_features.vertex.71 */
+    "deqp_sncf_af_fragment_10",                    /* random.all_features.fragment.10 */
+    "deqp_snir_swzswz_3a936506c5d4c532",           /* random.all_features.fragment.32 */
+    "deqp_sncf_af_fragment_64",                    /* random.all_features.fragment.64 */
+    "deqp_snso_allf_f72",                          /* random.all_features.fragment.72 */
+    "deqp_fmaloc_tc_2d_scalar",                    /* random.texture.fragment.12 */
+    "deqp_snir_swzswz_2c56f6da0165841e",           /* random.texture.fragment.28 */
+    "deqp_tc5_rnd_58",                             /* random.texture.fragment.58 */
+    "deqp_varyload_tex110",                        /* random.texture.fragment.110 */
 ];
 
 /// The path's stops of the programs still refused, each another class's.
@@ -106,8 +122,6 @@ const LOWERED: &[&str] = &[
 const TEX_UBLOCK: &str = "a look-up and a uniform of the block";
 /// A built-in's call inside an if's condition whose body is built.
 const COND_CALL: &str = "a built-in's call inside an if's condition whose body is built";
-/// The same, of a mediump call or one read more than once.
-const COND_CALL16: &str = "a built-in's call inside an if's condition, mediump or read more than once";
 /// GLSL's reassociate_constant on an integer tree.
 const INT_REASSOC: &str = "an integer sum or product GLSL's reassociate_constant reorders";
 /// A swizzle of a constant in a 16-bit tree (item J2).
@@ -121,36 +135,20 @@ const TEX_FLOAT_USE: &str = "is_only_used_as_float of a texture source";
 
 /// The programs the path refuses at another class's step, with that step.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snsc_allf40", COND_CALL),                  /* random.all_features.fragment.40 */
-    ("deqp_sncf2_af_fragment_49", COND_CALL),         /* random.all_features.fragment.49 */
+    ("deqp_sncf2_af_fragment_49", COND_CALL), /* random.all_features.fragment.49 */
     ("deqp_snir_swzswz_f24278bdd93d2a45", COND_CALL), /* random.all_features.vertex.5 */
-    ("deqp_snir_swzswz_5dc343b44c57297b", COND_CALL), /* random.all_features.vertex.15 */
-    ("deqp_snir_swzswz_a4fed2b783a57de5", COND_CALL), /* random.all_features.vertex.47 */
-    ("deqp_vs_oldeq_random_all_features_vertex_85", COND_CALL), /* random.all_features.vertex.85 */
-    ("deqp_snso_allf_f61", COND_CALL16),              /* random.all_features.fragment.61 */
-    ("deqp_snso_tex_f15", GRAFT_MAT),                 /* random.texture.fragment.15 */
-    ("deqp_snir_swzswz_b4bdb4e9356e169b", INT_REASSOC), /* random.all_features.fragment.47 */
-    ("deqp_snir_swzswz_5d4d7aabae8db564", INT_REASSOC), /* random.all_features.vertex.62 */
-    ("deqp_snir_swzswz_817a48dfe1eecce6", INT_REASSOC), /* random.all_features.vertex.71 */
-    ("deqp_snso_cond_v88", INT_REASSOC),              /* random.conditionals.combined.88 */
-    ("deqp_fsconstb_all_features_62", KONST16),       /* random.all_features.fragment.62 */
+    ("deqp_snso_tex_f15", GRAFT_MAT),         /* random.texture.fragment.15 */
+    ("deqp_snso_cond_v88", INT_REASSOC),      /* random.conditionals.combined.88 */
+    ("deqp_fsconstb_all_features_62", KONST16), /* random.all_features.fragment.62 */
     ("deqp_c1_vredchain_rnd_conditionals_combined_34", KONST16), /* random.conditionals.combined.34 */
-    ("deqp_fs_reduce_cond_combined_64", KONST16),     /* random.conditionals.combined.64 */
-    ("deqp_fs_reduce_cond_fragment_64", KONST16),     /* random.conditionals.fragment.64 */
+    ("deqp_fs_reduce_cond_combined_64", KONST16), /* random.conditionals.combined.64 */
+    ("deqp_fs_reduce_cond_fragment_64", KONST16), /* random.conditionals.fragment.64 */
     ("deqp_snir_swzswz_cea298566704879f", TEX_FLOAT_USE), /* random.texture.vertex.43 */
-    ("deqp_cfold2_random_mixed_rcp16", TEX_KARG),     /* random.texture.fragment.40 */
+    ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
     ("deqp_arith_random_fsqrt_fs_mediump", TEX_UBLOCK), /* random.all_features.fragment.0 */
     ("deqp_constres_nzb_allfeat_fragment_5", TEX_UBLOCK), /* random.all_features.fragment.5 */
-    ("deqp_sncf_af_fragment_10", TEX_UBLOCK),         /* random.all_features.fragment.10 */
-    ("deqp_snir_swzswz_3a936506c5d4c532", TEX_UBLOCK), /* random.all_features.fragment.32 */
-    ("deqp_sncf_af_fragment_64", TEX_UBLOCK),         /* random.all_features.fragment.64 */
-    ("deqp_snso_allf_f72", TEX_UBLOCK),               /* random.all_features.fragment.72 */
     ("deqp_snir_swzswz_1edd611ba9b7c39e", TEX_UBLOCK), /* random.all_features.fragment.86 */
-    ("deqp_snso_allf_f88", TEX_UBLOCK),               /* random.all_features.fragment.88 */
-    ("deqp_fmaloc_tc_2d_scalar", TEX_UBLOCK),         /* random.texture.fragment.12 */
-    ("deqp_snir_swzswz_2c56f6da0165841e", TEX_UBLOCK), /* random.texture.fragment.28 */
-    ("deqp_tc5_rnd_58", TEX_UBLOCK),                  /* random.texture.fragment.58 */
-    ("deqp_varyload_tex110", TEX_UBLOCK),             /* random.texture.fragment.110 */
+    ("deqp_snso_allf_f88", TEX_UBLOCK),       /* random.all_features.fragment.88 */
     ("deqp_snir_swzswz_2c185c367687e2c8", TEX_UBLOCK), /* random.texture.vertex.12 */
 ];
 
