@@ -706,6 +706,21 @@ behind. No A/B with tile status is pending for terrain; the next step is the
 waits themselves, not more tile status. No figure is quoted here; read the
 slice.
 
+### W12a on the X2: terrain with `gc_tiled_rt` on against off (3 screen buffers)
+
+Slice `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/` (3 screen
+buffers, `gc_tiled_rt` off and on in one boot; measured on the Armadillo-X2).
+Its board.sh verdict line, quoted from the slice README:
+
+`board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+
+Both arms are console-green; the verdict stands as printed (ssh did not come
+back, so the record words come from the console). For terrain the knob barely
+moves the frame: its cause stays the CPU's waits on GPU kicks (the host probe
+is `tests/gc_chain_open_kick.rs`), which W12a's tiled depth does not touch.
+Terrain's picture with the knob on is wrong; that is a defect, and it is
+being written up as its own issue. No figure is quoted here; read the slice.
+
 ### Which cause the ranking follows
 
 The ab-ts slice and the host probe `tests/gc_chain_open_kick.rs` replace
