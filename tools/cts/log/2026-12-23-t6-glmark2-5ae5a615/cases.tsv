@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-t6-glmark2-5ae5a615: one line per case, read from run/scenes.tsv by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false	Pass	2.312	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true	Pass	2.042	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false	Pass	1.469	
+glmark2 build:use-vbo=false	Pass	0.812	
+glmark2 build:use-vbo=true	Pass	0.243	
+glmark2 bump:bump-render=height	Pass	0.281	
+glmark2 bump:bump-render=high-poly	Pass	0.518	
+glmark2 bump:bump-render=normals	Pass	0.275	
+glmark2 conditionals:vertex-steps=0:fragment-steps=0	Pass	0.209	
+glmark2 conditionals:vertex-steps=0:fragment-steps=5	Pass	0.212	
+glmark2 conditionals:vertex-steps=5:fragment-steps=0	Pass	0.214	
+glmark2 desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true	Pass	1.300	
+glmark2 desktop:windows=4:effect=shadow	Pass	0.946	
+glmark2 effect2d:kernel=0,1,0;1,-4,1;0,1,0;	Pass	0.305	
+glmark2 effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;	Pass	0.371	
+glmark2 function:fragment-steps=5:fragment-complexity=low	Pass	0.208	
+glmark2 function:fragment-steps=5:fragment-complexity=medium	Pass	0.219	
+glmark2 ideas:speed=duration	Pass	4.396	
+glmark2 jellyfish	Pass	0.258	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-loop=false	Pass	0.210	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false	Pass	0.213	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true	Pass	0.216	
+glmark2 pulsar:quads=5:texture=false:light=false	Pass	0.202	
+glmark2 refract	Pass	196.567	
+glmark2 shading:shading=blinn-phong-inf	Pass	0.297	
+glmark2 shading:shading=cel	Pass	0.333	
+glmark2 shading:shading=gouraud	Pass	0.301	
+glmark2 shading:shading=phong	Pass	0.331	
+glmark2 shadow	Pass	0.808	
+glmark2 terrain	Pass	184.653	
+glmark2 texture:texture-filter=linear	Pass	0.351	
+glmark2 texture:texture-filter=mipmap	Pass	0.329	
+glmark2 texture:texture-filter=nearest	Pass	0.353	
