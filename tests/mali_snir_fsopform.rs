@@ -70,16 +70,16 @@ const LOWERED: &[&str] = &[
      * the matrix's initializer `const` (`Origin::Column { konst }`), so
      * the global is stored at 16 bits */
     "deqp_fsopform2_splat_negsrc",
+    /* `res = tmpValue--` of a lowp mat4: the step's one negated once for
+     * every column (from_ir/glsl_ir.rs `step_readers`), and the value
+     * before the step (from_ir/locals.rs `post_step_value`) */
+    "deqp_fsopform2_mk_adda",
 ];
 
 /// The programs the path refuses and the product compiles byte-equal on
 /// the old walk; the path's step, when the test was written, in the
 /// comment.
-const OLD_WALK: &[&str] = &[
-    /* the path: glsl_to_nir, a subtraction or division whose negation or
-     * reciprocal is shared */
-    "deqp_fsopform2_mk_adda",
-];
+const OLD_WALK: &[&str] = &[];
 
 /// The programs still refused, each with the product's gap; the path's
 /// own step, when the test was written, in the comment.

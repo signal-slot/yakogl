@@ -219,6 +219,32 @@ fn step_value(m: &Module<'_>, first: usize, n: u8) -> Option<MatStep> {
     Some(step)
 }
 
+/// The value of `m++` or `m--` of a whole matrix local stored by the
+/// assignment whose column stores start at `first` (`n` of them): each
+/// column the read of the matrix's column, whole, ahead of the step of
+/// that matrix that comes before the store. GLSL's
+/// `_post_incdec_tmp = m; m = m + 1.0;` and the assignment reads the
+/// temporary (ast_to_hir.cpp `ast_post_inc`/`ast_post_dec`, :2052-2083);
+/// its copy is the reads at their place ([`Tx::matrix_store`]). `None`
+/// for any other assignment.
+fn post_step_value(m: &Module<'_>, first: usize, n: u8) -> Option<MatStep> {
+    let mut base = None;
+    let mut last = 0;
+    for j in 0..usize::from(n) {
+        let s = store_src(m, first + j).ok()?;
+        let Op::LoadLocal { local, index: None, .. } = *m.def(s.val)? else { return None };
+        let x = matrix_local(m, local.0 as usize)?;
+        if s.swizzle != [0, 1, 2, 3] || usize::from(x.col) != j || x.cols != n || base.is_some_and(|b| b != x.base) {
+            return None;
+        }
+        base = Some(x.base);
+        last = last.max(s.val.0 as usize);
+    }
+    let base = base?;
+    let step = (last + 1..first).find_map(|i| step_at(m, i).filter(|x| x.first + 2 == i))?;
+    (step.base == base && step.cols == n && step.first > last).then_some(step)
+}
+
 /// Whether the locals named as local `l` is are one matrix local
 /// ([`matrix_local`] of each column): the classifier's test for a local
 /// of several slots ([`scope::owns`]).
@@ -694,6 +720,18 @@ pub(super) fn matrices(
                     return Err(shape("a matrix's column read for something else too"));
                 }
                 chain[v.0 as usize] = Chain::Inner;
+            }
+            continue;
+        }
+        /* the value of `m++`: the reads before the step, made at their
+         * place ([`post_step_value`]) */
+        if let (MatRhs::Expression, Some(_)) = (rhs, post_step_value(m, first, n)) {
+            for j in 0..usize::from(n) {
+                let v = store_src(m, first + j)?.val;
+                if uses.get(v.0 as usize) != Some(&1) || chain[v.0 as usize] != Chain::No {
+                    return Err(shape("a matrix's column read for something else too"));
+                }
+                chain[v.0 as usize] = Chain::PostStep;
             }
             continue;
         }
@@ -1184,6 +1222,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 _ => tmp,
             };
             self.copy(dst, src, n)?;
+            return self.end_statement();
+        }
+        /* the value of `m++`: `dst = _post_incdec_tmp`, the copy of the
+         * columns read before the step ([`post_step_value`]), lowered as
+         * [`Tx::copy`] lowers it */
+        if let (MatRhs::Expression, Some(_)) = (rhs, post_step_value(m, first, n)) {
+            let dd = self.b.deref_var(dst)?;
+            let rows = self.b.sh.var(dst).ty.vec;
+            for j in 0..n {
+                let v = self.vals[store_src(m, first + usize::from(j))?.val.0 as usize];
+                if v.def.is_none() || self.b.sh.def(v.def).bits != want || self.b.sh.def(v.def).comps != rows {
+                    return Err(shape("a matrix's value before its step of another width than the assignment's"));
+                }
+                if v.swz[..usize::from(rows)].iter().enumerate().any(|(k, &c)| usize::from(c) != k) {
+                    return Err(shape("a matrix's value before its step read through a swizzle"));
+                }
+                let d = self.array_imm(dd, j)?;
+                self.store_deref(d, v.def, rows, (1 << rows) - 1)?;
+            }
             return self.end_statement();
         }
         /* a uniform array's element passed to a call's matrix `param`

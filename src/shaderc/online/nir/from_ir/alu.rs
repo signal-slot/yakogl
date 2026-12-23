@@ -192,7 +192,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.chain[i] == Chain::DeadLowerp {
                     return self.dead_lowerp(op, mark);
                 }
-                if self.uses[i] > 1 {
+                /* in `v * m`, lower_mat_op_to_vec's `dot(v, m[i])` reads
+                 * `v` at each column: made at each dot product
+                 * ([`Tx::dot_read`]) */
+                if self.uses[i] > 1 && self.chain[i] == Chain::No && dot_vector(m, v, self.uses[i]) {
+                    self.chain[i] = Chain::DotRead { now: false };
+                    let (dots, n) = dot_users(m, v);
+                    if dots[..n].iter().any(|&d| grafted_product(m, self.chain, d)) {
+                        return Err(shape(
+                            "a v * m whose value is a grafted local's (GLSL lowers the product where the graft puts \
+                             it; not built)",
+                        ));
+                    }
+                    return Ok(());
+                }
+                if self.uses[i] > 1 && self.chain[i] != (Chain::DotRead { now: true }) {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
                 /* `x++`'s value: its copy here, read where it is read
@@ -224,6 +238,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.vals[i] = self.vector_extract(v, self.vals[i])?;
                 }
                 self.first[i] = self.made_since(mark);
+                /* `_post_incdec_tmp = m` of `m++`, a statement of its own
+                 * (locals.rs `post_step_value`) */
+                if self.chain[i] == Chain::PostStep {
+                    self.end_statement()?;
+                }
             }
             /* the initializer of a local nothing reads (statements.rs) */
             Op::StoreLocal { .. } if self.chain[i] == Chain::InitTmp => self.unread_init(v)?,
@@ -356,7 +375,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * subtree: a constant's read, or the read of `x++`'s copy
              * (statements.rs), comes before the instructions of the
              * operands after it, which the IR made already */
-            let early = is_const || self.chain[s[k].val.0 as usize] == Chain::PostCopy;
+            /* `v * m`'s vector ([`Tx::dot_read`]): read again before each
+             * column, at 32 bits (a lowp or mediump product is
+             * vec_mat.rs's) */
+            let dot = matches!(self.chain[s[k].val.0 as usize], Chain::DotRead { .. });
+            let early = is_const || self.chain[s[k].val.0 as usize] == Chain::PostCopy || dot;
             let later = (k + 1..n)
                 .filter(|&j| self.uses.get(s[j].val.0 as usize) == Some(&1))
                 .map(|j| self.first[s[j].val.0 as usize])
@@ -364,7 +387,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let made = match later {
                 Some(at) if early => {
                     let before = self.b.sh.instr_prev(at);
-                    srcs[k] = self.at(Cursor::BeforeInstr(at), |t| t.src(s[k], width))?.0;
+                    srcs[k] = self
+                        .at(Cursor::BeforeInstr(at), |t| {
+                            if dot {
+                                t.dot_read(s[k].val)?;
+                            }
+                            t.src(s[k], width)
+                        })?
+                        .0;
                     self.made_since(before)
                 }
                 _ => {
@@ -374,6 +404,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         self.reread(s, k)?;
                     }
                     let before = self.mark(self.b.cursor);
+                    if dot {
+                        self.dot_read(s[k].val)?;
+                    }
                     srcs[k] = self.src(s[k], width)?;
                     if early {
                         self.made_since(before)
@@ -399,6 +432,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = out?;
         self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
         Ok(out)
+    }
+
+    /// The read `v` of the vector of `v * m` ([`Chain::DotRead`]) made
+    /// again where a dot product reads it: lower_mat_op_to_vec.cpp
+    /// (do_mul_vec_mat) keeps the vector's dereference and assigns
+    /// `dot(v, m[i])` to each column, so glsl_to_nir loads the variable
+    /// once for each.
+    fn dot_read(&mut self, v: ValueId) -> Result<(), PassError> {
+        let i = v.0 as usize;
+        self.chain[i] = Chain::DotRead { now: true };
+        self.vals[i] = Val::NONE;
+        self.first[i] = InstrId::NONE;
+        let r = self.instr(v);
+        self.chain[i] = Chain::DotRead { now: false };
+        r
     }
 
     /// glsl_to_nir reads a variable where it visits the operand that reads
@@ -452,4 +500,56 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         false
     }
+}
+
+/// The variable's read `v`, of `uses` readers, is the vector of `v * m`
+/// alone: every reader a front-end dot product (lower.rs `vec_times_mat`)
+/// that reads it as its first operand only.
+fn dot_vector(m: &Module<'_>, v: ValueId, uses: u16) -> bool {
+    let mut n = 0u16;
+    for (k, op) in m.instrs.iter().enumerate() {
+        let &Op::Alu(a, s) = op else { continue };
+        let k = ValueId(k as u32);
+        if !matches!(a, AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4) || s[0].val != v {
+            continue;
+        }
+        if s[1].val == v || !matches!(m.origin_of(k), None | Some(Origin::Plain)) {
+            return false;
+        }
+        n += 1;
+    }
+    n == uses
+}
+
+/// The dot products that read the vector `v` of `v * m` ([`dot_vector`]),
+/// in order, and how many.
+fn dot_users(m: &Module<'_>, v: ValueId) -> ([ValueId; 4], usize) {
+    let mut out = [v; 4];
+    let mut n = 0;
+    for (k, op) in m.instrs.iter().enumerate() {
+        if let &Op::Alu(AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4, s) = op {
+            if s[0].val == v && n < 4 {
+                out[n] = ValueId(k as u32);
+                n += 1;
+            }
+        }
+    }
+    (out, n)
+}
+
+/// The dot product `d` of `v * m` is stored to the lane temporary that a
+/// grafted local's right-hand side reads ([`Chain::Graft`]): GLSL grafts
+/// the whole `v * m` into the local's reader and lower_mat_op_to_vec
+/// lowers it there, after that statement's earlier assignments.
+fn grafted_product(m: &Module<'_>, chain: &[Chain], d: ValueId) -> bool {
+    let Some(t) = m.instrs.iter().find_map(|op| match *op {
+        Op::StoreLocal { local, index: None, src, .. } if src.val == d => Some(local),
+        _ => None,
+    }) else {
+        return false;
+    };
+    m.instrs.iter().enumerate().any(|(k, op)| {
+        matches!(*op, Op::LoadLocal { local, index: None, .. } if local == t)
+            && matches!(chain.get(k), Some(Chain::Graft(_) | Chain::GraftRead(_)))
+    })
 }
