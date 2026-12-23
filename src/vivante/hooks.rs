@@ -20,6 +20,9 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     defers_depth_storage: hook_defers_depth_storage,
     storage_current: crate::vivante::storage::gc_storage_current,
     window_msaa: crate::vivante::backend::msaa_on,
+    owned_layout: hook_owned_layout,
+    write_texels: hook_write_texels,
+    read_texels: hook_read_texels,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };
@@ -29,6 +32,33 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
 fn hook_defers_depth_storage() -> bool {
     false
 }
+
+/// `owned_layout`: the GC7000 owns no texture's layout yet; every texture
+/// is the GL core's linear chain, with the tiled twin of `tiled_copy` where
+/// the texture unit needs one. docs/notes/gc-tiled-storage.md item
+/// tiled-alloc-upload answers here for its classes.
+fn hook_owned_layout(
+    _type: GlesTexType,
+    _texfmt: u8,
+    _w: u32,
+    _h: u32,
+    _layers: u32,
+    _levels: u8,
+) -> Option<OwnedLayout> {
+    None
+}
+
+/// `write_texels`: never called while [`hook_owned_layout`] owns nothing.
+///
+/// # Safety
+/// None needed: it touches nothing.
+unsafe fn hook_write_texels(_b: &GlesTextureBind, _r: &TexelRect, _src: *const u8, _src_pitch: u32) {}
+
+/// `read_texels`: never called while [`hook_owned_layout`] owns nothing.
+///
+/// # Safety
+/// None needed: it touches nothing.
+unsafe fn hook_read_texels(_b: &GlesTextureBind, _r: &TexelRect, _dst: *mut u8, _dst_pitch: u32) {}
 
 /// `rig_reset`: the narrow luminance/alpha store is on again, whatever arm
 /// of the test knob a test selected.
