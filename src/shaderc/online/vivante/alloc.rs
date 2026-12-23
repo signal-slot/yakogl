@@ -1663,6 +1663,7 @@ fn allocate<I: IntoIterator<Item = u8>>(
     };
     /* (original lane << 4) | new lane, or NOT_MOVED. */
     let moved = scratch.alloc_filled(nvals, NOT_MOVED).map_err(mem)?;
+    let has_back_edge = sel.iter().enumerate().any(|(b, s)| s.target.is_some_and(|t| t as usize <= b));
 
     for &v in &order[..n_used] {
         let v = v as usize;
@@ -1682,7 +1683,27 @@ fn allocate<I: IntoIterator<Item = u8>>(
                 && (matches!(s.cond, None | Some(Cond::True)) || matches!(s.op.op().name, "select" | "cmp"));
             whole_output || (kills(s, VReg(v as u32), r.comps) && !reads(s, VReg(v as u32)))
         });
-        let free_before = if born_whole { r.first as i32 + 1 } else { r.first as i32 };
+        /* A temporary born by an unguarded write of only some of its lanes
+         * (`add t.x, ..; add t.y, ..; mov t.z, ..`, a vector assembled lane
+         * by lane) may take a register read for the last time there too.
+         * Its other lanes hold nothing anyone reads until their own writes,
+         * so what the dying value left in them is never seen. Not inside a
+         * loop: there a lane not written at the birth may carry the value
+         * round the back edge, live coming into it. */
+        let born_partial = !born_whole
+            && lane.is_none()
+            && sel.get(r.first).is_some_and(|s| {
+                matches!(s.dst, Some(SelDst::Virtual { v: d, .. }) if d.0 as usize == v)
+                    && matches!(s.cond, None | Some(Cond::True))
+                    && s.target.is_none()
+                    && !reads(s, VReg(v as u32))
+            })
+            && !(has_back_edge
+                && sel
+                    .iter()
+                    .enumerate()
+                    .any(|(b, s)| s.target.is_some_and(|t| (t as usize) <= r.first && r.first <= b)));
+        let free_before = if born_whole || born_partial { r.first as i32 + 1 } else { r.first as i32 };
         /* A value born by a plain copy of a value that dies there tries the
          * source's register first: placed there, the copy is a `mov` of a
          * register onto itself, which `drop_identity_movs` deletes. Only the

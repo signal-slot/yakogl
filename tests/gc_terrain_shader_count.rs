@@ -35,7 +35,10 @@
 //! quad.vert 3 temps to 2) and a `mad` whose two literals were placed in two
 //! constant registers reading both from one register that holds them or has
 //! room (`select.rs` `literals_in_one_register`, item gc-noise-fix-5:
-//! taylorInvSqrt's `1.79 - 0.85 * r`, noise 440 to 436).
+//! taylorInvSqrt's `1.79 - 0.85 * r`, noise 440 to 436) and a temporary born
+//! by a write of some of its lanes placed in a register that write reads for
+//! the last time (`alloc.rs` `born_partial`, item gc-temps-fix-2: normalmap 5
+//! temps to 4, noise 13 to 12, terrain.vert 9 to 8).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -115,14 +118,19 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// temporary born by a copy of a dying input into some of its lanes take the
 /// input's register: the position stays in t0 where `position` came in, as
 /// etnaviv's does, and the `mov` of its xyz onto itself is dropped.
+/// normalmap.frag was 5 temps and terrain.vert 9 before `alloc.rs` let a
+/// temporary born by a write of only some of its lanes take a register read
+/// for the last time by that write (`born_partial`, item gc-temps-fix-2):
+/// normalmap's `vec3(val - valU, val - valV, height)` is built lane by lane
+/// in the register of the `valU` fetch, which dies at its first lane.
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
-    ("terrain.vert", SHC_STAGE_VERTEX, 40, 9),     // etna 39, 9
+    ("terrain.vert", SHC_STAGE_VERTEX, 40, 8),     // etna 39, 9
     ("terrain.frag", SHC_STAGE_FRAGMENT, 68, 11),  // etna 72, 11
     ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("bloom_h.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
     ("bloom_v.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
-    ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 5), // etna 21, 4
+    ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 4), // etna 21, 4
     ("overlay.frag", SHC_STAGE_FRAGMENT, 2, 2),    // etna 2, 2
     ("quad.vert", SHC_STAGE_VERTEX, 3, 2),         // etna 4, 2
     ("luminance.frag", SHC_STAGE_FRAGMENT, 3, 3),  // etna 3, 3
@@ -137,7 +145,9 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// `add` more than reading `g`'s compare. 440 before
 /// `literals_in_one_register`: taylorInvSqrt's `1.79 - 0.85 * r` was a `mul`
 /// and an `add` in each call, its two literals in two constant registers.
-const NOISE: (u32, u32) = (436, 13);
+/// 13 temps before `alloc.rs` `born_partial`, as normalmap's 5 and
+/// terrain.vert's 9.
+const NOISE: (u32, u32) = (436, 12);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
