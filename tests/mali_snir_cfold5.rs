@@ -50,6 +50,9 @@ const LOWERED: &[&str] = &[
     "deqp_cfold5_idx_varying_vec3_dloop_dloop",
     "deqp_cfold5_idx_varying_vec3_sloop_sloop",
     "deqp_cfold5_idx_varying_vec4_sloop_static",
+    /* an array varying at a run-time index in the fragment shader: the
+     * input load keeps its run-time offset through the link (69b037b91) */
+    "deqp_cfold5_idx_varying_vec4_dloop_dyn",
     /* a vector's lane at a run-time index (from_ir/lanes.rs) */
     "deqp_cfold5_idx_vecsub_vec2_sloop_sloop",
     "deqp_cfold5_idx_vecsub_vec3_sloop_dyn",
@@ -66,14 +69,8 @@ struct Refused {
 }
 
 /// The programs the path still refuses, each at a later site of its own.
-const REFUSED: &[Refused] = &[
-    /* the fragment shader reads `var[ui_zero]`, an array varying at a
-     * run-time index: an input load at a run-time offset, which
-     * nir_lower_io_indirect_loads is not built for (the program's
-     * refusal since the vertex shader passes the fragment shader's on,
-     * tests/mali_snir_prroute2.rs) */
-    Refused { name: "deqp_cfold5_idx_varying_vec4_dloop_dyn", path: "an IO access at a run-time offset" },
-];
+/// None now.
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
