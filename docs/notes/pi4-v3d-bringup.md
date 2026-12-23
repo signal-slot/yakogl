@@ -199,6 +199,16 @@ Order:
 - Boot: `start4.elf`, `fixup4.dat`, the dtb, `config.txt` with `arm_64bit=1`,
   `kernel=zephyr.bin`, `enable_uart=1`. The microSD bridge replaces the kexec route:
   the image is written over USB and the Pi rebooted.
+- Load window: the firmware loads the image at 0x200000 and puts the device tree
+  just below 0x2f000000. Read on the board on 2026-12-22 (1 GiB of RAM, firmware
+  line `MEM GPU: 76 ARM: 948`): `Device tree loaded to 0x2eff1f00 (size 0xe0a1)`,
+  the same value in x0 at entry (EL2, x1 to x3 zero); the first `/memory` range is
+  0 to 0x3b400000. The address moves with the device tree's size, so
+  `tools/board/pi4.sh` ends the window at 0x2ef00000 (1 MiB for the tree). An
+  image that maps more than the samples do also needs more translation tables:
+  a 320 MiB sram0 with a 64 MiB V3D carve-out and `CONFIG_MAX_XLAT_TABLES=64`
+  stops 1.4 s after boot with "CONFIG_MAX_XLAT_TABLES is too small" (with a
+  56 MiB carve-out the same image runs).
 - A Linux harness (like gclab) is possible on Raspberry Pi OS by
   unbinding `v3d` (`brcm,2711-v3d`); the display stays with `vc4`. A plain unbind may let
   genpd power the domain off, so the harness binds with `driver_override` and keeps it.
