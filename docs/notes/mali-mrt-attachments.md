@@ -108,7 +108,6 @@ A draw of several targets is still refused, each case by name:
 | A 4x frame that does not start from a whole colour clear (the preload of several targets is the single-sampled one) | `NOT_BUILT_TARGETS_PRELOAD` |
 | A masked or scissored clear, or a clear after a draw (the clear quad writes target 0 only) | `NOT_BUILT_TARGETS_CLEAR` |
 | Targets of different sizes | `NOT_BUILT_TARGET_SIZES` |
-| A GL_NONE draw buffer between targets | `NOT_BUILT_TARGET_GAP` |
 | Target 0 at another pitch than the linear pitch for its width (a mip level) | `NOT_BUILT_TARGETS_PITCH` |
 | Targets of different sample counts, a Z/S preload, a blend shader | `frame::NOT_BUILT_MRT` |
 
