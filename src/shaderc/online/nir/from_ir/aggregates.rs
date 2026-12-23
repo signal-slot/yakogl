@@ -696,7 +696,9 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             continue;
         }
         let s = select(m, v)?;
-        if uniform_select(m, &s).is_none() {
+        /* a structure uniform array's member (aggregate_uniform.rs) */
+        let structure = uniform_select(m, &s).is_none() && aggregate_uniform::elements(m, &s.els[..s.n]).is_some();
+        if uniform_select(m, &s).is_none() && !structure {
             select_elements(m, &s)?;
         }
         let one = |x: ValueId| uses.get(x.0 as usize) == Some(&1);
@@ -705,6 +707,19 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             || s.sels[1..s.n - 1].iter().any(|&b| !one(b))
         {
             return Err(shape("a run-time index's select whose values are read for something else too"));
+        }
+        if structure {
+            aggregate_uniform::index_tree(m, uses, chain, s.index.val, (s.n - 1) as u16, v)?;
+            for e in &s.els[..s.n] {
+                chain[e.val.0 as usize] = Chain::Inner;
+            }
+            for k in 0..s.n - 1 {
+                chain[s.eqs[k].0 as usize] = Chain::Inner;
+                if k > 0 {
+                    chain[s.sels[k].0 as usize] = Chain::Inner;
+                }
+            }
+            continue;
         }
         let x = s.index.val.0 as usize;
         if !matches!(
@@ -1235,11 +1250,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The run-time index `x` of the select whose last `Bcsel` is `root`:
-    /// its read made here ([`Chain::Index`]), one lane of it.
-    fn dynamic_index(&mut self, root: ValueId, x: Src) -> Result<DefId, PassError> {
+    /// its read made here ([`Chain::Index`]), one lane of it; an index
+    /// expression's values before it, in their order (aggregate_uniform.rs
+    /// `index_tree`).
+    pub(super) fn dynamic_index(&mut self, root: ValueId, x: Src) -> Result<DefId, PassError> {
         let i = x.val.0 as usize;
         if self.chain[i] != Chain::Index(root.0) {
             return Err(shape(DYN_SHAPE));
+        }
+        for k in 0..i {
+            if self.chain[k] == Chain::Index(root.0) {
+                self.chain[k] = Chain::No;
+                self.instr(ValueId(k as u32))?;
+            }
         }
         self.chain[i] = Chain::No;
         self.instr(x.val)?;
@@ -1549,6 +1572,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let s = select(self.m, root)?;
         if let Some(c) = uniform_select(self.m, &s) {
             return self.uniform_column_read(root, &s, &c);
+        }
+        if let Some(e) = aggregate_uniform::elements(self.m, &s.els[..s.n]) {
+            return self.struct_element_read(root, s.index, &e);
         }
         let (s0, at) = select_elements(self.m, &s)?;
         let mark = self.mark(self.b.cursor);
