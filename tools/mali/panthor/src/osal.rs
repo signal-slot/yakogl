@@ -22,7 +22,7 @@
 //! | `submit` | `GROUP_SUBMIT` of the [`OsalMaliKick`]'s stream with a syncobj to signal; the fence is a counter |
 //! | `wait` | the syncobj wait, then the group state: 0, 1 on timeout, -EIO on a timed-out or faulted group |
 //! | `completed` | the highest fence whose syncobj and every earlier one signalled (a zero-timeout wait) |
-//! | `query` | `OSAL_QUERY_MALI_GPU` from the GPU and CSIF queries, `OSAL_QUERY_MALI_TILER_HEAP` from TILER_HEAP_CREATE |
+//! | `query` | `OSAL_QUERY_MALI_GPU` from the GPU and CSIF queries, `OSAL_QUERY_MALI_THREADS` from the GPU query, `OSAL_QUERY_MALI_TILER_HEAP` from TILER_HEAP_CREATE |
 //! | `cache_flush` / `cache_invd` | a fence: the mapping is write-combined and the kernel cleans the GPU caches around each job |
 //! | `log` | a line on stdout, "yakogl: ..." |
 //!
@@ -38,7 +38,10 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{fence, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use yakogl::osal::mali::{OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OSAL_QUERY_MALI_GPU, OSAL_QUERY_MALI_TILER_HEAP};
+use yakogl::osal::mali::{
+    OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OsalMaliThreads, OSAL_QUERY_MALI_GPU, OSAL_QUERY_MALI_THREADS,
+    OSAL_QUERY_MALI_TILER_HEAP,
+};
 use yakogl::osal::{OsalGpuMem, OsalOps, OSAL_MEM_GPU_EXEC};
 
 /// The render node `init` opens: `YAKOGL_MALI_DEV`, else this
@@ -474,6 +477,16 @@ unsafe extern "C" fn o_query(what: u32, out: *mut c_void, sz: usize) -> i32 {
             };
             // SAFETY: as above.
             unsafe { *out.cast::<OsalMaliHeap>() = h };
+            0
+        }
+        OSAL_QUERY_MALI_THREADS if sz == core::mem::size_of::<OsalMaliThreads>() => {
+            let t = OsalMaliThreads {
+                max_threads: s.dev.gpu.max_threads,
+                reserved: 0,
+                shader_present: s.dev.gpu.shader_present,
+            };
+            // SAFETY: as above.
+            unsafe { *out.cast::<OsalMaliThreads>() = t };
             0
         }
         _ => -ENOTSUP,

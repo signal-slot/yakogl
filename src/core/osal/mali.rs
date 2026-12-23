@@ -9,6 +9,7 @@
 //! | a buffer the CPU writes and the GPU reads, at a GPU VA | `gpu_alloc` | [`super::OsalGpuMem`]: `cpu` and `gpu` (shader code with [`super::OSAL_MEM_GPU_EXEC`]) |
 //! | the device's counts | `query(OSAL_QUERY_MALI_GPU)` | [`OsalMaliGpu`] |
 //! | the tiler heap the kernel side made | `query(OSAL_QUERY_MALI_TILER_HEAP)` | [`OsalMaliHeap`] |
+//! | the threads that size thread-local storage (optional) | `query(OSAL_QUERY_MALI_THREADS)` | [`OsalMaliThreads`] |
 //! | a free that goes back before the next kick when no frame is recorded | `query(OSAL_QUERY_MALI_FRAME_OPEN)` | a `u32` in: 1 while the backend records a frame |
 //! | run a command stream | `submit(&OsalMaliKick, size)` | a fence (>= 0) or a negative errno |
 //! | its completion | `wait(fence, timeout_us)` | 0, > 0 on timeout, < 0 on a fault |
@@ -36,6 +37,11 @@ pub const OSAL_QUERY_MALI_TILER_HEAP: u32 = 16;
 /// (`OSAL_QUERY_GC_FRAME_OPEN`'s rule). `-ENOTSUP` from an OSAL that holds
 /// every free for the next kick.
 pub const OSAL_QUERY_MALI_FRAME_OPEN: u32 = 19;
+/// out = [`OsalMaliThreads`]: the counts Mesa sizes a batch's thread-local
+/// storage from (`pan_get_total_stack_size`). Optional: an OSAL that does
+/// not answer it (`-ENOTSUP`) runs every program that uses no thread-local
+/// storage as before, and the backend refuses the draws of one that does.
+pub const OSAL_QUERY_MALI_THREADS: u32 = 23;
 
 /// The device facts the backend builds from (panthor: `DRM_PANTHOR_DEV_QUERY_GPU_INFO`
 /// and `_CSIF_INFO`, panthor_drm.h).
@@ -71,6 +77,25 @@ impl OsalMaliGpu {
     };
 }
 
+/// The thread counts of the GPU (panthor: `drm_panthor_gpu_info.max_threads`
+/// and `.shader_present`; the registers `THREAD_MAX_THREADS` and
+/// `SHADER_PRESENT`): Mesa's `pan_query_thread_tls_alloc` and
+/// `pan_query_core_id_range` (pan_props.c) read the same two.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalMaliThreads {
+    /// `THREAD_MAX_THREADS` (2048 on the T6's Mali-G610).
+    pub max_threads: u32,
+    pub reserved: u32,
+    /// `SHADER_PRESENT` (0x50005 on the T6).
+    pub shader_present: u64,
+}
+
+impl OsalMaliThreads {
+    /// The NanoPC-T6's answers (docs/notes/mali-g310-vs-g610.md).
+    pub const T6: OsalMaliThreads = OsalMaliThreads { max_threads: 2048, reserved: 0, shader_present: 0x50005 };
+}
+
 /// The tiler heap (`DRM_IOCTL_PANTHOR_TILER_HEAP_CREATE`'s results): the
 /// heap context `HEAP_SET` names, the first chunk and the chunk size the
 /// heap descriptor names.
@@ -98,7 +123,7 @@ pub struct OsalMaliKick {
 
 #[cfg(test)]
 mod tests {
-    use super::{OsalMaliGpu, OsalMaliHeap, OsalMaliKick};
+    use super::{OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OsalMaliThreads};
     use core::mem::{offset_of, size_of};
 
     /// The three shapes, field by field: the numbers of `struct
@@ -136,9 +161,23 @@ mod tests {
             ],
             [0, 8, 12]
         );
+        assert_eq!(size_of::<OsalMaliThreads>(), 16);
+        assert_eq!(
+            [
+                offset_of!(OsalMaliThreads, max_threads),
+                offset_of!(OsalMaliThreads, reserved),
+                offset_of!(OsalMaliThreads, shader_present)
+            ],
+            [0, 4, 8]
+        );
         /* and the C header declares them */
         let internal = include_str!("../../osal/osal_internal.h");
-        for s in ["struct osal_mali_gpu {", "struct osal_mali_heap {", "struct osal_mali_kick {"] {
+        for s in [
+            "struct osal_mali_gpu {",
+            "struct osal_mali_heap {",
+            "struct osal_mali_kick {",
+            "struct osal_mali_threads {",
+        ] {
             assert!(internal.contains(s), "osal_internal.h has {s:?}");
         }
     }
@@ -151,6 +190,7 @@ mod tests {
             format!("#define OSAL_QUERY_MALI_GPU {}u\n", super::OSAL_QUERY_MALI_GPU),
             format!("#define OSAL_QUERY_MALI_TILER_HEAP {}u\n", super::OSAL_QUERY_MALI_TILER_HEAP),
             format!("#define OSAL_QUERY_MALI_FRAME_OPEN {}u\n", super::OSAL_QUERY_MALI_FRAME_OPEN),
+            format!("#define OSAL_QUERY_MALI_THREADS {}u\n", super::OSAL_QUERY_MALI_THREADS),
         ] {
             assert!(internal.contains(&line), "osal_internal.h has {line:?}");
         }
