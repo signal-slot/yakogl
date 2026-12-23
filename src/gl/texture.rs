@@ -1012,6 +1012,34 @@ pub(crate) fn storage_back(c: &GlContext, ti: usize) {
     }
 }
 
+/// Wait until every pending kick of `kicks` (kicks that read or write one
+/// texture's storage; 0 is no kick) has completed, and for no other kick
+/// the backend can leave running: 0, or non-zero when one of them did not
+/// complete (the caller must not touch the storage then).
+///
+/// A kick that is the open frame (`backend::kick_id()`) is submitted first;
+/// the open frame is submitted for nothing else. Each kick is then waited
+/// for alone (`backend::wait_kick`), so a kick of another context that came
+/// after it keeps running; the GPU runs the kicks in order, so the kicks
+/// before it complete with it. A backend without `wait_kick` submits the
+/// open frame and finishes, as before.
+fn wait_kicks_using(kicks: &[u32]) -> i32 {
+    for &k in kicks {
+        if !backend::kick_pending(k) {
+            continue;
+        }
+        if k == backend::kick_id() && backend::flush() != 0 {
+            return -1;
+        }
+        match backend::wait_kick(k) {
+            Some(0) => {}
+            Some(rc) => return rc,
+            None => return if backend::flush() != 0 { -1 } else { backend::finish() },
+        }
+    }
+    0
+}
+
 fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
     flush_clear_into(c, ti);
     resolve_depth(c, ti);
@@ -1027,9 +1055,23 @@ fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
      * previous frame's render at every refill (DEMO14, uploads 21 ms). A
      * kick that renders into the texture (texture_target_use) and storage an
      * EGLImage shares still wait. */
-    let sampled_pending = !backend::samples_texel_copies() && backend::kick_pending(t.last_use);
-    let busy = t.external || sampled_pending || backend::kick_pending(framebuffer::texture_target_use(c, ti));
-    if busy && (backend::flush() != 0 || backend::finish() != 0) {
+    let sampled = if backend::samples_texel_copies() { 0 } else { t.last_use };
+    let rendered = framebuffer::texture_target_use(c, ti);
+    /* An EGLImage's storage has users this context does not know: every
+     * kick is waited for. Otherwise the texture's own kicks alone: a kick
+     * of another context that never touches it keeps running (issue
+     * #32151: a UI window's small upload waited out another context's
+     * long render). */
+    let rc = if t.external {
+        if backend::flush() != 0 {
+            -1
+        } else {
+            backend::finish()
+        }
+    } else {
+        wait_kicks_using(&[sampled, rendered])
+    };
+    if rc != 0 {
         glog!("texture {}: the kicks using it did not complete; the update is dropped", ti);
         return false;
     }
@@ -1271,7 +1313,7 @@ pub(crate) fn take_pe_order(c: &mut GlContext, ti: usize) {
      * shadow map), and a pass over them would cost 10-100 ms for a 1080p
      * target for nothing. Only the flag changes. */
     if t.cpu_wrote {
-        if backend::kick_pending(t.last_use) && (backend::flush() != 0 || backend::finish() != 0) {
+        if wait_kicks_using(&[t.last_use]) != 0 {
             glog!("texture {}: the kicks sampling it did not complete; its texels are not converted", ti);
         }
         let t = &mut c.objs().textures[ti];
