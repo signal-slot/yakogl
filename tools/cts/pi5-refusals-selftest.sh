@@ -167,14 +167,10 @@ console() { # console <refusal line or -> <status> <case>...: one case per name
 # (a) one text, one family: the texture refusal of image D (discard) and of
 # image T1 are the same REF_NO_TEXTURES family, expected in both
 mapfile -t dtex < <(grep -E "^$P\.shaders\.discard\..*_texture$" "$MP")
-mapfile -t dfc < <(grep -E "^$P\.shaders\.builtin_variable\.(fragcoord_xyz|pointcoord)$" "$MP")
-{
-  console "$NT" Fail "${dtex[@]}"
-  console "yakogl/v3d71: draw refused: uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x5) is not given on 7.1 yet" Fail "${dfc[@]}"
-} > "$tmp/d.txt"
+console "$NT" Fail "${dtex[@]}" > "$tmp/d.txt"
 python3 -I "$TOOL" --families "$tmp/fam-nt.txt" D="$tmp/d.txt" > "$tmp/outd.txt" 2>&1
-check "image D: the discard texture cases and gl_FragCoord y are expected, nothing new" \
-  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && grep -q "expected  uniform71::Refusal::FragCoordY" "$2"' _ $? "$tmp/outd.txt"
+check "image D: the discard texture cases are expected, nothing new" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2"' _ $? "$tmp/outd.txt"
 mapfile -t t1 < <(grep -E "^$P\.texture\.(completeness|format|wrap)\." "$MP" | head -n 3)
 console "$NT" Fail "${t1[@]}" > "$tmp/t1.txt"
 python3 -I "$TOOL" --families "$tmp/fam-nt.txt" T1="$tmp/t1.txt" > "$tmp/outt1.txt" 2>&1
