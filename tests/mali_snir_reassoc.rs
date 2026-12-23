@@ -92,13 +92,16 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: none at main 115445207, where
-/// fragment_80 gives Mesa's words.
+/// the region that differs first. None now: random.all_features.fragment.80
+/// (the inlined `atan` block before the product with -0.25, in Mesa's
+/// order) gives Mesa's words since b72bd1d9d (a built-in call read by
+/// several copies of another's argument is its own statement first,
+/// tests/mali_snir_snsq_f80.rs).
 const DIFFERS: &[(&str, &str)] = &[];
 
-/// The programs the path still refuses, each with its stop: none at main
-/// 115445207, where vertex_5 (once refused at a 64-bit load_ubo) gives
-/// Mesa's words.
+/// The programs the path still refuses, each with its stop. None now:
+/// random.all_features.vertex.5 (a 64-bit load_ubo) gives Mesa's words
+/// since 9d7ff6e00.
 const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
