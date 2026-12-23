@@ -103,8 +103,12 @@ static struct {
 /* The firmware side's state (gpu::pvr::render). */
 static struct yd_pvr_render RR;
 
-#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
-/* The state the HWPerf drain joins the kicks' post times from (pvr_fw_boot.c). */
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF) || defined(CONFIG_GL_TEST_PVR_TQ) || \
+	defined(CONFIG_GL_TEST_PVR_HWR)
+/* The state the HWPerf drain joins the kicks' post times from (pvr_fw_boot.c)
+ * and the test-knobs feature's transfer probe reads (gl_test case 252). The
+ * second and third conditions are those under which driver/zephyr/CMakeLists.txt
+ * adds the yakogl-drivers `test-knobs` feature; keep them the same. */
 const struct yd_pvr_render *pvr_render_state(void)
 {
 	return &RR;
