@@ -67,6 +67,27 @@ fn unguarded(s: &SelInstr) -> bool {
     matches!(s.cond, None | Some(Cond::True)) || matches!(s.op.op().name, "select" | "cmp")
 }
 
+/// Is the built instruction a `mov` of one temporary register onto itself,
+/// lane for lane, unguarded and with nothing applied? Written out here from
+/// the encoding rather than borrowed from the allocator's own test.
+fn identity_copy(s: &SelInstr, ins: &Instr) -> bool {
+    if s.op.op().name != "mov" || !matches!(s.cond, None | Some(Cond::True)) || s.tex.is_some() || s.target.is_some() {
+        return false;
+    }
+    if ins.get("SAT").unwrap_or(0) != 0 || ins.get("COND").unwrap_or(0) != 0 {
+        return false;
+    }
+    let (Some(d), Some(src)) = (ins.dst(), ins.src(2)) else { return false };
+    d.amode == 0
+        && !src.is_immediate()
+        && src.group == 0
+        && src.amode == 0
+        && src.reg == d.reg as u16
+        && !src.neg
+        && !src.abs
+        && (0..4).all(|l| d.write_mask & (1 << l) == 0 || src.swizzle[l] == l as u8)
+}
+
 /// Every clobber in one allocated program, as readable lines.
 fn clobbers(sel: &[SelInstr], out: &[Instr]) -> Vec<String> {
     let n = sel.len();
@@ -207,10 +228,14 @@ fn clobbers(sel: &[SelInstr], out: &[Instr]) -> Vec<String> {
     }
     for i in 0..n {
         let Some((dv, reg, w)) = writes[i] else { continue };
+        /* A plain copy of a register onto itself (an output that shares the
+         * register of the input it copies, alloc.rs `shares_input`) leaves
+         * its source's value in every lane it writes: not a clobber of it. */
+        let kept = identity_copy(&sel[i], &out[i]).then(|| uses[i].first().map(|&(v, _)| v)).flatten();
         for &(v, c) in &live_out[i] {
             /* Defined on entry to i, or by i itself -- and i writes dv, not v. */
             let meaningful = matches!(v, Val::In(_)) || defined[i].contains(&(v, c));
-            if meaningful && v != dv && w & (1 << c) != 0 && phys.get(&v) == Some(&reg) {
+            if meaningful && v != dv && Some(v) != kept && w & (1 << c) != 0 && phys.get(&v) == Some(&reg) {
                 problems.push(format!("instruction {i} writes t{reg} lane {c} ({dv:?}) while {v:?} is live in it"));
             }
         }
