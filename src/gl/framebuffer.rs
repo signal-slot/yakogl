@@ -674,6 +674,13 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
          * chain (`pot_chain`) is rendered at its power-of-two pitch, wider
          * than the level and a whole number of pixel pairs: the draw states
          * it (`fb_target_pitched`), as it does a window's wider stride. */
+        /* a texture whose layout the back end owns (hooks::owned_layout):
+         * the attached face, layer or slice of the level where that layout
+         * puts it, at the layout's pitch (`loc_pitch`), rendered by the back
+         * end in its own layout (`GlesDraw::target_tiled`) */
+        if let Some(o) = texture::owned_layout_of(t) {
+            return owned_attachment_storage(t, a, &o, internalformat);
+        }
         /* a slice of a 3D texture's grid is a sub-rectangle of it, rendered
          * at the grid's row pitch (`loc_pitch`) */
         if t.grid_cols > 1 {
@@ -734,6 +741,56 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
         });
     }
     None
+}
+
+/// [`attachment_storage`] of a colour attachment of texture `t`, whose
+/// layout the back end owns (`o`): layer `a.layer` of level `a.level` is at
+/// that level's offset plus the layer's step, and holds one layer step of
+/// the storage. A 3D texture's slice past its level's depth is no
+/// attachment (ES 3.0.6 4.4.4.2).
+fn owned_attachment_storage(
+    t: &super::context::GlTexture,
+    a: &GlAttachment,
+    o: &super::hooks::OwnedLayout,
+    internalformat: GLenum,
+) -> Option<Storage> {
+    let l = a.level as usize;
+    if l >= usize::from(o.levels) {
+        return None;
+    }
+    let lv = o.level[l];
+    let layers = if t.target == GL_TEXTURE_3D { (u32::from(t.layers) >> l).max(1) } else { u32::from(t.layers.max(1)) };
+    if lv.pitch == 0 || a.layer as u32 >= layers {
+        return None;
+    }
+    let offset = (a.layer as u64 * lv.layer_stride as u64)
+        .checked_add(lv.off as u64)
+        .filter(|&o| o + lv.layer_stride as u64 <= t.mem.size as u64)
+        .and_then(|o| u32::try_from(o).ok())?;
+    let (lw, lh) = ((t.width >> l).max(1), (t.height >> l).max(1));
+    Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset })
+}
+
+/// The row pitch in pixels of the level `tw` wide of texture `t` when the
+/// back end owns its layout (`hooks::owned_layout`), else `None`.
+fn owned_level_pitch(t: &super::context::GlTexture, tw: u32) -> Option<u32> {
+    let o = texture::owned_layout_of(t)?;
+    let l = (0..usize::from(o.levels)).find(|&l| (t.width >> l).max(1) == tw)?;
+    Some(o.level[l].pitch / gles_texfmt_bytes(t.texfmt).max(1))
+}
+
+/// Is colour attachment `n` of the bound framebuffer a texture whose
+/// storage layout the back end owns? Its level is rendered in that layout
+/// (`GlesDraw::target_tiled`) and has no linear CPU view.
+pub(super) fn attachment_owned_n(c: &GlContext, n: u8) -> bool {
+    if c.bound_framebuffer == 0 {
+        return false;
+    }
+    c.framebuffer_ref(c.bound_framebuffer)
+        .and_then(|fb| color_attachment(fb, n))
+        .filter(|a| a.type_ == GL_TEXTURE)
+        .and_then(|a| c.texture_ref(a.name))
+        .is_some_and(|t| texture::owned_layout_of(t).is_some())
 }
 
 fn is_color_format(f: GLenum) -> bool {
@@ -1646,6 +1703,11 @@ fn attachment_loc(c: &GlContext, n: u8) -> Option<(MemLoc, u32, u32, u32)> {
 /// else the pair-padded `tex_pitch(tw)` every other GL-core storage uses.
 pub(super) fn loc_pitch(c: &GlContext, loc: MemLoc, tw: u32) -> u32 {
     let aligned = crate::backend::linear_row_align() != 0 || crate::backend::mip_level_align() != 0;
+    if let MemLoc::Texture(i) = loc {
+        if let Some(p) = owned_level_pitch(&c.objs_ref().textures[i], tw) {
+            return p;
+        }
+    }
     match loc {
         MemLoc::DefaultSurface => c.default_pitch_px(),
         MemLoc::Texture(i) if c.objs_ref().textures[i].grid_cols > 1 => {
@@ -1777,6 +1839,10 @@ pub fn fb_target_cpu_n(c: &GlContext, n: u8) -> *mut c_void {
         let fb = c.framebuffer_ref(c.bound_framebuffer)?;
         let st = attachment_storage(c, fb.color_n.get(usize::from(n).checked_sub(1)?)?)?;
         let mem = mem_at(c, st.mem?);
+        /* an owned layout's level has no linear rows to view */
+        if attachment_owned_n(c, n) {
+            return None;
+        }
         (!mem.cpu.is_null()).then(|| (mem.cpu as *mut u8).wrapping_add(st.offset as usize) as *mut c_void)
     };
     cpu().unwrap_or(core::ptr::null_mut())

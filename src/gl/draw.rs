@@ -3057,7 +3057,9 @@ fn resolve_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> 
     match framebuffer::fb_target_pitched_n(c, framebuffer::frame_attachment(c)) {
         Some((m, w, h, off, pitch)) if w != 0 && h != 0 => {
             d.target_gpu = m.gpu.wrapping_add(off as u64); /* the attached level/face/layer */
-            d.target_cpu = if m.cpu.is_null() {
+            /* a level of an owned layout has no linear rows to view */
+            let owned = framebuffer::attachment_owned_n(c, framebuffer::frame_attachment(c));
+            d.target_cpu = if m.cpu.is_null() || owned {
                 core::ptr::null_mut()
             } else {
                 (m.cpu as *mut u8).wrapping_add(off as usize) as *mut c_void
@@ -3328,6 +3330,7 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
     d.target_cpus[0] = d.target_cpu;
     d.target_pitches = [0; GLES_MAX_TARGETS];
     d.target_pitches[0] = d.target_pitch;
+    d.target_tiled = 0;
     if shift == 0 && framebuffer::draw_buffer0_none(c) && !framebuffer::colour_writes_off(c) {
         d.targets[0].gpu = 0;
         d.target_cpus[0] = core::ptr::null_mut();
@@ -3339,6 +3342,12 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
             d.target_cpus[i] = framebuffer::fb_target_cpu_n(c, (i + lead) as u8);
             d.target_pitches[i] = framebuffer::fb_target_pitch_n(c, (i + lead) as u8);
             d.num_targets = i as u8 + 1;
+        }
+    }
+    /* the targets that are levels of an owned layout (hooks::owned_layout) */
+    for i in 0..usize::from(d.num_targets) {
+        if d.targets[i].gpu != 0 && framebuffer::attachment_owned_n(c, (i + lead) as u8) {
+            d.target_tiled |= 1 << i;
         }
     }
     resolve_target_identity(c, d, lead);

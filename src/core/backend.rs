@@ -1673,6 +1673,15 @@ pub struct GlesDraw {
     /// target 1..3 read 1 (the V3D with four draw targets). In what was tail
     /// padding.
     pub target_alpha_bits_rt: [u8; GLES_MAX_TARGETS],
+    /// Bit `k`: `targets[k]` (bit 0 the frame's own target, `target_*`) is a
+    /// level, face, layer or slice of a texture whose storage layout the
+    /// back end owns (`gl::hooks::owned_layout`): `gpu` is that layer's
+    /// place in the owned layout, its row pitch the layout's (`target_pitch`
+    /// / `target_pitches`, in pixels), and the back end renders it in its
+    /// own (tiled) layout, never as linear rows; its CPU view is null. 0
+    /// for every target of a back end that owns no layout. In what was tail
+    /// padding.
+    pub target_tiled: u8,
     /// The CPU view of each `targets[k]`'s storage (the attached level,
     /// face or layer, as [`GlesDraw::target_cpu`] is for the frame's own
     /// target; `[0]` is `target_cpu`), null for a slot with no memory or no
@@ -1815,6 +1824,7 @@ impl GlesDraw {
         target_alpha_bits_rt: [8; GLES_MAX_TARGETS],
         target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
         target_pitches: [0; GLES_MAX_TARGETS],
+        target_tiled: 0,
     };
 }
 

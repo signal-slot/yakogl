@@ -436,6 +436,7 @@ _Static_assert(offsetof(struct gles_draw, fs_ubos) == 3936, "struct gles_draw.fs
 _Static_assert(offsetof(struct gles_draw, num_vs_ubos) == 4224, "struct gles_draw.num_vs_ubos");
 _Static_assert(offsetof(struct gles_draw, num_fs_ubos) == 4225, "struct gles_draw.num_fs_ubos");
 _Static_assert(offsetof(struct gles_draw, target_alpha_bits_rt) == 4226, "struct gles_draw.target_alpha_bits_rt");
+_Static_assert(offsetof(struct gles_draw, target_tiled) == 4230, "struct gles_draw.target_tiled");
 _Static_assert(offsetof(struct gles_draw, target_cpus) == 4232, "struct gles_draw.target_cpus");
 _Static_assert(offsetof(struct gles_draw, target_pitches) == 4264, "struct gles_draw.target_pitches");
 _Static_assert(sizeof(struct yakogl_backend) == 240, "struct yakogl_backend");

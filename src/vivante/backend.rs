@@ -158,6 +158,11 @@ pub(crate) struct GcState {
     pub(super) depth_layout: Layout,
     /// The tiled colour shadow the open stream tracks ([`tiled_rt`]).
     trt: Track,
+    /// The colour target of the draw being recorded when it is a level of
+    /// an owned layout (`GlesDraw::target_tiled`, [`owned_target`]): the
+    /// pixel engine renders into it TILED, in place ([`trt_takes`]). 0
+    /// otherwise; set by every [`draw_one`].
+    owned_rt: u64,
     /// W9: the depth surface whose tile status a fast clear made valid in
     /// the open stream, with the depth/stencil pair it belongs to
     /// ([`tiled_rt::DepthTs`]); `None` with `gc_tiled_rt` off.
@@ -252,6 +257,7 @@ impl GcState {
         depth_surface_off: 0,
         depth_layout: Layout::Linear,
         trt: Track::NONE,
+        owned_rt: 0,
         ds_ts: None,
         msaa: OsalGpuMem::ZERO,
         msaa_bytes: 0,
@@ -562,7 +568,48 @@ pub(super) fn tiled_chain_on() -> bool {
 /// `gc_tiled_chain` off, when no tiled chain exists).
 fn trt_takes(target: u64) -> Option<u64> {
     let g = g();
-    g.trt.takes(target).or_else(|| (g.chain_stream && super::mipmap::tiled_level_target(target)).then_some(target))
+    g.trt
+        .takes(target)
+        .or_else(|| (g.chain_stream && super::mipmap::tiled_level_target(target)).then_some(target))
+        .or_else(|| (target != 0 && g.owned_rt == target).then_some(target))
+}
+
+/// Is the frame's own colour target of `gl` a level, face, layer or slice
+/// of a texture whose layout this back end owns (`owned.rs`,
+/// `GlesDraw::target_tiled` bit 0)? Such a target is TILED with 16x4
+/// padding, the layout's, and is rendered there in place: no shadow, no
+/// copy and no CPU pass (docs/notes/gc-tiled-storage.md section 2 row 10).
+pub(super) fn owned_target(gl: &GlesDraw) -> bool {
+    gl.target_tiled & 1 != 0 && gl.target_gpu != 0
+}
+
+/// PE_COLOR_STRIDE of an owned target: one row of its 16-padded width,
+/// the owned layout's level pitch (`owned::owned_layout`, Mesa's
+/// `level->stride`).
+fn owned_stride(gl: &GlesDraw) -> u32 {
+    super::layout::stride(Layout::Tiled, gl.target_w, gles_surf_bytes_per_pixel(gl.target_format), true)
+}
+
+/// Why a draw into an owned target cannot render it in place, or `None`
+/// when it can: one hardware target (a draw of several, a linear one
+/// beside it, would need a tiled shadow for each linear one, which is not
+/// built; a 128-bit attachment is two planes, two targets), drawn straight
+/// (not through the 4x scratch, not bottom-up). A later slot that is owned
+/// is refused the same way.
+fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
+    if gl.target_tiled & !1 != 0 {
+        return Some("an owned texture level as a colour target past the first");
+    }
+    if !owned_target(gl) {
+        return None;
+    }
+    if hw_target_list(gl).n != 1 {
+        return Some("an owned texture level beside other colour targets, or a 128-bit one");
+    }
+    if ms_via_scratch(gl) || negative_stride(gl.flip_y) {
+        return Some("an owned texture level drawn through the 4x scratch or bottom-up");
+    }
+    None
 }
 
 /// W8: the clear value of the colour tile status of `trt`, the shadow a draw
@@ -835,7 +882,8 @@ pub fn msaa_extras(gl: &GlesDraw) -> bool {
 /// (`wide_target.rs`)? One hardware target with 64-bit pixels, drawn
 /// straight (not through the 4x scratch, not bottom-up).
 fn wide_target(gl: &GlesDraw) -> bool {
-    super::wide_target::wanted(gl, hw_target_list(gl).n == 1, !ms_via_scratch(gl) && !negative_stride(gl.flip_y))
+    !owned_target(gl)
+        && super::wide_target::wanted(gl, hw_target_list(gl).n == 1, !ms_via_scratch(gl) && !negative_stride(gl.flip_y))
 }
 
 /// The colour targets of a draw with more than one hardware target, at
@@ -1033,6 +1081,7 @@ pub fn hw_target_bank_surface(
 /// live surface linear, which `ds_cache::select_in` refuses.
 fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
     if !tiled_rt_on()
+        || owned_target(gl)
         || wide_target(gl)
         || hw_target_list(gl).n != 1
         || ms_via_scratch(gl)
@@ -1146,7 +1195,9 @@ fn fs_discards(fs: &ShcShader) -> bool {
 /// SUPER_TILED colour format, a pair Mesa never emits. Issue #4; opt-in
 /// until the board has run it.
 fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
-    if wide {
+    if wide && owned_target(gl) && gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
+        3
+    } else if wide {
         2
     } else if ms_scale(gl) > 1 && (msaa_bits() & 16 != 0 || fbo_draw(gl)) {
         if gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
@@ -2554,6 +2605,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         b[0].stride
     } else if shadow.is_some() {
         super::wide_target::stride(gl.target_w)
+    } else if trt.is_some() && owned_target(gl) {
+        owned_stride(gl)
     } else if trt.is_some() {
         tiled_rt::stride(gl.target_w)
     } else {
@@ -4655,6 +4708,17 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * resolve engine's fill both take the value from here */
     let narrowed = super::narrow_rt::clear_value(gl);
     let gl = narrowed.as_ref().unwrap_or(gl);
+    /* a level of an owned layout is rendered TILED in place (`owned_rt`,
+     * [`trt_takes`]); what that cannot serve is refused by name, never
+     * drawn as linear rows over the tiles */
+    g().owned_rt = 0;
+    if let Some(why) = owned_target_refusal(gl) {
+        glog_once!("yakogl/vivante: draw refused: {}", why);
+        return -crate::util::ENOTSUP;
+    }
+    if owned_target(gl) {
+        g().owned_rt = gl.target_gpu;
+    }
     /* each part below is a step of draw_steps.rs */
     let mut clock = Timer::start();
     /* one instance of an instanced draw the GL core draws instance by
@@ -4750,12 +4814,27 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* a depth-only pass takes a super-tiled depth surface and early depth
      * without a shadow (W12a's no-colour arm) */
     let depth_only = shadow_want.is_none() && depth_only_tiled(gl, depth_super);
-    let ds_layout = if (shadow_want.is_some() || depth_only) && super::ds_cache::layout_free(key, Layout::SuperTiled) {
+    /* an owned target with a depth or stencil attachment takes it
+     * super-tiled, as Mesa describes every depth surface beside a TILED
+     * colour one; with none, the surface is never read or written and
+     * stays as it is, as for a tiled mip chain's level draws (mipmap.rs) */
+    let owned_ds = owned_target(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
+    let ds_layout = if (shadow_want.is_some() || depth_only || owned_ds)
+        && super::ds_cache::layout_free(key, Layout::SuperTiled)
+        && (!owned_ds || super::ds_cache::shadow_depth_tiled_ok(gl, 1))
+    {
         Layout::SuperTiled
     } else {
         shadow_want = None;
         Layout::Linear
     };
+    if owned_ds && ds_layout != Layout::SuperTiled {
+        glog_once!(
+            "yakogl/vivante: draw refused: an owned texture level beside a depth surface that cannot be super-tiled"
+        );
+        g().owned_rt = 0;
+        return -crate::util::ENOTSUP;
+    }
     /* a tiled mip chain (W11) this draw reads or writes other than through
      * its own words or its level-0 shadow: the storage is made current
      * first, on the CPU (`mipmap::tiled_settle`; nothing without one) */
