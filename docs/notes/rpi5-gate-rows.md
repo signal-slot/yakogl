@@ -26,7 +26,7 @@ P12 of `docs/notes/pre-study-rpi5.md` section 8 asks that every piece of the Pi 
 | Every probe image under `tools/probes/rpi_5/`, built `-Werror` (a new probe with a `CMakeLists.txt` and `prj.conf` is in the row at once) | `zephyr rpi_5 probe images` | `tools/probes/rpi_5/check.rows` |
 | The probes' host self-tests (`rpi5_gl_scanout` log reader and frame layout, `rpi5_scanout16`, `rpi5_scanout32`, `rpi5_clear`, `rpi5_dispregs`, `rpi5_dlmap`, `rpi5_dtb`, `rpi5_hello`, `rpi5_ident`, `rpi5_mbox`) | one named `tools` row each | `tools/probes/rpi_5/check.rows` |
 | The FDT walker of the probes, with `dtc` | `test rpi_5 fdt_walk host test (ASan/UBSan, dtc-built tree)`, a gap without `dtc` | `tools/gate/rows/drivers-rpi5-fdt-walk.sh` |
-| The standalone boot partition builder (`tools/rpi5/boot-partition.sh`), which builds a FAT image with `mtools` and `dosfstools` | `tools rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)`; a missing `mtools` is a gap, not a pass | the header of `tools/rpi5/boot-partition.sh` |
+| The standalone boot partition builder (`tools/rpi5/boot-partition.sh`), which builds a FAT image with `mtools` and `dosfstools` | `tools rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)`; a missing `mtools` is a gap, not a pass | the `# gate-row:` header of `tools/rpi5/boot-partition-selftest.sh` |
 | The dEQP tree for the Pi 5: its list, its image builder dry run and the expected refusals | `tools/cts/pi5-images-selftest.sh`, `pi5-gltest-verdicts-selftest.sh`, `pi5-refusals-selftest.sh` (the last has its own row), and the tree list read by `tests/v3d71_pi5_tree.rs` | `tools/cts/check.rows`, the test's header |
 | `board-stage.sh pi5 common\|deqp` dry runs, the `rpi_5` image builder arm, and `board.sh pi5` run and tryboot sequences | inside the existing `cts-selftest.sh` row and the `tools/board/selftest/` rows | the self-tests themselves; no separate row, a second one would run the same file twice |
 | The board-side self-tests that a Pi 5 tool adds | the automatic rows of `check_selftests.py` | none to write |
@@ -36,16 +36,19 @@ P12 of `docs/notes/pre-study-rpi5.md` section 8 asks that every piece of the Pi 
 
 Each missing row is a separate pull request. None goes into `tools/check.sh`.
 
+**Done since the first draft of this note.** M1 (the `rpi_5` glmark2 image built `-Werror`) is declared in `driver/samples/check.rows`, beside the other glmark2 image row, with a `needs:` on `$GLMARK2_SRC` so a missing glmark2 tree is one gap naming it. M4 (no test knob in the 7.1 artefact) is the `v3d71` line of `knob_sets` in `check_knobs_absent` of `tools/gate/artefact.sh`.
+
 | Missing | Declared in | Why it is missing, what decides it |
 |---|---|---|
-| **M1** the `glmark2` Zephyr image for `rpi_5`, built `-Werror` on our C files (the image builds; no row builds it) | `driver/samples/check.rows`, beside the other glmark2 image row: `zephyr_werror_image rpi_5 glmark2 rpi_5-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"`, scope `v3d drivers samples`, `needs: $GLMARK2_SRC/src/default-benchmarks.h` with the same message text as the i.MX95 row, so a missing glmark2 tree is one gap that names `GLMARK2_SRC`. The `needs:` mechanism makes the row declarable here | Nothing blocks it. It adds no gate input the other glmark2 row does not already need |
-| **M2** the `deqp` Zephyr image for `rpi_5` (one image of `tools/cts/pi5-full-tree.txt`, the smallest block, built `-Werror`) | **decided 2026-12-17: closed, no row.** The images stay a board-path build: built from one origin/main commit at board time by `tools/cts/pi5-deqp-images.sh` and `tools/cts/board-stage.sh pi5 deqp`, as with the other boards' dEQP images, which have no gate row either | The gate runners carry no `rpi_5` stage-1 dEQP tree (`DEQP_WORK`), and a 32-image build in CI would add hours of machine time against the owner's aim of a short CI. The compile path of the 7.1 back end the images use is already gated by declared rows: `zephyr rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files` (`tools/probes/rpi_5/check.rows`), `run v3d71 host checks (tools/v3d/check71.sh)` (`tools/gate/rows/v3d71-checks.sh`), and `clippy osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)` — the product library as the dEQP image builds it (`src/v3d/check.rows`). No row is added and the gate does not claim the image |
-| **M4** the "no test knob in the artefact" check for the 7.1 build: the product archive of `gpu-v3d71` defines no symbol of the `v3d_debug_`/`gl_test_` namespace and its `test-knobs` archive exactly the knobs | `tools/gate/artefact.sh` (`check_knobs_absent`: one `knob_sets` line beside the three that exist). The row itself is declared with the other artefact rows | It is the costliest of the missing pieces (two more release builds of the library) and the expected symbol set for the 7.1 archive is not yet known. Add it last |
-| **M5** the integration targets of `tests/` that need `gpu-v3d71` and `report-es2`, which fail on the tip | each test's own `//! gate:` header | Held by the issues named in the comments of `src/v3d/check.rows`; a test gets its row when it passes, in its own header |
+| **M2** the `deqp` Zephyr image for `rpi_5` | **decided 2026-12-17: closed, no row.** The images stay a board-path build: built from one origin/main commit at board time by `tools/cts/pi5-deqp-images.sh` and `tools/cts/board-stage.sh pi5 deqp`, as with the other boards' dEQP images, which have no gate row either | The gate runners carry no `rpi_5` stage-1 dEQP tree (`DEQP_WORK`), and a full-tree build in CI would add hours of machine time against the owner's aim of a short CI. The compile path of the 7.1 back end the images use is already gated: `zephyr rpi_5 probe images` (`tools/probes/rpi_5/check.rows`), `run v3d71 host checks` (`tools/gate/rows/v3d71-checks.sh`) and the N5a clippy row (`src/v3d/check.rows`). The gate does not claim the image |
+| **M5** the integration targets of `tests/` that need `gpu-v3d71` and `report-es2`, which fail at the tip (issue #25445 is named in `src/v3d/check.rows`) | each test's own `//! gate:` header | Not verified in this note: which of them pass now has to be measured, and a test gets its row, in its own header, when it passes |
+| **M6** `tests/gl_renderer_string.rs` (GL_RENDERER names V3D 7.1 on a `gpu-v3d71` build) has no gate row | its own header: one `//! gate: test host-test,shaderc-online,gpu-v3d71` line (a second line for the `gpu-v3d` set if the 4.2 string is to be held too; check the feature sets in `tools/check_rows.py` for the form). The header today names the two `cargo test` lines but no `gate:` line | Nothing blocks it: run `cargo test --test gl_renderer_string` with the 7.1 feature set, then add the one header line. It touches none of the files of the 7.1 table work. Whether a pull request is already open for it is the item `p12-renderer-row`; if it has merged, this row is no longer missing |
+
+One thing not to add: a second explicit row for `tools/cts/pi5-gltest-verdicts-selftest.sh`. `tools/check_selftests.py` already makes one for it, and a second would run the file twice.
 
 ### 3.1 Order of the pull requests
 
-M1 first (declaration only, no new input), then M4 (the artefact check, after its symbol set is measured). M2 needs no pull request: by the decision in the table above, the images stay a board-path build. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green. After it lands, the next nightly's log carries the row's cost; this note names none.
+M6 is a header line and goes first. M5 follows test by test, each when it passes. M2 needs no pull request. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green.
 
 ## 4. What the gate host needs
 
@@ -53,16 +56,16 @@ M1 first (declaration only, no new input), then M4 (the artefact check, after it
 
 | Input | Needed by | Without it |
 |---|---|---|
-| `ZEPHYR_WS` (a west workspace with the Zephyr SDK, `ZEPHYR_SDK_INSTALL_DIR`) | the `rpi_5` gl_test image row, the probe image row and, once added, M1 and M2 | the Zephyr images' gap |
-| `GLMARK2_SRC` (a glmark2 checkout, `tools/cts/deps-env.sh --build GLMARK2_SRC`) | M1 | one gap naming `GLMARK2_SRC` |
-| the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`, `DEQP_SRC`) | M2 only | a gap; not on the runners today |
+| `ZEPHYR_WS` (a west workspace with the Zephyr SDK, `ZEPHYR_SDK_INSTALL_DIR`) | the `rpi_5` gl_test image row, the probe image row and, and the glmark2 image row | the Zephyr images' gap |
+| `GLMARK2_SRC` (a glmark2 checkout, `tools/cts/deps-env.sh --build GLMARK2_SRC`) | the glmark2 image row | one gap naming `GLMARK2_SRC` |
+| the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`, `DEQP_SRC`) | board-time dEQP image builds only; no gate row | none in the gate |
 | an aarch64 C compiler (`aarch64-zephyr-elf-gcc`, or `clang --target=aarch64-none-elf` with a C library, or `aarch64-linux-gnu-gcc`) | `tools/v3d/check71.d/xbuild71.sh`, so the one v3d71 row | the v3d71 row is one gap naming it |
 | `dtc` | the FDT walker row | that row is a gap |
 | `mtools` and `dosfstools` (`mkfs.vfat`, `mcopy`, `mdir`) | the boot partition self-test of `tools/rpi5` | that self-test reports a gap |
 | `V3D_SHC` (the Mesa V3D shader compiler tree) and the Mesa V3D reference tree | the 7.1 corpus rows and the Mesa-reference scripts; the host script warns what `gltest_mesa71` does without the compiler | those rows gap on the input they name |
 | rustup targets `aarch64-unknown-none` and its softfloat sibling, clippy, rustfmt | the N5a clippy row and the other aarch64 rows | the row fails or gaps as for every row of its kind |
 
-A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2, and M1 and M4 are among them; M2 stays out of the gate by the decision in section 3.
+A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2 and the rows of section 3 that have landed; M2 stays out of the gate by the decision in section 3.
 
 ## 5. What this note does not do
 
