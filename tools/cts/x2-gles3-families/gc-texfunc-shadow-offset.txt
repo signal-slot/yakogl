@@ -10,6 +10,3 @@ dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshado
 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_vertex
 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_vertex
-dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_bias_fragment
-dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_fragment
-dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_vertex

@@ -8,14 +8,10 @@
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui
-dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i
-dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui
-dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i
-dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui
 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i
@@ -74,19 +70,3 @@ dEQP-GLES3.functional.fbo.invalidate.format.rg16i
 dEQP-GLES3.functional.fbo.invalidate.format.rg16ui
 dEQP-GLES3.functional.fbo.invalidate.format.rg8i
 dEQP-GLES3.functional.fbo.invalidate.format.rg8ui
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16i_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16ui_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8i_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8ui_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16i_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16ui_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8i_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8
-dEQP-GLES3.functional.fbo.render.resize.tex2d_r16i
-dEQP-GLES3.functional.fbo.render.resize.tex2d_r16ui
-dEQP-GLES3.functional.fbo.render.resize.tex2d_r8i
-dEQP-GLES3.functional.fbo.render.resize.tex2d_r8ui
-dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16i
-dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16ui
-dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8i
-dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8ui
