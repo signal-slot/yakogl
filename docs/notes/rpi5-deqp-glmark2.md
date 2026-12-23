@@ -472,7 +472,7 @@ texture path in a product build (the `host-test` gate above). The
 | 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`), P10's texture path (`0198ce921`, on main) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done (2026-12-04, `77956ef0`); harness done (2026-12-08, `fde89e9ef`): 33 scenes, 12 record every draw, 13 refused by texture, 8 by the gl_FragCoord y transform; was blocked at `77956ef0`**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
 | 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (image built, `c9cd9fdd2`); `texverdict71` not on main | `tools/board.sh` | **Done**: `board.sh --dry-run pi5 tree` with a GM row pinned (glmark2 end rule, 288 MiB window, done rule by the GLMARK2 record), `6ff559e9a` with its selftest in `tools/board/selftest/tryboot_selftest.sh` |
 | 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board/selftest/tryboot_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). |
-| 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules, `mip71` and `texuni71` still not wired (no `mod` line in `src/v3d/mod.rs`; only `tests/v3d71_mip.rs` and `v3d71_texuni.rs` use them, through `#[path]`); `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged, pure; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
+| 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules; the texture wiring is on main (`0198ce921`, `355651ffe`) and the slices `2026-12-23-pi5-glmark2-0e958d2a` and `2026-12-23-pi5-gltest-0e958d2a` ran with it; `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
 | 9 | **7.1 draw state for fragment ops**: `refs71b` then `compose71d`, then the table takes blend, depth/stencil ops, indexed/instanced, points/lines; a gl_test case per group | M | 7, `refs71b` (merged, `9e8c8fc9`), `compose71d` (merged, `tests/v3d71_compose5.rs`, `8bc24775`); Mesa references pinned on the host since: stencil ops (`bac626fa`), instanced draws (`0e13f9fc`), four targets (`050001cc`), indexed draws, points and lines through `glue71` (`ed36498d`); the table taking these states waits for `feat71` | `src/v3d/*71*.rs`, tests | host compare equal; new cases pass |
 | 10 | **Run `SMALL`, `FF`, `MISC` on the board** (the first three images) and record the refusals by name | S (board) | 1-4, 7 | `records/` (ignored), a slice under `tools/cts/log/` | 3 records with `verdict=done`, 0 resets |
 | 11 | **Run the shader images** (D, E, S1-S5, AL, LA, TF, RT, U1) | M (board, 11 images) | 8 for TF/RT, `link71` (merged) | a slice | each row a record; non-passes carry a name or an issue |
@@ -501,8 +501,8 @@ init's first `glClear` into the off-screen FBO raises `GL error 0x506`
 (`GL_INVALID_FRAMEBUFFER_OPERATION`). That error leaves one GL error line at
 init and does not block the scene draws, which reach complete FBOs, so it is
 not what blocks item 13 and is not tied to the black pictures. Item 13 is
-blocked by two separate causes: P10's texture wiring (the 13 texture-refused
-entries; plan #384) and the 7.1 `gl_FragCoord` y transform (the 8 refused
+blocked, at that tip, by two separate causes: P10's texture wiring (the 13
+texture-refused entries; since on main, `0198ce921`, `355651ffe`) and the 7.1 `gl_FragCoord` y transform (the 8 refused
 entries; a Rust fix in `uniform71.rs`, `fill71.rs` and `backend71.rs`, handed
 to plan #384). The host harness's item 5 bar is met.*
 
@@ -622,25 +622,18 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What still does not
   draw right, by cause:
-  - **Compare code**: the `shadow` scene's depth-compare sampler is refused
-    by `texglue71` (`compare code 0x18 is not one` it takes). Cause: the
-    glue's compare-function table lacks that code.
-  - **Copy memory**: the `desktop` shadow-windows scene is refused by
-    `table71tex` (`out of GPU memory for a texture's tiled copy`) and the
-    draw is not recorded (GL error 0x502). The scene before it (`desktop`
-    blur) leaves most of the carve-out in use, so the next scene starts with
-    too short a free run: texture copies are not released between scenes.
-    Found with the host harness and on the board.
-  - **`refract`**: a black picture with no refusal line and no GL error;
-    no cause is named yet. Issue to file:
-    title `Pi 5 glmark2 [refract] draws black through the 7.1 table with no
-    refusal`; body: `On the Pi 5 (V3D 7.1.10) the off-screen glmark2 scene
-    [refract] runs to its end but every picture probe is 000000ff and the
-    scene prints no draw-refused line and no GL error. Slice:
-    tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a (README, "Scenes that did
-    not pass"). Next: bisect the scene's passes on the host harness
-    (GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71), reading
-    back the refraction pass's render target and the sampled texture.`
+  - **Compare code 0x18 (`shadow` and `refract`)**: the v3d71 texture glue
+    (`texglue71`) refuses compare code 0x18 for a
+    `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture, although it is a valid
+    compare function. This one cause covers both scenes. `shadow` prints the
+    refusal line; `refract` prints none on the board, because `count_refusal`
+    (`src/v3d/table71.rs`) logs one reason only once per log epoch. Slice:
+    `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a`.
+  - **Copy memory**: the `desktop` scene fails on texture-copy memory: it is
+    refused by `table71tex` (`out of GPU memory for a texture's tiled copy`)
+    and the draw is not recorded (GL error 0x502). Slice:
+    `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a`; also seen with the host
+    harness.
   - Not a blocker: the canvas-init clear error, and the `effect2d`
     Laplacian kernel scene whose picture is mostly black by construction
     (no refusal; no reference picture to judge it by).
