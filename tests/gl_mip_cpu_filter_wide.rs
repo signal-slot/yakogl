@@ -13,7 +13,9 @@
 //!
 //! Not in a `report-es2` build: the NPOT sizes need GL_OES_texture_npot.
 //!
-//! Run: `cargo test --no-default-features --features host-test,shaderc-online
+//! gate: test host-test,gpu-powervr
+//!
+//! Run: `cargo test --no-default-features --features host-test,gpu-powervr
 //! --test gl_mip_cpu_filter_wide`.
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]

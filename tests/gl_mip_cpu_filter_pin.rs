@@ -55,6 +55,8 @@
 //! No GPU runs: the stand-in backend has no `generate_mipmap` entry, so the
 //! GL core filters every case on the CPU (the path candidate 3a rewrites).
 //!
+//! gate: test host-test,gpu-powervr
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test gl_mip_cpu_filter_pin
 //! # re-print the literals from the current code (into .mip-capture.txt):
