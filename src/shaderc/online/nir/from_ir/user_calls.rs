@@ -76,7 +76,11 @@
 //! of fewer lanes returned keeps ast_to_hir's `vec_ctor`, which no graft
 //! moves into a bare return value (of a mediump value a 16-bit temporary,
 //! returned through a 32-bit `lowerp` as a 16-bit local is), and a 16-bit
-//! local returned whole its `lowerp`.
+//! local returned whole its `lowerp`. A built-in's call returned bare
+//! with a mediump or lowp float value is the same: its `<b>_retval` is a
+//! 16-bit temporary, returned through a `lowerp` ([`bare_half`]). An `if`
+//! whose two branches return (`if (c) return a; else return b;`) is one
+//! return in each branch: each stores `return_tmp` and sets the flag.
 //!
 //! A return in a loop or in a branch that returns on some paths only: the
 //! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
@@ -84,7 +88,7 @@
 //! passes as returns and `lower_returns` lowers as `nir_lower_returns`
 //! does, after `do_lower_jumps`.
 //!
-//! Refused by name: what the record names (an if whose two branches return, a
+//! Refused by name: what the record names (a
 //! void function's early return, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
@@ -289,6 +293,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let plans = arena.alloc_filled(calls.len(), None::<Plan>).map_err(oom)?;
     let moved = arena.alloc_filled(n, false).map_err(oom)?;
     let mut outs: AVec<'a, Out> = AVec::new();
+    /* the 16-bit arrays passed through a `lowerp` (local_arrays.rs) */
+    let mut lows: AVec<'a, super::local_arrays::LowRun<'a>> = AVec::new();
+    let mut aggregates = AVec::new();
+    aggregates.extend_from_slice(arena, m.aggregates).map_err(oom)?;
     let mut medium: AVec<'a, u32> = AVec::new();
     /* each `param`'s precision qualifier (glsl_to_nir keeps the
      * parameter's, glsl_to_nir.cpp:1807-1835) */
@@ -331,14 +339,25 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         locals.as_mut_slice()[l].name = name;
                         roles.as_mut_slice()[l] = Role::Param;
                     }
-                    if !out || inout {
-                        for &(load, store) in super::local_arrays::copy_in(m, arena, c, list, at_body, first, slots)? {
-                            moved[load as usize] = true;
-                            moved[store as usize] = true;
-                        }
+                    let copy_in: &[(u32, u32)] = if !out || inout {
+                        super::local_arrays::copy_in(m, arena, c, list, at_body, first, slots)?
+                    } else {
+                        &[]
+                    };
+                    for &(load, store) in copy_in {
+                        moved[load as usize] = true;
+                        moved[store as usize] = true;
                     }
-                    if out {
-                        super::local_arrays::copy_back(m, arena, c, first, slots)?;
+                    let back: &[(u32, u32)] =
+                        if out { super::local_arrays::copy_back(m, arena, c, first, slots)? } else { &[] };
+                    /* a 16-bit array argument: its `lowerp`, made after
+                     * the parameters' own variables */
+                    if let Some(target) = super::local_arrays::low_argument(m, first, copy_in, back)? {
+                        lows.push(
+                            arena,
+                            super::local_arrays::LowRun { call: k as u32, first, slots, target, lowerp: 0, back },
+                        )
+                        .map_err(oom)?;
                     }
                 }
                 /* an `in` matrix: the columns are one variable, its
@@ -434,7 +453,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                 l
             }
             /* a 16-bit `vec_ctor` returned whole, the same ([`half_ctor`]) */
-            Some((v, _)) if half_ctor(m, v, c.ret_ty) => {
+            Some((v, _)) if half_ctor(m, v, c.ret_ty) || bare_half(m, v) => {
                 let l = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
                 l
@@ -442,13 +461,36 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             _ => u32::MAX,
         };
         let bare = match c.ret.filter(|_| c.slot.is_none()) {
-            Some(v) if bare_retval(m, v)? => {
+            Some(v) if bare_retval(m, v) => {
                 let l = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
+                /* of a mediump value a mediump temporary, 16-bit */
+                if bare_half(m, v) {
+                    medium.push(arena, l).map_err(oom)?;
+                }
                 l
             }
             _ => u32::MAX,
         };
+        /* the `lowerp` of each 16-bit array argument, a variable of the
+         * parameter's type */
+        for r in lows.as_mut_slice().iter_mut().filter(|r| r.call == k as u32) {
+            r.lowerp = locals.len() as u32;
+            let name = arena.alloc_str("lowerp").map_err(oom)?;
+            for l in r.first.0 as usize..r.first.0 as usize + usize::from(r.slots) {
+                let d = locals.as_slice()[l];
+                locals.push(arena, VarDecl { name, ..d }).map_err(oom)?;
+                roles.push(arena, Role::Retval).map_err(oom)?;
+            }
+            let ty = m.aggregates.iter().find_map(|x| match *x {
+                crate::shaderc::online::ir::Aggregate::Decl { first: f, ty } if f == r.first => Some(ty),
+                _ => None,
+            });
+            let ty = ty.ok_or(shape("a structure or array parameter of no recorded type"))?;
+            aggregates
+                .push(arena, crate::shaderc::online::ir::Aggregate::Decl { first: LocalId(r.lowerp), ty })
+                .map_err(oom)?;
+        }
         /* the `out` and `inout` arguments of 16-bit locals */
         for p in c.params {
             let CallParam::Slot { local: slot, out: true, inout, .. } = *p else { continue };
@@ -507,7 +549,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     for c in calls {
         for i in c.tail..c.end {
             let Op::StoreLocal { local, src, .. } = m.instrs[i as usize] else { continue };
-            if outs.as_slice().iter().any(|o| o.store == i) {
+            if outs.as_slice().iter().any(|o| o.store == i)
+                || lows.as_slice().iter().any(|r| r.back.iter().any(|b| b.1 == i))
+            {
                 continue;
             }
             let back = matches!(m.instrs.get(src.val.0 as usize), Some(&Op::LoadLocal { local: p, .. })
@@ -606,6 +650,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         plans,
         moved,
         outs: outs.as_slice(),
+        lows: lows.as_slice(),
         map: arena.alloc_filled(n, u32::MAX).map_err(oom)?,
         instrs: AVec::new(),
         comps: AVec::new(),
@@ -676,6 +721,28 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
+    /* a matrix argument `u[0]` of a uniform array of one is the
+     * variable's copy (matrix_params.rs `array_of_one`) */
+    for (k, c) in calls.iter().enumerate() {
+        let Some(p) = plans[k] else { continue };
+        for q in c.params {
+            let CallParam::Matrix { first, cols, .. } = *q else { continue };
+            let s0 = arg_store(m, c, p.list, p.at_body, first)?;
+            if !matches!(
+                m.origin_of(ValueId(s0)),
+                Some(Origin::Column { rhs: crate::shaderc::online::ir::MatRhs::Expression, .. })
+            ) || !super::matrix_params::array_of_one(m, s0 as usize, cols)
+            {
+                continue;
+            }
+            for j in 0..u32::from(cols) {
+                let s = arg_store(m, c, p.list, p.at_body, LocalId(first.0 + j))?;
+                if let Some(Origin::Column { rhs, .. }) = e.origin.as_mut_slice().get_mut(e.map[s as usize] as usize) {
+                    *rhs = crate::shaderc::online::ir::MatRhs::Variable;
+                }
+            }
+        }
+    }
     let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, flags, .. } = e;
     let module = Module {
         instrs: instrs.into_slice(),
@@ -690,6 +757,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         locals,
         local_prec: local_prec.into_slice(),
         local_word: local_word.into_slice(),
+        aggregates: aggregates.into_slice(),
         user_calls: &[],
         ..*m
     };
@@ -967,6 +1035,8 @@ struct Emit<'m, 'a> {
     moved: &'m [bool],
     /// The `out` and `inout` arguments of 16-bit locals.
     outs: &'m [Out],
+    /// The array arguments of 16-bit locals (local_arrays.rs).
+    lows: &'m [super::local_arrays::LowRun<'a>],
     /// Each old value's new one.
     map: &'m mut [u32],
     instrs: AVec<'a, Op>,
@@ -1002,6 +1072,65 @@ struct Emit<'m, 'a> {
     ctors: (u32, u32),
     /// The `lowerp`s of the result slot's stores, the same.
     lowps: (u32, u32),
+}
+
+/// `a && b` or `a || b` whose right operand has a side effect, as the
+/// front end makes it (lower.rs `short_circuit`): `t = a; if (a) { ...;
+/// t = b; }` for `&&` and `t = a; if (!a) { ...; t = b; }` for `||`, `t`
+/// a bool temporary of no name, `a` read by the store and by the
+/// condition. ast_to_hir (ast_to_hir.cpp:1664-1730) makes `if (a) { ...;
+/// and_tmp = b; } else and_tmp = false;` and `if (a) or_tmp = true; else {
+/// ...; or_tmp = b; }`: `a` read once, by the `if`, the temporary stored
+/// in each branch as a `?:`'s is ([`Emit::list`] makes that).
+#[derive(Clone, Copy)]
+struct Short {
+    and: bool,
+    /// The store `t = a`, and `!a` of `||`.
+    store: u32,
+    not: Option<u32>,
+    /// The `if`'s place in its list.
+    at: usize,
+    local: LocalId,
+    /// `a`.
+    cond: Src,
+}
+
+/// The short circuit ([`Short`]) whose store `t = a` is node `k` of
+/// `nodes`.
+fn short_circuit(m: &Module<'_>, nodes: &[Node], k: usize) -> Option<Short> {
+    let &Node::Instr(store) = nodes.get(k)? else { return None };
+    let &Op::StoreLocal { local, src, index: None, .. } = m.instr(store)? else { return None };
+    let d = m.locals.get(local.0 as usize)?;
+    if !d.name.is_empty() || d.ty.scalar != ScalarType::Bool || d.ty.comps != 1 {
+        return None;
+    }
+    let (and, not, at) = match *nodes.get(k + 1)? {
+        Node::If { cond, .. } if cond.val == src.val => (true, None, k + 1),
+        Node::Instr(n) => match (m.instr(n)?, nodes.get(k + 2)?) {
+            (&Op::Alu(AluOp::Bnot, s), &Node::If { cond, .. }) if s[0].val == src.val && cond.val.0 == n.0 => {
+                /* `!a` is the condition's alone */
+                let mut read = false;
+                for op in m.instrs {
+                    op.for_each_src(|x| read |= x.val.0 == n.0);
+                }
+                if read {
+                    return None;
+                }
+                (false, Some(n.0), k + 2)
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let &Node::If { then_, else_, .. } = nodes.get(at)? else { return None };
+    /* the right operand's branch ends in the temporary's store; the
+     * temporary is read right after the `if` */
+    let last = m.nodes_of(then_).last()?;
+    let stored = matches!(*last, Node::Instr(i)
+        if matches!(m.instr(i), Some(&Op::StoreLocal { local: l, index: None, .. }) if l == local));
+    let read = matches!(nodes.get(at + 1), Some(&Node::Instr(i))
+        if matches!(m.instr(i), Some(&Op::LoadLocal { local: l, index: None, .. }) if l == local));
+    (else_.len == 0 && stored && read).then_some(Short { and, store: store.0, not, at, local, cond: src })
 }
 
 /// The value `v` of `comps` lanes is a whole read of a 16-bit local.
@@ -1068,6 +1197,7 @@ impl<'a> Emit<'_, 'a> {
         events.as_mut_slice().sort_unstable_by_key(|e| (e.0, e.1));
         let events = events.as_slice();
         let mut ev = 0;
+        let mut short: Option<Short> = None;
         for k in 0..=nodes.len() {
             /* the reads made before this node, and the events here, in
              * order: a read before the next value (an `if` or a loop:
@@ -1094,6 +1224,47 @@ impl<'a> Emit<'_, 'a> {
                 }
             }
             let Some(&node) = nodes.get(k) else { break };
+            /* a short circuit with a side effect, as ast_to_hir has it
+             * ([`short_circuit`]): its store and its `!a` go, its `if`
+             * stores the temporary in both branches */
+            if let Some(s) = short_circuit(self.m, nodes, k) {
+                short = Some(s);
+            }
+            if let Some(s) = short {
+                match node {
+                    Node::Instr(i) if i.0 == s.store || Some(i.0) == s.not => continue,
+                    Node::If { then_, .. } if k == s.at => {
+                        short = None;
+                        let cond = self.operands(&[s.cond], &mut out)?[0];
+                        let cond = Src { val: cond.val, swizzle: [cond.swizzle[0]; 4] };
+                        let prec = self.m.prec_of(ValueId(s.store));
+                        let ty = self.m.locals[s.local.0 as usize].ty;
+                        /* the values in the branches' order */
+                        let mut right = Range { first: 0, len: 0 };
+                        let mut konst = Range { first: 0, len: 0 };
+                        for constant in [!s.and, s.and] {
+                            if constant {
+                                let mut list = AVec::new();
+                                let c = self.push(Op::ConstBool([!s.and; 4]), 0, 0, prec, Splat::None, &mut list)?;
+                                self.map[s.store as usize] = self.next();
+                                if let Some(not) = s.not {
+                                    self.map[not as usize] = c;
+                                }
+                                self.store_as(s.local.0, ty, Src::id(ValueId(c)), prec, &mut list)?;
+                                let first = self.nodes.len() as u32;
+                                self.nodes.extend_from_slice(self.arena, list.as_slice()).map_err(oom)?;
+                                konst = Range { first, len: list.len() as u32 };
+                            } else {
+                                right = self.list(then_, depth + 1)?;
+                            }
+                        }
+                        let (then_, else_) = if s.and { (right, konst) } else { (konst, right) };
+                        out.push(self.arena, Node::If { cond, then_, else_ }).map_err(oom)?;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             match node {
                 Node::Instr(i) => {
                     if !self.moved[i.0 as usize] {
@@ -1306,6 +1477,24 @@ impl<'a> Emit<'_, 'a> {
                     let ty = self.m.locals[o.slot.0 as usize].ty;
                     self.store(o.lowerp, ty, x, src.val, out)?;
                 }
+                /* a 16-bit array to its `lowerp` element by element, the
+                 * same (`convert_split_assignment`) */
+                for q in c.params {
+                    let CallParam::Run { first, slots, out: o, inout, .. } = *q else { continue };
+                    let Some(r) = self.lows.iter().find(|r| r.call == k && r.first == first).copied() else {
+                        continue;
+                    };
+                    if o && !inout {
+                        continue;
+                    }
+                    let pairs = super::local_arrays::copy_in(self.m, self.arena, &c, p.list, p.at_body, first, slots)?;
+                    for (j, &(load, _)) in pairs.iter().enumerate() {
+                        self.instr(load, out)?;
+                        let ty = self.m.locals[first.0 as usize + j].ty;
+                        let x = Src::id(ValueId(self.map[load as usize]));
+                        self.store_as(r.lowerp + j as u32, ty, x, Prec::High, out)?;
+                    }
+                }
                 /* glsl_to_nir.cpp:1824-1854: each parameter's store, in
                  * order (an `out` one has none) */
                 let mut l = p.params;
@@ -1334,9 +1523,22 @@ impl<'a> Emit<'_, 'a> {
                         CallParam::Run { first, slots, out: o, inout, .. } if !o || inout => {
                             let pairs =
                                 super::local_arrays::copy_in(self.m, self.arena, &c, p.list, p.at_body, first, slots)?;
-                            for &(load, store) in pairs {
-                                self.instr(load, out)?;
-                                self.instr(store, out)?;
+                            let low = self.lows.iter().find(|r| r.call == k && r.first == first).copied();
+                            for (j, &(load, store)) in pairs.iter().enumerate() {
+                                match low {
+                                    /* the argument is `lowerp` */
+                                    Some(r) => {
+                                        let l = LocalId(first.0 + j as u32);
+                                        let ty = self.m.locals[l.0 as usize].ty;
+                                        let x =
+                                            self.load_as(r.lowerp + j as u32, ty, Prec::High, ValueId(load), out)?;
+                                        self.push_store_of(store, l, Src::id(ValueId(x)), out)?;
+                                    }
+                                    None => {
+                                        self.instr(load, out)?;
+                                        self.instr(store, out)?;
+                                    }
+                                }
                             }
                         }
                         /* `nir_copy_deref(param, argument)` of a matrix:
@@ -1404,6 +1606,15 @@ impl<'a> Emit<'_, 'a> {
                     let ty = self.m.locals[o.slot.0 as usize].ty;
                     let t = self.load_as(o.lowerp, ty, Prec::Medium, ValueId(o.store), out)?;
                     self.store_as(o.target.0, ty, Src::id(ValueId(t)), Prec::Medium, out)?;
+                }
+                /* a 16-bit array from its `lowerp`, each element's
+                 * assignment inserted right after the call: the last first */
+                for r in self.lows.iter().rev().filter(|r| r.call == k) {
+                    for (j, &(_, store)) in r.back.iter().enumerate().rev() {
+                        let ty = self.m.locals[r.first.0 as usize + j].ty;
+                        let t = self.load_as(r.lowerp + j as u32, ty, Prec::Medium, ValueId(store), out)?;
+                        self.store_as(r.target.0 + j as u32, ty, Src::id(ValueId(t)), Prec::Medium, out)?;
+                    }
                 }
                 if let (Some(v), true) = (c.ret, p.read) {
                     self.closed[k as usize] = self.load_as(p.retval, c.ret_ty, c.prec, v.val, out)?;
@@ -1592,6 +1803,11 @@ impl<'a> Emit<'_, 'a> {
         /* the copy back of a 16-bit argument goes to its `lowerp` */
         if let (Some(o), Op::StoreLocal { local, .. }) = (self.outs.iter().find(|o| o.store == i), &mut op) {
             *local = LocalId(o.lowerp);
+        }
+        for r in self.lows {
+            if let (Some(j), Op::StoreLocal { local, .. }) = (r.back.iter().position(|b| b.1 == i), &mut op) {
+                *local = LocalId(r.lowerp + j as u32);
+            }
         }
         let mut srcs = [Src::id(ValueId(0)); 8];
         let mut ns = 0;
@@ -1821,18 +2037,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 /// `ir_return`), so the variable stays: glsl_to_nir stores the built-in's
 /// value in it and `return_tmp` from its read (glsl_to_nir.cpp:870-891),
 /// one `mov` more at the `ssa` point than a value made in place. Made for
-/// a value of 32 bits; a mediump or lowp float's `<b>_retval` is a 16-bit
-/// temporary lower_precision returns through a `lowerp`
-/// (lower_precision.cpp:1173-1199), which is not made: refused by name.
-fn bare_retval(m: &Module<'_>, v: Src) -> Result<bool, PassError> {
-    if !matches!(m.origin_of(v.val), Some(Origin::Builtin { .. })) {
-        return Ok(false);
-    }
-    let half = m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val);
-    if half {
-        return Err(shape("a 16-bit built-in's call a function returns bare (its 16-bit _retval; not built)"));
-    }
-    Ok(true)
+/// a value of 32 bits as is; a mediump or lowp float's `<b>_retval` is a
+/// 16-bit temporary ([`bare_half`]) that lower_precision returns through
+/// a 32-bit `lowerp` (lower_precision.cpp:1173-1199), as it does a 16-bit
+/// local returned whole.
+fn bare_retval(m: &Module<'_>, v: Src) -> bool {
+    matches!(m.origin_of(v.val), Some(Origin::Builtin { .. }))
+}
+
+/// The built-in's call `v` a function returns bare ([`bare_retval`]) has
+/// a mediump or lowp float value: its `<b>_retval` is stored at 16 bits.
+fn bare_half(m: &Module<'_>, v: Src) -> bool {
+    bare_retval(m, v) && m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val)
 }
 
 /// A built-in's call that a function returns bare into the front end's

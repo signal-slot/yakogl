@@ -120,10 +120,12 @@ fn an_array_in_parameter_of_a_global() {
 }
 
 /// What the path does not build of these parameters is refused by name, so
-/// the old path takes the program as before: an argument that is a 16-bit
-/// local (lower_precision passes it through a 32-bit `lowerp`, converted
-/// element by element), and a matrix parameter, which is still the
-/// classifier's local of several slots.
+/// the old path takes the program as before: a matrix parameter, which is
+/// still the classifier's local of several slots. An argument that is a
+/// 16-bit local (lower_precision passes it through a 32-bit `lowerp`,
+/// converted element by element) is built now
+/// (tests/mali_snir_func_agg.rs holds its words); this program stops
+/// later, by another name.
 #[test]
 fn what_is_not_built_is_refused_by_name() {
     let _one = serial();
@@ -132,7 +134,8 @@ fn what_is_not_built_is_refused_by_name() {
         float func (float f[2]) { return f[1]; }\n\
         void main() { float x[2]; x[0] = u; x[1] = u * 2.0; float r = func(x); gl_FragColor = vec4(r, x[0], 0.0, 1.0); }\n";
     let v = path_verdict(VS, HALF_ARRAY_FS);
-    assert!(v.contains("a structure or array parameter whose argument is a 16-bit local"), "{v}");
+    assert!(!v.contains("a structure or array parameter whose argument is a 16-bit local"), "{v}");
+    assert!(v == "ok" || v.starts_with("glsl_to_nir: "), "{v}");
     const MATRIX_FS: &str = "precision highp float;\nuniform mat2 u;\n\
         float func (mat2 m) { m[0] = m[1]; return m[0].x; }\n\
         void main() { float r = func(u); gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }\n";

@@ -125,16 +125,18 @@ fn preprocessor_values_checked_by_a_bare_all() {
     assert_taken_and_mesa("line_and_file_fs");
 }
 
-/// What the path does not build of this shape is refused by name: a
-/// mediump float built-in returned bare, whose `<name>_retval` is a 16-bit
-/// temporary lower_precision returns through a `lowerp`.
+/// A mediump float built-in returned bare, whose `<name>_retval` is a
+/// 16-bit temporary lower_precision returns through a `lowerp`, is the
+/// path's now (user_calls.rs `bare_half`; tests/mali_snir_func_agg.rs
+/// holds Mesa's words of `return max(..)` in dEQP's array_arguments
+/// programs).
 #[test]
-fn a_16_bit_built_in_returned_bare_is_refused_by_name() {
+fn a_16_bit_built_in_returned_bare_is_taken() {
     let _one = serial();
     const VS: &str = "attribute highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
     const FS: &str = "precision mediump float;\nuniform vec4 u;\n\
         float f (float x) { return sin(x); }\n\
         void main() { gl_FragColor = vec4(f(u.x), 0.0, 0.0, 1.0); }\n";
     let v = path_verdict(VS, FS);
-    assert!(v.contains("a 16-bit built-in's call a function returns bare"), "{v}");
+    assert_eq!(v, "ok");
 }

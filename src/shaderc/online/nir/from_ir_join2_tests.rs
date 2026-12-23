@@ -1488,20 +1488,12 @@ fn statement_forms_on_the_line_are_mesa_s_nir() {
 /// The shapes met on the line that are not built are refused by name.
 #[test]
 fn shapes_met_on_the_line_are_refused_by_name() {
-    let cases: &[(u32, &str, &str)] = &[
-        (
-            SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying float v; void main() { int q = int(v) * 2 * 3; int p = q * 4; \
+    let cases: &[(u32, &str, &str)] = &[(
+        SHC_STAGE_FRAGMENT,
+        "precision mediump float; varying float v; void main() { int q = int(v) * 2 * 3; int p = q * 4; \
              gl_FragColor = vec4(float(p)); }",
-            "an integer sum or product GLSL's reassociate_constant reorders (across a grafted local",
-        ),
-        (
-            SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying vec4 v; float s(float x) { return sin(x); } void main() { gl_FragColor \
-             = vec4(s(v.x)); }",
-            "a 16-bit built-in's call a function returns bare",
-        ),
-    ];
+        "an integer sum or product GLSL's reassociate_constant reorders (across a grafted local",
+    )];
     for &(stage, src, want) in cases {
         match nir_text(stage, src, Some(&hand_partner(stage, src))) {
             Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
