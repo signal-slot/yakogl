@@ -66,9 +66,11 @@ const EQUAL: &[&str] = &[
     "rnd_all_features_fragment_50",
     "rnd_all_features_fragment_55",
     "rnd_all_features_fragment_78",
+    "rnd_all_features_fragment_80",
     "rnd_all_features_fragment_82",
     "rnd_all_features_vertex_14",
     "rnd_all_features_vertex_38",
+    "rnd_all_features_vertex_5",
     "rnd_all_features_vertex_90",
     "rnd_basic_expression_combined_0",
     "rnd_basic_expression_combined_24",
@@ -90,15 +92,16 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: Mesa's instructions, in another order
-/// (the fp16 conversion of `float(int(r))` and its product with -0.25 come
-/// before the inlined `atan` block here, after it in Mesa's; no
-/// reassociation is involved, the difference was there before this item).
-const DIFFERS: &[(&str, &str)] = &[("rnd_all_features_fragment_80", "fs.fragment")];
+/// the region that differs first (none now:
+/// `rnd_all_features_fragment_80`, whose fp16 conversion of
+/// `float(int(r))` came before the inlined `atan` block, gives Mesa's
+/// words).
+const DIFFERS: &[(&str, &str)] = &[];
 
-/// The programs the path still refuses, each with its stop: past the
-/// reassociation now, in the selection.
-const REFUSED: &[(&str, &str)] = &[("rnd_all_features_vertex_5", "a load_ubo of 1, 8 or 64 bits")];
+/// The programs the path still refuses, each with its stop (none now:
+/// `rnd_all_features_vertex_5`, stopped at a load_ubo of 1, 8 or 64 bits,
+/// gives Mesa's words).
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
