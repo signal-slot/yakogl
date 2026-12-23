@@ -46,6 +46,14 @@
 # Spell BOARD_HOST as run-on-board.sh and the kexec recipe do: the board lock
 # (driver/tools/kexec-zephyr/board_lock.sh) is one file per BOARD_HOST string.
 #
+# Shader NIR path: the runner builds no driver; the library in --build's lib/
+# does. For the shader NIR path (cargo feature mali-shader-nir) build the pair
+# with `tools/mali/panthor-gles/build.sh --shader-nir <dir>`, hand <dir> to
+# `mali-deqp-build.sh --gles-lib <dir>`, and run with that build. The default
+# (no --shader-nir) is the old walks and stays the product's default. The slice
+# records the path in meta.txt: lib=...,features=mali-shader-nir (no such
+# features= for the old walks); name such a slice with the suffix -snir.
+#
 # The build directory is mali-deqp-build.sh's: deqp-gles2, data/ (the archive
 # directory, holding gles2/), build.txt with a commit= line, and lib/ with
 # libGLESv2.so.2 and libEGL.so.1. A real run refuses unless that commit is on
