@@ -7,3 +7,17 @@ dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide	Fail	-
 dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Fail	-	
 dEQP-GLES2.functional.rasterization.interpolation.projected.lines	Fail	-	
 dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest	Fail	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest	Fail	-	
