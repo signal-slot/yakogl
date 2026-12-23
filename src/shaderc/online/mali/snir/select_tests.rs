@@ -974,7 +974,7 @@ fn a_barycentric_of_any_mode_selects() {
 
 /// The ALU refusals of the 16-bit forms: an `f2f16` of four lanes, a
 /// vector or a move of 8-bit lanes, and an opcode with no 16-bit row (the
-/// `ior` of two 16-bit lanes, which no reference draws).
+/// `ixor` of two 16-bit lanes, which no reference draws).
 #[test]
 fn each_16_bit_alu_refusal_is_by_name() {
     let alu = |shape| Err(PassError::Refused { pass: "bi_emit_alu", shape });
@@ -993,7 +993,7 @@ fn each_16_bit_alu_refusal_is_by_name() {
         refused("a mov of 1, 8 or 64 bits")
     );
     let pair = "    16x2   %0 = load_const (0x0001, 0x0001)\n";
-    assert_eq!(fs_text(fs_shader(&format!("{pair}    16x2   %1 = ior %0, %0\n"))), alu("ior"));
+    assert_eq!(fs_text(fs_shader(&format!("{pair}    16x2   %1 = ixor %0, %0\n"))), alu("ixor"));
 }
 
 /// A form Mesa lowers to an instruction the BIR has not is refused by the

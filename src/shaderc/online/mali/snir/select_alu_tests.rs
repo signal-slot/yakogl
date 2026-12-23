@@ -57,6 +57,19 @@ fn the_16bit_logic_rows_select_as_mesa() {
     rows_select_as_mesa(&LOGIC_16);
 }
 
+/// `iand` and `ior` of a mediump pair, `nir_copysign` of a vector `atan`'s
+/// result (`nir_atan`): `LSHIFT_AND.v2i16` and `LSHIFT_OR.v2i16` of whole
+/// words (bifrost_compile.c:3375-3385; deqp_fsarx_at_atan_vec2's
+/// `LSHIFT_AND.v2i16 r2, r2^, 0x0.b00, u5.w1` and `LSHIFT_OR.v2i16 r0, r2^,
+/// 0x0.b00, r0^`).
+const LOGIC_16_PAIR: [(&str, Row); 2] =
+    [("deqp_fsarx_at_atan_vec2", row(Alu::Iand, 16, 2)), ("deqp_fsarx_at_atan_vec2", row(Alu::Ior, 16, 2))];
+
+#[test]
+fn the_16bit_logic_rows_of_a_pair_select_as_mesa() {
+    rows_select_as_mesa(&LOGIC_16_PAIR);
+}
+
 /// A mediump `==` and `!=` of floats, one lane and two: `FCMP_OR.v2f16`
 /// `.eq` / `.ne` (`bi_fcmp_to(b, 16, ..)`, bifrost_compile.c:3267-3272).
 const FCMP_16: [(&str, Row); 4] = [
@@ -239,8 +252,20 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 11] =
-        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8, &UOPS, &LDEXP];
+    let lists: [&[(&str, Row)]; 12] = [
+        &LOGIC_16,
+        &LOGIC_16_PAIR,
+        &FCMP_16,
+        &ICMP_16,
+        &TRANSC_32,
+        &FCLAMP_16,
+        &UMAX,
+        &UADD_SAT,
+        &ULT,
+        &EXTRACT_U8,
+        &UOPS,
+        &LDEXP,
+    ];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }

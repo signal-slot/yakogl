@@ -571,7 +571,7 @@ pub const ROWS: [(Row, &str); 105] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 18] = [
+pub const NIR_ROWS: [(Row, &str); 20] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -610,6 +610,12 @@ pub const NIR_ROWS: [(Row, &str); 18] = [
     (row(Alu::Ldexp, 32, 1), "nir_op_ldexp: LDEXP.f32"),
     /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
     (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
+    /* a mediump `atan` of a vector: `nir_atan`'s `copysign` of a 16-bit
+     * pair, the sign bits and the magnitude's ANDed out and ORed
+     * (tools/mali/testdata/deqp_fsarx_at_atan_vec2: `LSHIFT_AND.v2i16 r2,
+     * r2^, 0x0.b00, u5.w1`, `LSHIFT_OR.v2i16 r0, r2^, 0x0.b00, r0^`) */
+    (row(Alu::Iand, 16, 2), "nir_op_iand of two 16-bit lanes: LSHIFT_AND.v2i16 a, b, #0"),
+    (row(Alu::Ior, 16, 2), "nir_op_ior of two 16-bit lanes: LSHIFT_OR.v2i16 a, b, #0"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -712,8 +718,9 @@ pub fn bit(row: Row) -> u128 {
 pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
     Ok(match (row.op, row.bits, row.width) {
         /* `bi_lshift_and_to` / `bi_lshift_or_to` / `bi_lshift_xor_to(b,
-         * sz, dst, s0, s1, bi_imm_u8(0))` (bifrost_compile.c:3375-3385) */
-        (op @ (Alu::Ior | Alu::Iand | Alu::Ixor), 16, 1) => {
+         * sz, dst, s0, s1, bi_imm_u8(0))` (bifrost_compile.c:3375-3385), of
+         * one 16-bit lane or of a pair's whole words */
+        (op @ (Alu::Ior | Alu::Iand | Alu::Ixor), 16, 1) | (op @ (Alu::Ior | Alu::Iand), 16, 2) => {
             let o = match op {
                 Alu::Ior => Op::LshiftOrV2i16,
                 Alu::Iand => Op::LshiftAndV2i16,
