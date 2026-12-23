@@ -1762,6 +1762,21 @@ fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId
     Ok(())
 }
 
+/// (components, rows, columns) of a structure uniform's leaf row: a
+/// float, int or bool scalar, vector or matrix.
+fn struct_leaf_type(gl_type: u16) -> R<(u8, u8, u8)> {
+    Ok(match gl_type {
+        0x1406 | 0x1404 | 0x8B56 => (1, 1, 1),
+        0x8B50 | 0x8B53 | 0x8B57 => (2, 2, 1),
+        0x8B51 | 0x8B54 | 0x8B58 => (3, 3, 1),
+        0x8B52 | 0x8B55 | 0x8B59 => (4, 4, 1),
+        0x8B5A => (4, 2, 2),
+        0x8B5B => (9, 3, 3),
+        0x8B5C => (16, 4, 4),
+        _ => return refuse_layout("a structure uniform's member of a type other than float, int or bool"),
+    })
+}
+
 /// The uniform block layout of one variant ([`UboLayout::from_loads`]):
 /// the shader's uniform variables by `driver_location`, and the variant's
 /// loads of the block in word order. Two loads that share words are
@@ -1776,6 +1791,22 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     for k in 0..sh.num_vars() {
         let v = sh.var(super::VarId(k));
         if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
+            continue;
+        }
+        /* a structure uniform's variable (from_ir/struct_uniforms.rs):
+         * its leaf rows, in the module's order, each at its packed words
+         * after the ones before it (`glsl_count_dword_slots`) */
+        if v.ty.holds_struct() {
+            let mut word = v.driver_location as u16;
+            for d in m.uniforms.iter().filter(|d| d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
+                if !d.name.strip_prefix(v.name).is_some_and(|r| r.starts_with(['.', '['])) {
+                    continue;
+                }
+                *uniforms.get_mut(nu).map_or(refuse_layout("more than 128 uniforms"), Ok)? = (d.name, word, false);
+                nu += 1;
+                let (_, rows, cols) = struct_leaf_type(d.gl_type)?;
+                word += u16::from(rows) * u16::from(cols) * d.array_len.max(1);
+            }
             continue;
         }
         let halves = v.ty.base == BaseType::Float16;

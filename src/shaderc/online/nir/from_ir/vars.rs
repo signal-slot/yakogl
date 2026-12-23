@@ -306,6 +306,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let d = m.uniforms[u];
                 let (_, rows, cols, base) =
                     uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
+                /* a structure uniform's member (struct_uniforms.rs) */
+                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
+                    return self.struct_member_load(u, at, comps);
+                }
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                     return Err(shape("a struct or built-in uniform"));
                 }

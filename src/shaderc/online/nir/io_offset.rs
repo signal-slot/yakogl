@@ -42,40 +42,71 @@ fn length(ty: Type) -> u32 {
     }
 }
 
-/// The most array derefs a chain holds: ES 2 has no array of arrays, so
-/// two (a column of an array of matrices).
-const N: usize = 2;
+/// The most links a chain holds: a structure uniform's (from_ir/
+/// struct_uniforms.rs) nests up to the front end's 16 structures, with an
+/// element and a column more.
+const N: usize = 20;
 
-/// The array derefs of the chain that ends at `d`, from the variable
-/// outwards (`nir_deref_path` without the variable's deref): (the
-/// element's type, the index). Refused: a struct member (`from_ir`
-/// refuses struct uniforms today) and a vector component (no reference
-/// pair has one here).
-fn array_path(sh: &Shader, pass: &'static str, d: DefId) -> R<([(Type, DefId); N], usize)> {
-    let mut path = [(Type::vec(super::BaseType::Float, 0), DefId::NONE); N];
+/// One link of a chain, from the variable outwards: an array element (the
+/// element's type, the index) or a structure's field (the structure's
+/// type, the field).
+#[derive(Clone, Copy)]
+enum Link {
+    Array(Type, DefId),
+    Struct(Type, u32),
+}
+
+/// The links of the chain that ends at `d`, from the variable outwards
+/// (`nir_deref_path` without the variable's deref). Refused: a vector
+/// component (no reference pair has one here).
+fn chain(sh: &Shader, pass: &'static str, d: DefId) -> R<([Link; N], usize)> {
+    let mut path = [Link::Struct(Type::vec(super::BaseType::Float, 0), 0); N];
     let mut n = 0;
     let mut at = d;
     loop {
         let Some(dr) = deref_of(sh, at) else { return refuse(pass, "an access through a non-deref") };
-        match dr.deref_type {
-            DerefType::Var => break,
-            DerefType::Array => {}
-            _ => return refuse(pass, "a deref other than of a variable or an array element"),
+        if dr.deref_type == DerefType::Var {
+            break;
         }
         if n == N {
-            return refuse(pass, "a deref chain of more than two array elements");
+            return refuse(pass, "a deref chain of more than twenty links");
         }
         let i = sh.def_instr(at);
         let parent = sh.src_def(sh.instr_src(i, 0));
-        if deref_of(sh, parent).is_some_and(|p| p.ty.array == 0 && p.ty.cols == 1) {
-            return refuse(pass, "a deref of a vector component");
-        }
-        path[n] = (dr.ty, sh.src_def(sh.instr_src(i, 1)));
+        let Some(p) = deref_of(sh, parent) else { return refuse(pass, "an access through a non-deref") };
+        path[n] = match dr.deref_type {
+            DerefType::Array => {
+                if p.ty.array == 0 && p.ty.cols == 1 {
+                    return refuse(pass, "a deref of a vector component");
+                }
+                Link::Array(dr.ty, sh.src_def(sh.instr_src(i, 1)))
+            }
+            DerefType::Struct(f) => Link::Struct(p.ty, f),
+            _ => return refuse(pass, "a deref other than of a variable, an array element or a structure field"),
+        };
         n += 1;
         at = parent;
     }
     path[..n].reverse();
     Ok((path, n))
+}
+
+/// `type_size` of `ty` with a structure in it: a structure the sum of its
+/// fields' (`glsl_count_dword_slots`, `glsl_count_attribute_slots`), times
+/// an array's length. Refused: a structure whose fields are not all known
+/// (a print's, [`super::StructEntry`]).
+pub fn size_of(sh: &Shader, pass: &'static str, ty: Type, type_size: fn(Type) -> u32) -> R<u32> {
+    let super::BaseType::Struct(s) = ty.base else { return Ok(type_size(ty)) };
+    if !sh.struct_is_whole(s) {
+        return refuse(pass, "a uniform of a structure type (its layout is not known)");
+    }
+    let mut n = 0;
+    let mut k = 0;
+    while let Some((_, f)) = sh.struct_field(s, k) {
+        n += size_of(sh, pass, f, type_size)?;
+        k += 1;
+    }
+    Ok(n * ty.array.max(1))
 }
 
 /// The constant value of `d` when it is a `load_const` (`nir_src_is_const`,
@@ -94,13 +125,15 @@ pub fn as_const(sh: &Shader, d: DefId) -> Option<u64> {
 pub fn known_out_of_bounds(sh: &Shader, d: DefId) -> bool {
     let mut at = d;
     while let Some(dr) = deref_of(sh, at) {
-        if dr.deref_type != DerefType::Array {
+        if !matches!(dr.deref_type, DerefType::Array | DerefType::Struct(_)) {
             return false;
         }
         let i = sh.def_instr(at);
         let parent = sh.src_def(sh.instr_src(i, 0));
         let Some(p) = deref_of(sh, parent) else { return false };
-        if as_const(sh, sh.src_def(sh.instr_src(i, 1))).is_some_and(|c| c >= length(p.ty) as u64) {
+        if dr.deref_type == DerefType::Array
+            && as_const(sh, sh.src_def(sh.instr_src(i, 1))).is_some_and(|c| c >= length(p.ty) as u64)
+        {
             return true;
         }
         at = parent;
@@ -132,12 +165,35 @@ fn amul_imm(b: &mut Builder, x: DefId, y: u32) -> R<DefId> {
 /// of `deref` (from the variable outwards) `nir_iadd` of the offset and the
 /// index times the element's size (`type_size`). Built at `b`'s cursor.
 pub fn io_offset(b: &mut Builder, pass: &'static str, deref: DefId, type_size: fn(Type) -> u32) -> R<DefId> {
-    let (path, n) = array_path(b.sh, pass, deref)?;
+    let (path, n) = chain(b.sh, pass, deref)?;
     /* "Just emit code and let constant-folding go to town" */
     let mut offset = b.imm(32, 0)?;
-    for &(ty, index) in &path[..n] {
-        let mul = amul_imm(b, index, type_size(ty))?;
-        offset = b.alu(NirOp::Iadd, &[offset.into(), mul.into()])?;
+    for &link in &path[..n] {
+        match link {
+            Link::Array(ty, index) => {
+                let size = size_of(b.sh, pass, ty, type_size)?;
+                let mul = amul_imm(b, index, size)?;
+                offset = b.alu(NirOp::Iadd, &[offset.into(), mul.into()])?;
+            }
+            /* the fields before it (nir_lower_io.c:279-290), by
+             * `nir_iadd_imm`: none for an offset of 0 */
+            Link::Struct(parent, f) => {
+                let super::BaseType::Struct(s) = parent.base else {
+                    return refuse(pass, "a structure field of no structure");
+                };
+                let mut field_offset = 0;
+                for k in 0..f {
+                    let (_, t) =
+                        b.sh.struct_field(s, k)
+                            .ok_or(PassError::Refused { pass, shape: "a structure field the type does not have" })?;
+                    field_offset += size_of(b.sh, pass, t, type_size)?;
+                }
+                if field_offset != 0 {
+                    let c = b.imm(32, u64::from(field_offset))?;
+                    offset = b.alu(NirOp::Iadd, &[offset.into(), c.into()])?;
+                }
+            }
+        }
     }
     Ok(offset)
 }

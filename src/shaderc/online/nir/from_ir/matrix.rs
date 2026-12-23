@@ -207,11 +207,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* a 16-bit matrix read by the 32-bit product: `f162f` of it, an
          * expression flattened first (precision.rs `convert_matrix`) */
         let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
-        let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-        let wide = match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
-            (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
-            (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
-            _ => None,
+        /* a structure uniform's member is 32-bit, its columns its chain's
+         * (struct_uniforms.rs) */
+        let wide = if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some() {
+            None
+        } else {
+            let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
+            match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
+                (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
+                (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
+                _ => None,
+            }
         };
         let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;

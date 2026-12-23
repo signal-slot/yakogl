@@ -466,17 +466,19 @@ pub struct StructId(pub u16);
 /// One entry of a shader's structure types: a structure (its name), or
 /// a field of one (`glsl_struct_field`: its name and type).
 ///
-/// Only Mesa's print makes structures here (`parse.rs`), and the print
+/// Mesa's print makes structures here (`parse.rs`), and the print
 /// names a structure's fields only where a `deref_struct` reaches them
 /// (`print_deref_link`, nir_print.c:1117-1124): a field holds the place
 /// the print first names it, which is not `glsl_struct_field`'s order,
 /// and a field no deref reaches is not there. So a field's index
 /// ([`DerefType::Struct`]) tells fields apart and nothing more, and a
 /// pass that needs the layout (each field's place, the structure's size)
-/// refuses it.
+/// refuses it. A structure the translation makes with every field in
+/// declaration order (a structure uniform, from_ir/struct_uniforms.rs)
+/// is marked `whole` ([`Shader::struct_complete`]): its layout is known.
 #[derive(Clone, Copy, Debug)]
 pub enum StructEntry<'a> {
-    Struct { name: &'a str },
+    Struct { name: &'a str, whole: bool },
     Field { owner: StructId, name: &'a str, ty: Type },
 }
 

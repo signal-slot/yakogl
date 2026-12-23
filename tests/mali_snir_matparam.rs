@@ -32,7 +32,7 @@
 //! (`Element::Local` in matrix_params.rs). The same copy takes a local
 //! structure's matrix member once the front end lowers one (it refuses
 //! "a struct member that is a matrix" today). A structure uniform's
-//! member is refused by name: the path declares no structure uniform.
+//! member is its chain's copy (`Element::Member`, tests/mali_snir_structuni.rs).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -154,11 +154,11 @@ fn local_array_elements_of_mat3() {
     assert_taken_and_mesa("local_array_element_mat3");
 }
 
-/// What is not built of these arguments is refused by name, so the old
-/// path takes the program as before: a structure uniform's member (the
-/// translation has no structure uniform).
+/// A structure uniform's member passed to a matrix parameter is taken
+/// now (from_ir/struct_uniforms.rs; tests/mali_snir_structuni.rs compares
+/// a program of it with Mesa's words): the path does not stop at it.
 #[test]
-fn what_is_not_built_is_refused_by_name() {
+fn a_structure_uniform_s_member_is_taken() {
     let _one = serial();
     const FS: &str = "varying mediump float v;\nvoid main() { gl_FragColor = vec4(v, v, v, 1.0); }\n";
     const STRUCT_VS: &str = "attribute highp vec4 a_position;\nvarying mediump float v;\n\
@@ -166,5 +166,5 @@ fn what_is_not_built_is_refused_by_name() {
         mediump float pick (mediump mat2 a) { return a[1].x - a[0].y; }\n\
         void main() { gl_Position = a_position; v = a_position.x * pick(u.m); }\n";
     let v = path_verdict(STRUCT_VS, FS);
-    assert!(v.contains("a matrix argument that is a structure uniform's member"), "{v}");
+    assert!(!v.contains("structure uniform"), "{v}");
 }

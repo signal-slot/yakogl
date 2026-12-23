@@ -13,9 +13,10 @@
 //!
 //! The front end's table (`ir::Module::uniforms`, reflect.rs `reflect`) has
 //! the block's uniforms in the order of the declarations, the samplers after
-//! them. A row the translation does not make a variable of is not declared:
-//! a struct's member or an array of structs' element (Mesa's variable is the
-//! whole struct), a built-in's, a sampler, a uniform of a type other than
+//! them. A structure's member rows are one variable of the structure's
+//! type, declared where its first row stands (struct_uniforms.rs). A row
+//! the translation does not make a variable of is not declared: a
+//! built-in's, a sampler, a uniform of a type other than
 //! float, int or bool; nor the compatibility built-in uniforms Mesa declares for a
 //! shader with no `#version` (`gl_ModelViewProjectionMatrix` and the
 //! others, builtin_variables.cpp:549, the ES 2 defaults leave
@@ -40,6 +41,15 @@ impl Tx<'_, '_, '_, '_> {
     /// then finds it made.
     pub(super) fn declare_uniforms(&mut self) -> Result<(), PassError> {
         for (u, d) in self.m.uniforms.iter().enumerate() {
+            /* a structure's variable where its first row stands
+             * (struct_uniforms.rs); one the translation cannot build is
+             * refused where it is read */
+            if super::struct_uniforms::declares(self.m, u) {
+                match self.struct_uniform_var(u) {
+                    Ok(_) | Err(PassError::Refused { .. }) => continue,
+                    Err(e) => return Err(e),
+                }
+            }
             if d.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK
                 || d.inner > 1
                 || d.name.contains('.')

@@ -1066,6 +1066,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Matrix::Uniform(u) => {
                 let d = self.m.uniforms[u];
                 let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
+                /* a member's matrix has no variable of its own: its
+                 * reads are its chain's (struct_uniforms.rs) */
+                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
+                    return Err(shape(
+                        "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)",
+                    ));
+                }
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                     return Err(shape("a struct or built-in uniform"));
                 }

@@ -2600,6 +2600,13 @@ fn the_classifier_counts_the_committed_pairs() {
                     e @ (crate::shaderc::online::mali_codegen::MaliError::ArithConstant
                     | crate::shaderc::online::mali_codegen::MaliError::Rebalance),
                 )) => count(e.message()),
+                /* a stage larger than the product's scratch (a uniform_api
+                 * program of many inlined compare_matN calls on a structure
+                 * uniform's members takes over 4 MB to translate): a
+                 * capacity the product has too, counted by name */
+                Err(PassError::Mali(e @ crate::shaderc::online::mali_codegen::MaliError::OutOfScratch)) => {
+                    count(e.message())
+                }
                 Err(PassError::Mali(e)) => panic!("{n}: the translation's own error {e:?}"),
             }
         }

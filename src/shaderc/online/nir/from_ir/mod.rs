@@ -266,6 +266,7 @@ mod matrix_params;
 mod precision;
 mod reassoc;
 mod statements;
+mod struct_uniforms;
 mod sysvals;
 mod tex;
 mod uniform_index;

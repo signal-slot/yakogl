@@ -143,14 +143,14 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn struct_create(&mut self, name: &'a str) -> Result<StructId, MaliError> {
         let n = self.structs.len();
         let id = u16::try_from(n).map_err(|_| MaliError::OutOfScratch)?;
-        self.structs.push(self.arena, StructEntry::Struct { name }).map_err(oos)?;
+        self.structs.push(self.arena, StructEntry::Struct { name, whole: false }).map_err(oos)?;
         Ok(StructId(id))
     }
 
     /// The structure type named `name`, if the shader has one.
     pub fn struct_by_name(&self, name: &str) -> Option<StructId> {
         (0..self.structs.len()).find_map(|k| match self.structs[k] {
-            StructEntry::Struct { name: n } if n == name => Some(StructId(k as u16)),
+            StructEntry::Struct { name: n, .. } if n == name => Some(StructId(k as u16)),
             _ => None,
         })
     }
@@ -158,9 +158,23 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `glsl_get_type_name` of a structure.
     pub fn struct_name(&self, s: StructId) -> &'a str {
         match self.structs[usize::from(s.0)] {
-            StructEntry::Struct { name } => name,
+            StructEntry::Struct { name, .. } => name,
             StructEntry::Field { .. } => unreachable!("a StructId names a structure entry"),
         }
+    }
+
+    /// Mark `s` as made with every field in declaration order (its
+    /// layout known, [`StructEntry`]).
+    pub fn struct_complete(&mut self, s: StructId) {
+        if let StructEntry::Struct { whole, .. } = &mut self.structs[usize::from(s.0)] {
+            *whole = true;
+        }
+    }
+
+    /// Whether `s` has every field in declaration order
+    /// ([`Shader::struct_complete`]).
+    pub fn struct_is_whole(&self, s: StructId) -> bool {
+        matches!(self.structs[usize::from(s.0)], StructEntry::Struct { whole: true, .. })
     }
 
     /// The fields of `s` in index order: (name, type).

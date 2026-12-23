@@ -440,8 +440,11 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             }
             state_seen |= state;
         }
+        /* a structure's layout is its fields' when every one is known
+         * (from_ir/struct_uniforms.rs; a print names only those a deref
+         * reaches) */
         if var.mode == mode::UNIFORM && var.ty.holds_struct() {
-            return refuse(PASS, "a uniform of a structure type (its layout is not known)");
+            io_offset::size_of(sh, PASS, var.ty, type_size_dwords)?;
         }
         if var.mode == mode::UNIFORM && var.ty.is_unsized_array() {
             return refuse(PASS, "a uniform of an unsized array type");
@@ -474,7 +477,7 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             continue;
         }
         sh.var_mut(v).driver_location = dword;
-        dword += type_size_dwords(var.ty);
+        dword += io_offset::size_of(sh, PASS, var.ty, type_size_dwords)?;
     }
     let progress = each_instr(sh, &mut |sh, i| {
         if intrinsic_op(sh, i) != Some(NirIntrinsic::LoadDeref) {
@@ -502,7 +505,7 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             _ => return refuse(PASS, "a 64-bit uniform load"),
         };
         let base = var.driver_location as i32;
-        let range = type_size_dwords(var.ty) as i32;
+        let range = io_offset::size_of(sh, PASS, var.ty, type_size_dwords)? as i32;
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
         /* nir_lower_io: get_io_offset */
         let uniform_offset = io_offset::io_offset(&mut b, PASS, deref, type_size_dwords)?;
