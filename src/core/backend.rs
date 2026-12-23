@@ -1960,10 +1960,18 @@ pub struct YakoglBackend {
     /// negative errno. The kick ids of every context are one sequence and
     /// the GPU runs the kicks in that order, so the kicks before it are
     /// complete too. It waits for no kick that `kick_pending(kick_id)` does
-    /// not need: a later kick keeps running. The sync waits use it, and so
-    /// does the swap of a pipelined or EGL-double-buffered window, for the
-    /// last kick of the window's previous frame. `None` keeps the sync waits
-    /// on `finish` and the swap on `finish_previous`.
+    /// not need: a later kick keeps running, whichever context recorded it.
+    /// So the wait is for that kick and every kick before it, never for one
+    /// after it; a kick that completed (or 0) returns 0 at once. Every
+    /// backend that has it keeps this: the PowerVR (`pvr_backend_wait_kick`,
+    /// by fence), the GC7000 (`gc_wait_kick`, the kick's own fence), the
+    /// V3D (`v3d_wait_kick`, the outstanding job that answers to it) and the
+    /// Mali (`mali_wait_kick`, the slots holding it and older kicks). The
+    /// sync waits use it, the CPU's waits for one texture's kicks
+    /// (`gl::texture`: a sub-image, a depth resolve), and the swap of a
+    /// pipelined or EGL-double-buffered window, for the last kick of the
+    /// window's previous frame. `None` keeps those waits on `finish` and the
+    /// swap on `finish_previous`.
     pub wait_kick: Option<unsafe extern "C" fn(kick_id: u32) -> i32>,
     /// True when a draw never reads a texture's storage on the GPU (the
     /// backend samples CPU-made copies): a CPU write into a texture a
@@ -2360,8 +2368,10 @@ pub fn max_element_index() -> u32 {
     }
 }
 
-/// Wait for kick `kick_id` alone (`YakoglBackend::wait_kick`): `None` when
-/// the backend has no such wait, and the caller then finishes.
+/// Wait for kick `kick_id` (`YakoglBackend::wait_kick`): that kick, and so
+/// the kicks submitted before it (the GPU runs them in order), never a kick
+/// after it; the kick being recorded is submitted first. `None` when the
+/// backend has no such wait, and the caller then finishes.
 pub fn wait_kick(kick_id: u32) -> Option<i32> {
     // SAFETY: the backend's own entry point.
     table().and_then(|t| t.wait_kick).map(|f| counted("wait_kick", Some(unsafe { f(kick_id) })))

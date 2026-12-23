@@ -721,6 +721,10 @@ struct yakogl_backend {
 	 * window's previous frame: the kick ids of every context are one
 	 * sequence run in order, and the wait takes no kick that
 	 * kick_pending(kick_id) does not need, so a later kick keeps running.
+	 * The kick being recorded is submitted first, then waited for. So the
+	 * wait is for that kick and every kick before it, never one after it,
+	 * whichever context recorded that one. The GL core also waits this way
+	 * for one texture's kicks before the CPU writes its texels.
 	 * Optional: NULL keeps finish() for the syncs, which also submits the
 	 * open frame, and finish_previous() for the swap. */
 	int (*wait_kick)(uint32_t kick_id);

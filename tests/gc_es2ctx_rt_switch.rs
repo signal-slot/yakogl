@@ -852,8 +852,9 @@ fn read_pixels_of_an_fbo_after_draws_into_the_window() {
 /// level and glReadPixels of the FBO.
 ///
 /// Asserted: the render and the sample stay one open kick until
-/// glTexSubImage2D, which submits it and waits for it before the CPU writes
-/// (the write cannot land under a render still queued); the switch in it
+/// glTexSubImage2D, which submits it and waits for that kick alone (not a
+/// finish of every kick) before the CPU writes (the write cannot land under
+/// a render still queued); the switch in it
 /// is fenced; the FBO's read-back is the CPU's data.
 #[test]
 fn cpu_write_after_a_render_and_a_sample_in_one_stream() {
@@ -871,13 +872,15 @@ fn cpu_write_after_a_render_and_a_sample_in_one_stream() {
         }
         quad(tex, WIN, WIN);
         assert_eq!(kicks(), k0, "the render and the sample are still one open kick");
+        let open = yakogl::vivante::backend::gc_kick_id();
         let f0 = finishes();
         let data = image(0xa5);
         // SAFETY: a 16x16 RGBA image into the bound texture.
         unsafe { glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIZE, SIZE, GL_RGBA, GL_UNSIGNED_BYTE, data.as_ptr().cast()) };
         no_error("glTexSubImage2D");
         assert_eq!(kicks() - k0, 1, "glTexSubImage2D submits the kick that renders into the texture");
-        assert_eq!(finishes() - f0, 1, "and waits for it before the CPU writes");
+        assert!(!yakogl::vivante::backend::gc_kick_pending(open), "and waits for it before the CPU writes");
+        assert_eq!(finishes(), f0, "by its kick (wait_kick), not by a finish of every kick (issue #32151)");
         // SAFETY: plain GL call.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb) };
         let px = read(SIZE, SIZE);
