@@ -30,10 +30,16 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_ideas_lane
 //! ```
 //!
+//! The two gate rows run the same file. With `mali-shader-nir` the shader
+//! NIR path gives Mesa's words for gm2_ideaslane_1; the refusal pin of
+//! the old walks runs only without it.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(feature = "mali-shader-nir"))]
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
 /// One chain, each lane read alone by a dot product.
@@ -52,6 +58,7 @@ fn gm2_ideaslane_7_matches_its_reference() {
 }
 
 /// The refusal of reference `name`, which must not compile.
+#[cfg(not(feature = "mali-shader-nir"))]
 fn refusal(name: &str) -> String {
     match mali_ref::outcome(name) {
         Err(e) => e,
@@ -81,6 +88,7 @@ fn ideas_1aca_compiles_past_the_old_node_limit() {
 /// chain's lanes as a word of the colour (gm2_ideaslane_2) keep their
 /// refusal at the colour's lanes.
 #[test]
+#[cfg(not(feature = "mali-shader-nir"))]
 fn the_other_reductions_keep_their_refusals() {
     for name in ["gm2_ideaslane_1", "gm2_ideaslane_2"] {
         let e = refusal(name);
@@ -105,5 +113,24 @@ fn gm2_ideaslane_4_compiles() {
         Err(e) => panic!("gm2_ideaslane_4: refused: {e}"),
         Ok(d) if d.is_empty() => println!("gm2_ideaslane_4: byte-equal now; move it to assert_matches"),
         Ok(d) => println!("gm2_ideaslane_4: not byte-equal: {}", d[0]),
+    }
+}
+
+/// With `mali-shader-nir` the shader NIR path gives Mesa's words for the
+/// quotient pair as the colour (gm2_ideaslane_1).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn gm2_ideaslane_1_matches_its_reference_on_the_shader_nir_path() {
+    mali_ref::assert_matches("gm2_ideaslane_1");
+}
+
+/// gm2_ideaslane_2 (a pair of the chain's lanes as a word of the colour)
+/// is the other refusal of the old walks; with the feature it only has to
+/// not be refused at FRAGCOLOR_LANE (no claim about its words).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn gm2_ideaslane_2_is_not_refused_at_the_colour_lane_on_the_shader_nir_path() {
+    if let Err(e) = mali_ref::outcome("gm2_ideaslane_2") {
+        assert!(!e.contains("a gl_FragColor lane other than"), "refused at the colour lane: {e}");
     }
 }
