@@ -342,7 +342,7 @@ pub(super) fn grafts(
         let killed = nodes[ps + 1..pr].iter().any(|node| {
             let Step::Instr(id) = *node else { return false };
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
-            tree[..n].iter().any(|&v| reads_local(m, chain, nested, v, local, 0))
+            tree[..n].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
             if in_look_up {
@@ -428,11 +428,19 @@ fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
 /// The value `v` of a grafted right-hand side reads the local `local`:
 /// it is a read of it, or a read of a grafted local whose right-hand side
 /// (its values marked [`Chain::Graft`] of that read, and the reads nested
-/// in it) does.
+/// in it) does. A local grafted into a built-in's argument keeps its read
+/// the argument's ([`Chain::Arg`]) and marks none of the values the body
+/// makes again ([`Tx::remake`]), nor does a nested graft mark a read of
+/// one: its stored right-hand side is followed instead ([`rhs_reads_local`];
+/// `float g = 2.0 - tan(c); float f = atan(atan(g)); float b =
+/// asin(sin(f)); c = ...; ... b ...` reads `c` in `b`, which GLSL then does
+/// not graft past `c`'s assignment).
+#[allow(clippy::too_many_arguments)]
 fn reads_local(
     m: &Module<'_>,
     chain: &[Chain],
     nested: &[u32],
+    selects: &[u32],
     v: ValueId,
     local: crate::shaderc::online::ir::LocalId,
     depth: u32,
@@ -441,20 +449,77 @@ fn reads_local(
     if chain[i] == Chain::PostCopy {
         return false;
     }
-    if matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local) {
-        return true;
-    }
-    if !matches!(chain[i], Chain::GraftRead(_)) {
-        return false;
-    }
+    let read = match m.def(v) {
+        Some(&Op::LoadLocal { local: x, .. }) if x == local => return true,
+        Some(&Op::LoadLocal { local: x, .. }) => Some(x),
+        _ => None,
+    };
+    /* the store of a grafted local read here: its graft read's, or the
+     * whole store an argument's graft marked (the local has one store) */
+    let store = match (chain[i], read) {
+        (Chain::GraftRead(s), _) => Some(s as usize),
+        (Chain::Arg { .. }, Some(x)) => m.instrs.iter().enumerate().position(|(k, op)| {
+            matches!(*op, Op::StoreLocal { local: y, .. } if y == x) && chain[k] == Chain::GraftStore
+        }),
+        _ => None,
+    };
+    let Some(store) = store else { return false };
     /* deeper than [`grafts`] nests: read as killed, never as free */
     if depth > MAX_NEST {
         return true;
     }
+    if let Some(&Op::StoreLocal { src, .. }) = m.instrs.get(store) {
+        if rhs_reads_local(m, chain, nested, selects, src.val, local, depth) {
+            return true;
+        }
+    }
     (0..chain.len()).any(|k| {
         (chain[k] == Chain::Graft(v.0) || nested[k] == v.0)
-            && reads_local(m, chain, nested, ValueId(k as u32), local, depth + 1)
+            && reads_local(m, chain, nested, selects, ValueId(k as u32), local, depth + 1)
     })
+}
+
+/// The right-hand side stored as `root` (its operations down to the reads,
+/// as [`grafts`] gathers a tree: a select's operands are in its branches)
+/// reads the local `local` ([`reads_local`] of each value). A tree larger
+/// than [`grafts`] takes is read as killed, never as free.
+#[allow(clippy::too_many_arguments)]
+fn rhs_reads_local(
+    m: &Module<'_>,
+    chain: &[Chain],
+    nested: &[u32],
+    selects: &[u32],
+    root: ValueId,
+    local: crate::shaderc::online::ir::LocalId,
+    depth: u32,
+) -> bool {
+    let mut tree = [ValueId(0); 64];
+    let mut n = 1;
+    tree[0] = root;
+    let mut k = 0;
+    while k < n {
+        let v = tree[k];
+        k += 1;
+        if reads_local(m, chain, nested, selects, v, local, depth + 1) {
+            return true;
+        }
+        if selects.contains(&v.0) {
+            continue;
+        }
+        if let Some(&Op::Alu(a, srcs)) = m.def(v) {
+            for x in &srcs[..a.arity()] {
+                if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
+                    continue;
+                }
+                if n == tree.len() {
+                    return true;
+                }
+                tree[n] = x.val;
+                n += 1;
+            }
+        }
+    }
+    false
 }
 
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's
