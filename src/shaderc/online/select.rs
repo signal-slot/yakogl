@@ -4962,7 +4962,10 @@ impl<'a> Sel<'a> {
     /// * the three sources fit the caps (`within_caps`: one constant-file
     ///   register, two immediates) and `mad` takes each group. A product
     ///   by one uniform added to another stays two instructions: folding
-    ///   either uniform into a `mov` would cost what the fusion saves.
+    ///   either uniform into a `mov` would cost what the fusion saves. Two
+    ///   literals in two registers are read from one register that holds
+    ///   both or has room for them, when the file has one
+    ///   ([`Sel::literals_in_one_register`]).
     ///
     /// An add that sums two products takes the first; it is a `mad` when the
     /// second is looked at, and that one stays a `mul`.
@@ -5089,7 +5092,10 @@ impl<'a> Sel<'a> {
             }
             let mut fused = SelInstr::new(mad, OpType::F32).operand(0, x).operand(1, y).operand(2, c);
             fused.dst = s.dst;
-            if !within_caps(&fused.srcs) || !fused.srcs.iter().flatten().all(|r| mad.takes_group(group_of(r))) {
+            if !fused.srcs.iter().flatten().all(|r| mad.takes_group(group_of(r))) {
+                continue;
+            }
+            if !within_caps(&fused.srcs) && !self.literals_in_one_register(&mut fused.srcs, am)? {
                 continue;
             }
             self.instrs.as_mut_slice()[j] = fused;
@@ -5100,6 +5106,91 @@ impl<'a> Sel<'a> {
         }
 
         self.compact(dead)
+    }
+
+    /// For [`Sel::fuse_mul_add`]: `srcs` read literals from more than one
+    /// constant-file register, which one instruction cannot (`within_caps`).
+    /// When every constant-file operand is a literal and their values, over
+    /// the lanes `mask` takes, fit one register already in the file (it holds
+    /// them or has free lanes for them), the operands are pointed at that
+    /// register and `true` is returned. The bits read are the same, so no
+    /// value moves; the file does not grow, and the registers read before
+    /// keep their values for any other reader.
+    ///
+    /// That is taylorInvSqrt's `1.79284291400159 - 0.85373472095314 * r` in
+    /// glmark2's noise shader: the two literals were placed when each was
+    /// first read, in two registers, and the `mul`/`add` stayed two
+    /// instructions where etnaviv emits one `mad` (noise rank N3).
+    ///
+    /// `false`, with nothing changed, when an operand is a uniform, the
+    /// groups exceed their caps anyway, or no register fits.
+    fn literals_in_one_register(&mut self, srcs: &mut [Option<SelSrc>; 3], mask: u8) -> Result<bool, SelectError> {
+        let mut per = [0usize; 8];
+        for src in srcs.iter().flatten() {
+            let Some(n) = per.get_mut(group_of(src) as usize) else { return Ok(false) };
+            *n += 1;
+        }
+        if !per.iter().enumerate().all(|(g, n)| *n <= group_cap(g as u8)) {
+            return Ok(false);
+        }
+        /* The literal each constant-file operand reads in each lane taken. */
+        let mut reads: [Option<[u32; 4]>; 3] = [None; 3];
+        let mut values = [0u32; 4];
+        let mut distinct = 0;
+        for (k, src) in srcs.iter().enumerate() {
+            let Some(SelSrc::Physical(p)) = src else { continue };
+            if p.group != build::RGROUP_UNIFORM_0 && p.group != build::RGROUP_UNIFORM_1 {
+                continue;
+            }
+            if p.group != build::RGROUP_UNIFORM_0 || p.amode != 0 || usize::from(p.reg) < self.first_literal {
+                return Ok(false);
+            }
+            let mut lanes = [0u32; 4];
+            for l in (0..4).filter(|l| mask & (1 << l) != 0) {
+                let Some(slot) =
+                    self.consts.as_slice().get(usize::from(p.reg) * 4 + usize::from(p.swizzle[l] & 3)).copied()
+                else {
+                    return Ok(false);
+                };
+                if slot != ConstSlot::literal(slot.data) {
+                    return Ok(false);
+                }
+                lanes[l] = slot.data;
+                if !values[..distinct].contains(&slot.data) {
+                    if distinct == 4 {
+                        return Ok(false);
+                    }
+                    values[distinct] = slot.data;
+                    distinct += 1;
+                }
+            }
+            reads[k] = Some(lanes);
+        }
+        if distinct == 0 {
+            return Ok(false);
+        }
+        let mut bits = [values[0]; 4];
+        bits[..distinct].copy_from_slice(&values[..distinct]);
+        /* Only registers wholly inside the file: `try_place` on one of
+         * them fills free lanes and never extends the file. */
+        let mut placed = None;
+        for reg in self.first_literal..self.consts.len() / 4 {
+            if let Some(sw) = self.try_place(reg, bits)? {
+                placed = Some((reg, sw));
+                break;
+            }
+        }
+        let Some((reg, sw)) = placed else { return Ok(false) };
+        let slot_of = |v: u32| sw[values[..distinct].iter().position(|x| *x == v).unwrap_or(0)];
+        let first = (0..4).find(|l| mask & (1 << l) != 0).unwrap_or(0);
+        for (src, lanes) in srcs.iter_mut().zip(reads) {
+            let (Some(SelSrc::Physical(p)), Some(lanes)) = (src.as_mut(), lanes) else { continue };
+            p.reg = reg as u16;
+            for l in 0..4 {
+                p.swizzle[l] = slot_of(lanes[if mask & (1 << l) != 0 { l } else { first }]);
+            }
+        }
+        Ok(true)
     }
 
     /// A blur tap's offset is one `mad` (rank 5' of
