@@ -148,6 +148,15 @@ pub struct Compiled {
     /// A stage the Mali's shader NIR path compiled for a program: the
     /// other stage's record key ([`SnirPartner`]).
     snir: SnirPartner,
+    /// A GC7000 fragment shader compiled with the link's row-per-varying
+    /// plan ([`VivRows::of_link`] when the vertex shader keeps apart the
+    /// varyings its own packing would share): its input list then shares no
+    /// row, which [`VivRows::of_fragment`] reads back as NONE, the plan that
+    /// lets a compile pack by itself. [`Base::of_record`] reads the written
+    /// out plan back instead ([`VivRows::of_list`]), so a variant compiled
+    /// again from this record keeps the layout the link checked. False for
+    /// every other record and GPU.
+    viv_rows_unshared: bool,
     /// What the code generator left in `ShcShader::priv_` before this
     /// record took the field (the Mali's `MaliShader`, in this record's
     /// keep extent, tagged by [`codegen_priv`]; null for the other GPUs):
@@ -550,14 +559,28 @@ impl Facts<'_> {
 }
 
 /// The varying rows a fragment shader's record was compiled with (GC7000,
-/// [`VivRows::of_fragment`]); NONE for every other record and GPU.
-fn viv_rows_of(stage: u32, sh: &ShcShader) -> VivRows {
+/// [`VivRows::of_fragment`], or [`VivRows::of_list`] for a record compiled
+/// with the link's row-per-varying plan, `unshared`,
+/// [`Compiled::viv_rows_unshared`]); NONE for every other record and GPU.
+fn viv_rows_of(stage: u32, sh: &ShcShader, unshared: bool) -> VivRows {
     #[cfg(feature = "gpu-vivante")]
     if stage == SHC_STAGE_FRAGMENT {
-        return VivRows::of_fragment(&sh.viv);
+        return if unshared { VivRows::of_list(&sh.viv) } else { VivRows::of_fragment(&sh.viv) };
     }
-    let _ = (stage, sh);
+    let _ = (stage, sh, unshared);
     VivRows::NONE
+}
+
+/// Whether a fragment shader compiled with the varying rows `plan` holds the
+/// row-per-varying layout that [`VivRows::of_fragment`] cannot tell from the
+/// one a compile alone packs by itself ([`Compiled::viv_rows_unshared`]).
+fn viv_rows_unshared(stage: u32, plan: &VivRows, sh: &ShcShader) -> bool {
+    #[cfg(feature = "gpu-vivante")]
+    if stage == SHC_STAGE_FRAGMENT && !plan.is_none() {
+        return VivRows::of_fragment(&sh.viv).is_none();
+    }
+    let _ = (stage, plan, sh);
+    false
 }
 
 /// The program a stage was compiled for by the Mali's shader NIR path
@@ -805,6 +828,7 @@ fn publish_as(
                 fs_reads,
                 consts: facts.consts,
                 snir: facts.snir,
+                viv_rows_unshared: viv_rows_unshared(stage, &facts.viv_rows, &shader),
                 backend_priv: shader.priv_,
             },
         )
@@ -1233,7 +1257,7 @@ impl Base {
             fs_reads: r.fs_reads,
             consts: r.consts,
             snir: r.snir,
-            viv_rows: viv_rows_of(r.stage, &r.shader),
+            viv_rows: viv_rows_of(r.stage, &r.shader, r.viv_rows_unshared),
         }
     }
 
@@ -4267,6 +4291,7 @@ mod cache_tests {
                     fs_reads: FsReads::NONE,
                     consts: LinkConsts::NONE,
                     snir: SnirPartner::NONE,
+                    viv_rows_unshared: false,
                     backend_priv: core::ptr::null(),
                 },
             )
