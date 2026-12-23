@@ -47,20 +47,28 @@
 //! | evalorder2_fs | functions.misc.argument_eval_order_2_fragment | glsl_to_nir: a right-hand side the IR computes ahead of a store to a local it reads |
 //! | uapi_random_54 | uniform_api.random.54 | glsl_to_nir: a structure holding a sampler and a value of the uniform block (gles2-triage O4) |
 //!
-//! [`RETURNS`] are the cases of the contract's return half. The aggregate
-//! returns are not built: they stop where they did (the record's refusal,
-//! lower.rs). The returns in loops are tests/mali_snir_retloop.rs's
-//! (cf.rs `call_returns` and `lower_returns`): Mesa's words but for a
-//! kept loop's pass counter, the back end's one deliberate deviation
-//! (src/shaderc/online/mali/snir/loop_cap.rs), left out of the compare as
-//! that test leaves it out (`mali_ref::differences_but_cap`).
+//! The contract's return half:
 //!
-//! | reference | case | state |
-//! |---|---|---|
-//! | mat3_fs, mat3_vs, mat4_vs | functions.datatypes.mat3_fragment, mat3_vertex, mat4_vertex | glsl_to_nir: a function that returns a matrix, a structure or an array |
-//! | mixed_rbc_vs | functions.control_flow.mixed_return_break_continue_vertex | Mesa's words but for the pass counter |
-//! | ret_dloop_dyn_vs | return.return_in_dynamic_loop_dynamic_vertex | the same |
-//! | ret_sloop_dyn_fs, ret_sloop_dyn_vs | return.return_in_static_loop_dynamic_fragment, return_in_static_loop_dynamic_vertex | Mesa's words |
+//! - a function that returns a matrix (`mat3 func(mat3 a) { return
+//!   -2.0*a; }`, functions.datatypes.mat3_fragment, mat3_vertex,
+//!   mat4_vertex): lower_jumps' return value, `return_tmp` and
+//!   `<name>_retval` are copies of the whole matrix, of the function's
+//!   class, which nir_lower_vars_to_ssa leaves nothing of; the record has
+//!   no value of it, the caller reads the columns (lower.rs
+//!   `close_call_record`, `inline_body`, which refuses a matrix computed in
+//!   another class than the function's). The literal's `neg` (`-2.0`,
+//!   which no GLSL pass folds before lower_mat_op_to_vec) is the
+//!   `mat_op_to_vec` temporary's value (from_ir/locals.rs
+//!   `negated_literal`);
+//! - the returns in loops (return.return_in_static_loop_dynamic_{fragment,
+//!   vertex}, in [`EQUAL`]; return_in_dynamic_loop_dynamic_vertex and
+//!   functions.control_flow.mixed_return_break_continue_vertex, in
+//!   [`CAPPED`]) are tests/mali_snir_retloop.rs's (cf.rs `call_returns` and
+//!   `lower_returns`). The programs of [`CAPPED`] keep a loop the back end
+//!   counts: Mesa's words but for that pass counter, the back end's one
+//!   deliberate deviation (src/shaderc/online/mali/snir/loop_cap.rs), left
+//!   out of the compare as that test leaves it out
+//!   (`mali_ref::differences_but_cap`).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -76,7 +84,10 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The programs that are Mesa's words in both stages, on the path and in
 /// the product: `shaders.functions.array_arguments.copy_{global,local}_
 /// {in,inout}_on_call_{fragment,vertex}` and
-/// `shaders.functions.misc.argument_eval_order_1_fragment`.
+/// `shaders.functions.misc.argument_eval_order_1_fragment`, and of the
+/// return half `shaders.functions.datatypes.{mat3_fragment, mat3_vertex,
+/// mat4_vertex}` and `shaders.return.return_in_static_loop_dynamic_
+/// {fragment,vertex}`.
 const EQUAL: &[&str] = &[
     "arr_global_in_fs",
     "arr_global_in_vs",
@@ -87,6 +98,11 @@ const EQUAL: &[&str] = &[
     "arr_local_inout_fs",
     "arr_local_inout_vs",
     "evalorder1_fs",
+    "mat3_fs",
+    "mat3_vs",
+    "mat4_vs",
+    "ret_sloop_dyn_fs",
+    "ret_sloop_dyn_vs",
 ];
 
 /// Mesa's words on the path; the product still refuses the program
@@ -96,9 +112,11 @@ const PATH_ONLY: &[&str] = &["uapi_random_81"];
 /// The programs that pass the sites and stop later (this file's head).
 const REST: &[&str] = &["evalorder2_fs", "uapi_random_54"];
 
-/// The return half's programs (this file's head).
-const RETURNS: &[&str] =
-    &["mat3_fs", "mat3_vs", "mat4_vs", "mixed_rbc_vs", "ret_dloop_dyn_vs", "ret_sloop_dyn_fs", "ret_sloop_dyn_vs"];
+/// Mesa's words but for a kept loop's pass counter, through the back
+/// end's entry points (this file's head):
+/// `shaders.functions.control_flow.mixed_return_break_continue_vertex` and
+/// `shaders.return.return_in_dynamic_loop_dynamic_vertex`.
+const CAPPED: &[&str] = &["mixed_rbc_vs", "ret_dloop_dyn_vs"];
 
 /// The refusal texts of the sites that are built now.
 const SITES: &[&str] = &[
@@ -201,25 +219,18 @@ fn the_rest_pass_the_sites() {
     }
 }
 
-/// The return half's programs are refused (by the record's name) or are
-/// Mesa's words: never other words, a kept loop's pass counter left out
-/// (`mali_ref::differences_but_cap`, as tests/mali_snir_retloop.rs).
+/// The programs of [`CAPPED`] are taken on the path and, through the
+/// back end's entry points, are Mesa's words but for a kept loop's pass
+/// counter (`mali_ref::differences_but_cap`, as
+/// tests/mali_snir_retloop.rs).
 #[test]
-fn the_return_half_is_refused_or_mesa_s_words() {
+fn the_capped_programs_are_mesa_s_words_but_for_the_pass_counter() {
     let _one = serial();
-    for name in RETURNS {
+    for name in CAPPED {
         let r = mali_ref::Reference::load(&full(name));
-        match on_the_path(&r) {
-            Err(e) => println!("{name}: refused: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: Mesa's words: move it to EQUAL"),
-            Ok(d) => {
-                /* through the back end's entry points, with and without
-                 * the counter */
-                let capped =
-                    mali_ref::outcome(&full(name)).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-                assert!(capped.is_empty(), "{name}: the path differs:\n  {}", d.join("\n  "));
-                println!("{name}: Mesa's words but for the pass counter");
-            }
-        }
+        on_the_path(&r).unwrap_or_else(|e| panic!("{name}: the path refuses: {e}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+        let d = mali_ref::differences_but_cap(&r, &pair);
+        assert!(d.is_empty(), "{name}: differs from its reference:\n  {}", d.join("\n  "));
     }
 }
