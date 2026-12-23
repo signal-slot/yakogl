@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Console text of the STM32MP257F-DK mp2_powercycle_loop probe, run 1 at 820b658f, read back from raw SD sectors (MP2_SDLOG=1), cut as README.md says.
