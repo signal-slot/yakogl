@@ -93,8 +93,8 @@ use crate::ds_retention::{self, Plane};
 use crate::msaa_hw::mali as msaa_hw;
 use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
 use crate::osal::mali::{
-    OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OSAL_QUERY_MALI_FRAME_OPEN, OSAL_QUERY_MALI_GPU,
-    OSAL_QUERY_MALI_TILER_HEAP,
+    OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OsalMaliThreads, OSAL_QUERY_MALI_FRAME_OPEN, OSAL_QUERY_MALI_GPU,
+    OSAL_QUERY_MALI_THREADS, OSAL_QUERY_MALI_TILER_HEAP,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_MEM_GPU_EXEC};
 use crate::shaderc::online::mali::{MaliShader, Table};
@@ -135,6 +135,12 @@ pub const INVALID_OSAL_BUFFER: &str = "mali: an OSAL buffer has no 8-byte-aligne
 /// back end's.
 pub const NO_MALI_PROGRAM: &str =
     "mali: the draw's shaders carry no Mali program (a record the Valhall back end did not make)";
+/// A draw whose program uses thread-local storage ([`MaliShader::tls_size`])
+/// on an OSAL that does not answer [`OSAL_QUERY_MALI_THREADS`]: the
+/// frame's storage is sized from the GPU's thread counts, as Mesa's
+/// `pan_get_total_stack_size`, and without them it is not built.
+pub const NOT_BUILT_THREAD_COUNTS: &str =
+    "mali: a program that uses thread-local storage, on an OSAL that does not give the GPU's thread counts (OSAL_QUERY_MALI_THREADS)";
 /// A fence wait ran out of time ([`WAIT_US`]): the frame's slot stays in
 /// flight ([`SLOT_STILL_IN_FLIGHT`]).
 pub const WAIT_TIMED_OUT: &str = "mali: a frame's fence wait timed out; its slot stays in flight";
@@ -371,6 +377,10 @@ pub extern "C" fn mali_shutdown() {
 pub struct ShaderInput<'a> {
     pub code: &'a [u8],
     pub meta: ShaderMeta<'a>,
+    /// The bytes of thread-local storage a thread of it uses
+    /// ([`StageMeta::tls_size`]): the uploaded program's
+    /// [`frame::Program::tls_size`].
+    pub tls_size: u32,
 }
 
 /* The frame memory: one slot holds the open frame while the other may still
@@ -441,6 +451,13 @@ struct Slot {
     /// slot's later frames; given back at shutdown, or when one that holds
     /// nothing of the open frame is too small for a block.
     data_chunks: [OsalGpuMem; POOL_CHUNKS - 1],
+    /// The thread-local storage of the slot's frames
+    /// ([`thread_storage`]): made when a frame's program first uses it,
+    /// grown when one needs more, kept for the slot's later frames and
+    /// given back at shutdown. Each slot has its own, as Mesa gives each
+    /// batch its own (`panfrost_batch_get_scratchpad`, pan_job.c:421-441):
+    /// a frame in flight never shares it with the one being recorded.
+    tls: OsalGpuMem,
     in_flight: Option<InFlight>,
 }
 
@@ -907,6 +924,11 @@ struct MaliState {
     /// The GPU's model, found at init ([`super::model::model`]); `None`
     /// before init and after shutdown.
     model: Option<&'static super::model::Model>,
+    /// The GPU's thread counts ([`OSAL_QUERY_MALI_THREADS`]), which size a
+    /// frame's thread-local storage; `None` when the OSAL does not answer
+    /// (a program that uses the storage is then refused,
+    /// [`NOT_BUILT_THREAD_COUNTS`]).
+    threads: Option<frame::GpuThreads>,
     user_regs: u32,
     ctx: Option<frame::Context>,
     context: OsalGpuMem,
@@ -967,12 +989,17 @@ struct MaliState {
     row_copies_noted: u32,
 }
 
-const NO_SLOT: Slot =
-    Slot { mem: [OsalGpuMem::ZERO; 5], data_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1], in_flight: None };
+const NO_SLOT: Slot = Slot {
+    mem: [OsalGpuMem::ZERO; 5],
+    data_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
+    tls: OsalGpuMem::ZERO,
+    in_flight: None,
+};
 
 static STATE: Global<MaliState> = Global::new(MaliState {
     up: false,
     model: None,
+    threads: None,
     user_regs: 0,
     ctx: None,
     context: OsalGpuMem::ZERO,
@@ -1160,6 +1187,24 @@ fn query<T>(what: u32, out: &mut T) -> Result<(), i32> {
     Ok(())
 }
 
+/// The GPU's thread counts, or `None` when the OSAL does not answer
+/// [`OSAL_QUERY_MALI_THREADS`] (an optional query: no line is logged) or
+/// answers no thread or no core.
+fn query_threads() -> Option<frame::GpuThreads> {
+    let q = osal::ops().and_then(|o| o.query)?;
+    let mut t = OsalMaliThreads::default();
+    // SAFETY: `t` is a valid exclusive out-parameter of the size passed.
+    let rc = unsafe {
+        q(
+            OSAL_QUERY_MALI_THREADS,
+            (&mut t as *mut OsalMaliThreads).cast::<c_void>(),
+            core::mem::size_of::<OsalMaliThreads>(),
+        )
+    };
+    (rc == 0 && t.max_threads != 0 && t.shader_present != 0)
+        .then(|| frame::GpuThreads::of(t.max_threads, t.shader_present))
+}
+
 /// A buffer of the OSAL's, with an 8-byte-aligned CPU mapping.
 fn alloc(size: usize, flags: u32, out: &mut OsalGpuMem) -> Result<(), i32> {
     let rc = osal::gpu_alloc(0, size, flags, out);
@@ -1333,6 +1378,10 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     };
     g.model = Some(model);
     g.user_regs = user_regs;
+    /* the thread counts, optional: Mesa's `dev->thread_tls_alloc` and
+     * `dev->core_id_range` (pan_props.c), read only to size the storage
+     * of a program that uses thread-local storage */
+    g.threads = query_threads();
     glog!(
         "mali: gpu_id {:#010x} ({}, core_features {:#x}), tiler_features {:#x}, {} user registers; tiler heap ctx {:#x}, first chunk {:#x}, chunk {:#x}",
         gpu.gpu_id,
@@ -1406,7 +1455,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
 /// Give every buffer back (nothing may be in flight).
 fn release(g: &mut MaliState) {
     for s in &mut g.slots {
-        for m in s.mem.iter_mut().chain(&mut s.data_chunks) {
+        for m in s.mem.iter_mut().chain(&mut s.data_chunks).chain(core::iter::once(&mut s.tls)) {
             osal::gpu_free(m);
         }
         s.in_flight = None;
@@ -1434,6 +1483,7 @@ fn release(g: &mut MaliState) {
     g.ctx = None;
     g.next = 0;
     g.model = None;
+    g.threads = None;
 }
 
 /* ---- the clear program --------------------------------------------------- */
@@ -2035,8 +2085,14 @@ fn add_gl_draw(
     let fs_tex = stage_textures(d, false, views, &mut a.data)?;
     let vs_tex = stage_textures(d, true, views, &mut a.data)?;
     let programs = (
-        frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, vs.code, vs.meta)?,
-        frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, fs.code, fs.meta)?,
+        frame::Program {
+            tls_size: vs.tls_size,
+            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, vs.code, vs.meta)?
+        },
+        frame::Program {
+            tls_size: fs.tls_size,
+            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, fs.code, fs.meta)?
+        },
     );
     /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
     let mut vs_buf = [0u32; program::UNIFORM_WORDS_MAX];
@@ -2966,7 +3022,13 @@ fn programs<'a>(d: &GlesDraw, metas: &'a mut Option<(StageMeta, StageMeta)>) -> 
         let attrs = MaliShader::of(&*d.vs).map_or(&[][..], |r| r.attributes);
         (program::code_bytes(&*d.vs)?, program::code_bytes(&*d.fs)?, attrs)
     };
-    Ok(((ShaderInput { code: vc, meta: vm.meta() }, ShaderInput { code: fc, meta: fm.meta() }), attrs))
+    Ok((
+        (
+            ShaderInput { code: vc, meta: vm.meta(), tls_size: vm.tls_size() },
+            ShaderInput { code: fc, meta: fm.meta(), tls_size: fm.tls_size() },
+        ),
+        attrs,
+    ))
 }
 
 /* ---- depth/stencil buffers and planes ------------------------------------ */
@@ -3469,7 +3531,7 @@ fn end_open(g: &mut MaliState) -> i32 {
 
 /// [`end_open`]'s work on the open frame.
 fn submit_open(g: &mut MaliState) -> i32 {
-    let Some(o) = g.open.take() else {
+    let Some(mut o) = g.open.take() else {
         return 0;
     };
     let Some(ctx) = g.ctx else {
@@ -3500,6 +3562,11 @@ fn submit_open(g: &mut MaliState) -> i32 {
         }
         _ => None,
     };
+    /* the draws' thread-local storage, in the slot's own buffer, before
+     * the frame's end names it (Mesa allocates at the batch's submit) */
+    if let Err(e) = thread_storage(g, &mut o) {
+        return lost(frame_error(e));
+    }
     let slot = g.slots[o.slot];
     /* no slot holds samples of a target this frame writes, until it is
      * submitted: its own slot, if it keeps its samples, then holds them */
@@ -3779,6 +3846,38 @@ fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
     true
 }
 
+/// The open frame's thread-local storage (`frame::alloc_thread_storage`,
+/// Mesa's `panfrost_batch_get_scratchpad` at the batch's submit): nothing
+/// for a frame whose programs use none, which ends exactly as before.
+/// Otherwise the slot's buffer ([`Slot::tls`]), made or grown to the
+/// frame's [`frame::tls_total_bytes`] for the GPU's thread counts and a
+/// page more (the storage is 4096-aligned in it), becomes the frame's.
+/// The slot is the open frame's, which the GPU does not read, and its
+/// earlier frames completed before it opened, so its buffer can be given
+/// back and made again.
+fn thread_storage(g: &mut MaliState, o: &mut OpenFrame) -> Result<(), FrameError> {
+    let need = o.frame.tls_size;
+    if need == 0 {
+        return Ok(());
+    }
+    let threads = g.threads.ok_or(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS))?;
+    let bytes = frame::tls_total_bytes(need, threads)
+        .and_then(|b| b.checked_add(4096))
+        .ok_or(FrameError::NotBuilt(frame::NOT_BUILT_TLS_SIZE))?;
+    let m = &mut g.slots[o.slot].tls;
+    if m.cpu.is_null() || m.size < bytes {
+        osal::gpu_free(m);
+        if alloc(bytes, OSAL_MEM_DATA, m).is_err() {
+            osal::gpu_free(m);
+            return Err(FrameError::NotBuilt(frame::NOT_BUILT_TLS_SIZE));
+        }
+        glog!("mali: thread-local storage of {} bytes ({} a thread)", m.size, need);
+    }
+    // SAFETY: the slot's own buffer, which the GPU does not read (above).
+    let mut arena = Arena::new("tls", m.gpu, unsafe { bytes_of(m) })?;
+    frame::alloc_thread_storage(&mut o.frame, &mut arena, threads)
+}
+
 /// Whether a draw failed only for the open frame's room: an arena or the
 /// stream full, as the frame builder or a program upload reports it.
 fn no_room(e: &FrameError) -> bool {
@@ -3798,6 +3897,11 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     if d.index_count != 0 {
         let mut metas = None;
         programs(d, &mut metas)?;
+        /* a program that uses thread-local storage needs the GPU's thread
+         * counts to size it at the frame's end */
+        if metas.is_some_and(|(v, f)| v.tls_size().max(f.tls_size()) != 0) && g.threads.is_none() {
+            return Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS)));
+        }
     }
     let Some(ctx) = g.ctx.filter(|_| g.up) else {
         glog_once!("{}", NO_MALI_OSAL);
