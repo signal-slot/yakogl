@@ -103,8 +103,8 @@ pub(super) const LOOK_UPS: &[&str] = &[
 ];
 
 /// `GL_SAMPLER_2D`, `GL_SAMPLER_CUBE`.
-const GL_SAMPLER_2D: u16 = 0x8B5E;
-const GL_SAMPLER_CUBE: u16 = 0x8B60;
+pub(super) const GL_SAMPLER_2D: u16 = 0x8B5E;
+pub(super) const GL_SAMPLER_CUBE: u16 = 0x8B60;
 
 /// One look-up the translation builds ([`look_ups`]).
 #[derive(Clone, Copy, Debug)]
@@ -351,22 +351,43 @@ struct Member {
     total: u16,
 }
 
+/// Whether the structure uniform `root` holds a value of the uniform block
+/// too (a row of it with a word).
+fn holds_values(m: &Module<'_>, root: &str) -> bool {
+    m.uniforms
+        .iter()
+        .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && u.name.len() > root.len() && root_of(u.name) == root)
+}
+
+/// Whether the stage reads a value of the block of the structure uniform
+/// `root` (a `LoadUniform` of a word of one of its rows).
+fn reads_values(m: &Module<'_>, root: &str) -> bool {
+    m.instrs.iter().any(|op| {
+        let &Op::LoadUniform { dword_off, .. } = op else { return false };
+        m.uniforms.iter().any(|u| {
+            u.dword_off != SHC_UNIFORM_NO_BLOCK
+                && u.name.len() > root.len()
+                && root_of(u.name) == root
+                && (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1)))
+                    .contains(&u32::from(dword_off))
+        })
+    })
+}
+
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// Refused by name: a structure that holds a value of the block too (its
-/// variable is the whole structure until the split, whose uniform words
-/// the translation does not place), a member inside two arrays of
+/// Refused by name: an array of structures that holds a value of the
+/// block too (Mesa may shrink it, `update_array_sizes`), a member inside
+/// two arrays of
 /// structures, and a sampler array inside an array of structures (both
 /// arrays of arrays, `glsl_get_aoa_size`).
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
-    let block = m
-        .uniforms
-        .iter()
-        .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && root_of(u.name) == root && u.name.len() > root.len());
-    if block {
-        return Err(shape("a structure holding a sampler and a value of the uniform block"));
+    if holds_values(m, root) && d.name.as_bytes().get(root.len()) == Some(&b'[') {
+        /* gl_nir_link_uniforms' update_array_sizes may shrink it
+         * (lower_samplers.rs `opaque_indices`) */
+        return Err(shape("an array of structures holding a sampler and a value of the uniform block"));
     }
     let arrays = d.name.matches("].").count();
     if arrays > 1 {
@@ -404,10 +425,17 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
 /// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
 /// would shrink. So a structure some of whose samplers no look-up of the
 /// stage reads is refused, not numbered differently from Mesa.
+///
+/// A structure that holds values of the block too is the translation's
+/// whole variable with its sampler fields (struct_uniforms.rs), which
+/// `opaque_indices` numbers as Mesa does, read or not, while the stage
+/// reads one of its values ([`reads_values`]); with none read the dead
+/// variable pass drops it, and its samplers are as a structure of samplers
+/// only.
 fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
     for l in looks {
         let d = m.uniforms[usize::from(l.uniform)];
-        if !d.name.contains('.') {
+        if !d.name.contains('.') || reads_values(m, root_of(d.name)) {
             continue;
         }
         for (j, u) in struct_rows(m, root_of(d.name)) {
@@ -418,6 +446,32 @@ fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> 
                         "a structure some of whose samplers no look-up of the stage reads (Mesa numbers them all)",
                     ));
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A structure that holds samplers and values whose values the stage
+/// reads is the translation's variable among the block's uniforms
+/// ([`Tx::declare_uniforms`]), before every sampler variable, and
+/// `opaque_indices` numbers its samplers where it stands; Mesa numbers
+/// them in the source's order. So a look-up of a sampler declared before
+/// such a structure (the front end's units are in the source's order) is
+/// refused, not numbered differently from Mesa.
+fn struct_holder_first(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
+    for u in m.uniforms.iter().filter(|u| u.dword_off == SHC_UNIFORM_NO_BLOCK && u.name.contains('.')) {
+        let root = root_of(u.name);
+        if !holds_values(m, root) || !reads_values(m, root) {
+            continue;
+        }
+        let first = struct_rows(m, root).map(|(_, r)| r.binding).min().unwrap_or(u.binding);
+        for l in looks {
+            let d = m.uniforms[usize::from(l.uniform)];
+            if d.binding < first && !(d.name.contains('.') && root_of(d.name) == root) {
+                return Err(shape(
+                    "a look-up of a sampler declared before a structure holding samplers and values of the uniform block",
+                ));
             }
         }
     }
@@ -628,6 +682,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// gl_nir_linker.c:4146-4152) before `opaque_indices` numbers them.
     fn declare_samplers(&mut self) -> Result<(), PassError> {
         let m = self.m;
+        struct_holder_first(m, self.looks)?;
         /* (first unit, the row of the look-up, its dimension) */
         let mut order = [(0u8, 0usize, SamplerDim::D2); lower_samplers::MAX_SAMPLERS];
         let mut n = 0;
