@@ -16,10 +16,7 @@
 //!   `random.conditionals.<stage>.<n>`; the old path differs outside the
 //!   reduction chain on five of them (tests/mali_c1_vredchain.rs
 //!   `the_other_random_programs_match_mesa`), vertex 20 and 88 are its
-//!   equal ones. `combined.84` is not here: its words are Mesa's, but its
-//!   vertex shader writes a flat varying, which `product::compile_program`
-//!   still refuses ("the frame's provoking-vertex rule", plan item
-//!   flat-vary-b).
+//!   equal ones.
 //!
 //! Each source is the dEQP-GLES2 text (VK-GL-CTS 93bca01) of the
 //! reference it names in its `.license` file; Mesa 26.2.1's words are in
@@ -48,7 +45,7 @@ fn references() -> Vec<String> {
             v.push(format!("deqp_snir_lo1_vminmax_{op}_mediump_{shape}"));
         }
     }
-    for n in ["vertex_5", "vertex_15", "vertex_17", "vertex_20", "vertex_44", "vertex_88", "combined_59"] {
+    for n in ["vertex_5", "vertex_15", "vertex_17", "vertex_20", "vertex_44", "vertex_88", "combined_59", "combined_84"] {
         v.push(format!("deqp_snir_lo1_vredchain_rnd_conditionals_{n}"));
     }
     v
