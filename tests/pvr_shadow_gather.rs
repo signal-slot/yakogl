@@ -559,6 +559,11 @@ fn compare(op: u8, dref: f32, x: f32) -> f32 {
 /// compared, weighted, the levels mixed), within one in 255 as the 2D test.
 /// Returns the pixels' model values.
 fn draw_shadow_pcf(sampler: &str, type_: u8, mag: u8, min: u8, mip: u8) -> Vec<f32> {
+    draw_shadow_pcf_at(sampler, type_, mag, min, mip, [0.31, -0.42, 0.9])
+}
+
+/// `draw_shadow_pcf` for a cube look-up along `dir`.
+fn draw_shadow_pcf_at(sampler: &str, type_: u8, mag: u8, min: u8, mip: u8, dir: [f32; 3]) -> Vec<f32> {
     let cube = type_ == GLES_TEXTYPE_CUBE;
     let op = 4u8;
     let t = GlesTextureBind { type_, layers: 4, ..bind(mag, min, mip, op) };
@@ -576,7 +581,6 @@ fn draw_shadow_pcf(sampler: &str, type_: u8, mag: u8, min: u8, mip: u8) -> Vec<f
      * level of detail from the quad's derivatives; an array's layer 1 */
     let layer = 1u32.min(usc_exec::tex_depth(marker));
     let (c3, st, lambda) = if cube {
-        let dir = [0.31f32, -0.42, 0.9];
         let dd = [dir.map(|x| quad(x, "fdsx")), dir.map(|x| quad(x, "fdsy"))];
         let (face, st, grads) = cube_face(dir, Some(dd));
         (dir, (face, st), lambda_of(grads.unwrap(), w0))
@@ -684,5 +688,22 @@ fn a_2d_array_shadow_look_up_gathers_through_the_gather_sampler() {
         runs += 1;
     }
     assert_eq!(runs, 4);
+    assert!(fractions.iter().any(|f| 0.0 < *f && *f < 1.0), "no fractional percentage-closer value: {fractions:?}");
+}
+
+/// A cube look-up whose 2x2 footprint crosses a face edge (+Z face, s near
+/// 1) and one that crosses a corner (s and t both near 1), NEAREST and
+/// LINEAR within the level and with and without mipmaps, each pixel checked
+/// against the cube model (an edge tap on the neighbour face, a corner tap
+/// the mean of the other three). The NEAREST within-level filter (mag 0,
+/// min 0) is among the binds.
+#[test]
+fn a_cube_shadow_look_up_across_a_face_edge_and_a_corner_gathers_per_texel() {
+    let mut fractions = Vec::new();
+    for dir in [[0.97f32, -0.1, 1.0], [-0.98, 0.2, 1.0], [0.2, 0.97, 1.0], [0.98, 0.97, 1.0], [-0.97, -0.98, 1.0]] {
+        for (mag, min, mip) in [(0u8, 0u8, 0u8), (0, 0, 2), (1, 1, 0), (1, 1, 2)] {
+            fractions.extend(draw_shadow_pcf_at("samplerCubeShadow", GLES_TEXTYPE_CUBE, mag, min, mip, dir));
+        }
+    }
     assert!(fractions.iter().any(|f| 0.0 < *f && *f < 1.0), "no fractional percentage-closer value: {fractions:?}");
 }
