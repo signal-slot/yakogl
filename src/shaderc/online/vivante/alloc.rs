@@ -1609,6 +1609,8 @@ fn allocate<I: IntoIterator<Item = u8>>(
         }
         busy[reg] = [last as i32; 4];
     }
+    /* Each input's own end, before any value is placed (`shares_input`). */
+    let input_busy: [i32; MAX_TEMPS as usize] = core::array::from_fn(|reg| busy[reg][0]);
     /* In order of increasing start point, not VReg index.
      *
      * Live ranges are intervals, and for interval graphs greedy colouring in
@@ -1747,6 +1749,40 @@ fn allocate<I: IntoIterator<Item = u8>>(
             let reg = copied_input(s)?;
             (!reserved[reg] && busy[reg].iter().all(|&b| b == r.first as i32)).then_some(reg)
         });
+        /* An output born by a plain copy of an input that is read again later
+         * (terrain.vert's `vUv = uv`, `uv` then fetched twice) may share the
+         * input's register: from the copy on both hold the same value, so
+         * the readers of either read what they read before, and the copy is
+         * a `mov` onto itself that `drop_identity_movs` deletes. Only when
+         * nothing writes the output again before the input's last read, so
+         * the input is never overwritten while it is live, and not in a
+         * program with a loop. The register stays busy to the later of the
+         * two ends. */
+        let mut shares_input: Option<(usize, i32)> = None;
+        let prefer = prefer.or_else(|| {
+            if lane.is_some() || has_back_edge {
+                return None;
+            }
+            let s = sel.get(r.first)?;
+            if !matches!(s.dst, Some(SelDst::Fixed { reg, .. }) if pseudo_of(reg) == Some(v as u32)) {
+                return None;
+            }
+            let reg = copied_input(s)?;
+            let last = input_busy[reg];
+            let writes_v = |s: &SelInstr| match s.dst {
+                Some(SelDst::Fixed { reg, .. }) => pseudo_of(reg) == Some(v as u32),
+                Some(SelDst::Virtual { v: d, .. }) => d.0 as usize == v,
+                _ => false,
+            };
+            let ok = !reserved[reg]
+                && last > r.first as i32
+                && busy[reg].iter().all(|&b| b == last)
+                && !sel[r.first + 1..=last as usize].iter().any(writes_v);
+            ok.then(|| {
+                shares_input = Some((reg, last));
+                reg
+            })
+        });
         /* The caller's register for one output (the colour-output knob):
          * first, ahead of a dying copy source. */
         let prefer = match out_prefer {
@@ -1759,6 +1795,10 @@ fn allocate<I: IntoIterator<Item = u8>>(
         'regs: for reg in prefer.into_iter().chain(0..MAX_TEMPS as usize) {
             if reserved[reg] {
                 continue;
+            }
+            if shares_input.is_some_and(|(sr, _)| sr == reg) && Some(reg) == prefer {
+                placed = Some((reg, r.comps));
+                break;
             }
             if (partial_output || partial_input_copy) && Some(reg) == prefer {
                 if (0..4).all(|c| r.comps & (1 << c) == 0 || busy[reg][c] <= r.first as i32) {
@@ -1791,7 +1831,10 @@ fn allocate<I: IntoIterator<Item = u8>>(
         };
         for (c, slot) in busy[reg].iter_mut().enumerate() {
             if lanes & (1 << c) != 0 {
-                *slot = r.last as i32;
+                *slot = match shares_input {
+                    Some((sr, last)) if sr == reg => (r.last as i32).max(last),
+                    _ => r.last as i32,
+                };
             }
         }
         phys[v] = reg as u16;
