@@ -39,6 +39,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fragout_f16_spill
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 
 use std::collections::BTreeMap;
