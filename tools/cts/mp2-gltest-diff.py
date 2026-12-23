@@ -4,7 +4,9 @@
 """Diff a STM32MP257F-DK gl_test run against the i.MX8MP baseline (roadmap P9).
 
     tools/cts/mp2-gltest-diff.py --baseline LOG [--baseline LOG]... [--set lib.rs]
-                                 [--expected FILE] [--report-only] RESULT...
+                                 [--expected FILE] [--report-only]
+                                 [--slice DIR --commit SHA --date YYYY-MM-DD [--scope TEXT]]
+                                 RESULT...
 
 RESULT is a DK gl_test UART log or a result list parsed from one. Read:
   "gl_test: case N <name>: PASS|FAIL|TIMEOUT|SKIP[ (why)]"   (runner verdict line)
@@ -14,7 +16,16 @@ RESULT is a DK gl_test UART log or a result list parsed from one. Read:
         returns -3, the tally counts a skip, and no verdict line follows. Only
         where the case has no PASS/FAIL/TIMEOUT/SKIP verdict line of its own)
   "N PASS|FAIL|TIMEOUT|SKIP"                                  (a result list)
-Several inputs are merged, the last line of a case wins. A UART timestamp
+A RESULT may also be a run directory of tools/board-stm32mp2.sh (meta.txt and
+console.txt). Its meta.txt console_source= is the console's source (uart when
+absent). A blind run read back from raw SD sectors (MP2_SDLOG=1,
+console_source=sdlog) counts only when the console is whole: sdlog=ok, no
+sdlog_lost= (the ring did not wrap), not row_eligible=no, and the image's end
+line ("mp2: <why>: PSCI SYSTEM_RESET at <n> ms"); otherwise the input is
+REFUSED (exit 2, nothing written): a case with no line is not a failure. A
+console_source=ramlog run is refused too. A log's source is the `console=`
+of the last runner verdict line in it (tools/cts/mp2-deqp-results.py's
+reader, which this tool shares). Several inputs are merged, the last line of a case wins. A UART timestamp
 prefix is ignored.
 
 The baseline is the i.MX8MP's own gl_test record: one or more --baseline
@@ -33,10 +44,27 @@ Classes (a count line and the sorted case numbers each):
   skipped   skipped on the DK but not by the i.MX8MP, or the other way round
   missing   a case of the regression set with no verdict on the DK
 
+The lane-z A/B image (GL_TEST_MP2_LANE_Z_AB) runs the cases once per arm; each
+arm starts "gl_test: lane-z arm <mode> <name>: gc_debug_set_lane_z_literals(<mode>)"
+and ends "gl_test: lane-z arm <mode> <name>: rc <rc>". The merge above is
+last line wins, so a diff reads the last arm (arm 0, the image's own result).
+
+--slice DIR (with --commit, the full sha, and --date) writes DIR/slice.txt
+(board=mp2, set=gltest, result=cases, scope= naming console_source=) and
+DIR/cases.tsv from the RESULT consoles, then checks DIR with slices.py's
+own check; DIR is named <date>-mp2-gltest-<sha8>[-suffix]. Cases of a console
+with arms are kept apart: "gl_test.<N>.<name> lane_z=<mode>@<k>", <k> the
+arm's turn among the arms of that mode (the order 0,5,6,0,8,0,9,0,7,0 is
+lane_z=0@1, 5@1, 6@1, 0@2, 8@1, 0@3, ...); a case outside every arm (a
+console without arms) is gl_test.<N>.<name>. The consoles are the
+session's to redact and add to DIR. Only the --slice mode needs the
+inputs to be consoles; the diff's classes are printed as before.
+
 Last line: "mp2-gltest-diff: new N, flaky F, expected E, missing M". Exit 1 when
 N > 0 or M > 0, unless --report-only; 2 on a usage or input error.
 """
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -48,6 +76,99 @@ SELF_SKIP = re.compile(r"gl_test: case (\d+) \S+: .*\bSKIP\b")
 SKIPPED = re.compile(r"gl_test: case (\d+) skipped\b")
 LIST = re.compile(r"^\s*(\d+)\s+(PASS|FAIL|TIMEOUT|SKIP)\s*$")
 FAILS = ("FAIL", "TIMEOUT")
+ARM_BEGIN = re.compile(r"gl_test: lane-z arm (\d+) (\S+): (?!rc -?\d+\s*$)")
+ARM_END = re.compile(r"gl_test: lane-z arm (\d+) (\S+): rc (-?\d+)\s*$")
+CASE_LINE = re.compile(r"(?<![A-Za-z0-9_])gl_test: case (\d+) ([^:\n]*): (PASS|FAIL|TIMEOUT|SKIP)\b ?(.*)$")
+WORD = {"PASS": "Pass", "FAIL": "Fail", "TIMEOUT": "Timeout", "SKIP": "NotSupported"}
+SOURCE_WHY = {
+    "sdlog": "MP2_SDLOG=1, the printk ring read back from raw SD sectors",
+    "external": "a blind run's console handed in by board-stm32mp2.sh judge",
+    "uart": "a serial capture",
+}
+
+
+def load(fname, modname):
+    spec = importlib.util.spec_from_file_location(modname, os.path.join(HERE, fname))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def console(path):
+    """(text, source) of a RESULT: a console or result list file, or a run
+    directory. A blind SD-channel console that is not whole is refused (the
+    reader of mp2-deqp-results.py, which raises Refused)."""
+    mod = load("mp2-deqp-results.py", "mp2_deqp_results")
+    try:
+        _, text, src = mod.read_input(path)
+    except mod.Refused as e:
+        raise ValueError("REFUSED: %s: %s" % (path, e))
+    return text, src
+
+
+def arms_of(text):
+    """[(mode, name, k, [case lines])] of a lane-z A/B console, k the turn of
+    that mode among the arms; [] when there is no arm line"""
+    arms, cur, turn = [], None, {}
+    for l in text.replace("\0", "").replace("\r", "").splitlines():
+        m = ARM_END.search(l)
+        if m:
+            cur = None
+            continue
+        m = ARM_BEGIN.search(l)
+        if m:
+            mode = int(m.group(1))
+            turn[mode] = turn.get(mode, 0) + 1
+            cur = (mode, m.group(2), turn[mode], [])
+            arms.append(cur)
+            continue
+        if cur is not None:
+            cur[3].append(l)
+    return arms
+
+
+def slice_cases(texts):
+    """{case: (status, value, detail)} of consoles; an arm's cases carry
+    ' lane_z=<mode>@<k>' (the arm's own lines only)"""
+    out = {}
+    for text in texts:
+        arms = arms_of(text)
+        if not arms:
+            segs = [("", text.replace("\0", "").replace("\r", "").splitlines())]
+        else:
+            segs = [(" lane_z=%d@%d" % (m, k), ls) for m, _, k, ls in arms]
+        for suffix, ls in segs:
+            for l in ls:
+                m = CASE_LINE.search(l)
+                if m:
+                    det = re.sub(r"\s+", " ", m.group(4)).strip().strip("()")
+                    out["gl_test.%s.%s%s" % (m.group(1), m.group(2).strip(), suffix)] = (WORD[m.group(3)], "-", det)
+    return out
+
+
+def write_slice(a, texts, sources):
+    sl = load("slices.py", "slices")
+    d = a.slice
+    name = os.path.basename(os.path.normpath(d))
+    srcs = sorted(set(sources))
+    how = "console_source=%s (%s)" % (",".join(srcs), "; ".join(SOURCE_WHY.get(x, x) for x in srcs))
+    scope = "%s; %s" % (a.scope, how) if a.scope else how
+    cases = slice_cases(texts)
+    if not cases:
+        raise ValueError("the inputs have no gl_test case line")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "slice.txt"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(list(sl.LICENCE) + [
+            "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
+            "board=mp2", "set=gltest", "commit=" + a.commit, "date=" + a.date, "result=cases",
+            "scope=" + " ".join(scope.split())]) + "\n")
+    with open(os.path.join(d, "cases.tsv"), "w", encoding="utf-8") as fh:
+        fh.write(sl.cases_text("%s: one line per case, read from gl_test consoles (%d) by tools/cts/mp2-gltest-diff.py --slice"
+                               % (name, len(texts)), cases))
+    _, _, probs = sl.check_dir(d)
+    for p in probs:
+        print("%s: %s" % (d, p), file=sys.stderr)
+    return 1 if probs else 0
 
 
 def read(path):
@@ -116,17 +237,36 @@ def main():
                     default=os.path.join(ROOT, "driver/tools/pvrlab/runner/src/lib.rs"))
     ap.add_argument("--expected", default=os.path.join(HERE, "mp2-gltest-expected.txt"))
     ap.add_argument("--report-only", action="store_true")
+    ap.add_argument("--slice", metavar="DIR", help="also write DIR/slice.txt and DIR/cases.tsv")
+    ap.add_argument("--commit", help="with --slice: the full sha of the image's commit")
+    ap.add_argument("--date", help="with --slice: the run day, YYYY-MM-DD")
+    ap.add_argument("--scope", help="with --slice: what ran (scope= text, before the console source)")
     a = ap.parse_args()
+    if a.slice and not (a.commit and a.date):
+        ap.error("--slice needs --commit and --date")
+    if not a.slice and (a.commit or a.date or a.scope):
+        ap.error("--commit, --date and --scope are for --slice")
     try:
         order = set_order(read(a.setsrc))
         base_skip, base_flaky = baseline(a.baseline)
         expected = expected_cases(a.expected)
-        got = {}
+        got, texts, sources = {}, [], []
         for p in a.result:
-            got.update(scan(read(p)))
+            text, src = console(p)
+            texts.append(text)
+            sources.append(src)
+            got.update(scan(text))
     except (OSError, ValueError) as e:
         print("mp2-gltest-diff: %s" % e, file=sys.stderr)
         return 2
+
+    if a.slice:
+        try:
+            if write_slice(a, texts, sources):
+                return 1
+        except (OSError, ValueError) as e:
+            print("mp2-gltest-diff: %s" % e, file=sys.stderr)
+            return 2
 
     fail = {c for c, s in got.items() if s in FAILS}
     new = sorted(fail - expected - base_flaky)

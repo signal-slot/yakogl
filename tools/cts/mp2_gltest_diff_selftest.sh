@@ -133,5 +133,62 @@ chk "real set: cases missing from a 7-case log" grep -q 'missing [0-9]*$' <<<"$o
 chk "real expected list has no cases" test "$(grep -c '^[0-9]' "$HERE/mp2-gltest-expected.txt")" -eq 0
 chk "every expected line has a reason" test -z "$(grep '^[0-9]' "$HERE/mp2-gltest-expected.txt" | grep -v '#')"
 
+# --- blind SD-channel runs and the lane-z arms (synthetic; no real capture) ---
+# a run directory as board-stm32mp2.sh writes it: two arms (0, then 5, then 0
+# again) over cases 1..5, arm 5 fails case 2, the second arm 0 fails case 4
+mkrun() {  # DIR META-LINES...: console.txt is $D/arms.con
+	mkdir -p "$1"; cp "$D/arms.con" "$1/console.txt"; shift_dir=$1; shift
+	printf '%s\n' "$@" >"$shift_dir/meta.txt"
+}
+{
+	echo 'mp2: system counter at PRE_KERNEL_1: 1 ticks'
+	for arm in "0 profile PASS PASS PASS PASS PASS" "5 dual16-sh-config PASS FAIL PASS PASS PASS" "0 profile PASS PASS PASS FAIL PASS"; do
+		set -- $arm; m=$1; n=$2; shift 2; c=1
+		echo "gl_test: lane-z arm $m $n: gc_debug_set_lane_z_literals($m)"
+		for v in "$@"; do echo "gl_test: case $c x$c: $v"; c=$((c + 1)); done
+		echo "gl_test: lane-z arm $m $n: rc 0"
+	done
+	echo 'mp2: board: run over: PSCI SYSTEM_RESET at 9000 ms'
+} >"$D/arms.con"
+mkrun "$D/runok" console_source=sdlog sdlog=ok blind=1 row_eligible=yes
+mkrun "$D/runwrap" console_source=sdlog sdlog=ok sdlog_lost=4096 blind=1 row_eligible=no
+mkrun "$D/runmiss" console_source=sdlog sdlog=missing blind=1
+mkrun "$D/runram" console_source=ramlog ramlog=ok
+mkrun "$D/runuart" console_source=uart
+grep -v 'PSCI SYSTEM_RESET' "$D/arms.con" >"$D/noend.con"
+mkdir -p "$D/runnoend"; cp "$D/noend.con" "$D/runnoend/console.txt"
+printf '%s\n' console_source=sdlog sdlog=ok blind=1 row_eligible=yes >"$D/runnoend/meta.txt"
+
+out=$(run --report-only "$D/runok"); rc=$?
+chk "sdlog run: read, exit 0" test $rc -eq 0
+chk "sdlog run: last arm's verdicts win (4 fails)" grep -q 'new 1,' <<<"$out"
+for r in runwrap runmiss runram runnoend; do
+	out=$(run --report-only "$D/$r"); rc=$?
+	chk "refused $r: exit 2" test $rc -eq 2
+	chk "refused $r: says REFUSED" grep -q 'REFUSED' <<<"$out"
+done
+run --report-only "$D/runuart" >/dev/null; chk "uart run dir: read" test $? -eq 0
+
+S=$D/slices/2026-12-23-mp2-gltest-01234567
+SARGS=(--commit 0123456789abcdef0123456789abcdef01234567 --date 2026-12-23)
+out=$(run --report-only --slice "$S" "${SARGS[@]}" "$D/runok"); rc=$?
+chk "slice: written, exit 0" test $rc -eq 0
+chk "slice: result=cases, set=gltest" grep -qx 'set=gltest' "$S/slice.txt"
+chk "slice: console source recorded" grep -q '^scope=.*console_source=sdlog' "$S/slice.txt"
+chk "slice: arms kept apart (the two arm-0 turns differ)" bash -c "
+	grep -P '^gl_test\.4\.x4 lane_z=0@1\tPass' '$S/cases.tsv' && grep -P '^gl_test\.4\.x4 lane_z=0@2\tFail' '$S/cases.tsv' &&
+	grep -P '^gl_test\.2\.x2 lane_z=5@1\tFail' '$S/cases.tsv'" >/dev/null
+chk "slice: no arm-less duplicate of a case" test -z "$(grep -P '^gl_test\.[0-9]+\.x[0-9]+\t' "$S/cases.tsv")"
+chk "slice: slices.py check accepts it" python3 -I "$HERE/slices.py" check "$S" >/dev/null
+# a console without arms: plain case names
+S2=$D/slices/2026-12-23-mp2-gltest-01234567-plain
+run --report-only --slice "$S2" "${SARGS[@]}" "$D/clean.log" >/dev/null
+chk "slice without arms: plain names, checks" bash -c "grep -qP '^gl_test\.1\.uniform\tPass' '$S2/cases.tsv' && python3 -I '$HERE/slices.py' check '$S2' >/dev/null"
+# a refused input writes nothing
+run --report-only --slice "$D/slices/none" "${SARGS[@]}" "$D/runwrap" >/dev/null 2>&1
+chk "refused input: exit 2, no slice" bash -c "test ! -e '$D/slices/none'"
+run --report-only --slice "$D/slices/x" "$D/runok" >/dev/null 2>&1
+chk "--slice without --commit/--date: usage error" test $? -eq 2
+
 echo "mp2_gltest_diff selftest: $pass ok, $fail failed"
 [ "$fail" -eq 0 ]
