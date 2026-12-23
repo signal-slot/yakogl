@@ -72,7 +72,7 @@ use yakogl::vivante::depth_sample::{
 };
 use yakogl::vivante::ds_cache;
 use yakogl::vivante::kick::GcKick;
-use yakogl::vivante::layout::Layout;
+use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::regs::*;
 use yakogl::vivante::rs_interp::{Memory, RsInterp};
 
@@ -384,13 +384,19 @@ fn check_copy_frame(n: usize) {
     mem.map(view.gpu as u32, lin);
     mem.map(buf as u32, vec![0xcd; bytes]);
     let mut rs = RsInterp::new();
+    // both sides are depth surfaces: the super-tiled buffer is in the
+    // Interleaved order, as the PE and the sampler lay depth out
+    rs.depth_surfaces.extend([view.gpu as u32, buf as u32]);
     rs.run(&writes, &mut mem);
     assert_eq!(rs.jobs.len(), 1, "one RS job");
     assert_eq!(rs.jobs[0].dst.layout, Layout::SuperTiled);
     let mut checked = 0;
     for y in 0..H {
         for x in 0..W {
-            let a = got.texel_addr(x, y).unwrap();
+            // the buffer holds depth, in the PE's Interleaved order (the
+            // descriptor's `texel_addr` is the colour order)
+            let a =
+                got.texel_addr(0, 0).unwrap() + layout::depth_offset(Layout::SuperTiled, x, y, 4, view.stride) as u64;
             let t = u32::from_le_bytes(mem.read(a, 4).try_into().unwrap());
             let (depth, want_d) = ((t >> 8) as f64 / MAX_D, (word(x, y) >> 8) as f64 / MAX_D);
             if depth.to_bits() != want_d.to_bits() {
