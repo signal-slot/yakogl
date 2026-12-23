@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=f1a37b2313217f8d7357c5f79b991d9be9b0f197
+date=2026-12-23
+result=cases
+variant=level-unsplit
+scope=dEQP-GLES2 targeted run at f1a37b23 (lane-z FS mul/mad z/w split on by default; image built with the test knob CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y so each shard reads its boot level): shards 62..86 (every dEQP-GLES2.functional.shaders.operator case of the plan) and 116, 117 (every functional.texture.filtering.2d case) of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), 3,375 cases

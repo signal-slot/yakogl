@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gltest-f1a37b23: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=f1a37b2313217f8d7357c5f79b991d9be9b0f197
+date=2026-12-23
+result=cases
+scope=gl_test cases 6, 11, 47, 182 and 189 alone (CONFIG_GL_TEST_MP2_CASES="6,11,47,182,189"), two boots of one image
