@@ -36,8 +36,8 @@
 //! And [`a_fragment_refusal_before_the_link_is_the_program_s`]: a program
 //! whose fragment shader is refused before the link while its vertex
 //! shader stores a generic varying is refused with the fragment shader's
-//! refusal: `deqp_snloc_fs_struct_arr_nested`, whose fragment shader is
-//! refused at `nir_lower_vars_to_explicit_types`
+//! refusal: `alu_texbranch` (gl_test's `texbranch`), whose fragment
+//! shader is refused in `nir_opt_copy_prop_vars`
 //! (`deqp_cfold5_idx_varying_vec4_dloop_dyn`, the program first used, compiles
 //! since 69b037b91, tests/mali_snir_varying_dynread.rs). And
 //! [`a_hand_fragment_refusal_before_the_link_is_the_program_s`]: the same
@@ -93,16 +93,17 @@ const PRR2: &[Prr2] = &[
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
 
-/// A program whose fragment shader is refused before the link (a local
-/// array of structures in scratch memory,
-/// `nir_lower_vars_to_explicit_types`) and whose vertex shader stores a
-/// generic varying (tests/mali_snir_snloc.rs). The program first named
-/// here, `deqp_cfold5_idx_varying_vec4_dloop_dyn` (an input load at a
-/// run-time offset), compiles since 69b037b91.
-const FS_REFUSED: &str = "deqp_snloc_fs_struct_arr_nested";
+/// A program whose fragment shader is refused before the link (a
+/// nesting deeper than `nir_opt_copy_prop_vars` takes, in the fragment
+/// shader's `gl_nir_opts`) and whose vertex shader stores a generic
+/// varying (gl_test's `texbranch`). The program this was first, an input
+/// load at a run-time offset (`deqp_cfold5_idx_varying_vec4_dloop_dyn`),
+/// compiles since the fragment stage keeps such an offset through the
+/// link (69b037b91).
+const FS_REFUSED: &str = "alu_texbranch";
 
-/// The fragment shader's refusal of [`FS_REFUSED`].
-const FS_REFUSAL: &str = "nir_lower_vars_to_explicit_types: a structure local in scratch memory";
+/// The pass [`FS_REFUSED`]'s fragment shader is refused in.
+const FS_REFUSED_PASS: &str = "nir_opt_copy_prop_vars";
 
 /// The vertex shader `v = a_pos; gl_Position = a_pos;` at the `ssa`
 /// point: it stores the generic varying `v` (VAR0).
@@ -351,8 +352,8 @@ fn a_fragment_refusal_before_the_link_is_the_program_s() {
         Err(e) => {
             assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
             assert!(
-                e.starts_with(FS_REFUSAL),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's structure local: {e}"
+                e.starts_with(FS_REFUSED_PASS),
+                "{FS_REFUSED}: refused elsewhere than the fragment shader's {FS_REFUSED_PASS}: {e}"
             );
         }
     }
