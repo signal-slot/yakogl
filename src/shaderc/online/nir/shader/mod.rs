@@ -9,6 +9,7 @@ mod access;
 mod builder;
 mod cf_edit;
 mod cf_move;
+mod compact;
 mod create;
 mod dominance;
 mod index;

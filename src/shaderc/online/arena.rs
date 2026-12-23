@@ -296,6 +296,96 @@ impl<'a> Arena<'a> {
         unsafe { slice::from_raw_parts(self.base.add(dst) as *const T, s.len()) }
     }
 
+    /// Forget the remembered free blocks at or above `mark`, and cut a
+    /// block that crosses `mark` back to below it: what
+    /// [`Arena::pack_above`] is about to overwrite must not be handed out
+    /// meanwhile (the list of blocks it moves is allocated after this).
+    pub fn forget_free_from(&self, mark: usize) {
+        for slot in &self.free {
+            let (s, l) = slot.get();
+            if s >= mark {
+                slot.set((0, 0));
+            } else if s + l > mark {
+                slot.set((s, mark - s));
+            }
+        }
+    }
+
+    /// The offset of `p` from the buffer's start when it points at a byte
+    /// handed out at or above `mark`, else None (below `mark`, a remembered
+    /// free block's, another buffer's or a static's).
+    pub fn offset_above(&self, mark: usize, p: *const u8) -> Option<usize> {
+        let off = (p as usize).wrapping_sub(self.base as usize);
+        (!self.top_down && off >= mark && off < self.head.get()).then_some(off)
+    }
+
+    /// The address of offset `off` of the buffer (a [`Kept::to`]).
+    pub fn at(&self, off: usize) -> *mut u8 {
+        self.base.wrapping_add(off)
+    }
+
+    /// Move the blocks `kept` names down to `mark`, packed in their order in
+    /// the buffer, and return where the last one ends: the caller then
+    /// points its references at the blocks' new places ([`Kept::to`]) and
+    /// gives back everything above with [`Arena::reset_to`] that end.
+    ///
+    /// A block that starts below `mark` stays where it is (`to` is `at`);
+    /// one that also ends above `mark` (a vector that grew in place across
+    /// it) keeps its bytes, and the blocks above are packed after it.
+    /// Blocks that overlap (two names in one string) move as one. Each
+    /// block keeps its address modulo 16, so every alignment up to 16 holds.
+    /// `kept` is sorted by `at`.
+    ///
+    /// # Safety
+    /// Every byte at or above `mark` that is not in a block of `kept`, and
+    /// not `kept` itself, is dead: nothing reads it again. `kept` lies
+    /// below `mark` or above every block it names, [`Arena::forget_free_from`]
+    /// `mark` was called before it was allocated, and the blocks are inside
+    /// `[0, used())`.
+    pub unsafe fn pack_above(&self, mark: usize, kept: &mut [Kept]) -> usize {
+        kept.sort_unstable_by_key(|k| k.at);
+        let mut cursor = mark;
+        for k in kept.iter_mut().filter(|k| k.at < mark) {
+            k.to = k.at;
+            cursor = cursor.max(k.at + k.reserved);
+        }
+        /* the current run of overlapping blocks: [from, end) moves to `to` */
+        let mut run: Option<(usize, usize, usize)> = None;
+        let flush = |r: Option<(usize, usize, usize)>| {
+            if let Some((from, end, to)) = r {
+                // SAFETY: `[to, to + end - from)` lies at or below
+                // `[from, end)` and at or above `mark`, and every byte there
+                // is dead or the run's own (`copy` allows the overlap); the
+                // runs are moved in order, so no run's source is written
+                // before it moves.
+                unsafe { core::ptr::copy(self.base.add(from), self.base.add(to), end - from) };
+            }
+        };
+        for k in kept.iter_mut().filter(|k| k.at >= mark) {
+            match run {
+                Some((from, end, to)) if k.at < end => {
+                    k.to = to + (k.at - from);
+                    run = Some((from, end.max(k.at + k.room), to));
+                }
+                _ => {
+                    if let Some((from, end, to)) = run {
+                        flush(run);
+                        cursor = to + (end - from);
+                    }
+                    let to = cursor + ((k.at % 16 + 16 - cursor % 16) % 16);
+                    debug_assert!(to <= k.at);
+                    k.to = to;
+                    run = Some((k.at, k.at + k.room, to));
+                }
+            }
+        }
+        if let Some((from, end, to)) = run {
+            flush(run);
+            cursor = to + (end - from);
+        }
+        cursor
+    }
+
     /// Fill `[from, used())` with `byte`: a test's way of making a stale
     /// reference into memory given back by [`Arena::reset_to`] read
     /// garbage instead of the value it used to hold.
@@ -410,6 +500,21 @@ impl<'a> Arena<'a> {
     }
 }
 
+/// A block [`Arena::pack_above`] moves: its offset `at` in the buffer,
+/// the `bytes` that are kept, the `reserved` bytes it holds where it is
+/// (a vector's capacity, which a block below the mark keeps), the `room`
+/// it takes where it goes (from `bytes` to `reserved`), and the offset `to`
+/// it went to. `id` is the caller's, to find it again.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Kept {
+    pub at: usize,
+    pub bytes: usize,
+    pub reserved: usize,
+    pub room: usize,
+    pub to: usize,
+    pub id: u32,
+}
+
 /// A growable vector in an [`Arena`].
 ///
 /// Growth reallocates at the arena's top and copies, which wastes the old
@@ -443,6 +548,48 @@ impl<'a, T: Copy> AVec<'a, T> {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// The buffer's address and capacity, to tell whether it moved.
+    pub fn raw(&self) -> (usize, usize) {
+        (self.ptr as usize, self.cap)
+    }
+
+    /// The vector's buffer as [`Arena::pack_above`] takes it: the elements'
+    /// bytes kept, the capacity's bytes held, and the room it takes when it
+    /// moves: its length and a quarter of it more, so that a pass that adds
+    /// a few elements grows it in place, but never more than it holds now
+    /// (the slack a doubling left goes back). None with no buffer.
+    pub fn block(&self, a: &Arena<'a>, id: u32) -> Option<Kept> {
+        if self.cap == 0 || size_of::<T>() == 0 {
+            return None;
+        }
+        let at = (self.ptr as usize).wrapping_sub(a.base as usize);
+        if at >= a.len {
+            return None;
+        }
+        let room = self.cap.min(self.len + self.len / 4);
+        let (bytes, reserved) = (self.len * size_of::<T>(), self.cap * size_of::<T>());
+        Some(Kept { at, bytes, reserved, room: room * size_of::<T>(), to: at, id })
+    }
+
+    /// The vector after [`Arena::pack_above`] moved its block `k`: at its
+    /// new place with the room the block took there, as it was when it
+    /// stayed below the mark.
+    ///
+    /// # Safety
+    /// `k` is this vector's block, moved by `a.pack_above` with the mark
+    /// `mark`, and nothing has been allocated since.
+    pub unsafe fn relocated(&mut self, a: &Arena<'a>, mark: usize, k: &Kept) {
+        if k.at < mark {
+            return;
+        }
+        if self.len == 0 {
+            *self = AVec::new();
+            return;
+        }
+        self.ptr = a.at(k.to) as *mut T;
+        self.cap = k.room / size_of::<T>();
     }
 
     /// Room for `extra` more elements without another copy.

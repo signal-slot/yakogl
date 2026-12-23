@@ -141,7 +141,7 @@ impl Run<'_, '_> {
 
     /// Several Mesa passes made in one step (each a `NIR_PASS`).
     fn passes(&mut self, sh: &mut Shader, names: &[&'static str], f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        let progress = f(sh)?;
+        let progress = kept(sh, f)?;
         if progress {
             sh.index_ssa_defs();
             if let Some(t) = self.trace.as_mut() {
@@ -154,15 +154,31 @@ impl Run<'_, '_> {
     /// A pass Mesa calls without `NIR_PASS`: no print, so no renumbering;
     /// its change shows in the next print.
     fn silent(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        f(sh)
+        kept(sh, f)
     }
 
     /// A pass of the order that is not ported: `check` proves it does
     /// nothing on `sh` or refuses with its name.
     fn guard(&mut self, sh: &mut Shader, name: &'static str, check: fn(&Shader, &'static str) -> R<()>) -> R<bool> {
-        check(sh, name)?;
-        Ok(false)
+        kept(sh, |sh| check(sh, name).map(|()| false))
     }
+}
+
+/// Pass `f` on `sh`, and then only the shader kept of what the pass
+/// allocated: its working tables, and the buffers a table of the shader
+/// left when it grew, are given back, and the tables that moved are packed
+/// at their length and a quarter ([`Shader::compact`]; the note's "The
+/// scratch arena").
+/// A pass's result is its progress alone: the closures of this module
+/// capture values or data allocated before the pass, never keep any the
+/// pass allocates, and a pass changes no other shader than `sh`.
+fn kept(sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
+    let mark = sh.compact_mark();
+    let progress = f(sh)?;
+    // SAFETY: above `mark` only `sh` is alive (the paragraph above); the
+    // trace sees the shader after this.
+    unsafe { sh.compact(mark) }?;
+    Ok(progress)
 }
 
 fn refuse<T>(pass: &'static str, shape: &'static str) -> R<T> {
