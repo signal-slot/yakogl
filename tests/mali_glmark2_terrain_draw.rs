@@ -43,8 +43,6 @@
 //! board crashed on while it was refused: it must link and draw into the
 //! height map's FBO, and the normal pass then reads that texture.
 //!
-//! Not yet a test row of tools/check.sh (a later check-rows item adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_terrain_draw
 //! ```
