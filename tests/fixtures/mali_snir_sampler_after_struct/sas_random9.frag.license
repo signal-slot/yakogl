@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader of a dEQP-GLES2 uniform_api.random program for tests/mali_snir_sampler_after_struct.rs (a sampler uniform declared after a structure uniform).
