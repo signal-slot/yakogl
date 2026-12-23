@@ -47,6 +47,10 @@ const LOWERED: &[&str] = &[
     "deqp_snloc_vs_arr_vec4_loop",
     "deqp_snloc_vs_mat3_sub_loop",
     "deqp_snloc_vs_struct_nested",
+    /* an array parameter whose argument is a 16-bit local
+     * (lower_precision's lowerp, local_arrays.rs) and a 16-bit built-in's
+     * call a function returns bare (`return max(..)`, user_calls.rs) */
+    "deqp_snloc_vs_arr_float_arg",
 ];
 
 /// The product's gaps (the old walk's) of the programs it still refuses.
@@ -61,11 +65,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* the path: glsl_to_nir, a run-time index that is no variable's read
      * (an expression, aggregates.rs) */
     ("deqp_snloc_fs_struct_arr_nested", ARITH),
-    /* the path: glsl_to_nir, a structure or array parameter whose
-     * argument is a 16-bit local (lower_precision's lowerp,
-     * local_arrays.rs); behind it, a built-in's call a function returns
-     * bare (`return max(..)`, user_calls.rs `returned_builtins`) */
-    ("deqp_snloc_vs_arr_float_arg", ARITH),
     /* the path: the select of aggregates.rs */
     ("deqp_snloc_vs_struct_arr_loop", VS_LOOP),
 ];

@@ -1656,7 +1656,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if !same_type(m, dty, sty) {
                     return Err(shape("a copy of a whole structure of another type"));
                 }
-                if self.b.sh.block_last_instr(self.start) != self.last_store {
+                /* the block the builder is in: a copy after an `if` (a
+                 * parameter's copy back after a body that ends in one) */
+                if self.b.sh.block_last_instr(self.block) != self.last_store {
                     return Err(shape("a structure copy after a value of a later statement"));
                 }
                 let dd = self.chain_deref(d0, dlen, None)?;

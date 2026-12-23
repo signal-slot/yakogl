@@ -6058,16 +6058,7 @@ impl<'a> Lower<'_, 'a> {
                     let tail = match (then_returns, else_returns) {
                         (true, false) => self.lower_run(name, rest, want, slot, &mut else_items)?,
                         (false, true) => self.lower_run(name, rest, want, slot, &mut then_items)?,
-                        (true, true) => {
-                            /* do_lower_jumps moves one of the returns after
-                             * the if (lower_jumps.cpp:515-540) */
-                            if self.origins {
-                                self.call_refusal = self.call_refusal.or(Some(
-                                    "an if whose two branches return (do_lower_jumps moves one out; not built)",
-                                ));
-                            }
-                            true
-                        }
+                        (true, true) => true,
                         (false, false) => {
                             /* Neither branch returns: the `if` is an ordinary
                              * statement and the rest follows it. */

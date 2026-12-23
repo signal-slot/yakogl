@@ -1357,11 +1357,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* do_lower_jumps moves one of two returns out of the if */
-        (
-            fs("float f(float x) { if (x > 0.5) return x; else return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
-            "an if whose two branches return",
-        ),
         /* no return_tmp in a void function's early return */
         (
             fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
