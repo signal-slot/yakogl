@@ -8,8 +8,8 @@
 //! (`rgb[i] = s[2-i].a`), `loop_nested_struct_array_*` and
 //! `dynamic_loop_nested_struct_array_*` (`s[i].b[j].b[1].x`), and
 //! `nested_struct_array_dynamic_index_*` (both:
-//! `s[ui_one].b[ui_two].b[ui_zero+1].y`; translated, then stopped at the
-//! structure Mesa keeps in scratch memory, see the last test).
+//! `s[ui_one].b[ui_two].b[ui_zero+1].y`; the structure Mesa keeps in
+//! scratch memory, see the last test).
 //!
 //! GLSL keeps each such read one `ir_dereference` whose array indices are
 //! expressions, and glsl_to_nir evaluates each index where it
@@ -25,7 +25,7 @@
 //! tests/mali_snir_tmpdyn.rs). A grafted local whose right-hand side holds
 //! such a read moves it whole (from_ir/glsl_ir.rs `grafts`).
 //!
-//! Each program but the last two is Mesa 26.2.1's in words, FAU words and facts; the two
+//! Each program is Mesa 26.2.1's in words, FAU words and facts; the two
 //! whose loop Mesa keeps (`dynamic_loop_nested_struct_array_*`) are so but
 //! for the kept loop's pass counter (src/shaderc/online/mali/snir/
 //! loop_cap.rs, the back end's one deliberate deviation,
@@ -180,20 +180,13 @@ fn two_indices_in_one_chain_in_kept_loops_of_a_fragment_shader() {
 /// of them (`ui_one - 1`, `ui_one * ui_one`, `ui_two - ui_one`), the reads
 /// in the right-hand sides of locals GLSL grafts into `vec4(r, g, b, a)`.
 /// The translation takes them; no loop makes the indices constant, so
-/// Mesa keeps `S s[2]` in scratch memory (bifrost_nir.c:975-1006), and
-/// nir_lower_vars_to_explicit_types does not lay out a structure yet
-/// (src/shaderc/online/nir/lower_explicit_io.rs). When it does, these
-/// become [`assert_taken_and_mesa`] of their references, drawn beside the
-/// others.
+/// Mesa keeps `S s[2]` in scratch memory (bifrost_nir.c:975-1006), laid
+/// out by nir_lower_vars_to_explicit_types
+/// (src/shaderc/online/nir/lower_explicit_io.rs); tests/mali_snir_sdyn_local.rs
+/// pins them too.
 #[test]
-fn expression_indices_in_one_chain_stop_at_the_structure_in_scratch_memory() {
+fn expression_indices_in_one_chain_in_scratch_memory() {
     for name in ["nested_struct_array_dynamic_index_vs", "nested_struct_array_dynamic_index_fs"] {
-        let _one = serial();
-        let r = load(name);
-        assert_eq!(
-            path_verdict(&r.vs, &r.fs),
-            "nir_lower_vars_to_explicit_types: a structure local in scratch memory",
-            "{name}"
-        );
+        assert_taken_and_mesa(name);
     }
 }
