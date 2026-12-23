@@ -1403,6 +1403,12 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
 /// `fneg`, is made the literal of its value, so the walk of
 /// `glsl::passes_nir` meets it and makes GLSL's swap; NIR folds the pair in
 /// fp32 before any narrowing, as it folds GLSL's.
+///
+/// A `const` variable's read, read by one operation, is made its literal
+/// at either precision wherever it is the constant operand of such an
+/// operation or a constant down the other operand's chain: GLSL's value is
+/// the variable's folded one, a single constant as a literal is
+/// (`n * -0.5 * m * m`, `const float m`, random.all_features.fragment.8).
 pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
@@ -1456,7 +1462,22 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             }
         });
     }
-    let mut to = None::<&mut [Op]>;
+    /* a `const` variable's read, read by one operation */
+    let const_read = |v: ValueId| {
+        uses[v.0 as usize] == 1
+            && matches!(m.def(v), Some(&Op::LoadLocal { local, index: None, .. }) if const_init(m, local.0).is_some())
+    };
+    let mut to = None::<&'a mut [Op]>;
+    let make = |c: ValueId, to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
+        let Some(b) = k[c.0 as usize].needed()? else { return Ok(()) };
+        if to.is_none() {
+            *to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
+        }
+        if let Some(instrs) = to.as_deref_mut() {
+            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
+        }
+        Ok(())
+    };
     for i in 0..n {
         let v = ValueId(i as u32);
         let Some((a, s)) = tree(v) else { continue };
@@ -1465,6 +1486,40 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             (false, true) => 1,
             _ => continue,
         };
+        let own = s[at].val;
+        /* a `const` variable's read, as the operand or down the other
+         * operand's chain of `a`: GLSL's constant propagation makes it
+         * the literal of the variable's folded value before
+         * `do_algebraic` (its `constant_expression_value`,
+         * ir_constant_expression.cpp:920-944, is the same value), and
+         * glsl_to_nir's literal is what the translation makes of it, at
+         * either precision (one value, converted once where the tree is
+         * mediump, as a literal's is) */
+        if tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
+            if const_read(own) {
+                make(own, &mut to)?;
+            }
+            let mut stack = [ValueId(0); 64];
+            stack[0] = s[1 - at].val;
+            let mut sp = 1;
+            while sp > 0 {
+                sp -= 1;
+                let Some((b, t)) = tree(stack[sp]) else { continue };
+                if b != a {
+                    continue;
+                }
+                for x in &t[..2] {
+                    if konst(x.val) {
+                        if const_read(x.val) {
+                            make(x.val, &mut to)?;
+                        }
+                    } else if sp < stack.len() {
+                        stack[sp] = x.val;
+                        sp += 1;
+                    }
+                }
+            }
+        }
         let Some(met) = meets(&tree, &konst, a, s[1 - at].val, 0) else { continue };
         /* the constant to make a literal: this operation's own (highp), or,
          * beside a literal of this operation, the one GLSL's walk meets
@@ -1477,16 +1532,10 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
         } else {
             continue;
         };
-        if literal(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
+        if literal(c) || const_read(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
             continue;
         }
-        let Some(b) = k[c.0 as usize].needed()? else { continue };
-        if to.is_none() {
-            to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
-        }
-        if let Some(instrs) = to.as_deref_mut() {
-            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
-        }
+        make(c, &mut to)?;
     }
     let Some(instrs) = to else { return Ok(None) };
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
