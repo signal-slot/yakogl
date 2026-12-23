@@ -86,9 +86,8 @@ line).
 | `TILER_PRESENT`, `L2_PRESENT` | 1, 1 | not read by name; they follow `TILER_FEATURES`/`MEM_FEATURES` (one tiler, one L2 slice) |
 
 The G310 identity is defined in `driver/rust/src/gpu/mali/mock.rs`: the
-`G310` table (the register list), `G310_GPU_ID`, and `G310_ASSUMED`, whose
-fields carry the values read on the boards (the name is kept from when they
-were guesses; none is a guess any more). `GPU_ID` and the `L2`, `TILER` and
+`G310` table (the register list), `G310_GPU_ID`, and `G310_READS`, whose
+fields carry the values read on the boards (none is a guess). `GPU_ID` and the `L2`, `TILER` and
 `MEM` feature words come from the quoted panthor thread's boot log, which
 was read as a search engine quotes it (the archive pages could not be fetched
 from the host that wrote this) and came from an NXP BSP firmware
