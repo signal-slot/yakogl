@@ -3,8 +3,6 @@
 # gc-units-cube-mixed: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slice rows103-115 (Armadillo-X2).
 # Cause: texture.units all_units cube/mixed cases end Fail 'Image comparison failed' (5 cases: mixed.3, mixed.7, only_cube.1-3). Same shape as gc-units-cube-residual (many cube maps in one draw); not reproduced on the host, cause not yet explained.
 # issue: new (text in final1)
-dEQP-GLES3.functional.texture.units.all_units.mixed.3
-dEQP-GLES3.functional.texture.units.all_units.mixed.7
 dEQP-GLES3.functional.texture.units.all_units.only_cube.1
 dEQP-GLES3.functional.texture.units.all_units.only_cube.2
 dEQP-GLES3.functional.texture.units.all_units.only_cube.3
