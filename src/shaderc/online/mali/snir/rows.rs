@@ -48,7 +48,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 104] = [
+const ENTRIES: [Entry; 106] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -154,6 +154,9 @@ const ENTRIES: [Entry; 104] = [
     w(NirOp::Ior, 16, 1, 0, Alu::Ior),
     w(NirOp::Ixor, 16, 1, 0, Alu::Ixor),
     w(NirOp::Inot, 16, 2, 0, Alu::Inot),
+    /* `nir_copysign` of a mediump vector (a vector `atan`'s last step) */
+    w(NirOp::Iand, 16, 2, 0, Alu::Iand),
+    w(NirOp::Ior, 16, 2, 0, Alu::Ior),
 ];
 
 /// The row of `op` at `bits` and `width` whose source is `src_bits` wide,
@@ -232,7 +235,9 @@ mod tests {
         assert_eq!(r(NirOp::Fadd, 16, 2, 16).map(|x| x.op), Ok(Alu::Fadd));
         assert_eq!(r(NirOp::Fadd, 16, 3, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::Ior, 16, 1, 16).map(|x| x.op), Ok(Alu::Ior));
-        assert_eq!(r(NirOp::Ior, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ior" }));
+        assert_eq!(r(NirOp::Ior, 16, 2, 16).map(|x| x.op), Ok(Alu::Ior));
+        assert_eq!(r(NirOp::Iand, 16, 2, 16).map(|x| x.op), Ok(Alu::Iand));
+        assert_eq!(r(NirOp::Ixor, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ixor" }));
         assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::U2u32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2u32));
         assert_eq!(r(NirOp::U2u32, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
