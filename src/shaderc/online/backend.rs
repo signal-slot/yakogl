@@ -400,8 +400,9 @@ fn switches_now() -> u8 {
 }
 
 /// The lane-z literal knob as a cache-key field: 0 (the profile's), 1, 2, 3,
-/// 4, or 5 for mode 10 (`fs-dp-split`); any other mode compiles as the
-/// profile's and keys as 0.
+/// 4, 5 for mode 10 (`fs-dp-split`), 6 for mode 11 (`vs-zw-split`) or 7 for
+/// mode 12 (`dp-mul-mad`); any other mode compiles as the profile's and keys
+/// as 0.
 #[cfg(feature = "gpu-vivante")]
 fn lane_z_switch() -> u8 {
     use crate::vivante::knobs_lane_z as k;
@@ -413,6 +414,8 @@ fn lane_z_switch() -> u8 {
         k::LANE_Z_LITERALS_CONSTANT_FILE_INT => 3,
         k::LANE_Z_FS_ZW_SPLIT => 4,
         k::LANE_Z_FS_DP_SPLIT => 5,
+        /* mode 12 (`dp-mul-mad`): the last value of the field's three bits */
+        k::LANE_Z_DP_MUL_MAD => 7,
         _ => 0,
     }
 }

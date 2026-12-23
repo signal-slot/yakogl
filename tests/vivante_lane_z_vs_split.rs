@@ -113,8 +113,11 @@ fn only_mode_11_splits_vertex_shaders_and_it_is_mode_4_otherwise() {
     assert_eq!(knob::LANE_Z_VS_ZW_SPLIT, 11);
     assert!(knob::vs_zw_split_for(knob::LANE_Z_VS_ZW_SPLIT));
     let row = yakogl::vivante::profile::ACTIVE.vs_mul_zw_split;
-    for m in -1..=12 {
-        if m == knob::LANE_Z_VS_ZW_SPLIT {
+    for m in -1..=13 {
+        if m == knob::LANE_Z_VS_ZW_SPLIT || m == knob::LANE_Z_DP_MUL_MAD {
+            /* mode 12 is mode 11 with the dot-product lowering
+             * (tests/vivante_lane_z_r1_lowering.rs) */
+            assert!(knob::vs_zw_split_for(m), "mode {m}");
             continue;
         }
         if [1, 2, 3, knob::LANE_Z_FS_ZW_SPLIT, knob::LANE_Z_FS_DP_SPLIT].contains(&m) {

@@ -528,7 +528,19 @@ pub fn assemble_from_ir_named<'s>(
      * two instructions for one; a program both splits touch stays within
      * three times its length, as the two touch different instructions). */
     let dp_split = stage == alloc::Stage::Fragment && crate::vivante::knobs_lane_z::fs_dp_split();
-    let words = scratch.alloc_filled(ordered.len().max(1) * if zw_split || dp_split { 12 } else { 4 }, 0u32)?;
+    /* The lane-z knob's mode 12 (`dp-mul-mad`, a test mode): after the
+     * splits, every `dp3` and `dp4` of either stage is a `mul`/`mad` chain
+     * in lane x (`vivante::dp_split::lower_dp_encoded`, up to five
+     * instructions for one; it touches no instruction the splits touch). */
+    let dp_lower = crate::vivante::knobs_lane_z::dp_mul_mad();
+    let room = if dp_lower {
+        4 * super::vivante::dp_split::DP_MUL_MAD_LINES
+    } else if zw_split || dp_split {
+        12
+    } else {
+        4
+    };
+    let words = scratch.alloc_filled(ordered.len().max(1) * room, 0u32)?;
 
     /* The registers the ABI pins, which no instruction need mention. The set
      * is `abi.rs`'s -- the one it checks `temps` against -- because a
@@ -607,7 +619,10 @@ pub fn assemble_from_ir_named<'s>(
      * times its size; the lanes are computed in the first register above
      * the allocator's count. */
     let (words, kept, zw_temp) = if stage == alloc::Stage::Vertex && crate::vivante::knobs_lane_z::vs_zw_split() {
-        let room = scratch.alloc_filled(kept.max(1) * 12, 0u32)?;
+        let room = scratch.alloc_filled(
+            kept.max(1) * if dp_lower { 4 * super::vivante::dp_split::DP_MUL_MAD_LINES } else { 12 },
+            0u32,
+        )?;
         room[..kept * 4].copy_from_slice(&words[..kept * 4]);
         let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
         let place = |r: u8| placed.get(r as usize).copied().filter(|p| *p != alloc::NOT_PLACED).unwrap_or(r);
@@ -619,6 +634,21 @@ pub fn assemble_from_ir_named<'s>(
         (room, kept + added, zw_temp + u16::from(added != 0))
     } else {
         (words, kept, zw_temp)
+    };
+
+    /* Mode 12's dot-product lowering, both stages, after the splits (the
+     * vertex split, which mode 12 has, has moved the program to its room
+     * of five times the length): in the same spare register, the first
+     * above the allocator's count, counted once. */
+    let (kept, zw_temp) = if dp_lower {
+        let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
+        let added = super::vivante::dp_split::lower_dp_encoded(scratch, words, kept, tmp, back_edges)?;
+        if added != 0 && out.temps >= alloc::MAX_TEMPS {
+            return Err(alloc::AllocError::OutOfRegisters(out.temps + 1).into());
+        }
+        (kept + added, zw_temp.max(u16::from(added != 0)))
+    } else {
+        (kept, zw_temp)
     };
 
     /* Four dwords per 128-bit instruction. */

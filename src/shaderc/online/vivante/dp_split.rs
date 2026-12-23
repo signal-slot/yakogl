@@ -26,10 +26,16 @@
 //!
 //! Not a profile's default: a diagnostic knob mode, which no board run has
 //! checked yet. Pinned in tests/vivante_lane_z_dp_split.rs.
+//!
+//! The board session dk-residual-1011 (plan #443) found that mode 10 does
+//! not clear R1. [`lower_dp_encoded`] is the knob's mode 12 (`dp-mul-mad`,
+//! r1-study's H1): no `dp3` or `dp4` is left in either stage, each is a
+//! `mul`/`mad` chain in one lane. Pinned in
+//! tests/vivante_lane_z_r1_lowering.rs.
 
 use super::super::arena::Arena;
 use super::alloc::AllocError;
-use super::build::{Builder, Src, RGROUP_TEMP};
+use super::build::{Builder, Dst, Src, RGROUP_TEMP};
 use super::isa::Instr;
 
 /// Lanes z and w of a write mask.
@@ -133,6 +139,154 @@ pub fn split_dp_encoded(
                 words[j..j + 4].copy_from_slice(&super::encode::encode_instr(&dot));
                 words[j + 4..j + 8].copy_from_slice(&super::encode::encode_instr(&copy));
             }
+        }
+    }
+    for b in back_edges.iter_mut() {
+        *b = new_at[(*b).min(n)];
+    }
+    Ok(added)
+}
+
+/// The lanes a dot product of mode 12's lowering multiplies: 3 for a `dp3`,
+/// 4 for a `dp4` with a used destination, 0 for anything else (a `dp2`
+/// included: it multiplies lanes x and y only).
+pub fn dp_lanes_lowered(ins: &Instr) -> usize {
+    if ins.get("DST_USE") == Some(0) || ins.dst().is_none() {
+        return 0;
+    }
+    match ins.op().name {
+        "dp3" => 3,
+        "dp4" => 4,
+        _ => 0,
+    }
+}
+
+/// The longest run of instructions one dot product becomes under mode 12's
+/// lowering: a `dp4`'s `mul`, three `mad`s and the copy.
+pub const DP_MUL_MAD_LINES: usize = 5;
+
+/// `s` reading lane `lane` of its swizzle in every lane; an immediate (whose
+/// swizzle bits are part of its value) as it was.
+fn one_lane(s: Src, lane: usize) -> Src {
+    if s.is_immediate() {
+        s
+    } else {
+        Src { swizzle: [s.swizzle[lane]; 4], ..s }
+    }
+}
+
+/// The instructions a dot product of mode 12's kind becomes (see
+/// [`lower_dp_encoded`]), and how many; `ins` alone when it is not of that
+/// kind.
+fn expand_mul_mad(ins: Instr, tmp: u8) -> Result<([Instr; DP_MUL_MAD_LINES], usize), AllocError> {
+    let lanes = dp_lanes_lowered(&ins);
+    let mut out = [ins; DP_MUL_MAD_LINES];
+    if lanes == 0 {
+        return Ok((out, 1));
+    }
+    let d = ins.dst().ok_or(AllocError::WrongDestination)?;
+    let (a, b) = match (ins.src(0), ins.src(1)) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return Err(AllocError::BadOperand("a dot product without its two sources")),
+    };
+    let t = Src { group: RGROUP_TEMP, reg: tmp as u16, amode: 0, swizzle: [0, 0, 0, 0], neg: false, abs: false };
+    for (k, lane) in (0..lanes).rev().enumerate() {
+        let line = if k == 0 {
+            Builder::new("mul").dst(Dst::reg(tmp, 1)).src(0, one_lane(a, lane)).src(1, one_lane(b, lane))
+        } else {
+            Builder::new("mad").dst(Dst::reg(tmp, 1)).src(0, one_lane(a, lane)).src(1, one_lane(b, lane)).src(2, t)
+        };
+        let mut line = line.build().map_err(AllocError::Build)?;
+        /* the dot product's own fields (type, rounding, precision), and its
+         * saturate on the last line only: the sum is clamped once */
+        let fields = line.op().fields;
+        for (pos, f) in fields.iter().enumerate() {
+            let skip =
+                matches!(f.name, "DST" | "DST_USE") || f.name.starts_with("SRC") || (f.name == "SAT" && lane != 0);
+            if skip {
+                continue;
+            }
+            if let Some(v) = ins.get(f.name) {
+                line.vals[pos] = v;
+            }
+        }
+        out[k] = line;
+    }
+    out[lanes] = Builder::new("mov").dst(d).src(2, t).build().map_err(AllocError::Build)?;
+    Ok((out, lanes + 1))
+}
+
+/// Mode 12's lowering (`vivante::knobs_lane_z::LANE_Z_DP_MUL_MAD`, debug
+/// name `dp-mul-mad`, plan #443's r1-h1-knob): every `dp3` and `dp4` of an
+/// encoded program, of either stage, becomes a `mul` and `mad` chain in
+/// lane x of `tmp`, one source lane per line from the highest down, and a
+/// copy into the lanes it wrote. `dp4 d.m, a, b` becomes
+///
+/// ```text
+/// mul T.x___, a.wwww, b.wwww
+/// mad T.x___, a.zzzz, b.zzzz, T.xxxx
+/// mad T.x___, a.yyyy, b.yyyy, T.xxxx
+/// mad T.x___, a.xxxx, b.xxxx, T.xxxx   (the dot product's saturate)
+/// mov d.m, T.xxxx
+/// ```
+///
+/// r1-study's H1: a `dp3`/`dp4` multiplies lanes z and w of its sources in
+/// the ALU's lanes z and w, whatever lanes it writes, so mode 10's move of
+/// its destination leaves those products where the DK's lane-z fault is.
+/// Here every product is computed in lane x. The order is Mesa etnaviv's
+/// for `vec4 * mat4` (a `mul` of the highest component, then `mad`s down to
+/// x). A `dp2` is carried as it was. The scratch lines come first and only
+/// the copy writes `d`, so a source that is `d` itself is read whole first.
+///
+/// The contract is [`split_dp_encoded`]'s, with room for at most
+/// [`DP_MUL_MAD_LINES`] times `n` instructions; `tmp` may be the same
+/// register as the `mul`/`mad` splits' (dead after each copy). Returns how
+/// many instructions were added (0: nothing moved, and `tmp` is not used).
+pub fn lower_dp_encoded(
+    scratch: &Arena<'_>,
+    words: &mut [u32],
+    n: usize,
+    tmp: u8,
+    back_edges: &mut [usize],
+) -> Result<usize, AllocError> {
+    if words.len() < n * 4 {
+        return Err(AllocError::OutputTooSmall);
+    }
+    let at = |w: &[u32], i: usize| -> Result<Instr, AllocError> {
+        let q: &[u32; 4] = w[i * 4..i * 4 + 4].try_into().expect("four dwords");
+        super::decode::decode_instr(q)
+            .map_err(|_| AllocError::BadOperand("an encoded instruction that does not decode"))
+    };
+    /* new_at[i]: where instruction i starts afterwards; new_at[n] the end */
+    let new_at = scratch.alloc_filled(n + 1, 0usize).map_err(|_| AllocError::OutOfScratch)?;
+    for i in 0..n {
+        let lanes = dp_lanes_lowered(&at(words, i)?);
+        new_at[i + 1] = new_at[i] + if lanes == 0 { 1 } else { lanes + 1 };
+    }
+    let added = new_at[n] - n;
+    if added == 0 {
+        return Ok(0);
+    }
+    if words.len() < new_at[n] * 4 {
+        return Err(AllocError::OutputTooSmall);
+    }
+    /* Last first: instruction i lands at new_at[i] >= i, over nothing still
+     * to be read. */
+    for i in (0..n).rev() {
+        let mut ins = at(words, i)?;
+        if let Some(pos) = ins.op().fields.iter().position(|f| f.name == "TARGET") {
+            let f = &ins.op().fields[pos];
+            let t = new_at[(ins.vals[pos] as usize).min(n)];
+            if f.bits() < 32 && t >= (1usize << f.bits()) {
+                return Err(AllocError::WrongBranchTarget);
+            }
+            ins.vals[pos] = t as u32;
+        }
+        let (lines, count) = expand_mul_mad(ins, tmp)?;
+        debug_assert_eq!(count, new_at[i + 1] - new_at[i]);
+        for (k, line) in lines[..count].iter().enumerate() {
+            let j = (new_at[i] + k) * 4;
+            words[j..j + 4].copy_from_slice(&super::encode::encode_instr(line));
         }
     }
     for b in back_edges.iter_mut() {
