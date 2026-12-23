@@ -1408,7 +1408,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * operands made before it (`u < length(c)` reads `u` after it) */
         let Cursor::AfterInstr(store) = self.b.cursor else { return Err(shape("nothing built")) };
         let span = self.first[v.0 as usize];
-        if let Some(at) = self.cond_start(v).filter(|&at| !span.is_none() && self.follows(span, at)) {
+        /* a call lower_precision's `lowerp` holds is that statement, the
+         * last ahead of the `if` ([`lowerp_call`]) */
+        let after = if bits == 16 && lowerp_call(self.m, v) { None } else { self.cond_stmts_after(v) };
+        let start = match (self.cond_start(v), after) {
+            (Some(a), Some(b)) => Some(if self.follows(a, b) { b } else { a }),
+            (a, b) => a.or(b),
+        };
+        if let Some(at) = start.filter(|&at| !span.is_none() && self.follows(span, at)) {
             let back = self.b.sh.instr_prev(span);
             let mut x = span;
             let mut to = Cursor::BeforeInstr(at);
@@ -1434,6 +1441,41 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.first[v.0 as usize] = self.b.sh.def_instr(deref);
         }
         self.load_deref(deref, comps)
+    }
+
+    /// The first instruction of the statements the IR made for the
+    /// condition whose expression holds the call `v` ([`RETVAL`]) after
+    /// the call: a constructor's `vec_ctor` of a later operand
+    /// (`log(x) * y >= exp(vec3(a, b, c)).y`). GLSL makes the call's
+    /// statement and those in the order of the expression (ast_function.cpp
+    /// `generate_call`, `emit_inline_vector_constructor`), so the call's
+    /// goes ahead of them, whichever operand the translation walks first;
+    /// the IR's value ids are that order. None when there is none. Not for
+    /// a call lower_precision's `lowerp` holds, made after them all.
+    fn cond_stmts_after(&self, v: ValueId) -> Option<InstrId> {
+        let m = self.m;
+        /* the condition's root, up the readers inside it */
+        let mut x = v.0 as usize;
+        for _ in 0..64 {
+            let Some(y) = (x + 1..m.instrs.len()).find(|&y| {
+                let mut reads = false;
+                m.instrs[y].for_each_src(|s| reads |= s.val.0 as usize == x);
+                reads
+            }) else {
+                break;
+            };
+            if !matches!(self.conds.get(y), Some(&IN_COND | &COND)) {
+                break;
+            }
+            x = y;
+        }
+        let top = x as u32;
+        self.stmts
+            .as_slice()
+            .iter()
+            .filter(|e| e.0 > v.0 && e.0 < top && e.1 == self.block)
+            .map(|e| e.2)
+            .reduce(|a, b| if self.follows(a, b) { b } else { a })
     }
 
     /// The first instruction of the operands made so far of the condition
@@ -2033,7 +2075,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for l in list {
             match *l {
                 L::Instr(i) => {
+                    /* an assignment starts after the one before it
+                     * ([`Tx::statement_start`]) */
+                    let (before, block) = (self.last_store, self.block);
                     self.instr(ValueId(i))?;
+                    if self.last_store != before && self.block == block {
+                        let at = self.made_since(before);
+                        self.stmts.push(self.arena, (i, block, at)).map_err(oom)?;
+                    }
                     /* a return before its function's end sets
                      * nir_lower_returns' flag (user_calls.rs) */
                     if self.early.contains(&i) {

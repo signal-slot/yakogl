@@ -571,6 +571,7 @@ fn translate<'r, 'a>(
             retvals: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
+            stmts: AVec::new(),
             half: false,
             region: 0,
             roles: user.roles,
@@ -813,6 +814,11 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,
+    /// Each statement of the IR made so far (cf.rs `Tx::walk`): its value
+    /// id, its block and its first instruction, where a condition's
+    /// `<name>_retval` statement goes ahead of the condition's statements
+    /// the IR made after the call (cf.rs `Tx::cond_retval`).
+    stmts: AVec<'a, (u32, BlockId, InstrId)>,
     /// The operands being made are a 16-bit operation's: a constant is
     /// made at 16 bits (precision.rs).
     half: bool,
