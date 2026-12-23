@@ -609,36 +609,45 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   then they are re-run and the `no-texture` line of
   `tools/cts/pi5-family-refusals.txt` shrinks, and the checker reports what
   is missing.
-- **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, and the
-  host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`,
-  harness71-run) prints all 33 scenes to their end. The texture path (P10:
-  `0198ce921`) and the `gl_FragCoord` y words (`3fd63d1ef`) are on main, so
-  the texture scenes are no longer refused wholesale. What still does not
-  draw is named by cause under item 13. One
-  `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
-  and does not block the draws.
+- **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, the
+  host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`)
+  prints all 33 scenes to their end, and the board ran the image: the slice
+  `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM, built by
+  `tools/cts/cts-common.sh pi5 build`). The texture path and the
+  `gl_FragCoord` y words are on main and no scene is refused wholesale for
+  either. The scenes that still do not draw are named by cause under item 13.
+  One `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every
+  scene and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
-  glmark2, as the slices `tools/cts/log/2026-12-15-pi5-glmark2-04aaf6ba`
-  (GM) and `tools/cts/log/2026-12-15-pi5-gltest-04aaf6ba` (GT), both from a
-  main that has P10's texture wiring and the `gl_FragCoord` y fix. GM runs
-  all 33 scenes to their end; "ran" is not "drew right", so the GM slice's
-  README names each scene whose picture is empty or whose draw was refused.
-  What still does not pass, by cause (fixes belong to plan #384, not this
-  note):
-  - **`gl_FragCoord` y wiring**: the `conditionals`, `function` and `loop`
-    scenes. The product stream (`fill71`, `uniform71::word`) still passes an
-    absent window-position transform, because the path does not call
-    `word_y`/`fill_y`, which `3fd63d1ef` added. The same cause is the dEQP
-    family `tools/cts/pi5-gles2-families/fragcoord-y.txt`.
+  glmark2: the slices `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM)
+  and `tools/cts/log/2026-12-23-pi5-gltest-0e958d2a` (GT). GT passes every
+  case. GM runs all 33 scenes to their end; "ran" is not "drew right", so the
+  GM slice's README names each scene whose picture is empty or whose draw was
+  refused. The `conditionals`, `function` and `loop` scenes draw and are no
+  longer refused for the `gl_FragCoord` y transform. What still does not
+  draw right, by cause:
   - **Compare code**: the `shadow` scene's depth-compare sampler is refused
-    by `texglue71` (a compare code it does not take).
-  - **Copy alignment and memory**: the `desktop` shadow-windows scene is
-    refused by `table71tex` because a texture's tiled copy is not 4 KiB
-    aligned inside the V3D's 32-bit address space, then runs out of GPU
-    memory. Found with the host harness (tex-harness2) and on the board.
-  - **`refract`**: a black picture with no refusal line and no GL error; its
-    cause is not named yet.
-  - The canvas-init clear error is not a blocker.
+    by `texglue71` (`compare code 0x18 is not one` it takes). Cause: the
+    glue's compare-function table lacks that code.
+  - **Copy memory**: the `desktop` shadow-windows scene is refused by
+    `table71tex` (`out of GPU memory for a texture's tiled copy`) and the
+    draw is not recorded (GL error 0x502). The scene before it (`desktop`
+    blur) leaves most of the carve-out in use, so the next scene starts with
+    too short a free run: texture copies are not released between scenes.
+    Found with the host harness and on the board.
+  - **`refract`**: a black picture with no refusal line and no GL error;
+    no cause is named yet. Issue to file:
+    title `Pi 5 glmark2 [refract] draws black through the 7.1 table with no
+    refusal`; body: `On the Pi 5 (V3D 7.1.10) the off-screen glmark2 scene
+    [refract] runs to its end but every picture probe is 000000ff and the
+    scene prints no draw-refused line and no GL error. Slice:
+    tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a (README, "Scenes that did
+    not pass"). Next: bisect the scene's passes on the host harness
+    (GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71), reading
+    back the refraction pass's render target and the sampled texture.`
+  - Not a blocker: the canvas-init clear error, and the `effect2d`
+    Laplacian kernel scene whose picture is mostly black by construction
+    (no refusal; no reference picture to judge it by).
 - **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
   slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
   --board pi5` lists them). Their non-passes are named by the rule files in
