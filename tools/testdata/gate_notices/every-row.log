@@ -1,0 +1,4 @@
+2026-12-22T21:00:00.1Z check.sh: --changed 5555555: 3 path(s)
+2026-12-22T21:00:00.2Z       every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)
+2026-12-22T21:00:03.1Z ok    fmt [3s]
+2026-12-22T21:00:04.1Z 1 ok, 0 failed, 0 gap(s)

@@ -233,6 +233,11 @@ check("notices: full-scope run", (nt[2005]["scope"], nt[2005]["slow"]),
 check("notices: failed run rows", nt[2003]["failed"],
       ["tools,check-gles3-failures-doc-selftest", "test,es3_foo"])
 check("notices: a full run has no scope line", (nt[2004]["scope"], nt[2004]["slow"]), (None, {}))
+_cur = cs.parse_notices([{"title": "gate-scope", "message":
+    "3 path(s), every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)"}])
+check("notices: the scope line of change.sh today (path count and reason)",
+      (_cur["paths"], _cur["scope"]),
+      (3, "every row: tools/check.sh (outside the row definitions: data:ROW_DEF_VOLATILE)"))
 check("notices: none of the three is None", cs.parse_notices([]), None)
 check("notices: other annotations are not ours",
       cs.parse_notices([{"title": "warning", "message": "x"}]), None)

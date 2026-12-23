@@ -1,0 +1,4 @@
+2026-12-22T21:00:00.1Z check.sh: --changed 6666666: 4 path(s)
+2026-12-22T21:00:00.2Z check.sh: reads record of abcdef1234: 4 path(s) of the change are new since it; 1 file(s) changed since it name one: their 2 reader row(s) run
+2026-12-22T21:00:00.3Z check.sh: reads record of abcdef1234: 300 row(s) answer by what they read, 12 of them reached; 0 added path(s) cargo would find as a target
+2026-12-22T21:00:03.1Z ok    fmt [3s]

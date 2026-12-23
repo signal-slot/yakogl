@@ -441,7 +441,9 @@ def parse_log(text):
 #   gate-failed-rows failed row names separated by single spaces, or 'none'
 #   gate-slow-rows   '<row>=<seconds>' joined by ', ', longest first, or 'none'
 NOTICE_TITLES = ("gate-scope", "gate-failed-rows", "gate-slow-rows")
-_NSCOPE = re.compile(r"^(\d+) path\(s\), scopes: (.*?)\s*$")
+# '5 path(s), scopes: all' (older gate), or the line change.sh prints today:
+# '3 path(s), every row: <path> (<reason>)' / '4 path(s), reads record of <sha>: ...'
+_NSCOPE = re.compile(r"^(\d+) path\(s\), (?:scopes: )?(.*?)\s*$")
 
 
 def parse_notices(annotations):
@@ -687,7 +689,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         d["merged"] += 1
     na = [x for x in recs if x["skip"] == "skipped"]    # no scope line by design
     scoped = [x for x in recs if x["log"]["scopes"] is not None]
-    allr = [x for x in scoped if re.search(r"\ball\b", x["log"]["scopes"])]
+    allr = [x for x in scoped if re.search(r"\ball\b|^every row\b", x["log"]["scopes"])]
     unknown = [x for x in recs if x["log"]["scopes"] is None and x not in na]
     every = {}
     for x in scoped:
