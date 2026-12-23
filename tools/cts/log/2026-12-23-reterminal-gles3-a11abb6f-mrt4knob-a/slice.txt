@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-reterminal-gles3-a11abb6f-mrt4knob-a: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=a11abb6fad15855d146f3b1114ca75349c3832ae
+date=2026-12-23
+result=cases
+listed=all
+scope=mrt4knob-a: images M4FR1 M4FR2 M4SQ M4S01 M4FO1 M4FO2 M4FO3 M4FO4 of tools/cts/reterminal-mrt4-tree.txt, four-target knob on (V3D_DEQP_MRT4=1, CONFIG_V3D_DEQP_MRT4=y), measured on the reTerminal (CM4), not on the Raspberry Pi 4
