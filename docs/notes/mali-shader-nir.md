@@ -915,6 +915,164 @@ of a look-up, an int or a bool, two calls in a condition of more than one
 `if` (`&&` of a flattened nest, `!`), and two such mediump calls (the
 order of their `lowerp` temporaries is not built).
 
+### 6.4 Lowerings added in the snir-loopbrk, snir-discard, snir-aggsel, snir-mathfn and snir-tls round
+
+Each entry says what the path builds, which Mesa pass it follows and where
+it differs. Mesa paths are those of Mesa 26.2.1. The words of each are
+checked against Mesa's drm-shim prints (`tools/mali/deqp_ref.sh --instrument
+shim`); the tests are named in the entries. This section records designs,
+not results. The source tree this section was written against has no
+`from_ir/discard.rs` and no `from_ir/builtin_math.rs`: the discard lowering
+lives in `from_ir/cf.rs` and the built-in bodies in `nir/builtins/`; the
+sections below say where each is read from.
+
+#### 6.4.1 Kept loops with `break` or `continue`: `from_ir/loop_jumps.rs`
+
+- **Mesa.** `glsl_to_nir` gives every loop a continue construct and builds
+  the loop's continue instructions in it (a `for` step, a `do`-`while`
+  test; `glsl_to_nir.cpp:790-799`). At its end (`:192`)
+  `nir_lower_continue_constructs` visits each list's loops, inner loops
+  first (`nir_lower_continue_constructs.c:292-328`) and, per loop,
+  `lower_loop_continue_block` (`:264-290`): when the last block of the body
+  ends in a jump, `nir_simplify_loop` of `continue` (`:224-262`) declares a
+  1-bit register at the top of the impl and stores `false` to it at the head
+  of the body; the continue block then has no predecessor and is deleted,
+  each def of its instructions leaving an `undefined` at the top of the
+  impl (`nir_control_flow.c`, `replace_ssa_def_uses`); otherwise the
+  construct is moved to the end of the body. Because the register is never
+  read, `nir_lower_reg_intrinsics_to_ssa` turns it into a dead
+  `load_const false` that later passes remove.
+- **What the translation does.** GLSL's `do_lower_jumps` has already
+  removed `continue` (it becomes the `execute_flag` of lower_jumps.cpp), so
+  the only jump that ends a body is a `break`. `Tx::walk` builds the
+  continue instructions of such a loop in a continue construct of its own
+  (`Tx::continue_construct`; `shader/cf_edit.rs` has
+  `loop_add_continue_construct` and `loop_delete_continue_construct`), and
+  `loop_jumps.rs` runs the pass's effects right after `t.initializers()`:
+  the flag, the construct deleted, its `undefined`s placed after the
+  initializers and before what `glsl_to_nir` made. A whole-variable copy
+  (`copy_deref`, which the translation builds already lowered) leaves no
+  undef.
+- **Differs.** The translation builds the initializers after the walk (it
+  reads the walk's derefs for their order), so the pass cannot run at
+  Mesa's point inside `glsl_to_nir`; it runs after the initializers and
+  reproduces the order they leave. Only a loop whose body ends in a jump
+  gets a construct of its own; every other loop keeps the construct at the
+  end of the body, where the walk already put it. A kept loop with a
+  conditional `break` or `continue` needs no construct and is not special.
+  Test: `tests/mali_snir_loopbrk.rs`.
+
+#### 6.4.2 `discard`: `Tx::discard` in `from_ir/cf.rs`
+
+- **Mesa.** `glsl_to_nir` makes `discard` with `nir_discard`
+  (`glsl_to_nir.cpp:811-823`), which is `demote` where the driver sets
+  `discard_is_demote` (panfrost does; `nir_builder.h:2367-2373`). A
+  conditional `discard` is the `if` GLSL builds around it, which
+  `nir_opt_peephole_select`-class passes may turn into `demote_if`; the
+  back end selects `DISCARD.f32` or `DISCARD.b32` for them.
+  `nir_lower_discard_if` and `nir_lower_terminate_to_demote` change
+  nothing on this driver, and Mesa has no pass that turns a `discard` into
+  a jump: the statement stays where GLSL put it.
+- **What the translation does.** `Tx::discard` builds `NirIntrinsic::Demote`
+  as a statement of its own (`statement_start`). The shapes the dEQP-GLES2
+  `shaders.discard.*` programs add are about the place of the `discard`,
+  not the intrinsic: a look-up in the condition (`if (texture2D(..).x <
+  0.7) discard;`), for which `Tx::cond_retval` now makes the
+  `texture2D_retval` statement ahead of the `if` as it does for a float
+  built-in (GLSL's inlining leaves that assignment before the `if`); and a
+  function whose body GLSL empties (`if (false) discard;` is removed
+  before inlining), whose call then inlines nothing.
+- **Differs.** Nothing in the intrinsic. The refusal list of `cf.rs` still
+  names a look-up's, an int's or a bool's call in a condition that
+  `cond_retval` does not build (the int and bool case was handed to
+  snir-condint). Test: `tests/mali_snir_discard.rs`.
+
+#### 6.4.3 Aggregate `?:` and whole copies: `from_ir/aggregate_select.rs`
+
+- **Mesa.** A `?:` of structures, arrays or matrices is, in `ast_to_hir`,
+  an `if` assigning a `conditional_tmp` whole; `glsl_to_nir` copies it with
+  `nir_copy_deref`, and after `nir_lower_vars_to_ssa`
+  `nir_opt_peephole_select` makes one `bcsel` per member. A copy of a whole
+  structure between locals is changed before `glsl_to_nir` by GLSL's tree
+  grafting (`opt_tree_grafting.cpp:346-399`, `try_tree_grafting`
+  `:313-343`): a local written whole once (`assigned_count` 1) and
+  dereferenced once more (`referenced_count` 2), not a global, has its
+  right-hand side moved to that one other dereference when it is in the same
+  basic block.
+- **What the translation does.** For the copy: `graft_of` finds a structure
+  local of `main` in that shape; when the assignment is a constructor and
+  the copy follows it in the same block, `s = record_ctor` is not made, and
+  the copy `t = s` (or the inlining's copy to a parameter, `func(s)`) is
+  made as `t = record_ctor`, split field by field at the copy's place
+  (`graft_source`, `ctor_grafted`). Whole copies between locals otherwise
+  stay in `aggregates.rs` (`Tx::whole_store`, `Tx::split_copy`).
+- **Differs.** The select itself is not built: no dEQP-GLES2 program has a
+  `?:` of aggregates, so a matrix select and a structure select are refused
+  by name and the old path takes the program. Of the graft only the
+  constructor-then-one-copy shape in one basic block is built; another
+  right-hand side (GLSL grafts the variable or the expression) and control
+  flow between the two (the grafting walk ends at the block's end, GLSL
+  keeps `s`) are refused by name. Test: `tests/mali_snir_aggsel.rs`.
+
+#### 6.4.4 Built-in math: `nir/builtins/`
+
+- **Mesa.** GLSL's built-ins are IR operations or inlined bodies
+  (`builtin_functions.cpp`); `glsl_to_nir` makes each with the matching
+  `nir_builtin_builder.c` helper (`nir_atan`, `nir_atan2`, `nir_copysign`,
+  `nir_fmod`...), and `nir_opt_algebraic` rewrites the result later.
+  `radians` and `degrees` are `x * 0.0174532925f` and `x * 57.29578f`
+  (`builtin_functions.cpp:6487-6504`), an `fmul` by a constant.
+  `atan(y, x)` is `ir_binop_atan2`, `nir_atan2` (`nir_builtin_builder.c`
+  `:300-389`): GCC's operand order, signed zeros and infinities kept, then
+  `nir_atan` of the scaled quotient.
+- **What the translation does.** One file per built-in in `nir/builtins/`
+  (`atan.rs`, `fmod.rs`, `tan.rs`, `faceforward.rs`...) builds the body
+  as the helper does, at the parameter's bit size, with the builder's
+  `fp_math_ctrl` set the way `glsl_to_nir` sets it. A call whose body GLSL
+  moves a constant across (`reassociate_constant`: `2.0 * radians(a)`) is
+  refused by name.
+- **Differs, and the state of this tree.** Mesa builds bodies at the point
+  `glsl_to_nir` reaches the call; ours builds them at the call's place in
+  the walk with the same operand order. The `radians`, `degrees` and
+  two-argument `atan` bodies were landed by commit `0cf870c93` and reverted
+  by `771ff6052`: the mediump `atan2` vector programs stop in the selection
+  of `nir_copysign`'s 16-bit `iand` of two lanes (`bi_emit_alu: iand`, the
+  gap `LSHIFT_AND.v2i16` closes, item snir-iand16), and the text pinned for
+  that stop moved with another change. In this tree `atan.rs` builds the
+  one-argument overload only and refuses `atan(y, x)`. Tests:
+  `tests/mali_snir_mathfn.rs` (with the landing), `tests/mali_deqp_snir_bodies.rs`.
+
+#### 6.4.5 Thread storage for scratch
+
+- **Mesa.** A shader's `nir->scratch_size` after the pipeline is
+  `info->tls_size` (`bifrost_nir.c:1289`). Panfrost keeps the largest of a
+  batch's in `batch->stack_size`; at the batch's submit
+  `panfrost_batch_get_scratchpad` allocates
+  `pan_get_total_stack_size(stack_size, thread_tls_alloc, core_id_range)`
+  and `GENX(pan_emit_tls)` names it in the Local Storage descriptor. The
+  counts come from `pan_query_thread_tls_alloc` and
+  `pan_query_core_id_range` (`pan_props.c`).
+- **What we do.** `snir/product.rs` sets `tls_size` from `scratch_size`
+  per stage (a vertex program's is the larger of its position and varying
+  variants'). The size goes through `StageMeta::tls_size` and
+  `ShaderInput::tls_size` to the draw's `frame::Program::tls_size`; the open
+  frame keeps the largest; at the frame's submit the backend's
+  `thread_storage()` makes or grows the slot's own buffer to
+  `frame::tls_total_bytes` plus one page and `frame::alloc_thread_storage`
+  gives it to `end_frame`, which names it in the Local Storage descriptor.
+  Selection turns scratch access into `LoadTls` / `StoreTls` with the
+  thread-local pointer special register (`snir/select.rs`).
+- **Differs.** The thread counts are an optional OSAL query,
+  `OSAL_QUERY_MALI_THREADS` (`THREAD_MAX_THREADS` and `SHADER_PRESENT`, the
+  inputs of the two Mesa functions), answered by the panthor development
+  OSAL from the GPU info. An OSAL that does not answer it (the Zephyr one,
+  the glmark2 host shim) runs every program without thread-local storage as
+  before, and a draw whose program uses it is refused by name:
+  `NOT_BUILT_THREAD_COUNTS`, checked before the frame is touched. Each frame
+  slot has its own buffer, as each Mesa batch has its own, so a frame in
+  flight never shares it. A program with `tls_size` 0, every program of the
+  old walks, touches none of this. Test: `tests/mali_tls.rs`.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
