@@ -48,11 +48,9 @@ const LOWERED: &[&str] = &[
     "deqp_snsj_exp74",
     "deqp_snsj_expv0",
     "deqp_snsj_sconv10",
+    "deqp_snsj_trig51",
     "deqp_snsj_trigv51",
 ];
-
-/// The product's gap (the old walk's) of the program it still refuses.
-const PRECISION_UNKNOWN: &str = "a value whose precision class the front end does not know";
 
 /// A program the product still refuses past this site: its name, the
 /// refusal that keeps the path from the program (the stage-alone
@@ -66,18 +64,13 @@ struct Refused {
 
 /// The programs the product still refuses, each past this site.
 const REFUSED: &[Refused] = &[
-    /* The path compiles the whole program to Mesa's words
-     * (product::compile_program), but the old walk refuses the fragment
-     * shader and the stage-alone classifier does not keep it for the
-     * link: the front end's precision table gives the operand of asin
-     * (`gl_FragColor - vec4(c, -8, b, a)`, a mediump Fadd of a highp
-     * constant tree and a vector with a constant int's float) no class
-     * (Prec::Unknown), which scope::owns refuses. */
-    Refused {
-        name: "deqp_snsj_trig51",
-        path: "a value of unknown precision (Prec::Unknown)",
-        product: PRECISION_UNKNOWN,
-    },
+    /* none: deqp_snsj_trig51 was here while the classifier read the old
+     * walk's precision table, which gives its asin operand (`gl_FragColor
+     * - vec4(c, -8, b, a)`, a mediump Fadd of a constant tree and a vector
+     * with a varying lane) no class (Prec::Unknown, lower.rs
+     * `full_width_args`). scope::owns reads Mesa's classes now
+     * (`Module::mesa_prec`, Medium there), the ones the translation
+     * builds with, so the product takes the path's words. */
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
