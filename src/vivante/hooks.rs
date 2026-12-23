@@ -24,7 +24,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     window_msaa: crate::vivante::backend::msaa_on,
     owned_layout: hook_owned_layout,
     write_texels: hook_write_texels,
-    read_texels: hook_read_texels,
+    read_texels: crate::vivante::storage::gc_read_texels,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };
@@ -63,7 +63,7 @@ fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32
 /// `None` (said once) for anything else: a binding [`owned::layout_of`]
 /// does not own, storage with no CPU view or shorter than the layout, a
 /// rectangle outside the level or the layer.
-fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
+pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
     let found = owned::bind_layout(b, b.mip_levels.max(1)).and_then(|l| {
         let lv = *l.level[..usize::from(l.levels)].get(usize::from(r.level))?;
         let inside = r.layer < lv.layers
@@ -80,14 +80,14 @@ fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
 /// The bytes of the storage a rectangle of `l` touches: the range of
 /// [`owned::touched`] in the layer, and the same range of the second plane
 /// of a 128-bit level.
-fn touched_ranges(l: &owned::Layout, r: &TexelRect) -> [Option<(usize, usize)>; 2] {
+pub(crate) fn touched_ranges(l: &owned::Layout, r: &TexelRect) -> [Option<(usize, usize)>; 2] {
     let (at, n) = owned::touched(l, r.level, r.x, r.y, r.w, r.h);
     let first = l.layer_offset(r.level, r.layer) + at;
     [Some((first, n)), l.second_plane_offset(r.level).map(|p1| (first + p1 as usize, n))]
 }
 
 /// Bytes `r.h` rows of `r.w` texels of `bpp` bytes take, `pitch` apart.
-fn rows_bytes(r: &TexelRect, bpp: u32, pitch: u32) -> usize {
+pub(crate) fn rows_bytes(r: &TexelRect, bpp: u32, pitch: u32) -> usize {
     (r.h as usize - 1) * pitch as usize + r.w as usize * bpp as usize
 }
 
@@ -118,34 +118,6 @@ unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, 
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).
         unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };
     }
-}
-
-/// `read_texels`: the rectangle untiled from the texture's own storage
-/// ([`owned::read_rect`]), behind an invalidate of the bytes it reads. The
-/// GL core has waited for the kicks that write the texture.
-///
-/// # Safety
-/// The entry's: `dst` holds `r.h` rows of `r.w` texels of `b.format`,
-/// `dst_pitch` bytes apart, and `b.cpu` is the storage's CPU view for
-/// `b.bytes` bytes.
-unsafe fn hook_read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) {
-    let Some(l) = owned_rect(b, r) else { return };
-    if dst.is_null() {
-        return;
-    }
-    for (at, n) in touched_ranges(&l, r).into_iter().flatten() {
-        // SAFETY: a range of the storage (`owned::touched` stays in the layer).
-        unsafe { crate::osal::cache_invd((b.cpu as *mut u8).add(at) as *mut core::ffi::c_void, n) };
-    }
-    // SAFETY: the caller's contract: room for the rows of `r` at `dst`, and
-    // the storage of the layout's bytes at `b.cpu`.
-    let (to, storage) = unsafe {
-        (
-            core::slice::from_raw_parts_mut(dst, rows_bytes(r, l.bpp, dst_pitch)),
-            core::slice::from_raw_parts(b.cpu as *const u8, l.bytes as usize),
-        )
-    };
-    owned::read_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, to, dst_pitch as usize);
 }
 
 /// `rig_reset`: the narrow luminance/alpha store is on again, whatever arm

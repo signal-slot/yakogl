@@ -115,6 +115,15 @@ struct Image {
     internalformat: GLenum,
     /// The texture slot and level, for a texture's write bookkeeping.
     tex: Option<(usize, GLint)>,
+    /// A level of a texture the back end owns the layout of
+    /// (`framebuffer::owned_attachment`): its slot, level and layer. Its
+    /// texels are read and written through the texel hooks, on a linear
+    /// scratch ([`owned_scratch`]).
+    owned: Option<(usize, u8, u32)>,
+    /// That scratch while the blit runs: `w x h` texels at `pitch` (`w`)
+    /// from `off` 0, which [`load`] and [`store`] use instead of the
+    /// storage. Null for every other image.
+    scratch: *mut u8,
 }
 
 /// GL_SAMPLE_BUFFERS of framebuffer `fb` (the default one's: the surface's).
@@ -162,6 +171,8 @@ fn default_image(c: &GlContext) -> Option<Image> {
         bits,
         internalformat,
         tex: None,
+        owned: None,
+        scratch: core::ptr::null_mut(),
     })
 }
 
@@ -261,6 +272,8 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
         bits: bits.rgba,
         internalformat,
         tex,
+        owned: framebuffer::owned_attachment(c, a),
+        scratch: core::ptr::null_mut(),
     })
 }
 
@@ -585,6 +598,12 @@ fn pixel_off(img: &Image, x: u32, y: u32) -> usize {
 fn load(c: &GlContext, img: &Image, x: u32, y: u32, raw: &mut [u8; 16]) -> bool {
     let m = mem_at(c, img.loc);
     let off = pixel_off(img, x, y);
+    if !img.scratch.is_null() {
+        // SAFETY: (x, y) lies inside the image, whose scratch holds w x h texels.
+        let s = unsafe { core::slice::from_raw_parts(img.scratch.add(off), img.bpp) };
+        raw[..img.bpp].copy_from_slice(s);
+        return true;
+    }
     if !m.cpu.is_null() {
         // SAFETY: (x, y) lies inside the image, whose rows the mapping holds.
         let s = unsafe { core::slice::from_raw_parts((m.cpu as *const u8).add(off), img.bpp) };
@@ -607,6 +626,11 @@ fn load(c: &GlContext, img: &Image, x: u32, y: u32, raw: &mut [u8; 16]) -> bool 
 /// the write.
 fn store(c: &mut GlContext, img: &Image, x: u32, y: u32, raw: &[u8; 16]) -> bool {
     let off = pixel_off(img, x, y);
+    if !img.scratch.is_null() {
+        // SAFETY: (x, y) lies inside the image, whose scratch holds w x h texels.
+        unsafe { core::ptr::copy_nonoverlapping(raw.as_ptr(), img.scratch.add(off), img.bpp) };
+        return true;
+    }
     let m: *mut OsalGpuMem = mem_at_mut(c, img.loc);
     // SAFETY: `m` points at a descriptor inside the current context.
     let cpu = unsafe { (*m).cpu };
@@ -888,7 +912,13 @@ fn blit_colour(
     if src_cut.empty() {
         return true;
     }
-    invalidate(c, src);
+    /* an owned source is untiled into a scratch first (row 12 of
+     * docs/notes/gc-tiled-storage.md), the cut source only */
+    let Some(src_owned) = owned_scratch(c, src, src_cut) else { return false };
+    let src = src_owned.as_ref().unwrap_or(src);
+    if src.scratch.is_null() {
+        invalidate(c, src);
+    }
     let mut ok = true;
     for d in dsts.iter().flatten() {
         let mut cut = dst_rect.cut(Rect::of_image(d));
@@ -903,16 +933,93 @@ fn blit_colour(
         if let Some((ti, _)) = d.tex {
             super::texture::chain_back(c, ti);
         }
-        /* the CPU's lines of the image may be stale: dropped before the
-         * pixels are written, so the write-back carries only fresh bytes */
-        invalidate(c, d);
-        ok &= copy_colour(c, src, src_cut, d, cut, k, linear);
-        write_back(c, d);
+        /* an owned destination: its cut untiled into a scratch, blitted
+         * there and tiled back */
+        let Some(d_owned) = owned_scratch(c, d, cut) else {
+            ok = false;
+            continue;
+        };
+        match &d_owned {
+            Some(dd) => {
+                ok &= copy_colour(c, src, src_cut, dd, cut, k, linear);
+                owned_write_back(c, dd, cut);
+            }
+            None => {
+                /* the CPU's lines of the image may be stale: dropped before
+                 * the pixels are written, so the write-back carries only
+                 * fresh bytes */
+                invalidate(c, d);
+                ok &= copy_colour(c, src, src_cut, d, cut, k, linear);
+                write_back(c, d);
+            }
+        }
+        free_scratch(d_owned);
         if let Some((ti, level)) = d.tex {
             super::texture::note_blit_written(c, ti, level);
         }
     }
+    free_scratch(src_owned);
     ok
+}
+
+/// `img` with a scratch ([`Image::scratch`]) holding rectangle `cut` of
+/// its owned level and layer, untiled through `framebuffer::owned_read`,
+/// when `img` is owned; `Some(None)` for any other image, which is read
+/// and written in place. `None` (said in the log) when no scratch could be
+/// had or the texture's texels are not the image's pixel size: the blit
+/// cannot reach it.
+fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>> {
+    let Some((ti, ..)) = img.owned else { return Some(None) };
+    let texel = backend::gles_texfmt_bytes(c.objs_ref().textures[ti].texfmt) as usize;
+    let bytes = img.w as usize * img.h as usize * img.bpp;
+    if texel != img.bpp || img.flip || bytes == 0 {
+        glog!("{}: owned texture {} has {}-byte texels, its image {}", FN, ti, texel, img.bpp);
+        return None;
+    }
+    // SAFETY: the host heap; freed by `free_scratch`.
+    let scratch = unsafe { crate::util::malloc(bytes) } as *mut u8;
+    if scratch.is_null() {
+        glog!("{}: no room for a {}-byte scratch of owned texture {}", FN, bytes, ti);
+        return None;
+    }
+    let s = Image { off: 0, pitch: img.w as usize, scratch, ..*img };
+    let r = owned_rect(&s, cut);
+    // SAFETY: `scratch` holds w x h texels of `bpp` bytes; `r` is a cut
+    // rectangle of the image (inside its level) placed at its own texels.
+    unsafe {
+        let at = scratch.add(pixel_off(&s, r.x, r.y));
+        framebuffer::owned_read(c, ti, &r, at, (s.pitch * s.bpp) as u32);
+    }
+    Some(Some(s))
+}
+
+/// The texel rectangle of an owned image's level and layer that cut
+/// rectangle `cut` (inside the image) covers.
+fn owned_rect(img: &Image, cut: Rect) -> backend::TexelRect {
+    let (_, level, layer) = img.owned.unwrap_or_default();
+    backend::TexelRect { level, layer, x: cut.x as u32, y: cut.y as u32, w: cut.w as u32, h: cut.h as u32 }
+}
+
+/// The blitted rectangle `cut` of owned image `img`'s scratch tiled back
+/// into the texture through the `write_texels` hook.
+fn owned_write_back(c: &GlContext, img: &Image, cut: Rect) {
+    let Some((ti, ..)) = img.owned else { return };
+    let r = owned_rect(img, cut);
+    let b = super::texture::owned_bind(&c.objs_ref().textures[ti]);
+    // SAFETY: the scratch holds the image's w x h texels (`owned_scratch`)
+    // and `r` lies inside them and inside the level.
+    unsafe {
+        let at = img.scratch.add(pixel_off(img, r.x, r.y));
+        super::hooks::write_texels(&b, &r, at, (img.pitch * img.bpp) as u32);
+    }
+}
+
+/// Free the scratch [`owned_scratch`] made, if it made one.
+fn free_scratch(img: Option<Image>) {
+    if let Some(s) = img.filter(|s| !s.scratch.is_null()) {
+        // SAFETY: from util::malloc in `owned_scratch`.
+        unsafe { crate::util::free(s.scratch as *mut c_void) };
+    }
 }
 
 /// Where the depth of a depth blit is read from.
