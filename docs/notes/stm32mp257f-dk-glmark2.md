@@ -7,7 +7,8 @@ The STM32MP257F-DK's glmark2-es2 at 800x600 on HDMI: the memory map above
 (all 33 scenes, from origin/main 77956ef0d, and again from the image of the
 slice 03b1d7ae): the per-scene verdict table against the interim am62p
 reference, lane-z exposure marks, the display ceiling and the findings by
-cause; the by-eye column is from console frame dumps. No score, frame time or count of a run
+cause; the by-eye column is from console frame dumps and, after `KVM:`, from
+NanoKVM screenshots of the HDMI output (6.1). No score, frame time or count of a run
 is written here: the run's numbers live in its record, the slice directory
 `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` (and, for the first run,
 `20261204-0808-glmark2-all33-77956ef0`, section 6.1).
@@ -17,7 +18,9 @@ at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
 no failed or refused scene, no GL error, no GPU reset or fault, and the GPU
 memory stayed well inside the 240 MiB pool. All but one of the pictures
 differ from the interim am62p reference; the by-eye check is from decoded console frame dumps
-(6.1), not KVM screenshots: 5 scenes look right, 28 are wrong. Sections 1 to 5 were checked on the host at
+(6.1), not KVM screenshots: 5 scenes look right, 28 are wrong. A later session
+looked at the HDMI output of a newer image through the NanoKVM (6.1, the `KVM:`
+part of each by-eye cell). Sections 1 to 5 were checked on the host at
 5b557b96d (main) before the run. The overlay, the board DTS, the board
 layer's `app.overlay` and the runner's go window were compared region by
 region (section 1); the DK glmark2 image builds with `-Werror` in the default
@@ -227,8 +230,8 @@ The glmark2 side:
 | 1 | The double claim, the display chain in the glmark2 DK overlay and a layout that holds | `driver/samples/zephyr/glmark2/boards/stm32mp257f_dk_*` | done (448e4b6ad, 110080eb1; the VM window fixed here) |
 | 2 | `board_window()` / `board_show()` over the LTDC | `driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c` | done (in the tree) |
 | 3 | The runner holds a long run (`RUN_BOUND=960`) and keeps the whole console log | `tools/board-stm32mp2.sh` | done (item runner-glmark2) |
-| 4 | The first run: `-b build`, then a few scenes, then all 33, with a KVM picture per scene | board session | runs done (section 6); the KVM pictures are **open** (no screenshot in either session) |
-| 5 | The per-scene table and causes | this note | done (section 6); the by-eye column is from console frame dumps, not the KVM |
+| 4 | The first run: `-b build`, then a few scenes, then all 33, with a KVM picture per scene | board session | runs done (section 6); the KVM pictures were taken in the KVM session of 6.1 |
+| 5 | The per-scene table and causes | this note | done (section 6); the by-eye column is from console frame dumps and, after `KVM:`, from the KVM session |
 | 6 | One shared display overlay for gl_test, gc_triangle and glmark2 instead of three copies | `driver/zephyr/lib/board/stm32mp2/**` | open |
 | 7 | A build-time check that fails on overlapping or VM-window-crossing `reserved-memory` nodes | a test or `BUILD_ASSERT` | open |
 | 8 | A window of the mode's width (scan in place, no copy) if the copy limits the frame time | `board_stm32mp2.c`, the glmark2 conf | open |
@@ -283,6 +286,27 @@ slices are the source of every by-eye cell, named in it: `dump-a` is
 of which is copied here. The dump slices ran on other image commits than the
 slice of 6.2 (which has no pictures), one scene a boot.
 
+**The KVM session (the `KVM:` part of each by-eye cell).** A later session
+ran an image built from origin/main of its day with the command of section 2
+at 800x600 and `CONFIG_GLMARK2_ARGS="-b :duration=20"`: the 33 default scenes,
+20 s each, so that each scene stays on the screen long enough for a
+screenshot. `tools/board-stm32mp2.sh run` started it (`MP2_NO_CONSOLE=1`,
+`RUN_BOUND=960`); the leased serial console named the scene on the screen, and
+the leased NanoKVM (target `stm32mp257f-dk-display`) gave one or two
+1920x1080 JPEG screenshots of the HDMI output per scene. The 800x600 window
+is the top left of the 1920x1080 mode; black reads as dark grey and white as
+light grey in the capture. Record
+`20261223-0432-glmark2-eye33-kvm-d20-1694a260` (gitignored, under
+`records/stm32mp257f-dk/`; the screenshots and the image's commit are in its
+`kvm/`). The verdicts are of that one boot. The boot before it in the same
+session, the same tree with 10 s scenes (record
+`20261223-0414-glmark2-eye33-kvm-38952010`), was not timed to the scenes, but
+its few screenshots show other pictures: the horse of the build scenes
+shattered into light and dark triangles, a crate face split along its
+diagonal and the shading cat broken up. So a picture that is right in one
+boot can be wrong in the next (the per-boot fault of 6.4), and a `KVM: right`
+says what that boot showed, not that the scene is right in every boot.
+
 ### 6.2 Per-scene table
 
 Run: the slice `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` is the
@@ -303,7 +327,8 @@ values of two boards' readbacks are never equal, so the crc does not decide;
 the tally decides, and the probe values behind each mismatch are the tally's
 output on the slice's `console.txt` (the symptom in the *cause* column is
 read from it, in words). *By eye*: the verdict of the decoded console frame dump (6.1), with its
-source slice; the HDMI output itself was not looked at. *Lane z* is the exposure to the f20
+source slice; after `KVM:`, the verdict of the NanoKVM screenshot of the HDMI output in the
+KVM session (6.1): a newer image and one boot of it. *Lane z* is the exposure to the f20
 lane-z literal construct (6.4), read from the listings made before the gate;
 it marks suspects, not causes. *Cause and draft* names the failure kind and
 the group of 6.7, each of which has an issue draft in the report of the item
@@ -311,43 +336,44 @@ that wrote this table. No scene failed, was refused, raised a GL error or ran
 out of GPU memory, so every non-passing row is a wrong picture. The tally
 column is the interim reference; the by-eye column decides: 5 scenes (14, 16,
 17, 18, 19) look right, the tally difference being reference
-(animation phase, wave phase), and the other 28 are wrong by eye.
+(animation phase, wave phase), and the other 28 are wrong by eye. That is the
+verdict of the dumps; the KVM verdicts are summed up below the table.
 
 | # | scene | tally vs am62p (interim) | by eye | lane z | cause (symptom) and draft |
 | --- | --- | --- | --- | --- | --- |
-| 0 | build use-vbo=false | mismatch | wrong: horse speckled per triangle in near-white and black, no smooth grey shading (dump-b) | possibly (vertex) | G3 |
-| 1 | build use-vbo=true | mismatch | wrong: same as row 0 (dump-b) | possibly (vertex) | G3 |
-| 2 | texture nearest | mismatch | wrong: crate face in blue, yellow-grey and dark triangular bands, 2-pixel vertical blue stripes (column pattern mod 4) (dump-a) | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
-| 3 | texture linear | mismatch | wrong: same as row 2 (dump-a) | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
-| 4 | texture mipmap | mismatch | wrong: same bands as rows 2-3, stripes on other columns of the mod-4 pattern (dump-a) | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
-| 5 | shading gouraud | mismatch | wrong: cat blotched per triangle in saturated blue and black blocks, lower corners saturated (dump-b) | possibly (vertex) | G3 |
-| 6 | shading blinn-phong-inf | mismatch | wrong: right blue gradient but per-pixel white speckle (specular saturating) (dump-b) | possibly (vertex) | G3 |
-| 7 | shading phong | mismatch | wrong: whole body a speckle of white, blue and black pixels instead of smooth blue with one highlight (dump-c) | possibly (vertex), sensitive | G1 (moved from G2: fragment-side speckle) |
-| 8 | shading cel | mismatch | wrong: toon bands in place, white/cyan and black speckle on the flank and band edges (dump-c) | **likely** | G1; may be lane-z affected |
-| 9 | bump high-poly | mismatch | wrong: shape and light side right, radial streaks and yellow speckle on the surface (dump-b) | possibly (vertex) | G3 |
-| 10 | bump normals | mismatch | wrong: broken white facets, 2-pixel vertical black/white stripes, black triangles (dump-c) | **likely** | G1; may be lane-z affected |
-| 11 | bump height | mismatch | wrong: asteroid broken up, many triangles missing, the rest striped near-white (dump-b) | possibly (vertex) | G3 and G2 (missing triangles) |
-| 12 | effect2d 3x3 edge | mismatch | wrong: should be black with faint edges; blue raised on alternate 2-pixel columns over the whole frame (dump-a) | **likely** (literal) and texld | G6; texld blue lane-z fault; may be lane-z affected |
-| 13 | effect2d 5x5 blur | mismatch | wrong: layout right, red and green right, blue raised with 2-pixel vertical stripes (dump-a) | not (literal); texld | G6; texld blue lane-z fault; may be lane-z affected |
-| 14 | pulsar | mismatch | right: blended quads with smooth gradients, no stripes; the tally difference is the animation phase (dump-a) | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
-| 15 | desktop blur | mismatch | wrong: windows in place, blurred background has a blue cast with a period-4 blue ripple (fine vertical stripes) (dump-a) | not | G6; texld blue lane-z fault; may be lane-z affected |
-| 16 | desktop shadow | mismatch | right: four windows with soft shadows (dump-a) | not | pass by eye (G4 withdrawn: reference difference) |
-| 17 | buffer map, not interleaved | mismatch | right: corrugated grid, wave phase differs only (dump-a) | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
-| 18 | buffer subdata | mismatch | right: same picture as rows 17 and 19 (dump-c) | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
-| 19 | buffer map, interleaved | mismatch | right: same picture as row 17 (dump-a) | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
-| 20 | ideas | mismatch | wrong: tubes shaded in 2-pixel vertical stripes, spray of white streaks above the logo (dump-c) | **likely** | G1; may be lane-z affected |
-| 21 | jellyfish | mismatch | wrong: background right, jellyfish shattered into displaced triangles with dark shards (dump-b) | possibly (vertex), sensitive | G2 |
-| 22 | terrain | mismatch | wrong: layout right, orange-brown vertical streaks over the terrain, too red (dump-c) | **likely** | G1; slow: P2; may be lane-z affected |
-| 23 | shadow | mismatch | wrong: horse faceted with dark speckled triangles, floor blue-cast with fine vertical stripes (dump-c) | possibly (vertex), sensitive | G6 (floor stripes), G1 (speckle); may be lane-z affected |
-| 24 | refract | mismatch | wrong: the bunny is salt-and-pepper speckle of white, blue and pink pixels, too bright (dump-a) | **likely** | G1 (speckle on a texld path, so G6 may share it); slow: P3; may be lane-z affected |
-| 25 | conditionals fs0 vs0 | mismatch | wrong: grid and probes right, every cell cut into lit and black triangles, dark checker (dump-b) | probe (vertex only) | G2, G5 |
-| 26 | conditionals fs5 vs0 | mismatch | wrong: grey noise grid, half of each cell's triangles missing in alternate rows (dump-c) | **likely** | G2, G5; fragment values only partly exact, G1 |
-| 27 | conditionals fs0 vs5 | mismatch | wrong: probes match, grid rings torn by black triangle slivers and horizontal streaks (dump-b) | possibly (vertex) | G2, G5 |
-| 28 | function low | mismatch | wrong: cells drawn as half-black triangles with fine moire stripes (dump-b) | possibly (vertex) | G2, G5 |
-| 29 | function medium | mismatch | wrong: half the triangles missing in alternate rows (dump-c) | **likely** | G2, G5; fragment values partly exact, G1 |
-| 30 | loop fragment-loop=false | mismatch | wrong: moire rings, grid torn by black slivers and horizontal streaks (dump-b) | probe (vertex only) | G2, G5 |
-| 31 | loop fragment-uniform=false | mismatch | wrong: fragment values exact, half the triangles missing in alternate rows (dump-c) | probe (vertex only) | G2, G5 |
-| 32 | loop fragment-uniform=true | mismatch | wrong: grid geometry thrown apart, triangles stretched into streaks from the centre (dump-c) | probe (vertex only) | G2, G5; fragment values partly exact, G1 |
+| 0 | build use-vbo=false | mismatch | wrong: horse speckled per triangle in near-white and black, no smooth grey shading (dump-b); KVM: right: smooth grey horse, faint mottling on the flank | possibly (vertex) | G3 |
+| 1 | build use-vbo=true | mismatch | wrong: same as row 0 (dump-b); KVM: right: same as row 0 | possibly (vertex) | G3 |
+| 2 | texture nearest | mismatch | wrong: crate face in blue, yellow-grey and dark triangular bands, 2-pixel vertical blue stripes (column pattern mod 4) (dump-a); KVM: right: crate with its wood texture, no bands and no stripes | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
+| 3 | texture linear | mismatch | wrong: same as row 2 (dump-a); KVM: right: same as row 2 | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
+| 4 | texture mipmap | mismatch | wrong: same bands as rows 2-3, stripes on other columns of the mod-4 pattern (dump-a); KVM: right: same as row 2 | possibly (vertex) | G6; texld blue lane-z fault; may be lane-z affected |
+| 5 | shading gouraud | mismatch | wrong: cat blotched per triangle in saturated blue and black blocks, lower corners saturated (dump-b); KVM: wrong: blue cat, the lit side mottled per triangle in lighter and darker facets | possibly (vertex) | G3 |
+| 6 | shading blinn-phong-inf | mismatch | wrong: right blue gradient but per-pixel white speckle (specular saturating) (dump-b); KVM: wrong: smooth blue with the grey ambient side, the highlights broken into white speckle | possibly (vertex) | G3 |
+| 7 | shading phong | mismatch | wrong: whole body a speckle of white, blue and black pixels instead of smooth blue with one highlight (dump-c); KVM: wrong: white speckle over the lit flank instead of one smooth highlight | possibly (vertex), sensitive | G1 (moved from G2: fragment-side speckle) |
+| 8 | shading cel | mismatch | wrong: toon bands in place, white/cyan and black speckle on the flank and band edges (dump-c); KVM: wrong: green toon bands in place, the lightest band broken into speckle | **likely** | G1; may be lane-z affected |
+| 9 | bump high-poly | mismatch | wrong: shape and light side right, radial streaks and yellow speckle on the surface (dump-b); KVM: right: asteroid with a smooth lit side and its relief | possibly (vertex) | G3 |
+| 10 | bump normals | mismatch | wrong: broken white facets, 2-pixel vertical black/white stripes, black triangles (dump-c); KVM: right: same as row 9 | **likely** | G1; may be lane-z affected |
+| 11 | bump height | mismatch | wrong: asteroid broken up, many triangles missing, the rest striped near-white (dump-b); KVM: right: same as row 9, no missing triangles | possibly (vertex) | G3 and G2 (missing triangles) |
+| 12 | effect2d 3x3 edge | mismatch | wrong: should be black with faint edges; blue raised on alternate 2-pixel columns over the whole frame (dump-a); KVM: right: black with the faint edges of the logo, no stripes | **likely** (literal) and texld | G6; texld blue lane-z fault; may be lane-z affected |
+| 13 | effect2d 5x5 blur | mismatch | wrong: layout right, red and green right, blue raised with 2-pixel vertical stripes (dump-a); KVM: right: blurred logo in its colours, no stripes | not (literal); texld | G6; texld blue lane-z fault; may be lane-z affected |
+| 14 | pulsar | mismatch | right: blended quads with smooth gradients, no stripes; the tally difference is the animation phase (dump-a); KVM: right: blended quads with smooth gradients | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
+| 15 | desktop blur | mismatch | wrong: windows in place, blurred background has a blue cast with a period-4 blue ripple (fine vertical stripes) (dump-a); KVM: right: four windows over the blurred background, no blue cast and no ripple | not | G6; texld blue lane-z fault; may be lane-z affected |
+| 16 | desktop shadow | mismatch | right: four windows with soft shadows (dump-a); KVM: right: four windows with soft shadows | not | pass by eye (G4 withdrawn: reference difference) |
+| 17 | buffer map, not interleaved | mismatch | right: corrugated grid, wave phase differs only (dump-a); KVM: right: corrugated blue and white grid | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
+| 18 | buffer subdata | mismatch | right: same picture as rows 17 and 19 (dump-c); KVM: right: same as row 17 | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
+| 19 | buffer map, interleaved | mismatch | right: same picture as row 17 (dump-a); KVM: right: same as row 17 | possibly (vertex) | pass by eye (G4 withdrawn: reference difference) |
+| 20 | ideas | mismatch | wrong: tubes shaded in 2-pixel vertical stripes, spray of white streaks above the logo (dump-c); KVM: wrong: table, logo, lamp light and shadows right; the tube highlights are vertical white streaks | **likely** | G1; may be lane-z affected |
+| 21 | jellyfish | mismatch | wrong: background right, jellyfish shattered into displaced triangles with dark shards (dump-b); KVM: wrong: background right, the bell and tentacles shattered into shards with dark displaced triangles | possibly (vertex), sensitive | G2 |
+| 22 | terrain | mismatch | wrong: layout right, orange-brown vertical streaks over the terrain, too red (dump-c); KVM: wrong: colours right, the surface torn into rows of small shards with the sky between them | **likely** | G1; slow: P2; may be lane-z affected |
+| 23 | shadow | mismatch | wrong: horse faceted with dark speckled triangles, floor blue-cast with fine vertical stripes (dump-c); KVM: wrong: floor and shadow right, no cast and no stripes; the horse faceted in lighter and darker triangles | possibly (vertex), sensitive | G6 (floor stripes), G1 (speckle); may be lane-z affected |
+| 24 | refract | mismatch | wrong: the bunny is salt-and-pepper speckle of white, blue and pink pixels, too bright (dump-a); KVM: wrong: the bunny is salt-and-pepper speckle of white, purple and pink | **likely** | G1 (speckle on a texld path, so G6 may share it); slow: P3; may be lane-z affected |
+| 25 | conditionals fs0 vs0 | mismatch | wrong: grid and probes right, every cell cut into lit and black triangles, dark checker (dump-b); KVM: right: grey bands across whole cells, no missing triangles | probe (vertex only) | G2, G5 |
+| 26 | conditionals fs5 vs0 | mismatch | wrong: grey noise grid, half of each cell's triangles missing in alternate rows (dump-c); KVM: right: grey noise in whole cells, no missing triangles | **likely** | G2, G5; fragment values only partly exact, G1 |
+| 27 | conditionals fs0 vs5 | mismatch | wrong: probes match, grid rings torn by black triangle slivers and horizontal streaks (dump-b); KVM: wrong: bands right, every cell crossed by thin black slivers along its diagonal | possibly (vertex) | G2, G5 |
+| 28 | function low | mismatch | wrong: cells drawn as half-black triangles with fine moire stripes (dump-b); KVM: right as far as the screenshot shows: moire in whole cells | possibly (vertex) | G2, G5 |
+| 29 | function medium | mismatch | wrong: half the triangles missing in alternate rows (dump-c); KVM: right as far as the screenshot shows: same as row 28 | **likely** | G2, G5; fragment values partly exact, G1 |
+| 30 | loop fragment-loop=false | mismatch | wrong: moire rings, grid torn by black slivers and horizontal streaks (dump-b); KVM: right as far as the screenshot shows: moire in whole cells; slivers like row 27's would not show in it | probe (vertex only) | G2, G5 |
+| 31 | loop fragment-uniform=false | mismatch | wrong: fragment values exact, half the triangles missing in alternate rows (dump-c); KVM: right as far as the screenshot shows: same as row 30 | probe (vertex only) | G2, G5 |
+| 32 | loop fragment-uniform=true | mismatch | wrong: grid geometry thrown apart, triangles stretched into streaks from the centre (dump-c); KVM: right as far as the screenshot shows: same as row 30, the grid in one piece | probe (vertex only) | G2, G5; fragment values partly exact, G1 |
 
 No row passes the tally against am62p and none is black; by eye 5 rows are
 right (14, 16, 17, 18, 19). Scene 18 (buffer
@@ -356,6 +382,15 @@ After the lane-z gate, cel (8), bump normals (10), refract (24) and
 conditionals fs5 (26) moved towards the reference; 3x3 edge (12) and 5x5 blur
 (13) did not change, so the gate is not their cause. Terrain (22) got slower
 and refract (24) faster than in the first run.
+In the KVM session (6.1, a newer image, one boot) the build, texture, bump,
+effect2d, pulsar, desktop and buffer scenes (0-4, 9-19) and the grid scenes
+without vertex steps or with moire (25, 26, 28-32) look right; the blue
+stripes and the blue cast of the dumps (rows 2-4, 12, 13, 15, 23) are gone.
+Still wrong on HDMI: the shading scenes (5-8: facets, speckled highlights),
+ideas (20, highlights), jellyfish (21) and terrain (22) (torn geometry),
+shadow (23, facets), refract (24, speckle) and conditionals with vertex
+steps (27, slivers). Rows 28-32 are judged from JPEG screenshots in which
+moire fills every cell: a sliver defect like row 27's would not show.
 The 33 picture lines are in the slice; they go into
 `tools/cts/glmark2-pictures.txt` only after the eye check.
 
