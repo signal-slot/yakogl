@@ -114,6 +114,14 @@ const SWIZZLE: &[&str] = &[
     "deqp_snir_stmisc_b17f4c09e0919d2c",
     /* random.trigonometric.vertex.11, vs (old path: compiles) */
     "deqp_snir_stmisc_3512cafdc285af56",
+    /* random.all_features.fragment.85, fs (old path: refused) */
+    "deqp_snir_stmisc_fd4bc6079f8d8742",
+    /* random.all_features.fragment.86, fs (old path: refused) */
+    "deqp_snir_stmisc_1edd611ba9b7c39e",
+    /* random.trigonometric.fragment.45, fs (old path: refused) */
+    "deqp_snir_stmisc_a8ec358b837db0db",
+    /* random.trigonometric.vertex.45, vs (old path: refused) */
+    "deqp_snir_stmisc_a4f69654989ca3b0",
 ];
 
 /// The programs that stopped at the assignment of a call nothing reads.
@@ -152,6 +160,8 @@ const UNREAD_CALL: &[&str] = &[
     "deqp_snir_stmisc_3dbccb2ce4f7aafb",
     /* random.trigonometric.vertex.77, vs (old path: compiles) */
     "deqp_snir_stmisc_208acfdd5285de53",
+    /* random.all_features.fragment.79, fs (old path: refused) */
+    "deqp_snir_stmisc_7b9be00f31b68f3c",
 ];
 
 /// The programs that go past either stop and stop later: the text of
@@ -159,16 +169,6 @@ const UNREAD_CALL: &[&str] = &[
 const LEFT: &[(&str, &str)] = &[
     /* random.all_features.fragment.5, swizzle stop in the fs (old path: refused) */
     ("deqp_snir_stmisc_c82bb72fd717c223", "bi_emit_alu: inot"),
-    /* random.all_features.fragment.85, swizzle stop in the fs (old path: refused) */
-    (
-        "deqp_snir_stmisc_fd4bc6079f8d8742",
-        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
-    ),
-    /* random.all_features.fragment.86, swizzle stop in the fs (old path: refused) */
-    (
-        "deqp_snir_stmisc_1edd611ba9b7c39e",
-        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
-    ),
     /* random.conditionals.combined.2, swizzle stop in the vs (old path: compiles) */
     (
         "deqp_snir_stmisc_20edff7fc9fa94f3",
@@ -178,21 +178,6 @@ const LEFT: &[(&str, &str)] = &[
     ("deqp_snir_stmisc_0b52d7399352ec8e", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
     /* random.texture.vertex.3, swizzle stop in the vs (old path: compiles) */
     ("deqp_snir_stmisc_0ad5679eca98be56", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
-    /* random.trigonometric.fragment.45, swizzle stop in the fs (old path: refused) */
-    (
-        "deqp_snir_stmisc_a8ec358b837db0db",
-        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
-    ),
-    /* random.trigonometric.vertex.45, swizzle stop in the vs (old path: refused) */
-    (
-        "deqp_snir_stmisc_a4f69654989ca3b0",
-        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
-    ),
-    /* random.all_features.fragment.79, unread call stop in the fs (old path: refused) */
-    (
-        "deqp_snir_stmisc_7b9be00f31b68f3c",
-        "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
-    ),
     /* random.texture.fragment.127, unread call stop in the fs (old path: compiles) */
     ("deqp_snir_stmisc_d0a2539fca7fdee6", "a look-up's argument of constants other than a literal (GLSL folds it)"),
 ];
