@@ -1,0 +1,1295 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles3-11544520-rows27p86-91p106: one line per case, from each entry's console (deqp: <Status> <case>) checked against its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2
+case	status	value	detail
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.exp2.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.faceforward.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.fract.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.highp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.highp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.lowp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.lowp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.mediump_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.mediump_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inversesqrt.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.length.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.log2.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.min.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mix.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mod.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.highp_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.highp_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.lowp_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.lowp_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.mediump_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.modf.mediump_vertex	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.mul.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.highp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.lowp_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_fragment.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_fragment.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_vertex.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_vertex.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_vertex.vec3	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.radians.mediump_vertex.vec4	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.highp_fragment.scalar	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.highp_fragment.vec2	Pass	-	
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.mediump_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.mediump_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.mediump_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.reflect.mediump_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.mediump_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.highp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.round.mediump_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.highp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.roundeven.mediump_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.highp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sign.mediump_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.highp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_fragment.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_fragment.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_fragment.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_fragment.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_vertex.scalar	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_vertex.vec2	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_vertex.vec3	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.builtin_functions.precision.sin.lowp_vertex.vec4	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f	Fail	-	Image verification failed
+dEQP-GLES3.functional.texture.units.4_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.1	ResourceError	-	Draw: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureUnitTests.cpp:1184
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
