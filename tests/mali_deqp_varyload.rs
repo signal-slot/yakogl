@@ -55,14 +55,13 @@ mod mali_ref;
 /// stores and its constant-expression lanes are no unknown lanes
 /// (`colour_keeps_whole`, `ir_colour_lane`), and the store of the
 /// `vec3(c, b, a).b` constructor's unread lanes is no read of `b`
-/// (`live_values`), so the vertex shader stores no `b`.
-const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110", "swz41"];
+/// (`live_values`), so the vertex shader stores no `b`. `cond36` is
+/// byte-equal now.
+const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110", "swz41", "cond36"];
 
-/// The references that compile with other words than Mesa's: `cond36`
-/// (Mesa's product at fp32 of lanes the front end folded to constants,
-/// FAU words `ba00ba00, 00008000` against none) and `basic8` (Mesa splits
+/// The references that compile with other words than Mesa's: `basic8` (Mesa splits
 /// the z, w pair and fuses each lane alone: 18 fragment words, 19 Mesa's).
-const DIFFERS: &[&str] = &["cond36", "basic8"];
+const DIFFERS: &[&str] = &["basic8"];
 
 #[test]
 fn rnd57() {
