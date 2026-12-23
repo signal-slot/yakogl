@@ -39,7 +39,9 @@ mod mali_ref;
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// The programs the path compiles to Mesa's words: a matrix local declared
-/// with a sum, difference or quotient of `const` global matrices.
+/// with a sum, difference or quotient of `const` global matrices, and a
+/// lowp or mediump `vec2 * mat2` of a `const` matrix (from_ir/alu.rs, the dot
+/// products' shared vector read).
 const LOWERED: &[&str] = &[
     "deqp_cfold2_const_other_rcp16",
     "deqp_cfold2_zero_operand_rcp16",
@@ -47,12 +49,15 @@ const LOWERED: &[&str] = &[
     "deqp_colour_rtne_sub_mat3_vs",
     "deqp_constop_mat3sub_vs",
     "deqp_constres_cfd_div_highp_mat4",
+    "deqp_fclres_link_dup_mat2",
+    "deqp_fcr4_vdup_vec2_mat2_const_lp",
     "deqp_mixprec2_hp_mat2_add",
     "deqp_mixres_hp_mat2_div",
     "deqp_mixres_hp_mat3_add",
     "deqp_mixres_hp_mat4_div",
     "deqp_mixres_hp_mat4_sub",
     "deqp_newtext_fp16_sub_highp_mat3",
+    "deqp_s3b_cf7m_vec2_mat2_vs_const_mp",
     "deqp_vsconst_fsdiv_highp_mat2",
     "deqp_vsconst_fsdiv_highp_mat3",
 ];
@@ -66,8 +71,6 @@ const PRODUCT: &str = "glsl_const: a constant expression of an operation the IR 
 const SHARED: &str = "glsl_to_nir: a variable read once for several users (v * m, or a built-in's expansion)";
 /// The same as a grafted right-hand side.
 const GRAFTED: &str = "glsl_to_nir: a grafted right-hand side with a shared value or a matrix product";
-/// The product's gap of the three fragment colour lane pairs.
-const FCLANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The programs the path refuses at a step after the const marking: (name,
 /// the path's refusal, the product's gap or None for byte-equal).
@@ -81,13 +84,10 @@ const PATH_REFUSED: &[(&str, &str, Option<&str>)] = &[
     ("deqp_fsopform_ob_matmul_const_mat4", PRODUCT, None),
     ("deqp_mixprec6_mat3_mat3", PRODUCT, None),
     ("deqp_mixres_hp_mat2_mul", PRODUCT, None),
-    ("deqp_fclres_link_dup_mat2", SHARED, Some(FCLANE)),
-    ("deqp_fcr4_vdup_vec2_mat2_const_lp", SHARED, Some(FCLANE)),
     ("deqp_fmares_k6_const_highp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_lowp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_mediump_mat2_vec2", SHARED, None),
     ("deqp_mixprec6_mat4_vec4", SHARED, None),
-    ("deqp_s3b_cf7m_vec2_mat2_vs_const_mp", SHARED, Some(FCLANE)),
     ("deqp_s3b_hpmat_mul_const_mat2_vec2", SHARED, None),
     ("deqp_fmaloc_fma_constmat_vec", GRAFTED, None),
     ("deqp_fmares_k6_const_lowp_mat3_vec3", GRAFTED, None),

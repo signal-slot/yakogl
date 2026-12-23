@@ -15,8 +15,8 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     );
     refused(
         SHC_STAGE_VERTEX,
-        "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }",
-        "a variable read once for several users",
+        "attribute vec4 a; uniform mat2 u_n; void main() { vec2 c = a.xy * u_n; gl_Position = vec4(c, 0.0, 1.0); }",
+        "a v * m whose value is a grafted local's",
     );
     refused(
         SHC_STAGE_VERTEX,
