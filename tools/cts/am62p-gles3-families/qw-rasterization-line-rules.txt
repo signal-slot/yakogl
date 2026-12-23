@@ -2,8 +2,17 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # qw-rasterization-line-rules: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# QualityWarning, accepted by dEQP. PowerVR: src/pvr/backend.rs: 1 px lines take
-# major-axis weights and 4x wide lines stay a non-antialiased parallelogram
-# (docs/notes/pvr-rasterization-qw.md). Issue #313; no fix.
+# QualityWarning, accepted by dEQP (9 cases, issue #313). Not a defect: the BXS-4-64
+# rasterizes lines this way and no state word the driver sets selects another shape.
+#  A (5 cases, "Interpolation was calculated using projected coordinateds"): a 1 px
+#    line's varyings are weighted along the major axis, not by the projection onto
+#    the line. The words reach the hardware as lines at src/pvr/backend.rs:10268-10270
+#    (PVR_TA_OBJTYPE_LINE, line topologies) and :11120 (ISPA.pointlinewidth); the hardware
+#    iterates the varyings from the two vertices, as Mesa's pvr_setup_isp_faces_and_control does.
+#  B (4 cases, "...multisampled wide lines failed"): at 4 samples a wide line stays the
+#    non-antialiased parallelogram, ES 3.0 asks for a rectangle. The same words go out as
+#    at one sample (which passes); only CR_ISP_AA.mode becomes AA_4X (isp_aa(),
+#    src/pvr/backend.rs:762). Mesa: nonStrictWideLinesUseParallelogram = true.
+#  Investigation: docs/notes/pvr-rasterization-qw.md. No fix: dEQP accepts the warning.
 dEQP-GLES3.functional.rasterization.*	^Interpolation was calculated using projected coordinateds$
 dEQP-GLES3.functional.rasterization.fbo.*.lines_wide	^(Interpolation|Rasterization) of multisampled wide lines failed$
