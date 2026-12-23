@@ -28,6 +28,10 @@ U23, U26, U27). Read only, with one SCMI write: DISPLAY on, and back off.
    be off.
 4. DISPLAY off again if it was off.
 
+Every line it prints is also kept in the verdict record in DRAM, which the
+board's Linux reads after the reset (below); the console's lines are the
+same as without it.
+
 **Expected lines** (illustrative; the LVDS CSR's reset values are not
 known, the dump's running values are 0x14, 0x00082221, 0x1075, 0):
 
@@ -57,5 +61,78 @@ imx95_lvds_ids: PASS lvds csr 0x... 0x... 0x... 0x..., dpu id 0x21260400 (the du
 - `dpu id` not the dump's 0x21260400: another DPU revision than the board's
   Linux ran on; stop and report.
 - `DISPLAY did not come on`: the `pd ... set` line has the SCMI status.
+
+## Read-back without the console
+
+When the serial console gives nothing, the lines come back through the
+board's Linux. The probe is built with `VI95_PROBE_RECORD` (its
+`CMakeLists.txt`): each line it prints also goes into the verdict record
+(`../common/vi95_record.h`), 64 KiB at 0x80FF0000. That is the end of the
+M7's reserve, which Toradex's Linux marks no-map and leaves unused. The
+record has a magic word, a version, a stamp, the flags (ended, a line
+dropped, a line cut), a CRC-32 of the text and one of the header. The probe
+marks it ended just before its PSCI reset. After the reboot, Linux maps it
+read-only through `/dev/mem` with the image's `devmem2`, as root (the same
+`sudo -n` that `tools/board.sh imx95` uses; no change to the board's
+configuration). `../common/vi95_record.py` turns the words back into the
+lines.
+
+The board's ssh destination comes from the environment (`VI95_SSH` below),
+never from a file. From the top of the checkout:
+
+1. Before the one-shot, clear the record's magic word, so an earlier run's
+   record is not read as this one's:
+   `ssh "$VI95_SSH" 'sudo -n devmem2 0x80ff0000 w 0'`. This is one write to
+   the reserve, which nothing else uses.
+2. Run the image as a one-shot from the eMMC, over ssh, through the hook
+   already stored on the board:
+   `BOARD_BOOT=uboot-mmc BOARD_CONSOLE_LOG=<the leased console's file>
+   tools/board.sh imx95 run build/imx95_lvds_ids/zephyr/zephyr.bin <logdir>
+   imx95_lvds_ids`. If the console file stays silent, the run's boot
+   verdict is `not_started`, because the console scan saw nothing. The
+   image still ran if the board came back from a new boot (the run's ssh
+   step). Go on once ssh answers.
+3. Read the record on the board:
+
+   ```sh
+   python3 -I tools/probes/verdin_imx95/common/vi95_record.py --board-script |
+       ssh "$VI95_SSH" 'sudo -n sh -s' > <logdir>/vi95_record.txt
+   ```
+
+   The script reads 0x80FF0000's header (eight words) and, when w0 is the
+   magic, the text's words, with one `devmem2 ADDR w` each (about a
+   thousand for this probe's lines, a few seconds). Before them it prints
+   the `/proc/iomem` lines of 0x80000000-0x80FFFFFF. It writes nothing.
+4. Decode it on the host:
+
+   ```sh
+   python3 -I tools/probes/verdin_imx95/common/vi95_record.py <logdir>/vi95_record.txt > <logdir>/imx95_lvds_ids.txt
+   ```
+
+   stdout is the probe's lines as the console printed them, ending with
+   the `PASS` or `FAIL` verdict; read them as above. stderr has one
+   `vi95_record: ...` line per fact: the stamp, the line count, `ended` or
+   `NOT ended` (the probe stopped before its reset: a hang, a fault or the
+   watchdog), the iomem area the address is in, and the board script's own
+   remarks (`board: ...`).
+
+Exit codes: 0 is a whole record. 3 is no record: w0 is not the magic, or
+nothing was read. The record was never written, was cleared in step 1 and
+not written again, or did not survive the reset; `board: devmem2 failed at
+word 0` means `/dev/mem` refused the map. 4 is a broken record: a CRC or a
+length does not match (a reset between two writes, or DRAM that changed
+over the reset); `--force` prints its text anyway, for a person to read,
+never as a result. 2 is a usage error. A `/proc/iomem` note that 0x80FF0000
+is System RAM means this Linux's device tree lacks the no-map reserve: the
+record cannot be trusted there.
+
+Not measured yet (nothing of this has run on the board): whether DRAM keeps
+the record over the i.MX 95's reset. The next boot's DDR training runs
+again before U-Boot. The record is started by the probe's first line (its
+build line). So exit 3 after a run whose image was seen to start (the
+camera, the board's return) most likely means no, and exit 0 means yes. The host test
+is `../common/vi95_record_selftest.sh`. It compiles the writer for the host,
+runs the board script against a fake `devmem2` over the writer's bytes, and
+decodes the result.
 
 **Build**: `west build -p always -b verdin_imx95/mimx9596/a55 -DYAKOGL_WERROR=ON -d build/imx95_lvds_ids yakogl/tools/probes/verdin_imx95/imx95_lvds_ids`.

@@ -70,7 +70,13 @@ gave its verdict and the board came back to Linux (the values:
 
 `common/vi95_probe.{h,c,cmake}`: the banner (build and WDOG3 line), one raw
 SCMI message over the board's channel (`verdin_imx95_scmi`), the status
-names, the end. The Rust side (the drivers crate) holds what is more than a
+names, the end. `common/vi95_record.{h,c}`: the verdict record, a probe's lines
+kept in DRAM that the board's Linux reads after the reset when the console
+is silent. A probe opts in with `set(VI95_PROBE_RECORD ON)` in its
+`CMakeLists.txt` (`imx95_lvds_ids` does). The reader is
+`common/vi95_record.py` and its host test `common/vi95_record_selftest.sh`;
+the steps are in `imx95_lvds_ids/README.md`, "Read-back without the
+console". The Rust side (the drivers crate) holds what is more than a
 register read: `yd_imx95_scmi_survey` (`soc::imx95::survey`, read-only
 messages only, host-tested against the mock SM), `yd_imx95_gpu_power_on` /
 `_off` and `yd_imx95_fw_up` (`ffi::imx95`, `board::imx95_gpu`).

@@ -14,4 +14,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(imx95_lvds_ids)
 
 target_sources(app PRIVATE src/main.c)
+# its lines also in the verdict record, read from Linux after the reset
+# (README.md, "Read-back without the console")
+set(VI95_PROBE_RECORD ON)
 include(../common/vi95_probe.cmake)
