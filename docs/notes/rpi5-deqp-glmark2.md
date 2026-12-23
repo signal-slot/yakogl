@@ -585,7 +585,9 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `fragcoord-y` (`uniform71` y transform) and `no-texture` (the
   `discard.*_texture` cases), MISC `multisample` (dEQP's own "No multisample
   buffers"), FF a timing CompatibilityWarning (not a refusal). TF and RT are
-  textured images: they wait on the P10 texture path like T1-T5 below.
+  textured images: the P10 texture path is on main (`0198ce921`, `355651ffe`), so
+  their current answer is in the newest `*-pi5-gles2-*` slices that cover
+  them, for instance `tools/cts/log/2026-12-23-pi5-gles2-77089c50-rows17-31`.
 - **Item 12, images the table reaches:** F1, VA, DR and FB1 pass every case
   (no refusal). H fails none; its only non-pass is the three `lines`
   interpolation QualityWarnings (line varyings interpolated in window space,
@@ -593,22 +595,16 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   answers of the platform, not of the table: NS `NoCompressedFormats` (no
   compressed texture format is exposed), XT `NoClipControlExtension` and
   `NoMultisampledRenderToTexture`. PO passes every case.
-- **Item 12, images the 7.1 table cannot reach yet, one cause
-  (at the slice's commit the table sampled no texture in a product build; the
-  refusal symbol `REF_NO_TEXTURES` no longer exists on main)**: FB2 (`fbo.render.*`: every case that
-  draws a textured quad fails; only the renderbuffer clears
-  `color_clear.rbo_*` and `shared_colorbuffer_clear.rbo_*` pass), T1, TV
-  (the T1 split-off), T2, T3, T4 and T5 (every case of `texture.*` fails: the
-  refused draw is not recorded, dEQP then sees `GL_INVALID_OPERATION` or a
-  picture without the texture; T5 is the 2048 configuration). The messages
-  differ with where dEQP checks the error, not with the cause. T3 also prints
-  a link refusal during set-up (a varying not declared in the vertex shader),
+- **Item 12, the textured images (FB2, T1, TV, T2, T3, T4, T5):** the P10
+  texture wiring is on main (`0198ce921`, `355651ffe`) and these images are
+  no longer recorded as one `no-texture` cause. The slice
+  Read the current answer in the newest slices of the tree rows,
+  `tools/cts/log/2026-12-22-pi5-gles2-77089c50-rows01-16` and
+  `tools/cts/log/2026-12-23-pi5-gles2-77089c50-rows17-31`, each non-pass named
+  by the rule files in `tools/cts/pi5-gles2-families/`. T3 prints a link
+  refusal during set-up (a varying not declared in the vertex shader),
   outside every case; the V3D 4.2 reTerminal prints the same line, so it is
-  the shared GL front end, not a 7.1 cause. These images are recorded as
-  `no-texture` until P10's texture wiring is in a product build (plan #384);
-  then they are re-run and the `no-texture` line of
-  `tools/cts/pi5-family-refusals.txt` shrinks, and the checker reports what
-  is missing.
+  the shared GL front end, not a 7.1 cause.
 - **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, the
   host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`)
   prints all 33 scenes to their end, and the board ran the image: the slice
@@ -650,16 +646,15 @@ it does not read) names every non-pass as an expected refusal: no new cause.
     (no refusal; no reference picture to judge it by).
 - **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
   slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
-  --board pi5` lists them). Their non-passes are named by the rule files in
-  `tools/cts/pi5-gles2-families/` (for instance `fragcoord-y`,
-  `no-texture`, `no-texture-texture-tests`, `no-texture-fbo-render`,
-  `depth-scale`, `multisample`, `msrtt`, `clip-control`,
+  --board pi5` lists them); the newest are
+  `2026-12-22-pi5-gles2-77089c50-rows01-16` and
+  `2026-12-23-pi5-gles2-77089c50-rows17-31`. Their non-passes are named by
+  the rule files in `tools/cts/pi5-gles2-families/` (for instance
+  `fragcoord-y`, `depth-scale`, `multisample`, `msrtt`, `clip-control`,
   `compressed-formats`, `line-interpolation-window-space`,
   `flush-finish-timing`). `zs-d16-s8-shared-history` covers the FB2 D16+S8
-  cases and is a suspected regression from `f7b9996b6`, not a settled cause;
-  plan #384 is to confirm or refute it. Not run in a slice yet: the rows of
-  the tree after the slice for rows 1-16 at `04aaf6ba` (they wait on the
-  console feed of the task machine). P10 is no longer a wait.
+  cases; its header states the measured cause. Rule files that no slice
+  needs any more are retired by the `fam-retire` work, not here.
 - P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
 Sequence: 1 and 2 may start as soon as the cargo feature is in the tree
