@@ -51,7 +51,7 @@ use super::super::opt_dead_cf;
 use super::super::opt_undef;
 use super::super::opt_varyings;
 use super::super::remove_dead_variables;
-use super::super::{NirIntrinsic, Shader, Stage};
+use super::super::{NirIntrinsic, PassError, Shader, Stage};
 use super::fs::fs_link_tail;
 use super::guards::{has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
 use super::guards_alu::no_64bit_value;
@@ -69,8 +69,9 @@ use super::{refuse, Options, Run, Trace, Variant, R};
 /// The vertex shader `sh`, at the `ssa` point, through Mesa's passes to
 /// the NIR the selection of `variant` takes (`snir::select::vs_variant`).
 /// `fs` is the program's fragment shader at its `ssa` point, which the
-/// link's `nir_opt_varyings` reads and changes (`None`, or refused before
-/// the link: not known, and a generic varying is refused). Both are consumed: the IDVS variants are
+/// link's `nir_opt_varyings` reads and changes (`None`: not known, and a
+/// generic varying is refused; refused before the link: a generic varying
+/// is refused with the fragment shader's refusal). Both are consumed: the IDVS variants are
 /// compiled from two copies, so the caller runs this once per variant,
 /// on fresh translations each time (the passes are deterministic, so both
 /// runs reach the same shader before the copy).
@@ -99,8 +100,20 @@ pub fn vertex_and_samplers(
     /* the fragment shader up to the link; a vertex shader with no generic
      * varying links alike with any fragment shader (opt_varyings_alone),
      * so only then does a fragment shader refused before the link not
-     * matter */
-    let fs = fs.and_then(|fs| fragment_at_link(fs, &opts.link).is_ok().then_some(fs));
+     * matter. With a generic varying, the fragment shader's refusal is
+     * the program's (product-route-find P2: a scratch arena that ran out
+     * there read as "the fragment shader is not known") */
+    let mut fs_refusal = None;
+    let fs = match fs {
+        Some(fs) => match fragment_at_link(fs, &opts.link) {
+            Ok(()) => Some(fs),
+            Err(e) => {
+                fs_refusal = Some(e);
+                None
+            }
+        },
+        None => None,
+    };
     match fs {
         Some(fs) => {
             let mut none: Trace = None;
@@ -117,7 +130,12 @@ pub fn vertex_and_samplers(
             link_uniforms_sizes(&mut run, sh, other.as_ref().map(|u| u.as_slice()))?;
         }
         None => {
-            let progress = run.silent(sh, |sh| Ok(opt_varyings::opt_varyings_alone(sh)?.producer))?;
+            let progress = match (run.silent(sh, |sh| Ok(opt_varyings::opt_varyings_alone(sh)?.producer)), fs_refusal) {
+                /* its one refusal: a generic varying, which needs the
+                 * fragment shader */
+                (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Some(e)) => return Err(e),
+                (r, _) => r?,
+            };
             vs_link_tail(&mut run, sh, progress)?;
             link_uniforms_sizes(&mut run, sh, None)?;
         }
