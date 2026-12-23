@@ -69,9 +69,10 @@ struct Refused {
 const REFUSED: &[Refused] = &[
     /* the fragment shader reads `var[ui_zero]`, an array varying at a
      * run-time index: an input load at a run-time offset, which
-     * nir_lower_io_indirect_loads is not built for; the vertex shader
-     * alone cannot link a generic varying (nir_opt_varyings) */
-    Refused { name: "deqp_cfold5_idx_varying_vec4_dloop_dyn", path: "the fragment shader is not known" },
+     * nir_lower_io_indirect_loads is not built for (the program's
+     * refusal since the vertex shader passes the fragment shader's on,
+     * tests/mali_snir_prroute2.rs) */
+    Refused { name: "deqp_cfold5_idx_varying_vec4_dloop_dyn", path: "an IO access at a run-time offset" },
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
