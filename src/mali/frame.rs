@@ -1839,6 +1839,8 @@ pub struct DrawCall<'a> {
     pub zs: DepthStencilState,
     /// glColorMask (bit 0 R .. 3 A). 0 is a draw without a fragment shader
     /// (Mesa's `panfrost_fs_required`): it writes only depth and stencil.
+    /// Every target's mask for [`add_draw`]; [`add_draw_to_targets`] takes
+    /// one a target instead.
     pub colour_mask: u8,
     /// glFrontFace(GL_CW): which winding the stencil's front face is.
     pub front_cw: bool,
@@ -2463,7 +2465,7 @@ pub fn build_frame(desc: &mut Arena, cs: &mut Stream, ctx: &Context, input: &Fra
     check_target(&t)?;
     let clear = input.clear_rgba.ok_or(FrameError::NotBuilt(NOT_BUILT_NO_CLEAR))?;
     if let Some(d) = &input.draw {
-        check_draw(d, ctx, &t, &[], 1, input.zs.is_some())?;
+        check_draw(d, d.colour_mask, ctx, &t, &[], 1, input.zs.is_some())?;
     }
     let mut open = begin_frame(desc, cs)?;
     if let Some(d) = &input.draw {
@@ -2599,10 +2601,35 @@ pub fn add_draw(
     has_zs: bool,
     d: &DrawCall,
 ) -> Result<(), FrameError> {
+    add_draw_to_targets(open, desc, cs, ctx, t, has_zs, d, &[d.colour_mask; MAX_COLOUR_TARGETS])
+}
+
+/// [`add_draw`] with a colour mask a target (`masks[k]`: target k, in
+/// [`OpenFrame::colour_targets`] order; `DrawCall::colour_mask` is not
+/// read): st/mesa's clear quad into some of a frame's targets
+/// (`clear_with_quad`, st_cb_clear.c:194-243: the cleared buffers' colormask,
+/// 0 for the others). A target of mask 0 has its blend off
+/// (`panfrost_emit_blend`, pan_cmdstream.c:298-307) and stays in the render
+/// target mask; the draw then takes no forward pixel kill (`rt_mask &
+/// ~rt_written`, pan_cmdstream.h:98-112) and no overdraw alpha 1
+/// (`panfrost_overdraw_alpha`, :124-139).
+#[allow(clippy::too_many_arguments)]
+pub fn add_draw_to_targets(
+    open: &mut OpenFrame,
+    desc: &mut Arena,
+    cs: &mut Stream,
+    ctx: &Context,
+    t: &Target,
+    has_zs: bool,
+    d: &DrawCall,
+    masks: &[u8; MAX_COLOUR_TARGETS],
+) -> Result<(), FrameError> {
+    let masks = masks.map(|m| m & 0xf);
     check_target(t)?;
     open.check_targets(t)?;
     open.check_depth_only()?;
-    check_draw(d, ctx, t, &open.more_targets, open.slot_count(), has_zs)?;
+    let any = masks[..open.target_count() as usize].iter().fold(0, |a, m| a | m);
+    check_draw(d, any, ctx, t, &open.more_targets, open.slot_count(), has_zs)?;
     /* a draw whose scissor is empty draws nothing (pan_cmdstream.c:3186-3191
      * and `panfrost_batch_skip_rasterization`) */
     let Some(sbox) = draw_box(d, t) else {
@@ -2624,12 +2651,14 @@ pub fn add_draw(
             Ok(())
         }
     };
-    match emit_draw(desc, cs, ctx, t, d, sbox, open).and_then(|()| room(desc, cs, open.end_desc_bytes())) {
+    match emit_draw(desc, cs, ctx, t, d, &masks, sbox, open).and_then(|()| room(desc, cs, open.end_desc_bytes())) {
         Ok(()) => {
             open.draws += 1;
             open.uses_zs |= d.zs.uses_attachment();
             open.sprite_origin_max_y |= d.primitive == Topology::Points && !d.flip_y;
-            open.float_blend |= open.colour_targets(t).any(|m| m.format == TargetFormat::Rgba16f) && reads_target(d);
+            let float_blend =
+                open.colour_targets(t).zip(masks).any(|(m, k)| m.format == TargetFormat::Rgba16f && reads_target(d, k));
+            open.float_blend |= float_blend;
             open.tls_size = open.tls_size.max(d.vs.tls_size).max(d.fs.tls_size);
             Ok(())
         }
@@ -3009,14 +3038,17 @@ pub fn resolve_frame(
 /// The draw reads its targets' pixels: it writes a channel and blends with
 /// an equation that is not opaque or leaves a channel out
 /// (`pan_blend_is_opaque` false, pan_blend.c:430-458).
-fn reads_target(d: &DrawCall) -> bool {
-    let mask = d.colour_mask & 0xf;
+fn reads_target(d: &DrawCall, mask: u8) -> bool {
+    let mask = mask & 0xf;
     mask != 0 && (mask != 0xf || d.blend.is_some_and(|b| !super::blend::is_opaque(&b)))
 }
 
-/// Refuse a draw the builder does not build, each cause by name.
+/// Refuse a draw the builder does not build, each cause by name. `mask`:
+/// the channels the draw writes in any target.
+#[allow(clippy::too_many_arguments)]
 fn check_draw(
     d: &DrawCall,
+    mask: u8,
     ctx: &Context,
     t: &Target,
     more: &[Option<Target>],
@@ -3091,7 +3123,7 @@ fn check_draw(
     }
     /* a target the draw does not write takes no blend shader whatever the
      * equation (`panfrost_get_blend`, pan_context.c:186-190) */
-    let mask = d.colour_mask & 0xf;
+    let mask = mask & 0xf;
     /* an RGBA16F target: fixed function on Mesa's float rules
      * (`fixed_function_float`), checked first, as its blend shader is not
      * built; every float equation is fixed function on UNORM too, so no
@@ -3798,6 +3830,7 @@ fn emit_draw(
     ctx: &Context,
     t: &Target,
     d: &DrawCall,
+    masks: &[u8; MAX_COLOUR_TARGETS],
     sbox: [u32; 4],
     open: &mut OpenFrame,
 ) -> Result<(), FrameError> {
@@ -3863,7 +3896,15 @@ fn emit_draw(
      * that writes nothing; it is out of the render target mask (below) */
     let blends = rt_count.max(32 - fs.meta.colour_outputs.leading_zeros());
     let blend = desc.alloc(Blend::LENGTH * blends as usize, 64)?;
-    let mask = u32::from(d.colour_mask & 0xf);
+    /* each target's mask (`masks[k]`, target k), each slot's alike; the
+     * draw writes colour when it writes a channel of any target */
+    let stored = open.target_count() as usize;
+    let mut slot_masks = [0u8; MAX_COLOUR_TARGETS];
+    for (k, s) in open.target_slots().enumerate() {
+        slot_masks[s] = masks[k] & 0xf;
+    }
+    let target_masks = &masks[..stored];
+    let no_colour = open.no_colour;
     /* no channel written: no fragment shader unless alpha-to-coverage is
      * on, which "can modify occlusion query results" (`panfrost_fs_required`,
      * Mesa 26.2.1 pan_cmdstream.h:200-235, 210-213), or the shader
@@ -3877,10 +3918,16 @@ fn emit_draw(
      * loop over `nr_cbufs` (0) finds none (pan_cmdstream.h:226-230) and the
      * dummy target's blend is off ("Disable blending for unbacked render
      * targets", pan_cmdstream.c:298-307: `rt_count == 0`) */
-    let writes_colour = mask != 0 && !open.no_colour;
+    let writes_colour = target_masks.iter().any(|&m| m != 0) && !open.no_colour;
+    /* a stored target the draw leaves alone (`rt_mask & ~rt_written`,
+     * pan_cmdstream.h:98-112): only a draw of a mask a target has one */
+    let leaves_target = writes_colour && target_masks.contains(&0);
     let fs_required = writes_colour || d.alpha_to_coverage || fs.meta.can_discard;
     let blending = d.blend.filter(|_| writes_colour);
-    let load_dest = (mask != 0xf && writes_colour) || blending.is_some_and(|b| super::blend::reads_dest(&b));
+    /* the destination loaded for a written target of a partial mask, or for
+     * an equation that reads it (`load_dest_mask & rt_mask`) */
+    let load_dest = (writes_colour && target_masks.iter().any(|&m| m != 0 && m != 0xf))
+        || blending.is_some_and(|b| super::blend::reads_dest(&b));
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
     /* "Disable blending" (`panfrost_emit_blend`, pan_cmdstream.c:298-307):
@@ -3900,10 +3947,12 @@ fn emit_draw(
     };
     /* the descriptor of render target `rt`, of layout `format` */
     let blend_of = |format: TargetFormat, rt: u32| {
+        let mask = u32::from(slot_masks[rt as usize]);
+        let writes_colour = mask != 0 && !no_colour;
         /* an integer target is never blended (ES 3.0 4.1.8; st/mesa's
          * blend state turns it off for an integer colour buffer), even
          * beside a blended one */
-        let blending = blending.filter(|_| !format.is_integer());
+        let blending = blending.filter(|_| writes_colour && !format.is_integer());
         let load_dest = (mask != 0xf && writes_colour) || blending.is_some_and(|b| super::blend::reads_dest(&b));
         /* a fixed-function DST_ALPHA, INV_DST_ALPHA add on a target without
          * alpha is opaque (alpha is 1), which the hardware does not see by
@@ -4292,14 +4341,19 @@ fn emit_draw(
         /* `pan_allow_forward_pixel_to_kill` (pan_cmdstream.h:98-111): not
          * while the blend reads the destination, alpha-to-coverage is on or
          * the shader discards */
-        allow_forward_pixel_to_kill: (!load_dest && !late_coverage) || !fs_required,
+        allow_forward_pixel_to_kill: (!load_dest && !late_coverage && !leaves_target) || !fs_required,
         allow_forward_pixel_to_be_killed: true,
         pixel_kill_operation: early,
         zs_update_operation: if late_update { PixelKill::FORCE_LATE } else { early },
         shader_modifies_coverage: late_coverage,
         alpha_to_coverage: a2c,
         overdraw_alpha0: true,
-        overdraw_alpha1: true,
+        /* false for a backed target whose blend is off (no `alpha_one_store`,
+         * `panfrost_overdraw_alpha`, pan_cmdstream.h:124-139), taken here
+         * only for a draw that writes another target (the clear quad of
+         * some targets); a draw that writes none keeps the words pinned
+         * before (frame_discard_tests.rs) */
+        overdraw_alpha1: !leaves_target,
         /* rast->multisample, which ES 2.0 cannot turn off for a 4x target,
          * and aligned line ends unless lines are rectangular, which st/mesa
          * makes them when multisampling (pan_csf.c:1561, 1572;

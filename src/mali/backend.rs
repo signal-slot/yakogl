@@ -185,17 +185,22 @@ pub const NOT_BUILT_TARGETS_PITCH: &str =
 pub const NOT_BUILT_TARGETS_PRELOAD: &str =
     "mali: several 4x colour targets in a frame that does not start from a whole colour clear are not built yet";
 /// A colour clear of several targets that is not a start value (masked,
-/// scissored, or after a draw): the clear quad writes target 0 only. A
-/// whole clear of some draw buffers before any draw is their start value
-/// ([`start_clear`]).
+/// scissored, or after a draw) in a build without the clear programs of
+/// several outputs ([`MaliState::clear_programs_mrt`]: a report-es2 build,
+/// or one whose program did not compile at init): the one-output clear
+/// quad writes target 0 only. A whole clear of some draw buffers before
+/// any draw is their start value ([`start_clear`]); elsewhere the quad of
+/// the frame's slot count writes the targets the clear names.
 pub const NOT_BUILT_TARGETS_CLEAR: &str =
-    "mali: a colour clear of several targets other than one whole clear of every target before any draw is not built yet";
+    "mali: a colour clear of several targets other than one whole clear before any draw, in a build without the clear programs of several targets, is not built yet";
 /// A colour clear drawn as a quad (masked, scissored, or after a draw)
-/// while draw buffer 0 is GL_NONE (`GlesDrawTarget::out_shift`): the clear
-/// quad's program writes output 0, whose slot is empty. A whole clear
-/// before any draw is the start value of the targets ([`start_clear`]).
+/// while draw buffer 0 is GL_NONE (`GlesDrawTarget::out_shift`), in a
+/// build without the clear programs of several outputs
+/// ([`NOT_BUILT_TARGETS_CLEAR`]): the one-output clear quad's program
+/// writes output 0, whose slot is empty. A whole clear before any draw is
+/// the start value of the targets ([`start_clear`]).
 pub const NOT_BUILT_SHIFTED_CLEAR: &str =
-    "mali: a colour clear other than one whole clear before any draw, while draw buffer 0 is GL_NONE, is not built yet";
+    "mali: a colour clear other than one whole clear before any draw, while draw buffer 0 is GL_NONE, in a build without the clear programs of several targets, is not built yet";
 pub const NOT_BUILT_TARGET_FORMAT: &str =
     "mali: a colour target other than RGBA8888, XRGB8888, RGB565, RGBA16F, RGBA32I or RGBA32UI is not built yet";
 /// An integer colour target (`frame::TargetFormat::is_integer`) whose old
@@ -947,6 +952,12 @@ struct MaliState {
     zsbufs: [ZsBuf; ds_retention::DS_SLOTS],
     planes: [PlaneEntry; PLANES],
     clear_program: ClearProgram,
+    /// The clear programs of a frame of 2, 3 and 4 render-target slots
+    /// ([`CLEAR_FS_MRT`], index: slots - 2), compiled at init in a build
+    /// that is not `report-es2`: a masked or scissored clear, or one after
+    /// a draw, in a frame of several slots is a quad of the one of its
+    /// slot count, its targets' blends off but for those it clears.
+    clear_programs_mrt: [ClearProgram; DRAW_TARGETS - 1],
     /// The colour preload program's words (src/shaderc/online/mali/
     /// preload.rs), compiled at init: a frame without a colour clear draws
     /// the old image back with it.
@@ -1014,6 +1025,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     zsbufs: [NO_ZSBUF; ds_retention::DS_SLOTS],
     planes: [NO_PLANE; PLANES],
     clear_program: NO_CLEAR_PROGRAM,
+    clear_programs_mrt: [NO_CLEAR_PROGRAM; DRAW_TARGETS - 1],
     preload: NO_PRELOAD_PROGRAM,
     zs_preload: [NO_PRELOAD_PROGRAM; 3],
     sample_preload: NO_PRELOAD_PROGRAM,
@@ -1435,7 +1447,13 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     g.kicks += 1;
     let kick = g.kicks;
     wait(g, kick, fence).map_err(|(rc, _)| rc)?;
-    g.clear_program = build_clear_program();
+    g.clear_program = build_clear_program(CLEAR_FS);
+    /* GLSL ES 3.00, which a report-es2 build refuses; such a build never
+     * has several draw buffers */
+    #[cfg(not(feature = "report-es2"))]
+    for (p, fs) in g.clear_programs_mrt.iter_mut().zip(CLEAR_FS_MRT) {
+        *p = build_clear_program(fs);
+    }
     g.preload = build_preload_program("colour", crate::shaderc::online::mali::preload::colour);
     for (k, (z, s, what)) in
         [(true, false, "depth"), (false, true, "stencil"), (true, true, "depth/stencil")].into_iter().enumerate()
@@ -1476,11 +1494,13 @@ fn release(g: &mut MaliState) {
     glog!("mali: draws that sampled a copy of an imported image's rows: {}", g.row_copies);
     (g.row_copies, g.row_copies_noted) = (0, 0);
     g.planes = [NO_PLANE; PLANES];
-    if g.clear_program.built {
-        crate::shaderc::release_shader(&g.clear_program.vs);
-        crate::shaderc::release_shader(&g.clear_program.fs);
+    for p in core::iter::once(&mut g.clear_program).chain(&mut g.clear_programs_mrt) {
+        if p.built {
+            crate::shaderc::release_shader(&p.vs);
+            crate::shaderc::release_shader(&p.fs);
+        }
+        *p = NO_CLEAR_PROGRAM;
     }
-    g.clear_program = NO_CLEAR_PROGRAM;
     g.open = None;
     g.ctx = None;
     g.next = 0;
@@ -1498,6 +1518,26 @@ pub const CLEAR_VS: &[u8] = b"attribute vec4 a_pos;\nvoid main() { gl_Position =
 /// The clear quad's fragment shader: the clear colour, from its one uniform.
 pub const CLEAR_FS: &[u8] =
     b"precision mediump float;\nuniform vec4 u_color;\nvoid main() { gl_FragColor = u_color; }\n\0";
+/// The clear quad's fragment shaders of a frame of 2, 3 and 4 render-target
+/// slots: the clear colour into every output, as Mesa's clear shader
+/// (`st_nir_make_clearcolor_shader`, st_nir_builtins.c:138-159, an fp32
+/// uniform into FRAG_RESULT_COLOR) after panfrost's `nir_lower_fragcolor`
+/// of `nr_cbufs` (pan_shader.c:320, 559) writes one output a slot. Highp,
+/// as Mesa's colour is fp32. The targets the clear leaves alone have their
+/// blends off ([`clear_quad_draw`]'s masks).
+pub const CLEAR_FS_MRT: [&[u8]; DRAW_TARGETS - 1] = [
+    b"#version 300 es\nprecision highp float;\nuniform vec4 u_color;\n\
+      layout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+      void main() { o0 = u_color; o1 = u_color; }\n\0",
+    b"#version 300 es\nprecision highp float;\nuniform vec4 u_color;\n\
+      layout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+      layout(location = 2) out vec4 o2;\n\
+      void main() { o0 = u_color; o1 = u_color; o2 = u_color; }\n\0",
+    b"#version 300 es\nprecision highp float;\nuniform vec4 u_color;\n\
+      layout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+      layout(location = 2) out vec4 o2;\nlayout(location = 3) out vec4 o3;\n\
+      void main() { o0 = u_color; o1 = u_color; o2 = u_color; o3 = u_color; }\n\0",
+];
 
 /// The text of a compiler log (NUL-terminated in `log`).
 fn log_text(log: &[core::ffi::c_char]) -> &str {
@@ -1507,11 +1547,12 @@ fn log_text(log: &[core::ffi::c_char]) -> &str {
     core::str::from_utf8(&bytes[..n]).unwrap_or("(the log is not UTF-8)")
 }
 
-/// Compile and link the clear program through the shader back end, as the
-/// GL core does an application's, and say once what happened.
-fn build_clear_program() -> ClearProgram {
+/// Compile and link a clear program of fragment shader `fs` through the
+/// shader back end, as the GL core does an application's, and say once
+/// what happened.
+fn build_clear_program(fs: &[u8]) -> ClearProgram {
     let mut log = [0 as core::ffi::c_char; 256];
-    match compile_clear_program(&mut log) {
+    match compile_clear_program(fs, &mut log) {
         Ok(p) => {
             glog!("mali: clear program built: {} + {} bytes of code", 4 * p.vs.usc_dw, 4 * p.fs.usc_dw);
             p
@@ -1523,7 +1564,7 @@ fn build_clear_program() -> ClearProgram {
     }
 }
 
-fn compile_clear_program(log: &mut [core::ffi::c_char; 256]) -> Result<ClearProgram, &'static str> {
+fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -> Result<ClearProgram, &'static str> {
     use core::ffi::c_char;
     let be = crate::shaderc::backend().ok_or("no shader back end")?;
     let (compile, link) = match (be.compile, be.link) {
@@ -1540,7 +1581,7 @@ fn compile_clear_program(log: &mut [core::ffi::c_char; 256]) -> Result<ClearProg
     }
     // SAFETY: as above.
     let rc = unsafe {
-        compile(SHC_STAGE_FRAGMENT, CLEAR_FS.as_ptr() as *const c_char, &mut fs, log.as_mut_ptr(), log.len())
+        compile(SHC_STAGE_FRAGMENT, fs_source.as_ptr() as *const c_char, &mut fs, log.as_mut_ptr(), log.len())
     };
     if rc != 0 {
         crate::shaderc::release_shader(&vs);
@@ -1653,6 +1694,21 @@ fn clear_quad_draw(
     q.cull = backend::GLES_CULL_NONE;
     q.color_write = b.colour;
     q.color_mask = if b.colour { colour_clear_mask(d) } else { 0 };
+    q.target_alpha_bits_rt = d.target_alpha_bits_rt;
+    /* in a frame of several targets, the clear's mask on the draw buffers
+     * it names (`clear_target_mask`, 0 = all) and 0 on the others
+     * (st_cb_clear.c:224-240: `rt[i].colormask` of the cleared buffers
+     * alone, independent blend); [`add_gl_draw`] turns them into the
+     * frame's targets */
+    if b.colour && d.num_targets > 1 {
+        let n = usize::from(d.num_targets).min(DRAW_TARGETS);
+        q.per_target_mask = true;
+        for k in 0..n {
+            let named = d.clear_target_mask == 0 || d.clear_target_mask >> k & 1 != 0;
+            let stored = k == 0 || d.targets[k].gpu != 0;
+            q.target_color_mask[k] = if named && stored { colour_clear_mask(d) } else { 0 };
+        }
+    }
     q.depth_test = b.depth;
     q.depth_write = b.depth;
     q.depth_func = backend::GLES_CMP_ALWAYS;
@@ -1760,8 +1816,10 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
         return not_built(NOT_BUILT_TARGETS_PITCH);
     }
     /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target
-     * k): a start value of those alone ([`start_clear`]) */
-    if d.do_clear && (d.clear_quad || colour_clear_mask(d) != 0xf) {
+     * k): a start value of those alone ([`start_clear`]), or a quad into
+     * them ([`record_in`] decides). A report-es2 build has no clear
+     * program of several outputs ([`MaliState::clear_programs_mrt`]) */
+    if cfg!(feature = "report-es2") && d.do_clear && (d.clear_quad || colour_clear_mask(d) != 0xf) {
         return not_built(NOT_BUILT_TARGETS_CLEAR);
     }
     Ok(())
@@ -2150,6 +2208,21 @@ fn add_gl_draw(
          * (backend.h), st/mesa's condition (st_atom_blend.c:339-347) */
         alpha_to_coverage: d.alpha_to_coverage,
     };
+    /* a mask a target (`per_target_mask`: the clear quad of some of a
+     * frame's targets, [`clear_quad_draw`]): draw buffer k's
+     * (`target_color_mask[k]`) as the frame's target of it, which counts
+     * only the draw buffers with memory ([`dense_clear_mask`]), each
+     * limited to its target's channels as `colour_mask` is */
+    if d.per_target_mask && d.color_write && !open.no_colour {
+        let mut masks = [0u8; frame::MAX_COLOUR_TARGETS];
+        let n = usize::from(d.num_targets).clamp(1, DRAW_TARGETS);
+        let stored = (0..n).filter(|&i| i == 0 || d.targets[i].gpu != 0);
+        for (j, i) in stored.enumerate() {
+            let format = if j == 0 { target.format } else { surface_format(d.targets[i].format)? };
+            masks[j] = format.draw_mask(d.target_color_mask[i], d.target_alpha_bits_rt[i]);
+        }
+        return frame::add_draw_to_targets(open, &mut a.desc, cs, ctx, target, has_zs, &draw, &masks);
+    }
     frame::add_draw(open, &mut a.desc, cs, ctx, target, has_zs, &draw)
 }
 
@@ -3378,6 +3451,17 @@ fn every_slot(key: &TargetKey, n: usize) -> usize {
     ((1usize << slots) - 1) & !usize::from(key.empty)
 }
 
+/// The formats of the frame's colour targets in `reached` (bit k: target
+/// k, [`TargetKey::more`]'s order after target 0 of `format`).
+fn reached_formats(
+    key: &TargetKey,
+    format: frame::TargetFormat,
+    reached: u8,
+) -> impl Iterator<Item = frame::TargetFormat> + '_ {
+    let formats = core::iter::once(format).chain(key.more.iter().flatten().map(|m| m.format));
+    formats.enumerate().filter(move |&(k, _)| reached >> k & 1 != 0).map(|(_, f)| f)
+}
+
 /// A colour clear's draw buffers (`GlesDraw::clear_target_mask`, bit k:
 /// `targets[k]`) as the frame's targets (bit k: target k, which counts
 /// only those with memory, [`TargetKey::more`]): a GL_NONE draw buffer's
@@ -4065,17 +4149,20 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * src/mesa/state_tracker/st_cb_clear.c:224-240) */
         quad.colour = !no_colour && d.do_clear;
     }
-    /* the clear quad's program writes an fp32 colour */
-    if quad.colour && format.is_integer() {
+    /* the clear quad's program writes an fp32 colour, into every target
+     * it reaches (the others' blends are off, [`clear_quad_draw`]) */
+    if quad.colour && reached_formats(&key, format, reached).any(frame::TargetFormat::is_integer) {
         return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
     }
-    /* the clear quad's program writes output 0, target 0 only */
-    if quad.colour && key.more[0].is_some() {
-        return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR).into());
-    }
-    /* and output 0's slot is empty while draw buffer 0 is GL_NONE */
-    if quad.colour && key.empty != 0 {
-        return Err(FrameError::NotBuilt(NOT_BUILT_SHIFTED_CLEAR).into());
+    /* a frame of several slots: the clear program of its slot count, one
+     * output a slot (with no such program, the one-output program would
+     * write target 0 only, into slot 0, which is empty while draw buffer 0
+     * is GL_NONE) */
+    let slots = 1 + key.more.iter().flatten().count() + key.empty.count_ones() as usize;
+    let mrt_program = (quad.colour && slots > 1).then(|| g.clear_programs_mrt[slots - 2]);
+    if mrt_program.is_some_and(|p| !p.built) {
+        let why = if key.empty & 1 != 0 { NOT_BUILT_SHIFTED_CLEAR } else { NOT_BUILT_TARGETS_CLEAR };
+        return Err(FrameError::NotBuilt(why).into());
     }
     let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     for aspect in 0..2 {
@@ -4097,7 +4184,7 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         }
         let vertices = clear_quad_vertices(d.clear_depth);
         let colour = d.clear_rgba;
-        let p = g.clear_program;
+        let p = mrt_program.unwrap_or(g.clear_program);
         let q = clear_quad_draw(d, quad, &p, &vertices, &colour);
         add_to_open(g, &q, &ctx)?;
     }
@@ -4897,3 +4984,7 @@ mod npot_mip_tests;
 #[cfg(test)]
 #[path = "frame_mrt_gap_tests.rs"]
 mod mrt_gap_tests;
+
+#[cfg(test)]
+#[path = "frame_targets_clear_tests.rs"]
+mod targets_clear_tests;

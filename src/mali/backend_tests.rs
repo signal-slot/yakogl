@@ -898,6 +898,13 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
     let not_built = |l| Err(Fail::Frame(FrameError::NotBuilt(l)));
     let invalid = |l| Err(Fail::Frame(FrameError::Invalid(l)));
     let built: Result<(), Fail> = Ok(());
+    /* a colour clear drawn as a quad into several slots: built with the
+     * clear programs of several outputs, which a report-es2 build has not */
+    let (targets_clear, shifted_clear) = if cfg!(feature = "report-es2") {
+        (not_built(NOT_BUILT_TARGETS_CLEAR), not_built(NOT_BUILT_SHIFTED_CLEAR))
+    } else {
+        (built, built)
+    };
 
     let mut no_records = base;
     no_records.vs = core::ptr::null();
@@ -1108,23 +1115,17 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("two targets at 4x are built", why(&two_4x), built),
             ("two targets and no clear are built", why(&two_no_clear), built),
             ("two 4x targets and no clear", why(&two_4x_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
-            ("a masked clear of two targets", why(&two_masked), not_built(NOT_BUILT_TARGETS_CLEAR)),
-            ("a scissored clear of two targets", why(&two_scissored), not_built(NOT_BUILT_TARGETS_CLEAR)),
+            /* a quad of the clear program of several outputs, which a
+             * report-es2 build does not have (frame_targets_clear_tests.rs) */
+            ("a masked clear of two targets", why(&two_masked), targets_clear),
+            ("a scissored clear of two targets", why(&two_scissored), targets_clear),
             ("glClearBuffer of draw buffer 1 alone is built", why(&two_buffer_1), built),
-            (
-                "glClearBuffer of draw buffer 1 after a draw",
-                why_after(&[two_draw], &two_buffer_1),
-                not_built(NOT_BUILT_TARGETS_CLEAR),
-            ),
-            (
-                "a clear of two targets after a draw",
-                why_after(&[two_draw], &two_clear),
-                not_built(NOT_BUILT_TARGETS_CLEAR),
-            ),
+            ("glClearBuffer of draw buffer 1 after a draw", why_after(&[two_draw], &two_buffer_1), targets_clear),
+            ("a clear of two targets after a draw", why_after(&[two_draw], &two_clear), targets_clear),
             ("a blend shader into two targets", why(&two(const_blend)), not_built(frame::NOT_BUILT_MRT)),
             ("draw buffer 0 GL_NONE is built", why(&shifted), built),
             ("draw buffer 0 GL_NONE and no clear is built", why(&shifted_no_clear), built),
-            ("a masked clear, draw buffer 0 GL_NONE", why(&shifted_masked), not_built(NOT_BUILT_SHIFTED_CLEAR)),
+            ("a masked clear, draw buffer 0 GL_NONE", why(&shifted_masked), shifted_clear),
             ("a 4x target is built", why(&multisampled), built),
             ("a 2x target", why(&two_samples), not_built(frame::NOT_BUILT_SAMPLES)),
             ("a 4x target whose D24S8 the draw does not use", why(&with_ds(multisampled)), built),
@@ -1206,6 +1207,26 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         unsafe { STATE.get() }.clear_program = program;
         let mut cases = cases;
         cases.push(("the quad without its program", no_program, not_built(NOT_BUILT_CLEAR_PROGRAM)));
+        /* the quad of several targets with no clear program of several
+         * outputs (a report-es2 build's, or one that did not compile) */
+        // SAFETY: as in `fresh`.
+        let mrt = unsafe { STATE.get() }.clear_programs_mrt;
+        // SAFETY: as above.
+        unsafe { STATE.get() }.clear_programs_mrt = [NO_CLEAR_PROGRAM; DRAW_TARGETS - 1];
+        let no_mrt_program = why(&two_masked);
+        let no_shifted_program = why(&shifted_masked);
+        // SAFETY: as above.
+        unsafe { STATE.get() }.clear_programs_mrt = mrt;
+        cases.push((
+            "a masked clear of two targets without the programs of several",
+            no_mrt_program,
+            not_built(NOT_BUILT_TARGETS_CLEAR),
+        ));
+        cases.push((
+            "a masked clear, draw buffer 0 GL_NONE, without the programs of several",
+            no_shifted_program,
+            not_built(NOT_BUILT_SHIFTED_CLEAR),
+        ));
         /* a preloaded frame with no preload program */
         // SAFETY: as in `fresh`.
         let preload = unsafe { STATE.get() }.preload;
@@ -5953,7 +5974,8 @@ fn a_volume_s_grid_is_copied_slice_under_slice() {
 /// mask 0b111); a glClearBuffer of draw buffer 1 alone before any draw
 /// starts target 1 from its own colour and leaves 0 and 2 preloaded, one
 /// of draw buffer 0 too leaves 2 alone preloaded; after a draw such a
-/// clear is a quad, still refused by name; and a whole clear before any
+/// clear is a quad of the clear program of three outputs (refused by name
+/// in a report-es2 build, which has none); and a whole clear before any
 /// draw starts every target cleared again. Every mask's program builds at
 /// init (src/mali/frame_mrt_preload_tests.rs compares two of them with
 /// Mesa's).
@@ -6002,11 +6024,14 @@ fn a_frame_of_three_targets_starts_each_from_its_clear_or_its_old_image() {
         assert_eq!(o.frame.preloaded(), 0b100, "target 2 alone drawn back");
         assert_eq!((o.clear, o.frame.more_clears[0]), (red, Some(blue)), "each target keeps its colour");
         assert_eq!(record_in(g(), &kept), Ok(()));
-        assert_eq!(
-            record_in(g(), &buffer_1),
-            Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR))),
-            "after a draw, a quad"
-        );
+        /* after a draw, a quad of the clear program of three outputs
+         * (frame_targets_clear_tests.rs); none in a report-es2 build */
+        let quad = if cfg!(feature = "report-es2") {
+            Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR)))
+        } else {
+            Ok(())
+        };
+        assert_eq!(record_in(g(), &buffer_1), quad, "after a draw, a quad");
         assert_eq!(mali_flush(), 0);
 
         assert_eq!(record_in(g(), &buffer_1), Ok(()));
