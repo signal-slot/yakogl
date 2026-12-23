@@ -737,7 +737,7 @@ there is a defect of the shipped count, to be fixed or the arm lowered again.
 ## 6. The four V3D RC14 families: the causes found on the host
 
 V3D 4.2 on BCM2711 (measured on the reTerminal CM4, not on the Pi 4; the
-reTerminal runs the same silicon) still fails the four RC14 dEQP-GLES3
+reTerminal runs the same silicon) failed the four RC14 dEQP-GLES3
 families at the count of 3, in the §4 probe rows. All four come from the one
 number — the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs`, answered by
 `draw_targets()` — and none is a V3D compiler or job-layer defect. The causes,
@@ -806,24 +806,53 @@ with different channel counts is unchecked.
 
 ### 6.2 The reTerminal four-target verdict
 
-Measured on the reTerminal (CM4, BCM2711 / V3D 4.2), not on the Pi 4. The one
-four-target slice in the tree,
-`tools/cts/log/2026-12-15-reterminal-gltest-7819eb3e-mrt4knob/` (gl_test case
-245 with the V3D knob, at `7819eb3e`, before the fix of §6.1), records
-`gl_test.245.mrt4` as Fail. It is not a pass, and it ends at the
-attachment-slot refusal as well. A second judging, after the §6.1 fix and the
-no-slot fix, still found no four-target dEQP-GLES3 slice
-(`tools/cts/log/*-reterminal-gles3-*-mrt4knob-a` / `-b`) and no case 245 slice
-at a commit that contains those fixes, so `tools/cts/mrt4-verdict.py` had
-nothing to judge: **the reTerminal does not yet back V3D answering 4 draw
-targets, and `DRAW_TARGETS` for V3D stays 3.** This is not a NO-FLIP: the board
-has shown no defect that would forbid four targets, the evidence is missing.
-Case 245 cannot pass on V3D before the no-slot refusal is gone (its part 5
-pair (a) hits it). The flip waits for the three post-fix slices (case 245
-`mrt4knob`, gles3 `mrt4knob-a` and `-b`), judged against the knob-free
-baseline `2026-12-11-reterminal-gles3-84bc7a3e-rows00-15` and its siblings;
-the slices, once merged, are to be named here with the verdict, and each
-remaining failure with its cause.
+Measured on the reTerminal (CM4, BCM2711 / V3D 4.2), not on the Pi 4, with the
+V3D four-target knob (`v3d_debug_set_draw_targets`) on and the code at the
+merged fixes of §6.1, §6.3 and the no-slot fix. The slices:
+
+- gl_test case 245: `tools/cts/log/2026-12-23-reterminal-gltest-78491f36-mrt4knob`.
+  `gl_test.245.mrt4` is Pass. The earlier slice
+  `2026-12-15-reterminal-gltest-7819eb3e-mrt4knob` failed it; that failure
+  predates the fixes above and is superseded.
+- dEQP-GLES3: `2026-12-23-reterminal-gles3-161b84fb-mrt4knob-a1` .. `-a6`
+  (builtin precision with its neighbours), `2026-12-23-reterminal-gles3-a11abb6f-mrt4knob-a`
+  (fragment_out, state_query, constant_expressions, blend guard),
+  `2026-12-23-reterminal-gles3-7d917455-mrt4knob-b` (implementation_limits,
+  color_clear, draw_buffers_indexed) and
+  `2026-12-23-reterminal-gles3-449c7443-mrt4knob-fbo` (the fbo rows).
+
+`tools/cts/mrt4-verdict.py --gpu v3d` on the gl_test `cases.tsv` and on the
+dEQP `cases.tsv` files joined into one (it takes one results file; a single
+slice alone shows the other slices' rows as missing) both answer PASS: no
+regression and no missing row.
+
+RC14 families on the reTerminal with four targets, all four now pass:
+
+- **RC14-limit-max-draw-buffers** — `implementation_limits.max_draw_buffers`,
+  `max_color_attachments` and the `state_query.integers` typed getters.
+- **RC14-constexpr-max-draw-buffers** — `constant_expressions.other.complex_vertex`
+  and `complex_fragment` (`gl_MaxDrawBuffers` folds to 4).
+- **RC14-fragout-random-draw-buffers** — the `fragment_out.random` seeds of
+  §6 item 3; the NotSupported format seeds stay NotSupported and the seeds
+  that passed at 3 still pass.
+- **RC14-builtin-mat4-output-draw-buffers** — all the matrixcompmult,
+  outerproduct and transpose mat4, mat4x2 and mat4x3 precision cases pass, so
+  no value cause hides behind the old link refusal. `mrt4-expected.tsv` now
+  says Pass for them, not "Pass or Fail".
+
+Regressions: none. `draw_buffers_indexed` stays NotSupported (the extension is
+not advertised), as predicted. The fbo rows that hold RC14 cases equal the
+knob-free baselines. The cases that still fail in these slices are not RC14:
+`state_query.integers.max_samples_{getfloat,getinteger64}` and
+`fbo.invalidate.{whole,sub}.unbind_blit_msaa_*` (INCOMPLETE_ATTACHMENT on
+multisample renderbuffers) are RC8 and unchanged by the count (plan #288).
+The fbo rows are not in `mrt4-expected.tsv` yet, so the script does not judge
+them; they were compared with the baselines by case.
+
+**Verdict: the board backs V3D answering 4 draw targets. The flip (`DRAW_TARGETS`
+V3D arm 3 to 4, `report-es2` stays 3) is GO.** What remains is the
+confirmation without the knob on the reTerminal after the flip lands, which
+reruns the precision and the other RC14 rows with the same script.
 
 ### 6.3 The host causes fixed after §6.1: alpha-less targets and the clear channel mask
 
@@ -851,7 +880,5 @@ checks the words and not only a read-back. It is pinned by
 and `tests/es3_mrt4_rgb_v3d.rs`. Commit subject: `tests: the V3D job capture
 records each job's scissor, per-RT masks, clear colour and alpha forcing`.
 
-Board state: none of these has a four-target board run after the fix. The
-verdict at four targets on the reTerminal (CM4, not the Pi 4) is still
-pending; the host tests above stand for it until a slice exists, and §6.2
-holds the judging.
+Board state: the four-target reTerminal run (CM4, not the Pi 4) of §6.2 was
+made after these fixes and passes.
