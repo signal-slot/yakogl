@@ -45,13 +45,13 @@ const LOWERED: &[&str] = &[
      * the pass's sum (nir_fs/conversions.rs `unrolled_element`; its test
      * is tests/mali_deqp_cfold4_a.rs) */
     "idx_varying_vec4_dyn_staticloop",
+    // an invariant output's sum of two swizzles of the attribute
+    // (tests/mali_deqp_cfold4_c.rs)
+    "inv_highp_cse2",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[
-    // an invariant output's sum of two swizzles of the attribute
-    "inv_highp_cse2",
-];
+const DIFFERS: &[&str] = &[];
 
 /// `coords = coords * 0.5` into a vec4 array in a loop bounded by a
 /// uniform, summed in a static loop

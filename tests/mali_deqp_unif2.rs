@@ -13,8 +13,7 @@
 //! could not set struct members (every uniform 0) and were redrawn with member
 //! values (note, section 4a: only FAU data moved); `arr_struct_array`,
 //! `fs_struct_uniform` and `vs_mediump_struct` compile and are compared
-//! with those values, `vs_struct_uniform` compiles with other words than
-//! Mesa's.
+//! with those values, `vs_struct_uniform` compiles byte-equal.
 //!
 //! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
 //! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest stay
@@ -54,6 +53,7 @@ const LOWERED: &[&str] = &[
     "fs_mat_uniform",
     "vs_mat_uniform",
     "vs_mediump_array",
+    "vs_struct_uniform",
 ];
 
 /// The references that compile with other words than Mesa's (plan #402
@@ -62,9 +62,8 @@ const LOWERED: &[&str] = &[
 /// selects with `MUX.v2i16 r0, 0x0, r0^.h00, mask.h00` where ours is a
 /// 32-bit `CSEL.u32` then `FADD.f32 .h0`; `arr_int_array` also orders its
 /// `ICMP_OR`/`ICMP_AND` pair differently (`arr_bool_array` and
-/// `arr_int_array` byte-equal since lower-fsunif5), `vs_struct_uniform`'s
-/// fragment program is a word longer.
-const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
+/// `arr_int_array` byte-equal since lower-fsunif5).
+const DIFFERS: &[&str] = &["vs_bool_uniform"];
 
 /// The references that compile with other words than Mesa's since plan
 /// #377 lower-dynwrite (a select with one undef arm folded to its other
@@ -178,6 +177,17 @@ fn arr_int_array() {
     mali_ref::assert_matches("deqp_unif2_arr_int_array");
 }
 
+/// `vs_struct_uniform` compiles byte-equal now: its fragment program is no
+/// longer a word longer than Mesa's, compared with gl_ref.py's member values
+/// as the contract does.
+#[test]
+fn vs_struct_uniform() {
+    let r = mali_ref::Reference::load("deqp_unif2_vs_struct_uniform");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "deqp_unif2_vs_struct_uniform: {}", d[0]);
+}
+
 /// An ignored test per reference that compiles with other words than Mesa's.
 macro_rules! differs {
     ($($name:ident),* $(,)?) => {$(
@@ -189,7 +199,7 @@ macro_rules! differs {
     )*};
 }
 
-differs!(vs_bool_uniform, vs_struct_uniform);
+differs!(vs_bool_uniform);
 differs!(vs_int_uniform);
 
 /// An ignored test per refused reference: the byte-compare the lowering enables.

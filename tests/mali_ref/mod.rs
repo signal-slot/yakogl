@@ -1094,8 +1094,9 @@ pub fn assert_contract(prefix: &str, lowered: &[&str], differs: &[&str]) {
 /// compiles, and every reference on disk compiles or is refused as a gap
 /// ([`is_gap`]): never a back-end defect, never a panic. A name in the
 /// lists is with or without `prefix`. `outcome` gets the whole name. A
-/// refused reference that compiles, or one of `differs` that is
-/// byte-equal, is an improvement: printed, not a failure.
+/// refused reference that compiles is an improvement: printed, not a
+/// failure. One of `differs` that is byte-equal fails the contract (move it
+/// to `lowered`), except on the shader NIR path, where it is printed.
 pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], outcome: impl Fn(&str) -> Outcome) {
     let full = |n: &str| if n.starts_with(prefix) { n.to_string() } else { format!("{prefix}{n}") };
     let lowered: Vec<String> = lowered.iter().map(|n| full(n)).collect();
@@ -1123,11 +1124,13 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             Ok(d) if lowered.contains(name) && !d.is_empty() => {
                 broken.push(format!("{name}: no longer byte-equal: {}", d[0]));
             }
-            // A warning for now: the tests named in the handoff of
-            // ref-differs-stale still hold such entries. Once they are moved
-            // to LOWERED, push this onto `broken` so it fails.
+            // On the shader NIR path an entry may be byte-equal while the
+            // default path still differs: it is not stale then.
+            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(feature = "mali-shader-nir") => {
+                println!("{name}: is in DIFFERS and byte-equal on the shader NIR path")
+            }
             Ok(d) if d.is_empty() && differs.contains(name) => {
-                eprintln!("warning: {name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED")
+                broken.push(format!("{name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED"))
             }
             Ok(d) if d.is_empty() && !lowered.contains(name) => println!("{name}: compiles byte-equal"),
             Ok(_) if !lowered.contains(name) && !differs.contains(name) => println!("{name}: compiles"),
