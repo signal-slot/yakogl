@@ -75,10 +75,17 @@ const PRR2: &[Prr2] = &[
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
 
-/// A program whose fragment shader is refused before the link (an input
-/// load at a run-time offset, `nir_lower_io_indirect_loads`) and whose
-/// vertex shader stores a generic varying (tests/mali_snir_cfold5.rs).
-const FS_REFUSED: &str = "deqp_cfold5_idx_varying_vec4_dloop_dyn";
+/// A program whose fragment shader is refused before the link and whose
+/// vertex shader stores a generic varying: the fragment shader's loop of
+/// look-ups in branches nests its control flow deeper than
+/// `nir_opt_copy_prop_vars` is built for, in `gl_nir_opts` at the head of
+/// its link (pipeline/fs.rs `fs_link_head`). The input load at a run-time
+/// offset of `deqp_cfold5_idx_varying_vec4_dloop_dyn`, the program here
+/// before, is lowered since 69b037b91 (tests/mali_snir_varying_dynread.rs).
+const FS_REFUSED: &str = "alu_texbranch";
+
+/// The pass that refuses [`FS_REFUSED`]'s fragment shader.
+const FS_REFUSED_AT: &str = "nir_opt_copy_prop_vars";
 
 /// The refusal of a vertex shader that links alone with a generic varying,
 /// which the fragment shader's refusal replaces.
@@ -279,10 +286,7 @@ fn a_fragment_refusal_before_the_link_is_the_program_s() {
         Ok(_) => panic!("{FS_REFUSED}: the path compiles it; pick another program refused before the link"),
         Err(e) => {
             assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
-            assert!(
-                e.starts_with("nir_lower_io_indirect_loads"),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's input load: {e}"
-            );
+            assert!(e.starts_with(FS_REFUSED_AT), "{FS_REFUSED}: refused elsewhere than at {FS_REFUSED_AT}: {e}");
         }
     }
 }

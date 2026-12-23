@@ -66,9 +66,11 @@ const EQUAL: &[&str] = &[
     "rnd_all_features_fragment_50",
     "rnd_all_features_fragment_55",
     "rnd_all_features_fragment_78",
+    "rnd_all_features_fragment_80",
     "rnd_all_features_fragment_82",
     "rnd_all_features_vertex_14",
     "rnd_all_features_vertex_38",
+    "rnd_all_features_vertex_5",
     "rnd_all_features_vertex_90",
     "rnd_basic_expression_combined_0",
     "rnd_basic_expression_combined_24",
@@ -88,17 +90,6 @@ const EQUAL: &[&str] = &[
     "rnd_scalar_conversion_combined_63",
     "rnd_scalar_conversion_fragment_5",
 ];
-
-/// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: Mesa's instructions, in another order
-/// (the fp16 conversion of `float(int(r))` and its product with -0.25 come
-/// before the inlined `atan` block here, after it in Mesa's; no
-/// reassociation is involved, the difference was there before this item).
-const DIFFERS: &[(&str, &str)] = &[("rnd_all_features_fragment_80", "fs.fragment")];
-
-/// The programs the path still refuses, each with its stop: past the
-/// reassociation now, in the selection.
-const REFUSED: &[(&str, &str)] = &[("rnd_all_features_vertex_5", "a load_ubo of 1, 8 or 64 bits")];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -145,13 +136,7 @@ fn every_reference_is_listed() {
         .filter_map(|n| Some(n.strip_prefix(PREFIX)?.strip_suffix(".expect.json")?.to_string()))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = EQUAL
-        .iter()
-        .copied()
-        .chain(DIFFERS.iter().map(|(n, _)| *n))
-        .chain(REFUSED.iter().map(|(n, _)| *n))
-        .map(str::to_string)
-        .collect();
+    let mut listed: Vec<String> = EQUAL.iter().map(|n| n.to_string()).collect();
     listed.sort();
     assert_eq!(listed, on_disk, "the lists and the references differ");
 }
@@ -189,34 +174,4 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn differing_programs_still_differ_where_named() {
-    let _one = serial();
-    for (n, region) in DIFFERS {
-        let name = format!("{PREFIX}{n}");
-        let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Err(e) => panic!("{name}: the path refuses: {e}"),
-            Ok(pair) => {
-                let d = path_differences(&r, &pair);
-                assert!(!d.is_empty(), "{name} gives Mesa's words: move it to EQUAL");
-                assert!(d[0].starts_with(region), "{name}: another difference first: {}", d[0]);
-            }
-        }
-    }
-}
-
-#[test]
-fn refused_programs_stop_by_name() {
-    let _one = serial();
-    for (n, stop) in REFUSED {
-        let name = format!("{PREFIX}{n}");
-        let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Err(e) => assert!(e.contains(stop), "{name}: another refusal: {e}"),
-            Ok(_) => panic!("{name} compiles: list it as equal or with its new stop"),
-        }
-    }
 }
