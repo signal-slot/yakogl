@@ -225,7 +225,8 @@ in the slice directories):
   control: on the commit of the runs, no draw of theirs qualified for a tiled
   shadow (`gc-tiled-wire.md`, "Status"). Since then W12a's no-colour arm
   gives shadow's depth pass a super-tiled depth surface and early depth with
-  the knob on; refract still renders the same streams off and on. Shadow's
+  the knob on, and refract's pass takes a tiled shadow too (one RS copy back);
+  the runs of this paragraph predate both. Shadow's
   on run is the first board answer to W12's question (the texture unit
   reading a PE-written super-tiled depth surface with the MMU off), and it
   needs a commit at or after that arm.
@@ -261,9 +262,9 @@ not hung and needs no person. The before commit was measured later, with
 
 Per scene, on against off: terrain, shadow and refract were each within noise.
 The cause is the one in "Causes": terrain's frame is the wait for the GPU's
-fragment shading, which the target layout does not change; refract has a colour
-target with a depth texture, which the tiled-target rule refuses, so it renders
-the same stream both ways; shadow's depth-only pass takes the no-colour arm but
+fragment shading, which the target layout does not change; refract had a colour
+target with a depth texture, which the tiled-target rule then refused, so it
+rendered the same stream both ways (since W12a its pass takes a tiled shadow); shadow's depth-only pass takes the no-colour arm but
 the frame stays held by the display (shadow and refract are rounded to whole
 display periods at one screen buffer, and the copy to the screen runs in series
 with the GPU frame), so its kick and RS counts do not move.
