@@ -640,10 +640,11 @@ fn print_the_format_support_this_build_reports() {
         println!("{GPU}: texel class {n:<12} sampled: {}", (sampled >> i) & 1 != 0);
     }
     // the classes every GPU that samples texel classes samples: RGBA8 is the base of everything. The
-    // Mali samples none (gl/texture.rs stored_compressed_formats; see the NUM_COMPRESSED_TEXTURE_FORMATS
-    // gap), so the mask is empty there
+    // Mali lists only the ES 3.0 classes it samples beyond its own (gl/texture.rs
+    // stored_compressed_formats; see the NUM_COMPRESSED_TEXTURE_FORMATS gap): RGBA32I and RGBA32UI
+    // (tests/mali_tex_int32.rs)
     if cfg!(feature = "gpu-mali") {
-        assert_eq!(sampled, 0);
+        assert_eq!(sampled, gles_texfmt_bit(GLES_TEXFMT_RGBA32I) | gles_texfmt_bit(GLES_TEXFMT_RGBA32UI));
     } else {
         assert_ne!(sampled & gles_texfmt_bit(GLES_TEXFMT_RGBA8), 0);
     }

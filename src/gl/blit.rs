@@ -1944,7 +1944,7 @@ mod tests {
     #[test]
     #[cfg_attr(
         feature = "gpu-mali",
-        ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+        ignore = "Mali: mali::backend::SAMPLED_TEXFMTS lists only RGBA32I and RGBA32UI (not RGBA8, RGBA16F or RGB10A2), so this format is GL_INVALID_OPERATION"
     )]
     fn rgb10a2_texture_without_a_class_blits_as_rgba8() {
         let gl = TestGl::new(8, 8);

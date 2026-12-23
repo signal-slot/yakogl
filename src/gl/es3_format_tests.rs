@@ -203,7 +203,7 @@ fn a_pair_of_another_row_is_invalid_operation() {
 #[test]
 #[cfg_attr(
     all(feature = "gpu-mali", not(feature = "report-es2")),
-    ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    ignore = "Mali: mali::backend::SAMPLED_TEXFMTS lists only RGBA32I and RGBA32UI (not RGBA8, RGBA16F or RGB10A2), so this format is GL_INVALID_OPERATION"
 )]
 fn a_format_no_class_of_which_is_sampled_is_refused_by_name() {
     if crate::REPORT_ES2 {
@@ -422,7 +422,7 @@ fn an_integer_texture_is_complete_only_with_nearest_filters() {
 #[test]
 #[cfg_attr(
     all(feature = "gpu-mali", not(feature = "report-es2")),
-    ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    ignore = "Mali: mali::backend::SAMPLED_TEXFMTS lists only RGBA32I and RGBA32UI (not RGBA8, RGBA16F or RGB10A2), so this format is GL_INVALID_OPERATION"
 )]
 fn generate_mipmap_follows_renderable_and_filterable() {
     if crate::REPORT_ES2 {
@@ -531,7 +531,7 @@ fn rgb10a2_renderbuffer_is_the_ten_bit_surface_where_the_class_is_sampled() {
 #[test]
 #[cfg_attr(
     all(feature = "gpu-mali", not(feature = "report-es2")),
-    ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    ignore = "Mali: mali::backend::SAMPLED_TEXFMTS lists only RGBA32I and RGBA32UI (not RGBA8, RGBA16F or RGB10A2), so this format is GL_INVALID_OPERATION"
 )]
 fn rgb10a2_texture_is_a_complete_colour_attachment_in_its_class() {
     if crate::REPORT_ES2 {
@@ -701,7 +701,7 @@ fn rgb10a2_read_pair_of_a_renderbuffer() {
 #[test]
 #[cfg_attr(
     all(feature = "gpu-mali", not(feature = "report-es2")),
-    ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    ignore = "Mali: mali::backend::SAMPLED_TEXFMTS lists only RGBA32I and RGBA32UI (not RGBA8, RGBA16F or RGB10A2), so this format is GL_INVALID_OPERATION"
 )]
 fn rgb10a2_read_pair_of_a_texture() {
     if crate::REPORT_ES2 {

@@ -5,17 +5,19 @@
 //! of the case and the errors the GL core answers on a `gpu-mali` build
 //! without `msaa-fbo`, which is the build panthor-gltest runs.
 //!
-//! The Mali samples no ES 3.0 integer texel class (`SAMPLED_TEXFMTS` 0) and
-//! renders no integer surface (`INTEGER_RT_FORMATS` 0), and keeps no
-//! multisample storage (`max_samples` 0, GL_MAX_SAMPLES 1). So ES 3.0
-//! answers glTexImage2D(RGBA32I / RGBA32UI) and
+//! The Mali samples the RGBA32I and RGBA32UI texel classes
+//! (`SAMPLED_TEXFMTS`, tests/mali_tex_int32.rs) and renders both surfaces
+//! (`INTEGER_RT_FORMATS`), so the case's two integer steps run: each
+//! texture is storage, a complete colour attachment, and its float read is
+//! GL_INVALID_OPERATION. It keeps no multisample storage (`max_samples` 0,
+//! GL_MAX_SAMPLES 1), so ES 3.0 answers
 //! glRenderbufferStorageMultisample(4, RGBA8) with GL_INVALID_OPERATION: not
 //! a defect of the GL core (tests/es3_negapi_readpixels.rs pins the rules
-//! under a back end that has the capabilities) but a capability this back end
-//! lacks. The case therefore judges by capability, as cases 223 and 201 do:
-//! it runs each part the build has and skips by name the one it has not.
-//! This test pins the errors those skips are keyed on, and the parts that
-//! stay checked (the RGBA8 read, the one-sample renderbuffer read).
+//! under a back end that has the capability) but a capability this build
+//! lacks. The case judges by capability, as cases 223 and 201 do: it runs
+//! each part the build has and skips by name the one it has not. This test
+//! pins the error that skip is keyed on, and the parts that are checked (the
+//! RGBA8 and integer reads, the one-sample renderbuffer read).
 //!
 //! No GPU runs: the stand-in back end draws nothing. Not in a `report-es2`
 //! build, nor with `msaa-fbo` (then GL_MAX_SAMPLES is 4 and the case runs
@@ -250,7 +252,9 @@ fn read(format: GLenum, type_: GLenum) -> GLenum {
 #[test]
 fn the_real_mali_table_keeps_no_samples() {
     assert_eq!(yakogl::mali::backend::yakogl_backend_mali.max_samples, BACKEND.max_samples);
-    assert_eq!(backend::sampled_texfmts(), 0);
+    let ints = backend::gles_texfmt_bit(backend::GLES_TEXFMT_RGBA32I)
+        | backend::gles_texfmt_bit(backend::GLES_TEXFMT_RGBA32UI);
+    assert_eq!(backend::sampled_texfmts() & ints, ints);
 }
 
 /// Case 228's first three steps for RGBA8: the attachment is complete and
@@ -264,22 +268,23 @@ fn rgba8_read_as_float_is_invalid_operation() {
     assert_eq!(read(GL_RGBA, GL_FLOAT), GL_INVALID_OPERATION);
 }
 
-/// The skip's key: the 32-bit integer textures are refused at glTexImage2D
-/// (the class is not sampled), by GL_INVALID_OPERATION and nothing else.
+/// Case 228's integer steps: the 32-bit integer textures are storage
+/// (the classes are sampled), complete colour attachments (the surfaces are
+/// rendered), and read as GL_RGBA / GL_FLOAT they are GL_INVALID_OPERATION
+/// (ES 3.0 4.3.1: an integer buffer reads only as an integer format).
 #[test]
-fn rgba32_integer_textures_are_refused_by_the_texture_call() {
+fn rgba32_integer_textures_are_attachments_whose_float_read_is_refused() {
     for (ifmt, type_) in [(GL_RGBA32I, GL_INT), (GL_RGBA32UI, GL_UNSIGNED_INT)] {
         let _g = context();
         let mut f = Fbo::new();
-        assert_eq!(f.texture(ifmt, GL_RGBA_INTEGER, type_), GL_INVALID_OPERATION, "{ifmt:#x}");
-        /* the failed call leaves nothing to read: nothing else is raised by
-         * the attach that follows it but the texture has no image, so the
-         * framebuffer is not complete */
-        assert_ne!(f.status(), GL_FRAMEBUFFER_COMPLETE, "{ifmt:#x}");
+        assert_eq!(f.texture(ifmt, GL_RGBA_INTEGER, type_), GL_NO_ERROR, "{ifmt:#x}");
+        assert_eq!(err(), GL_NO_ERROR, "{ifmt:#x}: the attach");
+        assert_eq!(f.status(), GL_FRAMEBUFFER_COMPLETE, "{ifmt:#x}");
+        assert_eq!(read(GL_RGBA, GL_FLOAT), GL_INVALID_OPERATION, "{ifmt:#x}");
     }
 }
 
-/// The skip's other key: 4 samples are past GL_MAX_SAMPLES 1, the storage
+/// The skip's key: 4 samples are past GL_MAX_SAMPLES 1, the storage
 /// request is GL_INVALID_OPERATION and no sample buffers appear. One sample
 /// is storage with sample buffers, and its read is GL_INVALID_OPERATION: the
 /// rule of the case's last step, kept checked.
