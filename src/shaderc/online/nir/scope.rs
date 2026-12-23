@@ -145,6 +145,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             && !super::from_ir::is_matrix_local(m, l)
             && !super::from_ir::is_aggregate_slot(m, l)
             && !super::from_ir::is_param_slot(m, l)
+            && !super::from_ir::is_uniform_copy_slot(m, l)
         {
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }

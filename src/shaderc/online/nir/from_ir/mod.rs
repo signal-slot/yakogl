@@ -295,6 +295,42 @@ pub use locals::is_matrix_local;
 pub(super) fn is_aggregate_slot(m: &Module<'_>, l: usize) -> bool {
     aggregates::local_slot(m, l).is_some()
 }
+
+/// Whether local `l` is a slot of the copy `S t = u` that the front end
+/// makes of a structure uniform `u` to compare it (`u == v`, `u != v`:
+/// lower.rs `struct_temp`), a local of no declaration of the source's.
+/// GLSL compares the uniform's variable itself, and the slot's one store
+/// of a leaf's whole read, read once, is the right-hand side that tree
+/// grafting moves to the read (the aggregate compare of glsl_to_nir is
+/// one compare per leaf, joined with `iand` for `==` and `ior` for `!=`).
+pub(super) fn is_uniform_copy_slot(m: &Module<'_>, l: usize) -> bool {
+    uniform_copy_of(m, l).is_some()
+}
+
+/// The GL name of the structure uniform's leaf (`s.f`) that local `l`, a
+/// slot of such a copy ([`is_uniform_copy_slot`]), holds.
+pub(super) fn uniform_copy_of<'a>(m: &Module<'a>, l: usize) -> Option<&'a str> {
+    if aggregates::local_slot(m, l).is_some() {
+        return None;
+    }
+    let mut stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
+        Op::StoreLocal { local, index: None, src, .. } if local.0 as usize == l => Some((i, src)),
+        _ => None,
+    });
+    let (Some((i, src)), None) = (stores.next(), stores.next()) else { return None };
+    let Some(Origin::Whole { rhs: crate::shaderc::online::ir::MatRhs::Variable, .. }) = m.origin_of(ValueId(i as u32))
+    else {
+        return None;
+    };
+    let Some(&Op::LoadUniform { dword_off, .. }) = m.def(src.val) else { return None };
+    m.uniforms
+        .iter()
+        .find(|u| {
+            (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1)))
+                .contains(&u32::from(dword_off))
+        })
+        .map(|u| u.name)
+}
 pub(super) use matrix::column_of;
 use matrix::mat_vec_chains;
 #[cfg(any(test, feature = "host-test"))]
