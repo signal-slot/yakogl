@@ -1278,32 +1278,6 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
-    /* a literal operand in the chain of `a` from `v` down, beside an
-     * operand that is no literal: where both are literals the walk of
-     * `reassociate_constant` (mali/glsl.rs) stops and moves nothing, as
-     * GLSL's (`reassociate_constant`, opt_algebraic.cpp:175-216) */
-    let chain_literal = |a: AluOp, v: ValueId| {
-        let mut stack = [ValueId(0); 64];
-        stack[0] = v;
-        let mut sp = 1;
-        while sp > 0 {
-            sp -= 1;
-            let Some((b, t)) = tree(stack[sp]) else { continue };
-            if b != a || (literal(t[0].val) && literal(t[1].val)) {
-                continue;
-            }
-            for x in &t[..2] {
-                if literal(x.val) {
-                    return true;
-                }
-                if sp < stack.len() {
-                    stack[sp] = x.val;
-                    sp += 1;
-                }
-            }
-        }
-        false
-    };
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
         let c = [konst(s[0].val), konst(s[1].val)];
@@ -1314,7 +1288,7 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
         if c == [true, true] {
             for at in 0..2 {
                 let other = s[1 - at].val;
-                if !literal(s[at].val) || literal(other) || !chain_literal(a, other) {
+                if !literal(s[at].val) || literal(other) || !chain_literal(&tree, &literal, a, other) {
                     continue;
                 }
                 return Err(shape(
@@ -1468,8 +1442,7 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             && matches!(m.def(v), Some(&Op::LoadLocal { local, index: None, .. }) if const_init(m, local.0).is_some())
     };
     let mut to = None::<&'a mut [Op]>;
-    let make = |c: ValueId, to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
-        let Some(b) = k[c.0 as usize].needed()? else { return Ok(()) };
+    let put = |c: ValueId, b: [u32; 4], to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
         if to.is_none() {
             *to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
         }
@@ -1478,9 +1451,41 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
         }
         Ok(())
     };
+    let make = |c: ValueId, to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
+        let Some(b) = k[c.0 as usize].needed()? else { return Ok(()) };
+        put(c, b, to)
+    };
     for i in 0..n {
         let v = ValueId(i as u32);
         let Some((a, s)) = tree(v) else { continue };
+        /* both operands constant: GLSL's `handle_expression` moves nothing
+         * here (it starts a walk only beside an operand that is no
+         * constant, opt_algebraic.cpp:266-283) nor in a node below of two
+         * constants (:197-198), and Mesa 26.2.1's do_common_optimization
+         * folds no constant before do_algebraic, so glsl_to_nir reads the
+         * tree as the source has it and NIR folds it in that order. Where
+         * one operand is a literal and the other a tree of the same
+         * operation with a literal in its chain, `glsl::passes_nir` would
+         * move the literal ([`reassociation`]); the other operand made the
+         * literal of NIR's value of it leaves `passes_nir` a node of two
+         * literals, which it does not walk, and NIR folds the pair as it
+         * folds GLSL's (`(vec4(r, ..) * p) * vec4(0.5, ..)` of `const vec4
+         * p`, random.basic_expression.fragment.24) */
+        if konst(s[0].val) && konst(s[1].val) {
+            for at in 0..2 {
+                let other = s[1 - at].val;
+                if !literal(s[at].val) || literal(other) || !chain_literal(&tree, &literal, a, other) {
+                    continue;
+                }
+                if uses[other.0 as usize] != 1 || !exact(m, other, width(m, other), 0) {
+                    continue;
+                }
+                if let Some(b) = stepped(m, k, other, 0) {
+                    put(other, b, &mut to)?;
+                }
+            }
+            continue;
+        }
         let at = match (konst(s[0].val), konst(s[1].val)) {
             (true, false) => 0,
             (false, true) => 1,
@@ -1524,8 +1529,11 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
         /* the constant to make a literal: this operation's own (highp), or,
          * beside a literal of this operation, the one GLSL's walk meets
          * (any precision: GLSL swaps the literal next to it, and NIR folds
-         * the pair in fp32 as it folds the literal made of it) */
-        let c = if literal(met) && m.prec_of(v) == Prec::High {
+         * the pair in fp32 as it folds the literal made of it). A `const`
+         * variable's read met there was made its literal above (`(l * C) *
+         * (T * g)` of `const vec4 l, g`, GLSL's `g * (T * (l * C))`,
+         * random.all_features.vertex.14) */
+        let c = if (literal(met) || const_read(met)) && m.prec_of(v) == Prec::High {
             s[at].val
         } else if literal(s[at].val) {
             met
@@ -1541,6 +1549,82 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// Whether, in the chain of `a` from `v` down, a literal stands beside an
+/// operand that is no literal: where both are literals the walk of
+/// `reassociate_constant` (glsl.rs) stops and moves nothing, as GLSL's
+/// (opt_algebraic.cpp:175-216).
+fn chain_literal(
+    tree: &dyn Fn(ValueId) -> Option<(AluOp, [Src; 3])>,
+    literal: &dyn Fn(ValueId) -> bool,
+    a: AluOp,
+    v: ValueId,
+) -> bool {
+    let mut stack = [ValueId(0); 64];
+    stack[0] = v;
+    let mut sp = 1;
+    while sp > 0 {
+        sp -= 1;
+        let Some((b, t)) = tree(stack[sp]) else { continue };
+        if b != a || (literal(t[0].val) && literal(t[1].val)) {
+            continue;
+        }
+        for x in &t[..2] {
+            if literal(x.val) {
+                return true;
+            }
+            if sp < stack.len() {
+                stack[sp] = x.val;
+                sp += 1;
+            }
+        }
+    }
+    false
+}
+
+/// NIR's value of the constant tree at `v` (literals, `const` variables'
+/// reads, `fadd`, `fmul` and `fneg`; [`reassociated`]'s `exact`), in its
+/// own lanes, as nir_opt_constant_folding makes it: each operation in fp32,
+/// and in a tree lower_precision lowered (`Prec::Medium`,
+/// lower_precision.cpp:725-752) each operand converted to fp16 and each
+/// result rounded to it (`_mesa_float_to_half`, round to nearest even), so
+/// the literal made of it converts to the same half.
+fn stepped(m: &Module<'_>, k: &[K], v: ValueId, depth: u32) -> Option<[u32; 4]> {
+    let half = |x: f32| crate::shaderc::online::mesa_fold::f16_to_f32(crate::shaderc::online::mesa_fold::f32_to_f16(x));
+    match m.def(v)? {
+        Op::ConstF32(_) | Op::LoadLocal { .. } => match k.get(v.0 as usize)? {
+            K::Yes(b) => Some(*b),
+            _ => None,
+        },
+        &Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s) if depth < 16 => {
+            let medium = m.prec_of(v) == Prec::Medium;
+            let n = if a == AluOp::Fneg { 1 } else { 2 };
+            let mut x = [[0f32; 4]; 2];
+            for (j, src) in s[..n].iter().enumerate() {
+                let b = stepped(m, k, src.val, depth + 1)?;
+                x[j] = src.swizzle.map(|c| {
+                    let l = f32::from_bits(b[c as usize & 3]);
+                    if medium {
+                        half(l)
+                    } else {
+                        l
+                    }
+                });
+            }
+            let mut out = [0u32; 4];
+            for i in 0..4 {
+                let r = match a {
+                    AluOp::Fadd => x[0][i] + x[1][i],
+                    AluOp::Fmul => x[0][i] * x[1][i],
+                    _ => -x[0][i],
+                };
+                out[i] = if medium { half(r) } else { r }.to_bits();
+            }
+            Some(out)
+        }
+        _ => None,
+    }
 }
 
 /// [`reassociated`] for an integer sum or product (`Origin::Plain` `iadd`

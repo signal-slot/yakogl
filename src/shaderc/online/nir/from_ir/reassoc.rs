@@ -100,7 +100,13 @@ impl Walk<'_, '_> {
                     return Ok(None);
                 }
                 if !direct(m, w, s) {
-                    if width(m, s.val) == w {
+                    /* a swizzle in GLSL's tree (a lane or lanes of a wider
+                     * or as wide a value: `(a + b).z`), which is no
+                     * expression (`as_expression`, :179-180): the walk ends
+                     * there. A scalar GLSL reads whole into a vector
+                     * operation is GLSL's own operand, whose width
+                     * `update_type` (:140-147) changes */
+                    if width(m, s.val) != 1 {
                         return Ok(None);
                     }
                     return Err(shape(
@@ -258,8 +264,8 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
 /// Whether the tree of operation `a` (`iadd` or `imul`) at `root`, over
 /// `node` (an operand of the same operation read once or a grafted
 /// local's right-hand side), has one operand that is no constant and
-/// every other one the operation's identity (0, 1) in each lane, all of
-/// the root's width. Then GLSL's swaps (`reassociate_constant`) and the
+/// every other one the operation's identity (0, 1) in each lane it is read
+/// in, each node and the leaf of the root's width. Then GLSL's swaps (`reassociate_constant`) and the
 /// IR's tree give glsl_to_nir the same leaf among identities, and
 /// nir_opt_constant_folding and nir_opt_algebraic (`iadd a 0`, `imul a 1`)
 /// leave that leaf alone in both: the swap moves nothing Mesa keeps
@@ -287,16 +293,18 @@ fn identities_of_one_leaf(
             return false;
         }
         for x in &t[..2] {
-            if width(m, x.val) != w {
-                return false;
-            }
             match k.get(x.val.0 as usize) {
+                /* a constant is read through its swizzle in the root's
+                 * lanes: a literal the module shares between values of
+                 * other widths (`ConstI32([1, 1, 1, 1])` read in one lane)
+                 * is GLSL's scalar there */
                 Some(&K::Yes(b)) => {
                     if (0..w as usize).any(|j| b[x.swizzle[j] as usize & 3] != unit) {
                         return false;
                     }
                 }
                 Some(&K::Refused(_)) => return false,
+                _ if width(m, x.val) != w => return false,
                 _ => match node(x.val, a) {
                     Some(n) if sp < stack.len() => {
                         stack[sp] = n;

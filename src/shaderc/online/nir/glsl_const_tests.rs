@@ -28,3 +28,25 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         }
     }
 }
+
+/// A sum or product of two constant operands, a literal and a tree of the
+/// same operation with a literal in it: GLSL moves nothing there and NIR
+/// folds the tree in the source's order, so the tree is the literal of
+/// NIR's value of it (glsl_const.rs `reassociated`, `stepped`): each step
+/// at fp16 in a tree lower_precision lowers, at fp32 otherwise.
+#[test]
+fn a_product_of_constants_is_folded_in_the_source_s_order() {
+    use crate::shaderc::SHC_STAGE_FRAGMENT;
+    let fs = "precision mediump float; varying mediump float b; const vec4 p = vec4(0.5, 1.5, 2.0, 3.0); void main() \
+              { vec4 f = vec4(4.0, -3.0, 1.0, 2.0) * p * vec4(0.5, -1.5, 2.0, 1.0); gl_FragColor = f + vec4(b); }";
+    let vs_partner = super::from_ir_tests::hand_partner(SHC_STAGE_FRAGMENT, fs);
+    let text = super::from_ir_tests::nir_text(SHC_STAGE_FRAGMENT, fs, Some(&vs_partner)).expect("the stage translates");
+    /* vec4(4.0, -3.0, 1.0, 2.0) * p at fp16, read before the last factor */
+    assert!(text.contains("16x4   %3 = load_const (0x4000, 0xc480, 0x4000, 0x4600)"), "{text}");
+    assert!(text.contains("fmul %19, %21"), "{text}");
+    let src = vs("const vec4 p = vec4(0.1, 1.5, 2.0, 3.0); \
+                  gl_Position = a + vec4(4.0, -3.0, 1.0, 2.0) * p * vec4(0.5, -1.5, 2.0, 1.0);");
+    let text = super::from_ir_tests::nir_text(SHC_STAGE_VERTEX, &src, None).expect("the stage translates");
+    /* 4.0 * 0.1 in fp32 (0x3ecccccd), not 0.5 * 0.1 first */
+    assert!(text.contains("load_const (0x3ecccccd, 0xc0900000, 0x40000000, 0x40c00000)"), "{text}");
+}

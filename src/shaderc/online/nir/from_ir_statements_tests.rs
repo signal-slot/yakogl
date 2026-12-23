@@ -781,11 +781,6 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "a mediump variable of one lane read alone at 32 bits",
         ),
         (
-            "precision mediump float; varying mediump float b; const vec4 p = vec4(0.5, 1.5, 2.0, 3.0); void main() \
-             { vec4 f = vec4(4.0, -3.0, 1.0, 2.0) * p * vec4(0.5, -1.5, 2.0, 1.0); gl_FragColor = f + vec4(b); }",
-            "a literal times or plus a constant expression of the same operation",
-        ),
-        (
             "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
              = t * r; }",
             "an assignment used as a value, of some lanes",
