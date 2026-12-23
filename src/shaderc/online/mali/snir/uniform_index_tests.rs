@@ -196,3 +196,47 @@ fn a_matrix_array_element_at_a_uniform_s_index_is_mesa_s_ld_pka() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// The mediump matrix array pairs and the grafted-vector pairs
+/// (tests/fixtures/mali_snir_uniidx_mp, from_ir/matrix.rs
+/// `convert_element_at_index` and `is_stored_lanes_read`).
+const MEDIUMP_PAIRS: &[&str] = &[
+    "uniidx_mp2_fs",
+    "uniidx_mp2_vs",
+    "uniidx_mp3_fs",
+    "uniidx_mp3_vs",
+    "uniidx_mp4_fs",
+    "uniidx_mp4_vs",
+    "uniidx_graft_highp_fs",
+    "uniidx_graft_highp_vs",
+    "uniidx_graft_mediump_fs",
+    "uniidx_graft_mediump_vs",
+];
+
+/// Both stages of every mediump matrix array pair and grafted-vector pair
+/// are Mesa's words: a 16-bit element is `f2f32` of each column read at
+/// the index, ahead of the product; a grafted local's swizzle is the
+/// product's vector.
+#[test]
+fn a_mediump_matrix_array_element_or_a_grafted_vector_at_a_uniform_s_index_is_mesa_s_ld_pka() {
+    let fixture = |name: &str| {
+        let p = format!("{}/tests/fixtures/mali_snir_uniidx_mp/{name}", repo_root!());
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"))
+    };
+    let mut buf = std::vec![0u8; 32 << 20];
+    let mut bad = Vec::new();
+    for &name in MEDIUMP_PAIRS {
+        let (vs, fs, json) = (
+            fixture(&format!("{name}.vert")),
+            fixture(&format!("{name}.frag")),
+            fixture(&format!("{name}.expect.json")),
+        );
+        for (stage, what) in [(SHC_STAGE_VERTEX, "vs"), (SHC_STAGE_FRAGMENT, "fs")] {
+            let v = stage_verdict(&vs, &fs, &json, stage, &mut buf);
+            if v != Verdict::Equal {
+                bad.push(format!("{name} {what}: {v:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

@@ -352,7 +352,12 @@ pub(super) fn grafts(
             matches!(chain[k], Chain::Root(_))
                 && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
         });
-        if vector && chain[r] == Chain::Inner && n == 1 && super::locals::is_variable_read(m, uses, chain, src) {
+        if vector
+            && chain[r] == Chain::Inner
+            && n == 1
+            && (super::locals::is_variable_read(m, uses, chain, src)
+                || super::matrix::is_stored_lanes_read(m, uses, chain, &m.instrs[s]))
+        {
             chain[src.val.0 as usize] = Chain::Inner;
             chain[s] = Chain::GraftStore;
             continue;
