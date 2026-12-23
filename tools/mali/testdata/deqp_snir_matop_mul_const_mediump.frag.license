@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec2_mat2_vertex as dEQP-GLES2 writes it (VK-GL-CTS 93bca01), taken verbatim from the DEQP_ES2_PROGRAMS harvest at da11eb6b (tools/cts/deqp-es2-programs.sh), its reference drawn with tools/mali/deqp_ref.sh --instrument shim for tests/mali_snir_matop.rs (plan #494 item snir-matop).

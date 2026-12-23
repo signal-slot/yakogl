@@ -630,6 +630,21 @@ enum Chain {
     /// is dereferenced, by the select whose last `Bcsel` is this value id
     /// (aggregates.rs [`aggregates::index_reads`]).
     Index(u32),
+    /// A variable's read that the front end shares among the dot products
+    /// of `v * m`: not made at its place, made again at each dot product
+    /// (alu.rs `Tx::dot_read`); `now` while it is being made there.
+    DotRead {
+        now: bool,
+    },
+    /// A column of the 32-bit matrix of a lowered `v * m`: not made at
+    /// its place; the matrix's `f2fmp` flattening is made before the
+    /// vector, at the first dot product (alu.rs, locals.rs
+    /// `Tx::dot_flatten`).
+    DotColumn,
+    /// A column's read before `m++` or `m--` of a whole matrix, which an
+    /// assignment stores (locals.rs `post_step_value`): made at its place
+    /// as `_post_incdec_tmp`'s copy, stored by [`Tx::matrix_store`].
+    PostStep,
     /// A value nothing reads, or a store to a compiler temporary nothing
     /// reads: GLSL drops it ([`statements::dropped`]); never made.
     Dead,
