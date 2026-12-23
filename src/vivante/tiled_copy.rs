@@ -34,6 +34,10 @@
 use super::backend::RsBlit;
 use super::cmd::GcCmd;
 use super::regs::*;
+#[cfg(test)]
+use super::tiled_texels::tiled_offset;
+use super::tiled_texels::{align4, level_dims};
+pub use super::tiled_texels::{tiled_layout, volume_tiled_layout};
 use crate::backend::{
     gles_texfmt_bytes, GlesDraw, GlesTextureBind, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D,
     GLES_TEXTYPE_CUBE,
@@ -219,32 +223,6 @@ fn key_of(t: &GlesTextureBind) -> Key {
     }
 }
 
-const fn align4(v: u32) -> u32 {
-    (v + 3) & !3
-}
-
-/// Level `l`'s size, one layer.
-const fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
-    let lw = w >> l;
-    let lh = h >> l;
-    (if lw == 0 { 1 } else { lw }, if lh == 0 { 1 } else { lh })
-}
-
-/// The tiled copy's layout: level `l` starts at `off[l]`, each of its layers
-/// `align4(w_l) * align4(h_l) * bpp` bytes back to back. Returns the offsets
-/// and the total.
-pub fn tiled_layout(w: u32, h: u32, layers: u32, levels: u32, bpp: u32) -> ([usize; 16], usize) {
-    let mut off = [0usize; 16];
-    let mut at = 0usize;
-    for (l, o) in off.iter_mut().enumerate().take(levels.min(16) as usize) {
-        at = (at + LEVEL_ALIGN - 1) & !(LEVEL_ALIGN - 1);
-        *o = at;
-        let (lw, lh) = level_dims(w, h, l as u32);
-        at += (align4(lw) * align4(lh) * bpp) as usize * layers as usize;
-    }
-    (off, at)
-}
-
 /// Does the copy of `t` halve its layers per level? A 3D texture's slices
 /// are a depth, and Mesa's setup_miptree (etnaviv_resource.c:311-346) gives
 /// level `l` `u_minify(depth0, l)` of them; a cube's faces and a 2D array's
@@ -265,27 +243,6 @@ pub fn copy_layers(t: &GlesTextureBind, l: u32) -> u32 {
     } else {
         layers
     }
-}
-
-/// The copy of a 3D texture laid out as Mesa lays out a volume
-/// (etnaviv_resource.c:331-342): level `l` holds `max(depth >> l, 1)`
-/// slices, each `align4(w_l) * align4(h_l) * bpp` bytes from the next, and
-/// the level after it starts `align(layer_stride, 64) * depth_l` bytes on --
-/// so level 2 of a 32x32x32 RGBA8 chain is at 128 KiB + 16 KiB, where
-/// reserving the level-0 depth at level 1 put it at 128 KiB + 32 KiB. Level
-/// 0 and level 1 start where [`tiled_layout`] puts them. Returns the offsets
-/// and the total.
-pub fn volume_tiled_layout(w: u32, h: u32, depth: u32, levels: u32, bpp: u32) -> ([usize; 16], usize) {
-    let mut off = [0usize; 16];
-    let mut at = 0usize;
-    for (l, o) in off.iter_mut().enumerate().take(levels.min(16) as usize) {
-        *o = at;
-        let (lw, lh) = level_dims(w, h, l as u32);
-        let layer = (align4(lw) * align4(lh) * bpp) as usize;
-        let d = (depth >> l).max(1) as usize;
-        at += ((layer + LEVEL_ALIGN - 1) & !(LEVEL_ALIGN - 1)) * d;
-    }
-    (off, at)
 }
 
 /// The layout of the copy of `t` at `bpp` bytes a texel: a volume's
@@ -314,14 +271,6 @@ pub fn linear_layout(t: &GlesTextureBind, bpp: u32) -> [usize; 16] {
         at += (t.stride_texels * lh * bpp) as usize * layers;
     }
     off
-}
-
-/// Byte offset of texel (x, y) inside one tiled layer `tw` texels wide
-/// (a multiple of 4): 4x4 tiles row-major, texels row-major inside a tile.
-#[cfg(test)]
-const fn tiled_offset(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
-    let tile = (y / 4) * (tw / 4) + x / 4;
-    ((tile * 16 + (y % 4) * 4 + x % 4) * bpp) as usize
 }
 
 /// Fill `dst` (the tiled layout) from `src` (the linear one).
