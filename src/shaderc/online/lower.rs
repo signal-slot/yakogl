@@ -5551,6 +5551,7 @@ impl<'a> Lower<'_, 'a> {
                 locals: [0; 2],
                 slot: None,
                 early: &[],
+                ret_flag: None,
             },
         )?;
         Ok(self.user_calls.len() - 1)
@@ -5882,10 +5883,15 @@ impl<'a> Lower<'_, 'a> {
         self.fn_last = outer_last;
         let always = always?;
         if self.origins {
+            /* a return in a loop or in a branch that returns on some
+             * paths: the flag form's flag is nir_lower_returns' `return`
+             * variable ([`ir::UserCall::ret_flag`]) */
+            if let (Some(ctx), Some(&k)) = (self.ret, self.open_calls.as_slice().last()) {
+                if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
+                    c.ret_flag = Some(ctx.flag.id);
+                }
+            }
             self.call_refusal = self.call_refusal.or(match want {
-                _ if self.ret.is_some() => Some(
-                    "a return inside a loop, or in an if that returns on some paths (nir_lower_returns' flag; not built)",
-                ),
                 Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
                 Want::Value(_) => None,
                 Want::Nothing => Some("a return before the end of a void function (not built)"),

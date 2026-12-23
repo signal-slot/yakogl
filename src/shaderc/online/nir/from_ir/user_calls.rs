@@ -78,8 +78,13 @@
 //! returned through a 32-bit `lowerp` as a 16-bit local is), and a 16-bit
 //! local returned whole its `lowerp`.
 //!
-//! Refused by name: what the record names (a return in a loop or in a
-//! branch that returns on some paths, an if whose two branches return, a
+//! A return in a loop or in a branch that returns on some paths only: the
+//! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
+//! `return` here ([`expand`]) and which cf.rs `call_returns` gives GLSL's
+//! passes as returns and `lower_returns` lowers as `nir_lower_returns`
+//! does, after `do_lower_jumps`.
+//!
+//! Refused by name: what the record names (an if whose two branches return, a
 //! void function's early return, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
@@ -129,6 +134,11 @@ pub(in super::super) struct Body {
     /// `nir_lower_returns`' `return` flag: the function returns before
     /// its end ([`Calls::flags`]).
     pub flag: bool,
+    /// The front end's flag of a return in a loop or in an `if` that
+    /// returns on some paths ([`UserCall::ret_flag`]): cf.rs
+    /// `call_returns` takes its stores and reads as GLSL's returns, and
+    /// `lower_returns` lowers them as `nir_lower_returns` does.
+    pub ret_flag: Option<LocalId>,
 }
 
 /// The calls of an expanded module, for the translation.
@@ -367,6 +377,14 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         /* the front end's result slot is the call's `return_tmp`; its
          * read at the body's end is no instruction of Mesa's (the call
          * reads it at its end) */
+        /* the front end's return flag is nir_lower_returns' `return`
+         * variable, no GLSL one: named, it is no constructor's temporary
+         * a GLSL constant expression reads (glsl_const.rs), and cf.rs
+         * `call_returns` takes its stores and reads */
+        if let Some(l) = c.ret_flag {
+            let d = locals.as_mut_slice().get_mut(l.0 as usize).ok_or(shape("a return flag of no local"))?;
+            d.name = arena.alloc_str("return").map_err(oom)?;
+        }
         if let (Some(l), Some(v)) = (c.slot, c.ret) {
             let d = locals.as_slice()[l.0 as usize];
             if d.ty.comps != c.ret_ty.comps || !matches!(m.def(v.val), Some(&Op::LoadLocal { local, .. }) if local == l)
@@ -598,7 +616,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         nodes: AVec::new(),
         open: AVec::new(),
         closed: arena.alloc_filled(calls.len(), u32::MAX).map_err(oom)?,
-        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0, flag: false }).map_err(oom)?,
+        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0, flag: false, ret_flag: None }).map_err(oom)?,
         reads: reads.as_slice(),
         next_read: 0,
         ready: AVec::new(),
@@ -634,6 +652,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     for (b, c) in e.bodies.iter_mut().zip(calls) {
         b.flag = !c.early.is_empty();
+        b.ret_flag = c.ret_flag;
     }
     /* a structure or array parameter's copies are copies of a whole
      * variable (local_arrays.rs) */
@@ -1708,7 +1727,15 @@ fn flag_stores<'a>(
                 flag_stores(body, stores, depth + 1, out, arena)?;
                 flag_stores(cont, stores, depth + 1, out, arena)?;
             }
-            L::Instr(_) | L::Call { .. } | L::Break | L::Continue | L::Return | L::SetFlag(_) => {}
+            L::Instr(_)
+            | L::Call { .. }
+            | L::Break
+            | L::Continue
+            | L::Return
+            | L::SetFlag(_)
+            | L::CallReturn
+            | L::RetSet
+            | L::JumpFlag => {}
         }
     }
     Ok(())
@@ -1725,10 +1752,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
          * after nir_lower_variable_initializers) */
         let mut early = AVec::new();
-        if self.bodies.get(body as usize).is_some_and(|b| b.flag) {
+        let flag_form = self.bodies.get(body as usize).is_some_and(|b| b.ret_flag.is_some());
+        if !flag_form && self.bodies.get(body as usize).is_some_and(|b| b.flag) {
             flag_stores(list, self.flag_stores, 0, &mut early, self.arena)?;
         }
-        let flag = !early.is_empty();
+        /* the front end's flag form: cf.rs `lower_returns` made the
+         * stores of the flag and its reads */
+        let flag = !early.is_empty() || (flag_form && super::cf::sets_return(list));
         let outer_early = core::mem::replace(&mut self.early, early.into_slice());
         if flag {
             let var = self.temp("return", 1, 0)?;
