@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # rpi5_gl_scanout
 
-G2 and G3 of `docs/notes/rpi5-gl-scanout.md`: full-screen V3D 7.1 frames
+G1-G4 of `docs/notes/rpi5-gl-scanout.md` (built, board-proven): full-screen V3D 7.1 frames
 rendered straight into our own 32 bpp XBGR8888 HVS6 plane, shown by swapping
 channel 0's list pointer at vblank between two plane slots, then the
 firmware's list restored. Part of P11 (Display, U3) of
@@ -89,7 +89,7 @@ one passes).
   writes, the whole target buffer included, is flushed and invalidated. After
   it, `v3d_caches_clean`. Before the read-back, the buffer is invalidated.
   Whether that GPU clean also makes the render visible to the HVS's fetch
-  stays open until G4.
+  was left open by G4 (see the session record).
 
 ## How to run
 
@@ -226,6 +226,10 @@ What it settled, in the terms of this README:
   HVS stayed answered by the read-back plus the screenshot, not by a latch
   bit.
 
-Not done, as a next step: a textured frame in the plane (the texture path is
-on main), which needs a new draw in `src/gl_frame.c` and its own board
-session. No probe code changed for this record.
+Not done (G5 and the textured frame): the probe has a textured draw
+(`-DRPI5_GL_SCANOUT_FRAME=textured`, see "How to run") with its expected-byte
+verdict in `verdicts.sh`, checked on the host only. No textured board slice
+exists under `tools/cts/log/` on main, so it needs its own session (leases
+`target:rpi5`, `target:rpi5-display` and the console). The scanout code the
+probe takes from `rpi5_scanout32` by include is not yet a shared library.
+See `docs/notes/rpi5-gl-scanout.md` section 10.

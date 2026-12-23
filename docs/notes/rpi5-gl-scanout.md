@@ -2,39 +2,38 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Raspberry Pi 5: rpi5_gl_scanout, a V3D 7.1 frame in our own HVS6 plane (P11 after P9)
 
-The plan for `rpi5_gl_scanout` (after P9): a 1920x1080 V3D 7.1 frame
+The design of `rpi5_gl_scanout`: a 1920x1080 V3D 7.1 frame
 rendered into our own XBGR8888 HVS6 plane, with the memory layout, the cache
 rules, the Y flip, the vblank swap and restore, what the 2026-11-25
 `rpi5_scanout32` run does and does not answer, the verdict lines, and the
 order of items G1-G5.
 
-Status: built and proven on the board; G1-G4 done, G5 is the records. The
-probe `tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror
-and its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`). It
-has run on the board and `verdicts.sh` passed: V3D 7.1 frames rendered into
-our own XBGR8888 HVS6 plane, every frame read back correct (registers and
-byte read-backs, not the screenshots), the vblank swaps landed, and the
-firmware's plane list was restored. The evidence is the board slice
+Status: G1-G4 are built and proven on the board. The probe
+`tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror and its
+host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`). It ran on the
+board and `verdicts.sh` passed: V3D 7.1 frames rendered into our own
+XBGR8888 HVS6 plane, every frame read back correct (registers and byte
+read-backs, not the screenshots), the vblank swaps landed, and the firmware's
+plane list was restored. The evidence is the board slice
 `tools/cts/log/2026-12-11-pi5-ref-78b1388f/` (its `README.md`, `console.txt`
-and `verdicts.txt`) and section 10, which names each question the design
-asked and where the slice answers it; the probe's README has the session
-record (G5). Text below marked **unverified** was not checked by that session
-unless the slice says so; the slice answers the open points on the byte order
-(section 3), the partial last tile row and the Y flip (section 7), and the
-GPU VA window (section 4). What is open on the board is a textured frame in
-the plane. It was out of G2-G4 because textures waited for P10; the texture
-path is on main now and the probe carries a textured draw with its expected
-bytes. It has no textured board slice: the board session did not leave a
-verdict, so the textured board verdict waits for a session with the console
-leased (section 10). The probe's own README has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
-in the probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display
-(U3) of `docs/notes/pre-study-rpi5.md:617`. P9 is done on the board and the
-texture path is on main (textured frames: see Status). The display
-side is stage 2 of `docs/notes/rpi5-display.md:73-90` and its session rules
+and `verdicts.txt`); section 10 names each question the design asked and where
+the slice answers it, and the probe's README has the session record. The
+slice answers the open points on the byte order (section 3), the partial last
+tile row and the Y flip (section 7), and the GPU VA window (section 4); the
+text of the other sections is the design and stays **unverified** where the
+slice does not cover it. The probe also carries a textured frame draw
+(`-DRPI5_GL_SCANOUT_FRAME=textured`) with expected bytes, built and
+host-checked; no board slice of it is on main, so it has no board verdict yet.
+G5 (records) is not complete: section 10 says what it still needs.
+
+The probe is the row `rpi5_gl_scanout (after the GL probes)` in the probe
+table of `docs/notes/rpi5-display.md:153`, part of P11 Display (U3) of
+`docs/notes/pre-study-rpi5.md:617`. The display side is stage 2 of
+`docs/notes/rpi5-display.md:73-90` and its session rules
 (`docs/notes/rpi5-display.md:136-139`); this note does not repeat them. The
-`rpi5_scanout32` board runs are in and part of this design: an earlier one
-refused its placement, a later one answered Q4 yes by registers, with the
-swaps landing (section 2).
+`rpi5_scanout32` board runs are part of this design: an earlier one refused
+its placement, a later one answered Q4 yes by registers, with the swaps
+landing (section 2).
 
 Citations are full repository paths; a bare `:N` names a line of the file
 named just before it. Figures marked *(tile2)* or *(facts)* are the plan #390
@@ -490,7 +489,7 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   (`driver/zephyr/lib/board/test/hvs6_dlist_write_mock.c`,
   `tools/v3d/check71.d/hvs6_dlist_write.sh`). Depends on nothing, not even
   P9. Plan item g1-xbgr.
-- **G2 — probe skeleton (needs P9).** New `tools/probes/rpi_5/rpi5_gl_scanout/`
+- **G2 — probe skeleton (done).** New `tools/probes/rpi_5/rpi5_gl_scanout/`
   (main.c; prj.conf with the watchdog and `CONFIG_CACHE_MANAGEMENT` as
   `tools/probes/rpi_5/rpi5_scanout32/prj.conf:6-11`; CMakeLists; the s32
   overlay): the two buffers with guard rows, `gpu_map`, the sizes from
@@ -498,13 +497,13 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   buffer A, the read-back lines — no swap yet. It also settles the GPU VA
   window of section 4 and rechecks the size figures of section 7 on the
   host. Needs P9 merged (`docs/notes/pre-study-rpi5.md:615`).
-- **G3 — frame loop.** Section 6 on the placement s32 now uses: the whole-memory
+- **G3 — frame loop (done).** Section 6 on the placement s32 now uses: the whole-memory
   walk finds the firmware list's END (word 928) and puts our list right
   after it (word 929; `tools/probes/rpi_5/rpi5_scanout32/README.md`,
   "2026-11-27"), with host mock checks in
   `tools/v3d/check71.d/hvs6_dlist_swap.sh`. The board answer to Q4 came
   with s32's third run (2026-11-27: `q4: yes`); G3 takes it as it is. Needs G1, G2.
-- **G4 — board session.** The probe's `verdicts.sh` and selftest first (the
+- **G4 — board session (done, slice `2026-12-11-pi5-ref-78b1388f`).** The probe's `verdicts.sh` and selftest first (the
   s32 pattern, `tools/probes/rpi_5/rpi5_scanout32/README.md:181-187`), then
   one run on `target:rpi5` with the exclusive `target:rpi5-console`, through
   `tools/board.sh pi5` with `BOARD_END_RE` and tryboot
@@ -512,7 +511,7 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   `FRCNT` through each swap, every swap landed, `u3 restore: PASS`, the
   board back in Linux by the watchdog. Session rules:
   `docs/notes/rpi5-display.md:136-139`, `tools/probes/rpi_5/README.md:24-34`.
-- **G5 — records.** The probe's README with the session record; the U3 row
+- **G5 — records (open, see section 10).** The probe's README with the session record; the U3 row
   of `docs/notes/pre-study-rpi5.md:575`; the index line in
   `tools/probes/rpi_5/README.md`; and the run's slice under
   `tools/cts/log/`, in a commit of its own.
@@ -557,6 +556,12 @@ Still open:
 - Which GPU cache flush makes a render visible to the HVS's fetch (section
   5). The run is answered by the byte read-back plus the screenshots, not by
   a latch bit. Start from `driver/docs/rpi5-v3d71-facts.md:163-185`.
-- A textured frame in the plane: the texture path is on main, the probe's
-  `src/gl_frame.c` has no textured draw yet, and it needs its own board
-  session.
+- A textured frame in the plane. The probe's `src/gl_frame.c` has the draw
+  and `verdicts.sh` the six-point byte check, both host-checked. A textured
+  board slice does not exist under `tools/cts/log/` on main yet; it needs a
+  session with `target:rpi5`, `target:rpi5-display` and the console leased.
+- G5: `tools/probes/rpi_5/README.md` has no index line for the probe yet, and
+  the U3 row of `docs/notes/pre-study-rpi5.md:575` still says scanout of a
+  rendered frame waits for P9 and P10. The scanout code the probe takes from
+  `rpi5_scanout32` by include is not a shared library yet. A textured board
+  slice completes the record.
