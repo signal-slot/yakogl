@@ -72,6 +72,32 @@ fn an_unknown_fragment_shader_is_refused() {
     );
 }
 
+/// `gl_FragColor = v;` with an operation `reachable_only` refuses beside
+/// it: the fragment shader is refused at `fragment_at_link`, before the
+/// link.
+fn fs_refused() -> &'static str {
+    fs(false, "    32x4  %3 = bit_count %2\n", "%2")
+}
+
+/// A vertex shader that stores a generic varying needs the fragment
+/// shader: when that one is refused before the link, its refusal is the
+/// program's, not "the fragment shader is not known" (vs.rs; product-route
+/// -find P2, tests/mali_snir_prroute2.rs).
+#[test]
+fn a_fragment_refusal_before_the_link_is_the_program_s() {
+    assert_eq!(
+        run(varying(STORE_V), Some(fs_refused()), &opts(HIGHP)),
+        refused("nir_opt_algebraic", "an operation outside REACHABLE (its transforms are not in the tables)")
+    );
+}
+
+/// A vertex shader with no generic varying links alone
+/// (`opt_varyings_alone`): the fragment shader's refusal does not matter.
+#[test]
+fn a_fragment_refusal_does_not_stop_a_vertex_shader_without_a_varying() {
+    assert_eq!(run(vs("", ""), Some(fs_refused()), &opts(HIGHP)), Ok(()));
+}
+
 #[test]
 fn a_varying_of_the_position_goes_through() {
     assert_eq!(run(varying(STORE_V), Some(fs_v()), &opts(HIGHP)), Ok(()));

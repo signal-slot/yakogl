@@ -49,6 +49,7 @@ const LOWERED: &[&str] = &[
     "deqp_cfold5_idx_varying_vec2_sloop_dyn",
     "deqp_cfold5_idx_varying_vec3_dloop_dloop",
     "deqp_cfold5_idx_varying_vec3_sloop_sloop",
+    "deqp_cfold5_idx_varying_vec4_dloop_dyn",
     "deqp_cfold5_idx_varying_vec4_sloop_static",
     /* a vector's lane at a run-time index (from_ir/lanes.rs) */
     "deqp_cfold5_idx_vecsub_vec2_sloop_sloop",
@@ -67,12 +68,11 @@ struct Refused {
 
 /// The programs the path still refuses, each at a later site of its own.
 const REFUSED: &[Refused] = &[
-    /* the fragment shader reads `var[ui_zero]`, an array varying at a
-     * run-time index: an input load at a run-time offset, which
-     * nir_lower_io_indirect_loads is not built for (the program's
-     * refusal since the vertex shader passes the fragment shader's on,
-     * tests/mali_snir_prroute2.rs) */
-    Refused { name: "deqp_cfold5_idx_varying_vec4_dloop_dyn", path: "an IO access at a run-time offset" },
+    /* none now: deqp_cfold5_idx_varying_vec4_dloop_dyn (the fragment
+     * shader reads `var[ui_zero]`, an array varying at a run-time index)
+     * stopped at nir_lower_io_indirect_loads until the input load kept its
+     * run-time offset through the link (tests/mali_snir_varying_dynread.rs);
+     * it is in LOWERED */
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
