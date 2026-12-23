@@ -1676,6 +1676,11 @@ static MOCK_BACKEND_DIVISORS: YakoglBackend = YakoglBackend { max_instance_divis
 /// the sync waits then submit nothing recorded after their fence.
 static MOCK_BACKEND_WAIT_KICK: YakoglBackend = YakoglBackend { wait_kick: Some(b_wait_kick), ..MOCK_BACKEND };
 
+/// [`MOCK_BACKEND_GC7000`] with the wait for one kick (`wait_kick`), as the
+/// GC7000's own table has (`gc_wait_kick`).
+static MOCK_BACKEND_GC7000_WAIT_KICK: YakoglBackend =
+    YakoglBackend { wait_kick: Some(b_wait_kick), ..MOCK_BACKEND_GC7000 };
+
 /// [`MOCK_BACKEND`] whose draws sample copies of the texels made when the
 /// draw was recorded (`samples_texel_copies`), as the V3D's do: a texture
 /// write then waits only for a kick that renders into the texture.
@@ -2183,6 +2188,14 @@ impl TestGl {
         // SAFETY: tests are serialised by SERIAL; the table is a static
         // that outlives the test.
         unsafe { crate::backend::g_backend = &MOCK_BACKEND_WAIT_KICK };
+    }
+
+    /// Answer as the GC7000 ([`TestGl::backend_like_gc7000`]) with the wait
+    /// for one kick ([`MOCK_BACKEND_GC7000_WAIT_KICK`]).
+    pub fn backend_like_gc7000_waiting_for_kicks(&self) {
+        // SAFETY: tests are serialised by SERIAL; the table is a static
+        // that outlives the test.
+        unsafe { crate::backend::g_backend = &MOCK_BACKEND_GC7000_WAIT_KICK };
     }
 
     /// Install the mock backend variant that samples texel copies
