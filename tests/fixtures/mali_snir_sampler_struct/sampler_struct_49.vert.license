@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+sampler_struct_49.vert of a dEQP-GLES2 uniform_api.random program (a sampler uniform declared after a structure uniform), Mesa 26.2.1 on the drm-shim by tools/mali/deqp_ref.sh, for tests/mali_snir_sampler_struct.rs.

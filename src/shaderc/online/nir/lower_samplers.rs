@@ -83,6 +83,20 @@ impl Bindings {
     }
 }
 
+/// Whether the structure `st` has a sampler at any depth.
+fn holds_sampler(sh: &Shader, st: super::StructId) -> bool {
+    let mut k = 0;
+    while let Some((_, ty)) = sh.struct_field(st, k) {
+        match ty.base {
+            super::BaseType::Sampler(_) => return true,
+            super::BaseType::Struct(inner) if holds_sampler(sh, inner) => return true,
+            _ => {}
+        }
+        k += 1;
+    }
+    false
+}
+
 /// The sampler uniforms' indices of the stage `sh`, as
 /// `gl_nir_link_uniforms` gives them (the module's text): its uniform
 /// variables in list order (`nir_foreach_gl_uniform_variable`), each
@@ -103,8 +117,13 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
         if var.mode != super::mode::UNIFORM {
             continue;
         }
-        if var.ty.holds_struct() {
-            after_struct = true;
+        if let super::BaseType::Struct(st) = var.ty.base {
+            /* a structure the translation made whole holds no sampler
+             * (a structure of samplers is refused where it is split), so
+             * it takes no index (`get_next_index` counts samplers only) */
+            if !(sh.struct_is_whole(st) && !holds_sampler(sh, st)) {
+                after_struct = true;
+            }
             continue;
         }
         if !matches!(var.ty.base, super::BaseType::Sampler(_)) {
