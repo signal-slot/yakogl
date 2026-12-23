@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-glmark2-5ae5a615-abchain: one line per scene and arm, ms a frame, read from the console by tools/cts/x2-glmark2-scenes.sh --ab-slice
+case	status	value	detail
+glmark2 refract chain_open_kick=off	Pass	45.480	arm=off; console: 221 frames, FPS 22
+glmark2 refract chain_open_kick=on	Pass	45.622	arm=on; console: 220 frames, FPS 22
+glmark2 shadow chain_open_kick=off	Pass	17.456	arm=off; console: 574 frames, FPS 58
+glmark2 shadow chain_open_kick=on	Pass	17.441	arm=on; console: 574 frames, FPS 58
+glmark2 terrain chain_open_kick=off	Pass	113.383	arm=off; console: 89 frames, FPS 9
+glmark2 terrain chain_open_kick=on	Pass	110.590	arm=on; console: 91 frames, FPS 9
