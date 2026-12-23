@@ -39,15 +39,18 @@
 //!   deref; a slot of another bit size than `param` is refused
 //!   ([`Element::Local`]). The front end lowers no local structure with a
 //!   matrix member yet, so only an array's element reaches this.
+//! - a matrix member of a structure uniform (`s.m`, `s[1].m`, `s.a[2]`)
+//!   is the member's deref chain (struct_uniforms.rs), copied column by
+//!   column after `param`'s deref ([`Element::Member`]); a structure is
+//!   32-bit, so a 16-bit `param` is refused.
 //!
 //! user_calls.rs makes the columns one variable (one name, the role
 //! [`Role::Param`](super::user_calls::Role)) and their stores the
 //! parameters' stores of the call; the body's column reads are reads of
 //! any matrix local (locals.rs).
 //!
-//! Refused by name: a structure uniform's member (glsl_to_nir copies it
-//! through its deref chain too, but the path declares no structure
-//! uniform: uniforms.rs, vars.rs `Tx::load`), an argument that is none of
+//! Refused by name: a structure uniform's member read other than column
+//! by column whole, an argument that is none of
 //! these (an expression, which ast_function.cpp first assigns to a
 //! temporary, an element at a run-time index, an element of a uniform
 //! array of one), and an `out` or `inout` matrix parameter (the record's
@@ -115,6 +118,9 @@ pub(super) enum Element {
     ///
     /// [`matrix_slot`]: super::aggregates::matrix_slot
     Local(super::aggregates::Slot),
+    /// A matrix member of a structure uniform (`s.m`, `s[1].m`, `s.a[2]`):
+    /// (the member's row, the element of the row's own array).
+    Member(usize, u16),
 }
 
 /// The element or member whose columns the stores from `first` (`cols` of
@@ -123,6 +129,36 @@ fn element_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<Element> {
     uniform_element_columns(m, first, cols)
         .map(|(u, k)| Element::Uniform(u, k))
         .or_else(|| local_element_columns(m, first, cols).map(Element::Local))
+        .or_else(|| member_columns(m, first, cols).map(|(u, k)| Element::Member(u, k)))
+}
+
+/// The matrix member of a structure uniform (struct_uniforms.rs) whose
+/// columns the stores from `first` (`cols` of them) store, each its own
+/// column read whole: (the member's row, the element of its own array),
+/// or `None`.
+fn member_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<(usize, u16)> {
+    let mut found = None;
+    for j in 0..cols {
+        let Some(&Op::StoreLocal { src, index: None, .. }) = m.instrs.get(first + usize::from(j)) else { return None };
+        let Some(&Op::LoadUniform { dword_off, comps }) = m.def(src.val) else { return None };
+        let (u, at) = super::vars::uniform_at(m, dword_off)?;
+        let d = m.uniforms[u];
+        let (_, rows, n) = super::vars::float_type(d.gl_type)?;
+        let whole = (0..usize::from(rows)).all(|c| usize::from(src.swizzle[c]) == c);
+        if super::struct_uniforms::struct_root(d.name).is_none_or(|r| r.starts_with("gl_"))
+            || d.inner > 1
+            || n != cols
+            || at.col != j
+            || at.lane != 0
+            || comps != rows
+            || !whole
+            || found.is_some_and(|f| f != (u, at.elem))
+        {
+            return None;
+        }
+        found = Some((u, at.elem));
+    }
+    found
 }
 
 /// The matrix slot of a local array or structure whose columns the stores
@@ -221,9 +257,9 @@ pub(super) fn check_argument(m: &Module<'_>, first: usize) -> Result<(), PassErr
 
 /// The refusal of an argument the IR makes an expression of (its column
 /// stores from `first`, `cols` of them) that is no element [`Element`]
-/// names: a structure uniform's member (`s.m`, `s.a[1]`, `u[2].m`), whose
-/// structure the path does not declare (uniforms.rs; vars.rs `Tx::load`
-/// refuses any read of one), or an expression.
+/// names: a structure uniform's member (`s.m`, `s.a[1]`, `u[2].m`) not
+/// read column by column whole ([`Element::Member`] takes that one), or an
+/// expression.
 fn expression_refusal(m: &Module<'_>, first: usize, cols: u8) -> Result<(), PassError> {
     let member = (0..usize::from(cols)).any(|j| {
         let Some(&Op::StoreLocal { src, .. }) = m.instrs.get(first + j) else { return false };
@@ -235,8 +271,8 @@ fn expression_refusal(m: &Module<'_>, first: usize, cols: u8) -> Result<(), Pass
     });
     if member {
         return Err(shape(
-            "a matrix argument that is a structure uniform's member (glsl_to_nir copies it through the structure \
-             uniform's deref chain; the path declares no structure uniform, not built)",
+            "a matrix argument that is a structure uniform's member read other than column by column whole \
+             (not built)",
         ));
     }
     refusal(MatRhs::Expression, false)
@@ -283,6 +319,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (u, k) = match element(self.m, self.roles, first, cols) {
             Some(Element::Uniform(u, k)) => (u, k),
             Some(Element::Local(s)) => return self.matrix_param_slot(dst, s, cols),
+            Some(Element::Member(u, k)) => return self.matrix_param_member(dst, u, k, cols),
             None => return Err(shape("a uniform matrix array's element")),
         };
         let d = self.m.uniforms[u];
@@ -321,6 +358,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  lowerp temporary, not built)",
             ));
         }
+        self.copy_columns(dd, sd, rows, cols)
+    }
+
+    /// The copy of a structure uniform's matrix member ([`Element::Member`])
+    /// to the matrix `param` `dst`: `nir_copy_deref(param, s.m)` after
+    /// `param`'s `deref_var` (glsl_to_nir.cpp:1836-1848), the argument's
+    /// deref chain (struct_uniforms.rs [`Tx::member_deref`]), then
+    /// `nir_lower_var_copies`' load and store per column. A structure is
+    /// 32-bit (lower_precision.cpp:1022-1031): a 16-bit `param` is refused.
+    fn matrix_param_member(&mut self, dst: VarId, u: usize, k: u16, cols: u8) -> Result<(), PassError> {
+        let rows = self.b.sh.var(dst).ty.vec;
+        if self.var_bits(dst) != 32 {
+            return Err(shape("a structure uniform's matrix member passed to a 16-bit matrix parameter (not built)"));
+        }
+        let elem = (self.m.uniforms[u].array_len > 1).then_some(super::struct_uniforms::ElemIndex::Const(k));
+        let dd = self.b.deref_var(dst)?;
+        let sd = self.member_deref(u, elem, None)?;
         self.copy_columns(dd, sd, rows, cols)
     }
 

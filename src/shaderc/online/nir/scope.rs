@@ -202,7 +202,7 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
         Op::LoadUniformIdx { base_dw, .. } => match m.uniforms.iter().find(|u| u.dword_off == base_dw) {
             Some(u)
                 if matches!(u.gl_type, 0x1406 | 0x8B50..=0x8B52 | 0x1404 | 0x8B53..=0x8B59)
-                    && !u.name.contains('.') => {}
+                    && (!u.name.contains('.') || !u.name.starts_with("gl_")) => {}
             _ => return out("a uniform read at a run-time index"),
         },
         Op::LoadLocal { index: Some(_), .. } | Op::StoreLocal { index: Some(_), .. } => {

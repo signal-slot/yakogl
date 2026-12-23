@@ -21,7 +21,9 @@
 //! clamp is not made.
 //!
 //! In the class: an array of float, int or bool scalars or vectors, a
-//! variable of its own (not a struct's member nor a built-in's). An int's
+//! variable of its own or a structure uniform's member (`s.a[i]`: the
+//! chain to the member, then the `deref_array` by the index,
+//! struct_uniforms.rs `Tx::member_deref`), not a built-in's. An int's
 //! element is its dwords as a float's; a bool's `load_deref` is 1-bit,
 //! which `nir_lower_io` makes a 32-bit load narrowed by `b2b1`
 //! (nir_lower_io.c:543-549, io_link.rs `lower_uniforms`), and the front
@@ -48,7 +50,10 @@ impl Tx<'_, '_, '_, '_> {
         let d = m.uniforms[u];
         let (_, rows, cols, base) =
             uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
-        if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+        /* a structure uniform's member array (`s.a[i]`,
+         * struct_uniforms.rs) */
+        let member = d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_");
+        if !member && (d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_")) {
             return Err(shape("a struct or built-in uniform read at a run-time index"));
         }
         if cols > 1 {
@@ -60,11 +65,15 @@ impl Tx<'_, '_, '_, '_> {
         /* the index first (glsl_to_nir.cpp:2916-2929), one lane of it */
         let s = self.src(Src { val: index.val, swizzle: [index.swizzle[0]; 4] }, 1)?;
         let i = if self.b.sh.def(s.def).comps == 1 { s.def } else { self.swizzle(s, 1)? };
-        let var = self.uniform_var(u, rows, cols, base)?;
-        let parent = self.b.deref_var(var)?;
-        let e = self.b.sh.deref_array_create(parent, i)?;
-        self.b.insert(e)?;
-        let deref = self.b.sh.instr(e).def;
+        let deref = if member {
+            self.member_deref(u, Some(super::struct_uniforms::ElemIndex::Def(i)), None)?
+        } else {
+            let var = self.uniform_var(u, rows, cols, base)?;
+            let parent = self.b.deref_var(var)?;
+            let e = self.b.sh.deref_array_create(parent, i)?;
+            self.b.insert(e)?;
+            self.b.sh.instr(e).def
+        };
         let def = self.load_deref(deref, rows)?;
         let mut swz = [0u8; 4];
         for (k, l) in swz.iter_mut().enumerate() {
