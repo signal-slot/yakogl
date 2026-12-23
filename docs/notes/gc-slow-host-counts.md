@@ -1144,6 +1144,12 @@ all three of those plus `gc_chain_open_kick` (C5) on.
 | refract | + `gc_tiled_sample` | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 299 |
 | refract | all on | 2 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 300 |
 
+- **Refract's three knob-on rows above are the state before W12a** (0 / 0
+  draws with a tiled shadow, no copy-back). Since W12a refract's pass takes a
+  tiled shadow and early depth with `gc_tiled_rt` on, 1 / 1 draws and one RS
+  copy back (`tests/gc_scene_kicks_tiled.rs` header table); read its counts
+  there. Its kicks (3) and RS other jobs (4) did not change.
+
 - **Terrain's two copy-backs** stay in every knob-on setting, including
   `gc_tiled_sample` (test header, lines 49-55: why no later draw takes the
   `Sampled` path is not traced) and C5. The RS total is 14 with
