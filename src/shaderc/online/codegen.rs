@@ -1688,6 +1688,21 @@ pub fn deferred_record<'s>(
     Ok((sh, names))
 }
 
+/// The record of a fragment shader that reads more varying vectors than the
+/// PowerVR iterates (`ChainError::TooManyFragmentVaryings`): no code, no
+/// rows, and `layout_at_link`, so that glCompileShader succeeds and
+/// glLinkProgram refuses the program (`backend::online_link`, the
+/// MAX_VARYING_VECTORS link error).
+#[cfg(feature = "gpu-powervr")]
+fn deferred_fragment() -> ShcShader {
+    let mut sh = ShcShader::ZERO;
+    sh.meta_off = crate::shaderc::SHC_NO_META;
+    sh.vs_psize_off = crate::shaderc::SHC_NO_PSIZE;
+    sh.blend_consts_off = crate::shaderc::SHC_NO_BLEND_CONSTS;
+    sh.layout_at_link = 1;
+    sh
+}
+
 /// The PowerVR's compile of one stage, with the zero-varying list, for
 /// a vertex shader at link the attribute locations, and what the program
 /// link changed in the stage ([`PvrLink`]).
@@ -1776,6 +1791,17 @@ fn compile_powervr<'s>(
             let record = |e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e)));
             let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, record)?;
             Ok((sh, blocks.named(names)))
+        }
+        /* More varying vectors read than the fragment iterators and the
+         * record's 16 rows hold (dEQP transform_feedback.array_element
+         * mat3/mat4: 21 or 28): a valid shader that no program can link
+         * (GLSL ES 3.00 section 4.3.4 leaves the count to the link, and
+         * dEQP reports a link failure as NotSupported). The compile
+         * succeeds with a record of no code and `layout_at_link`, which
+         * the link refuses (`backend::online_link`). A draw's blend
+         * variant of it is never asked for: no program holds it. */
+        Err(ChainError::TooManyFragmentVaryings) if stage == crate::shaderc::SHC_STAGE_FRAGMENT && blend_key == 0 => {
+            Ok((deferred_fragment(), blocks.named(RowNames::NONE)))
         }
         Err(ChainError::OutOfScratch) => Err(CompileError::OutOfMemory { which: Which::Scratch, left: 0 }),
         Err(ChainError::Record(crate::shaderc::online::powervr::abi::UscAbiError::OutOfMemory { left })) => {

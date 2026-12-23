@@ -1134,6 +1134,12 @@ pub struct ShcShader {
     /// only. The shader reports COMPILE_STATUS true; glLinkProgram compiles
     /// it again with the layout (`ShcBackend::compile_vs_linked`), and a
     /// failure there is a link error.
+    ///
+    /// Fragment, PowerVR, online compiler: the shader reads more varying
+    /// vectors than the PowerVR iterates (16) and compiled to a record with
+    /// no code and no rows. The shader reports COMPILE_STATUS true; the
+    /// back end's `link` refuses every program that holds it, the link
+    /// error past the varying limit (GL_MAX_VARYING_VECTORS).
     pub layout_at_link: u8,
     /// With `layout_at_link`: every attribute the source declares (location
     /// [`SHC_ATTRIB_NO_LOCATION`]); `attribs` holds at most 16. Null

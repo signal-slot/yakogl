@@ -619,7 +619,10 @@ fn every_refusal_has_an_info_log() {
     /* PowerVR (the AM62P): every mustpass program links, the 48 of §1r
      * included (`centroid` was refused with Usc(FragmentInputsNotBuilt)
      * until chain.rs iterated it, e58745272). The one refusal left is the
-     * fragment iterator tables' 16 vectors, named as such. Only the
+     * fragment iterator tables' 16 vectors, at link and named as the
+     * varying limit: the fragment shader compiles to a record with no code
+     * (`codegen::deferred_fragment`) and `online_link` refuses the program
+     * (a compile refusal, Usc(TooManyFragmentVaryings), before). Only the
      * `array_element.*` matrices exceed it (3 + 4 elements of 3 or 4
      * columns); that group is not in the mustpass. */
     #[cfg(feature = "gpu-powervr")]
@@ -627,7 +630,8 @@ fn every_refusal_has_an_info_log() {
         assert_eq!(refused_mustpass, 0, "every mustpass program links on the PowerVR");
         for r in &refused {
             assert!(r.vectors > 16, "{} ({} vectors) fits the iterator tables, yet: {}", r.name, r.vectors, r.log);
-            assert!(r.log.contains("TooManyFragmentVaryings"), "{}: the log must name the limit: {}", r.name, r.log);
+            assert!(r.log.starts_with("link: "), "{}: refused at link, not at compile: {}", r.name, r.log);
+            assert!(r.log.contains("GL_MAX_VARYING_VECTORS"), "{}: the log must name the limit: {}", r.name, r.log);
         }
         for must in [
             "interpolation.centroid.lowp_vec4_points_separate",
@@ -1199,7 +1203,7 @@ mod gl_api {
             ("MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS", false),
             ("MAX_VERTEX_ATTRIBS", false),
             #[cfg(feature = "gpu-powervr")]
-            ("Usc(TooManyFragmentVaryings)", true),
+            ("GL_MAX_VARYING_VECTORS", true),
             #[cfg(feature = "gpu-vivante")]
             ("Select(TooManyIo { got: ", true),
             /* more than 16 varyings in the record's io list, whose rows

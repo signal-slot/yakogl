@@ -2138,6 +2138,21 @@ pub unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, l
         // SAFETY: as below.
         unsafe { link_online(&*vs, &mut *fs, &mut CStrWriter::new(log, log_sz)) }
     }
+    /* A fragment shader that reads more varying vectors than the PowerVR
+     * iterates compiled to a record with no code (`layout_at_link`,
+     * `codegen::deferred_fragment`): the program it is in is the link
+     * error ES 3.0 asks for past the varying limit (dEQP
+     * transform_feedback.array_element mat3/mat4: 21 or 28 vectors read). */
+    #[cfg(feature = "gpu-powervr")]
+    // SAFETY: a non-null `fs` is a valid shader (the caller's contract).
+    if !fs.is_null() && unsafe { (*fs).layout_at_link } != 0 {
+        // SAFETY: the caller passes a null log or one valid for log_sz bytes.
+        let _ = unsafe { CStrWriter::new(log, log_sz) }.write_str(
+            "online shaderc: the fragment shader reads more varying vectors than the PowerVR iterates (16; \
+             GL_MAX_VARYING_VECTORS is 15)",
+        );
+        return -EINVAL;
+    }
     #[cfg(not(feature = "gpu-v3d"))]
     if !vs.is_null() && !fs.is_null() {
         // SAFETY: the caller passes a null log or one valid for log_sz bytes;
@@ -3328,6 +3343,11 @@ fn pvr_vs_for_fragment(
     /* a program that captures varyings keeps every one
      * (`shaderc::link_captures`) */
     if crate::shaderc::link_captures() {
+        return 1;
+    }
+    /* a fragment shader past the varying limit: no reads to build for, and
+     * the link refuses the program (`online_link`) */
+    if fs.layout_at_link != 0 {
         return 1;
     }
     let move_consts = base_of(fs).is_some_and(|fr| fr.stage == SHC_STAGE_FRAGMENT);

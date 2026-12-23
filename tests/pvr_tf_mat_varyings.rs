@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The dEQP-GLES3 `transform_feedback.array_element` shaders on the PowerVR
 //! online compiler: what compiles, the varying layout, and where the mat3 and
-//! mat4 shapes are refused (docs/notes/pvr-tf-mat-varyings.md).
+//! mat4 shapes are refused: at link (docs/notes/pvr-tf-mat-varyings.md).
 //!
 //! dEQP's `ArrayElementCase` (es3fTransformFeedbackTests.cpp:1498-1509)
 //! declares `v_varA[3]` and `v_varB[4]` of the case's type, one vertex
@@ -22,20 +22,21 @@
 //!   NotSupported ("Implementation limits execeeded", :1034-1035, from
 //!   `isProgramSupported`'s attribute count, :254-277).
 //!
-//! What the PowerVR does with the mat3/mat4 shapes today: the vertex shader
+//! What the PowerVR does with the mat3/mat4 shapes: the vertex shader
 //! compiles to a record whose attribute layout waits for the link
-//! (`layout_at_link`, src/shaderc/online/codegen.rs), and the GL link would
-//! refuse its attributes. The fragment shader is refused at COMPILE with
-//! `Usc(TooManyFragmentVaryings)`: `build_fragment` in
-//! src/shaderc/online/powervr/chain.rs lists one iterator per varying vector
-//! read and refuses more than the 16 a `ShcShader` record carries. dEQP then
-//! throws "Compile failed" (:1043), an AM62P Fail. The limit is a real one
-//! (the record's 16 rows; the GL reports 15), so the shaders cannot run; the
-//! open defect is only that the refusal comes at compile rather than at link.
-//! This file pins that refusal and its exact boundary (16 vectors compile, 17
-//! do not). The fix moves the refusal to the link and lies outside the
-//! PowerVR back end (the note, section 3); when it lands, the
-//! `*_fragment_is_refused_*` assertions below flip to "compiles".
+//! (`layout_at_link`, src/shaderc/online/codegen.rs), and the GL link refuses
+//! its attributes. The fragment shader reads more varying vectors than the
+//! PowerVR iterates (16: the `ShcShader` record's rows, the PDS coefficient
+//! program; the GL reports 15). `build_fragment` in
+//! src/shaderc/online/powervr/chain.rs still says so
+//! (`TooManyFragmentVaryings`), and `compile_powervr` turns that into a
+//! record with no code and `layout_at_link` (`deferred_fragment`): the
+//! compile succeeds, and the back end's link (`online_link`,
+//! src/shaderc/online/backend.rs) refuses every program that holds it, the
+//! link failure dEQP expects. Before that fix (pinned as a refusal by
+//! 9dc82bbd0) the compile failed, and dEQP threw "Compile failed" (:1043), an
+//! AM62P Fail. The boundary stays 16 vectors in code; the 17th now defers to
+//! the link (docs/notes/pvr-tf-mat-varyings.md, section 3).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_tf_mat_varyings
@@ -45,13 +46,15 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use core::ffi::{c_char, CStr};
 use std::sync::Mutex;
+use yakogl::shaderc::online::{reflect, sema::Stage, store};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The compiler keeps its output in one arena that every compile resets.
 static COMPILING: Mutex<()> = Mutex::new(());
 
-/// `-ENOTSUP`: the back end's refusal (src/shaderc/online/backend.rs `report`).
-const ENOTSUP: i32 = 95;
+/// `-EINVAL`: the back end's link error (src/shaderc/online/backend.rs
+/// `online_link`).
+const EINVAL: i32 = 22;
 
 /// The matrix types of `transform_feedback.array_element` (dEQP's
 /// `basicTypes`): (GLSL name, columns, rows).
@@ -123,11 +126,12 @@ struct Compiled {
     log: String,
     rows: Vec<Row>,
     layout_at_link: u8,
+    has_code: bool,
+    sh: ShcShader,
 }
 
-fn compile(stage: u32, src: &str) -> Compiled {
-    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::shaderc::online::backend::forget_compiled();
+/// One compile, the arena kept: the caller holds `COMPILING` and resets it.
+fn compile_kept(stage: u32, src: &str) -> Compiled {
     let mut out = ShcShader::ZERO;
     let mut log = [0 as c_char; 1024];
     let text = format!("{src}\0");
@@ -145,7 +149,42 @@ fn compile(stage: u32, src: &str) -> Compiled {
             (name, v.location, v.components, v.vtxout_off)
         })
         .collect();
-    Compiled { rc, log, rows, layout_at_link: out.layout_at_link }
+    let has_code = !out.usc.is_null() && out.usc_dw != 0;
+    Compiled { rc, log, rows, layout_at_link: out.layout_at_link, has_code, sh: out }
+}
+
+fn compile(stage: u32, src: &str) -> Compiled {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    yakogl::shaderc::online::backend::forget_compiled();
+    compile_kept(stage, src)
+}
+
+/// Both stages compiled and linked by the back end: (link rc, link log).
+fn link(vs: &str, fs: &str) -> (i32, String) {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    yakogl::shaderc::online::backend::forget_compiled();
+    let v = compile_kept(SHC_STAGE_VERTEX, vs);
+    assert_eq!(v.rc, 0, "vertex: {}", v.log);
+    let mut f = compile_kept(SHC_STAGE_FRAGMENT, fs);
+    assert_eq!(f.rc, 0, "fragment: {}", f.log);
+    let link = yakogl::shaderc::online::SHC_ONLINE.link.expect("the online back end links");
+    let mut log = [0 as c_char; 1024];
+    // SAFETY: two shaders the back end handed out, and a log of the size announced.
+    let rc = unsafe { link(&v.sh, &mut f.sh, log.as_mut_ptr(), log.len()) };
+    // SAFETY: the back end NUL-terminates the log it was handed.
+    (rc, unsafe { CStr::from_ptr(log.as_ptr()) }.to_string_lossy().into_owned())
+}
+
+/// The varyings a stage declares, from the front end's reflection: (name,
+/// location, components, elements).
+fn declared_varyings(stage: Stage, src: &str) -> Vec<(String, u8, u8, u8)> {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    store::with_scratch(|a| {
+        let src = a.alloc_str(src).expect("scratch for the source");
+        let Ok(i) = reflect::interface(a, stage, src) else { panic!("the front end reads the source") };
+        i.reflection.varyings.iter().map(|v| (v.name.to_string(), v.location, v.components, v.count)).collect()
+    })
+    .expect("the scratch arena is free")
 }
 
 /// The rows a record carries for `v_varA[3]`, `v_varB[4]` of a matCxR: one
@@ -206,18 +245,45 @@ fn mat3_mat4_vertex_shaders_compile_with_the_layout_at_link() {
 }
 
 /// The mat3 and mat4 fragment shaders read 21 or 28 varying vectors, more
-/// than the 16 rows a record carries: refused at compile by
-/// `build_fragment` (chain.rs) with `TooManyFragmentVaryings`. This is the
-/// AM62P Fail (dEQP "Compile failed", es3fTransformFeedbackTests.cpp:1043);
-/// the fix that moves the refusal to the link flips this test.
+/// than the 16 the PowerVR iterates. They compile (dEQP: no "Compile
+/// failed", es3fTransformFeedbackTests.cpp:1043) to a record with no code,
+/// no rows and `layout_at_link`, and the back end's link refuses the
+/// program as the varying limit's link error, which dEQP reports as
+/// NotSupported. Pinned as a compile refusal by 9dc82bbd0 before the fix.
 #[test]
-fn mat3_mat4_fragment_is_refused_with_too_many_fragment_varyings() {
+fn mat3_mat4_fragment_shaders_compile_and_the_link_refuses_them() {
     for (ty, cols, rows) in MATRICES.iter().copied().filter(|m| m.1 > 2) {
         for prec in PRECISIONS {
-            let (_, fs) = deqp_sources(ty, cols, rows, prec, false);
-            let f = compile(SHC_STAGE_FRAGMENT, &fs);
-            assert_eq!(f.rc, -ENOTSUP, "{prec} {ty} fragment ({} vectors): {}", 7 * cols, f.log);
-            assert!(f.log.contains("Usc(TooManyFragmentVaryings)"), "{prec} {ty} fragment: {}", f.log);
+            for points in [false, true] {
+                let (vs, fs) = deqp_sources(ty, cols, rows, prec, points);
+                let f = compile(SHC_STAGE_FRAGMENT, &fs);
+                assert_eq!(f.rc, 0, "{prec} {ty} fragment ({} vectors): {}", 7 * cols, f.log);
+                assert_eq!(f.layout_at_link, 1, "{prec} {ty} fragment: the varying count is the link's");
+                assert!(!f.has_code && f.rows.is_empty(), "{prec} {ty} fragment: a record with no code");
+                let (rc, log) = link(&vs, &fs);
+                assert_eq!(rc, -EINVAL, "{prec} {ty} (points {points}) link: {log}");
+                assert!(log.contains("GL_MAX_VARYING_VECTORS"), "{prec} {ty} link: {log}");
+            }
+        }
+    }
+}
+
+/// Every varying the mat3 and mat4 cases capture keeps its declaration in
+/// both stages: `v_varA[3]` at location 0, `v_varB[4]` after its 3 x C
+/// locations, each element C columns (one location each) of R components. The buffer mode
+/// names these at link (glTransformFeedbackVaryings), so the layout the
+/// front end gives is the one the capture would read.
+#[test]
+fn mat3_mat4_captured_varyings_keep_their_location_and_components() {
+    for (ty, cols, rows) in MATRICES.iter().copied().filter(|m| m.1 > 2) {
+        for prec in PRECISIONS {
+            let (vs, fs) = deqp_sources(ty, cols, rows, prec, false);
+            let want = vec![
+                ("v_varA".to_string(), 0u8, rows as u8, 3u8),
+                ("v_varB".to_string(), (3 * cols) as u8, rows as u8, 4u8),
+            ];
+            assert_eq!(declared_varyings(Stage::Vertex, &vs), want, "{prec} {ty}: the vertex outputs");
+            assert_eq!(declared_varyings(Stage::Fragment, &fs), want, "{prec} {ty}: the fragment inputs");
         }
     }
 }
@@ -236,18 +302,25 @@ fn reads_vec4s(n: usize) -> String {
     f
 }
 
-/// The exact boundary: 16 varying vectors read (a whole record) compile,
-/// each its own row of four components packed from offset 4; the 17th is
-/// the refusal. Columns and array elements count as vectors alike (the mat2
-/// rows above), so the 21 and 28 of the mat3 and mat4 shapes are 5 and 12
-/// past it.
+/// The exact boundary: 16 varying vectors read (a whole record) compile
+/// to code, each its own row of four components packed from offset 4; the
+/// 17th leaves the shader to the link, which refuses it. Columns and array
+/// elements count as vectors alike (the mat2 rows above), so the 21 and 28
+/// of the mat3 and mat4 shapes are 5 and 12 past it.
 #[test]
-fn sixteen_varying_vectors_compile_and_seventeen_are_refused() {
+fn sixteen_varying_vectors_compile_and_seventeen_wait_for_the_link() {
     let f = compile(SHC_STAGE_FRAGMENT, &reads_vec4s(16));
     assert_eq!(f.rc, 0, "16 vec4 inputs: {}", f.log);
+    assert_eq!(f.layout_at_link, 0);
+    assert!(f.has_code);
     let want: Vec<Row> = (0..16).map(|i| (format!("v{i}"), i as u8, 4, 4 + 4 * i as u8)).collect();
     assert_eq!(f.rows, want);
     let f = compile(SHC_STAGE_FRAGMENT, &reads_vec4s(17));
-    assert_eq!(f.rc, -ENOTSUP, "17 vec4 inputs: {}", f.log);
-    assert!(f.log.contains("Usc(TooManyFragmentVaryings)"), "17 vec4 inputs: {}", f.log);
+    assert_eq!(f.rc, 0, "17 vec4 inputs: {}", f.log);
+    assert_eq!(f.layout_at_link, 1, "17 vec4 inputs: deferred to the link");
+    assert!(!f.has_code && f.rows.is_empty());
+    let vs = "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n";
+    let (rc, log) = link(vs, &reads_vec4s(17));
+    assert_eq!(rc, -EINVAL, "17 vec4 inputs, link: {log}");
+    assert!(log.contains("GL_MAX_VARYING_VECTORS"), "17 vec4 inputs, link: {log}");
 }

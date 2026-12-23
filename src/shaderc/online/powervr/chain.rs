@@ -37,7 +37,9 @@ pub enum ChainError {
     FragmentInputsNotBuilt,
     /// A fragment shader reading more than 16 varying vectors (each array
     /// element and each matrix column counts as one): the iterator tables
-    /// hold 16.
+    /// hold 16. Not a compile failure of the stage: `codegen::compile_powervr`
+    /// makes it a record with no code and `layout_at_link`, which the link
+    /// refuses (`backend::online_link`, docs/notes/pvr-tf-mat-varyings.md).
     TooManyFragmentVaryings,
     /// A fragment shader writing anything but one `gl_FragColor` vec4: the
     /// only output path built is one RGBA8 colour.

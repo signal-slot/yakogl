@@ -5,10 +5,11 @@
 The dEQP-GLES3 `transform_feedback.array_element.{separate,interleaved}.*.*_mat3*`
 and `*_mat4*` fragment shaders read 21 or 28 varying vectors. That is more than
 the PowerVR can iterate (16) and more than the GL reports (MAX_VARYING_VECTORS
-15). The refusal is legitimate. The defect is that it comes at compile
-(`Usc(TooManyFragmentVaryings)`), where dEQP expects a link failure. This note
-explains why, gives the boundary that `tests/pvr_tf_mat_varyings.rs` pins, and
-describes the fix, which lies outside the PowerVR back end.
+15). The refusal is legitimate. The defect was that it came at compile
+(`Usc(TooManyFragmentVaryings)`), where dEQP expects a link failure; since
+the fix of section 3 the fragment shader compiles and the link refuses the
+program. This note explains why, gives the boundary that
+`tests/pvr_tf_mat_varyings.rs` pins, and describes the fix.
 
 ## 1. The shapes
 
@@ -47,30 +48,51 @@ It refuses more than 16, and the 16 is not an arbitrary table size:
 Reading 21 or 28 vectors cannot be built, whatever the packing. The mat2
 shapes (14 vectors) compile, and the vertex and fragment records carry the
 same 14 rows, packed from vertex-output dword 4. A fragment shader reading 16
-`vec4`s compiles, and one reading 17 is refused.
+`vec4`s compiles to code, and one reading 17 waits for the link, which refuses
+it (section 3).
 
 ## 3. The fix: the refusal at link
 
-On the vertex side the pattern already exists. A vertex shader that declares
+On the vertex side the pattern already existed. A vertex shader that declares
 more attribute locations than the hardware has compiles to a record with no
 code (`layout_at_link`, `deferred_vertex` in `src/shaderc/online/codegen.rs`).
-The link then decides. For these shapes the GL link has more attributes than
-locations, which `attribs_unfit` in `src/gl/program.rs` refuses (read from the
-code, not run with these sources). The fragment side has no
-such path. The fix:
+The link then decides: for these shapes the GL link has more attributes than
+locations, which `attribs_unfit` in `src/gl/program.rs` refuses. The fragment
+side now does the same, in the PowerVR back end alone (the commit
+"pvr online: transform_feedback array_element mat3/mat4 varyings link", after
+the pin 9dc82bbd0):
 
-1. In the PowerVR compile (`src/shaderc/online/codegen.rs`), a fragment shader
-   whose chain refuses with `TooManyFragmentVaryings` compiles to a record
-   with no code and a marker saying the link must refuse it (a new
-   `ShcShader` field or a reuse of `layout_at_link` for the fragment stage,
-   in `src/core/shaderc.rs`).
-2. `link_online` / `link_by_sources` (`src/shaderc/online/backend.rs`) refuse
-   that record as a link error naming MAX_VARYING_VECTORS. Better still,
-   `reflect::varying_budget` gains the GLSL ES 3.00 section 11 count (inputs
-   and outputs counted apart, flat and smooth in separate rows), so the rule
-   rather than the record refuses. Today it passes every ES 3.00 pair
-   (`src/shaderc/online/reflect.rs`, the `vs.es3() || fs.es3()` early return).
+1. `compile_powervr` (`src/shaderc/online/codegen.rs`) turns the chain's
+   `TooManyFragmentVaryings` for a fragment shader with no blend key into
+   `deferred_fragment`: a record with no code, no varying rows and
+   `layout_at_link` set. `layout_at_link` is reused for the fragment stage
+   rather than a new `ShcShader` field (the C layout is pinned by
+   `src/abi_layout.rs`); its doc comment in `src/core/shaderc.rs` names the
+   fragment meaning. The GL core reads the field only on the vertex shader
+   (`link_attrib_layout`), so `src/gl` needs no change. glCompileShader
+   reports COMPILE_STATUS true.
+2. `online_link` (`src/shaderc/online/backend.rs`), before the source-level
+   rules, refuses a program whose fragment shader has `layout_at_link`: -EINVAL
+   and the log "the fragment shader reads more varying vectors than the
+   PowerVR iterates (16; GL_MAX_VARYING_VECTORS is 15)". The fix site is
+   `online_link`, not `link_by_sources`: the latter is reached only past the
+   precompiled verdict and recompiles the fragment shader with its zero list,
+   which would hit the same limit again. `pvr_vs_for_fragment` builds no
+   program vertex shader for such a fragment shader (it returns 1).
 
-The verdict to expect afterwards is NotSupported for every mat3/mat4
-array_element case. The `*_fragment_is_refused_*` assertions of
-`tests/pvr_tf_mat_varyings.rs` then flip to "compiles".
+For the dEQP shapes the GL link already fails earlier, in
+`link_attrib_layout` (22 or 29 attributes against MAX_VERTEX_ATTRIBS 16), so
+the program's log names MAX_VERTEX_ATTRIBS and `isProgramSupported` makes the
+case NotSupported, the verdict to expect for every mat3/mat4 array_element
+case on the board (AM62P tree row 45). `online_link`'s check is the refusal
+for a pair whose attributes fit (the 17-`vec4` fragment shader of the test).
+Each captured varying keeps its declaration in both stages (`v_varA[3]` at
+location 0, `v_varB[4]` at 3 x C, R components a column), which the test
+reads from the front end's reflection.
+
+Not done: `reflect::varying_budget` still returns early for every ES 3.00
+pair (the `vs.es3() || fs.es3()` test in `src/shaderc/online/reflect.rs`), so
+the GLSL ES 3.00 section 11 count is still not a link rule of its own; the
+record is what refuses. Packing a mat3x2 or mat4x2 array's vec2 columns two to
+a row would bring some shapes under 16, but no ES 3.0 program needs it (they
+all exceed MAX_VERTEX_ATTRIBS).
