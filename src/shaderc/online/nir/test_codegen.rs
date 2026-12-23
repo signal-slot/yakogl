@@ -34,9 +34,9 @@ static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     fragment_reads: |_| no_code_generator(),
     program_reads: |_, _| no_code_generator(),
     reads_at_vertex_locations: |_, _, _, _| no_code_generator(),
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     compile_program_stage: |_, _, _, _, _| no_code_generator(),
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     awaits_program: |_| no_code_generator(),
     libm: FoldLibm {
         expf: c::expf,

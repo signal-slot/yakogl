@@ -2053,7 +2053,7 @@ pub(super) fn injected_refusal(stage: u32) -> Option<MaliError> {
 static OLD_PATH_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a test holds the route to the old path ([`OLD_PATH_ALONE`]).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 pub(super) fn old_path_alone() -> bool {
     OLD_PATH_ALONE.load(std::sync::atomic::Ordering::SeqCst)
 }
