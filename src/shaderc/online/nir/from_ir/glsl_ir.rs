@@ -317,6 +317,11 @@ pub(super) fn grafts(
             if selects.contains(&v.0) {
                 continue;
             }
+            /* a built-in's argument that is a matrix product: a leaf
+             * ([`arg_product`]) */
+            if arg_product(m, chain, calls, v) {
+                continue;
+            }
             if let Some(&Op::Alu(a, srcs)) = m.def(v) {
                 for x in &srcs[..a.arity()] {
                     if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
@@ -342,7 +347,10 @@ pub(super) fn grafts(
         let killed = nodes[ps + 1..pr].iter().any(|node| {
             let Step::Instr(id) = *node else { return false };
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
-            tree[..n].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
+            tree[..n].iter().any(|&v| {
+                reads_local(m, chain, nested, selects, v, local, 0)
+                    || (arg_product(m, chain, calls, v) && product_reads_local(m, v, local))
+            })
         });
         if killed {
             if in_look_up {
@@ -371,7 +379,9 @@ pub(super) fn grafts(
         }
         for &v in &tree[..n] {
             let i = v.0 as usize;
-            if super::int_bool::is_konst(m, v) || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
+            if super::int_bool::is_konst(m, v)
+                || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
+                || arg_product(m, chain, calls, v)
             {
                 continue;
             }
@@ -423,6 +433,49 @@ fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
     }
     let below = (0..nested.len()).filter(|&k| nested[k] == i as u32).map(|k| nest_depth(nested, k, depth + 1)).max();
     below.unwrap_or(depth + 1)
+}
+
+/// The value `v` of a grafted right-hand side is a matrix product
+/// ([`Chain::Root`]) that is an argument of a built-in whose body is built
+/// (glmark2 build's `vec3 N = normalize(vec3(NormalMatrix * vec4(normal,
+/// 1.0)))` read once in `dot(N, L)`).
+/// GLSL grafts before it flattens the products (do_tree_grafting in
+/// do_common_optimization, then do_mat_op_to_vec, glsl_parser_extras.cpp
+/// :2291, :2318): the graft moves the product's read with the right-hand
+/// side, and the product is flattened ahead of the statement the read
+/// ends in ([`defer_rhs`] gives it that holder). The product is a leaf of
+/// the right-hand side; what its vector reads is [`product_reads_local`].
+fn arg_product(m: &Module<'_>, chain: &[Chain], calls: &[Call], v: ValueId) -> bool {
+    matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
+        && calls.iter().any(|c| m.origin_args_of(c.args).iter().any(|a| a.val == v))
+}
+
+/// The vector of the matrix product `v` ([`arg_product`]) reads the local
+/// `local` (a constructor's temporary, `vec4(normal, 1.0)`): an assignment
+/// to it between the grafted store and its read keeps GLSL from grafting.
+/// Read as true past 64 values.
+fn product_reads_local(m: &Module<'_>, v: ValueId, local: crate::shaderc::online::ir::LocalId) -> bool {
+    let Some(&Op::Alu(_, [_, vec, _])) = m.def(v) else { return true };
+    let mut stack = [ValueId(0); 64];
+    stack[0] = vec.val;
+    let mut sp = 1;
+    while sp > 0 {
+        sp -= 1;
+        match m.def(stack[sp]) {
+            Some(&Op::LoadLocal { local: x, .. }) if x == local => return true,
+            Some(&Op::Alu(a, s)) => {
+                for x in &s[..a.arity()] {
+                    if sp == stack.len() {
+                        return true;
+                    }
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The value `v` of a grafted right-hand side reads the local `local`:
@@ -682,6 +735,56 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
     }
 }
 
+/// The matrix products held in the right-hand sides of the grafted
+/// locals read in the tree of the store `store` (`reads`, and the grafted
+/// reads nested in their right-hand sides), each a built-in's argument
+/// [`grafts`] left in place ([`arg_product`]): GLSL flattens them after it
+/// grafted, ahead of this statement. Their holder is `store`, in the
+/// order of (their reader, their operand); the count of them.
+fn graft_held_products(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[Chain],
+    holder: &mut [(u32, u32)],
+    store: u32,
+    reads: &[ValueId],
+) -> Result<u32, PassError> {
+    let mut seen = [ValueId(0); 64];
+    let n0 = reads.len().min(seen.len());
+    seen[..n0].copy_from_slice(&reads[..n0]);
+    let mut n = n0;
+    let mut roots = 0;
+    let mut j = 0;
+    while j < n {
+        let g = seen[j].0;
+        j += 1;
+        for k in 0..chain.len() {
+            if chain[k] != Chain::Graft(g) {
+                continue;
+            }
+            let Some(&Op::Alu(a, srcs)) = m.def(ValueId(k as u32)) else { continue };
+            for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                let i = x.val.0 as usize;
+                match chain[i] {
+                    Chain::Root(_) if uses[i] == 1 && holder[i].0 == NO_HOLDER => {
+                        holder[i] = (store, (k as u32) << 2 | o as u32);
+                        roots += 1;
+                    }
+                    Chain::GraftRead(_) if !seen[..n].contains(&x.val) => {
+                        if n == seen.len() {
+                            return Err(shape("a right-hand side of more than 64 grafted locals"));
+                        }
+                        seen[n] = x.val;
+                        n += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(roots)
+}
+
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
 /// assignment; the front end computes a constructor's arguments first and
 /// stores them after (lower.rs `constructor`), so an argument can
@@ -794,6 +897,7 @@ pub(super) fn defer_rhs(
             }
             k += 1;
         }
+        roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr])?;
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */

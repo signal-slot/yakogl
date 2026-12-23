@@ -34,17 +34,20 @@ mod mali_ref;
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// The programs the path compiles to Mesa's words.
-const LOWERED: &[&str] = &["deqp_glsv_blinn_phong_inf", "deqp_glsv_bump_highpoly", "deqp_glsv_phong"];
-
-/// The programs the product compiles to Mesa's words that the path still
-/// refuses; its step, when the test was written, in the comment.
-const PATH_REFUSED: &[&str] = &[
-    /* glsl_ir.rs `grafts`: a grafted right-hand side with a shared value
-     * or a matrix product */
+const LOWERED: &[&str] = &[
+    "deqp_glsv_blinn_phong_inf",
+    "deqp_glsv_bump_highpoly",
+    "deqp_glsv_phong",
+    /* a grafted local whose right-hand side is a built-in of a matrix
+     * product (glsl_ir.rs `arg_product`) */
     "deqp_glsv_build",
     "deqp_glsv_gouraud",
     "deqp_glsv_shadow",
 ];
+
+/// The programs the product compiles to Mesa's words that the path still
+/// refuses; its step, when the test was written, in the comment.
+const PATH_REFUSED: &[&str] = &[];
 
 /// The programs the path refuses whose product is not Mesa's words; the
 /// path's step and the product's state, when the test was written, in the
