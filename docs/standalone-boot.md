@@ -706,6 +706,23 @@ without a watchdog needs a person. The NanoKVM can show that the board
 reached a display state, never that a test passed. Registers and byte
 read-backs are the verdict for scanout (`rpi5-gl-scanout.md`).
 
+**Open proofs.** The Pi 5 standalone boot is a plan until a board session
+shows these; none is proven on the board:
+
+1. The repository-built partition boots once through the one-shot tryboot
+   (a spare partition or a second card is needed, see the table above), and
+   the image's end line is read on `uart10`.
+2. After that boot the normal OS comes back on its own, and
+   `/proc/device-tree/chosen/bootloader/tryboot` reads 0.
+3. A hung image is reset by its `pm` watchdog and the next boot is the normal
+   OS (the flag is consumed by the reset; unmeasured).
+4. What the boot loader does when the `[tryboot]` partition has no bootable
+   files (unmeasured).
+
+The session needs `target:rpi5` and `target:rpi5-console` and a person at the
+board for a power cycle if step 4 of the recovery list applies. A power-on
+boot of our image stays forbidden for this card.
+
 ## NanoPC-T6
 
 The NanoPC-T6 (RK3588, Mali-G610) has no boot loader step of ours: its
