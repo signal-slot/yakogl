@@ -2,17 +2,18 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # pvr-3d-projected-lod: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. PowerVR: src/shaderc/online/powervr/select.rs: the exact projected LOD
-# (pvr_proj_lod) covers 2D and cube, not 3D; on the native-3D arm some
-# texture.mipmap.3d.projected cases still fail (M8 of
-# docs/notes/pvr-tex-mipmap-es3.md). Under #1285; open.
-
-# Undecided (issue #25373): the hand-set family column of the retired
-# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
-# not decide it: they ran on b25997e4, where every 3D texture is the slice
-# grid that fails the whole texture.mipmap.3d group; the projected LOD defect
-# is measured on the native-3D arm; the old rules gave RC15-3d. One case a
-# line until the owner decides.
+# Fail. PowerVR: the TPU's per-quad level is not the exact level of a 3D
+# look-up of a perspective varying (M8 of docs/notes/pvr-tex-mipmap-es3.md).
+# Fixed on the native-3D arm: 6bca8839b (pvr online: a native 3D look-up of a
+# perspective varying takes exact plane gradients) and d6393ead1 (pvr online:
+# textureProj on a native 3D texture takes the exact projected LOD (M8)), at
+# src/shaderc/online/powervr/select.rs:186 (gradients_for) and :879
+# (Sel::proj_plane_gradients); pinned by tests/pvr_3d_proj_lod.rs and
+# tests/pvr_proj_lod_3d.rs. Issues #1285 and #313. The cases below ran at
+# b25997e4, before the fix, and are expected to flip on a rerun at a build that
+# contains it; no board rerun has replaced them yet. At b25997e4 every 3D
+# texture was the slice grid that fails the whole texture.mipmap.3d group
+# (pvr-3d-slice-grid-default), so the flip needs the native-3D arm.
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_clamp
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_mirror
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_repeat
