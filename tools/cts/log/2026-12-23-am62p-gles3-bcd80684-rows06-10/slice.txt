@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-am62p-gles3-bcd80684-rows06-10: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=bcd80684379b4b0cb931a641aa9dedfbd8a8e703
+date=2026-12-23
+result=cases
+listed=all
+scope=tree rows 6-10 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 6-10, counted from 0; images img7-img11), the second part of the whole-tree run at this commit
