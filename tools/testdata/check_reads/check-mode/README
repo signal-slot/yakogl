@@ -1,0 +1,8 @@
+Fixtures of tools/check_reads_selftest.sh, the check mode of
+tools/check_reads.py: a tree, the reads its rows made (record.json), a
+selection record that covers every one of them (covering.json: the same
+reads, or wider) and one that does not declare two of them (undeclared.json:
+the reader row's read of docs/doc.md is missing, and the whole-tree row
+reads only the names where it read the contents). The row `tools    new` is
+in neither selection: it runs for any change, so its reads are covered.
+@COMMIT@ is the tree's commit, filled in by the test.
