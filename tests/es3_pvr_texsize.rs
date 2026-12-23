@@ -891,6 +891,92 @@ mod gl {
         }
     }
 
+    /// The depth formats dEQP's shadow texturesize cases use: the sized
+    /// format, the upload's format and type.
+    const DEPTH_FORMATS: [(GLenum, GLenum, GLenum, &str); 4] = [
+        (GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, "DEPTH_COMPONENT16"),
+        (GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, "DEPTH_COMPONENT24"),
+        (GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, "DEPTH_COMPONENT32F"),
+        (GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, "DEPTH24_STENCIL8"),
+    ];
+
+    /// A depth-format immutable texture of `target` (cube of `w x w`, or an
+    /// array of `w x h`, `n` layers), every level filled with zero depth,
+    /// compare-to-texture, with the minification filter `min`.
+    fn depth_texture(target: GLenum, [w, h, n]: [u32; 3], levels: u32, fmt: (GLenum, GLenum, GLenum), min: GLenum) {
+        let mut name = 0;
+        // SAFETY: plain GL calls; each level's pixels are a live Vec.
+        unsafe {
+            glGenTextures(1, &mut name);
+            glBindTexture(target, name);
+            if target == GL_TEXTURE_CUBE_MAP {
+                glTexStorage2D(target, levels as GLsizei, fmt.0, w as GLsizei, w as GLsizei);
+            } else {
+                glTexStorage3D(target, levels as GLsizei, fmt.0, w as GLsizei, h as GLsizei, n as GLsizei);
+            }
+            for l in 0..levels {
+                let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
+                let px = vec![0u8; (lw * lw.max(lh) * n.max(1) * 4) as usize];
+                let ptr = px.as_ptr() as *const c_void;
+                let (l, lw, lh) = (l as GLint, lw as GLsizei, lh as GLsizei);
+                if target == GL_TEXTURE_CUBE_MAP {
+                    for f in FACES {
+                        glTexSubImage2D(f, l, 0, 0, lw, lw, fmt.1, fmt.2, ptr);
+                    }
+                } else {
+                    glTexSubImage3D(target, l, 0, 0, 0, lw, lh, n as GLsizei, fmt.1, fmt.2, ptr);
+                }
+            }
+            glTexParameteri(target, GL_TEXTURE_MIN_FILTER, min as GLint);
+            glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+            glTexParameteri(target, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint);
+        }
+        no_error("the depth texture");
+    }
+
+    /// dEQP's shaders.texture_functions.texturesize samplerCubeShadow and
+    /// sampler2DArrayShadow rows over depth-format textures: at
+    /// GL_TEXTURE_BASE_LEVEL 0, 1 and 2, `textureSize(s, lod)` is level
+    /// `base + lod`'s size (an array's layer count unshifted), in both
+    /// stages, with a NEAREST filter (the one-level native copy) and a
+    /// mipmap filter (the chain).
+    fn depth_sizes_its_base_level(target: GLenum, kind: &str, lanes: usize, size: [u32; 3]) {
+        let levels = 5;
+        for (internal, format, ty, name) in DEPTH_FORMATS {
+            for min in [GL_NEAREST, GL_NEAREST_MIPMAP_NEAREST] {
+                let got = with_native(true, true, true, || {
+                    on_powervr(|| {
+                        depth_texture(target, size, levels, (internal, format, ty), min);
+                        program(kind, lanes);
+                        [0u32, 1, 2]
+                            .iter()
+                            .map(|&b| {
+                                // SAFETY: a plain GL call.
+                                unsafe { glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, b as GLint) };
+                                let t = draw();
+                                (b, t)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                });
+                for (base, t) in got {
+                    assert!(t.width > 0, "{name} with filter 0x{min:x}: a bind at base level {base}");
+                    sizes_from(&t, kind, lanes, size, levels, base);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_depth_cube_texture_sizes_its_base_level() {
+        depth_sizes_its_base_level(GL_TEXTURE_CUBE_MAP, "samplerCubeShadow", 2, [64, 64, 6]);
+    }
+
+    #[test]
+    fn a_depth_2d_array_texture_sizes_its_base_level() {
+        depth_sizes_its_base_level(GL_TEXTURE_2D_ARRAY, "sampler2DArrayShadow", 3, [128, 64, 5]);
+    }
+
     /// The table the other tests size is the one these kinds come from.
     #[test]
     fn the_native_kinds_are_the_tables() {
