@@ -20,8 +20,6 @@
 //! error and reaches the Mali with the sampler count the program uses,
 //! glReadPixels raises no error. Pixel values are not checked.
 //!
-//! Not yet a tools/check.sh row (a later check-rows item adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_scene_draw
 //! ```

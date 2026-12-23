@@ -40,10 +40,8 @@
 //! program and the normal pass link with their active uniforms and samplers
 //! as declared and draw into FBOs as the scene does (the normal pass into a
 //! texture the main program then samples). The noise program is the one the
-//! board crashed on while it was refused: it must link and draw into the
+//! board crashed on before it linked: it must link and draw into the
 //! height map's FBO, and the normal pass then reads that texture.
-//!
-//! Not yet a test row of tools/check.sh (a later check-rows item adds it).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_terrain_draw
@@ -1074,7 +1072,7 @@ fn real_normal_pass_links_and_draws() {
 }
 
 /// The noise program (vs 8b69 with fs 1637), the one the board crashed on
-/// while it was refused: it links on the shader NIR path (a refusal fails
+/// before it linked: it must link on the shader NIR path (a refusal fails
 /// this test), draws into the height map's FBO as the scene's first pass,
 /// and the normal pass then draws reading that texture.
 #[cfg(feature = "mali-shader-nir")]
