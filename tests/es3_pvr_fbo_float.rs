@@ -31,6 +31,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_fbo_float
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", not(feature = "report-es2")))]
 
@@ -354,4 +356,36 @@ fn the_extension_list_matches() {
         .collect();
     assert!(listed.iter().any(|e| e == "GL_EXT_color_buffer_half_float"), "{listed:?}");
     assert!(!listed.iter().any(|e| e == "GL_EXT_color_buffer_float"), "{listed:?}");
+}
+
+/// dEQP fbo.completeness.renderable.texture.color0.{red_float,rg_float}
+/// (fix b5e6e7d8d): an unsized GL_RED / GL_RG texture of type GL_FLOAT is R32F
+/// / RG32F, colour-renderable only with GL_EXT_color_buffer_float, which this
+/// build does not list. The framebuffer is incomplete; UNSIGNED_BYTE stays
+/// complete.
+#[test]
+fn unsized_red_rg_float_textures_are_incomplete_attachments() {
+    let _g = context();
+    let status_of = |f: GLenum, type_: GLenum| {
+        let (mut fb, mut t) = (0, 0);
+        // SAFETY: room for one name each; no pixels; plain GL calls.
+        unsafe {
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 16, 16, 0, f, type_, core::ptr::null());
+            assert_eq!(glGetError(), GL_NO_ERROR, "texture {f:#x}/{type_:#x}");
+            glGenFramebuffers(1, &mut fb);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+            let st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteFramebuffers(1, &fb);
+            glDeleteTextures(1, &t);
+            st
+        }
+    };
+    for (f, name) in [(GL_RED, "RED"), (GL_RG, "RG")] {
+        assert_eq!(status_of(f, GL_FLOAT), GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{name}/FLOAT");
+        assert_eq!(status_of(f, GL_UNSIGNED_BYTE), GL_FRAMEBUFFER_COMPLETE, "{name}/UNSIGNED_BYTE");
+    }
 }
