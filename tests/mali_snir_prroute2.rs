@@ -48,6 +48,11 @@
 //! (`fragment_at_link`), beside a vertex shader that stores the varying it
 //! reads.
 //!
+//! And [`the_program_once_refused_before_the_link_is_mesa_s_words`]: the
+//! program this file once pinned for that refusal, whose fragment shader
+//! the path refused at an input load at a run-time offset, now gives
+//! Mesa's words (69b037b91: such a load stays, as Panfrost's).
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_prroute2
@@ -134,8 +139,8 @@ impl main {
 }
 ";
 
-/// The fragment shader's refusal, which the program must give.
-const FS_REFUSAL: PassError = PassError::Refused {
+/// The refusal of [`FS_HAND_REFUSED`], which the program must give.
+const FS_HAND_REFUSAL: PassError = PassError::Refused {
     pass: "nir_opt_algebraic",
     shape: "an operation outside REACHABLE (its transforms are not in the tables)",
 };
@@ -143,6 +148,12 @@ const FS_REFUSAL: PassError = PassError::Refused {
 /// The refusal of a vertex shader that links alone with a generic varying,
 /// which the fragment shader's refusal replaces.
 const NOT_KNOWN: &str = "the fragment shader is not known";
+
+/// A program whose fragment shader the path refused before the link (an
+/// input load at a run-time offset, `nir_lower_io_indirect_loads`, until
+/// 69b037b91) and whose vertex shader stores a generic varying
+/// (tests/mali_snir_cfold5.rs).
+const FS_ONCE_REFUSED: &str = "deqp_cfold5_idx_varying_vec4_dloop_dyn";
 
 /// The product's scratch for one stage's compile
 /// (`store::SCRATCH_BYTES`).
@@ -377,12 +388,29 @@ fn a_hand_fragment_refusal_before_the_link_is_the_program_s() {
         let mut fsh = fs.map(|t| parse::shader(&farena, Stage::Fragment, t));
         vertex(&mut vs, fsh.as_mut(), Variant::Position, &opts, None)
     };
-    assert_eq!(run(Some(FS_HAND_REFUSED)), Err(FS_REFUSAL), "the fragment shader's refusal is not the program's");
+    assert_eq!(run(Some(FS_HAND_REFUSED)), Err(FS_HAND_REFUSAL), "the fragment shader's refusal is not the program's");
     assert_eq!(
         run(None),
         Err(PassError::Refused { pass: "nir_opt_varyings", shape: NOT_KNOWN }),
         "the vertex shader alone is no longer refused as {NOT_KNOWN:?}: the case above tests nothing"
     );
+}
+
+/// The program of [`FS_ONCE_REFUSED`] is neither refused as "the
+/// fragment shader is not known" nor by its fragment shader: the path
+/// gives Mesa's words in every region but the FAU words (the record's).
+#[test]
+fn the_program_once_refused_before_the_link_is_mesa_s_words() {
+    let _one = serial();
+    let r = mali_ref::Reference::load(FS_ONCE_REFUSED);
+    match program(&r.vs, &r.fs) {
+        Ok(pair) => {
+            let d: Vec<String> =
+                mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
+            assert!(d.is_empty(), "{FS_ONCE_REFUSED}: the path differs:\n  {}", d.join("\n  "));
+        }
+        Err(e) => panic!("{FS_ONCE_REFUSED}: the path refuses: {e}"),
+    }
 }
 
 /// The table names every `deqp_snir_prr2_*` reference on disk, once.
