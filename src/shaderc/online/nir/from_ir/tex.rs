@@ -293,6 +293,11 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) 
     match (p.swizzle[2] == lane, p.swizzle[3] == lane) {
         (true, false) => Ok(3),
         (false, true) => Ok(4),
+        /* a value of exactly three lanes read whole (`exp2(v.ywx)`, its
+         * `.xyz`): GLSL's `P` is that vec3, a vec4 only through a swizzle
+         * that names z twice (`.xyzz`), which no dEQP-GLES2 program writes
+         * (random.all_features.fragment.43, tests/mali_deqp_opform2.rs) */
+        (true, true) if m.lanes_of(p.val) == Some(3) && p.swizzle[..3] == [0, 1, 2] => Ok(3),
         _ => Err(lost()),
     }
 }
