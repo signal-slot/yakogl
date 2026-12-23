@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The reference (words, work registers and preload of Mesa 26.2.1, drawn by tools/mali/deqp_ref.sh) of a program written for tests/mali_snir_uniidx_mp.rs (a mediump matN uniform array read at a run-time index and multiplied by a highp vector).

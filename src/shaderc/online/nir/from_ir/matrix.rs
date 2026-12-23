@@ -114,6 +114,29 @@ pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) 
     }
 }
 
+/// Whether the store `store` of a matrix product's grafted vector stores
+/// lanes 0 up of a variable's read whole, in order, the local's every
+/// lane (`highp vec2 c = a_coords.xy`, then `u_arr[i] * c`): tree
+/// grafting moves the swizzle into the product, which then reads
+/// `a_coords.xy` as the product of the swizzle written there does (Mesa's
+/// words are the same), so the product reads the variable again for each
+/// term ([`Tx::mat_vec`], locals.rs `grafted_vector`).
+pub(super) fn is_stored_lanes_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], store: &Op) -> bool {
+    let &Op::StoreLocal { local, index: None, src, write_mask } = store else { return false };
+    let Some(n) = m.locals.get(local.0 as usize).map(|d| d.ty.comps) else { return false };
+    let i = src.val.0 as usize;
+    let load = matches!(
+        m.def(src.val),
+        Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+    );
+    load && n >= 1
+        && n <= width(m, src.val)
+        && u16::from(write_mask) == (1u16 << n) - 1
+        && uses.get(i) == Some(&1)
+        && chain.get(i) == Some(&Chain::No)
+        && (0..usize::from(n)).all(|c| usize::from(src.swizzle[c]) == c)
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The matrix products the store `v` holds, each flattened into its
     /// own assignment, in the order of their place ([`defer_rhs`]).
@@ -135,6 +158,32 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.flat[r as usize] = self.mat_vec(ValueId(r), cols)?;
         }
         Ok(())
+    }
+
+    /// The 16-bit matrix array's element at a run-time index read by a
+    /// 32-bit product (`u_arr[i] * v`, `u_arr` mediump): lower_precision's
+    /// `lowerp = f162f(u_arr[i])` ahead of the product
+    /// (`lower_variables_visitor::handle_rvalue`, lower_precision.cpp
+    /// :1256-1279), split per column as [`Tx::convert_matrix`] splits a
+    /// whole matrix's: column `j` of the 32-bit temporary, then the
+    /// element's column at the index read again ([`Tx::index_read`]),
+    /// `f2f32` of it. `cols` are the product's columns, each the IR's
+    /// select of the array's column `j` (aggregates.rs `UniColumn`).
+    fn convert_element_at_index(&mut self, cols: &[ValueId], rows: u8) -> Result<VarId, PassError> {
+        let t = self.var(mode::FUNCTION_TEMP, rows, cols.len() as u8, 0, 0, -1, "flattening_tmp")?;
+        for (j, &c) in cols.iter().enumerate() {
+            let index = self.index(j as u32)?;
+            let d = self.b.deref_var(t)?;
+            let lhs = self.b.sh.deref_array_create(d, index)?;
+            self.b.insert(lhs)?;
+            let lhs = self.b.sh.instr(lhs).def;
+            let v = self.index_read(c)?;
+            let v =
+                if self.b.sh.def(v.def).bits == 16 { self.b.alu(NirOp::F2f32, &[AluSrc::from(v.def)])? } else { v.def };
+            self.store_deref(lhs, v, rows, (1 << rows) - 1)?;
+            self.end_statement()?;
+        }
+        Ok(t)
     }
 
     /// `m * v` as GLSL IR has it when glsl_to_nir runs: flattened into
@@ -214,6 +263,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else {
             let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
             match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
+                (16, true) if column_of(m, cols[0]).is_some_and(|x| x.1 == AT_INDEX) => {
+                    Some(self.convert_element_at_index(&cols[..n as usize], rows)?)
+                }
                 (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
                 (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
                 _ => None,
