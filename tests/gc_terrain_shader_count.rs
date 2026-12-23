@@ -38,7 +38,9 @@
 //! taylorInvSqrt's `1.79 - 0.85 * r`, noise 440 to 436) and a temporary born
 //! by a write of some of its lanes placed in a register that write reads for
 //! the last time (`alloc.rs` `born_partial`, item gc-temps-fix-2: normalmap 5
-//! temps to 4, noise 13 to 12, terrain.vert 9 to 8).
+//! temps to 4, noise 13 to 12, terrain.vert 9 to 8) and an output born by a
+//! copy of an input read again later sharing the input's register (`alloc.rs`
+//! `shares_input`, item gc-vert-fix: terrain.vert's `vUv = uv`, 40 to 39).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -123,8 +125,11 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// for the last time by that write (`born_partial`, item gc-temps-fix-2):
 /// normalmap's `vec3(val - valU, val - valV, height)` is built lane by lane
 /// in the register of the `valU` fetch, which dies at its first lane.
+/// terrain.vert was 40 before `alloc.rs` `shares_input` (item gc-vert-fix):
+/// `vUv = uv` was a `mov` of `uv`'s register into a fresh one because `uv` is
+/// fetched twice after it; the output now stays in `uv`'s register.
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
-    ("terrain.vert", SHC_STAGE_VERTEX, 40, 8),     // etna 39, 9
+    ("terrain.vert", SHC_STAGE_VERTEX, 39, 8),     // etna 39, 9
     ("terrain.frag", SHC_STAGE_FRAGMENT, 68, 11),  // etna 72, 11
     ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
@@ -178,6 +183,16 @@ const HEAD: &str = "precision mediump float;\nvarying vec4 a;\nvarying vec4 b;\n
 fn micro() -> Vec<(&'static str, u32, String, u32)> {
     let fs = |decl: &str, body: &str| format!("{HEAD}{decl}void main() {{ {body} }}\n");
     vec![
+        // v1, terrain.vert's `vUv = uv`: a varying copied from an attribute read again after the
+        // copy shares the attribute's register (`alloc.rs` `shares_input`, item gc-vert-fix), as
+        // etnaviv keeps `vUv` where `uv` came in: 4 before it, a `mov` into a register of its own
+        (
+            "v1",
+            SHC_STAGE_VERTEX,
+            "attribute vec2 uv;\nvarying vec2 v;\nvoid main() { v = uv; gl_Position = vec4(uv * 2.0, 0.0, 1.0); }\n"
+                .to_string(),
+            3,
+        ),
         // t1, rank 1: a one-iteration loop over a uniform array; etnaviv unrolls it
         // and reads the constant file, as select.rs `unrolled` does
         (
