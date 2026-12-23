@@ -380,7 +380,9 @@ def _fetch_pulls(api, repo, since, until):
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_SCOPE = re.compile(r"check\.sh: --changed (\S+): (\d+) path\(s\), scopes: (.*?)\s*$")
+# 'check.sh: --changed <base>: N path(s), scopes: <x>' (older gate) or
+# '..., <reason>' ('every row: ...' / 'reads record of <sha>: ...'), as _NSCOPE reads it
+_SCOPE = re.compile(r"check\.sh: --changed (\S+): (\d+) path\(s\), (?:scopes: )?(.*?)\s*$")
 _EVERY = re.compile(r"^\s+every row: (\S+)")
 _ROW2 = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
@@ -388,6 +390,11 @@ _SUMMARY = re.compile(r"(\d+) ok, (\d+) failed, (\d+) gap\(s\)")
 _BUILT = re.compile(r"^built\s+(\S+)")
 _FAILED = re.compile(r"^failed\s+(\S+?):?\s+(.*)$")
 _TIMEOUT = re.compile(r"exceeded the maximum execution time")
+
+
+def is_full_scope(scope):
+    """True for 'all' (older gate) and 'every row: ...' (current): a full-scope run."""
+    return bool(re.search(r"\ball\b|^every row\b", scope or ""))
 
 
 def clean_lines(text):
@@ -689,7 +696,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         d["merged"] += 1
     na = [x for x in recs if x["skip"] == "skipped"]    # no scope line by design
     scoped = [x for x in recs if x["log"]["scopes"] is not None]
-    allr = [x for x in scoped if re.search(r"\ball\b|^every row\b", x["log"]["scopes"])]
+    allr = [x for x in scoped if is_full_scope(x["log"]["scopes"])]
     unknown = [x for x in recs if x["log"]["scopes"] is None and x not in na]
     every = {}
     for x in scoped:

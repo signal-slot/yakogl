@@ -1,0 +1,3 @@
+2026-12-20T00:00:00.1234567Z check.sh: --changed 7777777: 4 path(s), reads record of 0123456789: 2 file(s) changed since it name one: their 3 reader row(s) run
+2026-12-20T00:00:03.1234567Z ok    tools-selftest [5s]
+2026-12-20T00:00:04.1234567Z 3 ok, 0 failed, 0 gap(s)
