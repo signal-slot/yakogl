@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-const-expr-complex: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail 'expected shaders to compile and link properly, but failed to compile.'
+# constant_expressions.other.complex_vertex/complex_fragment fold gl_MaxDrawBuffers
+# into constants; with DRAW_TARGETS 3 (src/core/backend.rs:979) at the build 637c0dd5
+# the program was refused (docs/es3-cts-failures.md RC13/RC14: "gl_MaxDrawBuffers").
+# fixed by c72c90f8f, expected to flip on rerun (DRAW_TARGETS is 4; in HEAD, not an
+# ancestor of 637c0dd5). Not confirmed by a host run in this item: if a rerun still
+# fails, the site is the online compiler's constant folding of gl_MaxDrawBuffers
+# (src/shaderc/online/powervr/). Issue #313.
+@variant native-3d-array
+dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex
+dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment
