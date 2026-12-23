@@ -33,7 +33,7 @@ MAXDB = P + 'implementation_limits.max_draw_buffers'
 MAXCA = P + 'implementation_limits.max_color_attachments'
 
 
-def run(gpu, results, expected=EXPECTED, qpa=False):
+def run(gpu, results, expected=EXPECTED, qpa=False, extra=()):
     with tempfile.TemporaryDirectory() as d:
         e, r = os.path.join(d, 'e.tsv'), os.path.join(d, 'r.txt')
         with open(e, 'w') as f:
@@ -47,7 +47,7 @@ def run(gpu, results, expected=EXPECTED, qpa=False):
                 f.write(''.join('%s\t%s\n' % kv for kv in results.items()))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = mv.main(['--gpu', gpu, '--expected', e, r])
+            rc = mv.main(['--gpu', gpu, '--expected', e] + list(extra) + [r])
     return rc, out.getvalue().splitlines()
 
 
@@ -129,6 +129,66 @@ class Verdict(unittest.TestCase):
         self.assertFalse(any(G in l for l in run('v3d', V3D_OK)[1]))
         # a gl_test-only file is not asked for dEQP cases
         self.assertFalse(any(P in l for l in run('v3d', {G: 'Pass'})[1]))
+
+    def multi(self, parts, extra=()):
+        with tempfile.TemporaryDirectory() as d:
+            e = os.path.join(d, 'e.tsv')
+            with open(e, 'w') as f:
+                f.write(EXPECTED)
+            paths = []
+            for i, part in enumerate(parts):
+                paths.append(os.path.join(d, 'r%d.tsv' % i))
+                with open(paths[-1], 'w') as f:
+                    f.write(''.join('%s\t%s\n' % kv for kv in part.items()))
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = mv.main(['--gpu', 'v3d', '--expected', e] + list(extra) + paths)
+            return rc, out.getvalue().splitlines(), err.getvalue(), paths
+
+    def split(self):
+        a = {k: v for k, v in V3D_OK.items() if 'implementation_limits' in k}
+        b = {k: v for k, v in V3D_OK.items() if 'implementation_limits' not in k}
+        return a, b
+
+    def test_several_inputs_are_a_union(self):
+        a, b = self.split()
+        rc, out, _, _ = self.multi([a, b])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, ['MRT4 VERDICT v3d PASS n_match=7 n_regress=0 n_missing=0'])
+        rc, out, _, _ = self.multi([a, dict(b, **{a_k: 'Pass' for a_k in a})])  # same status twice
+        self.assertEqual(rc, 0)
+
+    def test_conflicting_duplicate_names_both_files(self):
+        a, b = self.split()
+        rc, out, err, paths = self.multi([a, dict(b, **{MAXDB: 'Fail'})])
+        self.assertEqual(rc, 2)
+        self.assertEqual(out, [])
+        self.assertIn(paths[0], err)
+        self.assertIn(paths[1], err)
+        self.assertIn(MAXDB, err)
+
+    def test_present_only_leaves_out_a_missing_image(self):
+        a, _ = self.split()
+        rc, out, _, _ = self.multi([a])
+        self.assertEqual(rc, 1)  # strict default: the other image is missing
+        rc, out, _, _ = self.multi([a], ['--present-only'])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(out), 2)
+        self.assertIn('left out', out[0])
+        self.assertEqual(out[1], 'MRT4 VERDICT v3d PASS n_match=2 n_regress=0 n_missing=0')
+
+    def test_present_only_still_reports_a_regression(self):
+        a, _ = self.split()
+        rc, out, _, _ = self.multi([dict(a, **{MAXDB: 'Fail'})], ['--present-only'])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out[0], 'MRT4 v3d %s expected=Pass got=Fail REGRESSION' % MAXDB)
+        self.assertTrue(any('left out' in l for l in out))
+        self.assertEqual(out[-1], 'MRT4 VERDICT v3d FAIL n_match=1 n_regress=1 n_missing=0')
+
+    def test_present_only_without_gaps_prints_no_note(self):
+        rc, out, _, _ = self.multi([V3D_OK], ['--present-only'])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, ['MRT4 VERDICT v3d PASS n_match=7 n_regress=0 n_missing=0'])
 
     def test_expand(self):
         self.assertEqual(mv.expand('a.{1,3-5}.b'), ['a.1.b', 'a.3.b', 'a.4.b', 'a.5.b'])
