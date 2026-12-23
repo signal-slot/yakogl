@@ -220,7 +220,12 @@ pub fn proj_divide_enabled() -> bool {
 
 /// The level of an implicit-level sample of a smooth varying, on the
 /// PowerVR online compiler: 0 = the TPU's own (`smp lodm = normal`),
-/// 1 = exact per-pixel gradients for a 2D sample, 2 = for a cube too.
+/// 1 = exact per-pixel gradients for a 2D sample, 2 = for a native cube
+/// (`native_cube_enabled`) and a native volume (`native_3d_enabled`) too.
+/// A `textureProj` of a native volume takes the exact projected LOD at 2
+/// (its gradients are the quotient p.xyz / p.w's); the 2D and cube
+/// `textureProj` keep the TPU's level. A grid-of-slices 3D texture (native
+/// 3D off) keeps the TPU's level as well.
 ///
 /// The TPU's implicit level takes one set of derivatives per 2x2 quad. For a
 /// perspective-interpolated coordinate the derivatives change from pixel to
