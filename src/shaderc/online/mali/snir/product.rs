@@ -378,6 +378,10 @@ fn run<'a>(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> R<Run> {
+    /* where the run starts: the back end keeps only the program, which
+     * `keep_prog` moves down to here (docs/notes/mali-shader-nir.md 7.5,
+     * "The back end after the selection") */
+    let mark = a.used();
     let vm = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
     let fm = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
     look_ups_without_variants(&vm, &fm)?;
@@ -414,6 +418,12 @@ fn run<'a>(
             if samplers.cube != 0 && super::super::vertex_cubes_as_layers() {
                 return refuse("a vertex shader's cube look-up in a build that reports ES 2.0 (read as six layers)");
             }
+            let tls_size = vsh.scratch_size;
+            // SAFETY: from here on the run reads `p` and Copy values on the
+            // stack (`rec`, `samplers`, `ubo`, `tls_size`) alone; the
+            // shaders, the modules and every table above `mark` are not
+            // read again.
+            unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
             memory_loads(&p)?;
             let no_psiz = match variant {
@@ -425,7 +435,7 @@ fn run<'a>(
                 no_psiz,
                 preload: c.preload,
                 work_reg_count: c.work_reg_count,
-                tls_size: vsh.scratch_size,
+                tls_size,
                 vs: rec,
                 fs: FsRecord::NONE,
                 generic: Generic::NONE,
@@ -444,6 +454,9 @@ fn run<'a>(
             let rec = select::fs_variant(&mut p, &mut fsh, &linked.info, a)?;
             cap_values(&mut p, &fsh, &caps)?;
             let samplers = stage_samplers(&fsh, &linked.samplers, &fm, rec.textures, rec.samplers, rec.cube_textures)?;
+            let tls_size = fsh.scratch_size;
+            // SAFETY: as in the vertex arm (`generic` is Copy too).
+            unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
             memory_loads(&p)?;
             Ok(Run {
@@ -451,7 +464,7 @@ fn run<'a>(
                 no_psiz: 0,
                 preload: c.preload,
                 work_reg_count: c.work_reg_count,
-                tls_size: fsh.scratch_size,
+                tls_size,
                 vs: VsRecord::NONE,
                 fs: rec,
                 generic,
@@ -459,6 +472,50 @@ fn run<'a>(
             })
         }
     }
+}
+
+/// Give back everything the run allocated at or above `mark` but the
+/// program's instruction table, which moves down to the first place at or
+/// above `mark` aligned for it ([`Arena::keep_only`] for a table that is
+/// written again): the back end's passes (`finish_passes_nir`) read and
+/// write the BIR program alone, so the translated shaders, the front
+/// ends' modules and the selection's tables need not stay under them.
+/// The instructions keep their order and their bytes, the NOPs past
+/// [`Prog::n`] included (`MAX_INSTRS` of them, as [`prog`] made them).
+///
+/// # Safety
+/// Nothing allocated at or above `mark` but `p.ins` is read or written
+/// again (as [`Arena::reset_to`]); `p.ins` is `a`'s.
+///
+/// [`Prog::n`]: crate::shaderc::online::mali::bir::Prog::n
+unsafe fn keep_prog<'a>(a: &Arena<'a>, mark: usize, p: &mut crate::shaderc::online::mali::bir::Prog<'a>) {
+    use crate::shaderc::online::mali::bir::Ins;
+    let ins = core::mem::take(&mut p.ins);
+    let (n, src) = (ins.len(), ins.as_mut_ptr());
+    let bytes = core::mem::size_of_val(ins);
+    let Some(start) = a.offset_above(mark, src as *const u8) else {
+        /* below `mark` (not the run's): it stays, the rest goes */
+        // SAFETY: the caller's contract.
+        unsafe { a.reset_to(mark) };
+        p.ins = ins;
+        return;
+    };
+    let align = core::mem::align_of::<Ins>();
+    let dst = mark + (align - (a.at(mark) as usize) % align) % align;
+    debug_assert!(dst <= start && start + bytes <= a.used());
+    /* a free block the arena remembers at or above `mark` may lie under
+     * the moved table: none is handed out again */
+    a.forget_free_from(mark);
+    // SAFETY: `[dst, dst + bytes)` and `[start, start + bytes)` are inside
+    // the arena below its bump pointer (`dst <= start`); `copy` lets them
+    // overlap; `ins` is not used after this.
+    unsafe { core::ptr::copy(src, a.at(dst) as *mut Ins, n) };
+    // SAFETY: the caller's contract; `dst + bytes` is at or below the
+    // bump pointer, and the bytes below it hold the moved table.
+    unsafe { a.reset_to(dst + bytes) };
+    // SAFETY: `n` instructions were copied to `dst`, aligned for `Ins`,
+    // and only `p` refers to them.
+    p.ins = unsafe { core::slice::from_raw_parts_mut(a.at(dst) as *mut Ins, n) };
 }
 
 /// The kept loops' pass counters ([`super::loop_cap`], a DELIBERATE

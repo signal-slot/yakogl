@@ -13,9 +13,12 @@
 //! shader that grew left its old buffer behind, and `nir_opt_algebraic`
 //! kept a set of all its items per def. The shader is now packed after the
 //! translation and after every pass (`Shader::compact`), and the algebraic
-//! passes keep a state number per def, as Mesa does. The next refusal is
-//! the back end's table of 1536 SSA values (cause 5, plan item
-//! snir-1637-values), which this test pins.
+//! passes keep a state number per def, as Mesa does. Past the back end's
+//! table of 1536 SSA values (cause 5, plan item snir-1637-values) the back
+//! end's passes ran out on top of the selection's leftovers; a run now
+//! gives those back before them (plan item arena-fix-a,
+//! tests/mali_gm2_terrain_arena.rs), and the program compiles, which this
+//! test pins.
 //!
 //! The corpus is GPL-3.0 text, never committed (`tests/mali_glmark2_corpus.rs`
 //! says how to make it); with none at `GLMARK2_CORPUS` or
@@ -34,10 +37,9 @@ use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};
 use yakogl::shaderc::online::store;
 
 /// terrain fs `1637` with its vertex shader `8b69`, compiled by the path in
-/// the scratch the product lends a compile: no longer out of scratch, it
-/// meets the back end's 1536-value table next.
+/// the scratch the product lends a compile: it compiles.
 #[test]
-fn terrain_1637_in_the_products_scratch_meets_the_value_table_next() {
+fn terrain_1637_compiles_in_the_products_scratch() {
     let dir = std::env::var_os("GLMARK2_CORPUS")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"));
@@ -49,10 +51,7 @@ fn terrain_1637_in_the_products_scratch_meets_the_value_table_next() {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!(
-            "SKIP terrain_1637_in_the_products_scratch_meets_the_value_table_next: no glmark2 corpus at {}",
-            dir.display()
-        );
+        println!("SKIP terrain_1637_compiles_in_the_products_scratch: no glmark2 corpus at {}", dir.display());
         return;
     };
     let read = |p: std::path::PathBuf| std::fs::read(p).expect("a corpus file");
@@ -70,11 +69,7 @@ fn terrain_1637_in_the_products_scratch_meets_the_value_table_next() {
         .expect("a thread")
         .join()
         .expect("no panic");
-    assert!(!got.contains("scratch"), "terrain fs 1637 in {} bytes of scratch: {got}", store::SCRATCH_BYTES);
-    assert!(
-        got.contains("1536 SSA values"),
-        "terrain fs 1637 on the shader NIR path: expected the back end's 1536-value table, got: {got}"
-    );
+    assert_eq!(got, "compiles", "terrain fs 1637 in {} bytes of scratch", store::SCRATCH_BYTES);
 }
 
 /// `Arena::pack_above`, which `Shader::compact` packs the shader with:
