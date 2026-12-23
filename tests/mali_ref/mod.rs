@@ -1123,11 +1123,8 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             Ok(d) if lowered.contains(name) && !d.is_empty() => {
                 broken.push(format!("{name}: no longer byte-equal: {}", d[0]));
             }
-            // A warning for now: the tests named in the handoff of
-            // ref-differs-stale still hold such entries. Once they are moved
-            // to LOWERED, push this onto `broken` so it fails.
             Ok(d) if d.is_empty() && differs.contains(name) => {
-                eprintln!("warning: {name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED")
+                broken.push(format!("{name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED"))
             }
             Ok(d) if d.is_empty() && !lowered.contains(name) => println!("{name}: compiles byte-equal"),
             Ok(_) if !lowered.contains(name) && !differs.contains(name) => println!("{name}: compiles"),

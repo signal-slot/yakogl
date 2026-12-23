@@ -54,6 +54,7 @@ const LOWERED: &[&str] = &[
     "fs_mat_uniform",
     "vs_mat_uniform",
     "vs_mediump_array",
+    "vs_struct_uniform",
 ];
 
 /// The references that compile with other words than Mesa's (plan #402
@@ -62,9 +63,8 @@ const LOWERED: &[&str] = &[
 /// selects with `MUX.v2i16 r0, 0x0, r0^.h00, mask.h00` where ours is a
 /// 32-bit `CSEL.u32` then `FADD.f32 .h0`; `arr_int_array` also orders its
 /// `ICMP_OR`/`ICMP_AND` pair differently (`arr_bool_array` and
-/// `arr_int_array` byte-equal since lower-fsunif5), `vs_struct_uniform`'s
-/// fragment program is a word longer.
-const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
+/// `arr_int_array` byte-equal since lower-fsunif5).
+const DIFFERS: &[&str] = &["vs_bool_uniform"];
 
 /// The references that compile with other words than Mesa's since plan
 /// #377 lower-dynwrite (a select with one undef arm folded to its other
@@ -189,7 +189,7 @@ macro_rules! differs {
     )*};
 }
 
-differs!(vs_bool_uniform, vs_struct_uniform);
+differs!(vs_bool_uniform);
 differs!(vs_int_uniform);
 
 /// An ignored test per refused reference: the byte-compare the lowering enables.

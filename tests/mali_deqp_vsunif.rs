@@ -158,8 +158,16 @@ const DESIGN: &[&str] = &[
 /// (src/shaderc/online/nir/from_ir/lanes.rs), and the local array read at
 /// a run-time index in scratch memory
 /// (src/shaderc/online/nir/lower_explicit_io.rs).
-const SNIR_EQUAL: &[&str] =
-    &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite", "tmp_float_const", "vec2_dynwrite", "vec2_subscript"];
+const SNIR_EQUAL: &[&str] = &[
+    "mat2_dynwrite",
+    "mat2_subscript",
+    "tmp_array",
+    "tmp_dynwrite",
+    "tmp_float_const",
+    "vec2_dynwrite",
+    "vec2_subscript",
+    "vec_subscript",
+];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsunif_{name}"))
