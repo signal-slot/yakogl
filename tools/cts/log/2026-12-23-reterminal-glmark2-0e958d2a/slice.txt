@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-reterminal-glmark2-0e958d2a: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=glmark2
+commit=0e958d2a8c345477560f54472be2256da21b9077
+date=2026-12-23
+result=cases
+value=ms
