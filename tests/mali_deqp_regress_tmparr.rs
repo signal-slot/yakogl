@@ -35,18 +35,30 @@
 //! fp16 with `MUX.v2i16`; that is a new shape, for the shader NIR path.
 //! Its position program and fragment shader are byte-equal.
 //!
+//! With `mali-shader-nir` the shader NIR path takes the pair and gives
+//! Mesa's words in every region, the varying program's fp16 sum included
+//! (`V2F32_TO_V2F16`, `FMA.v2f16`, `MUX.v2i16`, `F16_TO_F32`, as in
+//! expect.json): the 32-bit loop is a property of the old walks only, so
+//! `compiles_with_a_32_bit_loop` holds without the feature and
+//! `matches_mesa_with_the_shader_nir_path` with it.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_regress_tmparr
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_regress_tmparr
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(feature = "mali-shader-nir"))]
 use yakogl::shaderc::online::mali::isa;
 
 const NAME: &str = "deqp_regress_tmparr";
 
+/// The old walks keep the loop at 32 bits (Mesa's words are fp16 here).
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn compiles_with_a_32_bit_loop() {
     let r = mali_ref::Reference::load(NAME);
@@ -62,6 +74,14 @@ fn compiles_with_a_32_bit_loop() {
         })
         .collect();
     assert!(f16.is_empty(), "{NAME}: the varying program has 16-bit operations:\n{}", f16.join("\n"));
+}
+
+/// The shader NIR path gives Mesa's words in every region, the varying
+/// program's fp16 sum included.
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn matches_mesa_with_the_shader_nir_path() {
+    mali_ref::assert_matches(NAME);
 }
 
 #[test]
