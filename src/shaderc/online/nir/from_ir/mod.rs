@@ -189,6 +189,9 @@
 //!   `param` variable, the argument copied to it and back whole
 //!   ([`local_arrays::copy_in`], [`local_arrays::copy_back`]).
 //!
+//! - vec_mat.rs: a lowp or mediump vector times a matrix, `v * m`
+//!   ([`vec_mat::chains`], [`Tx::vec_mat`]).
+//!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
 //! and adds one `mod` line here.
@@ -280,6 +283,7 @@ mod uniform_index;
 mod uniforms;
 mod user_calls;
 mod vars;
+mod vec_mat;
 
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
@@ -480,6 +484,8 @@ fn translate<'r, 'a>(
     user_calls::returned_builtins(m, user.roles)?;
     mat_ctor::global_constants(m)?;
     mat_vec_chains(m, uses, chain);
+    /* a vector times a matrix (vec_mat.rs) */
+    vec_mat::chains(m, uses, chain);
     grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
     reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
@@ -682,6 +688,12 @@ enum Chain {
     /// GLSL's dead code removes: its `lowerp` statement alone is made
     /// ([`Tx::dead_lowerp`]).
     DeadLowerp,
+    /// The first dot product of a vector times a matrix: the whole
+    /// product, made here (vec_mat.rs [`Tx::vec_mat`]).
+    VecMat,
+    /// The vector's read, a column's read, another dot or a lane's store
+    /// of a vector times a matrix: made by its [`Chain::VecMat`].
+    VecMatPart,
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.
