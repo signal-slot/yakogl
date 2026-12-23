@@ -1035,10 +1035,12 @@ sections below say where each is read from.
   `glsl_to_nir` reaches the call; ours builds them at the call's place in
   the walk with the same operand order. The `radians`, `degrees` and
   two-argument `atan` bodies were landed by commit `0cf870c93` and reverted
-  by `771ff6052`: the mediump `atan2` vector programs stop in the selection
-  of `nir_copysign`'s 16-bit `iand` of two lanes (`bi_emit_alu: iand`, the
-  gap `LSHIFT_AND.v2i16` closes, item snir-iand16), and the text pinned for
-  that stop moved with another change. In this tree `atan.rs` builds the
+  by `771ff6052`, because the text pinned for their stop moved with another
+  change. The selection of `nir_copysign`'s 16-bit `iand` and `ior` of two
+  lanes is no longer a gap (item snir-iand16): `snir/rows.rs` has the
+  two-lane `Iand` and `Ior` rows at 16 bits, which `select.rs` emits as
+  `LSHIFT_AND.v2i16` and `LSHIFT_OR.v2i16` with a zero shift, as
+  `bi_emit_alu` does. Tests: `tests/mali_snir_iand16.rs`. In this tree `atan.rs` builds the
   one-argument overload only and refuses `atan(y, x)`. Tests:
   `tests/mali_snir_mathfn.rs` (with the landing), `tests/mali_deqp_snir_bodies.rs`.
 
