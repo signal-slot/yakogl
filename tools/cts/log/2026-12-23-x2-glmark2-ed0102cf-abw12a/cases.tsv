@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-glmark2-ed0102cf-abw12a: one line per scene and arm, ms a frame, read from the console by tools/cts/x2-glmark2-scenes.sh --ab-slice
+case	status	value	detail
+glmark2 refract gc_tiled_rt=off	Pass	45.667	arm=off; console: 220 frames, FPS 22
+glmark2 refract gc_tiled_rt=on	Pass	35.866	arm=on; console: 280 frames, FPS 28
+glmark2 shadow gc_tiled_rt=off	Pass	17.546	arm=off; console: 571 frames, FPS 57
+glmark2 shadow gc_tiled_rt=on	Pass	16.843	arm=on; console: 595 frames, FPS 60
+glmark2 terrain gc_tiled_rt=off	Pass	115.784	arm=off; console: 87 frames, FPS 9
+glmark2 terrain gc_tiled_rt=on	Pass	113.368	arm=on; console: 89 frames, FPS 9
