@@ -14,7 +14,9 @@
 //! bodies. faceforward's I and Nref, read in its `if`'s condition only,
 //! stay locals: GLSL does not graft into an `if`'s condition
 //! (opt_tree_grafting.cpp:243-252), so they are loaded in their
-//! declarations' order.
+//! declarations' order. `atan(y, x)` is `nir_atan2` of the two operands
+//! (builtins/atan.rs `Kind::Two`), every operation preserving signed
+//! zeros and infinities.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
@@ -42,6 +44,7 @@ const LOWERED: &[&str] = &[
     "deqp_snbody_acos_vs_mediump_float",
     "deqp_snbody_asin_vs_highp_vec3",
     "deqp_snbody_atan_fs_highp_float",
+    "deqp_snbody_atan_vs_highp_atan2float",
     "deqp_snbody_faceforward_fs_mediump_vec2",
     "deqp_snbody_faceforward_vs_highp_vec2",
     "deqp_snbody_refract_fs_mediump_vec3",
@@ -58,12 +61,12 @@ const LOWERED: &[&str] = &[
 /// refuses them, each with the product's gap.
 const PATH_ONLY: &[(&str, &str)] = &[];
 
-/// atan(y, x): `nir_atan2`'s body is not built on the path.
-const ATAN2: &str = "a call to a built-in of an overload whose Mesa body is not translated";
+/// mediump atan(y, x) of three lanes: `nir_atan2`'s body is built; the
+/// Valhall selection of its 16-bit lane pairs is not lowered yet.
+const ATAN2_V16: &str = "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet";
 
 /// The programs the path refuses, each with its refusal's text.
-const REFUSED: &[(&str, &str)] =
-    &[("deqp_snbody_atan_fs_mediump_atan2vec3", ATAN2), ("deqp_snbody_atan_vs_highp_atan2float", ATAN2)];
+const REFUSED: &[(&str, &str)] = &[("deqp_snbody_atan_fs_mediump_atan2vec3", ATAN2_V16)];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
