@@ -73,15 +73,18 @@ pub struct ChipProfile {
     pub no_oneconst_limit: bool,
     /// The core reads a float literal encoded in an instruction source (an
     /// f20 immediate, `shaderc::online::vivante::build::Src::imm_f32`) right
-    /// in every lane. A MEASURED BEHAVIOUR, not a hardware database bit: no
-    /// row names it. On the STM32MP257F's core about half the threads read
-    /// the payload in lane z with bits 8-10 set (0.5 as 0.9375, 1.0 as
-    /// 1.875, 8.0 as 15.0), which reproduces gl_test case 189 to the byte;
-    /// docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures"
-    /// (a source study, not yet confirmed by a board run). Where it is false
-    /// the online compiler reads every float literal from the constant file
-    /// instead (`select::SelectOptions`); the integer immediates are not
-    /// changed by it.
+    /// in every lane. True on the i.MX8MP row, whose board runs read f20
+    /// literals right. False on the STM32MP257F row: a source study
+    /// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures")
+    /// proposed that about half the threads there read the payload in lane z
+    /// with bits 8-10 set (0.5 as 0.9375, 1.0 as 1.875, 8.0 as 15.0), but
+    /// docs/notes/stm32mp257f-dk-lane-z.md records that this f20-immediate
+    /// cause was refuted on the board; the DK's default fix is the fragment
+    /// `mul`/`mad` z/w split (the next field). The DK sweeps were run with
+    /// this field false. Where it is false the online compiler reads every
+    /// float literal from the constant file instead (`select::SelectOptions`);
+    /// the integer immediates are not changed by it. Not a hardware database
+    /// bit: no row names it.
     pub reads_lane_z_literals: bool,
     /// No fragment-shader `mul` or `mad` writes lane z or w: the online
     /// compiler computes those lanes in x and y of a spare temporary and a
