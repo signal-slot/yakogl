@@ -433,36 +433,34 @@ and #15's scene rows are filled by X2 sessions only.
 
 ### The measured cause, as the host gives it
 
-- **With the knob on, shadow's depth-only pass is taken, and since W12a
-  refract's pass is too.** Earlier text of this section said the knob took
-  neither scene's passes, and the paragraph after this one still describes
-  the state before W12a's shadow arm for refract; the next bullet states the
-  current rule.
-  `tiled_rt_spec` (`src/vivante/backend.rs:993-1011`) and
-  `tiled_rt::spec_of` (`src/vivante/tiled_rt.rs:156`) accept a 4-byte colour
-  target with the depth test on; refract's 1600x1200 pass has a colour
-  target and a depth **texture**, which `ds_cache::pe_private`
-  (`src/vivante/ds_cache.rs:273-280`) refuses; that was the state before W12a
-  (next bullet), after which refract's pass takes a tiled shadow too. Shadow's depth pass has
-  no colour target, so it is not a colour shadow at all; it is the no-colour
-  arm (`backend::depth_only_tiled`, `backend.rs:1020`): a 32-bit TILED
-  depth-only surface, super-tiled under SINGLE_BUFFER(2), with early depth.
-  It is pinned as 1 draw with a tiled shadow and 1 with early depth, with no
-  RS tile-in or copy back (`shadow_depth_only_pass_takes_the_tiled_arm`
-  and `shadow_with_gc_tiled_rt_on_beside_off`,
-  `tests/gc_scene_kicks_tiled.rs`; the window's two draws stay linear).
-  The depth texture is then sampled from the surface in place (dtpu mode 4,
-  `depth_sample::tiled_view_binding`). The RS resolve of the tiled colour
-  targets the first version of this bullet had in mind belongs to terrain
-  only (2 tile-in and 2 copy backs there).
-- **Since W12a, refract takes a tiled shadow.**
-  `ds_cache::shadow_depth_tiled_ok(gl, scale)` lets the shadow arm take a
-  renderbuffer depth, or a depth texture at scale 1 whose stencil is its own
-  or none; it never takes the window's depth. With `gc_tiled_rt` on,
-  refract's pass (a colour target with a depth texture) therefore gets a
-  tiled shadow, early depth, one copy back and a colour fast clear. The
-  statements below that refract's pass is refused, or takes no tiled
-  shadow, describe the state before W12a, not the tip.
+- **With the knob on, shadow's depth-only pass and refract's pass are both
+  taken; with it off neither is.** Shadow's depth pass has no colour target,
+  so it takes the no-colour arm (`backend::depth_only_tiled`,
+  `ds_cache::depth_only_tiled_ok`): a 32-bit TILED depth-only surface,
+  super-tiled under SINGLE_BUFFER(2), with early depth, no RS tile-in or copy
+  back (`shadow_depth_only_pass_takes_the_tiled_arm` and
+  `shadow_with_gc_tiled_rt_on_beside_off` in `tests/gc_scene_kicks_tiled.rs`;
+  `shadow_with_the_knob_takes_early_depth_in_its_depth_pass` in
+  `tests/gc_scene_kicks_tiled_rt.rs`; the window's draws stay linear and
+  sample that depth in place, dtpu mode 4, `depth_sample::tiled_view_binding`).
+  Refract's 1600x1200 pass has a colour target and a depth **texture**.
+  `ds_cache::pe_private` refuses that depth, and that was refract's whole
+  story before W12a. W12a's rule `ds_cache::shadow_depth_tiled_ok(gl, scale)`
+  (`src/vivante/ds_cache.rs`) accepts a private depth, or a depth texture at
+  scale 1 whose stencil is its own or none, and never the window's depth.
+  `backend::tiled_rt_spec` asks it only with `gc_tiled_rt` on. So with the
+  knob on refract's pass gets a tiled colour shadow over a super-tiled depth
+  texture, early depth, a colour fast clear and one RS copy back; with the
+  knob off it is the plain linear pass. Tests:
+  `refract_with_gc_tiled_rt_on_beside_off` in
+  `tests/gc_scene_kicks_tiled.rs` and
+  `refract_with_the_knob_takes_one_shadow_draw_and_no_kick_more` in
+  `tests/gc_scene_kicks_tiled_rt.rs`. The RS tile-in and copy back of
+  tiled colour shadow are terrain's mainly (see the same header).
+- **Refract's arm changes no kick.** The tiled-scene tests say that the
+  kicks, the waits and the other RS jobs of refract are the knob-off ones;
+  only the draws with a tiled shadow and with early depth, and the RS copy
+  back, move.
 - **Counts, a frame, `Lag`, knob off and on, the same in kicks and RS jobs**
   (`tests/gc_scene_kicks_tiled.rs` header table, `:35-48`): shadow 2 kicks,
   RS other 3, 3 draws, RS tile-in and copy back 0; refract 3 kicks, RS other
@@ -571,8 +569,8 @@ the Armadillo-X2 standing in for the Verdin iMX8MP).** At one commit,
 `gc_tiled_rt` on against off moves neither scene beyond the spread of two
 runs of one arm. That is the prediction of `gc-slow-host-counts.md`
 ("Predicted effect of gc_tiled_rt"): 0 for both, because (as read at that
-commit, before W12a) no draw of refract's and no colour draw of shadow's takes
-a tiled shadow. The knob neither gains
+commit, before W12a) no draw of refract's and no colour draw of shadow's took
+a tiled shadow; since W12a refract's pass takes one (`ds_cache::shadow_depth_tiled_ok`). The knob neither gains
 nor loses here. The frame sits in swap; GL-call CPU time is a small part,
 and the later A/B slice shows the display holds the frame. The pictures' means are equal for shadow
 and within one level for refract, and both look right on HDMI. Those runs
