@@ -76,7 +76,7 @@ refused or the picture probe shows the frame empty:
 |---|---|---|
 | `[desktop] effect=shadow:windows=4` (entry 16) | all probes `000000ff`, `black yes` | `osal(v3d71): out of GPU memory for 1921024 bytes`, then `draw refused: table71tex: V3D 7.1: out of GPU memory for a texture's tiled copy`; `glDrawArrays was not recorded (-134)`, GL error 0x502 (glmark2's list: entry 16). Entry 15 (`desktop` blur) ends with 88513280 of 100134912 carve-out bytes in use (other scenes end near 14.6 MB), so entry 16 starts with a longest free run of 3260416 bytes |
 | `[shadow] <default>` (entry 23) | centre `a0a0a0ff`, corners black, `black no` | `draw refused: texglue71: texture glue 7.1: compare code 0x18 is not one` (the depth-compare sampler of the shadow pass) |
-| `[refract] <default>` (entry 24) | all probes `000000ff`, `black yes` | no refusal line and no GL error in the scene: a black picture without a named cause |
+| `[refract] <default>` (entry 24) | all probes `000000ff`, `black yes` | no refusal line and no GL error in the console, but the refusal was not absent: `count_refusal` (`src/v3d/table71.rs`) logs each reason once per log epoch, so the board printed the compare-code 0x18 refusal at entry 23 (shadow) and suppressed refract's identical one; the host harness shows refract refused for compare code 0x18 too |
 
 Not counted as non-pass, named for completeness:
 
