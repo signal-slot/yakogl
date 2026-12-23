@@ -92,13 +92,15 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: none at main 115445207, where
-/// fragment_80 gives Mesa's words.
+/// the region that differs first. None now: `rnd_all_features_fragment_80`
+/// (the fp16 conversion of `float(int(r))` and its product with -0.25
+/// after the inlined `atan` block in Mesa's order) gives Mesa's words
+/// at 115445207 (main, 2026-12-23).
 const DIFFERS: &[(&str, &str)] = &[];
 
-/// The programs the path still refuses, each with its stop: none at main
-/// 115445207, where vertex_5 (once refused at a 64-bit load_ubo) gives
-/// Mesa's words.
+/// The programs the path still refuses, each with its stop. None now:
+/// `rnd_all_features_vertex_5` (a load_ubo of 64 bits in the selection)
+/// compiles to Mesa's words since 9d7ff6e00.
 const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
