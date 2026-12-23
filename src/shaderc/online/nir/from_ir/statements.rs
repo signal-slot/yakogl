@@ -543,10 +543,12 @@ pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
 /// a constructor of one scalar of its own type, and a lone dereference is
 /// not lowered (lower_precision.cpp:837-843). A one-lane variable has no
 /// swizzle in ES, which would be lowered. When each reader of such a read
-/// is a 32-bit operation or a store (`g = float(g);` of a mediump output),
-/// the read is GLSL's 32-bit dereference: the returned table is `m`'s
-/// with it High (None when there is none). A read of another reader (a
-/// look-up's argument) is refused by name.
+/// is a 32-bit operation, a store (`g = float(g);` of a mediump output) or
+/// a look-up (its bias or level, an argument read at 32 bits,
+/// lower_precision.cpp leaves an `ir_texture`'s parameters alone), the
+/// read is GLSL's 32-bit dereference: the returned table is `m`'s with it
+/// High (None when there is none). A read of another reader is refused by
+/// name.
 pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<&'a [Prec]>, PassError> {
     let mut high: Option<&'a mut [Prec]> = None;
     for (i, op) in m.instrs.iter().enumerate() {
@@ -573,7 +575,11 @@ pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result
             let mut reads = false;
             op.for_each_src(|s| reads |= s.val == v);
             read |= reads;
-            plain &= !reads || matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. });
+            /* a look-up reads its arguments at 32 bits (from_ir/tex.rs
+             * `argument`): the bias or level `float(p)` is the lone
+             * dereference */
+            plain &=
+                !reads || matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Tex { .. });
             sixteen |= reads
                 && match *op {
                     Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
