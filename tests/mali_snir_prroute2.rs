@@ -33,10 +33,14 @@
 //!   reference in every region, the FAU words included
 //!   (`mali_ref::outcome`).
 //!
-//! And [`a_fragment_refusal_before_the_link_is_the_program_s`]: a program
-//! whose fragment shader is refused before the link while its vertex
-//! shader stores a generic varying is refused with the fragment shader's
-//! refusal.
+//! That a program whose fragment shader is refused before the link while
+//! its vertex shader stores a generic varying is refused with the fragment
+//! shader's refusal is pinned on hand shaders in
+//! src/shaderc/online/mali/snir/pipeline/link_tests.rs
+//! (`a_fragment_refusal_before_the_link_is_the_program_s`): no committed
+//! dEQP program is refused there any more (the one this test used,
+//! `deqp_cfold5_idx_varying_vec4_dloop_dyn`, gives Mesa's words now,
+//! tests/mali_snir_cfold5.rs).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -74,15 +78,6 @@ const PRR2: &[Prr2] = &[
     /* 68f190e76e602526 */
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
-
-/// A program whose fragment shader is refused before the link (an input
-/// load at a run-time offset, `nir_lower_io_indirect_loads`) and whose
-/// vertex shader stores a generic varying (tests/mali_snir_cfold5.rs).
-const FS_REFUSED: &str = "deqp_cfold5_idx_varying_vec4_dloop_dyn";
-
-/// The refusal of a vertex shader that links alone with a generic varying,
-/// which the fragment shader's refusal replaces.
-const NOT_KNOWN: &str = "the fragment shader is not known";
 
 /// The product's scratch for one stage's compile
 /// (`store::SCRATCH_BYTES`).
@@ -266,25 +261,6 @@ fn the_product_takes_both_records_from_the_path() {
         release(&f);
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The fragment shader of [`FS_REFUSED`] is refused before the link and
-/// its vertex shader stores a generic varying: the program is refused with
-/// the fragment shader's refusal, not with [`NOT_KNOWN`].
-#[test]
-fn a_fragment_refusal_before_the_link_is_the_program_s() {
-    let _one = serial();
-    let r = mali_ref::Reference::load(FS_REFUSED);
-    match program(&r.vs, &r.fs) {
-        Ok(_) => panic!("{FS_REFUSED}: the path compiles it; pick another program refused before the link"),
-        Err(e) => {
-            assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
-            assert!(
-                e.starts_with("nir_lower_io_indirect_loads"),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's input load: {e}"
-            );
-        }
-    }
 }
 
 /// The table names every `deqp_snir_prr2_*` reference on disk, once.
