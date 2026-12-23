@@ -101,3 +101,6 @@ pub use yakogl_v3d::v3d;
 /// src/vivante/; only in a `gpu-vivante` build).
 #[cfg(feature = "gpu-vivante")]
 pub use yakogl_vivante::vivante;
+/// The GC7000's SAMP_CTRL0 depth compare, through the public encoder.
+#[cfg(all(test, feature = "gpu-vivante", feature = "host-test"))]
+mod shadow_compare_tests;
