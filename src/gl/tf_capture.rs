@@ -1496,7 +1496,10 @@ fn settle_for_read(c: &mut GlContext, ti: usize) -> Result<(), Refusal> {
     if backend::kick_pending(kick) && (backend::flush() != 0 || backend::finish() != 0) {
         return Err(refuse!("the kick rendering into a texture the vertex shader samples did not complete"));
     }
-    /* level 0 a backend's jobs stored in its image alone */
+    /* a chain the backend made in its own image comes back into the storage
+     * before the CPU reads its levels (settle_texture's order), and level 0
+     * a backend's jobs stored in its image alone */
+    super::texture::chain_back(c, ti);
     super::texture::storage_back(c, ti);
     Ok(())
 }
