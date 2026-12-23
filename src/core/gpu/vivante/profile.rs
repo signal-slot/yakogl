@@ -92,8 +92,17 @@ pub struct ChipProfile {
     /// the lane-z knob's mode 4 (the same lowering) removed the fragment
     /// arithmetic, colour-texture and fragment_ops.interaction Fails on the
     /// board (docs/notes/stm32mp257f-dk-lane-z.md, section 6.8). Vertex
-    /// shaders are not split.
+    /// shaders have their own field, [`Self::vs_mul_zw_split`].
     pub fs_mul_zw_split: bool,
+    /// No vertex-shader `mul` or `mad` that writes a temporary writes lane z
+    /// or w: the same lowering on the vertex program
+    /// (`shaderc::online::vivante::vs_split`, [`super::VS_ZW_SPLIT`]); a
+    /// write of the position, the point size or a varying stays as it was. A
+    /// MEASURED BEHAVIOUR, not a hardware database bit: the lane-z knob's
+    /// mode 11 (the same lowering) removed the vertex-stage Fails the
+    /// fragment split leaves on the STM32MP257F-DK and broke nothing
+    /// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.9).
+    pub vs_mul_zw_split: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
      * ETNA_FEATURE in etna_hwdb.c); nothing here reads them. They are kept
@@ -147,6 +156,7 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     no_oneconst_limit: false,         // :19246
     reads_lane_z_literals: true,      // measured: the board's runs read f20 literals right
     fs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
+    vs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
     no_index_const_on_a0: false,      // :19245
     movai_movar_dirty_data_fix: true, // :19645
     texld_u_fix: false,               // :19272
@@ -185,6 +195,7 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     no_oneconst_limit: true,           // :5131
     reads_lane_z_literals: false,      // measured: the lane-z literal fault (stm32mp257f-dk-p9.md), no board run yet
     fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
+    vs_mul_zw_split: true,             // measured: lane-z knob mode 11 on the DK (stm32mp257f-dk-lane-z.md 6.9)
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157

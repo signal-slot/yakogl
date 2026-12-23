@@ -24,8 +24,10 @@
 //! - a non-ST build: the default is the GC7000UL's own unsplit compile (the
 //!   literal arm 1, f20 immediates), with the `mul`s and `mad`s writing z
 //!   and w as before, word for word;
-//! - on either row a vertex shader is not split: its default compile is the
-//!   row's own literal arm.
+//! - the fragment split does not reach a vertex shader: on the i.MX8MP's
+//!   row its default compile is the row's own literal arm; the ST row's
+//!   vertex shaders have their own split (`vs_mul_zw_split`), pinned in
+//!   tests/vivante_st_vs_split_default.rs.
 //!
 //!   cargo test --no-default-features --features host-test,vivante-st,shaderc-online --test vivante_st_zw_split_default
 //!   cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test vivante_st_zw_split_default
@@ -180,7 +182,9 @@ fn the_default_compile_splits_fragment_shaders_on_the_st_row_only() {
     }
 
     let vs = compile(SHC_STAGE_VERTEX, VS);
-    assert!(zw_writers(&vs.0) > 0, "the vertex shader has a mul or mad that writes z or w");
-    assert_eq!(vs, under(own, SHC_STAGE_VERTEX, VS), "a vertex shader is not split on either row");
+    if !profile::ACTIVE.vs_mul_zw_split {
+        assert!(zw_writers(&vs.0) > 0, "the vertex shader has a mul or mad that writes z or w");
+        assert_eq!(vs, under(own, SHC_STAGE_VERTEX, VS), "the fragment split leaves a vertex shader alone");
+    }
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE);
 }

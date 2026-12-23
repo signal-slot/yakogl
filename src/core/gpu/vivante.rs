@@ -108,6 +108,14 @@ pub const READS_LANE_Z_LITERALS: bool = profile::ACTIVE.reads_lane_z_literals;
 /// (`knobs_lane_z::fs_zw_split`, read by `shaderc::online::codegen`).
 pub const FS_ZW_SPLIT: bool = profile::ACTIVE.fs_mul_zw_split;
 
+/// Whether the built part's vertex shaders keep every `mul` and `mad` that
+/// writes a temporary out of lanes z and w
+/// ([`profile::ChipProfile::vs_mul_zw_split`]): false on the i.MX8MP's
+/// GC7000UL, true on the STM32MP257F (`vivante-st`). The online compile takes
+/// it as its default (`knobs_lane_z::vs_zw_split`, read by
+/// `shaderc::online::codegen`).
+pub const VS_ZW_SPLIT: bool = profile::ACTIVE.vs_mul_zw_split;
+
 /// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
 pub const fn line_width_range_of(p: &profile::ChipProfile) -> [f32; 2] {
     p.line_width_range

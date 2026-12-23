@@ -7,21 +7,26 @@
 //! (src/shaderc/online/vivante/vs_split.rs). Plan #443's vs-split, for the
 //! DK-only vertex-stage Fails residual-study named (refract, side_effects,
 //! faceforward, the dynamic-loop `_vertex` cases). The plan named it mode
-//! 8; plan #548 had taken 7-9 and fs-dp-split 10. A diagnostic A/B mode,
-//! the default of no row.
+//! 8; plan #548 had taken 7-9 and fs-dp-split 10. The board session
+//! dk-residual-1011 confirmed it on the DK, and the ST row's profile now
+//! splits vertex shaders by default (mode 0; pinned in
+//! tests/vivante_st_vs_split_default.rs); mode 11 forces it on any row.
 //!
 //! Pinned here:
 //!
-//! - only mode 11 splits vertex shaders; it has mode 4's literal placement
-//!   and fragment split;
+//! - mode 11 splits vertex shaders on every row, and so does the ST row's
+//!   default; the literal arms 1-3 and the fragment-only modes 4 and 10 do
+//!   not on any row; mode 11 has mode 4's literal placement and fragment
+//!   split;
 //! - under mode 11 no `mul` or `mad` of a set of dEQP-like vertex shaders
 //!   (refract, faceforward, a sequence with side effects, a dynamic loop)
 //!   writes lane z or w of a register that is not an output; every write of
 //!   an output register (the position, a varying) is the instruction mode 4
 //!   has; the program is mode 4's with the vertex split applied, one
 //!   temporary more, within the hardware's 63;
-//! - mode 0 leaves the vertex shaders as the built row's own placement
-//!   compiles them, word for word, with their z/w writes; a fragment shader
+//! - mode 0 compiles the vertex shaders as the built row's own placement
+//!   does, word for word, with their z/w writes on the i.MX8MP's row and
+//!   with the vertex split applied on the ST row; a fragment shader
 //!   compiles under mode 11 as under mode 4;
 //! - the rewrite leaves an instruction that writes an output register as it
 //!   was and splits the same instruction on a temporary;
@@ -101,14 +106,21 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs, back_edges: &mut [usize]) -> 
 }
 
 /// Mode 11 is mode 4 (mode 3's literal placement and the fragment split)
-/// and the vertex split; no other mode splits a vertex shader.
+/// and the vertex split; the literal arms and the fragment-only modes never
+/// split a vertex shader, and the other modes split as the built row does.
 #[test]
 fn only_mode_11_splits_vertex_shaders_and_it_is_mode_4_otherwise() {
     assert_eq!(knob::LANE_Z_VS_ZW_SPLIT, 11);
     assert!(knob::vs_zw_split_for(knob::LANE_Z_VS_ZW_SPLIT));
+    let row = yakogl::vivante::profile::ACTIVE.vs_mul_zw_split;
     for m in -1..=12 {
-        if m != knob::LANE_Z_VS_ZW_SPLIT {
+        if m == knob::LANE_Z_VS_ZW_SPLIT {
+            continue;
+        }
+        if [1, 2, 3, knob::LANE_Z_FS_ZW_SPLIT, knob::LANE_Z_FS_DP_SPLIT].contains(&m) {
             assert!(!knob::vs_zw_split_for(m), "mode {m} leaves vertex shaders as they are");
+        } else {
+            assert_eq!(knob::vs_zw_split_for(m), row, "mode {m} splits vertex shaders as the built row does");
         }
     }
     let (m4, m11) = (knob::LANE_Z_FS_ZW_SPLIT, knob::LANE_Z_VS_ZW_SPLIT);
@@ -126,8 +138,8 @@ fn only_mode_11_splits_vertex_shaders_and_it_is_mode_4_otherwise() {
     knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
     assert_eq!((f20, s20, fs), (four.0, four.1, four.2), "mode 11 is mode 4 for selection and the fragment split");
     assert!(!f20 && !s20 && fs && vs && !four.3);
-    /* mode 0 splits no vertex shader on any row */
-    assert!(!knob::vs_zw_split_for(knob::LANE_Z_LITERALS_PROFILE));
+    /* mode 0 splits vertex shaders on the ST row only */
+    assert_eq!(knob::vs_zw_split_for(knob::LANE_Z_LITERALS_PROFILE), row);
 }
 
 /// The setter takes 11 and hands it back as the previous mode. Per thread
@@ -144,7 +156,7 @@ fn the_c_setter_accepts_mode_11() {
     assert_eq!(set(knob::LANE_Z_FS_ZW_SPLIT), knob::LANE_Z_VS_ZW_SPLIT);
     assert!(!knob::vs_zw_split());
     assert_eq!(set(knob::LANE_Z_LITERALS_PROFILE), knob::LANE_Z_FS_ZW_SPLIT);
-    assert!(!knob::vs_zw_split());
+    assert_eq!(knob::vs_zw_split(), yakogl::vivante::profile::ACTIVE.vs_mul_zw_split);
 }
 
 /// dEQP's shaders.builtin_functions.geometric refract_*_vertex kind: the
@@ -263,9 +275,18 @@ fn under_mode_11_no_vertex_temporary_mul_or_mad_writes_z_or_w() {
         let eleven = at(knob::LANE_Z_VS_ZW_SPLIT);
         knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
 
-        /* mode 0: the built row's own placement, word for word, unsplit */
-        assert_eq!(zero, placed, "{name}: mode 0 is mode {own}'s compile");
-        assert!(temporary_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 keeps a temporary z/w write");
+        /* mode 0: the built row's own placement, word for word, unsplit
+         * on the i.MX8MP's row and split on the ST row (`vs_mul_zw_split`) */
+        assert!(temporary_zw_writers(&placed.0, placed.2) > 0, "{name}: mode {own} keeps a temporary z/w write");
+        if yakogl::vivante::profile::ACTIVE.vs_mul_zw_split {
+            let (words, temps, outs) = &placed;
+            let (want, added) = split(words, u8::try_from(*temps).expect("a register number"), *outs, &mut []);
+            assert!(added > 0, "{name}");
+            assert_eq!(zero, (want, temps + 1, *outs), "{name}: mode 0 is mode {own}'s compile, split");
+        } else {
+            assert_eq!(zero, placed, "{name}: mode 0 is mode {own}'s compile");
+            assert!(temporary_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 keeps a temporary z/w write");
+        }
 
         /* mode 4 leaves the vertex shader alone: it has the instructions */
         let (words4, temps4, outs4) = &four;
