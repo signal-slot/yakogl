@@ -25,7 +25,7 @@
 //! this change.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_texturesize_level_gc
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_texsize_gc
 //! ```
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
