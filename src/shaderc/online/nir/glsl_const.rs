@@ -1526,14 +1526,19 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             }
         }
         let Some(met) = meets(&tree, &konst, a, s[1 - at].val, 0) else { continue };
-        /* the constant to make a literal: this operation's own (highp), or,
-         * beside a literal of this operation, the one GLSL's walk meets
-         * (any precision: GLSL swaps the literal next to it, and NIR folds
-         * the pair in fp32 as it folds the literal made of it). A `const`
-         * variable's read met there was made its literal above (`(l * C) *
-         * (T * g)` of `const vec4 l, g`, GLSL's `g * (T * (l * C))`,
+        /* the constant to make a literal: this operation's own (highp, or
+         * at any precision a literal's negation, which no width rounds:
+         * fp16 rounds to nearest even, symmetric about zero, so the half of
+         * `-1.0` is the negated half of `1.0`; `float(-66.875) * float(d) *
+         * -1.0 * af`, deqp_snsq_allf_f82), or, beside a literal of this
+         * operation, the one GLSL's walk meets (any precision: GLSL swaps
+         * the literal next to it, and NIR folds the pair in fp32 as it
+         * folds the literal made of it). A `const` variable's read met
+         * there was made its literal above (`(l * C) * (T * g)` of `const
+         * vec4 l, g`, GLSL's `g * (T * (l * C))`,
          * random.all_features.vertex.14) */
-        let c = if (literal(met) || const_read(met)) && m.prec_of(v) == Prec::High {
+        let own_exact = m.prec_of(v) == Prec::High || negated_literal(m, s[at].val, 0);
+        let c = if (literal(met) || const_read(met)) && own_exact {
             s[at].val
         } else if literal(s[at].val) {
             met
@@ -1549,6 +1554,17 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// Whether `v` is a float literal's negation (`fneg` of a literal, or of
+/// such a negation): its value is the same at any width.
+fn negated_literal(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    match m.def(v) {
+        Some(&Op::Alu(AluOp::Fneg, s)) if depth < 16 => {
+            matches!(m.def(s[0].val), Some(Op::ConstF32(_))) || negated_literal(m, s[0].val, depth + 1)
+        }
+        _ => false,
+    }
 }
 
 /// Whether, in the chain of `a` from `v` down, a literal stands beside an

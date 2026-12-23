@@ -9,13 +9,14 @@ use crate::shaderc::SHC_STAGE_VERTEX;
 #[test]
 fn shapes_outside_the_rules_are_refused_by_name() {
     refused(SHC_STAGE_VERTEX, &vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN");
-    refused(
-        SHC_STAGE_VERTEX,
-        /* mediump: glsl_const.rs `reassociated` takes a highp operation
-         * only */
-        &vs("mediump vec4 m = a; gl_Position = (m * 2.0) * -3.0;"),
-        "a constant expression that is no literal in a sum or product with a constant",
-    );
+    /* mediump: glsl_const.rs `reassociated` takes a highp operation's own
+     * constant only, but a literal's negation is the same value at any
+     * width, so `-3.0` moves here too and the stage is past this site
+     * (deqp_snsq_allf_f82, tests/mali_snir_snsq.rs) */
+    let src = vs("mediump vec4 m = a; gl_Position = (m * 2.0) * -3.0;");
+    if let Err(super::PassError::Refused { shape, .. }) = super::from_ir_tests::nir_text(SHC_STAGE_VERTEX, &src, None) {
+        assert!(!shape.contains("a constant expression that is no literal"), "{src}: refused at the site: {shape}");
+    }
     /* a highp `-3.0` (a negation of a literal) and a `const` variable's
      * read move as GLSL moves them (glsl_const.rs `reassociated`), and the
      * swap is then refused where a literal `3.0`'s is: a vector product
