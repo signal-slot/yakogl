@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of the program of dEQP-GLES2.functional.shaders.random.all_features.fragment.62 as dEQP-GLES2 writes it: taken verbatim from the harvest of tools/mali/snir_deqp.py (DEQP_ES2_PROGRAMS, VK-GL-CTS 93bca01) (plan #435 item sncf4-refs; one of the programs that the shader NIR path still refuses at the folded-constant site, the reassociate_constant refusal in src/shaderc/online/nir/glsl_const.rs (near line 1220 at this tip; it was glsl_const.rs:796 when sncf-refs2 was written); its references are deqp_sncf4_*).
