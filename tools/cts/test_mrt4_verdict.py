@@ -33,7 +33,7 @@ MAXDB = P + 'implementation_limits.max_draw_buffers'
 MAXCA = P + 'implementation_limits.max_color_attachments'
 
 
-def run(gpu, results, expected=EXPECTED, qpa=False):
+def run(gpu, results, expected=EXPECTED, qpa=False, extra=(), more=()):
     with tempfile.TemporaryDirectory() as d:
         e, r = os.path.join(d, 'e.tsv'), os.path.join(d, 'r.txt')
         with open(e, 'w') as f:
@@ -45,9 +45,15 @@ def run(gpu, results, expected=EXPECTED, qpa=False):
                             '#endTestCaseResult\n' % (c, s))
             else:
                 f.write(''.join('%s\t%s\n' % kv for kv in results.items()))
+        paths = [r]
+        for i, part in enumerate(more):
+            q = os.path.join(d, 'r%d.txt' % i)
+            with open(q, 'w') as f:
+                f.write(''.join('%s\t%s\n' % kv for kv in part.items()))
+            paths.append(q)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = mv.main(['--gpu', gpu, '--expected', e, r])
+            rc = mv.main(['--gpu', gpu, '--expected', e, *extra, *paths])
     return rc, out.getvalue().splitlines()
 
 
@@ -129,6 +135,41 @@ class Verdict(unittest.TestCase):
         self.assertFalse(any(G in l for l in run('v3d', V3D_OK)[1]))
         # a gl_test-only file is not asked for dEQP cases
         self.assertFalse(any(P in l for l in run('v3d', {G: 'Pass'})[1]))
+
+    def test_several_inputs_are_their_union(self):
+        a = {k: v for k, v in V3D_OK.items() if 'fragment_out' not in k}
+        b = {k: v for k, v in V3D_OK.items() if 'fragment_out' in k}
+        rc, out = run('v3d', a, more=[b, {MAXDB: 'Pass'}])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, ['MRT4 VERDICT v3d PASS n_match=7 n_regress=0 n_missing=0'])
+
+    def test_conflicting_duplicate_is_an_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, _ = run('v3d', V3D_OK, more=[{MAXDB: 'Fail'}])
+        self.assertEqual(rc, 2)
+        self.assertIn(MAXDB, err.getvalue())
+        self.assertIn('r.txt', err.getvalue())
+        self.assertIn('r0.txt', err.getvalue())
+
+    def test_present_only_leaves_out_a_missing_image(self):
+        a = {k: v for k, v in V3D_OK.items() if 'fragment_out' not in k}
+        rc, out = run('v3d', a)
+        self.assertEqual(rc, 1)
+        rc, out = run('v3d', a, extra=['--present-only'])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(out), 2)
+        self.assertIn('left out', out[0])
+        self.assertTrue(out[1].startswith('MRT4 VERDICT v3d PASS'))
+        rc, out = run('v3d', V3D_OK, extra=['--present-only'])
+        self.assertEqual(out, ['MRT4 VERDICT v3d PASS n_match=7 n_regress=0 n_missing=0'])
+
+    def test_present_only_still_reports_a_regression(self):
+        a = {MAXDB: 'Fail'}
+        rc, out = run('v3d', a, extra=['--present-only'])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out[0], 'MRT4 v3d %s expected=Pass got=Fail REGRESSION' % MAXDB)
+        self.assertTrue(out[-1].startswith('MRT4 VERDICT v3d FAIL'))
 
     def test_expand(self):
         self.assertEqual(mv.expand('a.{1,3-5}.b'), ['a.1.b', 'a.3.b', 'a.4.b', 'a.5.b'])

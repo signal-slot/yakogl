@@ -3,9 +3,16 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Compare a dEQP-GLES3 results file with docs/es3/mrt4-expected.tsv (RC14).
 
-  tools/cts/mrt4-verdict.py --gpu v3d|pvr RESULTS [--expected FILE]
+  tools/cts/mrt4-verdict.py --gpu v3d|pvr [--present-only] RESULTS... [--expected FILE]
 
-RESULTS is a TestResults.qpa (#beginTestCaseResult ... <Result StatusCode=..>)
+Several RESULTS files are judged as their union (the images of a split board
+run); a case that two files give different results is an error (exit 2) that
+names both files. With --present-only only the expected cases that some input
+holds are judged (a strict row that fails is still a REGRESSION); one line says
+that cases were left out because no input held them. Without it every
+expected case must be present.
+
+Each RESULTS is a TestResults.qpa (#beginTestCaseResult ... <Result StatusCode=..>)
 or a plain list of 'case<TAB>status' lines (further columns and '#' lines are
 ignored). Only cases named by the expected file's rows of the chosen GPU
 (v3d -> v3d42, pvr -> bxs) are looked at; all other cases are ignored.
@@ -114,12 +121,12 @@ def read_expected(path, gpu):
     return rows
 
 
-def compare(rows, results):
+def compare(rows, results, present_only=False):
     """(lines, n_match, n_regress, n_improve, n_missing)."""
     claimed, diffs = set(), []
     gl = [k.startswith('gl_test.') for k in results]
     scope = 'gl_test' if gl and all(gl) else 'both' if any(gl) else 'deqp'
-    n = {'match': 0, 'regress': 0, 'improve': 0, 'missing': 0}
+    n = {'match': 0, 'regress': 0, 'improve': 0, 'missing': 0, 'left_out': 0}
     for pat, prose, exp, raw in rows:
         if prose and not prose.startswith('(the other'):
             continue
@@ -141,7 +148,9 @@ def compare(rows, results):
                 continue
             got = results.get(case)
             label = '|'.join(sorted(exp, key=RANK.get))
-            if got is None:
+            if got is None and present_only:
+                n['left_out'] += 1
+            elif got is None:
                 diffs.append((case, label, 'missing', 'MISSING'))
                 n['missing'] += 1
             elif got in exp:
@@ -161,18 +170,31 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--gpu', required=True, choices=sorted(GPU))
     ap.add_argument('--expected', default=DEFAULT_EXPECTED)
-    ap.add_argument('results')
+    ap.add_argument('--present-only', action='store_true',
+                    help='judge only the expected cases some input holds')
+    ap.add_argument('results', nargs='+')
     a = ap.parse_args(argv)
     try:
-        with open(a.results, encoding='utf-8', errors='replace') as f:
-            results = parse_results(f.read())
+        results, origin = {}, {}
+        for path in a.results:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                part = parse_results(f.read())
+            for case, st in part.items():
+                if case in results and results[case] != st:
+                    print('mrt4-verdict: %s is %s in %s but %s in %s' % (
+                        case, results[case], origin[case], st, path), file=sys.stderr)
+                    return 2
+                results[case] = st
+                origin.setdefault(case, path)
         rows = read_expected(a.expected, a.gpu)
     except OSError as e:
         print('mrt4-verdict: %s' % e, file=sys.stderr)
         return 2
-    diffs, n = compare(rows, results)
+    diffs, n = compare(rows, results, a.present_only)
     for case, exp, got, kind in diffs:
         print('MRT4 %s %s expected=%s got=%s %s' % (a.gpu, case, exp, got, kind))
+    if n['left_out']:
+        print('MRT4 present-only: expected cases that no input held were left out')
     ok = n['regress'] == 0 and n['missing'] == 0
     print('MRT4 VERDICT %s %s n_match=%d n_regress=%d n_missing=%d' % (
         a.gpu, 'PASS' if ok else 'FAIL', n['match'], n['regress'], n['missing']))
