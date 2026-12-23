@@ -50,6 +50,8 @@ const LOWERED: &[&str] = &[
     "deqp_snbody_tan_fs_mediump_float",
     "deqp_snbody_tan_vs_highp_float",
     "deqp_snbody_tan_vs_mediump_vec4",
+    /* past the 16-bit pair's iand and ior since 667072f1f */
+    "deqp_snbody_atan_vs_mediump_vec4",
 ];
 
 /// The programs the path compiles to Mesa's words while the product
@@ -61,11 +63,8 @@ const PATH_ONLY: &[(&str, &str)] =
 const ATAN2: &str = "a call to a built-in of an overload whose Mesa body is not translated";
 
 /// The programs the path refuses, each with its refusal's text.
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snbody_atan_fs_mediump_atan2vec3", ATAN2),
-    ("deqp_snbody_atan_vs_highp_atan2float", ATAN2),
-    ("deqp_snbody_atan_vs_mediump_vec4", "bi_emit_alu: iand"),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("deqp_snbody_atan_fs_mediump_atan2vec3", ATAN2), ("deqp_snbody_atan_vs_highp_atan2float", ATAN2)];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
