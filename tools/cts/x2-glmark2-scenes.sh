@@ -25,7 +25,13 @@
 # --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y: the glmark2 sample's one-boot A/B
 # image (its Kconfig): one boot runs the scene with gc_tiled_rt off, then on.
 # With CONFIG_GLMARK2_GC_TILED_RT=y as well it is refused (exit 2). The build
-# and record directories get -ab_tiled_rt. One run a scene, without a
+# and record directories get -ab_tiled_rt.
+# CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y is the same for the chain_open_kick
+# knob (gc_debug_set_chain_open_kick): the rows read <sha8>+chain_open_kick=off|on,
+# the directories get -ab_chain_open_kick; it excludes the two gc_tiled_rt
+# options. A console is read by its arm line, so --ab-console and --ab-slice
+# take either knob's (cases.tsv rows 'glmark2 <scene> chain_open_kick=off|on',
+# slice.txt variant=chainkickab). One run a scene, without a
 # selector: a PERF page would hold the on arm only, the console holds both.
 # The scene's rows are read from the run's console, board.sh's
 # <run dir>/console.txt (board.sh fills it from X2_CONSOLE_LOG, which is passed
@@ -171,6 +177,16 @@ ab_scene() {
     if [ -z "$opts" ] || [ "$opts" = '<default>' ]; then printf '%s' "$name"; else printf '%s:%s' "$name" "$opts"; fi
 }
 
+# ab_knob CONSOLE: the knob a one-boot A/B console switched, from the sample's
+# arm line ("glmark2: arm=off: gc_debug_set_<knob>(0) ..."): chain_open_kick
+# (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB), else tiled_rt (the first A/B image,
+# whose lines are unchanged). Sets KNOB.
+KNOB=tiled_rt
+ab_knob() {
+    KNOB=tiled_rt
+    if grep -a -q 'glmark2: arm=[a-z]*: gc_debug_set_chain_open_kick(' "$1" 2> /dev/null; then KNOB=chain_open_kick; fi
+}
+
 # ab_rows CONSOLE COMMIT8 SELECTOR VERDICT: one row an arm and scene into ROWS
 # (scene order of first appearance, off before on), one line a row and an arm
 # into PICS. 1 when the console has no arm-tagged glmark2-frame line.
@@ -178,6 +194,7 @@ ab_rows() {
     local log=$1 c8=$2 sel=$3 verdict=$4 l arm info key us ms sc
     local -A frame=() frames=() fps=() pic=()
     local -a order=() outc=()
+    ab_knob "$log"
     local re_frame='glmark2-frame: arm=(off|on) (.*): ([0-9]+) frames; us per frame: .*, frame ([0-9]+)'
     local re_result='glmark2-result: arm=(off|on) (.*): FPS: ([0-9]+) '
     local re_pic='glmark2-picture: arm=(off|on) (.*): ([^:]*)$'
@@ -203,13 +220,13 @@ ab_rows() {
             if [ -n "${frame[$arm:$key]+x}" ]; then
                 us=${frame[$arm:$key]}
                 ms=$(printf '%d.%03d' $((us / 1000)) $((us % 1000)))
-                ROWS+=("$(printf '%s\t' "$sc" "$c8+tiled_rt=$arm" "$sel" "$verdict" - \
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=$arm" "$sel" "$verdict" - \
                     "console: ${frames[$arm:$key]} frames, FPS ${fps[$arm:$key]:--}" "$ms")")
             else
-                ROWS+=("$(printf '%s\t' "$sc" "$c8+tiled_rt=$arm" "$sel" "$verdict" - \
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=$arm" "$sel" "$verdict" - \
                     "console: no arm=$arm glmark2-frame line for $key" -)")
             fi
-            PICS+=("picture: $sc $c8+tiled_rt=$arm: ${pic[$arm:$key]:-absent}")
+            PICS+=("picture: $sc $c8+$KNOB=$arm: ${pic[$arm:$key]:-absent}")
         done
     done
     PICS+=(${outc[@]+"${outc[@]}"})
@@ -273,13 +290,14 @@ ab_slice_main() {
     python3 -I "$here/check-redaction.py" --files "$log" > /dev/null 2>&1 ||
         die "--ab-slice: $log holds something check-redaction.py flags (address, UART path, ...); redact it (tools/cts/console-redact.py) first"
     ROWS=() PICS=()
-    local chk mode=ab l ms f arm sc dec r st
+    local chk mode=ab l ms f arm sc dec r st kn
     if ab_rows "$log" x x none x; then
         for r in "${ROWS[@]}"; do
             IFS=$'\t' read -r sc f _ _ _ dec ms <<< "$r"
-            arm=${f#*tiled_rt=}
+            arm=${f#*+$KNOB=}
+            kn=$KNOB; [ "$KNOB" = chain_open_kick ] || kn=gc_tiled_rt
             st=Pass; [ "$ms" != - ] || st=NoResult
-            rows+=("$(printf 'glmark2 %s gc_tiled_rt=%s\t%s\t%s\t%s' "$sc" "$arm" "$st" "$ms" "arm=$arm; $dec")")
+            rows+=("$(printf 'glmark2 %s %s=%s\t%s\t%s\t%s' "$sc" "$kn" "$arm" "$st" "$ms" "arm=$arm; $dec")")
         done
     else
         mode=single
@@ -316,7 +334,9 @@ ab_slice_main() {
     {
         hdr "$name: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")"
         printf 'board=x2\nset=glmark2\ncommit=%s\ndate=%s\nresult=cases\nvalue=ms\n' "$commit" "$date"
-        if [ "$mode" = ab ]; then printf 'variant=tiledrtab\n'; fi
+        if [ "$mode" = ab ]; then
+            if [ "$KNOB" = chain_open_kick ]; then printf 'variant=chainkickab\n'; else printf 'variant=tiledrtab\n'; fi
+        fi
     } > "$out/slice.txt"
     {
         hdr "$name: one line per scene and arm, ms a frame, read from the console by tools/cts/x2-glmark2-scenes.sh --ab-slice"
@@ -329,7 +349,9 @@ ab_slice_main() {
         printf '# %s\n\n' "$name"
         printf 'Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.\n\n'
         printf -- '- commit: %s (%s), an origin/main commit; the board images were built from it.\n' "$sha8" "$commit"
-        if [ "$mode" = ab ]; then
+        if [ "$mode" = ab ] && [ "$KNOB" = chain_open_kick ]; then
+            printf -- '- A one-boot A/B image (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB): each scene ran with chain_open_kick (gc_debug_set_chain_open_kick) off, then on. cases.tsv has one row per scene and arm, `glmark2 <scene> chain_open_kick=off|on`; value = ms a frame (the glmark2-frame line, frame us / 1000); slice.txt has `variant=chainkickab`.\n'
+        elif [ "$mode" = ab ]; then
             printf -- '- A one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB): each scene ran with gc_tiled_rt off, then on. cases.tsv has one row per scene and arm, `glmark2 <scene> gc_tiled_rt=off|on`; value = ms a frame (the glmark2-frame line, frame us / 1000); slice.txt has `variant=tiledrtab`.\n'
         else
             printf -- '- A plain single-arm console: no arm. cases.tsv has one row per scene, `glmark2 <scene>`; value = ms a frame (the glmark2-frame line'"'"'s frame time in us / 1000; a console without glmark2-frame lines gives the ms of the scene FPS line); the detail says arm=none.\n'
@@ -548,8 +570,8 @@ unset a
 
 DRY=0 COMMIT=HEAD
 CONFS=() TAG= DSUF=
-CONF_ALLOW=(CONFIG_GLMARK2_GC_TILED_RT CONFIG_GLMARK2_GC_TILED_RT_AB)
-AB=0 KNOB1=0
+CONF_ALLOW=(CONFIG_GLMARK2_GC_TILED_RT CONFIG_GLMARK2_GC_TILED_RT_AB CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+AB=0 KNOB1=0 ABK=tiled_rt ABN=0
 while [ $# -gt 0 ]; do
     case $1 in
     --dry-run) DRY=1; shift ;;
@@ -565,7 +587,12 @@ while [ $# -gt 0 ]; do
         CONFS+=("-D$ckey=$cval")
         if [ "$ckey" = CONFIG_GLMARK2_GC_TILED_RT_AB ] && [ "$cval" = y ]; then
             # the commit column's tag is the arm's, per row (ab_rows)
-            AB=1 DSUF=$DSUF-ab_tiled_rt
+            AB=1 ABN=$((ABN + 1)) DSUF=$DSUF-ab_tiled_rt
+            shift 2
+            continue
+        fi
+        if [ "$ckey" = CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB ] && [ "$cval" = y ]; then
+            AB=1 ABN=$((ABN + 1)) ABK=chain_open_kick DSUF=$DSUF-ab_chain_open_kick
             shift 2
             continue
         fi
@@ -582,6 +609,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
+[ "$ABN" -le 1 ] || die "refused: CONFIG_GLMARK2_GC_TILED_RT_AB=y and CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y exclude each other (one A/B image switches one knob)"
 [ "$AB$KNOB1" != 11 ] || die "refused: CONFIG_GLMARK2_GC_TILED_RT_AB=y and CONFIG_GLMARK2_GC_TILED_RT=y exclude each other (the A/B image sets the knob itself)"
 [ $# -ge 2 ] || die "usage: x2-glmark2-scenes.sh [--dry-run] [--commit <rev>] [--conf KEY=VAL]... <outdir> <scene>..."
 OUT=$1
@@ -695,7 +723,7 @@ run_one() {
             :
         else
             ABNOTES+=("ab: $scene: no arm-tagged glmark2-frame line in ${con:-console.txt (no run directory)}: one row, no arms (set X2_CONSOLE_LOG so board.sh writes console.txt)")
-            row "$scene" "$SHORT$TAG+tiled_rt=ab" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"
+            row "$scene" "$SHORT$TAG+$ABK=ab" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"
         fi
     else
         row "$scene" "$SHORT$TAG" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"

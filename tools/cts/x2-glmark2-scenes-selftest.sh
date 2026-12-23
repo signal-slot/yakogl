@@ -580,6 +580,43 @@ run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y --conf CONFIG_GLMARK2_GC_TI
 rc_is "ab with the single-arm knob: refused (exit 2)" 2 "$rc"
 check "ab with the single-arm knob: the message" "exclude each other" "$out"
 [ ! -s "$STUB_LOG" ] && ok "ab refused: no build, no board call" || bad "ab refused: a stub was called"
+# ---- the chain_open_kick one-boot A/B (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) -----------------
+# the same console with the sample's chain_open_kick arm lines
+CK=$T/ck-console.txt
+sed -e 's/gc_debug_set_tiled_rt(/gc_debug_set_chain_open_kick(/' "$AB" > "$CK"
+abc --ab-console "$CK" --commit "$MAIN2"
+rc_is "ck-console: exit 0" 0 "$rc"
+if [ "$(grep -c "+chain_open_kick=o[nf]*	" <<< "$out")" = 6 ]; then ok "ck-console: six rows"; else bad "ck-console: rows: $out"; fi
+absent "ck-console: no tiled_rt arm tag" "+tiled_rt" "$out"
+check "ck-console: terrain off" "terrain	${MAIN2:0:8}+chain_open_kick=off	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
+check "ck-console: shadow on" "shadow	${MAIN2:0:8}+chain_open_kick=on	none	console only, no verdict line	-	console: 420 frames, FPS 42	23.810" "$out"
+check "ck-console: picture line names the knob" "picture: refract ${MAIN2:0:8}+chain_open_kick=on: " "$out"
+CKFULL=$(printf '%s' "${MAIN2:0:8}")$(printf 'b%.0s' $(seq 32))
+CKF8=${CKFULL:0:8}
+CKS=$T/ck-slices; mkdir -p "$CKS"
+abc --ab-slice "$CK" --commit "$CKFULL" --date 2026-12-23 --suffix chainkick --out "$CKS/2026-12-23-x2-glmark2-$CKF8-chainkick" \
+    --verdict "board.sh x2 ck rc=0 verdict=done boot=kexec-dev"
+rc_is "ck-slice: exit 0" 0 "$rc"
+CD=$CKS/2026-12-23-x2-glmark2-$CKF8-chainkick
+check "ck-slice: terrain off row" "glmark2 terrain chain_open_kick=off	Pass	111.100" "$(cat "$CD/cases.tsv")"
+check "ck-slice: terrain on row" "glmark2 terrain chain_open_kick=on	Pass	100.000" "$(cat "$CD/cases.tsv")"
+absent "ck-slice: no gc_tiled_rt row" "gc_tiled_rt" "$(cat "$CD/cases.tsv")"
+[ "$(grep -c '^glmark2 ' "$CD/cases.tsv")" = 6 ] && ok "ck-slice: a row a scene and arm" || bad "ck-slice: rows"
+check "ck-slice: variant" "variant=chainkickab" "$(cat "$CD/slice.txt")"
+check "ck-slice: README names the knob" "CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB" "$(cat "$CD/README.md")"
+if python3 -I "$HERE/slices.py" check "$CD" > "$T/sl.out" 2>&1; then ok "ck-slice: slices.py check passes"; else bad "ck-slice: check: $(cat "$T/sl.out")"; fi
+# the jump path: the image gets the option, the directories the suffix, the A/B knobs exclude each other
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y "$T/ock" terrain
+rc_is "ck jump: dry run exit 0" 0 "$rc"
+check "ck jump: option passed to west build" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y" "$(grep '^west' "$STUB_LOG")"
+[ -d "$T/ock/terrain-ab_chain_open_kick" ] && ok "ck jump: record dir suffixed" || bad "ck jump: no $T/ock/terrain-ab_chain_open_kick"
+absent "ck jump: no tiled_rt tag" "+tiled_rt" "$out"
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/ock2" terrain
+rc_is "ck jump with the tiled_rt A/B: refused (exit 2)" 2 "$rc"
+check "ck jump with the tiled_rt A/B: the message" "exclude each other" "$out"
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/ock3" terrain
+rc_is "ck jump with the single-arm knob: refused (exit 2)" 2 "$rc"
+
 # ---- --ab-slice: the console as a slice directory ----------------------------------------
 FULL=$(printf '%s' "${MAIN2:0:8}" | cut -c1-8)$(printf 'a%.0s' $(seq 32))
 F8=${FULL:0:8}

@@ -164,6 +164,22 @@ extern "C" void gl_set_reattach_same_keeps(int on); /* src/gl/framebuffer.rs, no
 #if defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
 extern "C" void gc_debug_set_tiled_rt(int on); /* the Vivante backend's test knob */
 #endif
+#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's test knob */
+#endif
+/* A one-boot A/B image: the list runs once with a knob off, once on, every
+ * per-scene line tagged "arm=off|on". GLMARK2_GC_TILED_RT_AB switches
+ * gc_tiled_rt, GLMARK2_GC_CHAIN_OPEN_KICK_AB switches chain_open_kick; the
+ * arm lines differ only in the knob they name. */
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) && defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+#error "CONFIG_GLMARK2_GC_TILED_RT_AB and CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB exclude each other"
+#endif
+#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) && defined(CONFIG_GLMARK2_GC_TILED_RT)
+#error "CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB and CONFIG_GLMARK2_GC_TILED_RT exclude each other"
+#endif
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+#define GLMARK2_KNOB_AB 1
+#endif
 #if defined(CONFIG_YAKOGL_GPU_V3D)
 extern "C" {
 #include "zephyr_v3d.h" /* YakoGL src/osal: osal_v3d_last_completed_job_us */
@@ -1407,7 +1423,7 @@ public:
         }
 #endif
         MainLoop::log_scene_result(); /* upstream's own line, unchanged */
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
         print_arm_result();
 #endif
         print_cost();
@@ -1522,7 +1538,7 @@ private:
                (std::string(s_arm) + when).c_str(), line);
     }
 
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
     /* Upstream's result line once more, with the arm tag its own lacks:
      * the FPS integer and the frame time (main-loop.cpp:178, from the same
      * Scene::stats()), the time in whole us. */
@@ -1971,7 +1987,7 @@ int run()
         return -EINVAL;
     }
 #endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
     /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
      * with gc_tiled_rt off, then again with it on. Each scene sets its
      * targets up anew, so the on arm draws as the CONFIG_GLMARK2_GC_TILED_RT
@@ -1984,12 +2000,19 @@ int run()
     Outcomes outs[ARMS];
     unsigned int scores[ARMS];
     for (int arm = 0; arm < ARMS; arm++) {
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
         s_arm = arm == 0 ? "arm=off " : "arm=on ";
+#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+        gc_debug_set_chain_open_kick(arm);
+#define GLMARK2_AB_KNOB "gc_debug_set_chain_open_kick"
+#else
         gc_debug_set_tiled_rt(arm);
+#define GLMARK2_AB_KNOB "gc_debug_set_tiled_rt"
+#endif
         /* the knob line of the arm; worded apart from the single-arm image's
-         * "gc_tiled_rt=1" line, which tools read as a knob-on image */
-        printk("glmark2: arm=%s: gc_debug_set_tiled_rt(%d) (one boot, both arms; a measurement, "
+         * "gc_tiled_rt=1" line, which tools read as a knob-on image; the
+         * knob's name in it tells tools which knob the arms switch */
+        printk("glmark2: arm=%s: " GLMARK2_AB_KNOB "(%d) (one boot, both arms; a measurement, "
                "not a score)\n",
                arm == 0 ? "off" : "on", arm);
 #endif
@@ -1997,7 +2020,7 @@ int run()
         while (loop.step()) {
         }
         scores[arm] = loop.score();
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
         printk("glmark2: arm=%s: score %u, ran %u, failed %u, unsupported %u\n", arm == 0 ? "off" : "on",
                scores[arm], outs[arm].ran, outs[arm].failed, outs[arm].unsupported);
 #endif
@@ -2022,7 +2045,7 @@ int run()
     /* An entry with an empty scene name only sets options and never reaches
      * log_scene_result, so the outcomes are what is compared. */
     const unsigned int seen = out.ran + out.failed + out.unsupported;
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
     /* the off arm's outcomes are its console line; the pass needs it too */
     const bool off_pass = outs[0].ran != 0 && outs[0].failed == 0 && scores[0] != 0;
 #else
@@ -2065,7 +2088,7 @@ int run()
     board_result(YK_RECORD_KIND_GLMARK2, rec[0], rec[1], rec[2]);
     store_gl_error_record(gl_errors);
     if (page.asked) {
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
         /* a page holds one arm's scenes: the on arm's */
         printk("glmark2: arm=on: GM page 0x%02x holds the on arm only (no room for both; the off "
                "arm is on the console)\n",
@@ -2074,7 +2097,7 @@ int run()
         store_gm_page(page, out.scenes);
     }
 #if defined(GM_PERF)
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#if defined(GLMARK2_KNOB_AB)
     if (s_perf.asked) {
         printk("glmark2: arm=on: the PERF page is the on arm's last scene (the off arm's is its "
                "glmark2-perf line)\n");

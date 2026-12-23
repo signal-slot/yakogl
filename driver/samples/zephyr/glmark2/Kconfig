@@ -93,6 +93,25 @@ config GLMARK2_GC_TILED_RT_AB
 	  tools/cts/x2-glmark2-scenes.sh reads the console into one table row an
 	  arm. Excludes GLMARK2_GC_TILED_RT. A measurement knob: off for a score.
 
+config GLMARK2_GC_CHAIN_OPEN_KICK_AB
+	bool "GC7000: one boot runs the scenes with chain_open_kick off, then on (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	depends on !GLMARK2_GC_TILED_RT
+	depends on !GLMARK2_GC_TILED_RT_AB
+	select YAKOGL_TEST_KNOBS
+	help
+	  Runs the benchmark list twice in one boot like GLMARK2_GC_TILED_RT_AB,
+	  but the knob is the Vivante backend's chain_open_kick
+	  (gc_debug_set_chain_open_kick(0|1), docs/notes/gc-kick-continue.md C5:
+	  a mipmap chain stays in the open kick, terrain's 11 kicks down to 1):
+	  arm off after gc_debug_set_chain_open_kick(0), arm on after (1). The
+	  console lines have the same "arm=off|on" form; the arm line names
+	  "gc_debug_set_chain_open_kick(0|1)". The end block, the GLMARK2 record
+	  and a GM or PERF page are the on arm's; the run passes only when both
+	  arms do. tools/cts/x2-glmark2-scenes.sh reads the console into one row
+	  an arm ("<scene> chain_open_kick=off|on"). Excludes GLMARK2_GC_TILED_RT
+	  and GLMARK2_GC_TILED_RT_AB. A measurement knob: off for a score.
+
 config GLMARK2_HWPERF_SCENE
 	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
 	default ""
