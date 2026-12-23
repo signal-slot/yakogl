@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_fragment as dEQP-GLES2 writes it: taken verbatim from the DEQP_ES2_PROGRAMS harvest (tools/cts/deqp-es2-programs.sh, program 86fb7b028ae129ed) at VK-GL-CTS 93bca01.
