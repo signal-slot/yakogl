@@ -1,3 +1,5 @@
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -11,7 +13,8 @@
 //! --instrument shim` (Mesa 26.2.1's G610 drm-shim, `--uniform-values`) and is
 //! identical on the G310v2 (`tools/mali/g310_check.sh`).
 //!
-//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! A reference the compiler refuses is `#[ignore]`d (without the shader NIR
+//! path, for one of [`SNIR_LOWERED`]). `contract` checks every
 //! `deqp_opform_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other
 //! words than Mesa's) keeps compiling, and every other one compiles or is
@@ -24,7 +27,13 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_opform
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row, src/shaderc/online/mali/snir/, issue #11251,
+//! docs/notes/mali-shader-nir.md) the pair of each of [`SNIR_LOWERED`] is
+//! byte-equal too: the references plan #435 item opform-refs drew for
+//! ARITH_OPFORM's largest class on the T6 (dEQP cases the old path refuses
+//! with an operand form, whose programs the shader NIR path compiles to
+//! Mesa's words in both stages).
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -71,6 +80,36 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
+/// The references the shader NIR path compiles byte-equal in the product
+/// (`mali-shader-nir`), which the old path refuses, without the
+/// `deqp_opform_` prefix: the ten plan #435 opform-refs drew
+/// (ARITH_OPFORM class ii), and `conv_vec3`, `ret_dynamic` and
+/// `rnd_constneg85` of plan #387's set.
+const SNIR_LOWERED: &[&str] = &[
+    "bexpr_comb6",
+    "cmp_frag24",
+    "cond_comb82",
+    "conv_vec3",
+    "mat_add_clowp_m3f",
+    "mat_div_lowp_m4m4",
+    "mat_divas_lowp_m4",
+    "ret_dynamic",
+    "rnd_constneg85",
+    "sconv_comb51",
+    "sconv_frag24",
+    "tex_frag60",
+    "trig_frag60",
+];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(feature = "mali-shader-nir") {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -98,7 +137,7 @@ fn clamp_vec3_float() {
 /// `vec3(bool, float, int)` of the shader library's conversions: the `b2f`
 /// of a mask that is not an fp16 compare (class BM).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
 fn conv_vec3() {
     mali_ref::assert_matches("deqp_opform_conv_vec3");
 }
@@ -147,7 +186,7 @@ fn mul_float_vec4() {
 /// `return` between two `gl_FragColor` writes under `v.x + v.y >= 0.0`:
 /// a flattened `if` whose compare reads a computed lane (class IF).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
 fn ret_dynamic() {
     mali_ref::assert_matches("deqp_opform_ret_dynamic");
 }
@@ -163,7 +202,7 @@ fn ret_never() {
 /// negation of a constant/lane pair and an operation second in a sum
 /// (class CN).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
 fn rnd_constneg85() {
     mali_ref::assert_matches("deqp_opform_rnd_constneg85");
 }
@@ -227,8 +266,26 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// Each of [`SNIR_LOWERED`] is byte-equal in the product with the shader
+/// NIR path, the FAU words included.
+#[test]
+#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the shader NIR path's; checked by contract")]
+fn snir_lowered() {
+    let mut bad = Vec::new();
+    for name in SNIR_LOWERED {
+        let name = format!("deqp_opform_{name}");
+        match std::panic::catch_unwind(|| mali_ref::outcome(&name)) {
+            Ok(Ok(d)) if d.is_empty() => {}
+            Ok(Ok(d)) => bad.push(format!("{name}: differs:\n  {}", d.join("\n  "))),
+            Ok(Err(e)) => bad.push(format!("{name}: refused: {e}")),
+            Err(_) => bad.push(format!("{name}: the compile panicked")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// The contract of every `deqp_opform_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_opform_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_opform_", &lowered(), DIFFERS);
 }
