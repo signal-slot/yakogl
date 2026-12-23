@@ -26532,8 +26532,9 @@ void gl_test_log(const char *line)
  * gl_test_lane_z_ab: when the harness sets it non-zero (the DK image with
  * CONFIG_GL_TEST_MP2_LANE_Z_AB=y, beside CONFIG_GL_TEST_MP2_CASES), the
  * selected cases run ten times on the harness context, once an arm, in the
- * order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 7, 0 (10 fs-dp-split and 11
- * vs-zw-split come before the flop reset; 8 and 9, LANE_Z_VS_8B8_INIT and
+ * order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0 (10 fs-dp-split, 11
+ * vs-zw-split and 13 vs-out-split (the VS split also covers lanes z/w of output
+ * registers) come before the flop reset; 8 and 9, LANE_Z_VS_8B8_INIT and
  * LANE_Z_USC_CONTROL_INIT, write one more context-init state each; plan
  * #548's knob-modes-89; the flop-reset arm 7 stays last): the profile's, dual16-sh-config,
  * ps-msaa-config-init, the profile's again (after 5 and 6), flop-reset
@@ -26547,7 +26548,8 @@ void gl_test_log(const char *line)
  * constant-file-int rc R3, fs-zw-split rc R4, dual16-sh-config rc R5,
  * ps-msaa-config-init rc R6, profile-first rc R0a,
  * profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8,
- * usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11" line (the newest
+ * usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11,
+ * vs-out-split rc R13" line (the newest
  * fields are last, so a reader of the first ones keeps working). A field
  * whose arm does not run (R1-R4) reads "-". "profile rc R0" is the last
  * arm's, the one after the flop reset; R0a is the first arm's, R0b the
@@ -26573,6 +26575,7 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		   { 9, "usc-control-init" }, { 0, "profile" },
 		   { 10, "fs-dp-split" }, { 0, "profile" },
 		   { 11, "vs-zw-split" }, { 0, "profile" },
+		   { 13, "vs-out-split" }, { 0, "profile" },
 		   { 7, "flop-reset" }, { 0, "profile" } };
 	enum { NARMS = sizeof(arms) / sizeof(arms[0]) };
 	int rcs[NARMS];
@@ -26594,9 +26597,9 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		"dual16-sh-config rc %d, ps-msaa-config-init rc %d, "
 		"profile-first rc %d, profile-before-flop-reset rc %d, flop-reset rc %d, "
 		"vs-8b8-init rc %d, usc-control-init rc %d, "
-		"fs-dp-split rc %d, vs-zw-split rc %d\n",
+		"fs-dp-split rc %d, vs-zw-split rc %d, vs-out-split rc %d\n",
 		none, none, rcs[NARMS - 1], none, none, rcs[1], rcs[2], rcs[0], rcs[NARMS - 3],
-		rcs[NARMS - 2], rcs[4], rcs[6], rcs[8], rcs[10]);
+		rcs[NARMS - 2], rcs[4], rcs[6], rcs[8], rcs[10], rcs[12]);
 	return rcs[NARMS - 1];
 }
 #endif
