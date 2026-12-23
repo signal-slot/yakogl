@@ -242,9 +242,9 @@ config DEQP_MP2_LANE_Z
 	  product never sets it.
 
 config DEQP_MP2_LANE_Z_MODE
-	int "Lane-z literal mode (0 = the profile's, 1-8 = the knob's modes)"
+	int "Lane-z literal mode (0 = the profile's, 1-11 = the knob's modes)"
 	depends on DEQP_MP2_LANE_Z
-	range 0 8
+	range 0 11
 	default 0
 	help
 	  The mode gc_debug_set_lane_z_literals gets. 0 leaves the library's
@@ -254,9 +254,12 @@ config DEQP_MP2_LANE_Z_MODE
 	  wide-mask integer literals too, 4 mode 3 with no fragment mul/mad
 	  result in lanes z and w, 5 the dual16 SH_CONFIG bits on the ST row,
 	  6 Mesa's context-init PS_MSAA_CONFIG word, 7 galcore's flop-reset
-	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init.
+	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init,
+	  9 GL_USC_CONTROL in the context init, 10 fs-dp-split (mode 4, and no
+	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
+	  and no vertex mul/mad/dp result in lanes z and w).
 	  The call is made once in main.cpp before the first context; modes
-	  5-8 are read when a frame opens or the draw state is written, so
+	  5-9 are read when a frame opens or the draw state is written, so
 	  they take effect from the first frame.
 endmenu
 menu "deqp on the Raspberry Pi 4 (V3D)"
@@ -395,7 +398,7 @@ config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
-	range 0 8
+	range 0 11
 	default 0
 	help
 	  Non-zero calls the library's test knob
@@ -408,8 +411,10 @@ config DEQP_MP2_LANE_Z_MODE
 	  wide-mask integer literals too, 4 mode 3 with no fragment mul/mad
 	  result in lanes z and w, 5 the dual16 SH_CONFIG bits on the ST row,
 	  6 Mesa's context-init PS_MSAA_CONFIG word, 7 galcore's flop-reset
-	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init
-	  (modes 7 and 8 as the knob file names them today). 0 (the default) calls
+	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init,
+	  9 GL_USC_CONTROL in the context init, 10 fs-dp-split (mode 4, and no
+	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
+	  and no vertex mul/mad/dp result in lanes z and w). 0 (the default) calls
 	  nothing and prints "deqp: lane-z mode=0". A board session builds
 	  one image per mode, e.g. -DCONFIG_DEQP_MP2_LANE_Z_MODE=6 in the
 	  image's build. A test knob: a product never sets it.
