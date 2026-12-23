@@ -338,6 +338,9 @@ pub(super) fn grafts(
         let mut n = 1;
         tree[0] = src.val;
         let mut k = 0;
+        /* what the reads at run-time indices in the tree read */
+        let mut indexed = [ValueId(0); 64];
+        let mut ni = 0;
         while k < n {
             let v = tree[k];
             k += 1;
@@ -348,6 +351,13 @@ pub(super) fn grafts(
             /* a built-in's argument that is a matrix product: a leaf
              * ([`arg_product`]) */
             if arg_product(m, chain, calls, v) {
+                continue;
+            }
+            /* a read at run-time indices, made whole where it is read
+             * (aggregates.rs): its compares and selects are none of the
+             * tree's; its elements and indices are what it reads */
+            if let Some(x) = super::aggregates::index_read_values(m, chain, v, &mut indexed[ni..]) {
+                ni += x;
                 continue;
             }
             if let Some(&Op::Alu(a, srcs)) = m.def(v) {
@@ -378,7 +388,7 @@ pub(super) fn grafts(
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
                     || (arg_product(m, chain, calls, v) && product_reads_local(m, v, local))
-            })
+            }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
             if in_look_up {

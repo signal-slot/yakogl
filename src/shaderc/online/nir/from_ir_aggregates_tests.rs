@@ -1301,8 +1301,8 @@ fn array_shapes_outside_the_rules_are_refused_by_name() {
     };
     let cases: &[(&str, &str)] = &[
         (
-            "arr[0] = a_pos.x; arr[1] = a_pos.y; v_c = vec4(arr[u_i + 1]);",
-            "a run-time index that is no variable's read",
+            "arr[0] = a_pos.x; arr[1] = a_pos.y; v_c = vec4(arr[int(floor(a_pos.z))]);",
+            "a run-time index that is an expression of a form not built",
         ),
         ("arr[0] = a_pos.x; arr[1] = a_pos.y; v_c = a_pos;", "an array or structure local never read"),
     ];
