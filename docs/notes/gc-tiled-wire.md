@@ -39,8 +39,9 @@ Sources:
 W1 to W5 are in the tree, behind the knob `gc_tiled_rt` (`gc_debug_set_tiled_rt`,
 `test-knobs`, default off; gl_test and glmark2 set it with
 `CONFIG_GL_TEST_GC_TILED_RT` and `CONFIG_GLMARK2_GC_TILED_RT`). With the knob
-off every stream is today's. No board has run them: see
-`x2-glmark2-slow-scenes.md`.
+off every stream is today's. The X2 has run them since: the slices are named
+in "What the X2 slices say" below, and `x2-glmark2-slow-scenes.md` holds the
+method.
 
 | item | where | host test |
 |---|---|---|
@@ -121,8 +122,8 @@ Where the code differs from the design below:
 Everything below is behind a knob that defaults to **off**; with every knob
 off the streams are today's. The counts are host counts from the stand-in
 OSAL of `tests/gc_scene_kicks_tiled.rs` and `tests/gc_tiled_chain_wire.rs`
-(warm frame, the most over frames 3..=6), not board measurements. The X2 has
-not run any of these knob settings green (`x2-glmark2-slow-scenes.md`).
+(warm frame, the most over frames 3..=6), not board measurements. The X2 slices of `gc_tiled_rt` are named in "What the
+X2 slices say" below.
 
 | item | landed | knob (default) | host counts and tests |
 |---|---|---|---|
@@ -130,6 +131,10 @@ not run any of these knob settings green (`x2-glmark2-slow-scenes.md`).
 | C5, the mipmap chain in the open kick (`gc-kick-continue.md`) | `b83a1add8`; made a `test-knobs` C knob a board image can set by `a9653e46b` | `gc_chain_open_kick`, `gc_debug_set_chain_open_kick` (off) | Terrain 11 kicks to 1 and its 11 waits to 0 (`tests/gc_chain_open_kick.rs:110`); shadow 2 to 2 (`:116`); refract 3 to 2 kicks (`:124`). With rt + sample + C5 on, terrain's RS is 2 tile-in, 2 copy back, 9 other = **13** (`gc_scene_kicks_tiled.rs:248`; one tile-in less than without C5, the copy backs stay), refract 4 RS fills and 12 draws as before (`:300`). |
 | W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow does not move, and refract's copy back (W12a's shadow arm) goes as terrain's do (`:123`). |
 | W12 and W12a, depth textures tiled | W12a groundwork `9f77146da` (`ds_cache` resolves and seeds a `SuperTiled` surface through `depth_format`); the no-colour arm `44d81e41f` | `gc_tiled_rt` (off) | Shadow's depth pass takes the super-tiled depth surface and early depth: 1 draw in each of the tiled-shadow and early-depth columns, kicks, waits and RS jobs as off (`gc_scene_kicks_tiled.rs:274`, `:310`; `tests/gc_tiled_rt.rs:1032`). **The shadow arm** (item w12a-depth-tiled, behind `gc_tiled_rt`): `tiled_rt_spec` takes a depth texture as well as a PE-private depth (`ds_cache::shadow_depth_tiled_ok`), so refract's distance pass renders into a tiled colour shadow over a super-tiled depth texture with early depth, its span ending with a copy back, and no kick or wait added; the depth texture gets no depth TS (`backend::ds_fast_clear_of`; W12b's). The window samples it in place in dtpu modes 1 and 4; the other modes take the CPU resolve through `layout::depth_offset` (`tests/gc_tiled_rt.rs` `w12a_*`, `tests/gc_scene_kicks_tiled.rs` refract). |
+| W7, TS buffer of a shadow colour surface | item w7-ts-color | `gc_tiled_rt` (off) | Wired: each W4 shadow carries a 128B TILED TS buffer, never valid. Tests: `tests/gc_tiled_rt.rs` (`w7_*`), `tests/gc_tiled_ez_golden.rs`, `tests/gc_ts_words.rs`, `tests/gc_ts_sizes.rs`. |
+| W8, TS fast colour clear and the TS-sourced resolve | item w8-ts-pe-update | `gc_tiled_rt` (off) | Wired: the PE updates the TS on a draw, with `AUTO_DISABLE`. Tests: `tests/gc_tiled_rt.rs`, `tests/gc_ts_fast_clear.rs`, `tests/gc_ts_resolve_interp.rs`, `tests/gc_scene_kicks_tiled.rs`. |
+| W9, depth TS and fast depth clear of PE-private depth | item w9-ts-depth | `gc_tiled_rt` (off) | Wired on the host: the depth fast clear and the in-place resolve. Tests: `tests/gc_tiled_rt.rs`, `tests/gc_ts_fast_clear.rs`, `tests/gc_ts_resolve_interp.rs`. No probe selector covers the depth TS. |
+| W12a, SuperTiled depth textures for shadow draws | item w12a-depth-tiled (after super-order-depth) | `gc_tiled_rt` (off) | Wired: refract's distance pass takes a tiled colour shadow over a super-tiled depth texture. Tests: `tests/gc_tiled_rt.rs` (`w12a_*`), `tests/gc_depth_super_order.rs`, `tests/gc_depth_view_tiled_rt.rs`, `tests/gc_scene_kicks_tiled.rs`. |
 | W12b, the TS-aware CPU depth read | `25674e9c8` (`depth_format::read_super_tiled_ts`), tests `6a3f36a5f` | none: **not wired**; `src/` has no caller | Bit-exact against the full read on synthetic and seeded random tile status (`tests/gc_depth_format_ts.rs:162`, `tests/gc_depth_format_ts_props.rs:102`). Needs W9's depth TS and the unanswered probe gate (W12's "Gate answer"). |
 
 Terrain's RS total by knob setting (tile-in / copy back / other), from the
@@ -147,8 +152,31 @@ with C5 (14, or 13 with C5); only W11's `gc_tiled_chain` removes them. Shadow
 is the same in every setting but for its depth-only draw (W12a's no-colour
 arm); refract gains its tiled shadow draw and copy back with `gc_tiled_rt`
 (W12a's shadow arm), the copy back going with `gc_tiled_chain`, and C5's
-kick. W6 (the knob on by default) and W7 to W9
-are not decided here.
+kick. W7 to W9 and W12a are wired behind `gc_tiled_rt`, which stays default
+off. W6 (the knob on by default) is not decided here: it waits for plan #351's
+i.MX8MP dEQP-GLES2 board run.
+
+### What the X2 slices say
+
+The knob does not make the slow scenes faster by itself. The figures stay in
+the slices; this is what they show, in words.
+
+- **Terrain** is held by the CPU waiting on GPU kicks, not by fragment work
+  or by anything the tiled targets remove (the host pin is
+  `tests/gc_chain_open_kick.rs`). With the knob on at one screen buffer
+  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) terrain did not
+  move measurably. At 3 screen buffers with W12a
+  (`tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`) it barely moves,
+  and its knob-on picture is wrong; that defect is open and waits for plan
+  #351's board run.
+- **Shadow and refract** are held by the display at one screen buffer (the
+  `ab-ts` slice): the knob cannot show there. At 3 screen buffers with W12a
+  (the `abw12a` slice), refract is faster with a matching picture and shadow
+  is slightly faster.
+- **Tile status with the MMU off** is answered: the set-up is MMUv2 with the
+  carve-out identity-mapped, and the colour TS works (`gc-ts-probe.md`). The
+  PE updating the TS (W8) and the depth TS (W9) were drawn in those two
+  slices; W9's own check is not a probe selector.
 
 ## Answer in short
 
@@ -1394,8 +1422,9 @@ opened them (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)").
 `slint-launcher` runs with autostart on, and `tools/board.sh x2 run` refuses a
 jump while a container runs; the plan's rules forbid stopping it and the owner
 did not answer. No measurement exists (`x2-glmark2-slow-scenes.md`, "Stop,
-2026-11-25: session A not run"). **W6, W7, W8 and W9 stay undecided because
-session A stopped.** The rule for when a session runs (noise threshold
+2026-11-25: session A not run"). **W6 stays undecided (it waits for plan #351); W7 to W9 are
+wired behind the knob, default off (the slices are named under "What the X2
+slices say").** The rule for when a session runs (noise threshold
 +-3 ms per scene; the table's W6 to W9 rows above hold the gates):
 
 - W6 (default on): go if session A is green, the on arm's pictures match, and
@@ -1411,14 +1440,14 @@ session A stopped.** The rule for when a session runs (noise threshold
   hold; drop with W7. The probe half is met with `AUTO_DISABLE` (arm 1
   `YES`, item x2-ts-probe-d).
 - W9: go only after W8 and a depth-TS check on an X2 run; otherwise hold; drop
-  with W8. Session A moves only W6. **Host-only:** built behind
-  `gc_tiled_rt` (item w9-ts-depth); the depth-TS board check is not
-  answered by any probe selector (`gc-ts-probe.md`), so it stays behind the
-  knob until an X2 run answers it.
+  with W8. Session A moves only W6. **Wired:** behind `gc_tiled_rt` (item
+  w9-ts-depth, default off); no probe selector covers the depth TS
+  (`gc-ts-probe.md`), so the knob stays off by default.
 - W12a: go only after the CPU depth paths use the order case 247 mode 1
   found (`Interleaved`, item x2-ts-probe-d): **met** (item
   super-order-depth), and W12a is built behind `gc_tiled_rt` (item
-  w12a-depth-tiled); an X2 A/B run of shadow and refract is next. W12b with
+  w12a-depth-tiled); the X2 A/B run of shadow and refract is the `abw12a`
+  slice. W12b with
   W9.
 
 The X2 session that W4 and W5 name ("Board check (session A ...)", above). It
