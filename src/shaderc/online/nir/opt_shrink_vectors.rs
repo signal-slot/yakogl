@@ -338,6 +338,7 @@ fn opt_shrink_vectors_intrinsic(sh: &mut Shader, i: InstrId) -> bool {
         NirIntrinsic::LoadUbo
         | NirIntrinsic::LoadInput
         | NirIntrinsic::LoadInterpolatedInput
+        | NirIntrinsic::LoadScratch
         | NirIntrinsic::LoadAttributePan => {
             let def = sh.instr(i).def;
             if !shrink_dest_to_read_mask(sh, def) {
