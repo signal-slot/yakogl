@@ -504,18 +504,13 @@ prefix; the figures are not copied here):
 | --- | --- | --- | --- | --- |
 | gl_test set | `7abb37b1` | `2026-12-13-mp2-gltest-7abb37b1` | `20261213-1717-gltest-set-7abb37b1` | `mp2-gltest-diff:` in that slice's `README.md` (the same for both runs) |
 | gl_test set | `2f540d98` | `2026-12-15-mp2-gltest-2f540d98` | `20261215-0156-gltest-set-2f540d98` | `mp2-gltest-diff:` per run in that slice's `README.md` |
-| dEQP-GLES2, 138 shards in six parts | `7abb37b1` | `2026-12-12-mp2-gles2-7abb37b1-shards000-022`, `-shards023-045`, `-shards046-068`, `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `-shards092-114`, `-shards115-137` | `20261212-HHMM-shard-NNNN-7abb37b1` and `20261213-HHMM-shard-NNNN-7abb37b1` per shard | `mp2-p9-diff:` once per part, in the commit message of the commit that added the part (`4314356a9`, `3235eae20`, `5f67a1b57`, `c6f7c34d3`, `2bab7d339`, `83811a17a`); not in the slices |
+| dEQP-GLES2, 138 shards in six parts | `7abb37b1` | `2026-12-12-mp2-gles2-7abb37b1-shards000-022`, `-shards023-045`, `-shards046-068`, `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `-shards092-114`, `-shards115-137` | `20261212-HHMM-shard-NNNN-7abb37b1` and `20261213-HHMM-shard-NNNN-7abb37b1` per shard | `mp2-p9-diff:` once per part, in the commit message of the commit that added the part (`4314356a9`, `3235eae20`, `5f67a1b57`, `c6f7c34d3`, `2bab7d339`, `83811a17a`); the whole-sweep line over all 138 shard logs is in the body of the commit whose subject is "docs: stm32mp257f-dk-lane-z.md points at the whole-sweep mp2-p9-diff lines of the 7abb37b1 and f2538b20 sweeps"; not in the slices |
 | dEQP-GLES2, parts 1 to 3 only | `2f540d98` | `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `-shards023-045`, `-shards046-068` | `gles2-2f540d98-p1`, `gles2-2f540d98-shards023-045`, `gles2-2f540d98-shards046-068` | `mp2-p9-diff:` in the commit message of each part (`36bcf9250`, `ab193555d`, `9256005df`); not in the slices |
-| dEQP-GLES2, 138 shards in six parts, z/w split default | `f2538b20` | `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `-shards115-137` | per shard, see each README | no `mp2-p9-diff:` line in the slices or in the commit messages (`55defd6b0`, `16cafc922`, `2b121ebf4`, `d3b248c88`, `0ee139bb5`, `e7fdd7075`) |
+| dEQP-GLES2, 138 shards in six parts, z/w split default | `f2538b20` | `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `-shards115-137` | per shard, see each README | no per-part `mp2-p9-diff:` line (parts `55defd6b0`, `16cafc922`, `2b121ebf4`, `d3b248c88`, `0ee139bb5`, `e7fdd7075`); the whole-sweep line over all 138 shard logs is in the body of the commit whose subject is "docs: stm32mp257f-dk-lane-z.md points at the whole-sweep mp2-p9-diff lines of the 7abb37b1 and f2538b20 sweeps" |
 
 What is missing, not invented:
 
 - gl_test 6, 11, 47, 182, 189 alone and the fragment-arithmetic and
   `texture.filtering.2d` shards at `1258e7c7`: records only (section 2), no
   slice, no kept `mp2-gltest-diff:` line.
-- One `mp2-p9-diff:` line over the whole 138-shard sweep: none is kept for any
-  commit; each part has its own line. A whole-sweep line would come from
-  `tools/cts/mp2-p9-diff.py --report-only` over all 138 shard logs of one
-  commit's slices (the `7abb37b1` ones are complete); that run would produce
-  it. The `f2538b20` sweep has no part line either.
 - The `2f540d98` sweep stops at part 3; parts 4 to 6 were not run there.
