@@ -351,3 +351,29 @@ fn every_arm_reads_ignored_with_ts_read_off() {
         assert_eq!(r.k3_d, detile_b(arm.super_tiled), "arm {n}: K3 ignores the TS too");
     }
 }
+
+#[test]
+fn the_probe_surface_is_colour_so_it_keeps_the_drm_order() {
+    // The probe's S is a colour target: its super-tiles stay in
+    // `layout::offset`'s order. A super-tiled *depth* surface uses
+    // `layout::depth_offset` (the Interleaved order), which differs on it;
+    // depth_dump's tests pin that side.
+    assert_eq!(layout::SUPER_ORDER, SuperOrder::Drm);
+    assert_eq!(layout::DEPTH_SUPER_ORDER, SuperOrder::Interleaved);
+    let stride = layout::stride(Layout::SuperTiled, PROBE_SIDE, 4, true);
+    let differs = (0..PROBE_SIDE).any(|y| {
+        (0..PROBE_SIDE).any(|x| {
+            layout::offset(Layout::SuperTiled, x, y, 4, stride)
+                != layout::depth_offset(Layout::SuperTiled, x, y, 4, stride)
+        })
+    });
+    assert!(differs, "the two orders must differ on the 64x64 probe, or arm 3 pins nothing");
+    for y in 0..PROBE_SIDE {
+        for x in 0..PROBE_SIDE {
+            assert_eq!(
+                layout::offset(Layout::Tiled, x, y, 4, stride),
+                layout::depth_offset(Layout::Tiled, x, y, 4, stride)
+            );
+        }
+    }
+}

@@ -284,6 +284,12 @@ mod tests {
         move |x, y| layout::offset_in(Layout::SuperTiled, order, x, y, 4, 256) / 4
     }
 
+    /// A super-tiled depth surface as the hardware lays it out:
+    /// `layout::depth_offset` (the Interleaved order), not colour's Drm one.
+    fn depth_sup(x: u32, y: u32) -> usize {
+        layout::depth_offset(Layout::SuperTiled, x, y, 4, 256) / 4
+    }
+
     // ---- the C twin (gl_test_probe_decode.inc), transcribed ----
     fn pd_pack16(lo: u32, hi: u32) -> u32 {
         (lo & 0xffff) | (hi & 0xffff) << 16
@@ -329,12 +335,8 @@ mod tests {
 
     #[test]
     fn ramp_under_each_mode_gives_its_pages() {
-        let cases: [Case; 4] = [
-            (3, Box::new(row), 2),
-            (0, Box::new(row), 2),
-            (1, Box::new(sup(SuperOrder::Drm)), 4),
-            (2, Box::new(sup(SuperOrder::Interleaved)), 5),
-        ];
+        let cases: [Case; 4] =
+            [(3, Box::new(row), 2), (0, Box::new(row), 2), (1, Box::new(depth_sup), 5), (2, Box::new(depth_sup), 5)];
         for (mode, map, code) in cases {
             let d = dump(mode, &bytes(&ramp(&*map)), CLEAR, 0).unwrap();
             assert_eq!(d.page_a.0, 0xc0 + mode as u8);
@@ -350,6 +352,22 @@ mod tests {
             assert_eq!(d.page_b.1[2], (i as u64) << 16 | z as u64);
             assert_eq!(d.page_b.1[0], d.result.crc as u64);
         }
+    }
+
+    #[test]
+    fn depth_order_is_interleaved_and_decodes_as_code_5() {
+        assert_eq!(layout::DEPTH_SUPER_ORDER, SuperOrder::Interleaved);
+        let (d, i) = (sup(SuperOrder::Drm), sup(SuperOrder::Interleaved));
+        let differs = (0..64).any(|y| (0..64).any(|x| d(x, y) != i(x, y)));
+        assert!(differs, "the two orders must differ, or the test pins nothing");
+        for y in 0..64 {
+            for x in 0..64 {
+                assert_eq!(depth_sup(x, y), i(x, y), "({x},{y})");
+            }
+        }
+        assert_eq!(dump_words(1, &ramp(&depth_sup), CLEAR, 0).unwrap().code(), 5);
+        /* the Drm order stays a decodable outcome, as colour's */
+        assert_eq!(dump_words(1, &ramp(&d), CLEAR, 0).unwrap().code(), 4);
     }
 
     #[test]
@@ -470,10 +488,10 @@ mod tests {
             let want = dump_words(3, &lin, CLEAR, 0).unwrap().as_c_words();
             assert_eq!(pages, *want.as_flattened());
 
-            let st = ramp(&sup(SuperOrder::Drm));
+            let st = ramp(&depth_sup);
             r.surface(st.clone(), Layout::SuperTiled, 256);
             let (rc, pages, _) = call(1, 0);
-            assert_eq!(rc, 4, "mode 1 reads SUPER_DRM");
+            assert_eq!(rc, 5, "mode 1 reads SUPER_INTERLEAVED, the depth order");
             assert_eq!(pages, *dump_words(1, &st, CLEAR, 0).unwrap().as_c_words().as_flattened());
             let (rc, pages, _) = call(1, 1);
             assert_eq!(rc, 0xf, "a timeout is HANG");
@@ -497,7 +515,7 @@ mod tests {
             assert_eq!(call(3, 0).0, DUMP_ERR_LAYOUT, "a wider row is not the 64-wide map");
             r.surface(vec![CLEAR; 16], Layout::Linear, 256);
             assert_eq!(call(3, 0).0, DUMP_ERR_SURFACE, "a surface smaller than 16 KiB");
-            r.surface(ramp(&sup(SuperOrder::Drm)), Layout::SuperTiled, 256);
+            r.surface(ramp(&depth_sup), Layout::SuperTiled, 256);
             assert_eq!(call(3, 0).0, DUMP_ERR_LAYOUT, "mode 3 with a super-tiled surface");
         }
     }
