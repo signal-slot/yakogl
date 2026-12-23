@@ -9,6 +9,11 @@
 7	dEQP-GLES2.functional.shaders.random.*	1900	1900	0	0	0	-	-
 8	dEQP-GLES2.functional.shaders.operator.binary_operator.*	1318	1318	0	0	0	-	-
 9	dEQP-GLES2.functional.shaders.operator.unary_operator.*,dEQP-GLES2.functional.shaders.operator.common_functions.*,dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.*,dEQP-GLES2.functional.shaders.operator.geometric.*,dEQP-GLES2.functional.shaders.operator.exponential.*,dEQP-GLES2.functional.shaders.operator.float_compare.*,dEQP-GLES2.functional.shaders.operator.int_compare.*,dEQP-GLES2.functional.shaders.operator.selection.*,dEQP-GLES2.functional.shaders.operator.sequence.*,dEQP-GLES2.functional.shaders.operator.bool_compare.*	1631	1631	0	0	0	-	-
+10	dEQP-GLES2.functional.texture.completeness.*	40	40	0	0	0	-	-
+11	dEQP-GLES2.functional.texture.filtering.2d.*	136	136	0	0	0	-	-
+12	dEQP-GLES2.functional.texture.filtering.cube.*	112	112	0	0	0	-	-
+13	dEQP-GLES2.functional.texture.format.*	36	36	0	0	0	-	-
+14	dEQP-GLES2.functional.texture.mipmap.*	112	98	0	0	14	-	dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest
 20	dEQP-GLES2.functional.fragment_ops.depth.*,dEQP-GLES2.functional.fragment_ops.stencil.*,dEQP-GLES2.functional.fragment_ops.depth_stencil.*,dEQP-GLES2.functional.fragment_ops.random.*,dEQP-GLES2.functional.fragment_ops.interaction.*,dEQP-GLES2.functional.fragment_ops.scissor.*	863	863	0	0	0	-	-
 21	dEQP-GLES2.functional.fbo.*	711	711	0	0	0	-	-
 22	dEQP-GLES2.functional.negative_api.*	246	237	0	9	0	-	-
