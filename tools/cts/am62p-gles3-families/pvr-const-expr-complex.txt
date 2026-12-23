@@ -6,10 +6,15 @@
 # constant_expressions.other.complex_vertex/complex_fragment fold gl_MaxDrawBuffers
 # into constants; with DRAW_TARGETS 3 (src/core/backend.rs:979) at the build 637c0dd5
 # the program was refused (docs/es3-cts-failures.md RC13/RC14: "gl_MaxDrawBuffers").
-# fixed by c72c90f8f, expected to flip on rerun (DRAW_TARGETS is 4; in HEAD, not an
-# ancestor of 637c0dd5). Not confirmed by a host run in this item: if a rerun still
-# fails, the site is the online compiler's constant folding of gl_MaxDrawBuffers
-# (src/shaderc/online/powervr/). Issue #313.
+# fixed by c72c90f8f (an ancestor of origin/main; not an ancestor of 637c0dd5):
+# the PowerVR arm of DRAW_TARGETS is 4 unless report-es2 (src/core/backend.rs:993),
+# so gl_MaxDrawBuffers folds to 4. Expected to flip on a board rerun at or after
+# c72c90f8f. Host pin: tests/pvr_const_expr_complex.rs compiles and links dEQP's
+# own complex vertex and fragment shaders (min(gl_MaxDrawBuffers, 4) as a switch
+# label) on the PowerVR online compiler; it proves they compile and link, not
+# the folded value and not a board Pass. If a rerun still fails, the site is the
+# online compiler's constant folding of gl_MaxDrawBuffers (src/shaderc/online/powervr/).
+# Issue #313.
 @variant native-3d-array
 dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex
 dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment
