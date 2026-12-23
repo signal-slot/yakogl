@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-pi5-gltest-0e958d2a: tools/cts/board-stage.sh pi5 common (PI5_COMMON_GM=1), the GT row; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gltest
+commit=0e958d2a8c345477560f54472be2256da21b9077
+date=2026-12-23
+result=cases
+listed=all
+scope=gl_test cases 5,58,59,66,67,102 (the image's default list) through src/v3d's 7.1 table (CONFIG_YAKOGL_GPU_V3D71, gpu-v3d71)
