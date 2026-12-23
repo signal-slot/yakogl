@@ -52,8 +52,7 @@
 //! compiled. `is_unsigned_multiple_of_*` asks `nir_def_num_lsb_zero`
 //! ([`super::range_analysis::num_lsb_zero`], its table cleared after each
 //! replacement as Mesa's `numlsb_ht`). The condition not ported is
-//! `only_lower_{8,16}_bits_used` of a scalar (`nir_def_bits_used`); `is_only_used_as_float` refuses a use by a
-//! texture instruction (`nir_tex_instr_src_type`).
+//! `only_lower_{8,16}_bits_used` of a scalar (`nir_def_bits_used`).
 //!
 //! Everything lives in the scratch arena: the states, the worklists and
 //! the class analysis's stacks, given back when the pass ends.
@@ -64,7 +63,7 @@ use super::range_analysis::{num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
     alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
-    Parent, PassError, Shader, Stage,
+    Parent, PassError, Shader, Stage, TexSrcType,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -619,8 +618,16 @@ impl<'p, 'a> Search<'p, 'a> {
                 Kind::Alu { op, fp_math_ctrl, .. } => (op, fp_math_ctrl),
                 /* no ddx/ddy in the shader NIR's intrinsics */
                 Kind::Intrinsic { .. } => return Ok(false),
-                Kind::Tex(_) => {
-                    return Err(self.refused("is_only_used_as_float of a texture source"));
+                /* :534-548: a float source of a look-up does not care
+                 * about signed zeros; a backend source has no known type */
+                Kind::Tex(n) => {
+                    let t = sh.src(s).tex_src_type;
+                    if !matches!(t, TexSrcType::Backend1 | TexSrcType::Backend2)
+                        && super::print::tex_src_type(sh.tex(n).op, t) == AluType::FLOAT
+                    {
+                        continue;
+                    }
+                    return Ok(false);
                 }
                 _ => return Ok(false),
             };

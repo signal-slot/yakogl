@@ -48,12 +48,15 @@ const LOWERED: &[&str] = &[
     "deqp_snso_exp_f58",
     "deqp_snso_trig_f12",
     "deqp_snso_trig_f58",
+    /* past nir_opt_varyings: nir_opt_algebraic's is_only_used_as_float
+     * takes a look-up's float source (search.rs) */
+    "deqp_snso_allf_f88",
+    /* an integer product of identities round one leaf (reassoc.rs
+     * `identities_of_one_leaf`) */
+    "deqp_snso_cond_v88",
+    /* gl_FragColor read back is no grafted local (glsl_ir.rs `grafts`) */
+    "deqp_snso_tex_f15",
 ];
-
-/// The product's gaps (the old walk's) of the programs it still refuses.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
-const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
 /// A program the path still refuses past this site: its name, the path's
 /// refusal when the test was written (a site of its own), and the
@@ -64,26 +67,9 @@ struct Refused {
     product: Option<&'static str>,
 }
 
-/// The programs the path still refuses, each at a later site of its own.
-const REFUSED: &[Refused] = &[
-    /* the pair stops at nir_opt_varyings, past the translation's
-     * swizzle chains (cause not read here) */
-    Refused {
-        name: "deqp_snso_allf_f88",
-        path: "nir_opt_varyings: the fragment shader is not known",
-        product: Some(ARITH),
-    },
-    /* GLSL's reassociate_constant reorders an integer sum or product;
-     * the port moves float trees only */
-    Refused {
-        name: "deqp_snso_cond_v88",
-        path: "an integer sum or product GLSL's reassociate_constant reorders",
-        product: Some(CONTROL_FLOW),
-    },
-    /* glsl_to_nir refuses a grafted local a matrix product reads, a site
-     * of its own past the swizzle chains */
-    Refused { name: "deqp_snso_tex_f15", path: "a grafted local read by a matrix product", product: Some(FRAGCOLOR) },
-];
+/// The programs the path still refuses, each at a later site of its own:
+/// none now.
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

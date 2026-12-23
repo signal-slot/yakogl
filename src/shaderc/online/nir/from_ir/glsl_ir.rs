@@ -170,6 +170,13 @@ pub(super) fn grafts(
         {
             continue;
         }
+        /* an output the source reads back is the output variable itself
+         * in GLSL (locals.rs `shadowed_output`), which the graft skips
+         * (opt_tree_grafting.cpp:367-372, ir_var_shader_out): the local's
+         * one read is the copy at the end of `main`, not made */
+        if super::locals::shadowed_output(m, l).is_some() {
+            continue;
+        }
         let mut store = None;
         let mut stores = 0;
         let mut read = None;

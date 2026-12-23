@@ -446,7 +446,7 @@ fn tex_src_name(t: TexSrcType) -> Result<&'static str, PrintError> {
 
 /// `nir_tex_instr_src_type` (nir.c:3602-3677): how a texture source's
 /// constant is read, the coordinate and the level an integer for a fetch.
-fn tex_src_type(op: TexOp, t: TexSrcType) -> AluType {
+pub(super) fn tex_src_type(op: TexOp, t: TexSrcType) -> AluType {
     let fetch = matches!(
         op,
         TexOp::Txf

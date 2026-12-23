@@ -194,7 +194,8 @@ impl Walk<'_, '_> {
 /// so the module this reads has a swap only where it moves nothing: what
 /// is left is a tree the port does not move, across a grafted local
 /// ([`across_grafts`] moves float trees only) or past a swizzle, refused by
-/// name.
+/// name, but for a tree of identities round one leaf, which comes out alike
+/// ([`identities_of_one_leaf`]).
 pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     /* the node of the same operation `a` at the operand `x` */
@@ -212,7 +213,7 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
             _ => None,
         }
     };
-    for (i, op) in m.instrs.iter().enumerate() {
+    'root: for (i, op) in m.instrs.iter().enumerate() {
         let Op::Alu(a @ (AluOp::Iadd | AluOp::Imul), s) = *op else { continue };
         if m.origin_of(ValueId(i as u32)) != Some(Origin::Plain) {
             continue;
@@ -233,6 +234,9 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
                 let Some(&Op::Alu(_, t)) = m.def(stack[sp]) else { continue };
                 for x in &t[..2] {
                     if konst(x.val) {
+                        if identities_of_one_leaf(m, a, ValueId(i as u32), &node, k) {
+                            continue 'root;
+                        }
                         return Err(shape(
                             "an integer sum or product GLSL's reassociate_constant reorders (across a grafted local \
                              or a swizzle; not built)",
@@ -249,6 +253,62 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
         }
     }
     Ok(())
+}
+
+/// Whether the tree of operation `a` (`iadd` or `imul`) at `root`, over
+/// `node` (an operand of the same operation read once or a grafted
+/// local's right-hand side), has one operand that is no constant and
+/// every other one the operation's identity (0, 1) in each lane, all of
+/// the root's width. Then GLSL's swaps (`reassociate_constant`) and the
+/// IR's tree give glsl_to_nir the same leaf among identities, and
+/// nir_opt_constant_folding and nir_opt_algebraic (`iadd a 0`, `imul a 1`)
+/// leave that leaf alone in both: the swap moves nothing Mesa keeps
+/// (`int q = int(n) * i * r; int p = q * 1;` with `i`, `r` 1,
+/// deqp_snso_cond_v88). A width that changes is GLSL's `update_type`,
+/// not built here.
+fn identities_of_one_leaf(
+    m: &Module<'_>,
+    a: AluOp,
+    root: ValueId,
+    node: &dyn Fn(ValueId, AluOp) -> Option<ValueId>,
+    k: &[K],
+) -> bool {
+    let unit: u32 = if a == AluOp::Imul { 1 } else { 0 };
+    let w = width(m, root);
+    let mut stack = [ValueId(0); 16];
+    stack[0] = root;
+    let mut sp = 1;
+    let mut leaves = 0;
+    while sp > 0 {
+        sp -= 1;
+        let v = stack[sp];
+        let Some(&Op::Alu(_, t)) = m.def(v) else { return false };
+        if width(m, v) != w {
+            return false;
+        }
+        for x in &t[..2] {
+            if width(m, x.val) != w {
+                return false;
+            }
+            match k.get(x.val.0 as usize) {
+                Some(&K::Yes(b)) => {
+                    if (0..w as usize).any(|j| b[x.swizzle[j] as usize & 3] != unit) {
+                        return false;
+                    }
+                }
+                Some(&K::Refused(_)) => return false,
+                _ => match node(x.val, a) {
+                    Some(n) if sp < stack.len() => {
+                        stack[sp] = n;
+                        sp += 1;
+                    }
+                    Some(_) => return false,
+                    None => leaves += 1,
+                },
+            }
+        }
+    }
+    leaves == 1
 }
 
 pub(super) fn across_grafts<'a>(

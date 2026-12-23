@@ -27,11 +27,15 @@
 //!   literal first, nir/glsl_const.rs `reassociated_int`), where it refused
 //!   every such tree before.
 //!
-//! Left refused by name: fragment.88 (`deqp_ctrlres_fs_int_nested_bool`),
-//! whose `int q = int(n) * i * r; int p = q * 1;` has GLSL's swap cross the
-//! grafted `q` and move an expression (`int(n)`), not a variable's read
-//! (nir/from_ir/reassoc.rs, `integer_trees`); combined.88 (the swizzle of a
-//! swizzle, owned by plan item snir-swzswz).
+//! - `deqp_ctrlres_fs_int_nested_bool`: fragment.88, whose
+//!   `int q = int(n) * i * r; int p = q * 1;` has GLSL's swap cross the
+//!   grafted `q`; every
+//!   constant of the tree is the identity, so the swap moves nothing Mesa
+//!   keeps (nir/from_ir/reassoc.rs, `identities_of_one_leaf`; plan #435
+//!   item snso-refused).
+//!
+//! Left refused by name: combined.88 (the swizzle of a swizzle, owned by
+//! plan item snir-swzswz).
 //!
 //! The references (tools/mali/testdata/, Mesa 26.2.1's G610 drm-shim,
 //! `--uniform-values`) were drawn with
@@ -125,16 +129,16 @@ fn else_if_integer_sum_is_mesa_s_words_in_the_product() {
     in_the_product("deqp_snir_cr1_intk_add");
 }
 
-/// fragment.88: the swap across the grafted `q` stays refused by name.
+/// fragment.88: GLSL's swap across the grafted `q` moves only identities
+/// (`i`, `r` and the literal are 1) round the one leaf `int(n)`, which
+/// NIR's folding leaves alone either way (nir/from_ir/reassoc.rs
+/// `identities_of_one_leaf`).
 #[test]
-fn fragment_88_is_refused_by_name() {
-    let _one = serial();
-    let r = mali_ref::Reference::load("deqp_ctrlres_fs_int_nested_bool");
-    match program(&r.vs, &r.fs) {
-        Err(e) => assert!(
-            e.contains("an integer sum or product GLSL's reassociate_constant reorders (across a grafted local"),
-            "fragment.88: another refusal: {e}"
-        ),
-        Ok(_) => panic!("fragment.88 compiles: pin it against deqp_ctrlres_fs_int_nested_bool instead"),
-    }
+fn fragment_88_is_mesa_s_words_on_the_path() {
+    on_the_path("deqp_ctrlres_fs_int_nested_bool");
+}
+
+#[test]
+fn fragment_88_is_mesa_s_words_in_the_product() {
+    in_the_product("deqp_ctrlres_fs_int_nested_bool");
 }
