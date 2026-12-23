@@ -490,6 +490,13 @@ with the knob on; the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
 the prediction; a slowdown of 0.2 to 1 ms (800x600) or 1 to 4 ms (1600x1200)
 a job would be a tiled shadow the host does not show.
 
+This is a prediction, and the measurement differs. At one screen buffer both
+scenes were held by the display, so the knob changed neither
+(`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`). At 3 screen buffers
+with W12a, refract is faster with a matching picture and shadow is slightly
+faster (`tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`, see "W12a on
+the X2" below). The prediction stays here as history.
+
 ### Rows the X2 sessions fill
 
 The X2 sessions record before (`72972ba4`) and tip arms, knob off and on,
@@ -655,10 +662,12 @@ rounded to whole display periods (a model constant, 1080p60), and the screen
 copy runs in series with the GPU frame, so the GPU's share is hidden. Why the
 copy runs in series is open. The candidates are DRAM contention from the
 non-cacheable copy, or when the GPU starts the kick. Any gain from the GPU
-side shows only with more screen buffers. With `gc_tiled_rt` on, refract's
-pass gets a tiled shadow, early depth, one copy back and a colour fast clear
-since W12a; the display hides that too. The measuring slice is
-`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
+side shows only with more screen buffers. This slice was measured before
+W12a existed, so it carries no W12a work; W12a (a tiled shadow, early depth and
+one copy back for refract's pass) came later, and at one screen buffer the
+display would hide it as well. The measuring slice is
+`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`; the 3-buffer
+measurement with W12a is in the next section.
 
 ### W12a on the X2: shadow and refract on against off, 3 screen buffers (slice path)
 
