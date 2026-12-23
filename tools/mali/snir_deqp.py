@@ -80,6 +80,13 @@ differing instruction, both sides). <region> is the first differing region
 (vs.position, vs.varying or fs.fragment). It needs python3 with mako and a
 C compiler (tools/mali/va_disasm_ref.sh). The other output is unchanged.
 
+A program whose words differ and whose source compares a gl_Max* built-in
+with a literal (dEQP-GLES2's builtin_variable.max_*) is `limit`, not
+`differ`: dEQP writes the limit of the driver it runs on into the source,
+so the harvest's program is the harvesting driver's, and neither Mesa's nor
+ours (tests/mali_snir_builtinconst.rs compares those). summary.md lists
+them apart.
+
 Output, in <out> (nothing is written in the tree): programs.tsv (one row per
 program), cases.tsv (one row per case), summary.md (the tables; also
 printed). Standard library only (and cargo). It pins no count.
@@ -421,6 +428,29 @@ def stage_reasons(fields):
     return "refused", ["Mesa's words: " + text], text
 
 
+# dEQP-GLES2's builtin_variable.max_* programs: dEQP writes the limit it
+# reads with glGetIntegerv into the source (`gl_MaxDrawBuffers == (<limit> +
+# int(floor(v * 4.0) + 0.05))`), so each driver gets its own program. The
+# harvest's literal is the harvesting driver's (V3D's), while each compiler
+# folds the built-in to its own limit: the pair here is no program dEQP
+# writes for either. tests/mali_snir_builtinconst.rs compares the programs
+# dEQP writes for each driver.
+LIMIT_PROGRAM = re.compile(r"\bgl_Max\w+\s*==\s*\(\s*\d+\s*\+")
+LIMIT_REASON = "each driver's own program (a built-in limit's literal; tests/mali_snir_builtinconst.rs)"
+
+
+def limit_program(paths):
+    """True when a stage's source compares a gl_Max* built-in with the
+    literal dEQP wrote for the harvesting driver."""
+    for p in paths:
+        try:
+            if LIMIT_PROGRAM.search(read(p)):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def program_rows(corpus, results, cache):
     rows = {}
     n = len(STEPS)
@@ -439,6 +469,9 @@ def program_rows(corpus, results, cache):
             new = "refused"
         else:
             new = "nomesa"
+        if new == "differ" and limit_program(corpus.paths[key]):
+            new = "limit"
+            st = [(v, cs, t) if v != "differ" else ("limit", [LIMIT_REASON], t) for v, cs, t in st]
         noref = ""
         if cache and os.path.exists(os.path.join(cache, key + ".noref")):
             noref = read(os.path.join(cache, key + ".noref")).strip()
@@ -575,6 +608,10 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
         for s, (v, _, text) in zip(("vs", "fs"), r["stages"]):
             if v == "differ":
                 md.append("| %s | %s | %s | %s | %d | %s |" % (k, r["old"], s, text, uses[k], first.get(k, "-")))
+    limit = sorted(k for k, r in rows.items() if r["new"] == "limit")
+    md += ["", "## Programs of a built-in limit, words not Mesa's (%d)" % len(limit), "",
+           "Not counted as differing: " + LIMIT_REASON + ".", ""]
+    md += ["- %s %s" % (k, first.get(k, "-")) for k in limit]
     # missing
     nomesa = [k for k, r in rows.items() if not (cache and os.path.exists(os.path.join(cache, k + ".expect.json")))]
     rejected = sum(1 for k in nomesa if rows[k]["old"] == "rejected")

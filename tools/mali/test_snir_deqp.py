@@ -111,6 +111,24 @@ class Classes(unittest.TestCase):
         self.assertEqual(got["cdup"], ("iii", ["IntValue"]))
         self.assertEqual(got["nodata"], ("iv", []))
 
+    def test_a_builtin_limit_program_is_not_a_difference(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = {}
+            for k, body in (("lim", "bool ok = gl_MaxDrawBuffers == (1 + int(floor(v.x * 4.0) + 0.05));\n"),
+                            ("other", "bool ok = gl_MaxDrawBuffers == 4;\n")):
+                for ext in ("vert", "frag"):
+                    path = os.path.join(d, "%s.%s" % (k, ext))
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(body if ext == "frag" else "void main() {}\n")
+                src[k] = (os.path.join(d, k + ".vert"), os.path.join(d, k + ".frag"))
+            corpus = corpus_of({"c1": ["lim"], "c2": ["other"]})
+            corpus.paths.update(src)
+            res = {k: ["compiles"] + EQ + stage("differ|w") for k in src}
+            rows = s.program_rows(corpus, res, None)
+        self.assertEqual(rows["lim"]["new"], "limit")
+        self.assertEqual(rows["lim"]["reasons"], [s.LIMIT_REASON])
+        self.assertEqual(rows["other"]["new"], "differ")
+
     def test_error_is_refusal_and_reasons_merge(self):
         spec = {"x": ("error|-|-|died", stage(owns="refused|t", blockers="A"), stage(xlate="refused|t")),
                 "y": (REFUSED, stage(nir="refused|t"), EQ)}
