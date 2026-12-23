@@ -303,11 +303,21 @@ pub(super) fn grafts(
         let mut n = 1;
         tree[0] = src.val;
         let mut k = 0;
+        /* what the reads at run-time indices in the tree read */
+        let mut indexed = [ValueId(0); 64];
+        let mut ni = 0;
         while k < n {
             let v = tree[k];
             k += 1;
             /* a select's operands are in its branches (cf.rs) */
             if selects.contains(&v.0) {
+                continue;
+            }
+            /* a read at run-time indices, made whole where it is read
+             * (aggregates.rs): its compares and selects are none of the
+             * tree's; its elements and indices are what it reads */
+            if let Some(x) = super::aggregates::index_read_values(m, chain, v, &mut indexed[ni..]) {
+                ni += x;
                 continue;
             }
             if let Some(&Op::Alu(a, srcs)) = m.def(v) {
@@ -335,7 +345,7 @@ pub(super) fn grafts(
         let killed = nodes[ps + 1..pr].iter().any(|node| {
             let Step::Instr(id) = *node else { return false };
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
-            tree[..n].iter().any(|&v| reads_local(m, chain, nested, v, local, 0))
+            tree[..n].iter().chain(&indexed[..ni]).any(|&v| reads_local(m, chain, nested, v, local, 0))
         });
         if killed {
             if in_look_up {
