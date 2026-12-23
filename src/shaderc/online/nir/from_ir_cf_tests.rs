@@ -1332,11 +1332,6 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(String, &str)] = &[
         /* a bool built-in's _retval inside a condition's expression: not built */
         (fs("if (!any(lessThan(c.xy, vec2(u)))) c.x = 0.0;"), "a built-in's call of an int or a bool"),
-        /* two calls in a condition do_if_simplification turns (`!`): the order of their statements is not built */
-        (
-            fs("if (length(c.xy) > abs(c.z)) {} else c.x = 0.0;"),
-            "two built-ins' calls inside a condition of more than one if",
-        ),
         /* two mediump calls a highp operation reads: the order of lower_precision's two lowerp temporaries */
         (
             "precision mediump float; uniform highp float u; varying vec4 v; void main() { vec4 c = v; \

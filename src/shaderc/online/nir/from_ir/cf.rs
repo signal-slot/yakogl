@@ -77,7 +77,7 @@
 //! call inside a condition's expression (its `_retval`
 //! stays; a float one's is built, [`Tx::cond_retval`]), two built-ins'
 //! calls inside a condition of more than one `if` (`&&` of a flattened
-//! nest, `!`) or two whose `lowerp` temporaries lower_precision orders, a
+//! nest) or two whose `lowerp` temporaries lower_precision orders, a
 //! `?:` of a constant condition, an increment read as a value in other
 //! shapes.
 
@@ -920,17 +920,20 @@ fn mark_condition(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8]) -> Result<(), 
 /// Of two or more built-ins' calls inside one condition, the shapes whose
 /// statements' order is not built: a condition of more than one `if`
 /// (`&&` of opt_flatten_nested_if_blocks, whose inner `if` keeps its
-/// statements in the outer one's branch, or `!` of
-/// do_if_simplification), and two mediump calls a highp operation of the
-/// condition reads: lower_precision puts a `lowerp` temporary of each
+/// statements in the outer one's branch), and two mediump calls a highp
+/// operation of the condition reads: lower_precision puts a `lowerp` temporary of each
 /// ahead of the `if` (lower_precision.cpp:1257-1290), into which the
 /// graft moves the call's statement, after every other one
-/// ([`lowerp_call`]); the order of two of them is not built.
+/// ([`lowerp_call`]); the order of two of them is not built. A `!` of
+/// one `if`'s condition (do_if_simplification's `logic_not` of an `if`
+/// with an empty then-branch, opt_if_simplification.cpp:77-127) keeps the
+/// statements ahead of the `if` in the expression's order, as the
+/// condition itself does (`deqp_glcfif_not_*`).
 fn one_retval(m: &Module<'_>, c: &Cond<'_>, marks: &[u8], calls: u32) -> Result<(), PassError> {
     if calls <= 1 {
         return Ok(());
     }
-    if !matches!(c, Cond::Ir(_)) {
+    if !matches!(c, Cond::Ir(_) | Cond::Not(&Cond::Ir(_))) {
         return Err(shape(
             "two built-ins' calls inside a condition of more than one if (the order of their _retval statements is \
              not built)",
