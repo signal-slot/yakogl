@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gltest-0e958d2a: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.0.triangle	Pass	-	
+gl_test.1.uniform	Pass	-	
+gl_test.10.prims	Pass	-	
+gl_test.11.persist	Pass	-	
+gl_test.12.stencil2	Pass	-	
+gl_test.13.zls	Pass	-	
+gl_test.14.api	Pass	-	
+gl_test.15.egl	Pass	-	
+gl_test.17.ctx2	Pass	-	
+gl_test.18.image	Pass	-	
+gl_test.19.es100	Pass	-	
+gl_test.2.texture	Pass	-	
+gl_test.20.etc	Pass	-	
+gl_test.21.rgb565	Pass	-	
+gl_test.22.vao	Pass	-	
+gl_test.23.winding	Pass	-	
+gl_test.24.compact	Pass	-	
+gl_test.27.fvgrepro	Pass	-	
+gl_test.28.fvgvs	Pass	-	
+gl_test.29.fvgft	Pass	-	
+gl_test.3.depth	Pass	-	
+gl_test.30.fvgin	Pass	-	
+gl_test.31.fvgcov	Pass	-	
+gl_test.32.fvgdis	Pass	-	
+gl_test.33.fvgdis2	Pass	-	
+gl_test.34.unishare	Pass	-	
+gl_test.35.tex1d	Pass	-	
+gl_test.36.fvgconic	Pass	-	
+gl_test.37.fvgstroke	Pass	-	
+gl_test.38.fvgstencil	Pass	-	
+gl_test.4.cull	Pass	-	
+gl_test.40.qtstrip	Pass	-	
+gl_test.41.es3cube	Pass	-	
+gl_test.42.es3array	Pass	-	
+gl_test.43.es3vid	Pass	-	
+gl_test.44.es3hdr	Pass	-	
+gl_test.45.es3dyn	Pass	-	
+gl_test.46.es3size	Pass	-	
+gl_test.47.es3inst	Pass	-	
+gl_test.5.scissor	Pass	-	
+gl_test.6.fbo	Pass	-	
+gl_test.8.blend	Pass	-	
+gl_test.9.stencil	Pass	-	

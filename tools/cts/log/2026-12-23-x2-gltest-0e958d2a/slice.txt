@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gltest-0e958d2a: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=0e958d2a8c345477560f54472be2256da21b9077
+date=2026-12-23
+result=cases
+scope=gl_test in the sweep configuration of board-stage.sh x2 common (imx8mp-gltest-build.sh, first case 0, SEL=256: the whole range), crash-route kexec-dev from Linux, measured on the Armadillo-X2 in place of the i.MX8MP (Verdin iMX8MP away; same SoC and GC7000UL GPU)
