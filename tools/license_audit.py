@@ -487,6 +487,12 @@ def print_report(res, depth, out=sys.stdout):
         w("  %s%s: %s <- %s [%s]" % (flag, r["file"], r["licence"],
                                      r["generator"], r["generator_licence"]))
     w()
+    # Each file the command fails on, by name, as the last lines: the gate
+    # shows a failed row's last lines, and the summaries above give a
+    # missing-spdx or undecided file's directory only.
+    for cls in GATE_CLASSES:
+        for r in res[cls]:
+            w("%s: %s" % (cls, r if isinstance(r, str) else r["file"]))
     n = count_findings(res)
     w("findings: %d" % n)
 
