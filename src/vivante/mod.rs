@@ -38,6 +38,7 @@
 //! | `gc_chain_open_kick` | knob (`gc_debug_set_chain_open_kick`, `test-knobs`, off by default): the [`mipmap`] chain stays in the open kick, no submit before or after it, and the CPU reader waits for its kick by id (docs/notes/gc-kick-continue.md C5) |
 //! | [`msaa_fbo`] | the samples of 4x framebuffer objects across jobs: one supertiled scratch per live 4x colour target, keyed on its address (`msaa-fbo`) |
 //! | [`profile`] | the part: the ids, limits and feature bits of its hardware database row |
+//! | [`tiled_texels`] | pure CPU tiling and untiling of a sub-rectangle of a 4x4-tiled level (1 to 16-byte texels, the 128-bit two-plane split), and the layout formulas of a tiled chain ([`tiled_copy`] calls them) |
 //! | [`tiled_copy`] | the tiled copies the texture unit samples instead of some linear textures |
 //! | [`wide_target`] | the tiled shadow a 64-bit colour target is rendered into |
 //! | [`tiled_rt`] | the tiled shadow of a 32-bit colour target, resolved back by the resolve engine in the same stream (`gc_tiled_rt`, off by default) |
@@ -92,6 +93,7 @@ pub mod tex_layout;
 pub mod texture;
 pub mod tiled_copy;
 pub mod tiled_rt;
+pub mod tiled_texels;
 pub mod ts;
 pub mod ts_probe;
 pub mod wide_target;
