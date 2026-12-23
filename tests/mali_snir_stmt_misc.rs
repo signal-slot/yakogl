@@ -166,9 +166,10 @@ const UNREAD_CALL: &[&str] = &[
 
 /// The programs that go past either stop and stop later: the text of
 /// that stop.
+/// (random.all_features.fragment.5, deqp_snir_stmisc_c82bb72fd717c223, went
+/// past its later stop `bi_emit_alu: inot` to other words than Mesa's: it
+/// is held in tests/mali_snir_sel_misc.rs, the item that lowered that stop.)
 const LEFT: &[(&str, &str)] = &[
-    /* random.all_features.fragment.5, swizzle stop in the fs (old path: refused) */
-    ("deqp_snir_stmisc_c82bb72fd717c223", "bi_emit_alu: inot"),
     /* random.conditionals.combined.2, swizzle stop in the vs (old path: compiles) */
     (
         "deqp_snir_stmisc_20edff7fc9fa94f3",

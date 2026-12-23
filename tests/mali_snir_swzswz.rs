@@ -144,9 +144,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_fs_reduce_cond_fragment_64", KONST16), /* random.conditionals.fragment.64 */
     ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
     ("deqp_arith_random_fsqrt_fs_mediump", TEX_UBLOCK), /* random.all_features.fragment.0 */
-    ("deqp_constres_nzb_allfeat_fragment_5", TEX_UBLOCK), /* random.all_features.fragment.5 */
+    /* random.all_features.fragment.5 (deqp_constres_nzb_allfeat_fragment_5)
+     * goes past its later stop, `bi_emit_alu: inot`, to other words than
+     * Mesa's: held in tests/mali_snir_sel_misc.rs */
     ("deqp_snir_swzswz_1edd611ba9b7c39e", TEX_UBLOCK), /* random.all_features.fragment.86 */
-    ("deqp_snso_allf_f88", TEX_UBLOCK),       /* random.all_features.fragment.88 */
+    ("deqp_snso_allf_f88", TEX_UBLOCK),                /* random.all_features.fragment.88 */
     ("deqp_snir_swzswz_2c185c367687e2c8", TEX_UBLOCK), /* random.texture.vertex.12 */
 ];
 

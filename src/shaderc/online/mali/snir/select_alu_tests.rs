@@ -70,6 +70,17 @@ fn the_16bit_logic_rows_of_a_pair_select_as_mesa() {
     rows_select_as_mesa(&LOGIC_16_PAIR);
 }
 
+/// `!c` of one mediump compare read as an int (gles2-triage O13, all_features
+/// fragment.71): `LSHIFT_OR.v2i16 #0, a.not, #0` of one lane
+/// (bifrost_compile.c:3387-3388), the `.not` source's low half read whole
+/// by `bi_lower_swizzle`.
+const INOT_16: [(&str, Row); 1] = [("deqp_snir_selmisc_inot16", row(Alu::Inot, 16, 1))];
+
+#[test]
+fn the_16bit_inot_row_of_one_lane_selects_as_mesa() {
+    rows_select_as_mesa(&INOT_16);
+}
+
 /// A mediump `==` and `!=` of floats, one lane and two: `FCMP_OR.v2f16`
 /// `.eq` / `.ne` (`bi_fcmp_to(b, 16, ..)`, bifrost_compile.c:3267-3272).
 const FCMP_16: [(&str, Row); 4] = [
@@ -252,9 +263,10 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 12] = [
+    let lists: [&[(&str, Row)]; 13] = [
         &LOGIC_16,
         &LOGIC_16_PAIR,
+        &INOT_16,
         &FCMP_16,
         &ICMP_16,
         &TRANSC_32,
