@@ -49,6 +49,7 @@ use super::super::opt_copy_prop;
 use super::super::opt_dce;
 use super::super::opt_move_to_top;
 use super::super::opt_undef;
+use super::super::opt_varyings;
 use super::super::remove_dead_variables;
 use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType};
 use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
@@ -128,6 +129,11 @@ pub struct LinkedFragment {
     /// The fragment shader's sampler uniforms' indices, as
     /// [`vertex_and_samplers`] gives the vertex shader's.
     pub samplers: Bindings,
+    /// Where `nir_opt_varyings`' compaction took each slot of `layout`
+    /// from: the varyings' final places before it
+    /// (`assign_final_varying_locations`), which name the program's
+    /// varyings ([`opt_varyings::Origins`]; none without a vertex shader).
+    pub origins: opt_varyings::Origins,
 }
 
 /// [`fragment`], and what the product's record takes of the program
@@ -145,6 +151,7 @@ pub fn fragment_and_layout(
     }
     reachable_only(sh)?;
     fs_link_head(&mut run, sh, &opts.link)?;
+    let mut origins = opt_varyings::Origins::NONE;
     let layout = match vs {
         Some(vs) => {
             let mut none: Trace = None;
@@ -154,7 +161,8 @@ pub fn fragment_and_layout(
             }
             reachable_only(vs)?;
             vs_link_head(&mut vrun, vs, &opts.link)?;
-            let p = link_stages(vs, &mut run, sh)?;
+            let (p, o) = link_stages(vs, &mut run, sh)?;
+            origins = o;
             vs_link_tail(&mut vrun, vs, p.producer)?;
             fs_link_tail(&mut run, sh, p.consumer)?;
             /* gl_nir_link_uniforms (gl_nir_linker.c:4177) runs once for the
@@ -184,7 +192,7 @@ pub fn fragment_and_layout(
     let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
-    Ok(LinkedFragment { info, layout, samplers: run.samplers })
+    Ok(LinkedFragment { info, layout, samplers: run.samplers, origins })
 }
 
 /// The link on the fragment shader up to `nir_opt_varyings`:

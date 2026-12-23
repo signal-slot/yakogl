@@ -184,6 +184,9 @@ struct Linkage<'l> {
     /// location (`assigned_mask`, `assigned_fs_vec4_type`, :5505-5507).
     assigned: Bits,
     assigned_type: [u8; NUM_LOCATIONS],
+    /// The compaction's moves: the 16-bit slot each taken 16-bit slot
+    /// came from ([`Origins`]).
+    origin: Origins,
 }
 
 impl<'l> Linkage<'l> {
@@ -201,7 +204,34 @@ impl<'l> Linkage<'l> {
             progress: Progress::default(),
             assigned: Bits::default(),
             assigned_type: [FS_VEC4_TYPE_NONE; NUM_LOCATIONS],
+            origin: Origins::NONE,
         }
+    }
+}
+
+/// Where `compact_varyings` took each slot it filled from: no part of
+/// Mesa's pass (it keeps no such record), but what a caller that names a
+/// varying slot by the variable it held before the link needs (the Mali
+/// record's `VaryingSlot::varying`, snir/product.rs). A slot the
+/// compaction did not fill has no origin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Origins {
+    /// By 16-bit slot after the compaction, the 16-bit slot before it
+    /// ([`Origins::NO_SLOT`]: not filled).
+    from: [u16; NUM_SCALAR_SLOTS],
+}
+
+impl Origins {
+    const NO_SLOT: u16 = u16::MAX;
+    /// No slot filled.
+    pub const NONE: Origins = Origins { from: [Origins::NO_SLOT; NUM_SCALAR_SLOTS] };
+
+    /// The location and 32-bit component that the compaction moved to
+    /// 32-bit component `component` of `location`, if it filled it.
+    pub fn of(&self, location: u8, component: u8) -> Option<(u8, u8)> {
+        let at = usize::from(location) * 8 + usize::from(component) * 2;
+        let from = *self.from.get(at)?;
+        (from != Origins::NO_SLOT).then_some((vec4_slot(usize::from(from)), (from % 8 / 2) as u8))
     }
 }
 
@@ -1810,6 +1840,7 @@ fn fs_assign_slots(
         relocate_slot(vs, fs, lk, i, slot_index, fs_vec4_type, convergent)?;
         for k in 0..SLOT_SIZE {
             lk.assigned.set(slot_index + k);
+            lk.origin.from[slot_index + k] = (i + k) as u16;
         }
         lk.assigned_type[vec4_slot(slot_index) as usize] = fs_vec4_type;
         slot_index += SLOT_SIZE;
@@ -1888,6 +1919,16 @@ pub fn opt_varyings(
     fs: &mut Shader,
     consumer_opts: &mut dyn FnMut(&mut Shader) -> R<()>,
 ) -> R<Progress> {
+    opt_varyings_with_origins(vs, fs, consumer_opts).map(|(p, _)| p)
+}
+
+/// [`opt_varyings`], and where the compaction took each slot it filled
+/// from ([`Origins`]).
+pub fn opt_varyings_with_origins(
+    vs: &mut Shader,
+    fs: &mut Shader,
+    consumer_opts: &mut dyn FnMut(&mut Shader) -> R<()>,
+) -> R<(Progress, Origins)> {
     if vs.stage != Stage::Vertex || fs.stage != Stage::Fragment {
         return refuse("a stage pair other than a vertex and a fragment shader");
     }
@@ -1909,7 +1950,7 @@ pub fn opt_varyings(
     let progress = lk.progress;
     vs.progress(progress.producer, metadata::CONTROL_FLOW);
     fs.progress(progress.consumer, metadata::CONTROL_FLOW);
-    Ok(progress)
+    Ok((progress, lk.origin))
 }
 
 /// `nir_opt_varyings` on a vertex shader whose fragment shader is not
