@@ -33,3 +33,4 @@ dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
 dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function
+dEQP-GLES3.functional.shaders.fragdepth.write.fragcoord_z
