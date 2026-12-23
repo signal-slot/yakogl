@@ -43,6 +43,7 @@ const LOWERED: &[&str] = &[
     "deqp_snbody_asin_vs_highp_vec3",
     "deqp_snbody_atan_fs_highp_float",
     "deqp_snbody_atan_vs_highp_atan2float",
+    "deqp_snbody_atan_vs_mediump_vec4",
     "deqp_snbody_faceforward_fs_mediump_vec2",
     "deqp_snbody_faceforward_vs_highp_vec2",
     "deqp_snbody_refract_fs_mediump_vec3",
@@ -59,10 +60,10 @@ const PATH_ONLY: &[(&str, &str)] =
     &[("deqp_snbody_asin_fs_mediump_vec3", "a gl_FragColor lane other than the varying's own lane or a constant")];
 
 /// The programs the path refuses, each with its refusal's text.
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snbody_atan_fs_mediump_atan2vec3", "bi_emit_alu: iand"),
-    ("deqp_snbody_atan_vs_mediump_vec4", "bi_emit_alu: iand"),
-];
+const REFUSED: &[(&str, &str)] = &[(
+    "deqp_snbody_atan_fs_mediump_atan2vec3",
+    "a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet",
+)];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
