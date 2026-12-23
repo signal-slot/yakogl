@@ -130,6 +130,11 @@ key_host_cc_row() {
   echo "cc: $(${CC:-cc} --version 2>/dev/null | head -1)"
   key_tree "$@"
 }
+# key_host_cc_python_row <pathspec>...: a host check that compiles C and runs
+# Python: the compiler, the interpreter and the files.
+key_host_cc_python_row() {
+  key_host_cc_row "$@" && key_python
+}
 # key_perf_page_row <pathspec>...: the glmark2 PERF page row: the toolchain
 # (cc packs, cargo builds yakogl-tools), the named files and the tool's crate.
 key_perf_page_row() {

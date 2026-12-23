@@ -17,7 +17,16 @@
 #include <stdint.h>
 #include <zephyr/toolchain.h>
 
+#ifdef VI95_PROBE_RECORD
+/* A probe built with VI95_PROBE_RECORD (its CMakeLists.txt sets it before
+ * including vi95_probe.cmake) prints the same line and keeps it in the
+ * verdict record too (vi95_record.h), which the board's Linux reads after
+ * the reset (imx95_lvds_ids/README.md, "Read-back without the console"). */
+__printf_like(1, 2) void vi95_p(const char *fmt, ...);
+#define VI95_P(fmt, ...) vi95_p(VI95_PROBE_NAME ": " fmt "\n", ##__VA_ARGS__)
+#else
 #define VI95_P(fmt, ...) printk(VI95_PROBE_NAME ": " fmt "\n", ##__VA_ARGS__)
+#endif
 
 /* The build line and WDOG3's arming as the board glue ran it at
  * PRE_KERNEL_1 (CS and TOVAL as found and as left, whether U-Boot left it
@@ -36,7 +45,8 @@ int vi95_scmi(uint8_t proto, uint8_t msg, const uint32_t *w, size_t n, uint32_t 
 /* An SCMI status's DEN0056 name ("SUCCESS", "DENIED", ...). */
 const char *vi95_scmi_status(int32_t status);
 
-/* The verdict was printed: the PSCI reset (Linux comes back through U-Boot). */
+/* The verdict was printed: the record (if any) marked ended, then the PSCI
+ * reset (Linux comes back through U-Boot). */
 FUNC_NORETURN void vi95_probe_end(void);
 
 #endif /* VI95_PROBE_H */

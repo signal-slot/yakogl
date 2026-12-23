@@ -8,6 +8,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <errno.h>
+#include <stdarg.h>
 #include <string.h>
 
 #include <yakogl_drivers.h>
@@ -15,6 +16,49 @@
 #include "verdin_imx95.h"
 #include "verdin_imx95_scmi.h"
 #include "vi95_probe.h"
+
+#ifdef VI95_PROBE_RECORD
+#include <zephyr/sys/barrier.h>
+#include <zephyr/sys/device_mmio.h>
+
+#include "vi95_record.h"
+
+static struct vi95_rec rec;
+static bool rec_on;
+static char rec_line[256];
+
+void vi95_p(const char *fmt, ...)
+{
+	va_list ap, aq;
+	int n;
+
+	va_start(ap, fmt);
+	va_copy(aq, ap);
+	/* the console's line, as printk would print it */
+	vprintk(fmt, ap);
+	va_end(ap);
+	n = vsnprintk(rec_line, sizeof(rec_line), fmt, aq);
+	va_end(aq);
+	if (!rec_on) {
+		mm_reg_t base;
+
+		/* device memory: every store reaches DRAM in order, no cache to
+		 * clean before the reset */
+		device_map(&base, VI95_REC_PHYS, VI95_REC_SIZE, K_MEM_CACHE_NONE);
+		vi95_rec_init(&rec, (volatile uint32_t *)base, k_cycle_get_32());
+		rec_on = true;
+	}
+	if (n <= 0) {
+		return;
+	}
+	if ((size_t)n >= sizeof(rec_line)) {
+		n = sizeof(rec_line) - 1;
+		rec_line[n - 1] = '\n';
+		rec.flags |= VI95_REC_CUT;
+	}
+	vi95_rec_append(&rec, rec_line, (size_t)n);
+}
+#endif
 
 int vi95_probe_banner(void)
 {
@@ -79,5 +123,11 @@ const char *vi95_scmi_status(int32_t status)
 
 FUNC_NORETURN void vi95_probe_end(void)
 {
+#ifdef VI95_PROBE_RECORD
+	if (rec_on) {
+		vi95_rec_end(&rec);
+		barrier_dsync_fence_full();
+	}
+#endif
 	verdin_imx95_reset(VI95_PROBE_NAME " done");
 }
