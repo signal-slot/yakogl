@@ -108,7 +108,7 @@ fn the_st_row_splits_vertex_shaders_and_the_imx8mp_row_does_not() {
         assert!(!knob::vs_zw_split_for(m), "mode {m}");
     }
     /* the modes that compile as mode 0 split as the row does */
-    for m in [-1, 0, 5, 6, 7, 8, 9, 12] {
+    for m in [-1, 0, 5, 6, 7, 8, 9, 13] {
         assert_eq!(knob::vs_zw_split_for(m), profile::ACTIVE.vs_mul_zw_split, "mode {m}");
     }
 }
