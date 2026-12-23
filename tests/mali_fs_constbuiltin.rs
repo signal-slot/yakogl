@@ -107,5 +107,5 @@ fn fsconstb_conditionals_next() {
 /// never a back-end defect.
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsconstb_", &["exponential_22", "conditionals_35"], &["exponential_25"]);
+    mali_ref::assert_contract("deqp_fsconstb_", &["exponential_22", "conditionals_35", "exponential_25"], &[]);
 }
