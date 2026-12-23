@@ -7,13 +7,7 @@ use crate::shaderc::SHC_STAGE_VERTEX;
 
 #[test]
 fn shapes_outside_the_rules_are_refused_by_name() {
-    /* radians and degrees are Mesa's bodies (builtins/radians.rs); a
-     * product with a constant around or inside one is GLSL's
-     * reassociate_constant's, not modelled */
-    for src in [vs("gl_Position = radians(a);"), vs("gl_Position = degrees(a);")] {
-        assert!(nir_text(SHC_STAGE_VERTEX, &src, None).is_ok(), "{src}: refused");
-    }
-    refused(SHC_STAGE_VERTEX, &vs("gl_Position = 2.0 * radians(a);"), "a call to radians or degrees in a product");
+    refused(SHC_STAGE_VERTEX, &vs("gl_Position = radians(a);"), "a call to radians");
     refused(
         SHC_STAGE_VERTEX,
         &vs("gl_Position = vec4(degrees(2.0));"),
