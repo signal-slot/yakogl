@@ -36,19 +36,18 @@ P12 of `docs/notes/pre-study-rpi5.md` section 8 asks that every piece of the Pi 
 
 Each missing row is a separate pull request. None goes into `tools/check.sh`.
 
-**Done since the first draft of this note.** M1 (the `rpi_5` glmark2 image built `-Werror`) is declared in `driver/samples/check.rows`, beside the other glmark2 image row, with a `needs:` on `$GLMARK2_SRC` so a missing glmark2 tree is one gap naming it. M4 (no test knob in the 7.1 artefact) is the `v3d71` line of `knob_sets` in `check_knobs_absent` of `tools/gate/artefact.sh`.
+**Done since the first draft of this note.** M1 (the `rpi_5` glmark2 image built `-Werror`) is declared in `driver/samples/check.rows`, beside the other glmark2 image row, with a `needs:` on `$GLMARK2_SRC` so a missing glmark2 tree is one gap naming it. M4 (no test knob in the 7.1 artefact) is the `v3d71` line of `knob_sets` in `check_knobs_absent` of `tools/gate/artefact.sh`. M6 (GL_RENDERER names V3D 7.1 on a `gpu-v3d71` build) is declared in `tests/gl_renderer_string.rs`: its header carries two `//! gate: test` lines, one for the `gpu-v3d` set and one for the `gpu-v3d71` set.
 
 | Missing | Declared in | Why it is missing, what decides it |
 |---|---|---|
 | **M2** the `deqp` Zephyr image for `rpi_5` | **decided 2026-12-17: closed, no row.** The images stay a board-path build: built from one origin/main commit at board time by `tools/cts/pi5-deqp-images.sh` and `tools/cts/board-stage.sh pi5 deqp`, as with the other boards' dEQP images, which have no gate row either | The gate runners carry no `rpi_5` stage-1 dEQP tree (`DEQP_WORK`), and a full-tree build in CI would add hours of machine time against the owner's aim of a short CI. The compile path of the 7.1 back end the images use is already gated: `zephyr rpi_5 probe images` (`tools/probes/rpi_5/check.rows`), `run v3d71 host checks` (`tools/gate/rows/v3d71-checks.sh`) and the N5a clippy row (`src/v3d/check.rows`). The gate does not claim the image |
 | **M5** the integration targets of `tests/` that need `gpu-v3d71` and `report-es2`, which fail at the tip (issue #25445 is named in `src/v3d/check.rows`) | each test's own `//! gate:` header | Not verified in this note: which of them pass now has to be measured, and a test gets its row, in its own header, when it passes |
-| **M6** `tests/gl_renderer_string.rs` (GL_RENDERER names V3D 7.1 on a `gpu-v3d71` build) has no gate row | its own header: one `//! gate: test host-test,shaderc-online,gpu-v3d71` line (a second line for the `gpu-v3d` set if the 4.2 string is to be held too; check the feature sets in `tools/check_rows.py` for the form). The header today names the two `cargo test` lines but no `gate:` line | Nothing blocks it: run `cargo test --test gl_renderer_string` with the 7.1 feature set, then add the one header line. It touches none of the files of the 7.1 table work. Whether a pull request is already open for it is the item `p12-renderer-row`; if it has merged, this row is no longer missing |
 
 One thing not to add: a second explicit row for `tools/cts/pi5-gltest-verdicts-selftest.sh`. `tools/check_selftests.py` already makes one for it, and a second would run the file twice.
 
 ### 3.1 Order of the pull requests
 
-M6 is a header line and goes first. M5 follows test by test, each when it passes. M2 needs no pull request. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green.
+M5 follows test by test, each when it passes. M2 needs no pull request. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green.
 
 ## 4. What the gate host needs
 
