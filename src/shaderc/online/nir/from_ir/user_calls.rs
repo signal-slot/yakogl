@@ -82,6 +82,13 @@
 //! whose two branches return (`if (c) return a; else return b;`) is one
 //! return in each branch: each stores `return_tmp` and sets the flag.
 //!
+//! A function that returns a matrix by one final `return e`: lower_jumps'
+//! return value, `return_tmp` and `<name>_retval` are copies of the whole
+//! matrix that nir_lower_vars_to_ssa removes, so the record has no value
+//! ([`UserCall::ret`] None) and the caller reads the columns the body
+//! made; `e`'s literal negation is from_ir/locals.rs's `mat_op_to_vec`
+//! temporary.
+//!
 //! A return in a loop or in a branch that returns on some paths only: the
 //! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
 //! `return` here ([`expand`]) and which cf.rs `call_returns` gives GLSL's
@@ -92,8 +99,9 @@
 //! void function's early return, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
-//! argument of `out` that is no whole variable, a result of a matrix,
-//! structure or array, a function that ends without a `return`), a
+//! argument of `out` that is no whole variable, a result of a structure
+//! or array, a matrix result computed in another class than the
+//! function's, a function that ends without a `return`), a
 //! sampler parameter (glsl_to_nir derefs its uniform at the call), a body
 //! with no instruction, a read of a parameter the front end folded (a
 //! constant argument), and the shapes where the IR shares one value

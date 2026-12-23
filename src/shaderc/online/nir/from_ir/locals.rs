@@ -532,6 +532,14 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
             let one = s0.swizzle.iter().all(|&c| c == 0);
             match m.def(s0.val) {
                 Some(Op::ConstF32(_)) if one => Operand::Literal(s0.val),
+                /* `-2.0 * m`: the negation, read by the columns only */
+                Some(&Op::Alu(AluOp::Fneg, [x, ..]))
+                    if one
+                        && matches!(m.def(x.val), Some(Op::ConstF32(_)))
+                        && uses.get(s0.val.0 as usize) == Some(&(n as u16)) =>
+                {
+                    Operand::Literal(s0.val)
+                }
                 Some(
                     &Op::LoadUniform { comps: 1, .. }
                     | &Op::LoadInput { comps: 1, .. }
@@ -631,6 +639,11 @@ fn mark_expression(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], roots: &[V
                 }
             }
             Operand::Scalar(v) => chain[v.0 as usize] = Chain::Inner,
+            /* a negated literal is made in its temporary's store
+             * ([`Tx::flatten`]), not at its place */
+            Operand::Literal(v) if matches!(m.def(v), Some(Op::Alu(AluOp::Fneg, _))) => {
+                chain[v.0 as usize] = Chain::Inner
+            }
             Operand::Literal(_) => {}
             Operand::Expr(sub) => mark_expression(m, uses, chain, &sub[..roots.len()])?,
         }
@@ -1376,6 +1389,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.end_statement()
     }
 
+    /// `t = -c` of the literal `c` read by a matrix expression (a
+    /// `mat_op_to_vec` temporary, lower_mat_op_to_vec.cpp:343-356): the
+    /// literal, its `fneg` and the store, one statement.
+    fn negated_literal(&mut self, t: VarId, c: Src) -> Result<(), PassError> {
+        let deref = self.lhs(t)?;
+        let (x, swz) = self.lanes(c, 1, 1)?;
+        let x = self.swizzle(AluSrc::swz(x, &swz[..1]), 1)?;
+        self.b.fp_math_ctrl = fp::PRESERVE_INF;
+        let neg = self.b.alu(NirOp::Fneg, &[AluSrc::from(x)]);
+        self.b.fp_math_ctrl = fp::FAST_MATH;
+        self.store_deref(deref, neg?, 1, 1)?;
+        self.end_statement()
+    }
+
     /// `flattening_tmp = e` of the matrix expression whose columns are
     /// `roots`, as `do_mat_op_to_vec` leaves it: an operand that is a
     /// matrix expression flattened first (`do_expression_flattening` moves
@@ -1434,7 +1461,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         self.temp("mat_op_to_vec", 1, 0)?
                     };
                     self.half = half;
-                    let r = self.store(t, 1, Src { val: c, swizzle: [0; 4] }, 1, false);
+                    let r = match m.def(c) {
+                        /* `-2.0 * m`: ast_to_hir's `neg` of the literal,
+                         * which no GLSL pass folds before this one; the
+                         * temporary is stored the negation, its source
+                         * the literal of the tree's width */
+                        Some(&Op::Alu(AluOp::Fneg, [x, ..])) => self.negated_literal(t, x),
+                        _ => self.store(t, 1, Src { val: c, swizzle: [0; 4] }, 1, false),
+                    };
                     self.half = false;
                     r?;
                     temps[k] = t;

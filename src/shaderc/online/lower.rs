@@ -5610,6 +5610,14 @@ impl<'a> Lower<'_, 'a> {
         let locals_end = self.locals.len() as u32;
         let end = self.instrs.len() as u32;
         let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
+        /* a matrix function's value is the columns the caller reads
+         * ([`Ret::Matrix`]), no value of the record: its `return_tmp` and
+         * `<name>_retval` are whole-matrix copies (lower_jumps' return
+         * value, glsl_to_nir.cpp:870-891, :1885-1890) that
+         * nir_lower_vars_to_ssa leaves no trace of; [`Lower::inline_body`]
+         * refuses the shapes where they would convert */
+        let matrix =
+            matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if matches!(ret.base, BaseType::Mat(..)));
         if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
             c.locals[1] = locals_end;
             c.seq[1] = seq[0];
@@ -5618,7 +5626,7 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && c.ret.is_none() {
+            if !void && !matrix && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
@@ -5774,8 +5782,21 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
-                if matches!(want, Want::Matrix(..) | Want::Struct { .. } | Want::Array { .. }) {
+                if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
                     self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
+                }
+                /* `return e` of a matrix: lower_jumps' return value, then
+                 * `return_tmp` and `<name>_retval`, each a copy of the
+                 * matrix of the function's class. Built where `e` is
+                 * computed in that class too, so that no copy converts
+                 * (a 16-bit retval of a 32-bit `e` is lower_precision's
+                 * f2fmp of each column, not made here). */
+                if let (Want::Matrix(..), Some(&k)) = (want, self.open_calls.as_slice().last()) {
+                    let class = self.user_calls.as_slice().get(k as usize).map(|c| c.ret_prec);
+                    if class != Some(self.precs.instr(e)) {
+                        self.call_refusal =
+                            Some("a function that returns a matrix computed in another class than its own (not built)");
+                    }
                 }
                 return match want {
                     Want::Matrix(n, _) => Ok(Ret::Matrix(self.matrix_value(e, n, out)?)),
