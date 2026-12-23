@@ -320,8 +320,8 @@ fn an_index_no_look_up_reads_leaves_the_program_to_the_old_path() {
 
 /// One sampler uniform declared in both stages and read in both: each
 /// stage has its own tables and numbering (the fragment shader's `u_height`
-/// is binding 1 there). The selection does not take a vertex shader's
-/// look-up yet, so the old path takes the program; read only in the
+/// is binding 1 there). The path takes the program, the vertex shader's
+/// look-up too (its table the vertex record's); read only in the
 /// fragment shader, the path takes it and the vertex shader has no sampler.
 #[test]
 fn a_sampler_declared_in_both_stages_is_each_stage_s_own() {
@@ -330,8 +330,8 @@ fn a_sampler_declared_in_both_stages_is_each_stage_s_own() {
               varying vec2 v_uv;\nvoid main() { gl_FragColor = texture2D(u_colour, v_uv) * texture2D(u_height, v_uv); }\n";
     let read = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nuniform sampler2D u_height;\nvarying vec2 v_uv;\n\
                 void main() { gl_Position = a_pos + texture2D(u_height, a_uv); v_uv = a_uv; }\n";
-    assert_eq!(path_verdict(read, fs), "bi_emit_instr: a texture look-up in a vertex shader");
-    assert_eq!(linked(read, fs), (false, (vec![0], Some(0), 0), (vec![0, 1], Some(0), 0)));
+    assert_eq!(path_verdict(read, fs), "ok");
+    assert_eq!(linked(read, fs), (true, (vec![0], Some(0), 0), (vec![0, 1], Some(0), 0)));
     let unread = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nuniform sampler2D u_height;\nvarying vec2 v_uv;\n\
                   void main() { gl_Position = a_pos; v_uv = a_uv; }\n";
     assert_eq!(linked(unread, fs), (true, NO_SAMPLER, (vec![0, 1], Some(0), 0)));

@@ -1155,8 +1155,9 @@ fn each_texture_refusal_is_by_name() {
     for (body, shape) in cases {
         assert_eq!(fs_text(fs_shader(&body)), refused(shape), "{body}");
     }
-    /* the texels not read, a destination type the BIR has no register
-     * format for, and a vertex shader's look-up */
+    /* the texels not read and a destination type the BIR has no
+     * register format for; a vertex shader's look-up is selected, its
+     * descriptors noted in the variant's record */
     let unread = tex_body("tex", computed, "2D").replace("    16     %3 = mov %2.x\n", "");
     assert_eq!(fs_text(fs_shader(&unread)), refused("a texture look-up whose texels are not read"));
     let int16 = tex_body("tex", computed, "2D").replace("(float16)tex", "(int16)tex");
@@ -1168,8 +1169,6 @@ fn each_texture_refusal_is_by_name() {
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, fs_shader(&tex_body("txl", "", "2D")));
     let mut p = prog(&arena).unwrap();
-    assert_eq!(
-        vs_variant(&mut p, &mut sh, &arena),
-        Err(PassError::Refused { pass: "bi_emit_instr", shape: "a texture look-up in a vertex shader" })
-    );
+    let rec = vs_variant(&mut p, &mut sh, &arena).expect("a vertex look-up is selected");
+    assert_eq!((rec.textures, rec.samplers, rec.cube_textures), (1, 1, 0));
 }
