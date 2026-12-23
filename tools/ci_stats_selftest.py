@@ -126,6 +126,17 @@ for name, want_full in (("log-2005.txt", True), ("log-2001.txt", False),
     check("scope line full: " + name, cs.is_full_scope(pl["scopes"]), want_full)
 check("scope line 'every row' reason", cs.parse_log(load("log-scope-every.txt"))["scopes"].startswith("every row: "), True)
 check("scope line 'reads record' reason", cs.parse_log(load("log-scope-reads.txt"))["scopes"].startswith("reads record of "), True)
+# today's change.sh: the reason comes on the lines after 'N path(s)'
+for name, want_full in (("log-scope-multiline-every.txt", True),
+                        ("log-scope-multiline-norecord.txt", True),
+                        ("log-scope-multiline-reads.txt", False)):
+    pl = cs.parse_log(load(name))
+    check("multi-line scope parsed: " + name, (pl["scopes"] is not None, pl["paths"] is not None), (True, True))
+    check("multi-line scope full: " + name, cs.is_full_scope(pl["scopes"]), want_full)
+check("multi-line 'every row' reason", cs.parse_log(load("log-scope-multiline-every.txt"))["scopes"].startswith("every row: tools/check.sh"), True)
+check("multi-line 'reads record' reason", cs.parse_log(load("log-scope-multiline-reads.txt"))["scopes"].startswith("reads record of 0123456789: 2 file(s)"), True)
+check("path count without a reason line is unknown", cs.parse_log(
+    "check.sh: --changed 1234567: 3 path(s)\nok    x [1s]\n")["scopes"], None)
 check("log and notice classify alike", cs.is_full_scope(cs.parse_notices(
     [{"title": "gate-scope", "message": "3 path(s), every row: x"}])["scope"]), True)
 check("log without a scope line is unknown",

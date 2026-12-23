@@ -384,6 +384,15 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # '..., <reason>' ('every row: ...' / 'reads record of <sha>: ...'), as _NSCOPE reads it
 _SCOPE = re.compile(r"check\.sh: --changed (\S+): (\d+) path\(s\), (?:scopes: )?(.*?)\s*$")
 _EVERY = re.compile(r"^\s+every row: (\S+)")
+# change.sh prints no reason on the path-count line ('check.sh: --changed <base>:
+# N path(s)'); it comes on the lines after it, in one of these forms:
+#   '      every row: <path> (<why>)'                   (the check engine's change)
+#   'check.sh: ...: every row: <why>' / '...not used, every row: ...' (no usable reads record)
+#   'check.sh: reads record of <sha>: ...'              (narrowed by the record)
+_SCOPE_NOREASON = re.compile(r"check\.sh: --changed (\S+): (\d+) path\(s\)\s*$")
+_REASON_EVERY = re.compile(r"^\s+every row: (.*?)\s*$")
+_REASON_EVERY_SH = re.compile(r"^check\.sh: (.*?)\bevery row(?::\s*(.*?))?\s*$")
+_REASON_READS = re.compile(r"^check\.sh: (reads record of \S+?: .*?)\s*$")
 _ROW2 = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
 _SUMMARY = re.compile(r"(\d+) ok, (\d+) failed, (\d+) gap\(s\)")
@@ -406,13 +415,32 @@ def parse_log(text):
     out = {"base": None, "paths": None, "scopes": None, "every_row": [],
            "rows": {}, "fail_rows": [], "summary": None, "built": [],
            "env_failed": [], "timeout_text": False, "have_log": bool(text)}
+    pending = False  # a path-count line without a reason was seen; its reason follows
     for ln in clean_lines(text):
         if _TIMEOUT.search(ln):
             out["timeout_text"] = True
         m = _SCOPE.search(ln)
         if m:
             out["base"], out["paths"], out["scopes"] = m.group(1), int(m.group(2)), m.group(3)
+            pending = False
             continue
+        m = _SCOPE_NOREASON.search(ln)
+        if m:
+            out["base"], out["paths"], out["scopes"] = m.group(1), int(m.group(2)), None
+            pending = True
+            continue
+        if pending:
+            m = _REASON_EVERY.match(ln)
+            m2 = _REASON_EVERY_SH.match(ln)
+            if m or m2:
+                why = m.group(1) if m else (m2.group(2) or m2.group(1).rstrip(": ,"))
+                out["scopes"], pending = "every row: " + why, False
+            else:
+                m = _REASON_READS.match(ln)
+                if m:
+                    out["scopes"], pending = m.group(1), False
+            if _ROW2.match(ln) or _SUMMARY.search(ln):
+                pending = False
         m = _EVERY.match(ln)
         if m:
             out["every_row"].append(m.group(1))
