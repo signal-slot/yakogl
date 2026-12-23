@@ -224,10 +224,23 @@ shaders are not changed.
 ## 6. Remaining failures
 
 Each draft below is one cause. None is a pass/fail table: the numbers are in
-the slices and records. The sweep comparison with P9
+the slices and records. The failures listed are the DK dEQP-GLES2 and gl_test
+cases that still fail under the ST row's defaults on origin/main: the
+`f2538b20` whole sweep (`2026-12-22-mp2-gles2-f2538b20-shards000-022` ..
+`-shards115-137`, `mp2-p9-diff.py` "new" class, default i.MX8MP baseline, no
+exclude file) and the `f1a37b23` targeted slices
+`2026-12-23-mp2-gltest-f1a37b23` and
+`2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117` (section 9). The
+`f2538b20` image has the fragment z/w split (6.8) but not the vertex split
+(6.9, which landed after it), so the vertex-stage names of that sweep are
+measured without it. The causes are 6.1 (Cause 1: fragment dp3/dp4 into lane
+z, refined), 6.2 (Cause: the vertex lane-w fault behind the alpha excess,
+replaced) and 6.10 (Cause 2: the vertex stage). Cause 3 (6.11) is not a DK
+cause. The sweep comparison with P9
 (`tools/cts/mp2-p9-diff.py`) is dominated by each boot's level (both of
-sweep-b's boot probes were low, so it swept no high boot). Until the level is
-read per shard, new and fixed cases cannot be attributed to a cause.
+sweep-b's boot probes were low, so it swept no high boot). The level is read
+per shard only in the `f1a37b23` dEQP slice; elsewhere new and fixed cases
+cannot be attributed to a boot (6.4).
 Symptoms that section 2 or the studies trace to an existing cause are named
 in that cause's draft and get no draft of their own: `texture.filtering.2d`
 and the other TextureRenderer groups (`tex-filter-study`) are in 6.1.
@@ -264,7 +277,26 @@ the same pixels within a boot (records `20261211-1402-gltest_lanez5-1258e7c7`,
 - Low and high boots fault on the same pixels (one half, by column pair).
   Only the gain differs, which points to one shader core.
 
+Cause 1, refined by the `f2538b20` sweep (remaining-classes-study). The
+fragment z/w split (6.8) moves every `mul`/`mad` result out of lanes z and w,
+and it cleared the colour-texture and most fragment-arithmetic classes. What
+is left in the fragment stage is the instructions it does not cover: a `dp3`
+or `dp4` that writes lane z. The names are the `constant_expressions`
+`geometric` dot, length and distance vec3/vec4 cases, the fragment
+`vector_subscript` `direct_read` cases of vec3 and vec4, the fragment
+`matrix.mul` vec4/mat4 and vec3/mat3 cases, and the fragment faceforward and
+refract vec3 cases. The studies say that these results still carry the gain
+and that nothing else does. Two knob modes are the A/B that tests it on one
+image: mode 10 splits the fragment dot product, and mode 12 computes every
+fragment and vertex `dp3`/`dp4` as a `mul`/`mad` chain in lane x (r1-study
+H1). Neither is a default; a board A/B of them is not done.
+
 Next:
+- A board A/B of mode 10 and mode 12 against the default on the cases above,
+  with the boot level read per shard (6.4).
+- If one of them clears the cases, the ST row gets the dot-product lowering
+  in its default compile (`vivante-st` only; the i.MX8MP output stays
+  byte-equal).
 - `bootstate-sweep`: re-power the GPU inside one boot and read the level
   each time.
 - Compare yakogl's GPU init with galcore's (shader-core and per-core
@@ -273,22 +305,46 @@ Next:
 Do not remove the constant-file gate before the cause is known. See
 `docs/notes/stm32mp257f-dk-lane-z.md` sections 2 and 5.
 
-### 6.2 Per-boot alpha excess
+### 6.2 Per-boot alpha excess: lane w of the vertex mul/mad fault
 
-**Title:** `DK (GC8000): gl_test 47, 141 and 182 read an alpha excess that changes between boots`
+**Title:** `DK (GC8000): gl_test 47 and 182 read an alpha excess; it is lane w of the vertex mul/mad fault, with its own per-boot on/off state`
 
-**Body:** The state-B alpha of gl_test 47 and 182 and the alpha of 141 come
-back above the wanted value on some boots (record
-`20261211-1402-gltest_lanez5-1258e7c7` against the other boots of
-`20261211-1409-gltest_lanez_ab-` and `20261211-1436-gltest_lanez_ab2-`). The
-excess moves with the boot as the blue excess of 6.1 does. It is not shown to
-share 6.1's cause: alpha is lane w, and a lane-z mechanism does not explain it
-unless the gain scales every lane. `mp2_bootstate` classifies blue only, so
-the bootstate records (`20261212-0810-bootstate-686abdc8-*`) say nothing
-about alpha. Next: add an alpha reading of the scaled texel frame to
-`mp2_bootstate`, or run case 47 beside the probe in one boot (once
-`bootstate-sweep` gives an in-boot entry), and see whether the alpha excess
-follows the blue level.
+**Body:** The state-B alpha of gl_test 47 and 182 (and the alpha of 141) reads
+above the wanted value on some boots only. alpha-excess-study found no blend
+or state cause. The failing values are the vertex outputs: the instanced
+attribute of case 47 and the vertex half of 182 (`fsat_folded_vs`,
+`fsat_ctrl_vs`). Lane w of a vertex `mul`/`mad` result carries the same kind
+of fault as lane z (6.1), and lane w has a boot state of its own: it is on in
+one boot and off in the next, independent of the lane-z level (the
+`f1a37b23` gl_test slice shows blue wrong in both boots and alpha exact in
+boot 1 and too high in boot 2). So the alpha excess is not a second cause
+beside 6.10: it is the lane-w half of it.
+
+What the `f1a37b23` gl_test slice (`2026-12-23-mp2-gltest-f1a37b23`) says:
+the study predicts that, with the vertex split, 47 passes and 182 still fails
+its checks 2 and 4 (the folded clamps and the controls, vertex outputs). The
+slice does not test that. Its image is `f1a37b23`, which has the fragment
+split only; the vertex split default (`326b51bdf`) landed after it. What the
+slice does bear out is the premise: 47 and 182 fail in both of its boots, the
+failing checks are vertex outputs, the fragment checks of 182 pass, and the
+alpha differs between the two boots while blue does not. The prediction on
+the vertex-split image is a board item (vs-split-session, below). The
+`dk-residual-1011` record is said to show 182 passing under mode 11; the
+prediction says it should not, and that record is not in the tree (raw
+records are gitignored), so check its 182 verdict there before treating 182 as
+fixed.
+
+Next:
+- A `vivante-st` change so that `vs_split` also covers `mul`/`mad` that
+  write an output register's z and w, through a temporary and a `mov`
+  (output-register writes are what 6.9 leaves as they were). The i.MX8MP
+  output stays byte-equal. A host test pins 182's `fsat_folded_vs` and
+  `fsat_ctrl_vs`.
+- `mp2_bootstate` classifies alpha as well as blue, to give the per-boot
+  reading of the lane-w state.
+- The header of `tests/vivante_st_gltest_literals.rs` says case 47's
+  `#version 300 es` shaders cannot be compiled on the host; they compile
+  under `host-test` without `report-es2`, so 47 can be pinned on the host too.
 
 ### 6.3 dEQP div vec3 Pass-to-Fail: the fragment colour output register
 
@@ -327,8 +383,16 @@ slice, and no sweep slice has the column. gl_test's five-case slice records no
 level (its image has no level reader; reading it needs one in the gl_test
 image, or a run of `mp2_bootstate` in the same boot). Next: rerun 96 and
 119-121 with the level reading, then sort what still fails at both levels. The
-integer immediates (`imm_s20`, `imm_u20`) show no signal under knob mode 3,
-so they are not a candidate until 6.1 is understood.
+integer immediates (`imm_s20`, `imm_u20`) are not a cause (int-imm-study): the
+`pre_increment_result` ivec3 and ivec4 vertex cases pass, and the same-boot
+pairs in shards 47 and 55 pass or fail together with the integer literals
+unchanged between them, so a failure follows the boot and not the integer
+immediate. They need no `ChipProfile` field, knob mode 3 stays a test-only
+A/B, and no issue is filed for them. The lane-z fault of an integer result is
+the fault of the instruction that writes it (dp3/dp4 in 6.1, vertex
+`mul`/`mad` in 6.10). The f20 left in `idiv`/`imod` (`builtins.rs:796-797`)
+and the `step` peephole (`peephole.rs:522`, `:614`) are not moved by the
+constant-file gate.
 
 ### 6.5 mp2_bootstate aborts reading GPU+0x200 (closed)
 
@@ -366,7 +430,7 @@ tests pad a result narrower than vec4 with constants (`vec2` as
 `vec4(r, 0.0, 1.0)`, `vec3` as `vec4(r, 1.0)`), so a result narrower than three
 lanes has a constant z and only a constant, not an ALU product, reaches lane z.
 
-**Class V: vertex stage (all of it belongs to 6.1).** The cases named
+**Class V: vertex stage (it is Cause 2, 6.10; the lane-z gain of 6.1 and the lane-w excess of 6.2 are its two lanes).** The cases named
 `*_vertex`: `operator` smoothstep, mod, log, refract, faceforward,
 `sequence.side_effects`, `unary_operator.pre_increment_result`,
 `matrix.mul.dynamic_*_vec4_mat4`, `indexing.vector_subscript` vec3/vec4. Their
@@ -407,24 +471,16 @@ immediate of lane z); the lane-z knob's three arms read the same pixels within
 a boot, so this is the same cause on constants, not a second one. It would be
 refuted by a class-C case that fails on a boot where a class-F-z case passes.
 
-**Class A: alpha and coordinate group (not 6.1's blue gain).** Blue does not
-explain these, and a8 has no blue at all:
-- `texture.mipmap.{2d,cube}.generate` of formats with a multi-bit alpha: a8,
-  la88, rgba4444, rgba8888 in 2d, and a8 in cube. The formats without alpha
-  (l8, rgb565, rgb888) do not fail.
-- `texture.specification` cube cases of the alpha formats: `a8`, `a16f`,
-  `alpha` (and `la88`, `luminance_alpha`, which carry alpha too) in
-  `basic_teximage2d`, `basic_texsubimage2d`, `texsubimage2d_empty_tex`,
-  `basic_copyteximage2d` and `basic_copytexsubimage2d`.
-  The per-boot alpha excess of 6.2 is the one candidate, unmeasured per
-  boot; bootstate-alpha's reading is the test.
+**Class A: alpha and coordinate group (closed).** The `texture.mipmap`
+`generate` cases of formats with alpha and the cube `texture.specification`
+cases of the alpha formats were the group that blue did not explain. At
+`f2538b20` none of them is in the sweep's new list: no `texture.*` name is. The
+group is closed as having no remaining dEQP case. The alpha question moved to
+6.2 (gl_test 47 and 182, which are vertex outputs).
 
-Everything else in texture, fbo and fragment_ops fits class F-z or C
-(blue or constant lane z); no texture, fbo or fragment_ops failure outside
-class A is left without a 6.1 reading.
+Nothing in texture, fbo or fragment_ops is left in the `f2538b20` new list.
 
 **Cannot be explained by 6.1 today (open):**
-- Class A above, until the alpha excess is read beside the blue level.
 - The mediump ivec4 swizzle fragment cases whose result has no z lane
   (`mediump_ivec4_w`, `_wx`, `_wwww`, and the same with `a`, `q` source
   letters: `a`, `ab`, `ar`, `qp`, `qs`, `wz`, `www`, `aaaa`). The integer
@@ -507,13 +563,45 @@ instruction and one or two instructions per rewritten `mul`/`mad`; a program
 already at the register limit is refused (`OutOfRegisters`), as under mode
 11. Pinned in `tests/vivante_st_vs_split_default.rs`.
 
+### 6.10 Cause 2: vertex-stage mul/mad lanes z and w
+
+**Title:** `DK (GC8000): vertex-stage dEQP-GLES2 cases fail where a vertex mul/mad writes lane z or w; vs_split must cover output-register writes`
+
+**Body:** At `f2538b20` (fragment split on, vertex split not yet in the
+default) the DK's remaining failures include the vertex-stage cases of
+`shaders.operator` smoothstep, mod, log, refract and faceforward,
+`indexing.vector_subscript` vec3/vec4 `*_vertex`, `loops.while_dynamic_iterations`
+`basic_*_float_vertex` and `matrix.mul.dynamic_*_vec4_mat4_vertex`. This
+refines 6.7's class V. The discriminators (int-imm-study) are: a vertex float
+`mul` that writes lane w (`while_dynamic` float vertex), and a `dp3`/`dp4`
+that writes lane z (fragment `vector_subscript`, 6.1). The vertex split of 6.9
+covers temporaries; it leaves a `mul`/`mad` that writes an output register
+(position, varying) as it was, and the alpha excess of 6.2 is such a write.
+`matrix.mul.dynamic_*_vec4_mat4_vertex` has a `dp4` and no `mul`/`mad` on z or
+w, so mode 11 is not expected to fix it (it belongs with 6.1's dot-product
+lowering). Pending vs-split-session: the A/B of the vertex split (mode 11)
+against the default image on the class-V shards, with the boot level read per
+shard (`CONFIG_DEQP_MP2_LANE_Z_MODE`, `deqp-vs-split-knob`). Its result is
+added here by a later item; none is written in this note yet.
+
+Next: cover output-register `mul`/`mad` z and w in `vs_split` (a temporary and
+a `mov`); lower dp3/dp4 as in 6.1.
+
+### 6.11 Cause 3 is not a DK cause
+
+One case of the `f2538b20` sweep, `shaders.random.exponential.fragment.66`, is
+a general compiler regression, not a lane fault: commit `a0b8ce9b8` ("shaderc
+vivante: pack varyings into shared vec4 rows") makes the link refuse the
+program, and it is accepted at `7abb37b1`. It reproduces on the X2 as well.
+Its issue draft is in the report of the item that wrote this note, not here.
+
 ## 7. Stale wording
 
 Searched `docs/`, `README.md` and `ROADMAP.md` for "pending Q11": no file
-this item touches holds it, and no other file says it either. The note
-`docs/notes/pre-study-stm32mp257f-dk.md` still describes the ST row's line
-width range and the `state.rs` clamp as "a follow-up, not this row" (its Q11
-row); that is `q11-linewidth`'s to reword, and was left alone here.
+holds it. `docs/notes/pre-study-stm32mp257f-dk.md`, which described the ST
+row's line width range and the `state.rs` clamp as "a follow-up, not this
+row" in its Q11 row, now says the range is `[1,16]` with the glLineWidth
+clamp (`prestudy-q11`), so that wording is no longer stale.
 
 ## 8. Evidence in the tree
 
