@@ -4,15 +4,22 @@
 #
 # Fail at compile. PowerVR: the transform_feedback.array_element cases with a
 # mat3 or mat4 varying (separate and interleaved) read 21 or 28 fragment
-# varying vectors; build_fragment_with (src/shaderc/online/powervr/chain.rs,
+# varying vectors; build_fragment_with (src/shaderc/online/powervr/chain.rs:982,
 # the listed.len() > comps.len() test) refuses more than 16 with the Usc's
 # TooManyFragmentVaryings, at compile, where dEQP expects a link failure and
 # then NotSupported (es3fTransformFeedbackTests.cpp:1043 reports 'Compile
-# failed'). No fix has merged: it is a refusal at link in
-# src/shaderc/online/codegen.rs and backend.rs (docs/notes/pvr-tf-mat-varyings.md
-# section 3). The refusal and its limit are pinned by 9dc82bbd0
-# (tests/pvr_tf_mat_varyings.rs), whose *_fragment_is_refused_* assertions flip
-# when the fix lands. Issue #313.
+# failed'). Design: docs/notes/pvr-tf-mat-varyings.md section 3.
+# Outside the stage-4 bar: these cases are not in tools/cts/gles3-mustpass.txt
+# (no array_element mat3/mat4 line there), so they are not an open mustpass Fail.
+# The waiver line the plan named (tools/cts/gles3-waivers.txt:12) does not exist:
+# that file is not in the tree at this tip, and the mustpass omission alone
+# keeps them outside the bar.
+# State at this tip: the refusal is NOT fixed. 9dc82bbd0 only pins it and its
+# limit (tests/pvr_tf_mat_varyings.rs, whose *_fragment_is_refused_* assertions
+# flip when a fix lands); no commit touching chain.rs and that test removes it.
+# What fails is a separate correctness gap in the PowerVR codegen/backend (the
+# link-time refusal in codegen.rs/backend.rs), left for the full-dEQP-tree work.
+# Issue #313.
 # The 108 cases exist only in the native-3d-array slice
 # 2026-12-11-am62p-gles3-637c0dd5-rows42-46, so the rule names that variant: it
 # matches with `slices.py families --variant native-3d-array` and does not

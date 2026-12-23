@@ -4,16 +4,17 @@
 #
 # Fail. PowerVR: the TPU's per-quad level is not the exact level of a 3D
 # look-up of a perspective varying (M8 of docs/notes/pvr-tex-mipmap-es3.md).
-# Fixed on the native-3D arm: 6bca8839b (pvr online: a native 3D look-up of a
-# perspective varying takes exact plane gradients) and d6393ead1 (pvr online:
-# textureProj on a native 3D texture takes the exact projected LOD (M8)), at
-# src/shaderc/online/powervr/select.rs:186 (gradients_for) and :879
-# (Sel::proj_plane_gradients); pinned by tests/pvr_3d_proj_lod.rs and
-# tests/pvr_proj_lod_3d.rs. Issues #1285 and #313. The cases below ran at
-# b25997e4, before the fix, and are expected to flip on a rerun at a build that
-# contains it; no board rerun has replaced them yet. At b25997e4 every 3D
-# texture was the slice grid that fails the whole texture.mipmap.3d group
-# (pvr-3d-slice-grid-default), so the flip needs the native-3D arm.
+# Fixed on the native-3D arm, on main: 6bca8839b (pvr online: a native 3D
+# look-up of a perspective varying takes exact plane gradients) and d6393ead1
+# (pvr online: textureProj on a native 3D texture takes the exact projected LOD
+# (M8)). Site: Sel::proj_plane_gradients at
+# src/shaderc/online/powervr/select.rs:879 (gradients_for at :167 and :779 admits
+# the look-up). Host tests: tests/pvr_proj_lod_3d.rs and tests/pvr_3d_proj_lod.rs.
+# Expected to flip on a board rerun at or after d6393ead1; the cases below ran at
+# b25997e4, before the fix, and no board rerun has replaced them yet. At
+# b25997e4 every 3D texture was the slice grid that fails the whole
+# texture.mipmap.3d group (pvr-3d-slice-grid-default), so the flip needs the
+# native-3D arm. Issues #313 and #1285.
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_clamp
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_mirror
 dEQP-GLES3.functional.texture.mipmap.3d.projected.linear_linear_repeat
