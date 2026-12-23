@@ -801,7 +801,8 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "a 16-bit variable read alone into some lanes of a 32-bit variable",
         ),
         (
-            "precision highp float; varying vec4 v; void main() { float h = 1.0; h = sin(v.x); gl_FragColor = v; }",
+            "precision highp float; varying vec4 v; uniform vec4 u[4]; uniform int i; void main() { float h = 1.0; \
+             h = u[i].x; gl_FragColor = v; }",
             "an assignment to a variable nothing reads, of a call",
         ),
     ];
@@ -810,6 +811,21 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
             other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
         }
+    }
+}
+
+/// A local of the source nothing reads, assigned a built-in's result or a
+/// look-up, loses the assignment and the tree, as GLSL's dead code removes
+/// them (statements.rs `dropped`; tests/mali_snir_stmt_misc.rs).
+#[test]
+fn an_unread_local_of_a_call_or_a_look_up_is_dropped() {
+    let vs = "attribute vec4 a_pos; varying vec4 v; void main() { gl_Position = a_pos; v = a_pos; }";
+    for body in ["float h = 1.0; h = sin(v.x);", "vec4 h = v; h = texture2D(s, v.xy * v.zw);"] {
+        let src = format!(
+            "precision highp float; varying vec4 v; uniform sampler2D s; void main() {{ {body} gl_FragColor = v; }}"
+        );
+        let text = nir_text(SHC_STAGE_FRAGMENT, &src, Some(vs)).unwrap_or_else(|e| panic!("{body}: {e:?}"));
+        assert!(!text.contains("fsin") && !text.contains("tex "), "{body}: the dropped tree is built:\n{text}");
     }
 }
 

@@ -214,12 +214,13 @@ pub(super) fn dropped(
              * y);`) of a tree of built-ins' calls: the calls' bodies are
              * inlined as assignments to temporaries nothing else reads
              * (lower_builtins.cpp:53-65), which go with it (deqp_sncf2_*,
-             * tests/mali_snir_sncf2.rs) */
-            let pure = if d.name.is_empty() {
+             * tests/mali_snir_sncf2.rs). So too a local of the source
+             * (`a = atan(b).qtps;`): dead code removes its assignment,
+             * then the inlined body's, and a look-up is an r-value
+             * (tests/mali_snir_stmt_misc.rs) */
+            let pure = {
                 let seen = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
                 builtin_tree(m, src.val, 0, seen)
-            } else {
-                rvalue(m, src.val, 0)
             };
             if !pure {
                 return Err(shape(
@@ -305,6 +306,12 @@ fn builtin_tree(m: &Module<'_>, v: ValueId, depth: u32, seen: &mut [u8]) -> bool
     let ok = depth <= 64
         && match m.def(v) {
             Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| builtin_tree(m, x.val, depth + 1, seen)),
+            /* a look-up is an r-value, `ir_texture`: no effect */
+            Some(op @ Op::Tex { .. }) => {
+                let mut ok = true;
+                op.for_each_src(|x| ok &= builtin_tree(m, x.val, depth + 1, seen));
+                ok
+            }
             _ => rvalue(m, v, depth),
         };
     seen[v.0 as usize] = if ok { 1 } else { 2 };
@@ -345,10 +352,14 @@ fn drop_tree(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain], cond: &[bool
         return;
     }
     chain[i] = Chain::Dead;
-    if let Some(&Op::Alu(a, s)) = m.def(v) {
-        for x in &s[..a.arity()] {
-            drop_tree(m, uses, chain, cond, x.val);
+    match m.def(v) {
+        Some(&Op::Alu(a, s)) => {
+            for x in &s[..a.arity()] {
+                drop_tree(m, uses, chain, cond, x.val);
+            }
         }
+        Some(op @ Op::Tex { .. }) => op.for_each_src(|x| drop_tree(m, uses, chain, cond, x.val)),
+        _ => {}
     }
 }
 
