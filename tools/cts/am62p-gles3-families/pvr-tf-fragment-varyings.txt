@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-tf-fragment-varyings: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail at compile. PowerVR: the transform_feedback.array_element cases with a
+# mat3 or mat4 varying (separate and interleaved) read 21 or 28 fragment
+# varying vectors; build_fragment_with (src/shaderc/online/powervr/chain.rs,
+# the listed.len() > comps.len() test) refuses more than 16 with the Usc's
+# TooManyFragmentVaryings, at compile, where dEQP expects a link failure and
+# then NotSupported (es3fTransformFeedbackTests.cpp:1043 reports 'Compile
+# failed'). No fix has merged: it is a refusal at link in
+# src/shaderc/online/codegen.rs and backend.rs (docs/notes/pvr-tf-mat-varyings.md
+# section 3). The refusal and its limit are pinned by 9dc82bbd0
+# (tests/pvr_tf_mat_varyings.rs), whose *_fragment_is_refused_* assertions flip
+# when the fix lands. Issue #313.
+# The 108 cases exist only in the native-3d-array slice
+# 2026-12-11-am62p-gles3-637c0dd5-rows42-46, so the rule names that variant: it
+# matches with `slices.py families --variant native-3d-array` and does not
+# match without --variant (46c1a5531 removed this file for that reason).
+@variant native-3d-array
+dEQP-GLES3.functional.transform_feedback.array_element.*.*_mat[34]*
