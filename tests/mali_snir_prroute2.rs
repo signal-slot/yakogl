@@ -81,10 +81,44 @@ const PRR2: &[Prr2] = &[
 /// generic varying (tests/mali_snir_snloc.rs). The program first named
 /// here, `deqp_cfold5_idx_varying_vec4_dloop_dyn` (an input load at a
 /// run-time offset), compiles since 69b037b91.
-const FS_REFUSED: &str = "deqp_snloc_fs_struct_arr_nested";
+const FS_REFUSED_REF: &str = "deqp_snloc_fs_struct_arr_nested";
 
-/// The fragment shader's refusal of [`FS_REFUSED`].
-const FS_REFUSAL: &str = "nir_lower_vars_to_explicit_types: a structure local in scratch memory";
+/// The fragment shader's refusal of [`FS_REFUSED_REF`].
+const FS_REFUSED_REF_AT: &str = "nir_lower_vars_to_explicit_types: a structure local in scratch memory";
+
+/// A second such program, inline: its vertex shader stores a generic
+/// varying (`var`) and its fragment shader's unrolled loop reads `var[3]`
+/// of a `var[3]` (in an arm the uniform never takes), an IO access known
+/// to be out of bounds at `nir_lower_io` in the fragment shader's link
+/// head (`fs_link_head`).
+const FS_REFUSED: &str = "a vertex shader storing var[3], a fragment shader reading var[i + 1] in a loop";
+const FS_REFUSED_VS: &str = "attribute highp vec4 a_position;
+varying mediump vec4 var[3];
+void main()
+{
+    gl_Position = a_position;
+    var[0] = a_position;
+    var[1] = a_position * 0.5;
+    var[2] = a_position * 0.25;
+}
+";
+const FS_REFUSED_FS: &str = "precision mediump float;
+uniform mediump int ui_one;
+varying mediump vec4 var[3];
+void main()
+{
+    mediump vec4 res = vec4(0.0);
+    for (int i = 0; i < 3; i++)
+    {
+        if (i == ui_one)
+            res += var[i + 1];
+    }
+    gl_FragColor = res;
+}
+";
+
+/// Where [`FS_REFUSED`]'s fragment shader is refused.
+const FS_REFUSAL: &str = "nir_lower_io: an IO access known to be out of bounds";
 
 /// The refusal of a vertex shader that links alone with a generic varying,
 /// which the fragment shader's refusal replaces.
@@ -274,21 +308,23 @@ fn the_product_takes_both_records_from_the_path() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The fragment shader of [`FS_REFUSED`] is refused before the link and
-/// its vertex shader stores a generic varying: the program is refused with
-/// the fragment shader's refusal, not with [`NOT_KNOWN`].
+/// The fragment shaders of [`FS_REFUSED_REF`] and [`FS_REFUSED`] are
+/// refused before the link and their vertex shaders store a generic
+/// varying: each program is refused with the fragment shader's refusal,
+/// not with [`NOT_KNOWN`].
 #[test]
 fn a_fragment_refusal_before_the_link_is_the_program_s() {
     let _one = serial();
-    let r = mali_ref::Reference::load(FS_REFUSED);
-    match program(&r.vs, &r.fs) {
-        Ok(_) => panic!("{FS_REFUSED}: the path compiles it; pick another program refused before the link"),
-        Err(e) => {
-            assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
-            assert!(
-                e.starts_with(FS_REFUSAL),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's structure local: {e}"
-            );
+    let r = mali_ref::Reference::load(FS_REFUSED_REF);
+    let cases: [(&str, &str, &str, &str); 2] =
+        [(FS_REFUSED_REF, &r.vs, &r.fs, FS_REFUSED_REF_AT), (FS_REFUSED, FS_REFUSED_VS, FS_REFUSED_FS, FS_REFUSAL)];
+    for (name, vs, fs, at) in cases {
+        match program(vs, fs) {
+            Ok(_) => panic!("{name}: the path compiles it; pick another program refused before the link"),
+            Err(e) => {
+                assert!(!e.contains(NOT_KNOWN), "{name}: the fragment shader's refusal is hidden: {e}");
+                assert!(e.starts_with(at), "{name}: refused elsewhere than the fragment shader's {at}: {e}");
+            }
         }
     }
 }

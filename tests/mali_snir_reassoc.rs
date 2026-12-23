@@ -99,8 +99,9 @@ const EQUAL: &[&str] = &[
 const DIFFERS: &[(&str, &str)] = &[];
 
 /// The programs the path still refuses, each with its stop. None now:
-/// `rnd_all_features_vertex_5` (a load_ubo of 64 bits in the selection)
-/// compiles to Mesa's words since 9d7ff6e00.
+/// `rnd_all_features_vertex_5` (a load_ubo of 64 bits in the selection,
+/// stopped at 'a load_ubo of 1, 8 or 64 bits') compiles to Mesa's words
+/// since 9d7ff6e00.
 const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
