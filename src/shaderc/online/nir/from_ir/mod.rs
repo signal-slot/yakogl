@@ -566,6 +566,7 @@ fn translate<'r, 'a>(
             block: start,
             decls: AVec::new(),
             selected: AVec::new(),
+            retvals: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
@@ -801,6 +802,10 @@ struct Tx<'m, 's, 'r, 'a> {
     decls: AVec<'a, (u32, BlockId, InstrId, u32)>,
     /// Each select made (cf.rs `Tx::select_if`) and its temporary.
     selected: AVec<'a, (u32, VarId)>,
+    /// Each built-in call made as a statement of its own before the body
+    /// of the call whose argument it is, and its `<name>_retval`
+    /// (call.rs `Tx::retval_args`).
+    retvals: AVec<'a, (u32, VarId)>,
     /// The `execute_flag` of each loop the walk is in that has one.
     flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's

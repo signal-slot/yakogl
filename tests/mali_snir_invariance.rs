@@ -25,6 +25,17 @@
 //! highp ones) gave the same words as ours, measured out of the tree with
 //! tools/mali/deqp_ref.sh.
 //!
+//! The six reference pairs of [`REFRACT`] write `gl_Position` (and, in two
+//! of them, the varying) from `refract(used1, used0, distance(used0,
+//! used1))` under `invariant gl_Position`; the old walks refuse them. GLSL
+//! makes the inner call a statement of its own, `distance_retval`, before
+//! the statement that reads it (ast_function.cpp `generate_call`), and
+//! refract reads `eta` four times, so do_tree_grafting leaves it there:
+//! distance's words come before refract's `n_dot_i`. The path made the
+//! inner call where the body first read `eta`, after `n_dot_i`
+//! (nir/from_ir/call.rs `Tx::retval_args` now makes it first). Each pair's
+//! words and facts are Mesa 26.2.1's (`tools/mali/testdata/<name>.expect.json`).
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_invariance
@@ -193,4 +204,25 @@ fn lowp_common_subexpression_3() {
 #[test]
 fn mediump_common_subexpression_3() {
     invariant("common_subexpression_3", "mediump", CS3);
+}
+
+/// The reference pairs whose `invariant gl_Position` (and varying) reads
+/// `refract(.., .., distance(..))`.
+const REFRACT: &[&str] = &[
+    /* the position program differed */
+    "deqp_cfinv_i1_5",
+    "deqp_cfinv_i1_6",
+    "deqp_fmares_k7_inv_lowp_lowp",
+    "deqp_fmares_k7_inv_mediump_mediump",
+    /* the varying program differed */
+    "deqp_fmares_k7_inv_highp_lowp",
+    "deqp_fmavs_inv_hp_sub_lowp",
+];
+
+#[test]
+fn refract_of_a_distance_gives_mesas_words() {
+    let _one = serial();
+    for name in REFRACT {
+        mali_ref::assert_matches(name);
+    }
 }
