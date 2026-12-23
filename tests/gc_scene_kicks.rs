@@ -123,7 +123,7 @@ const TERRAIN_DONE: Counts =
 /// One CPU depth resolve (1600x1200, 7.6 MB read): depth-sample-gc takes it
 /// to 0; resolve-wide makes it cheaper, not fewer.
 const SHADOW_LAG: Counts =
-    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
+    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 1 };
 const SHADOW_DONE: Counts =
     Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
@@ -140,16 +140,24 @@ const SHADOW_DONE: Counts =
 /// (depth-sample-gc takes it to 0). No `finish()` (resolve-own-kick, as in
 /// shadow). One CPU depth resolve: depth-sample-gc takes it to 0.
 const REFRACT_LAG: Counts =
-    Counts { kicks: 3, waits_other: 2, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
+    Counts { kicks: 3, waits_other: 2, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 1 };
 const REFRACT_DONE: Counts =
     Counts { kicks: 3, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
+/// The swap's own waits are pinned too, as an exact ceiling per scene (the
+/// harness's `within` leaves them out). `Lag`: shadow and refract each wait
+/// once at the swap (`finish_previous`, the display's hold of the previous
+/// frame, the X2's cause for both); terrain none. `Done`: none.
 /// Check `frames` against `ceil` and print them, and the last frame's kicks
 /// and waits by step, for the record.
 fn check(scene: &str, gpu: Gpu, (frames, events): &(Vec<Counts>, Vec<String>), ceil: &Counts) {
     let max = Counts::max_of(frames);
     eprintln!("{scene} {gpu:?}: a frame at most {max:?}; frames {FIRST_COUNTED}..={FRAMES}: {frames:?}");
     eprintln!("{scene} {gpu:?}: frame {FRAMES}: {}", events.join(", "));
+    assert!(
+        max.waits_swap <= ceil.waits_swap,
+        "{scene} ({gpu:?}): waits in the swap above the ceiling: a frame {max:?}, ceiling {ceil:?}"
+    );
     let over = max.within(ceil);
     assert!(over.is_empty(), "{scene} ({gpu:?}): {over:?} above the ceiling: a frame {max:?}, ceiling {ceil:?}");
 }
