@@ -1313,6 +1313,44 @@ until the shader is made), and the holes the vertex shader's passes leave
 in a fragment run (its tables are below the fragment shader's, so it is
 never the arena's top).
 
+#### The back end after the selection
+
+With the three causes above fixed, terrain fs `1637` still ran out of the
+product's arena (plan #508 arena-study, redesign R1; arena-fix-a). The
+cause was in the back end. A run (`product.rs` `run`) translates both
+shaders, runs the pipeline, then selects the BIR program, and its back
+end's passes (`finish_passes_nir`: scheduling, register allocation,
+packing) then ran on top of everything the run had made: both shaders,
+the two front ends' modules, the old front end's module for the uniform
+layout, the selection's tables. After the selection the back end reads
+and writes only the program's instruction table (`Prog::ins`, the
+`MAX_INSTRS` table `prog` allocates) and values on the stack (the stage
+record, the sampler bindings, the uniform layout, `scratch_size`). So
+`keep_prog` (`product.rs`) moves the instruction table down to where the
+run started, and gives back everything else above that point
+(`Arena::forget_free_from`, then `reset_to` the table's end) before the
+back end starts. Both the vertex and the fragment arms do this, so the
+code stays the same. The vertex runs already fitted.
+
+Arena-study's version allocated `prog` first in the run, with a mark just
+after it. That does not fit: the vertex runs also translate fs `1637`, and
+the translation's peak, 190,464 bytes higher, then ran out first. The
+table therefore stays where the selection wants it, and only moves after
+the selection.
+
+Measured on terrain vs `8b69` + fs `1637` in `store::SCRATCH_BYTES`. The
+runs get 3,071,136 bytes. Before the fix, the back end of the fragment run
+started on the selection's 3,011,192 bytes and needed about 2.73 MB more,
+about 5.7 MB in all. Now it starts at 190,464 bytes (the moved table) and
+peaks at 2,924,792. The runs' peak (`Program::scratch_peak`) is now the
+translation of fs `1637` in the vertex runs, 3,052,936 bytes: about 18 KB
+of margin. `scratch_peak` keeps a peak across `reset_to`, so it is the
+largest phase of the three runs, not the back end's. The program compiles
+and links (`tests/mali_gm2_terrain_arena.rs`). The next margin is
+arena-study's R2 (the register allocator's square interference table) or
+R3 (packing both shaders while the pipeline runs on the pair). No arena
+size or other limit was changed.
+
 ## 8. The cut into steps
 
 All sizes and days are **estimates** (lines of Rust or Python we write,
