@@ -3020,7 +3020,7 @@ impl<'a> Lower<'_, 'a> {
         if ctx.loops == 0 || !contains_return(self.ast, body) {
             return Ok(());
         }
-        let f = self.push_instr(Op::LoadLocal { local: ctx.flag.id, index: None, comps: 1 })?;
+        let f = self.load_flag(ctx.flag)?;
         out.push(self.a, Node::Instr(ir::InstrId(f.0)))?;
         let mut brk: AVec<Node> = AVec::new();
         brk.push(self.a, Node::Break)?;
@@ -3031,9 +3031,34 @@ impl<'a> Lower<'_, 'a> {
 
     /// Store `v` into the one-lane bool `flag`.
     fn set_flag(&mut self, flag: Local<'a>, v: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        let c = self.push_instr(Op::ConstBool([v; 4]))?;
+        let outer = self.flag_class();
+        let c = self.push_instr(Op::ConstBool([v; 4]));
+        self.cur = outer;
+        let c = c?;
         out.push(self.a, Node::Instr(ir::InstrId(c.0)))?;
         self.store_local(flag, Src::id(c), out)
+    }
+
+    /// Read the one-lane bool `flag`, classed as [`Lower::set_flag`]'s
+    /// store is.
+    fn load_flag(&mut self, flag: Local<'a>) -> R<'a, ValueId> {
+        let outer = self.flag_class();
+        let f = self.push_instr(Op::LoadLocal { local: flag.id, index: None, comps: 1 });
+        self.cur = outer;
+        f
+    }
+
+    /// The class of the return flag's values, returning the class to put
+    /// back. In a function with no class (an int or void function's
+    /// statements) the flag's constant and reads are those of a bool
+    /// local, full width ([`Lower::push_local`]): High, not the
+    /// no-context Unknown. Elsewhere they take the current class.
+    fn flag_class(&mut self) -> Prec {
+        let outer = self.cur;
+        if self.cur == Prec::None {
+            self.cur = Prec::High;
+        }
+        outer
     }
 
     /// `if (!cond) break;` -- how every loop here stops.
@@ -5551,6 +5576,7 @@ impl<'a> Lower<'_, 'a> {
                 locals: [0; 2],
                 slot: None,
                 early: &[],
+                ret_flag: None,
             },
         )?;
         Ok(self.user_calls.len() - 1)
@@ -5882,10 +5908,15 @@ impl<'a> Lower<'_, 'a> {
         self.fn_last = outer_last;
         let always = always?;
         if self.origins {
+            /* a return in a loop or in a branch that returns on some
+             * paths: the flag form's flag is nir_lower_returns' `return`
+             * variable ([`ir::UserCall::ret_flag`]) */
+            if let (Some(ctx), Some(&k)) = (self.ret, self.open_calls.as_slice().last()) {
+                if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
+                    c.ret_flag = Some(ctx.flag.id);
+                }
+            }
             self.call_refusal = self.call_refusal.or(match want {
-                _ if self.ret.is_some() => Some(
-                    "a return inside a loop, or in an if that returns on some paths (nir_lower_returns' flag; not built)",
-                ),
                 Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
                 Want::Value(_) => None,
                 Want::Nothing => Some("a return before the end of a void function (not built)"),
@@ -6115,7 +6146,7 @@ impl<'a> Lower<'_, 'a> {
                     if rest.is_empty() {
                         return Ok(false);
                     }
-                    let f = self.push_instr(Op::LoadLocal { local: flag.id, index: None, comps: 1 })?;
+                    let f = self.load_flag(flag)?;
                     out.push(self.a, Node::Instr(ir::InstrId(f.0)))?;
                     let mut else_items: AVec<Node> = AVec::new();
                     let tail = self.lower_run(name, rest, want, slot, &mut else_items)?;

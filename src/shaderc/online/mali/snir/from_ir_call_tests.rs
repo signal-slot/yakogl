@@ -1333,6 +1333,23 @@ fn calls_match_mesa_at_the_ssa_point() {
     }
 }
 
+/// A callee's return inside a loop is translated, not refused:
+/// nir_lower_returns' `return` flag, its break out of the loop and the
+/// predicated rest (cf.rs's lower_returns; byte-equal to Mesa in
+/// tests/mali_snir_retloop.rs).
+#[test]
+fn a_return_inside_a_loop_takes_nir_lower_returns_flag() {
+    let src = "precision highp float; precision highp int; uniform vec4 u; varying vec4 v; \
+               float f(float x) { for (int i = 0; i < 4; i++) { if (x > float(i)) return x; } return 0.0; } \
+               void main() { gl_FragColor = vec4(f(u.x)); }";
+    let ours = match at_ssa(SHC_STAGE_FRAGMENT, src, &hand_partner(SHC_STAGE_FRAGMENT, src)) {
+        Ok(t) => t,
+        Err(e) => panic!("{src}: refused: {e}"),
+    };
+    assert!(ours.contains("loop"), "{ours}");
+    assert!(ours.contains("break"), "{ours}");
+}
+
 /// The calls the translation does not build are refused by name.
 #[test]
 fn call_shapes_outside_the_rules_are_refused_by_name() {
@@ -1340,14 +1357,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* nir_lower_returns' flag in a loop */
-        (
-            fs(
-                "float f(float x) { for (int i = 0; i < 4; i++) { if (x > float(i)) return x; } return 0.0; }",
-                "gl_FragColor = vec4(f(u.x));",
-            ),
-            "a return inside a loop",
-        ),
         /* do_lower_jumps moves one of two returns out of the if */
         (
             fs("float f(float x) { if (x > 0.5) return x; else return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
