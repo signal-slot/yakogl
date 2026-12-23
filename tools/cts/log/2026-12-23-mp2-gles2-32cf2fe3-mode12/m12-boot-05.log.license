@@ -1,0 +1,5 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Runner output, judge verdict and the serial console excerpt of one boot of the
+STM32MP257F-DK lane-z mode 12 against mode 0 session at 32cf2fe3 (mode 12 image),
+redacted (README.md).

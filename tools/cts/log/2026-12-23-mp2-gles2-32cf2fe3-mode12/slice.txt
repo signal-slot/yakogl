@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-mp2-gles2-32cf2fe3-mode12: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=32cf2fe3b54f2a8dd41f7e409f41d22fd6d77cd3
+date=2026-12-23
+result=none
+variant=mode12-ab
+scope=the residual arithmetic cases of plan 443 (R1 dot/length/distance and vec4xmat4, refract.* and faceforward.*, eight vector_subscript *_direct_read_fragment, vertex mod/smoothstep/log vec3/vec4), 82 cases, two images (lane-z mode 0 and mode 12), five separate boots each, each boot's lane-z level read before the first case; two modes in one slice, so no cases.tsv

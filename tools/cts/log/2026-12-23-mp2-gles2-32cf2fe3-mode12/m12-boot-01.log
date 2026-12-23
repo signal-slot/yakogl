@@ -1,0 +1,577 @@
+board-stm32mp2.sh <board-host>: m12-boot-01: build 32cf2fe3b boot uboot-sd image sha256 165ff8d303414c59 footprint 168841216
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <rundir>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+console lines of ours:
+  none (no console: MP2_NO_CONSOLE=1)
+board-stm32mp2.sh stm32mp257f-dk m12-boot-01 rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=61s
+board-stm32mp2.sh <board-host>: record <run>/m12-boot-01/20261223-1726-m12-boot-01-165ff8d3/INDEX.txt
+--- judge
+board-stm32mp2.sh stm32mp257f-dk m12-boot-01 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=61s resets=absent record=594b0201,00000001,00000000,00000000 console=external
+--- console.txt (the image's own lines, from serial_read: *** Booting Zephyr to the layer's PSCI SYSTEM_RESET line)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+deqp: slot filter, 4459 bytes
+deqp: case filter 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec3_fragment,dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec4_fragment,dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec3_fragment,dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec4_fragment,dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec3_fragment,dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_vertex,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_vertex,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_vertex,dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_fragment,dEQP-GLES2.functional.shaders.operator.geometric.refract.*,dEQP-GLES2.functional.shaders.operator.geometric.faceforward.*,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_loop_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_component_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_loop_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_static_loop_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_static_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_float_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_float_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_float_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_float_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec4_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec3_vertex,dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec4_vertex,dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_vertex,dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec4_vertex,dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec3_vertex,dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec4_vertex'
+I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 65152 KiB free
+I: osal(gc): ready
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+deqp: lane-z level=low texel=0x80808080 even=1984/64/0/0 odd=64/1984/0/0 alpha=none
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+deqp: lane-z mode=12 was=0 level=exact texel=0x80808080 even=2048/0/0/0 odd=2048/0/0/0 alpha=none
+deqp: colorout-t1 off
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.distance_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.dot_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment'..
+I: yakogl: program 2 has no uniform 'u_arr'
+I: yakogl: program 2 has no uniform 'ub_true'
+I: yakogl: program 2 has no uniform 'ub_false'
+I: yakogl: program 2 has no uniform 'ub4_true'
+I: yakogl: program 2 has no uniform 'ub4_false'
+I: yakogl: program 2 has no uniform 'ui_minusOne'
+I: yakogl: program 2 has no uniform 'ui_zero'
+I: yakogl: program 2 has no uniform 'ui_one'
+I: yakogl: program 2 has no uniform 'ui_two'
+I: yakogl: program 2 has no uniform 'ui_three'
+I: yakogl: program 2 has no uniform 'ui_four'
+I: yakogl: program 2 has no uniform 'ui_five'
+I: yakogl: program 2 has no uniform 'ui_six'
+I: yakogl: program 2 has no uniform 'ui_seven'
+I: yakogl: program 2 has no uniform 'ui_eight'
+I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+I: yakogl: program 2 has no uniform 'ui2_minusOne'
+I: yakogl: program 2 has no uniform 'ui2_zero'
+I: yakogl: program 2 has no uniform 'ui2_one'
+I: yakogl: program 2 has no uniform 'ui2_two'
+I: yakogl: program 2 has no uniform 'ui2_four'
+I: yakogl: program 2 has no uniform 'ui2_five'
+I: yakogl: program 2 has no uniform 'ui3_minusOne'
+I: yakogl: program 2 has no uniform 'ui3_zero'
+I: yakogl: program 2 has no uniform 'ui3_one'
+I: yakogl: program 2 has no uniform 'ui3_two'
+I: yakogl: program 2 has no uniform 'ui3_four'
+I: yakogl: program 2 has no uniform 'ui3_five'
+I: yakogl: program 2 has no uniform 'ui4_minusOne'
+I: yakogl: program 2 has no uniform 'ui4_zero'
+I: yakogl: program 2 has no uniform 'ui4_one'
+I: yakogl: program 2 has no uniform 'ui4_two'
+I: yakogl: program 2 has no uniform 'ui4_four'
+I: yakogl: program 2 has no uniform 'ui4_five'
+I: yakogl: program 2 has no uniform 'uf_zero'
+I: yakogl: program 2 has no uniform 'uf_one'
+I: yakogl: program 2 has no uniform 'uf_two'
+I: yakogl: program 2 has no uniform 'uf_three'
+I: yakogl: program 2 has no uniform 'uf_four'
+I: yakogl: program 2 has no uniform 'uf_five'
+I: yakogl: program 2 has no uniform 'uf_six'
+I: yakogl: program 2 has no uniform 'uf_seven'
+I: yakogl: program 2 has no uniform 'uf_eight'
+I: yakogl: program 2 has no uniform 'uf_half'
+I: yakogl: program 2 has no uniform 'uf_third'
+I: yakogl: program 2 has no uniform 'uf_fourth'
+I: yakogl: program 2 has no uniform 'uf_fifth'
+I: yakogl: program 2 has no uniform 'uf_sixth'
+I: yakogl: program 2 has no uniform 'uf_seventh'
+I: yakogl: program 2 has no uniform 'uf_eighth'
+I: yakogl: program 2 has no uniform 'uv2_minusOne'
+I: yakogl: program 2 has no uniform 'uv2_zero'
+I: yakogl: program 2 has no uniform 'uv2_half'
+I: yakogl: program 2 has no uniform 'uv2_one'
+I: yakogl: program 2 has no uniform 'uv2_two'
+I: yakogl: program 2 has no uniform 'uv3_minusOne'
+I: yakogl: program 2 has no uniform 'uv3_zero'
+I: yakogl: program 2 has no uniform 'uv3_half'
+I: yakogl: program 2 has no uniform 'uv3_one'
+I: yakogl: program 2 has no uniform 'uv3_two'
+I: yakogl: program 2 has no uniform 'uv4_minusOne'
+I: yakogl: program 2 has no uniform 'uv4_zero'
+I: yakogl: program 2 has no uniform 'uv4_half'
+I: yakogl: program 2 has no uniform 'uv4_one'
+I: yakogl: program 2 has no uniform 'uv4_two'
+I: yakogl: program 2 has no uniform 'uv4_black'
+I: yakogl: program 2 has no uniform 'uv4_gray'
+I: yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_loop_subscript_write_direct_read_fragment'..
+I: yakogl: program 2 has no uniform 'u_arr'
+I: yakogl: program 2 has no uniform 'ub_true'
+I: yakogl: program 2 has no uniform 'ub_false'
+I: yakogl: program 2 has no uniform 'ub4_true'
+I: yakogl: program 2 has no uniform 'ub4_false'
+I: yakogl: program 2 has no uniform 'ui_minusOne'
+I: yakogl: program 2 has no uniform 'ui_zero'
+I: yakogl: program 2 has no uniform 'ui_one'
+I: yakogl: program 2 has no uniform 'ui_two'
+I: yakogl: program 2 has no uniform 'ui_four'
+I: yakogl: program 2 has no uniform 'ui_five'
+I: yakogl: program 2 has no uniform 'ui_six'
+I: yakogl: program 2 has no uniform 'ui_seven'
+I: yakogl: program 2 has no uniform 'ui_eight'
+I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+I: yakogl: program 2 has no uniform 'ui2_minusOne'
+I: yakogl: program 2 has no uniform 'ui2_zero'
+I: yakogl: program 2 has no uniform 'ui2_one'
+I: yakogl: program 2 has no uniform 'ui2_two'
+I: yakogl: program 2 has no uniform 'ui2_four'
+I: yakogl: program 2 has no uniform 'ui2_five'
+I: yakogl: program 2 has no uniform 'ui3_minusOne'
+I: yakogl: program 2 has no uniform 'ui3_zero'
+I: yakogl: program 2 has no uniform 'ui3_one'
+I: yakogl: program 2 has no uniform 'ui3_two'
+I: yakogl: program 2 has no uniform 'ui3_four'
+I: yakogl: program 2 has no uniform 'ui3_five'
+I: yakogl: program 2 has no uniform 'ui4_minusOne'
+I: yakogl: program 2 has no uniform 'ui4_zero'
+I: yakogl: program 2 has no uniform 'ui4_one'
+I: yakogl: program 2 has no uniform 'ui4_two'
+I: yakogl: program 2 has no uniform 'ui4_four'
+I: yakogl: program 2 has no uniform 'ui4_five'
+I: yakogl: program 2 has no uniform 'uf_zero'
+I: yakogl: program 2 has no uniform 'uf_one'
+I: yakogl: program 2 has no uniform 'uf_two'
+I: yakogl: program 2 has no uniform 'uf_three'
+I: yakogl: program 2 has no uniform 'uf_four'
+I: yakogl: program 2 has no uniform 'uf_five'
+I: yakogl: program 2 has no uniform 'uf_six'
+I: yakogl: program 2 has no uniform 'uf_seven'
+I: yakogl: program 2 has no uniform 'uf_eight'
+I: yakogl: program 2 has no uniform 'uf_half'
+I: yakogl: program 2 has no uniform 'uf_third'
+I: yakogl: program 2 has no uniform 'uf_fourth'
+I: yakogl: program 2 has no uniform 'uf_fifth'
+I: yakogl: program 2 has no uniform 'uf_sixth'
+I: yakogl: program 2 has no uniform 'uf_seventh'
+I: yakogl: program 2 has no uniform 'uf_eighth'
+I: yakogl: program 2 has no uniform 'uv2_minusOne'
+I: yakogl: program 2 has no uniform 'uv2_zero'
+I: yakogl: program 2 has no uniform 'uv2_half'
+I: yakogl: program 2 has no uniform 'uv2_one'
+I: yakogl: program 2 has no uniform 'uv2_two'
+I: yakogl: program 2 has no uniform 'uv3_minusOne'
+I: yakogl: program 2 has no uniform 'uv3_zero'
+I: yakogl: program 2 has no uniform 'uv3_half'
+I: yakogl: program 2 has no uniform 'uv3_one'
+I: yakogl: program 2 has no uniform 'uv3_two'
+I: yakogl: program 2 has no uniform 'uv4_minusOne'
+I: yakogl: program 2 has no uniform 'uv4_zero'
+I: yakogl: program 2 has no uniform 'uv4_half'
+I: yakogl: program 2 has no uniform 'uv4_one'
+I: yakogl: program 2 has no uniform 'uv4_two'
+I: yakogl: program 2 has no uniform 'uv4_black'
+I: yakogl: program 2 has no uniform 'uv4_gray'
+I: yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_loop_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_subscript_write_direct_read_fragment'..
+I: yakogl: program 2 has no uniform 'u_arr'
+I: yakogl: program 2 has no uniform 'ub_true'
+I: yakogl: program 2 has no uniform 'ub_false'
+I: yakogl: program 2 has no uniform 'ub4_true'
+I: yakogl: program 2 has no uniform 'ub4_false'
+I: yakogl: program 2 has no uniform 'ui_minusOne'
+I: yakogl: program 2 has no uniform 'ui_three'
+I: yakogl: program 2 has no uniform 'ui_four'
+I: yakogl: program 2 has no uniform 'ui_five'
+I: yakogl: program 2 has no uniform 'ui_six'
+I: yakogl: program 2 has no uniform 'ui_seven'
+I: yakogl: program 2 has no uniform 'ui_eight'
+I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+I: yakogl: program 2 has no uniform 'ui2_minusOne'
+I: yakogl: program 2 has no uniform 'ui2_zero'
+I: yakogl: program 2 has no uniform 'ui2_one'
+I: yakogl: program 2 has no uniform 'ui2_two'
+I: yakogl: program 2 has no uniform 'ui2_four'
+I: yakogl: program 2 has no uniform 'ui2_five'
+I: yakogl: program 2 has no uniform 'ui3_minusOne'
+I: yakogl: program 2 has no uniform 'ui3_zero'
+I: yakogl: program 2 has no uniform 'ui3_one'
+I: yakogl: program 2 has no uniform 'ui3_two'
+I: yakogl: program 2 has no uniform 'ui3_four'
+I: yakogl: program 2 has no uniform 'ui3_five'
+I: yakogl: program 2 has no uniform 'ui4_minusOne'
+I: yakogl: program 2 has no uniform 'ui4_zero'
+I: yakogl: program 2 has no uniform 'ui4_one'
+I: yakogl: program 2 has no uniform 'ui4_two'
+I: yakogl: program 2 has no uniform 'ui4_four'
+I: yakogl: program 2 has no uniform 'ui4_five'
+I: yakogl: program 2 has no uniform 'uf_zero'
+I: yakogl: program 2 has no uniform 'uf_one'
+I: yakogl: program 2 has no uniform 'uf_two'
+I: yakogl: program 2 has no uniform 'uf_three'
+I: yakogl: program 2 has no uniform 'uf_four'
+I: yakogl: program 2 has no uniform 'uf_five'
+I: yakogl: program 2 has no uniform 'uf_six'
+I: yakogl: program 2 has no uniform 'uf_seven'
+I: yakogl: program 2 has no uniform 'uf_eight'
+I: yakogl: program 2 has no uniform 'uf_half'
+I: yakogl: program 2 has no uniform 'uf_third'
+I: yakogl: program 2 has no uniform 'uf_fourth'
+I: yakogl: program 2 has no uniform 'uf_fifth'
+I: yakogl: program 2 has no uniform 'uf_sixth'
+I: yakogl: program 2 has no uniform 'uf_seventh'
+I: yakogl: program 2 has no uniform 'uf_eighth'
+I: yakogl: program 2 has no uniform 'uv2_minusOne'
+I: yakogl: program 2 has no uniform 'uv2_zero'
+I: yakogl: program 2 has no uniform 'uv2_half'
+I: yakogl: program 2 has no uniform 'uv2_one'
+I: yakogl: program 2 has no uniform 'uv2_two'
+I: yakogl: program 2 has no uniform 'uv3_minusOne'
+I: yakogl: program 2 has no uniform 'uv3_zero'
+I: yakogl: program 2 has no uniform 'uv3_half'
+I: yakogl: program 2 has no uniform 'uv3_one'
+I: yakogl: program 2 has no uniform 'uv3_two'
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_dynamic_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_static_loop_subscript_write_direct_read_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_static_loop_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_component_write_direct_read_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_component_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_loop_subscript_write_direct_read_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_loop_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_subscript_write_direct_read_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_dynamic_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_static_subscript_write_direct_read_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec4_static_subscript_write_direct_read_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.mod.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.lowp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.common_functions.smoothstep.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        82/82 (100.0%)
+  Failed:        0/82 (0.0%)
+  Not supported: 0/82 (0.0%)
+  Warnings:      0/82 (0.0%)
+  Waived:        0/82 (0.0%)
+deqp: done: 82 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 82 cases begun, 82 with a result, 0 without
+shaderc: keep high-water 13312 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+deqp: PASS
+yk-record: 594b0201 00000001 00000000 00000000
+board: holding 0 s, then the reset
+mp2: board: run over: PSCI SYSTEM_RESET at 7855 ms
