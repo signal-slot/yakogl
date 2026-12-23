@@ -660,6 +660,30 @@ pass gets a tiled shadow, early depth, one copy back and a colour fast clear
 since W12a; the display hides that too. The measuring slice is
 `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
 
+### W12a on the X2: shadow and refract on against off, 3 screen buffers (slice path)
+
+Slice `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/` (one boot, both
+arms, commit ed0102cf carrying W7, W8, W9 and W12a; measured on the
+Armadillo-X2, console-green for both arms). The image ran with three screen
+buffers, so a show returns once the copy is done and the display no longer
+rounds the frame to whole periods. The earlier A/B slices, at one buffer, hid
+the GPU's share; this one shows it. The figures are in the slice's `cases.tsv`
+and are not repeated here.
+
+- With `gc_tiled_rt` on, **refract is faster** and its picture matches the
+  knob-off picture (per-channel means within one count; the CRCs differ because
+  each arm's last frame falls at a different point of the animation).
+- With `gc_tiled_rt` on, **shadow is slightly faster**. Mode 4 samples the
+  super-tiled depth in place (`sampled from its super-tiled depth surface`), and
+  shadow's knob-on picture has the same probes and mean as knob off.
+- Cause: the GPU work that W12a's tiled shadow arm removes. It only became
+  visible once the 3-buffer image stopped hiding it behind the display.
+
+The run ended `not_back` because the lease's ssh key was lost at the board's
+watchdog reset (the board was not hung); board.sh printed, verbatim:
+
+`board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
 `gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
