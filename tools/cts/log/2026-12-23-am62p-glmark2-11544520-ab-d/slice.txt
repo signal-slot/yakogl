@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-am62p-glmark2-11544520-ab-d: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=115445207eca77ddb79a9144f2e23cd54060c90d
+date=2026-12-23
+result=cases
+value=ms
+variant=irq-wait
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc), plan #518 wait arm d of docs/notes/am62p-board-runbook.md 'Wait arms': CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT=y
