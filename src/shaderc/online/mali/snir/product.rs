@@ -129,6 +129,12 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
         peak = peak.max(a.peak());
         r?
     };
+    /* the route's own refusal after the runs, so a program the path does
+     * not lower is refused at its own step first */
+    {
+        let a = Arena::new(&mut buf[..]);
+        look_ups_without_variants(&a, src)?;
+    }
     // SAFETY: `buf` is the scratch's latest allocation and nothing refers
     // to it any more (each run's arena is gone, and only words and Copy
     // records left them).
@@ -389,7 +395,6 @@ fn run<'a>(
     let mark = a.used();
     let vm = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
     let fm = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    look_ups_without_variants(&vm, &fm)?;
     let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
@@ -596,10 +601,17 @@ fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> R<()> {
 /// magnification switch, in a build that reports ES 2.0 only). The draw
 /// asks for that variant of a sensitive stage (backend.rs `sensitivity_of`),
 /// which this path does not compile (`MaliError::ProgramVariant`): such a
-/// program is the old path's.
-fn look_ups_without_variants(vm: &ir::Module<'_>, fm: &ir::Module<'_>) -> R<()> {
-    let switch = crate::REPORT_ES2 && crate::shaderc::lod_variants_enabled().1;
-    if switch && [vm, fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0) {
+/// program is the old path's. A route decision, not a step the path
+/// fails: [`compile_program`] asks it after the runs, so a program the
+/// path refuses anyway names that step (the measures and the pins read
+/// the first step the path does not lower, tests/mali_snir_tex_sorder.rs).
+fn look_ups_without_variants<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<()> {
+    if !(crate::REPORT_ES2 && crate::shaderc::lod_variants_enabled().1) {
+        return Ok(());
+    }
+    let vm = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let fm = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
+    if [&vm, &fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0) {
         return refuse("a look-up whose level a sampler-state variant remaps (the ES 2.0 magnification switch)");
     }
     Ok(())

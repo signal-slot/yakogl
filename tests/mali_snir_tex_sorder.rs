@@ -25,12 +25,22 @@
 //! The other programs that stopped there stop elsewhere now; each is named
 //! with its next stop in [`REST`] (measured at the commit of this file).
 //!
+//! A build that reports ES 2.0 (`report-es2`) sends two kinds of program
+//! to the old path, which it compiles there as before: one whose explicit
+//! level the draw's magnification-switch variant remaps (snir/product.rs
+//! `look_ups_without_variants`, asked after the path's runs), and one
+//! whose vertex shader reads a cube map, which that build reads as six
+//! layers. Both programs of [`REST`] are one of them; the second gate row
+//! holds that they pass the sampler order there too and stop at that
+//! route.
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_tex_sorder
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir,report-es2
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
@@ -56,6 +66,14 @@ const PROGRAMS: &[&str] = &[
 const REST: &[(&str, &str)] = &[
     ("deqp_snir_tsord_texv1", "bi_emit_instr: a texture look-up in a vertex shader"),
     ("deqp_snir_tsord_texv4", "bi_emit_instr: an intrinsic other than the vertex ones of step 1"),
+];
+
+/// In a build that reports ES 2.0, the route that sends each program of
+/// [`REST`] to the old path after the path's own steps (snir/product.rs):
+/// the program, and a piece of that refusal's text.
+const REST_ES2: &[(&str, &str)] = &[
+    ("deqp_snir_tsord_texv1", "a look-up whose level a sampler-state variant remaps"),
+    ("deqp_snir_tsord_texv4", "a vertex shader's cube look-up in a build that reports ES 2.0"),
 ];
 
 /// The text of the refusal this file is about.
@@ -117,12 +135,14 @@ fn each_program_of_samplers_out_of_order_is_mesa_s_words_on_the_path() {
 
 /// The programs of [`REST`] pass the sampler order and stop at their next
 /// refusal; one that compiles now is an improvement, printed for the next
-/// pin.
+/// pin. In a build that reports ES 2.0 each stops at its route
+/// ([`REST_ES2`]).
 #[test]
 fn the_rest_pass_the_sampler_order() {
     let _one = serial();
     let mut bad = Vec::new();
-    for (name, next) in REST {
+    let rest = if cfg!(feature = "report-es2") { REST_ES2 } else { REST };
+    for (name, next) in rest {
         let r = mali_ref::Reference::load(name);
         match program(&r.vs, &r.fs) {
             Err(e) if e.contains(SITE) => bad.push(format!("{name}: still refused at the sampler order: {e}")),
