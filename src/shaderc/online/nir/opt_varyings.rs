@@ -27,13 +27,16 @@
 //! interpolation, convergent inputs are not mixed with flat ones, a
 //! uniform expression moves into the fragment shader only when it costs
 //! nothing (`max_varying_expression_cost` 0), and only 32-bit (or 1-bit)
-//! values become new varyings. The shapes of the other stage pairs
-//! (tessellation, geometry, mesh, transform feedback, indirect indexing,
-//! colours, texture coordinates, 16-bit IO, centroid and sample
-//! interpolation) are refused by name. A code motion goes through a
-//! uniform array's element or a structure's member as Mesa's does (the
-//! chain from the variable rebuilt in the vertex shader, a structure type
-//! taken over by its name, `import_type`). The fragment shader may have
+//! values become new varyings. A varying array the fragment shader loads
+//! at a run-time index keeps its slots and is neither optimized nor
+//! compacted (the indirect masks, :1432-1446, :1806-1844, :5513-5536).
+//! The shapes of the other stage pairs (tessellation, geometry, mesh,
+//! transform feedback, indirect stores, shrunk indirect arrays, colours,
+//! texture coordinates, 16-bit IO, centroid and sample interpolation) are
+//! refused by name. A code motion goes through a uniform array's element
+//! or a structure's member as Mesa's does (the chain from the variable
+//! rebuilt in the vertex shader, a structure type taken over by its name,
+//! `import_type`). The fragment shader may have
 //! control flow: Mesa gathers its loads in every block and its use
 //! post-dominance is over the SSA use graph, the blocks only ordering the
 //! numbering (`nir_calc_use_dominance_impl`); a phi is not movable
@@ -160,10 +163,15 @@ struct Slot {
     /// `producer.value`: the stored scalar, when every store stores it.
     value: Option<(DefId, u8)>,
     num_slots: u8,
+    /// `indirect_slot_index`: for an element of an indirectly indexed
+    /// array, its distance from the first element (whose lists hold the
+    /// indirect loads).
+    indirect_slot_index: u8,
 }
 
 impl Slot {
-    const EMPTY: Slot = Slot { stores: List::EMPTY, loads: List::EMPTY, value: None, num_slots: 0 };
+    const EMPTY: Slot =
+        Slot { stores: List::EMPTY, loads: List::EMPTY, value: None, num_slots: 0, indirect_slot_index: 0 };
 }
 
 /// `struct linkage_info` (:695-838), the fields a vertex to fragment
@@ -178,6 +186,13 @@ struct Linkage<'l> {
     flat32: Bits,
     interp_fp32_qual: [Bits; NUM_INTERP_QUALIFIERS],
     signed_zero: Bits,
+    /// `indirect_mask` and `indirect_consumer_load_mask`: the slots of
+    /// the arrays the fragment shader loads at a run-time index (a vertex
+    /// shader's indirect stores were lowered to temporaries before).
+    indirect: Bits,
+    indirect_consumer_load: Bits,
+    /// `fs_vec4_type` of each location the fragment shader loads.
+    fs_vec4_type: [u8; NUM_LOCATIONS],
     /// The pass's progress so far (`nir_opt_varyings_progress`).
     progress: Progress,
     /// The compaction's taken 16-bit slots and the vec4 type of each
@@ -198,6 +213,9 @@ impl<'l> Linkage<'l> {
             flat32: Bits::default(),
             interp_fp32_qual: [Bits::default(); NUM_INTERP_QUALIFIERS],
             signed_zero: Bits::default(),
+            indirect: Bits::default(),
+            indirect_consumer_load: Bits::default(),
+            fs_vec4_type: [FS_VEC4_TYPE_NONE; NUM_LOCATIONS],
             progress: Progress::default(),
             assigned: Bits::default(),
             assigned_type: [FS_VEC4_TYPE_NONE; NUM_LOCATIONS],
@@ -253,9 +271,9 @@ fn io_offset_src(sh: &Shader, i: InstrId) -> u32 {
     }
 }
 
-/// Checks the offset is the constant 0 (:1358-1363, :1641-1645: a
-/// non-zero constant offset was folded before; an indirect one is not
-/// ported).
+/// Checks a store's offset is the constant 0 (:1641-1645: a non-zero
+/// constant offset was folded before; an indirect store of a vertex
+/// shader was lowered to temporaries, nir_lower_io.c:1440-1462).
 fn direct(sh: &Shader, i: InstrId) -> R<()> {
     match src_as_const(sh, sh.instr_src(i, io_offset_src(sh, i))) {
         Some(0) => Ok(()),
@@ -306,25 +324,49 @@ fn gather_block_inputs(fs: &Shader, lk: &mut Linkage, b: super::BlockId) -> R<()
         if fs.def(d).bits != 32 {
             return refuse("an input other than of 32 bits");
         }
-        direct(fs, i)?;
+        /* a non-zero constant offset was folded before (:1358-1363) */
+        let indirect = match src_as_const(fs, fs.instr_src(i, io_offset_src(fs, i))) {
+            Some(0) => false,
+            Some(_) => return refuse("an IO offset other than 0"),
+            None => true,
+        };
         let sem = fs.io_semantics(i).unwrap_or_default();
         /* can_remove_varying (:1170-1241): the generic varyings; the
          * colours, texture coordinates, fog, clip distances, layer and
          * viewport of desktop GL are not ported */
-        if sem.location < VARYING_SLOT_VAR0 || sem.location as usize >= NUM_LOCATIONS {
+        if sem.location < VARYING_SLOT_VAR0 || sem.location as usize + sem.num_slots as usize > NUM_LOCATIONS {
             return refuse("an input other than a generic varying");
         }
-        if sem.num_slots != 1 {
-            return refuse("a varying of more than one slot");
+        if indirect != (sem.num_slots != 1) {
+            return refuse("a direct varying of more than one slot");
         }
         let slot = scalar_slot(fs, i);
         let s = &mut lk.slot[slot];
         s.loads.push(i)?;
         s.num_slots = s.num_slots.max(sem.num_slots);
         if !sem.no_signed_zero && op != NirIntrinsic::LoadInterpolatedInput {
-            lk.signed_zero.set(slot);
+            let nsz_count = if indirect { sem.num_slots as usize } else { 1 };
+            for k in 0..nsz_count {
+                lk.signed_zero.set(slot + k * 8);
+            }
         }
         lk.removable.set(slot);
+        let fs_vec4_type = if op == NirIntrinsic::LoadInput {
+            FS_VEC4_TYPE_FLAT
+        } else {
+            FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + interp_qualifier(fs, i)? as u8
+        };
+        lk.fs_vec4_type[sem.location as usize] = fs_vec4_type;
+        /* Indirect indexing (:1432-1446): every element's slot of the
+         * loaded component is indirect, of the first element's vec4 type */
+        if indirect {
+            for k in 0..sem.num_slots as usize {
+                lk.indirect.set(slot + k * 8);
+                lk.indirect_consumer_load.set(slot + k * 8);
+                lk.fs_vec4_type[vec4_slot(slot + k * 8) as usize] = fs_vec4_type;
+            }
+            continue;
+        }
         /* the vec4 type; can_optimize_varying(..).compact holds for a
          * generic varying */
         if op == NirIntrinsic::LoadInput {
@@ -454,18 +496,51 @@ fn determine_movability(vs: &Shader, fs: &Shader, lk: &mut Linkage) {
 
 // ---- removing dead varyings (:2046-2535) ----
 
-/// `slot_disable_optimizations_and_compaction` (:947-975) and
-/// `clear_slot_info_after_removal` (:977-996) without transform
-/// feedback.
-fn clear_slot_info_after_removal(lk: &mut Linkage, i: usize) {
+/// `slot_disable_optimizations_and_compaction` (:947-975), the masks
+/// kept here.
+fn slot_disable_optimizations_and_compaction(lk: &mut Linkage, i: usize) {
     lk.output_equal.clear(i);
     lk.convergent32.clear(i);
     for q in lk.interp_fp32_qual.iter_mut() {
         q.clear(i);
     }
     lk.flat32.clear(i);
+}
+
+/// `clear_slot_info_after_removal` (:977-996) without transform
+/// feedback.
+fn clear_slot_info_after_removal(lk: &mut Linkage, i: usize) {
+    slot_disable_optimizations_and_compaction(lk, i);
     lk.slot[i].num_slots = 0;
+    lk.indirect.clear(i);
+    lk.indirect_consumer_load.clear(i);
     lk.removable.clear(i);
+}
+
+/// `init_indirect_varyings_info` (:1806-1829): each element of an
+/// indirectly indexed array takes the array's length and its distance
+/// from the first element.
+fn init_indirect_varyings_info(lk: &mut Linkage) {
+    for i in lk.indirect.ones() {
+        let first = lk.slot[i];
+        /* Skip if this is not the first array element. */
+        if first.num_slots <= 1 || first.indirect_slot_index != 0 {
+            continue;
+        }
+        for elem in 1..first.num_slots as usize {
+            let other = &mut lk.slot[i + elem * 8];
+            other.num_slots = first.num_slots;
+            other.indirect_slot_index = elem as u8;
+        }
+    }
+}
+
+/// `disable_unsafe_indirect_varying_opts` (:1831-1844): no optimization
+/// or compaction touches an indirectly indexed slot.
+fn disable_unsafe_indirect_varying_opts(lk: &mut Linkage) {
+    for i in lk.indirect.ones() {
+        slot_disable_optimizations_and_compaction(lk, i);
+    }
 }
 
 /// `remove_all_stores` (:2082-2111): `nir_remove_varying` (nir.c:
@@ -487,6 +562,15 @@ fn remove_all_stores(vs: &mut Shader, lk: &mut Linkage, i: usize) {
 /// indirectly indexed arrays.)
 fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<()> {
     for i in lk.removable.ones() {
+        /* For indirect indexing, we use the first array element to
+         * traverse all elements. */
+        if lk.slot[i].indirect_slot_index != 0 {
+            continue;
+        }
+        if lk.slot[i].num_slots >= 2 {
+            remove_dead_indirect_varyings(lk, i)?;
+            continue;
+        }
         let (stores, loads) = (!lk.slot[i].stores.is_empty(), !lk.slot[i].loads.is_empty());
         if !stores && !loads {
             continue;
@@ -515,16 +599,47 @@ fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R
     Ok(())
 }
 
+/// `remove_dead_varyings` (:2122-2535) on the first element `i` of an
+/// array the fragment shader loads at a run-time index: the array stays
+/// when the vertex shader stores every element. An element left unstored
+/// (its loads made undefs, the indirect ones among them) and an array
+/// shrunk to one element (:2302-2500) are not ported.
+fn remove_dead_indirect_varyings(lk: &Linkage, i: usize) -> R<()> {
+    let n = lk.slot[i].num_slots as usize;
+    let mut stores_mask = 0u32;
+    for elem in 0..n {
+        let e = &lk.slot[i + elem * 8];
+        if !e.stores.is_empty() {
+            stores_mask |= 1 << elem;
+        }
+    }
+    if !lk.indirect_consumer_load.test(i) {
+        return refuse("an indirectly indexed varying element of no indirect load");
+    }
+    if stores_mask != (1 << n) - 1 {
+        return refuse("an element of an indirectly indexed varying no store writes");
+    }
+    /* num_shrunk_slots: the last stored element and the array's length */
+    if (32 - stores_mask.leading_zeros()).min(n as u32) == 1 {
+        return refuse("an indirectly indexed varying array shrunk to one element");
+    }
+    Ok(())
+}
+
 /// `init_linkage` (:5918-5984): the facts of both shaders, then
-/// `remove_dead_varyings`. Its regathering is for shrunk arrays only.
+/// `remove_dead_varyings` and `disable_unsafe_indirect_varying_opts`. Its
+/// regathering is for shrunk arrays only.
 fn init_linkage<'a>(vs: &mut Shader<'_, 'a>, fs: &mut Shader, progress: Progress) -> R<Linkage<'a>> {
     let slot = vs.arena.alloc_filled(NUM_SCALAR_SLOTS, Slot::EMPTY).map_err(|_| MaliError::OutOfScratch)?;
     let mut lk = Linkage::new(slot);
     gather_inputs(fs, &mut lk)?;
     gather_outputs(vs, &mut lk)?;
+    init_indirect_varyings_info(&mut lk);
     determine_movability(vs, fs, &mut lk);
     lk.progress = progress;
     remove_dead_varyings(vs, fs, &mut lk)?;
+    /* This must be after dead IO removal. */
+    disable_unsafe_indirect_varying_opts(&mut lk);
     Ok(lk)
 }
 
@@ -804,6 +919,10 @@ fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<
     let mut seen = [(0u8, super::BlockId::NONE, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
     let mut n = 0;
     for i in lk.removable.ones() {
+        /* Skip indirect indexing. */
+        if lk.indirect.test(i) {
+            continue;
+        }
         let qual = match lk.slot[i].loads.get().first() {
             None => 1,
             Some(&l) => input_qualifier(fs, l)?,
@@ -1840,8 +1959,8 @@ fn fs_assign_slots(
     Ok(unused)
 }
 
-/// `compact_varyings` (:5491-5783) with a fragment shader consumer and no
-/// indirect, 16-bit, explicit, per-primitive, transform feedback or
+/// `compact_varyings` (:5491-5783) with a fragment shader consumer, its
+/// indirectly loaded arrays kept where they are, and no 16-bit, explicit, per-primitive, transform feedback or
 /// colour slot: `fs_assign_slot_groups_separate_qual` (:5323-5414) of
 /// the 32-bit slots. The interpolated slots by qualifier first, the flat
 /// ones next, then the convergent ones: into free components of the flat
@@ -1849,6 +1968,22 @@ fn fs_assign_slots(
 fn compact_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<()> {
     lk.assigned = Bits::default();
     lk.assigned_type = [FS_VEC4_TYPE_NONE; NUM_LOCATIONS];
+    /* Every indirectly accessed input keeps its slots, and each vec4 it
+     * occupies takes its vec4 type (:5513-5536); an element always
+     * occupies 32 bits */
+    for i in lk.indirect.ones() {
+        let slot = lk.slot[i];
+        if slot.indirect_slot_index != 0 {
+            continue;
+        }
+        for array_index in 0..slot.num_slots as usize {
+            let vec4_index = vec4_slot(i) as usize + array_index;
+            let scalar_index = i + array_index * 8;
+            lk.assigned_type[vec4_index] = lk.fs_vec4_type[vec4_index];
+            lk.assigned.set(scalar_index);
+            lk.assigned.set(scalar_index + 1);
+        }
+    }
     let mut unused_interp = [0usize; NUM_INTERP_QUALIFIERS];
     for q in 0..NUM_INTERP_QUALIFIERS {
         let mut m = lk.interp_fp32_qual[q];

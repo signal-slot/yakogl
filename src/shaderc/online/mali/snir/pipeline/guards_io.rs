@@ -17,7 +17,10 @@ use super::super::{Kind, NirIndex, NirIntrinsic, Shader, Stage, VarId};
 use super::guards::each;
 use super::{refuse, R};
 
-/// Every IO offset is a constant (`nir_lower_io_indirect_loads`).
+/// Every IO offset is a constant (`nir_lower_io_indirect_loads`), on the
+/// vertex shader: Panfrost's `support_indirect_inputs` has the fragment
+/// stage (bifrost_compile.h:146-148), whose indirect varying loads the
+/// link keeps (pipeline/fs.rs).
 pub(super) fn constant_io_offsets(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| {
         let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(()) };
