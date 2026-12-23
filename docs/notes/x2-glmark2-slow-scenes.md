@@ -328,6 +328,24 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
   `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`. With W7 and W8 landed
   (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) they found no gain
   either: terrain waits on GPU kicks, and shadow and refract wait on the display.
+- W12a (`gc_tiled_rt` off against on, with W9 and W12a landed), commit `ed0102cf`:
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`. This session used 3 screen
+  buffers (the earlier A/B slices used 1), so its frame times are not comparable with
+  theirs. Both arms are console-green; board.sh printed, verbatim, from the slice README:
+  `board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  (the ssh key was gone after the watchdog reset; the console shows the board back at its
+  login). Per scene, with the knob on:
+  - **refract: faster, and its picture matches** knob off (the per-channel means agree
+    within one count). Its shadow pass now takes the tiled shadow arm: the depth texture
+    is sampled in place from the super-tiled depth surface, so the per-frame depth
+    resolve is gone.
+  - **shadow: slightly faster**, and its picture matches. It takes the same in-place
+    sampling, but the frame is held by the display, so removing the resolve gains little.
+  - **terrain: barely moves**, because it is held by the CPU's waits on GPU kicks, which
+    the knob does not remove. **Its knob-on picture is wrong** (brighter and bluer than
+    knob off, which still matches earlier slices), so its time is the time of a wrong
+    picture. The cause is open (a new defect, in the knob-on terrain path since
+    `722a5b08`).
 - gl_test cases 3 and 44 with `gc_tiled_rt` off and on, one boot, both passing: `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/` (it replaces the written stop above).
 
 ## Results
