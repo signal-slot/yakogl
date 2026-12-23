@@ -245,7 +245,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if let Some(x) = self.lowerp_read(v, val, mark)? {
                     val = x;
                 }
-                val.def = self.narrow_read(v, val.def)?;
+                /* `v[k]` is still a dereference when lower_precision
+                 * runs (lower_vector_derefs makes it a vector_extract
+                 * after it), so its conversion is of the lane, made
+                 * after the extract below */
+                let element = m.origin_of(v) == Some(Origin::Element);
+                if !element {
+                    val.def = self.narrow_read(v, val.def)?;
+                }
                 /* a mediump read alone in a constructor (statements.rs) */
                 if super::statements::lone_ctor_read(m, v) {
                     val.def = self.b.alu(NirOp::F2fmp, &[AluSrc::from(val.def)])?;
@@ -254,8 +261,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let val = self.inner_swizzle(v, val)?;
                 self.vals[i] = val;
                 /* `v[k]`, GLSL's vector_extract (locals.rs) */
-                if m.origin_of(v) == Some(Origin::Element) {
-                    self.vals[i] = self.vector_extract(v, self.vals[i])?;
+                if element {
+                    let mut x = self.vector_extract(v, self.vals[i])?;
+                    x.def = self.narrow_read(v, x.def)?;
+                    self.vals[i] = x;
                 }
                 self.first[i] = self.made_since(mark);
                 /* `_post_incdec_tmp = m` of `m++`, a statement of its own
