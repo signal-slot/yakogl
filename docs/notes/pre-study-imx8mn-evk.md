@@ -1,0 +1,242 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# Pre-study: NXP i.MX 8M Nano EVK (i.MX8MN, Vivante GC7000UL rev 0x6203)
+
+The first, read-only survey of the NXP i.MX 8M Nano EVK (8MNANOD4-EVK, `imx8mn` in the tree): the serial console, the GPU's identity words read on the board (a GC7000 of revision 0x6203, customer 0x4, Mesa's hwdb row `gc7000ULN_v122`, against the i.MX8MP's 0x6204 / 0x11), memory, boot chain and boot device, the eMMC's partition table with the boot partition's file list and sha256, the image release, network and USB, and the restore path for each change a later item may make.
+
+Date 2026-12-24, main `4b3a28444`. Stage 5 ('More boards', `ROADMAP.md`, issue #7). Board observation only: nothing was written to the eMMC, no SD card was used, no U-Boot variable was changed and no `saveenv` was run, no image of ours was booted, and no file under `src/`, `driver/` or `tools/` changed. The one state change was a clean `reboot` from the shell (to read U-Boot), stopped at the U-Boot prompt and continued with `boot`; the mains plug was never switched.
+
+## How to read this note
+
+Every claim carries its source in brackets:
+
+- **[observe]** read on the board over its serial console (root shell of NXP's demo image, U-Boot's prompt) and its HDMI picture through the farm's KVM: `/proc`, sysfs, debugfs, the live device tree, dmesg, `mmc extcsd`, U-Boot's `printenv`, `bdinfo`, `mmc` commands, and registers read through `/dev/mem` (read-only `mmap`).
+- **[sources]** public sources read on the host: Mesa 26.2.1's NXP hwdb (`src/etnaviv/hwdb/nxp/gc_feature_database.h`, cited `H:line`), U-Boot v2023.10, NXP's IMXLINUX download page.
+- **[repo]** a file in this tree.
+
+No board address, port, UART path, MAC address, serial number or credential is written here; they are the farm's, not the tree's. The raw console text stays under `records/imx8mn/` on the host (gitignored).
+
+## Verdict in ten lines
+
+1. Serial: the A53 Linux console and U-Boot are on the serial adapter's **second** interface, **115200 8N1** (no flow control); Linux names it `ttymxc1` (UART2). The first interface was not checked in this session. [observe]
+2. SoC: **i.MX8MNano Quad**, silicon revision 1.0 (`soc_id` `i.MX8MN`), four Cortex-A53 (part 0xd03 r0p4) at 1200 MHz, consumer grade. [observe]
+3. GPU: **ChipID 0x7000, ChipRevision 0x6203, ProductID 0x70003, EcoID 0x0, CustomerID 0x4**, ChipDate 0x20180816, ChipTime 0x09364500, read from its registers and matching galcore's own report. That is exactly Mesa's NXP hwdb row `gc7000ULN_v122` (`H:17946`). [observe][sources]
+4. Against the i.MX8MP's GC7000UL (`gc7000ULN_v123`, revision 0x6204, customer 0x11, `H:18839`): the hwdb rows differ in four feature bits and nothing else (section 1.2). The `vivante` back end therefore fits, with a profile for revision 0x6203. [sources]
+5. Memory: **2 GiB DDR4** at 3200 MT/s; Linux sees 0x40000000..0xbfffffff less OP-TEE's 32 MiB at 0x56000000. [observe]
+6. Boot: boot ROM, then NXP's U-Boot SPL and U-Boot 2026.04 (`lf_v2026.04`) with TF-A v2.14.1 and OP-TEE, from **eMMC boot partition 1**; kernel and device tree from the eMMC's FAT partition, root on its ext4 partition. No SD card is present. [observe]
+7. Image: **NXP i.MX Distro with Wayland and XWayland 6.18-wrynose**, kernel `6.18.20-2.0.0`, i.e. NXP's **Linux 6.18.20_2.0.0** release; Weston with GoPoint, galcore 6.4.11.p4 built in. [observe]
+8. U-Boot runs its default environment (the stored one has a bad CRC), autoboot after 2 s, any key stops it; `bootflow scan` looks at USB, the SD slot and the eMMC before NXP's `bsp_bootcmd`. [observe]
+9. Network: Ethernet is cabled with link, has an IPv4 lease, a default route and reaches the internet with DNS; Wi-Fi is down. The KVM's USB: **no** — no USB device of any kind is enumerated on the board (the one USB controller is in OTG/gadget mode). [observe]
+10. A later item may boot our image one-shot from the U-Boot prompt with nothing to restore; every change to storage has its undo in section 5. Three things need a person (section 6).
+
+## 1. The hardware
+
+### 1.1 SoC, board and memory [observe]
+
+| Item | Value |
+|---|---|
+| Board | `/proc/device-tree/model` "NXP i.MX8MNano EVK board"; compatible `fsl,imx8mn-evk`, `fsl,imx8mn`. U-Boot's `board_name` is "DDR4 EVK", `board` `imx8mn_evk`. |
+| SoC | `/sys/devices/soc0`: machine "NXP i.MX8MNano EVK board", family "Freescale i.MX", soc_id `i.MX8MN`, revision 1.0. U-Boot: "NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz", "Consumer temperature grade (0C to 95C)". |
+| CPUs | 4 x Cortex-A53 (implementer 0x41, part 0xd03, variant 0, revision 4); `fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid`. |
+| DRAM | U-Boot SPL "DRAM rate 3200MTS", U-Boot "DRAM: 2 GiB". `bdinfo`: bank 0 0x40000000 size 0x16000000, bank 1 0x58000000 size 0x68000000 (the same two ranges in the live `memory@40000000` node). The gap 0x56000000..0x57ffffff is OP-TEE (`optee_core@56000000` 30 MiB, `optee_shm@57e00000` 2 MiB in the kernel log). Linux `MemTotal` 1988248 kB; a 640 MiB CMA pool at 0x58000000. |
+| eMMC | `mmc2` (U-Boot `FSL_SDHC: 2 (eMMC)`): manufacturer 0x45, name DG4032, eMMC 5.1, 29.1 GiB user area, HS400ES 8-bit DDR, two 4 MiB boot partitions, 4 MiB RPMB, life time estimate A and B 0x01. |
+| SD slot | `mmc1` (`mmc@30b50000`): no card (Linux shows no card on the host; U-Boot says "MMC: no card present"). |
+| SPI NOR | `mtd0` "30bb0000.spi", 32 MiB, erase size 64 KiB; not used by the boot chain read here. |
+| Wi-Fi | SDIO on `mmc0` (NXP `moal`/`mlan` driver, interfaces down). |
+
+The kernel was given `imx8mn-evk.dtb` (U-Boot `fdtfile`), the device tree NXP's BSP names for the EVK; the DDR4 variant's `imx8mn-ddr4-evk.dtb` is also on the boot partition but is not the one loaded. Which of the two describes this board is the 'sources' item's question; the GPU node is the same SoC node in both.
+
+### 1.2 GPU identity
+
+The running system's report [observe]: dmesg "Galcore version 6.4.11.p4.1190909" and "[drm] Initialized vivante 1.0.0 for 40000000.imx8_gpu_ss"; `/sys/kernel/debug/gc/info` "model 7000, revision 6203, product 70003, eco 0"; `/sys/kernel/debug/gc/clk` "mc clock 600 MHz, sh clock 600 MHz". galcore is built into the kernel (not in `lsmod`); no `gpuinfo` tool is installed; etnaviv is not used.
+
+The registers, read through `/dev/mem` at the GPU base 0x38000000 from the device tree while `weston-simple-egl -b` drew without vsync (so galcore kept the GPU powered) [observe]:
+
+| Offset | Register | Value |
+|---|---|---|
+| 0x020 | ChipID | 0x00007000 |
+| 0x024 | ChipRevision | 0x00006203 |
+| 0x028 | ChipDate | 0x20180816 |
+| 0x02c | ChipTime | 0x09364500 |
+| 0x030 | CustomerID | 0x00000004 |
+| 0x0a8 | ProductID | 0x00070003 |
+| 0x0e8 | EcoID | 0x00000000 |
+| 0x01c | features | 0xe0687ca5 |
+| 0x034 | minor features 0 | 0xc9799eff |
+| 0x074 | minor features 1 | 0xfefbfadb |
+| 0x084 | minor features 2 | 0xeb9d4fbf |
+| 0x088 | minor features 3 | 0xedfffcfd |
+| 0x094 | minor features 4 | 0xdb0dafc7 |
+| 0x0a0 | minor features 5 | 0xbb5ac733 |
+| 0x0d8 | minor features 6 | 0x00000000 |
+
+Five passes were made, two beside a vsync-paced `weston-simple-egl` and three beside `weston-simple-egl -b`; one pass read the whole list, the other four ended with SIGBUS (not a hang: the shell came back at once) part way, at the moment galcore gated the GPU between frames (its power-off timeout is 300 ms). Every identity and feature word read in more than one pass read the same; only the clock and idle registers 0x000 and 0x004 moved. A later reader must hold the GPU on (a GL client drawing without vsync, or our own power code) before it reads. [observe]
+
+The feature words 0x1c, 0x34 and 0x74 are the same words the i.MX8MP's and the STM32MP257F's Vivante parts report ([repo] `docs/notes/imx8mp-gc-driver-notes.md`, `docs/notes/stm32mp257f-dk-bringup.md`); as that note says, the registers do not tell these parts apart and the hwdb is the source of the feature set.
+
+Against Mesa's NXP hwdb [sources]: the identity (0x7000, 0x6203, 0x70003, eco 0, customer 0x4) is the row `gc7000ULN_v122` (`H:17946`). The i.MX8MP's rows are `gc7000ULN_v123` (`H:18839`, eco 0, and `H:19733`, eco 1), revision 0x6204, customer 0x11. Compared field by field, the v122 row differs from both v123 rows in the identity and in four feature bits, all 1 on the i.MX8MP and 0 here; every value field (temp registers 0x40, threads 0x200, two shader cores, 0x200 instructions, 0x140 constants, one core, and the rest) is the same:
+
+| Feature bit | i.MX8MN (v122) | i.MX8MP (v123) |
+|---|---|---|
+| `gcFEATURE_BIT_MC_FCCACHE_BYTEMASK` (`H:18379`) | 0 | 1 |
+| `gcFEATURE_BIT_FE_PATCHLIST_FETCH_FIX` (`H:18382`) | 0 | 1 |
+| `gcFEATURE_BIT_DE_2D_FAST_CLEAR` (`H:18429`) | 0 | 1 |
+| `gcFEATURE_BIT_IMGLD_WIDTH_LT16_FIX` (`H:18457`) | 0 | 1 |
+
+Whether any of the four reaches a path of `src/vivante/` (the back end keys on revision 0x6204 in its comments, [repo] `src/vivante/regs.rs`, `src/vivante/state.rs`) is the 'gc-profile' item's.
+
+### 1.3 GPU resources from the live device tree [observe]
+
+| Item | Value |
+|---|---|
+| Node | `/soc@0/gpu@38000000`, compatible `vivante,gc`; the NXP wrapper `/imx8_gpu_ss` (compatible `fsl,imx8mn-gpu`, `fsl,imx8-gpu-ss`) points at it (`cores`) |
+| MMIO | 0x38000000, size 0x8000 |
+| Interrupt | GIC SPI 3, level high |
+| Clocks | `reg`, `bus`, `core`, `shader` (four CCM clocks) |
+| Assigned rates | 600 MHz, 600 MHz, 800 MHz, 400 MHz, 1200 MHz on the five `assigned-clocks`; galcore reports core and shader at 600 MHz |
+| Power domain | the GPC's `pgc/power-domain@2` (reg 2) |
+| GPU memory | `imx8_gpu_ss` `reg`: `phys_baseaddr` 0x40000000 size 0x80000000, `contiguous_mem` size 0x08000000 (128 MiB, base left to the driver); galcore's module parameters `baseAddress` 0x40000000, `physSize` 0x80000000, `contiguousSize` unset (0xffffffff, so the device tree's value is used), `powerManagement` 1, `registerBases` 0x38000000 |
+
+The power-domain index, clock ids and their meaning in the CCM and GPCv2 are the 'sources' and 'soc-power' items'.
+
+### 1.4 Display [observe]
+
+DRM connector `HDMI-A-1` (card1, `vivante` is card0) connected, current mode 1920x1080 at 60 Hz (148.5 MHz) through LCDIF, MIPI-DSI and the ADV7535 bridge (U-Boot "Video Link 0 (1920 x 1080)": `lcdif@32e00000`, `dsi@32e10000`, `adv7535@3d`). The KVM showed Weston's desktop with the GoPoint and terminal icons before the reboot. Modes are the 'display-survey' item's.
+
+## 2. Boot chain [observe]
+
+| Stage | What the console said |
+|---|---|
+| Boot ROM | `SRC_SBMR1` (0x30390058) = 0x00000000, `SRC_SBMR2` (0x30390070) = 0x02040009 |
+| SPL | "U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)", DDR init 3200 MT/s, "Trying to boot from BOOTROM", "Boot Stage: Primary boot", "image offset 0x0, pagesize 0x200, ivt offset 0x0" |
+| TF-A | "BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5" |
+| OP-TEE | `tee.bin` on the boot partition; reserved at 0x56000000 |
+| U-Boot | "U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0", aarch64-poky-linux-gcc 15.2.0; "Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment"; "flash target is MMC:2"; "Hit any key to stop autoboot" from 2 |
+| Kernel | `fatload mmc 2:1` of `Image` and `imx8mn-evk.dtb`, `booti`; command line `console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw` |
+
+**Boot device.** The eMMC's `PARTITION_CONFIG` is 0x08 ("Boot Partition 1 enabled", no access to boot partition selected), `BOOT_BUS_CONDITIONS` 0x00, `BOOT_INFO` 0x07. The SPL's "image offset 0x0" is the image at the start of a boot partition (it sits 32 KiB into the user area on SD-style layouts). `mmcblk2boot0` starts with an IVT (`d1 00 20 41`), and its first 2 MiB are byte-identical with the copy 32 KiB into the user area; so the boot ROM loaded the SPL from **eMMC boot partition 1**, and a second copy of the same boot image lies in the user area before partition 1.
+
+**Boot mode bits.** The raw words are above. `SRC_SBMR1` (the BOOT_CFG word) is 0: no boot configuration is latched from fuses or pins. In `SRC_SBMR2` the field at bits 27:24 is 0b0010; NXP community answers give BOOT_MODE 0b0010 on this SoC as the eMMC on uSDHC3, which matches what the board did [sources: NXP community, not the reference manual]. The remaining set bits (0, 3 and 18) are not interpreted here: the reference manual's SRC_SBMR2 table was not in hand, and the bit meanings belong to the 'sources' item. The positions of the board's boot switches were not seen (no camera); see section 6.
+
+**kexec.** The kernel has `CONFIG_KEXEC=y` and `CONFIG_KEXEC_FILE=y`, and `/sbin/kexec` is installed; not used here. `/dev/mem` is `CONFIG_STRICT_DEVMEM=y` without `IO_STRICT_DEVMEM`, so MMIO reads as root work.
+
+### 2.1 U-Boot's default environment [observe]
+
+The environment in force is the built-in default (nothing stored). The variables a later item needs:
+
+```
+bootdelay=2
+boot_targets=usb0 mmc1 mmc2 dhcp
+bootcmd=run sr_ir_v2_cmd;bootflow scan -lb; run bsp_bootcmd
+bsp_bootcmd=setenv opteeoverlay yes;echo Running BSP bootcmd ...; mmc dev ${mmcdev}; if mmc rescan; then if run loadimage; then run mmcboot; else run netboot; fi; fi;
+mmcdev=2  mmcpart=1  sd_dev=1  emmc_dev=2
+image=Image  fdtfile="imx8mn-evk.dtb"  boot_fit=no
+loadaddr=0x40400000  kernel_addr_r=0x40400000  fdt_addr_r=0x43000000
+initrd_addr=0x48080000  scriptaddr=0x43500000  pxefile_addr_r=0x40100000
+mmcargs=setenv bootargs ${jh_clk} ${mcore_clk} console=${console} root=${mmcroot}
+mmcroot=/dev/mmcblk2p2 rootwait rw  console=ttymxc1,115200
+nodes=/usbg1 /wdt-reboot /mcu_rdc /soc@0/gpu@38000000 ... (removed from the control DT by sr_ir_v2_cmd)
+```
+
+`bootflow scan` ran first and found nothing: "No USB controllers found" (the USB port is not available to U-Boot), "MMC: no card present" for the SD slot, no extlinux file or boot script on the eMMC, and "Unknown uclass 'dhcp'"; then `bsp_bootcmd` booted. So a `boot.scr` or `extlinux/extlinux.conf` on the SD card or on the eMMC's FAT partition would be taken before NXP's boot (section 5). `bdinfo`: U-Boot relocated to the top of DRAM (0xbecea000), its framebuffer at 0xbee00000 (1920x1080x32).
+
+## 3. Storage record [observe]
+
+**eMMC user area** (`/dev/mmcblk2`, `sfdisk -d`; DOS label, disk id 0x076c4a2a, 512-byte sectors):
+
+| Partition | Start | Sectors | Type | Filesystem | Label | PARTUUID | Mounted |
+|---|---|---|---|---|---|---|---|
+| p1 | 16384 | 524288 (256 MiB) | 0x0c, bootable | vfat (UUID EB94-FA78) | boot | 076c4a2a-01 | `/run/media/boot-mmcblk2p1`, 36 MiB used |
+| p2 | 540672 | 19369292 (9.2 GiB) | 0x83 | ext4 (UUID d6c7e1ce-82cf-451b-8650-21b84f48f2b3) | root | 076c4a2a-02 | `/`, 5.2 GiB used, 3.3 GiB free |
+
+About 19.6 GiB after p2 is unpartitioned. `mmcblk2boot0` and `mmcblk2boot1` are 4 MiB each, `force_ro` 1, not write protected.
+
+**Hashes of the areas outside the filesystems** (sha256):
+
+| Area | sha256 |
+|---|---|
+| `mmcblk2boot0` (whole, 4 MiB) | `b94bb06a29af9e05ce6c326d64355ed0b77d64772ebf8fbe96aefac70462b261` |
+| `mmcblk2boot1` (whole, 4 MiB) | `bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8` |
+| `mmcblk2` sector 0 (MBR) | `75ea28aee355c26b32caf23078c84af77e35c8957acd62d461152895a3e9e7ca` |
+| `mmcblk2` sectors 64..16383 (boot image copy and the environment area) | `b5d91466fccee748cc5726e030f00c7db4f467b548a886f37a9d981ef764f6af` |
+
+**Boot partition** (`mmcblk2p1`), every file, size in bytes and sha256 (all dated 2011-04-05, the image builder's fixed date):
+
+| File | Size | sha256 |
+|---|---|---|
+| `Image` | 35678720 | `81a5b4ef160c1e4e3990a68e35fe86a30782c9e23b6ffe987f9618d9eebb755a` |
+| `imx8mn-ddr3l-evk-ak5558.dtb` | 39799 | `b70c2e7a02f38269b3c6d0b0c421860ca78a97e76cc775f49a0f9944868f97c5` |
+| `imx8mn-ddr3l-evk-rpmsg.dtb` | 41049 | `0ee1f79c599c7b6d6ff4bef7ca808f32aff70064937e9524f54af0cd660ea6e1` |
+| `imx8mn-ddr3l-evk.dtb` | 39783 | `81e620c051802bc00149f8b5a89a32437063fc1099d1a80188cf6d9b9842f571` |
+| `imx8mn-ddr4-evk-ak5558.dtb` | 41847 | `679aef5c5bdc63f6fb703732b3f328185a8a4d48a0550d2c001f7f3ff41328ef` |
+| `imx8mn-ddr4-evk-lk.dtb` | 42555 | `a813a032acf3e62e447c2ba8988c3396cf7a431f5010328c1ea17cb46c6cafd1` |
+| `imx8mn-ddr4-evk-rm67191-cmd-ram.dtb` | 42303 | `31a25201d8ea107a450e0eeefb7a4b87dbdf5b8b8bd9c1fe520e90f7da5ee539` |
+| `imx8mn-ddr4-evk-rm67191.dtb` | 42303 | `21a05887fa7005483bb365e42e7b8d5fd4b8d4dcba046afb03a307226517c730` |
+| `imx8mn-ddr4-evk-rm67199-cmd-ram.dtb` | 42377 | `ed1be2028aec48aface3bfb9cbf0ba5e0b81b5e6a97bcbb6eff311a55363e231` |
+| `imx8mn-ddr4-evk-rm67199.dtb` | 42377 | `07e3bd6403dde212f6097ed997dfb499a819f77bd3be40471ca44ea2c166fb80` |
+| `imx8mn-ddr4-evk-rm692c9.dtb` | 41973 | `1656d8e33c301ba141c4a261853dad6eb4f925c969c9b2328947f1d1d7fd257b` |
+| `imx8mn-ddr4-evk-rpmsg.dtb` | 43060 | `3ac5e54a75377f481b5756cfd338b1e456fdf3ef17a5bcbf0b8e3c0fbd6de508` |
+| `imx8mn-ddr4-evk-usd-wifi.dtb` | 41882 | `d0d4b34d0b1ad95c0f0dffcf585c213a755c087a5c748a6d76baf7ac8f506444` |
+| `imx8mn-ddr4-evk.dtb` | 41831 | `e1c7bd47496958b973af1e5baa1ec32175a1137e3a1a1b4e0940c92c23911f85` |
+| `imx8mn-evk-8mic-revE.dtb` | 44495 | `cca1f6a2c10240f927338a9abb1ee8817922625f4ee625ccea5b157a29960051` |
+| `imx8mn-evk-8mic-swpdm.dtb` | 44828 | `9fed996fb4ff8b2f217a09929d47e375e55b1de848655591fe88ebc3db6fab13` |
+| `imx8mn-evk-ak5558.dtb` | 41783 | `cdc868ae3ea928c17efd8fc99b3238bc020112172f76e220c44a45cb08fb21b2` |
+| `imx8mn-evk-inmate.dtb` | 3238 | `36cac6c3bf6cae009cfac155fc81eefa49f8dd53f7fee6b0b2f2b7d81c95f635` |
+| `imx8mn-evk-lk.dtb` | 42491 | `d17ee6422bb76c6afeb62f76a89ce6056f6a63d764e4e1683b35880702d730ad` |
+| `imx8mn-evk-rm67191-cmd-ram.dtb` | 42239 | `ced393814b38e4c2c1dcdc05786bef6bc608b4b707233076e74b6bded8b7c9b5` |
+| `imx8mn-evk-rm67191.dtb` | 42239 | `a56f38516e45a43f4afb9b7650e722723ae79c24f71fe88b82afe4505ef5fd4c` |
+| `imx8mn-evk-rm67199-cmd-ram.dtb` | 42313 | `b0379bc4ff99c44bddca56536cead0a650711fae7cfa0e6c45ad62320e8c789b` |
+| `imx8mn-evk-rm67199.dtb` | 42313 | `bd94b00842932fc7550c86ebc66b697371f728477401f647e7827dbb795c0bea` |
+| `imx8mn-evk-rm692c9.dtb` | 41909 | `dfce08dff713fda9b184bac6d0e589ba2185a3c0da96d5da23266e377e1066c5` |
+| `imx8mn-evk-root.dtb` | 42352 | `58472008a6bc1a2454a58cea334c9bb8a2678d0c508cdf12c18690aa8f69d9d4` |
+| `imx8mn-evk-rpmsg.dtb` | 43033 | `6f862a6d02e62a4b0959bcf3cd4d52eebb7eece27cb51663a01e847b7be42758` |
+| `imx8mn-evk-usd-wifi.dtb` | 41646 | `bfbfbde5b97fd3c60e1616af36383493b079d7eefb187c881c8e273f2fe4a33c` |
+| `imx8mn-evk.dtb` (the one loaded) | 41767 | `7f55170b9ae2b6a74e6ea22e72827aabdea44252d55eee5a1414630c348a53f9` |
+| `mcore-demos/imx8mn_m7_DDR_hello_world.bin` | 9236 | `947859ea5d8da7d3bd80565e6bf4fe55246114d34a0d9e3ef747abe6e59c6c40` |
+| `mcore-demos/imx8mn_m7_DDR_rpmsg_lite_pingpong_rtos_linux_remote.bin` | 23572 | `f60198e825348ce493e063bc158f09c17a6983bd9a89b3549774d2671c178ba7` |
+| `mcore-demos/imx8mn_m7_DDR_rpmsg_lite_str_echo_rtos.bin` | 22956 | `650e25fa05fcd641d65c4be13368def2af8ea90567ad4524154846fbfc13f9a1` |
+| `mcore-demos/imx8mn_m7_DDR_sai_low_power_audio.bin` | 55812 | `adcce4bcb91e11b95ee43eb57d57711015ef75e45d563329fe8597ab2aa70b22` |
+| `mcore-demos/imx8mn_m7_TCM_hello_world.bin` | 6620 | `d3fbd3347191669190bd64598dca7b5d5b2975d5d61c148f5b8c34269d40e94b` |
+| `mcore-demos/imx8mn_m7_TCM_rpmsg_lite_pingpong_rtos_linux_remote.bin` | 20212 | `4f78b9a8cfc988ee42ccd4ed17330bb36345703dc355eb96458193c738258f56` |
+| `mcore-demos/imx8mn_m7_TCM_rpmsg_lite_str_echo_rtos.bin` | 19344 | `578193e4f858fc9e30ff0d2297e5e020af1df30cb915420802911b3be9f9d77f` |
+| `mcore-demos/imx8mn_m7_TCM_sai_low_power_audio.bin` | 39992 | `a515472e0e76e83afc52d70ae8b13e67a3638babb1cd8fc7e4e28030f4ca177a` |
+| `tee.bin` | 612336 | `861158353bef9380521aac6c11b9812c4248b51b56799cdcdddc65bca6fa7b62` |
+
+The root filesystem was not hashed (it changes as Linux runs).
+
+**The image.** `/etc/os-release`: `ID=fsl-imx-xwayland`, "NXP i.MX Distro with Wayland and XWayland 6.18-wrynose (wrynose)"; kernel `6.18.20-2.0.0-gb096ce610e95` (built Jun 9 2026); TF-A and U-Boot carry `lf-6.18.20-2.0.0` and `lf_v2026.04`. `/etc/version` holds only a placeholder stamp. The release is NXP's **Linux 6.18.20_2.0.0** [observe]. The image has GoPoint, containerd, gcc, python3, perl, glmark2 and the Weston demos; that fits NXP's full demo image (`imx-image-full`), not checked against a manifest. [observe]
+
+## 4. Network and USB [observe]
+
+- Ethernet (`eth0`, FEC): cabled, link up at 1 Gbit/s full duplex, an IPv4 address from DHCP, a default route, and both an address on the internet and a DNS name answered a ping. Wi-Fi (`mlan0`, `uap0`, `wfd0`) is down.
+- USB: no USB bus is enumerated (`/sys/bus/usb/devices` is empty, `lsusb` prints nothing); the SoC's one USB controller (`ci_hdrc.0`) is a UDC with `dr_mode` `otg`, and U-Boot says "Bus usb@32e40000: Port not available. No USB controllers found". So the KVM's USB keyboard does **not** reach the board; the KVM gives the picture only. A shell is reached over the serial console, which needs no keyboard.
+- Console login: the serial getty prints "Type 'root' to login with superuser privileges (no password will be asked)"; root logs in without a password.
+
+## 5. What a later item may change, and how each is undone
+
+| Change | Touches storage | How it is undone |
+|---|---|---|
+| Stop autoboot (any key within 2 s of "Hit any key to stop autoboot"), load our image into RAM and start it (`go`/`booti`) from the U-Boot prompt; the image comes over the network (`dhcp`/`tftp` need a server on the farm) or from a file already on the FAT partition | no (nothing is written; never `saveenv`) | a reset (`reset` at the prompt, or the mains plug when nothing answers) boots NXP's image again, because the environment is the built-in default |
+| Linux `kexec` of our image from the running demo system | no | a reset |
+| Add one file (our image) to the FAT partition `mmcblk2p1` | yes, one new file | delete it; then the file list and sha256 of section 3 must match again |
+| Add `extlinux/extlinux.conf` or `boot.scr` on the FAT partition, so that `bootflow scan` boots our image without a key (the standalone route) | yes, new files | delete them; `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image as recorded in section 2.1 |
+| A microSD card with our image and an `extlinux.conf` or `boot.scr` | no eMMC change; `boot_targets` scans `mmc1` (the SD slot) before `mmc2` | remove the card (a person; section 6) |
+| `saveenv` of any variable | yes, the environment area in the user area (sectors 64..16383, hash in section 3) | `env default -a` then `saveenv` stores the default and leaves a valid CRC, which is not byte-identical to the recorded empty area; only re-writing the area restores the hash. Avoid it. |
+| Re-writing the eMMC (boot partitions or the whole disk) | yes | write NXP's image again (below) |
+
+**Fetching the present image again** [sources]: NXP's "Embedded Linux for i.MX Applications Processors" page (IMXLINUX) offers release Linux 6.18.20_2.0.0 with a prebuilt demo image for the i.MX 8M Nano EVK (and a separate one for the DDR3L EVK, which is the wrong one for this board). NXP's prebuilt image downloads require signing in to an NXP account and accepting its licence; this was not tried. The image is written with NXP's `uuu` over the USB serial downloader (boot switches to serial download and a USB cable from the board's USB-C port to a host: both need a person, section 6), or with `dd` from a running Linux to the eMMC's user area plus `mmcblk2boot0` for the boot image. The hashes in section 3 tell whether a re-written board matches what was there.
+
+## 6. What needs a person at the board
+
+1. **Boot switches**: read and report the position of the board's boot-mode switches (a photo is enough); this note has only the register words, not the switch positions.
+2. **USB serial download path**: connect the board's USB-C (download/OTG) port to a farm host, so that a bricked eMMC can be re-written with `uuu` without a hand at the board; switching to serial download still needs the boot switches (or a fuse-free alternative to be found by the 'sources' item).
+3. **A microSD card** (empty, 8 GiB or more) in the board's SD slot, if the plan wants a boot route that leaves the eMMC untouched (section 5).
+
+The KVM's keyboard cannot reach the board (no USB host port in use); it is not needed, because the serial console gives a root shell and the U-Boot prompt.
+
+## 7. Not done here, and where it goes
+
+- The first serial interface (probably the Cortex-M7's UART): not checked; only the second interface was leased to this session.
+- The bit meanings of `SRC_SBMR2` and the boot switch table from NXP's reference manual and the EVK's user guide: the 'sources' item.
+- The GPU's power domain, clocks and reset as registers: the 'sources' and 'soc-power' items.
+- Display modes and the 800x800 question: the 'display-survey' item.
