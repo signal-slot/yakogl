@@ -1,0 +1,689 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x38c78f00, 0xb77c59de, 0x2c39f201, 0xc3d6465c, 0x046d0de0, 0x229e3e76, 0xdad68fe2, 0xfe2fe49b}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15-30
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x11
+decl_var uniform INTERP_MODE_NONE none mediump float16_t u_A (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_31 (VERT_ATTRIB_GENERIC0.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_30 (VERT_ATTRIB_GENERIC1.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_29 (VERT_ATTRIB_GENERIC2.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_28 (VERT_ATTRIB_GENERIC3.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_27 (VERT_ATTRIB_GENERIC4.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_26 (VERT_ATTRIB_GENERIC5.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_25 (VERT_ATTRIB_GENERIC6.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_24 (VERT_ATTRIB_GENERIC7.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_23 (VERT_ATTRIB_GENERIC8.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_22 (VERT_ATTRIB_GENERIC9.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_21 (VERT_ATTRIB_GENERIC10.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_20 (VERT_ATTRIB_GENERIC11.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_19 (VERT_ATTRIB_GENERIC12.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_18 (VERT_ATTRIB_GENERIC13.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_17 (VERT_ATTRIB_GENERIC14.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float a_16 (VERT_ATTRIB_GENERIC15.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    16x4    %0 = load_const (0x0000, 0x0000, 0x0000, 0x0000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32x4    %1 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    16      %2 = load_const (0x0000 = 0.000000)
+    16      %3 = load_const (0x0000 = 0.000000)
+    16      %4 = load_const (0x0000 = 0.000000)
+    16      %5 = load_const (0x0000 = 0.000000)
+    16      %6 = load_const (0x0000 = 0.000000)
+    16      %7 = load_const (0x0000 = 0.000000)
+    16      %8 = load_const (0x0000 = 0.000000)
+    16      %9 = load_const (0x0000 = 0.000000)
+    16     %10 = load_const (0x0000 = 0.000000)
+    16     %11 = load_const (0x0000 = 0.000000)
+    16     %12 = load_const (0x0000 = 0.000000)
+    16     %13 = load_const (0x0000 = 0.000000)
+    16     %14 = load_const (0x0000 = 0.000000)
+    16     %15 = load_const (0x0000 = 0.000000)
+    16     %16 = load_const (0x0000 = 0.000000)
+    16     %17 = load_const (0x0000 = 0.000000)
+    16     %18 = load_const (0x0000 = 0.000000)
+    16     %19 = load_const (0x0000 = 0.000000)
+    16     %20 = load_const (0x0000 = 0.000000)
+    16     %21 = load_const (0x0000 = 0.000000)
+    16     %22 = load_const (0x0000 = 0.000000)
+    16     %23 = load_const (0x0000 = 0.000000)
+    16     %24 = load_const (0x0000 = 0.000000)
+    16     %25 = load_const (0x0000 = 0.000000)
+    16     %26 = load_const (0x0000 = 0.000000)
+    16     %27 = load_const (0x0000 = 0.000000)
+    16     %28 = load_const (0x0000 = 0.000000)
+    16     %29 = load_const (0x0000 = 0.000000)
+    16     %30 = load_const (0x0000 = 0.000000)
+    16     %31 = load_const (0x0000 = 0.000000)
+    16     %32 = load_const (0x0000 = 0.000000)
+    16     %33 = load_const (0x0000 = 0.000000)
+    32x4   %34 = mov %1 (0x0, 0x0, 0x0, 0x0)
+    16x4   %35 = f2fmp %34
+    32     %36 = deref_var &u_A (uniform mediump float16_t)
+    16     %37 = @load_deref (%36) (access=none)
+    16     %38 = mov %2 (0x0)
+    1      %39 = fneu %37, %38 // preserve:inf,nan
+                 // succs: b1 b2
+    if %39 {
+        block b1:    // preds: b0
+        16x4   %40 = mov %35
+        32     %41 = deref_var &a_0 (shader_in mediump float)
+        32     %42 = @load_deref (%41) (access=none)
+        16     %43 = f2fmp %42
+        16x4   %44 = mov %43.xxxx
+        16x4   %45 = fadd %40, %44
+                     // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:    // preds: b1 b2
+    16x4   %46 = phi b1: %45, b2: %35
+    32     %47 = deref_var &u_A (uniform mediump float16_t)
+    16     %48 = @load_deref (%47) (access=none)
+    16     %49 = mov %3 (0x0)
+    1      %50 = feq %48, %49 // preserve:inf,nan
+                 // succs: b4 b5
+    if %50 {
+        block b4:    // preds: b3
+        16x4   %51 = mov %46
+        32     %52 = deref_var &a_16 (shader_in mediump float)
+        32     %53 = @load_deref (%52) (access=none)
+        16     %54 = f2fmp %53
+        16x4   %55 = mov %54.xxxx
+        16x4   %56 = fadd %51, %55
+                     // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:    // preds: b4 b5
+    16x4   %57 = phi b4: %56, b5: %46
+    32     %58 = deref_var &u_A (uniform mediump float16_t)
+    16     %59 = @load_deref (%58) (access=none)
+    16     %60 = mov %4 (0x0)
+    1      %61 = fneu %59, %60 // preserve:inf,nan
+                 // succs: b7 b8
+    if %61 {
+        block b7:    // preds: b6
+        16x4   %62 = mov %57
+        32     %63 = deref_var &a_1 (shader_in mediump float)
+        32     %64 = @load_deref (%63) (access=none)
+        16     %65 = f2fmp %64
+        16x4   %66 = mov %65.xxxx
+        16x4   %67 = fadd %62, %66
+                     // succs: b9
+    } else {
+        block b8:  // preds: b6, succs: b9
+    }
+    block b9:    // preds: b7 b8
+    16x4   %68 = phi b7: %67, b8: %57
+    32     %69 = deref_var &u_A (uniform mediump float16_t)
+    16     %70 = @load_deref (%69) (access=none)
+    16     %71 = mov %5 (0x0)
+    1      %72 = feq %70, %71 // preserve:inf,nan
+                 // succs: b10 b11
+    if %72 {
+        block b10:   // preds: b9
+        16x4   %73 = mov %68
+        32     %74 = deref_var &a_17 (shader_in mediump float)
+        32     %75 = @load_deref (%74) (access=none)
+        16     %76 = f2fmp %75
+        16x4   %77 = mov %76.xxxx
+        16x4   %78 = fadd %73, %77
+                     // succs: b12
+    } else {
+        block b11:  // preds: b9, succs: b12
+    }
+    block b12:   // preds: b10 b11
+    16x4   %79 = phi b10: %78, b11: %68
+    32     %80 = deref_var &u_A (uniform mediump float16_t)
+    16     %81 = @load_deref (%80) (access=none)
+    16     %82 = mov %6 (0x0)
+    1      %83 = fneu %81, %82 // preserve:inf,nan
+                 // succs: b13 b14
+    if %83 {
+        block b13:   // preds: b12
+        16x4   %84 = mov %79
+        32     %85 = deref_var &a_2 (shader_in mediump float)
+        32     %86 = @load_deref (%85) (access=none)
+        16     %87 = f2fmp %86
+        16x4   %88 = mov %87.xxxx
+        16x4   %89 = fadd %84, %88
+                     // succs: b15
+    } else {
+        block b14:  // preds: b12, succs: b15
+    }
+    block b15:   // preds: b13 b14
+    16x4   %90 = phi b13: %89, b14: %79
+    32     %91 = deref_var &u_A (uniform mediump float16_t)
+    16     %92 = @load_deref (%91) (access=none)
+    16     %93 = mov %7 (0x0)
+    1      %94 = feq %92, %93 // preserve:inf,nan
+                 // succs: b16 b17
+    if %94 {
+        block b16:   // preds: b15
+        16x4   %95 = mov %90
+        32     %96 = deref_var &a_18 (shader_in mediump float)
+        32     %97 = @load_deref (%96) (access=none)
+        16     %98 = f2fmp %97
+        16x4   %99 = mov %98.xxxx
+        16x4  %100 = fadd %95, %99
+                     // succs: b18
+    } else {
+        block b17:  // preds: b15, succs: b18
+    }
+    block b18:   // preds: b16 b17
+    16x4  %101 = phi b16: %100, b17: %90
+    32    %102 = deref_var &u_A (uniform mediump float16_t)
+    16    %103 = @load_deref (%102) (access=none)
+    16    %104 = mov %8 (0x0)
+    1     %105 = fneu %103, %104 // preserve:inf,nan
+                 // succs: b19 b20
+    if %105 {
+        block b19:   // preds: b18
+        16x4  %106 = mov %101
+        32    %107 = deref_var &a_3 (shader_in mediump float)
+        32    %108 = @load_deref (%107) (access=none)
+        16    %109 = f2fmp %108
+        16x4  %110 = mov %109.xxxx
+        16x4  %111 = fadd %106, %110
+                     // succs: b21
+    } else {
+        block b20:  // preds: b18, succs: b21
+    }
+    block b21:   // preds: b19 b20
+    16x4  %112 = phi b19: %111, b20: %101
+    32    %113 = deref_var &u_A (uniform mediump float16_t)
+    16    %114 = @load_deref (%113) (access=none)
+    16    %115 = mov %9 (0x0)
+    1     %116 = feq %114, %115 // preserve:inf,nan
+                 // succs: b22 b23
+    if %116 {
+        block b22:   // preds: b21
+        16x4  %117 = mov %112
+        32    %118 = deref_var &a_19 (shader_in mediump float)
+        32    %119 = @load_deref (%118) (access=none)
+        16    %120 = f2fmp %119
+        16x4  %121 = mov %120.xxxx
+        16x4  %122 = fadd %117, %121
+                     // succs: b24
+    } else {
+        block b23:  // preds: b21, succs: b24
+    }
+    block b24:   // preds: b22 b23
+    16x4  %123 = phi b22: %122, b23: %112
+    32    %124 = deref_var &u_A (uniform mediump float16_t)
+    16    %125 = @load_deref (%124) (access=none)
+    16    %126 = mov %10 (0x0)
+    1     %127 = fneu %125, %126 // preserve:inf,nan
+                 // succs: b25 b26
+    if %127 {
+        block b25:   // preds: b24
+        16x4  %128 = mov %123
+        32    %129 = deref_var &a_4 (shader_in mediump float)
+        32    %130 = @load_deref (%129) (access=none)
+        16    %131 = f2fmp %130
+        16x4  %132 = mov %131.xxxx
+        16x4  %133 = fadd %128, %132
+                     // succs: b27
+    } else {
+        block b26:  // preds: b24, succs: b27
+    }
+    block b27:   // preds: b25 b26
+    16x4  %134 = phi b25: %133, b26: %123
+    32    %135 = deref_var &u_A (uniform mediump float16_t)
+    16    %136 = @load_deref (%135) (access=none)
+    16    %137 = mov %11 (0x0)
+    1     %138 = feq %136, %137 // preserve:inf,nan
+                 // succs: b28 b29
+    if %138 {
+        block b28:   // preds: b27
+        16x4  %139 = mov %134
+        32    %140 = deref_var &a_20 (shader_in mediump float)
+        32    %141 = @load_deref (%140) (access=none)
+        16    %142 = f2fmp %141
+        16x4  %143 = mov %142.xxxx
+        16x4  %144 = fadd %139, %143
+                     // succs: b30
+    } else {
+        block b29:  // preds: b27, succs: b30
+    }
+    block b30:   // preds: b28 b29
+    16x4  %145 = phi b28: %144, b29: %134
+    32    %146 = deref_var &u_A (uniform mediump float16_t)
+    16    %147 = @load_deref (%146) (access=none)
+    16    %148 = mov %12 (0x0)
+    1     %149 = fneu %147, %148 // preserve:inf,nan
+                 // succs: b31 b32
+    if %149 {
+        block b31:   // preds: b30
+        16x4  %150 = mov %145
+        32    %151 = deref_var &a_5 (shader_in mediump float)
+        32    %152 = @load_deref (%151) (access=none)
+        16    %153 = f2fmp %152
+        16x4  %154 = mov %153.xxxx
+        16x4  %155 = fadd %150, %154
+                     // succs: b33
+    } else {
+        block b32:  // preds: b30, succs: b33
+    }
+    block b33:   // preds: b31 b32
+    16x4  %156 = phi b31: %155, b32: %145
+    32    %157 = deref_var &u_A (uniform mediump float16_t)
+    16    %158 = @load_deref (%157) (access=none)
+    16    %159 = mov %13 (0x0)
+    1     %160 = feq %158, %159 // preserve:inf,nan
+                 // succs: b34 b35
+    if %160 {
+        block b34:   // preds: b33
+        16x4  %161 = mov %156
+        32    %162 = deref_var &a_21 (shader_in mediump float)
+        32    %163 = @load_deref (%162) (access=none)
+        16    %164 = f2fmp %163
+        16x4  %165 = mov %164.xxxx
+        16x4  %166 = fadd %161, %165
+                     // succs: b36
+    } else {
+        block b35:  // preds: b33, succs: b36
+    }
+    block b36:   // preds: b34 b35
+    16x4  %167 = phi b34: %166, b35: %156
+    32    %168 = deref_var &u_A (uniform mediump float16_t)
+    16    %169 = @load_deref (%168) (access=none)
+    16    %170 = mov %14 (0x0)
+    1     %171 = fneu %169, %170 // preserve:inf,nan
+                 // succs: b37 b38
+    if %171 {
+        block b37:   // preds: b36
+        16x4  %172 = mov %167
+        32    %173 = deref_var &a_6 (shader_in mediump float)
+        32    %174 = @load_deref (%173) (access=none)
+        16    %175 = f2fmp %174
+        16x4  %176 = mov %175.xxxx
+        16x4  %177 = fadd %172, %176
+                     // succs: b39
+    } else {
+        block b38:  // preds: b36, succs: b39
+    }
+    block b39:   // preds: b37 b38
+    16x4  %178 = phi b37: %177, b38: %167
+    32    %179 = deref_var &u_A (uniform mediump float16_t)
+    16    %180 = @load_deref (%179) (access=none)
+    16    %181 = mov %15 (0x0)
+    1     %182 = feq %180, %181 // preserve:inf,nan
+                 // succs: b40 b41
+    if %182 {
+        block b40:   // preds: b39
+        16x4  %183 = mov %178
+        32    %184 = deref_var &a_22 (shader_in mediump float)
+        32    %185 = @load_deref (%184) (access=none)
+        16    %186 = f2fmp %185
+        16x4  %187 = mov %186.xxxx
+        16x4  %188 = fadd %183, %187
+                     // succs: b42
+    } else {
+        block b41:  // preds: b39, succs: b42
+    }
+    block b42:   // preds: b40 b41
+    16x4  %189 = phi b40: %188, b41: %178
+    32    %190 = deref_var &u_A (uniform mediump float16_t)
+    16    %191 = @load_deref (%190) (access=none)
+    16    %192 = mov %16 (0x0)
+    1     %193 = fneu %191, %192 // preserve:inf,nan
+                 // succs: b43 b44
+    if %193 {
+        block b43:   // preds: b42
+        16x4  %194 = mov %189
+        32    %195 = deref_var &a_7 (shader_in mediump float)
+        32    %196 = @load_deref (%195) (access=none)
+        16    %197 = f2fmp %196
+        16x4  %198 = mov %197.xxxx
+        16x4  %199 = fadd %194, %198
+                     // succs: b45
+    } else {
+        block b44:  // preds: b42, succs: b45
+    }
+    block b45:   // preds: b43 b44
+    16x4  %200 = phi b43: %199, b44: %189
+    32    %201 = deref_var &u_A (uniform mediump float16_t)
+    16    %202 = @load_deref (%201) (access=none)
+    16    %203 = mov %17 (0x0)
+    1     %204 = feq %202, %203 // preserve:inf,nan
+                 // succs: b46 b47
+    if %204 {
+        block b46:   // preds: b45
+        16x4  %205 = mov %200
+        32    %206 = deref_var &a_23 (shader_in mediump float)
+        32    %207 = @load_deref (%206) (access=none)
+        16    %208 = f2fmp %207
+        16x4  %209 = mov %208.xxxx
+        16x4  %210 = fadd %205, %209
+                     // succs: b48
+    } else {
+        block b47:  // preds: b45, succs: b48
+    }
+    block b48:   // preds: b46 b47
+    16x4  %211 = phi b46: %210, b47: %200
+    32    %212 = deref_var &u_A (uniform mediump float16_t)
+    16    %213 = @load_deref (%212) (access=none)
+    16    %214 = mov %18 (0x0)
+    1     %215 = fneu %213, %214 // preserve:inf,nan
+                 // succs: b49 b50
+    if %215 {
+        block b49:   // preds: b48
+        16x4  %216 = mov %211
+        32    %217 = deref_var &a_8 (shader_in mediump float)
+        32    %218 = @load_deref (%217) (access=none)
+        16    %219 = f2fmp %218
+        16x4  %220 = mov %219.xxxx
+        16x4  %221 = fadd %216, %220
+                     // succs: b51
+    } else {
+        block b50:  // preds: b48, succs: b51
+    }
+    block b51:   // preds: b49 b50
+    16x4  %222 = phi b49: %221, b50: %211
+    32    %223 = deref_var &u_A (uniform mediump float16_t)
+    16    %224 = @load_deref (%223) (access=none)
+    16    %225 = mov %19 (0x0)
+    1     %226 = feq %224, %225 // preserve:inf,nan
+                 // succs: b52 b53
+    if %226 {
+        block b52:   // preds: b51
+        16x4  %227 = mov %222
+        32    %228 = deref_var &a_24 (shader_in mediump float)
+        32    %229 = @load_deref (%228) (access=none)
+        16    %230 = f2fmp %229
+        16x4  %231 = mov %230.xxxx
+        16x4  %232 = fadd %227, %231
+                     // succs: b54
+    } else {
+        block b53:  // preds: b51, succs: b54
+    }
+    block b54:   // preds: b52 b53
+    16x4  %233 = phi b52: %232, b53: %222
+    32    %234 = deref_var &u_A (uniform mediump float16_t)
+    16    %235 = @load_deref (%234) (access=none)
+    16    %236 = mov %20 (0x0)
+    1     %237 = fneu %235, %236 // preserve:inf,nan
+                 // succs: b55 b56
+    if %237 {
+        block b55:   // preds: b54
+        16x4  %238 = mov %233
+        32    %239 = deref_var &a_9 (shader_in mediump float)
+        32    %240 = @load_deref (%239) (access=none)
+        16    %241 = f2fmp %240
+        16x4  %242 = mov %241.xxxx
+        16x4  %243 = fadd %238, %242
+                     // succs: b57
+    } else {
+        block b56:  // preds: b54, succs: b57
+    }
+    block b57:   // preds: b55 b56
+    16x4  %244 = phi b55: %243, b56: %233
+    32    %245 = deref_var &u_A (uniform mediump float16_t)
+    16    %246 = @load_deref (%245) (access=none)
+    16    %247 = mov %21 (0x0)
+    1     %248 = feq %246, %247 // preserve:inf,nan
+                 // succs: b58 b59
+    if %248 {
+        block b58:   // preds: b57
+        16x4  %249 = mov %244
+        32    %250 = deref_var &a_25 (shader_in mediump float)
+        32    %251 = @load_deref (%250) (access=none)
+        16    %252 = f2fmp %251
+        16x4  %253 = mov %252.xxxx
+        16x4  %254 = fadd %249, %253
+                     // succs: b60
+    } else {
+        block b59:  // preds: b57, succs: b60
+    }
+    block b60:   // preds: b58 b59
+    16x4  %255 = phi b58: %254, b59: %244
+    32    %256 = deref_var &u_A (uniform mediump float16_t)
+    16    %257 = @load_deref (%256) (access=none)
+    16    %258 = mov %22 (0x0)
+    1     %259 = fneu %257, %258 // preserve:inf,nan
+                 // succs: b61 b62
+    if %259 {
+        block b61:   // preds: b60
+        16x4  %260 = mov %255
+        32    %261 = deref_var &a_10 (shader_in mediump float)
+        32    %262 = @load_deref (%261) (access=none)
+        16    %263 = f2fmp %262
+        16x4  %264 = mov %263.xxxx
+        16x4  %265 = fadd %260, %264
+                     // succs: b63
+    } else {
+        block b62:  // preds: b60, succs: b63
+    }
+    block b63:   // preds: b61 b62
+    16x4  %266 = phi b61: %265, b62: %255
+    32    %267 = deref_var &u_A (uniform mediump float16_t)
+    16    %268 = @load_deref (%267) (access=none)
+    16    %269 = mov %23 (0x0)
+    1     %270 = feq %268, %269 // preserve:inf,nan
+                 // succs: b64 b65
+    if %270 {
+        block b64:   // preds: b63
+        16x4  %271 = mov %266
+        32    %272 = deref_var &a_26 (shader_in mediump float)
+        32    %273 = @load_deref (%272) (access=none)
+        16    %274 = f2fmp %273
+        16x4  %275 = mov %274.xxxx
+        16x4  %276 = fadd %271, %275
+                     // succs: b66
+    } else {
+        block b65:  // preds: b63, succs: b66
+    }
+    block b66:   // preds: b64 b65
+    16x4  %277 = phi b64: %276, b65: %266
+    32    %278 = deref_var &u_A (uniform mediump float16_t)
+    16    %279 = @load_deref (%278) (access=none)
+    16    %280 = mov %24 (0x0)
+    1     %281 = fneu %279, %280 // preserve:inf,nan
+                 // succs: b67 b68
+    if %281 {
+        block b67:   // preds: b66
+        16x4  %282 = mov %277
+        32    %283 = deref_var &a_11 (shader_in mediump float)
+        32    %284 = @load_deref (%283) (access=none)
+        16    %285 = f2fmp %284
+        16x4  %286 = mov %285.xxxx
+        16x4  %287 = fadd %282, %286
+                     // succs: b69
+    } else {
+        block b68:  // preds: b66, succs: b69
+    }
+    block b69:   // preds: b67 b68
+    16x4  %288 = phi b67: %287, b68: %277
+    32    %289 = deref_var &u_A (uniform mediump float16_t)
+    16    %290 = @load_deref (%289) (access=none)
+    16    %291 = mov %25 (0x0)
+    1     %292 = feq %290, %291 // preserve:inf,nan
+                 // succs: b70 b71
+    if %292 {
+        block b70:   // preds: b69
+        16x4  %293 = mov %288
+        32    %294 = deref_var &a_27 (shader_in mediump float)
+        32    %295 = @load_deref (%294) (access=none)
+        16    %296 = f2fmp %295
+        16x4  %297 = mov %296.xxxx
+        16x4  %298 = fadd %293, %297
+                     // succs: b72
+    } else {
+        block b71:  // preds: b69, succs: b72
+    }
+    block b72:   // preds: b70 b71
+    16x4  %299 = phi b70: %298, b71: %288
+    32    %300 = deref_var &u_A (uniform mediump float16_t)
+    16    %301 = @load_deref (%300) (access=none)
+    16    %302 = mov %26 (0x0)
+    1     %303 = fneu %301, %302 // preserve:inf,nan
+                 // succs: b73 b74
+    if %303 {
+        block b73:   // preds: b72
+        16x4  %304 = mov %299
+        32    %305 = deref_var &a_12 (shader_in mediump float)
+        32    %306 = @load_deref (%305) (access=none)
+        16    %307 = f2fmp %306
+        16x4  %308 = mov %307.xxxx
+        16x4  %309 = fadd %304, %308
+                     // succs: b75
+    } else {
+        block b74:  // preds: b72, succs: b75
+    }
+    block b75:   // preds: b73 b74
+    16x4  %310 = phi b73: %309, b74: %299
+    32    %311 = deref_var &u_A (uniform mediump float16_t)
+    16    %312 = @load_deref (%311) (access=none)
+    16    %313 = mov %27 (0x0)
+    1     %314 = feq %312, %313 // preserve:inf,nan
+                 // succs: b76 b77
+    if %314 {
+        block b76:   // preds: b75
+        16x4  %315 = mov %310
+        32    %316 = deref_var &a_28 (shader_in mediump float)
+        32    %317 = @load_deref (%316) (access=none)
+        16    %318 = f2fmp %317
+        16x4  %319 = mov %318.xxxx
+        16x4  %320 = fadd %315, %319
+                     // succs: b78
+    } else {
+        block b77:  // preds: b75, succs: b78
+    }
+    block b78:   // preds: b76 b77
+    16x4  %321 = phi b76: %320, b77: %310
+    32    %322 = deref_var &u_A (uniform mediump float16_t)
+    16    %323 = @load_deref (%322) (access=none)
+    16    %324 = mov %28 (0x0)
+    1     %325 = fneu %323, %324 // preserve:inf,nan
+                 // succs: b79 b80
+    if %325 {
+        block b79:   // preds: b78
+        16x4  %326 = mov %321
+        32    %327 = deref_var &a_13 (shader_in mediump float)
+        32    %328 = @load_deref (%327) (access=none)
+        16    %329 = f2fmp %328
+        16x4  %330 = mov %329.xxxx
+        16x4  %331 = fadd %326, %330
+                     // succs: b81
+    } else {
+        block b80:  // preds: b78, succs: b81
+    }
+    block b81:   // preds: b79 b80
+    16x4  %332 = phi b79: %331, b80: %321
+    32    %333 = deref_var &u_A (uniform mediump float16_t)
+    16    %334 = @load_deref (%333) (access=none)
+    16    %335 = mov %29 (0x0)
+    1     %336 = feq %334, %335 // preserve:inf,nan
+                 // succs: b82 b83
+    if %336 {
+        block b82:   // preds: b81
+        16x4  %337 = mov %332
+        32    %338 = deref_var &a_29 (shader_in mediump float)
+        32    %339 = @load_deref (%338) (access=none)
+        16    %340 = f2fmp %339
+        16x4  %341 = mov %340.xxxx
+        16x4  %342 = fadd %337, %341
+                     // succs: b84
+    } else {
+        block b83:  // preds: b81, succs: b84
+    }
+    block b84:   // preds: b82 b83
+    16x4  %343 = phi b82: %342, b83: %332
+    32    %344 = deref_var &u_A (uniform mediump float16_t)
+    16    %345 = @load_deref (%344) (access=none)
+    16    %346 = mov %30 (0x0)
+    1     %347 = fneu %345, %346 // preserve:inf,nan
+                 // succs: b85 b86
+    if %347 {
+        block b85:   // preds: b84
+        16x4  %348 = mov %343
+        32    %349 = deref_var &a_14 (shader_in mediump float)
+        32    %350 = @load_deref (%349) (access=none)
+        16    %351 = f2fmp %350
+        16x4  %352 = mov %351.xxxx
+        16x4  %353 = fadd %348, %352
+                     // succs: b87
+    } else {
+        block b86:  // preds: b84, succs: b87
+    }
+    block b87:   // preds: b85 b86
+    16x4  %354 = phi b85: %353, b86: %343
+    32    %355 = deref_var &u_A (uniform mediump float16_t)
+    16    %356 = @load_deref (%355) (access=none)
+    16    %357 = mov %31 (0x0)
+    1     %358 = feq %356, %357 // preserve:inf,nan
+                 // succs: b88 b89
+    if %358 {
+        block b88:   // preds: b87
+        16x4  %359 = mov %354
+        32    %360 = deref_var &a_30 (shader_in mediump float)
+        32    %361 = @load_deref (%360) (access=none)
+        16    %362 = f2fmp %361
+        16x4  %363 = mov %362.xxxx
+        16x4  %364 = fadd %359, %363
+                     // succs: b90
+    } else {
+        block b89:  // preds: b87, succs: b90
+    }
+    block b90:   // preds: b88 b89
+    16x4  %365 = phi b88: %364, b89: %354
+    32    %366 = deref_var &u_A (uniform mediump float16_t)
+    16    %367 = @load_deref (%366) (access=none)
+    16    %368 = mov %32 (0x0)
+    1     %369 = fneu %367, %368 // preserve:inf,nan
+                 // succs: b91 b92
+    if %369 {
+        block b91:   // preds: b90
+        16x4  %370 = mov %365
+        32    %371 = deref_var &a_15 (shader_in mediump float)
+        32    %372 = @load_deref (%371) (access=none)
+        16    %373 = f2fmp %372
+        16x4  %374 = mov %373.xxxx
+        16x4  %375 = fadd %370, %374
+                     // succs: b93
+    } else {
+        block b92:  // preds: b90, succs: b93
+    }
+    block b93:   // preds: b91 b92
+    16x4  %376 = phi b91: %375, b92: %365
+    32    %377 = deref_var &u_A (uniform mediump float16_t)
+    16    %378 = @load_deref (%377) (access=none)
+    16    %379 = mov %33 (0x0)
+    1     %380 = feq %378, %379 // preserve:inf,nan
+                 // succs: b94 b95
+    if %380 {
+        block b94:   // preds: b93
+        16x4  %381 = mov %376
+        32    %382 = deref_var &a_31 (shader_in mediump float)
+        32    %383 = @load_deref (%382) (access=none)
+        16    %384 = f2fmp %383
+        16x4  %385 = mov %384.xxxx
+        16x4  %386 = fadd %381, %385
+                     // succs: b96
+    } else {
+        block b95:  // preds: b93, succs: b96
+    }
+    block b96:   // preds: b94 b95
+    16x4  %387 = phi b94: %386, b95: %376
+    32    %388 = deref_var &v_color (shader_out mediump vec4)
+    16x4  %389 = mov %387
+    32x4  %390 = f2f32 %389
+                 @store_deref (%388, %390) (wrmask=xyzw, access=none)
+    32    %391 = deref_var &gl_Position (shader_out highp vec4)
+    16x4  %392 = mov %387
+    32x4  %393 = f2f32 %392
+                 @store_deref (%391, %393) (wrmask=xyzw, access=none)
+                 // succs: b97
+    block b97:
+}
+

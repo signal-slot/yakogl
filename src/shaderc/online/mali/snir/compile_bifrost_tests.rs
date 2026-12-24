@@ -41,8 +41,8 @@ use yakogl_mali_bi_ir::early::FauLayout;
 use super::compile_bifrost::{compile_bifrost, CompileError, Compiled};
 use super::pipeline::{self, Variant};
 use super::pipeline_tests::{
-    arch7_dir, arch7_names, arch7_read, leak, mark_do_while, pair_link, read_back, refusal, varying_link,
-    vertex_options, PairLink,
+    arch7_dir, arch7_names, arch7_read, declare_bound_of, leak, mark_do_while, pair_link, read_back, refusal,
+    varying_link, vertex_options, PairLink,
 };
 use super::select_bifrost::{Idvs, Options};
 use super::Stage;
@@ -268,6 +268,8 @@ fn the_bifrost_compile_on_the_arch_7_references() {
     let dir = arch7_dir();
     let read = |n: &str, ext: &str| match ext {
         "vert" | "frag" => Some(arch7_read(n, ext)),
+        /* aliased attributes: declared from the .bind file */
+        "vs.ssa.nir" => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok().map(|t| declare_bound_of(n, t)),
         _ => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok(),
     };
     let (equal, refused, fails) = run(&names, &read, 4);
@@ -296,6 +298,8 @@ fn the_bifrost_compile_sweep() {
     names.sort();
     let read = |n: &str, ext: &str| match ext {
         "vert" | "frag" => Some(arch7_read(n, ext)),
+        /* aliased attributes: declared from the .bind file */
+        "vs.ssa.nir" => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok().map(|t| declare_bound_of(n, t)),
         _ => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok(),
     };
     let threads = std::env::var("YAKOGL_BIFROST_COMPILE_SWEEP_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or(4);
