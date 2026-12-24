@@ -13,8 +13,13 @@ against it. An A/B run is one origin/main commit: arms whose sha8 differ
 
 Per arm and per scene (terrain, shadow, refract, all scenes) it prints
   ms/frame   FrameTime of the scene's 'FPS:' line ('all' = mean over the scenes)
-  reposts    'render: fence N (frame fence) not moved at 20 ms, re-posted'
-             lines of the scene, per frame ('glmark2-frame:' frames)
+  reposts    re-posts of the scene per frame ('glmark2-frame:' frames), from
+             the 'render: fence N (frame fence) not moved at 20 ms, re-posted
+             K kick(s) (M so far)' lines. The driver prints the first 8 and
+             then every 256th, so the count is a range lo-hi: the run's
+             counter M at a scene's end is at least the last printed M and
+             below the next printed one (or the schedule's next). One number
+             when the two meet. The verdict does not use it.
 and per arm the picture split against the am62p column of
 tools/cts/glmark2-pictures.txt (common-tally.py's judge, as the board run
 prints it), the GPU resets and the GL errors of the 'glmark2:' summary line.
@@ -39,7 +44,7 @@ MARGIN = 0.02
 COLUMN = "am62p"
 
 FRAME_RE = re.compile(r"glmark2-frame: \[([\w-]+)\] .*?: (\d+) frames;")
-REPOST_RE = re.compile(r"render: fence \d+ \(frame fence\) not moved at 20 ms, re-posted")
+REPOST_RE = re.compile(r"render: fence \d+ \(frame fence\) not moved at 20 ms, re-posted \d+ kick\(s\) \((\d+) so far\)")
 SUMMARY_RE = re.compile(r"glmark2: \d+x\d+, shown \w+, GPU resets (\d+), GL errors recorded (\d+)")
 SLICE_RE = re.compile(r"^\d{4}-\d\d-\d\d-am62p-glmark2-([0-9a-f]{8})(?:-(.+))?$")
 
@@ -86,27 +91,51 @@ def parse_arm(path, ms_mod, tally):
     ms["all"] = sum(vals) / len(vals) if vals else None
     arm["ms"] = ms
 
-    # re-post lines belong to the scene whose glmark2-frame line follows them
-    reposts = {s: 0 for s in SCENES}
-    frames = {s: 0 for s in SCENES}
-    total_re = total_fr = 0
-    pending = 0
+    # The driver prints 'N so far' (a running counter of the whole run) on the
+    # first 8 re-posts and then on every 256th only (render.rs's wait loop).
+    # The count of a scene is the counter at its glmark2-frame line less the
+    # counter at the previous one, known as a range: the lowest the last
+    # printed N before the point, the highest the one below the next printed N
+    # (or, with none after, below the next one the schedule would print).
+    events = []  # ("r", N) printed re-post line, ("f", scene, frames)
     for line in text.replace("\r", "").split("\n"):
-        if REPOST_RE.search(line):
-            pending += 1
+        r = REPOST_RE.search(line)
+        if r:
+            events.append(("r", int(r.group(1))))
             continue
         f = FRAME_RE.search(line)
         if f:
-            n = int(f.group(2))
-            total_re += pending
-            total_fr += n
-            if f.group(1) in reposts:
-                reposts[f.group(1)] += pending
-                frames[f.group(1)] += n
-            pending = 0
-    rpf = {s: (reposts[s] / frames[s] if frames[s] else None) for s in SCENES}
-    rpf["all"] = total_re / total_fr if total_fr else None
+            events.append(("f", f.group(1), int(f.group(2))))
+    prints = [e[1] for e in events if e[0] == "r"]
+    if any(y < x for x, y in zip(prints, prints[1:])):
+        raise Unreadable("%s: the re-post counter ('so far') goes down: not one run" % path)
+    reposts = {s: [0, 0] for s in SCENES}
+    frames = {s: 0 for s in SCENES}
+    tot = [0, 0]
+    tot_fr = 0
+    last = 0
+    prev = (0, 0)
+    for i, e in enumerate(events):
+        if e[0] == "r":
+            last = e[1]
+            continue
+        nxt = next((x[1] for x in events[i + 1:] if x[0] == "r"), None)
+        hi = last if last < 8 else (last // 256 + 1) * 256 - 1
+        if nxt is not None:
+            hi = min(hi, nxt - 1)
+        lo_n, hi_n = max(0, last - prev[1]), max(0, hi - prev[0])
+        prev = (last, hi)
+        tot[0] += lo_n
+        tot[1] += hi_n
+        tot_fr += e[2]
+        if e[1] in reposts:
+            reposts[e[1]][0] += lo_n
+            reposts[e[1]][1] += hi_n
+            frames[e[1]] += e[2]
+    rpf = {s: ((reposts[s][0] / frames[s], reposts[s][1] / frames[s]) if frames[s] else None) for s in SCENES}
+    rpf["all"] = (tot[0] / tot_fr, tot[1] / tot_fr) if tot_fr else None
     arm["reposts"] = reposts
+    arm["printed"] = len(prints)
     arm["rpf"] = rpf
 
     pics = tally.glmark2_pictures(text)
@@ -129,6 +158,12 @@ def parse_arm(path, ms_mod, tally):
 
 def f(v, spec="%.3f"):
     return "-" if v is None else spec % v
+
+
+def rng(v, spec="%.3f"):
+    if v is None:
+        return "-"
+    return spec % v[0] if v[0] == v[1] else (spec + "-" + spec) % tuple(v)
 
 
 def split_text(p):
@@ -171,8 +206,8 @@ def main(argv):
         for s in SCENES + ("all",):
             n = a["reposts"].get(s) if s != "all" else None
             print("  %-8s ms/frame %s  reposts/frame %s%s" % (
-                s, f(a["ms"][s], "%.2f"), f(a["rpf"][s], "%.3f"),
-                "  (%d re-post lines)" % n if n is not None else ""))
+                s, f(a["ms"][s], "%.2f"), rng(a["rpf"][s]),
+                "  (%s re-posts)" % rng(n, "%d") if n is not None else ""))
         print("  pictures against column %s: %d scenes, %s" % (COLUMN, a["scenes_judged"], split_text(a["pic"])))
         print("  GPU resets %d, GL errors %d" % (a["resets"], a["glerrors"]))
     a = arms[0]
@@ -180,7 +215,7 @@ def main(argv):
         v, same = verdict(a, b)
         print("ab: arm %s terrain %s vs %s, reposts/frame %s vs %s, pictures %s -> %s" % (
             b["label"], f(a["ms"]["terrain"], "%.2f"), f(b["ms"]["terrain"], "%.2f"),
-            f(a["rpf"]["terrain"], "%.2f"), f(b["rpf"]["terrain"], "%.2f"),
+            rng(a["rpf"]["terrain"], "%.2f"), rng(b["rpf"]["terrain"], "%.2f"),
             "equal" if same else "differ", v))
     return 0
 
