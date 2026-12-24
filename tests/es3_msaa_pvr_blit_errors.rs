@@ -797,7 +797,7 @@ fn sentinel_1x() -> (GLuint, GLuint) {
     (fb, tex)
 }
 
-/// Whether pixel (x, y) is inside the x0..x1, y0..y1 rectangle.
+// Whether pixel (x, y) is inside the x0..x1, y0..y1 rectangle.
 
 /* ---- the tests ------------------------------------------------------------------ */
 

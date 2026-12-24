@@ -691,8 +691,8 @@ fn a_2d_array_shadow_look_up_gathers_through_the_gather_sampler() {
     assert!(fractions.iter().any(|f| 0.0 < *f && *f < 1.0), "no fractional percentage-closer value: {fractions:?}");
 }
 
-/// A cube look-up whose 2x2 footprint crosses a face edge (+Z face, s
-/// near 1) and one that crosses a corner (s and t both near 1), NEAREST and
+/// A cube look-up whose 2x2 footprint crosses a face edge (+Z face, s near
+/// one) and one that crosses a corner (s and t both near one), NEAREST and
 /// LINEAR within the level and with and without mipmaps, each pixel checked
 /// against the cube model (an edge tap on the neighbour face, a corner tap
 /// the mean of the other three). The NEAREST within-level filter (mag 0,
