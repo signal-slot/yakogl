@@ -1,0 +1,51 @@
+
+block0 {
+id(0) nbb
+	*         _.h00 = MOV.i32 fau.x
+	+         r3 = MOV.i32 fau.y
+	*         _.h00 = MOV.i32 fau.y
+	+         r5 = MOV.i32 t0
+	*         r2 = MOV.i32 r3
+	+         r3 = MOV.i32 t0
+	*         r1 = FMA.f32 r1, fau.x, fau.x
+	+         r4 = MOV.i32 r5
+	*         r0 = FMA.f32 r0, fau.x, fau.x
+	+         r2:r3:r4:r5 = TEXC.skip.lod_mode r2:r3:r4, t, t0, fau.y, sr_count:3, sr_count_2:0
+3e80000000ff0002 8000000000 444cf8113f000000 
+
+id(0) wait(0 ) nbb
+	*         r5 = MOV.i32 fau.x
+	+         r6 = MOV.i32 fau.y
+	*         _.h00 = FMA.f32 r1, fau.y, t.neg
+	+         r2 = F32_TO_S32.rtz t
+	*         _.h00 = FMA.f32 r0, fau.y, t.neg
+	+         _.h00 = F32_TO_S32.rtz t
+	* NOP
+	+         r5:r6 = TEXC.skip.lod_mode r5:r6, t1, r2, fau.x, sr_count:2, sr_count_2:0
+3ff00000100 420000002018e800 
+
+id(0) nbb
+	* NOP
+	+         r2 = MOV.i32 fau.x
+	* NOP
+	+         r2:r3 = TEXC.skip r2, r0, r1, fau.y, sr_count:1, sr_count_2:0
+9078f8000000fe01 
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r3 = F16_TO_F32 r3.h11
+	* NOP
+	+         r60 = ATEST r60, t1, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r1 = F16_TO_F32 r5.h11
+	*         r0 = F16_TO_F32 r2.h00
+	+         r2 = MOV.i32 r4
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+
