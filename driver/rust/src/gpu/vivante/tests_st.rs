@@ -18,6 +18,7 @@
 use super::regs::*;
 use super::*;
 use crate::errno::*;
+use crate::mmio::Mmio;
 use crate::model::{Access, Model, TestEnv, GC};
 
 const CLOCK_HZ: u32 = 800_000_000;
@@ -516,6 +517,58 @@ fn flop_reset_on_the_st_identity_runs_exactly_the_job_after_ring_init() {
     }
 }
 
+/// The bus the recovery test runs on: the model, with FE_DMA_ADDRESS as the
+/// front end would drive it. A core reset leaves it at the end of the MMU's
+/// PTA-config stream ([`FollowDma::reset`]; the model alone keeps whatever
+/// was last poked); starting the ring ([`FE_COMMAND_ADDRESS`] written with
+/// the ring's address) sends it through the job, so the first two reads (one
+/// `rd_fe`) see it inside the job and every later one back in the new idle
+/// loop at [`job_done_at`]. A front end that never leaves the PTA stream, or
+/// a wait that does not poll until the loop, shows in `dma_reads`.
+struct FollowDma<'a> {
+    m: &'a Model,
+    pta_end: u32,
+    ring: u32,
+    done: u32,
+    dma: std::cell::Cell<u32>,
+    after_start: std::cell::Cell<Option<u32>>,
+    dma_reads: std::cell::Cell<u32>,
+}
+
+impl FollowDma<'_> {
+    fn reset(&self) {
+        self.dma.set(self.pta_end);
+        self.after_start.set(None);
+        self.dma_reads.set(0);
+    }
+}
+
+impl Mmio for FollowDma<'_> {
+    fn read32(&self, addr: usize) -> u32 {
+        if addr == self.m.base(GC) + VIVS_FE_DMA_ADDRESS as usize {
+            self.dma_reads.set(self.dma_reads.get() + 1);
+            if let Some(n) = self.after_start.get() {
+                self.after_start.set(Some(n + 1));
+                self.dma.set(if n < 2 { self.ring + JOB_AT * 4 } else { self.done });
+            }
+            return self.dma.get();
+        }
+        self.m.read32(addr)
+    }
+    fn write32(&self, addr: usize, val: u32) {
+        if addr == self.m.base(GC) + VIVS_FE_COMMAND_ADDRESS as usize && val == self.ring {
+            self.after_start.set(Some(0));
+        }
+        self.m.write32(addr, val)
+    }
+    fn read8(&self, addr: usize) -> u8 {
+        self.m.read8(addr)
+    }
+    fn write8(&self, addr: usize, val: u8) {
+        self.m.write8(addr, val)
+    }
+}
+
 /// Every ring init runs it: the bring-up's (power-on), a power cycle's
 /// (`gc_reinit`: reset, hw init, MMU enable, ring init) and a recovery's
 /// (`reset_reinit`: the same after a reset) -- once each, each time before
@@ -544,11 +597,24 @@ fn flop_reset_runs_once_at_init_resume_and_recover() {
             // the reset stops the ring and the FE goes idle; it runs the
             // END-terminated PTA-config stream, then spins in the new ring
             b.m.set_gc_idle_state(None);
-            hw::reset_with(&b.m, regs, &b.e, &b.id, ON).unwrap();
-            hw::init_with(&b.m, regs, &b.e, ON);
-            mmu::enable(&mut b.c, &b.m, &b.e).unwrap();
+            let bus = FollowDma {
+                m: &b.m,
+                pta_end: (phys + OFF_MMU_CMD as u64) as u32 + 8,
+                ring: (phys + OFF_RING as u64) as u32,
+                done: job_done_at(phys),
+                dma: Default::default(),
+                after_start: Default::default(),
+                dma_reads: Default::default(),
+            };
+            hw::reset_with(&bus, regs, &b.e, &b.id, ON).unwrap();
+            hw::init_with(&bus, regs, &b.e, ON);
+            bus.reset();
+            mmu::enable(&mut b.c, &bus, &b.e).unwrap();
+            assert_eq!(bus.dma.get(), bus.pta_end, "{what}: after the reset the FE sits at the PTA stream");
             b.m.set_gc_idle_state(Some(FE_IN_WAIT));
-            assert_eq!(cmdbuf::ring_init_with(&mut b.c, &b.m, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
+            assert_eq!(cmdbuf::ring_init_with(&mut b.c, &bus, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
+            assert_eq!(bus.dma.get(), job_done_at(phys), "{what}: the FE left the PTA stream for the ring's idle loop");
+            assert!(bus.dma_reads.get() >= 4, "{what}: the wait polled until the loop, {} reads", bus.dma_reads.get());
         }
         assert_eq!(ring_words(&b.c, JOB_AT, flop_reset::COMMAND_WORDS as u32), job.commands, "{what}");
         let walk = FrontEnd { c: &b.c, states: Default::default() }.run();
