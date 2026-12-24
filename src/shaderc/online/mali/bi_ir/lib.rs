@@ -82,6 +82,7 @@ pub use yakogl_mali_bifrost_isa::clause::{Flow, MessageType};
 pub mod ops;
 pub mod parse;
 pub mod print;
+pub mod schedule;
 pub mod to_clause;
 
 pub use ops::{modifier, opc, MAX_OP_IMMS, MAX_OP_MODS, MODIFIERS, NUM_OPCODES, OPS};
