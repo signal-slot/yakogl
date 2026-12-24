@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Hand-written fixture for tools/pvr-hwperf/decode_selftest.sh (decode.py --open-questions), the waited fence's own 3d kick starts at 20.6 ms: idle at the 20 ms re-post
+# Not a board capture.
+glmark2-hwperf: terrain frame 0: reposts +1 (total 1): drain begin
+[00:00:10.000,100] <inf> gpu_pvr: pvr-hwperf: from=0 widx=5000 wrap=0 size=1048576 fw_drops=0 packets=8 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=20000000 span_ns=25000000 err=None
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=50 lane=ta src=ref k2s_ns=100000 gpu_ns=100000 post_ns=1000000 start_ns=100000 end_ns=200000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=50 lane=3d src=ref k2s_ns=20600000 gpu_ns=100000 post_ns=1000000 start_ns=20600000 end_ns=20700000 ufo_fail=0
+glmark2-hwperf: terrain frame 0: drain end (widx 5000)

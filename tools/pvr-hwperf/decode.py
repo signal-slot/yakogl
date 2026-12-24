@@ -87,7 +87,16 @@ start_ns and end_ns; the glmark2 per-frame drains also give ufo_fail):
       re-post) if the ta line itself started 10 ms or more after its post,
       cause1 (geometry ran, the fence was not signalled) if the ta line
       started sooner and the late one is the 3d line, which is the fence
-      the frame waits for.
+      the frame waits for. Each such line then says whether the kick that
+      signals the waited fence (the stalled seq's 3d line) was running at
+      the re-post, taken REPOST_NS (20 ms) after its post on the drain's
+      clock: "running" (started, not finished: the fence was late, the
+      re-post did not unblock it), "idle" (not started yet: the re-post came
+      first) or "finished" (done before it). "Q2 summary:" counts each.
+  A drain that printed 80 kick lines (the driver's cap, KICK_LINES) while its
+  totals count more tasks lost the kicks after them: the drain table warns,
+  Q1 prints "insufficient data" or "lower bound: <verdict>", and a Q2 line
+  of a frame with such a drain starts "lower bound" (or "insufficient data").
 
 The lane table comes from lane totals only, so the max GPU time is not in the
 log: the max column prints "-" and the drain says that no job refs are
@@ -254,6 +263,7 @@ def read(lines, frames=None):
             if cur is None:
                 warns.append(f"line {no}: kick line with no totals line before it")
                 continue
+            cur["kick_lines"] = cur.get("kick_lines", 0) + 1
             try:
                 f = fields(m.group(1), KICK_KEYS)
             except Bad as e:
@@ -358,6 +368,9 @@ def show_kicks(d, w):
     t = d["tot"]["tasks"]
     if t > len(kicks):
         w(f"  note: the drain has {t} tasks, {len(kicks)} kick lines: the sum covers only those\n")
+    if capped(d):
+        w(f"  warning: the drain hit the {KICK_LINES}-kick cap ({d['kick_lines']} kick lines, {t} tasks):"
+          " the kicks past it are not in the log\n")
     show_per_kick(kicks, w)
     show_gaps(kicks, w)
     if any(k["ctx"] is not None for k in kicks):
@@ -495,6 +508,19 @@ def show_frames(frames, drains, w):
 
 SLOW_NS = 500_000       # Q1: a queued kick this slow from post to start is looked at
 STALL_NS = 10_000_000   # Q2: a kick this late is the one the re-post freed
+REPOST_NS = 20_000_000  # the render service re-posts a fence that has not moved for this long
+KICK_LINES = 80         # the driver's drain prints at most this many kick lines (hwperf.rs KICK_LINES)
+
+
+def capped(d):
+    """True for a drain that hit the kick-line cap: it printed KICK_LINES
+    kick lines and its totals count more tasks, so the later ones are lost."""
+    t = d.get("tot")
+    return bool(t) and d.get("kick_lines", 0) >= KICK_LINES and t["tasks"] > d["kick_lines"]
+
+
+def cap_drains(drains):
+    return [d for d in drains if capped(d)]
 
 
 def q1_rows(drains):
@@ -533,7 +559,14 @@ def show_q1(drains, w):
           f" {ns_us(r['free']):>13} {'-' if r['ufo'] is None else r['ufo']:>8} {r['v']}\n")
     kinds = {r["v"] for r in rows}
     verdict = "mixed" if len(kinds) == 2 else (kinds.pop() if kinds else "insufficient data")
-    if rows:
+    cd = cap_drains(drains)
+    if cd:
+        # kicks past the cap are lost: a slow kick may be missing, so a verdict
+        # from the rest is a lower bound, and no row means nothing is known
+        verdict = "lower bound: " + verdict if rows else "insufficient data"
+        w(f"Q1: {verdict}: {len(cd)} drain(s) hit the {KICK_LINES}-kick cap, kicks past it are not in the log;"
+          f" {len(rows)} of {slow} slow ta kicks seen have a previous ta kick and a span\n")
+    elif rows:
         tw, tf = sum(r["waited"] for r in rows), sum(r["free"] for r in rows)
         w(f"Q1: {verdict}: {len(rows)} of {slow} slow ta kicks have a previous ta kick and a span;"
           f" waiting for the previous {ns_us(tw)} us, lane free {ns_us(tf)} us\n")
@@ -542,17 +575,49 @@ def show_q1(drains, w):
           " post_ns, start_ns and end_ns\n")
 
 
-def q2_frame(f):
-    """(verdict, text) for one glmark2 frame with a re-post."""
+def fence_state(stall, kicks, repost_ns):
+    """Was the kick that signals the waited fence running at the re-post?
+
+    The waited fence is signalled by the stalled seq's 3d line (its own line
+    when there is none). Its post on the drain's clock is S - K; the re-post
+    came repost_ns later. running: started and not finished then, the fence
+    was late and the re-post did not unblock it; idle: not started then, the
+    re-post preceded its start; finished: done before the re-post.
+    Returns (state, kick) with state None when the span is missing."""
+    k = next((x for x in kicks if x["seq"] == stall["seq"] and x["lane"] == "3d"), stall)
+    K = post_to_start(k)
+    if K is None or k["start_ns"] is None or k["end_ns"] is None:
+        return None, k
+    r = k["start_ns"] - K + repost_ns
+    if k["start_ns"] > r:
+        return "idle", k
+    return ("running" if r < k["end_ns"] else "finished"), k
+
+
+FENCE_WORD = {"running": "fence kick running at the re-post (the fence was late, the re-post did not unblock it)",
+              "idle": "fence kick idle at the re-post (not started until then)",
+              "finished": "fence kick finished before the re-post"}
+
+
+def q2_frame(f, repost_ns=REPOST_NS):
+    """(verdict, text, state) for one glmark2 frame with a re-post."""
+    v, text, state = q2_cause(f, repost_ns)
+    if any(capped(d) for d in f["drains"]):
+        v = "lower bound" if v != "insufficient data" else v
+        text += f" [a drain of the frame hit the {KICK_LINES}-kick cap: kicks past it are not in the log]"
+    return v, text, state
+
+
+def q2_cause(f, repost_ns):
     kicks = [k for d in f["drains"] for k in d.get("kicks", [])]
     lines = [(k, post_to_start(k)) for k in kicks]
     lines = [(k, p) for k, p in lines if p is not None and k["lane"] in ("ta", "3d")]
     if not lines:
-        return "insufficient data", "no ta or 3d kick line with a post time in the frame's drain"
+        return "insufficient data", "no ta or 3d kick line with a post time in the frame's drain", None
     stall, K = max(lines, key=lambda kp: kp[1])
     if K < STALL_NS:
         return ("insufficient data", f"longest post-to-start {ns_us(K)} us (seq {stall['seq']}"
-                f" {stall['lane']}) is under {ns_us(STALL_NS)} us; the stalled kick is not in the drain")
+                f" {stall['lane']}) is under {ns_us(STALL_NS)} us; the stalled kick is not in the drain", None)
     seq = stall["seq"]
     near = [k for k in kicks if seq <= k["seq"] <= seq + 3 and k["lane"] in ("ta", "3d")]
     ta = next((k for k in near if k["seq"] == seq and k["lane"] == "ta"), None)
@@ -565,23 +630,36 @@ def q2_frame(f):
         for k in near)
     tap = post_to_start(ta) if ta else None
     if tap is None:
-        return "insufficient data", f"re-posted seq {seq} has no ta line with a post time: {desc}"
+        return "insufficient data", f"re-posted seq {seq} has no ta line with a post time: {desc}", None
     if tap >= STALL_NS:
-        return "cause2", f"nothing started until the re-post (seq {seq} geometry started {ns_us(tap)} us after its post): {desc}"
+        st, fk = fence_state(stall, kicks, repost_ns)
+        return "cause2", f"nothing started until the re-post (seq {seq} geometry started {ns_us(tap)} us after its post): {desc}", st
     if ta["start_ns"] is None or ta["end_ns"] is None:
-        return "insufficient data", f"seq {seq} ta line has no start_ns or end_ns: {desc}"
+        return "insufficient data", f"seq {seq} ta line has no start_ns or end_ns: {desc}", None
     if stall["lane"] == "3d":
-        return "cause1", f"geometry ran at once (seq {seq} {ns_us(tap)} us) and the later fence was not met: {desc}"
-    return "insufficient data", f"{desc}"
+        st, fk = fence_state(stall, kicks, repost_ns)
+        return "cause1", f"geometry ran at once (seq {seq} {ns_us(tap)} us) and the later fence was not met: {desc}", st
+    return "insufficient data", f"{desc}", None
 
 
-def show_q2(frames, w):
+def show_q2(frames, w, repost_ns=REPOST_NS):
     rep = [f for f in frames if f["reposts"]]
     if not rep:
         w("Q2: insufficient data: no glmark2 frame with a re-post in the log\n")
+    counts = {}
     for f in rep:
-        v, text = q2_frame(f)
-        w(f"Q2: frame {f['frame']}: {v}: {text}\n")
+        v, text, state = q2_frame(f, repost_ns)
+        counts[state] = counts.get(state, 0) + 1
+        if state is not None:
+            w(f"Q2: frame {f['frame']}: {v}: {FENCE_WORD[state]}: {text}\n")
+        else:
+            w(f"Q2: frame {f['frame']}: {v}: {text}\n")
+    if rep:
+        bound = " (a lower bound: a drain hit the cap)" if any(
+            capped(d) for f in rep for d in f["drains"]) else ""
+        w(f"Q2 summary: {len(rep)} re-posted frames, fence kick running at the re-post {counts.get('running', 0)},"
+          f" idle at the re-post {counts.get('idle', 0)}, finished before it {counts.get('finished', 0)},"
+          f" not decidable {counts.get(None, 0)} (re-post taken {ns_us(repost_ns)} us after the post){bound}\n")
 
 
 def mean_us(vals):

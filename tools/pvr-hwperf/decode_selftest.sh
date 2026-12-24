@@ -186,6 +186,36 @@ else
 	fail=1
 fi
 
+# Q2's check of the waited fence's own kick at the re-post (20 ms after its
+# post, on the drain's clock): running (the fence was late), idle (the re-post
+# came before its start); and a drain that printed the 80 kick lines of more
+# tasks hit the cap, so Q1 and Q2 say "insufficient data" or "lower bound"
+# and the drain table warns. An uncapped log says none of that.
+for c in running idle capped; do
+	"$py" -I "$here/decode.py" --open-questions "$data/q2-$c.log" >"$tmp/q2-$c"
+done
+if grep -q '^Q2: frame 0: cause1: fence kick running at the re-post (the fence was late' "$tmp/q2-running" &&
+	grep -q '^Q2 summary: 1 re-posted frames, fence kick running at the re-post 1, idle at the re-post 0' "$tmp/q2-running" &&
+	grep -q '^Q2: frame 0: cause1: fence kick idle at the re-post' "$tmp/q2-idle" &&
+	grep -q '^Q2 summary: 1 re-posted frames, fence kick running at the re-post 0, idle at the re-post 1' "$tmp/q2-idle" &&
+	! grep -q 'cap' "$tmp/q2-running" "$tmp/q2-idle" "$tmp/open"; then
+	echo "ok   Q2 tells a running fence kick from an idle one at the re-post, and counts both"
+else
+	echo "FAIL Q2 fence kick state:"
+	grep '^Q2' "$tmp/q2-running" "$tmp/q2-idle"
+	fail=1
+fi
+if grep -q '^  warning: the drain hit the 80-kick cap (80 kick lines, 120 tasks)' "$tmp/q2-capped" &&
+	grep -q '^Q1: insufficient data: 1 drain(s) hit the 80-kick cap' "$tmp/q2-capped" &&
+	grep -q '^Q2: frame 0: lower bound: ' "$tmp/q2-capped" &&
+	grep -q 'a lower bound: a drain hit the cap' "$tmp/q2-capped"; then
+	echo "ok   a drain that hit the kick-line cap makes Q1 and Q2 insufficient or a lower bound"
+else
+	echo "FAIL capped drain:"
+	grep '^Q\|cap' "$tmp/q2-capped"
+	fail=1
+fi
+
 # The GL contexts (ctx on the kick lines): one table, in the one drain whose
 # lines carry ctx, a row per context with its TA and 3D time and the union of
 # its own spans; a line without ctx is the row "-", one without a span is left
