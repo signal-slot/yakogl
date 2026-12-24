@@ -29,8 +29,8 @@
 //!   nodes in creation order, a node leaving it when it gains a parent
 //!   (`append_edge` :27-41), a child whose last parent is pruned going to
 //!   the tail (`dag_remove_edge` :87-101).
-//! - `bi_compute_liveness_ssa` (bi_liveness.c:26-104): live-in and live-out
-//!   bit sets per block and the `kill_ssa` flags; phis act on the edge.
+//!
+//! Both read the SSA liveness of [`crate::liveness`].
 //!
 //! Mesa's bit sets are `BITSET_WORDS(ssa_alloc)` words and indexed by an
 //! operand's `value` whatever its kind (a null destination is value 0,
@@ -41,100 +41,10 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::{is_equiv, seg_is_ubo, Ctx};
+use super::{seg_is_ubo, Ctx};
+use crate::bir::{is_equiv, is_scheduling_barrier, BitSet};
+use crate::liveness::{compute_liveness_ssa, ins_update_ssa};
 use crate::{opc, Instr, MessageType};
-
-/// A bit set sized as Mesa's (`BITSET_WORDS(n)` words).
-#[derive(Clone, PartialEq, Eq)]
-pub struct Bits(pub Vec<bool>);
-
-impl Bits {
-    pub fn new(n: u32) -> Bits {
-        Bits(vec![false; n.div_ceil(32) as usize * 32])
-    }
-    pub fn test(&self, v: u32) -> bool {
-        self.0.get(v as usize).copied().unwrap_or(false)
-    }
-    pub fn set(&mut self, v: u32) {
-        if let Some(x) = self.0.get_mut(v as usize) {
-            *x = true;
-        }
-    }
-    pub fn clear(&mut self, v: u32) {
-        if let Some(x) = self.0.get_mut(v as usize) {
-            *x = false;
-        }
-    }
-}
-
-/// bi_liveness.c:8-24 `bi_liveness_ins_update_ssa`.
-pub fn liveness_ins_update_ssa(live: &mut Bits, i: &mut Instr) {
-    for d in &i.dest {
-        live.clear(d.value);
-    }
-    for s in i.src.iter_mut().filter(|s| s.is_ssa()) {
-        s.kill_ssa = !live.test(s.value);
-        live.set(s.value);
-    }
-}
-
-/// bi_liveness.c:26-104 `bi_compute_liveness_ssa`: (live in, live out) per
-/// block, and the `kill_ssa` flags.
-pub fn compute_liveness_ssa(c: &mut Ctx<'_>) -> (Vec<Bits>, Vec<Bits>) {
-    let n = c.s.blocks.len();
-    let mut live_in = vec![Bits::new(c.ssa_alloc); n];
-    let mut live_out = vec![Bits::new(c.ssa_alloc); n];
-    let preds: Vec<Vec<usize>> = (0..n).map(|b| c.preds(b)).collect();
-    // u_worklist: a queue of blocks, each at most once
-    let mut work: alloc::collections::VecDeque<usize> = alloc::collections::VecDeque::new();
-    // every block, each by bi_worklist_push_head
-    let mut queued = vec![true; n];
-    for b in 0..n {
-        work.push_front(b);
-    }
-    while let Some(blk) = work.pop_front() {
-        queued[blk] = false;
-        let mut live = live_out[blk].clone();
-        for i in c.s.blocks[blk].instrs.iter_mut().rev() {
-            if i.op == opc::PHI {
-                break;
-            }
-            liveness_ins_update_ssa(&mut live, i);
-        }
-        live_in[blk] = live;
-        for (pi, &pred) in preds[blk].iter().enumerate() {
-            let mut live = live_in[blk].clone();
-            for i in &c.s.blocks[blk].instrs {
-                if i.op != opc::PHI {
-                    break;
-                }
-                live.clear(i.dest[0].value);
-            }
-            // bi_predecessor_index: the first position of the predecessor
-            let k = preds[blk].iter().position(|&p| p == pred).unwrap_or(pi);
-            for i in c.s.blocks[blk].instrs.iter_mut() {
-                if i.op != opc::PHI {
-                    break;
-                }
-                if i.src[k].is_ssa() {
-                    live.set(i.src[k].value);
-                    i.src[k].kill_ssa = false;
-                }
-            }
-            let mut progress = false;
-            for (o, l) in live_out[pred].0.iter_mut().zip(live.0.iter()) {
-                progress |= *l && !*o;
-                *o |= *l;
-            }
-            if progress && !queued[pred] {
-                // bi_worklist_push_tail
-                work.push_back(pred);
-                queued[pred] = true;
-            }
-        }
-    }
-    (live_in, live_out)
-}
 
 /// bi_iterator_schedule.c:13-27 `phi_src_is_simple_iterator`.
 fn is_simple_iterator(phi: &Instr, src: &Instr) -> bool {
@@ -144,7 +54,7 @@ fn is_simple_iterator(phi: &Instr, src: &Instr) -> bool {
 /// bi_iterator_schedule.c:56-108.
 pub fn iterator_schedule(c: &mut Ctx<'_>) {
     // the writer of each SSA value: (block, its destination value)
-    let mut writer: Vec<Option<usize>> = vec![None; c.ssa_alloc as usize];
+    let mut writer: Vec<Option<usize>> = vec![None; c.s.ssa_alloc as usize];
     for (b, block) in c.s.blocks.iter().enumerate() {
         for i in &block.instrs {
             for d in i.dest.iter().filter(|d| d.is_ssa()) {
@@ -306,6 +216,8 @@ fn create_dag(instrs: &[Instr], ssa_alloc: u32) -> Dag {
         if i.op == opc::DISCARD_F32 {
             add_dep(&mut dag, node, coverage);
             coverage = Some(node);
+        }
+        if i.op == opc::DISCARD_F32 || is_scheduling_barrier(i) {
             add_dep(&mut dag, node, memory_load);
             add_dep(&mut dag, node, memory_store);
             memory_load = Some(node);
@@ -319,10 +231,10 @@ fn create_dag(instrs: &[Instr], ssa_alloc: u32) -> Dag {
 }
 
 /// bi_pressure_schedule.c:162-197 `calculate_pressure_delta`.
-fn pressure_delta(i: &Instr, live: &Bits) -> i32 {
+fn pressure_delta(i: &Instr, live: &BitSet) -> i32 {
     let mut delta = 0i32;
     for (d, x) in i.dest.iter().enumerate() {
-        if live.test(x.value) {
+        if live.get(x.value) {
             delta -= i.count_write(d) as i32;
         }
     }
@@ -331,7 +243,7 @@ fn pressure_delta(i: &Instr, live: &Bits) -> i32 {
             continue;
         }
         let dupe = i.src[..s].iter().any(|y| is_equiv(*y, *x));
-        if !dupe && !live.test(x.value) {
+        if !dupe && !live.get(x.value) {
             delta += i.count_read(s) as i32;
         }
     }
@@ -339,7 +251,7 @@ fn pressure_delta(i: &Instr, live: &Bits) -> i32 {
 }
 
 /// bi_pressure_schedule.c:220-277 `pressure_schedule_block`.
-fn schedule_block(instrs: &mut Vec<Instr>, live_out: &Bits, ssa_alloc: u32) {
+fn schedule_block(instrs: &mut Vec<Instr>, live_out: &BitSet, ssa_alloc: u32) {
     let mut dag = create_dag(instrs, ssa_alloc);
     let mut live = live_out.clone();
     let mut pressure = 0i32;
@@ -347,7 +259,7 @@ fn schedule_block(instrs: &mut Vec<Instr>, live_out: &Bits, ssa_alloc: u32) {
     for i in instrs.iter_mut().rev() {
         pressure += pressure_delta(i, &live);
         orig_max = orig_max.max(pressure);
-        liveness_ins_update_ssa(&mut live, i);
+        ins_update_ssa(&mut live, i);
     }
     let mut live = live_out.clone();
     let mut max = 0i32;
@@ -369,7 +281,7 @@ fn schedule_block(instrs: &mut Vec<Instr>, live_out: &Bits, ssa_alloc: u32) {
         max = max.max(pressure);
         dag.prune_head(node);
         schedule.push(node);
-        liveness_ins_update_ssa(&mut live, &mut instrs[node]);
+        ins_update_ssa(&mut live, &mut instrs[node]);
     }
     if max >= orig_max {
         return;
@@ -385,8 +297,8 @@ fn schedule_block(instrs: &mut Vec<Instr>, live_out: &Bits, ssa_alloc: u32) {
 
 /// bi_pressure_schedule.c:279-293.
 pub fn pressure_schedule(c: &mut Ctx<'_>) {
-    let (_, live_out) = compute_liveness_ssa(c);
-    let ssa_alloc = c.ssa_alloc;
+    let (_, live_out) = compute_liveness_ssa(c.s);
+    let ssa_alloc = c.s.ssa_alloc;
     for (b, block) in c.s.blocks.iter_mut().enumerate() {
         schedule_block(&mut block.instrs, &live_out[b], ssa_alloc);
     }

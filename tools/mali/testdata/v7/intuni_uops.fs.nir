@@ -1,0 +1,112 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)
+32 %2 = u2f32 %1.y // exact
+32 %3 = frcp %2 // exact
+32 %4 = load_const (0x4f7ffffe = 4.294967e+09)
+32 %5 = fmul %3, %4 (4.294967e+09) // exact
+32 %6 = f2u32 %5 // exact
+32 %7 = imul %1.y, %6
+32 %8 = ineg %7
+32 %9 = extract_u16 %6, %0 (0x0)
+32 %10 = extract_u16 %8, %0 (0x0)
+32 %11 = load_const (0x00000001)
+32 %12 = extract_u16 %6, %11 (0x1)
+32 %13 = extract_u16 %8, %11 (0x1)
+32 %14 = imul %9, %10
+32 %15 = imul %9, %13
+32 %16 = imul %12, %10
+32 %17 = imul %12, %13
+32 %18 = extract_u16 %14, %11 (0x1)
+32 %19 = iadd %16, %18
+32 %20 = extract_u16 %19, %0 (0x0)
+32 %21 = extract_u16 %19, %11 (0x1)
+32 %22 = iadd %15, %20
+32 %23 = extract_u16 %22, %11 (0x1)
+32 %24 = iadd %23, %21
+32 %25 = iadd %17, %24
+32 %26 = iadd %6, %25
+32 %27 = extract_u16 %1.x, %0 (0x0)
+32 %28 = extract_u16 %26, %0 (0x0)
+32 %29 = extract_u16 %1.x, %11 (0x1)
+32 %30 = extract_u16 %26, %11 (0x1)
+32 %31 = imul %27, %28
+32 %32 = imul %27, %30
+32 %33 = imul %29, %28
+32 %34 = imul %29, %30
+32 %35 = extract_u16 %31, %11 (0x1)
+32 %36 = iadd %33, %35
+32 %37 = extract_u16 %36, %0 (0x0)
+32 %38 = extract_u16 %36, %11 (0x1)
+32 %39 = iadd %32, %37
+32 %40 = extract_u16 %39, %11 (0x1)
+32 %41 = iadd %40, %38
+32 %42 = iadd %34, %41
+32 %43 = imul %42, %1.y
+32 %44 = isub %1.x, %43
+32 %45 = uge_pan %44, %1.y
+32 %46 = b2i32 %45
+32 %47 = iadd %42, %46
+32 %48 = isub %44, %1.y
+32 %49 = bcsel_pan %45, %48, %44
+32 %50 = uge_pan %49, %1.y
+32 %51 = b2i32 %50
+32 %52 = iadd %47, %51
+32 %53 = isub %49, %1.y
+32 %54 = bcsel_pan %50, %53, %49
+32 %55 = load_const (0x00000008)
+32 %56 = ishl %54, %55 (0x8)
+32 %57 = ixor %52, %56
+32 %58 = load_const (0x00000003)
+32 %59 = ushr %1.x, %58 (0x3)
+32 %60 = insert_u16 %59, %11 (0x1)
+32 %61 = ixor %57, %60
+32 %62 = umin %1.x, %1.y
+32 %63 = ixor %61, %62
+32 %64 = umax %1.x, %1.y
+32 %65 = load_const (0x00000005)
+32 %66 = ishl %64, %65 (0x5)
+32 %67 = ixor %63, %66
+32 %68 = inot %1.x
+32 %69 = ixor %67, %68
+32 %70 = load_const (0x00000010 = 16)
+32 %71 = @load_ubo (%0 (0x0), %70 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=16, range=4)
+32 %72 = f2u32 %71
+32 %73 = ishl %72, %58 (0x3)
+32 %74 = ixor %69, %73
+32 %75 = imin %1.z, %1.w
+32 %76 = ixor %74, %75
+32 %77 = imax %1.z, %1.w
+32 %78 = load_const (0x0000000b = 11)
+32 %79 = ishl %77, %78 (0xb)
+32 %80 = ixor %76, %79
+32 %81 = load_const (0x3e800000 = 1048576000)
+32 %82 = ult_pan %1.x, %1.y
+32 %83 = bcsel_pan %82, %81 (0x3e800000), %0 (0x0)
+32 %84 = load_const (0x3f000000 = 1056964608)
+32 %85 = uge_pan %1.y, %1.x
+32 %86 = bcsel_pan %85, %84 (0x3f000000), %0 (0x0)
+32 %87 = extract_u8 %80, %0 (0x0)
+32 %88 = u2f32 %87
+32 %89 = load_const (0x3b808081 = 0.003922)
+32 %90 = fmul %88, %89 (0.003922)
+32 %91 = extract_u8 %80, %11 (0x1)
+32 %92 = u2f32 %91
+32 %93 = fmul %92, %89 (0.003922)
+32 %94 = fadd %83, %86
+32 %95 = u2f32 %1.x
+32 %96 = load_const (0x37800000 = 0.000015)
+32 %97 = fmul %95, %96 (0.000015)
+32 %98 = ffloor %97
+32 %99 = fneg %98
+32 %100 = fadd %97, %99
+32 %101 = @load_cumulative_coverage_pan
+32 %102 = @atest_pan (%101, %100)
+64 %103 = @load_blend_descriptor_pan (base=0)
+32x4 %104 = vec4 %90, %93, %94, %100
+@blend_pan (%102, %103, %104) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+// succs: b1
+block b1:
+}

@@ -42,9 +42,9 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::dce::{mask, postra_liveness, postra_liveness_ins};
-use super::sched::compute_liveness_ssa;
-use super::{is_equiv, mov, preload, replace_index, replace_src, side_effects, writemask, Ctx, Refusal};
+use super::{mov, preload, Ctx, Refusal};
+use crate::bir::{is_equiv, mask64, replace_index, replace_src, side_effects, writemask};
+use crate::liveness::{compute_liveness_ssa, postra_liveness, postra_liveness_ins};
 use crate::{opc, Index, IndexType, Instr};
 
 /// `BI_MAX_REGS`.
@@ -53,8 +53,8 @@ const MAX_REGS: u32 = 64;
 /// bi_ra_ssa.c:29-160 `bi_calc_register_demand` (no spill registers
 /// reserved: `has_spill_pcopy_reserved` is set by the SSA spiller only).
 pub fn register_demand(c: &mut Ctx<'_>) -> u32 {
-    let (live_in, _) = compute_liveness_ssa(c);
-    let n = c.ssa_alloc as usize;
+    let (live_in, _) = compute_liveness_ssa(c.s);
+    let n = c.s.ssa_alloc as usize;
     let mut widths = vec![0u32; n];
     let mut gpr = vec![true; n];
     for b in &c.s.blocks {
@@ -83,7 +83,7 @@ pub fn register_demand(c: &mut Ctx<'_>) -> u32 {
     for (b, block) in c.s.blocks.iter().enumerate() {
         let mut demand: u32 = 0;
         for v in 0..n {
-            if live_in[b].test(v as u32) && gpr[v] {
+            if live_in[b].get(v as u32) && gpr[v] {
                 demand += widths[v];
             }
         }
@@ -130,7 +130,7 @@ fn liveness_ins_update_ra(live: &mut [u8], i: &Instr) {
         if !x.is_ssa() {
             continue;
         }
-        let rmask = mask(i.count_read(s)) as u32;
+        let rmask = mask64(i.count_read(s), 0) as u32;
         live[x.value as usize] |= (rmask << x.offset) as u8;
     }
 }
@@ -139,7 +139,7 @@ fn liveness_ins_update_ra(live: &mut [u8], i: &Instr) {
 /// fixed point does not depend on the worklist's order).
 fn compute_liveness_ra(c: &Ctx<'_>) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let n = c.s.blocks.len();
-    let t = c.ssa_alloc as usize;
+    let t = c.s.ssa_alloc as usize;
     let mut live_in = vec![vec![0u8; t]; n];
     let mut live_out = vec![vec![0u8; t]; n];
     let succs: Vec<Vec<usize>> = (0..n).map(|b| c.succs(b)).collect();
@@ -188,7 +188,7 @@ fn mov_words(dst: Index, src: Index, words: u32) -> Vec<Instr> {
 
 /// :993-1151 `bi_out_of_ssa`; returns `first_reg`.
 fn out_of_ssa(c: &mut Ctx<'_>) -> u32 {
-    let first_reg = c.ssa_alloc;
+    let first_reg = c.s.ssa_alloc;
     for b in 0..c.s.blocks.len() {
         let mut k = 0;
         while k < c.s.blocks[b].instrs.len() && c.s.blocks[b].instrs[k].op == opc::PHI {
@@ -227,7 +227,7 @@ fn out_of_ssa(c: &mut Ctx<'_>) -> u32 {
         }
     }
 
-    let n = c.ssa_alloc as usize;
+    let n = c.s.ssa_alloc as usize;
     let mut used = vec![false; n];
     let mut multiple = vec![false; n];
     for b in &c.s.blocks {
@@ -289,7 +289,7 @@ fn out_of_ssa(c: &mut Ctx<'_>) -> u32 {
 
 /// :814-895 `bi_lower_vector`.
 fn lower_vector(c: &mut Ctx<'_>, first_reg: u32) {
-    let mut remap = vec![Index::NULL; c.ssa_alloc as usize];
+    let mut remap = vec![Index::NULL; c.s.ssa_alloc as usize];
     for b in &mut c.s.blocks {
         let old = core::mem::take(&mut b.instrs);
         for i in old {
@@ -331,7 +331,7 @@ fn lower_vector(c: &mut Ctx<'_>, first_reg: u32) {
     }
 
     let (mut live_in, _) = compute_liveness_ra(c);
-    let t = c.ssa_alloc as usize;
+    let t = c.s.ssa_alloc as usize;
     for b in (0..c.s.blocks.len()).rev() {
         let mut live = vec![0u8; t];
         for s in c.succs(b) {
@@ -393,7 +393,7 @@ fn coalesce_tied(c: &mut Ctx<'_>) {
 
 /// :947-977 `squeeze_index`.
 fn squeeze_index(c: &mut Ctx<'_>) {
-    let mut map = vec![0u32; c.ssa_alloc as usize];
+    let mut map = vec![0u32; c.s.ssa_alloc as usize];
     let mut alloc = 0u32;
     let mut find = |map: &mut Vec<u32>, v: u32| {
         let v = v as usize;
@@ -416,7 +416,7 @@ fn squeeze_index(c: &mut Ctx<'_>) {
             }
         }
     }
-    c.ssa_alloc = alloc;
+    c.s.ssa_alloc = alloc;
 }
 
 /// Mesa's `struct lcra_state` (:13-34).
@@ -528,14 +528,14 @@ fn make_affinity(clobber: u64, count: u32, split_file: bool) -> u64 {
     }
     if count > 1 {
         let excess = count - 1;
-        let m = mask(excess);
+        let m = mask64(excess, 0);
         clobbered |= m << (64 - excess);
         if split_file {
             clobbered |= m << (16 - excess);
         }
     }
     if split_file {
-        clobbered |= mask(32) << 16;
+        clobbered |= mask64(32, 0) << 16;
     }
     !clobbered
 }
@@ -575,7 +575,7 @@ fn mark_interference(
             }
         }
         if !is_blend && ins.op == opc::BLEND {
-            let clobber = mask(16) | (1u64 << preload::BLEND_LINK);
+            let clobber = mask64(16, 0) | (1u64 << preload::BLEND_LINK);
             for i in 0..node_count {
                 if live[i] != 0 {
                     l.affinity[i] &= !clobber;
@@ -589,15 +589,15 @@ fn mark_interference(
 
 /// :426-527 `bi_allocate_registers`.
 fn allocate_registers(c: &Ctx<'_>, full_regs: bool) -> (Lcra, bool) {
-    let n = c.ssa_alloc as usize;
+    let n = c.s.ssa_alloc as usize;
     let mut l = Lcra::new(n);
     let is_blend = c.s.is_blend;
     let default_affinity = if is_blend {
-        mask(16)
+        mask64(16, 0)
     } else if full_regs {
         u64::MAX
     } else {
-        mask(16) | (mask(16) << 48)
+        mask64(16, 0) | (mask64(16, 0) << 48)
     };
     for b in &c.s.blocks {
         for ins in &b.instrs {
@@ -624,7 +624,7 @@ fn allocate_registers(c: &Ctx<'_>, full_regs: bool) -> (Lcra, bool) {
 
     // :410-424 bi_compute_interference
     let (_, live_out) = compute_liveness_ra(c);
-    let (_, reg_live_out) = postra_liveness(c);
+    let (_, reg_live_out) = postra_liveness(c.s);
     for b in (0..c.s.blocks.len()).rev() {
         let mut live = live_out[b].clone();
         mark_interference(&c.s.blocks[b].instrs, &mut l, &mut live, reg_live_out[b], is_blend, !full_regs);

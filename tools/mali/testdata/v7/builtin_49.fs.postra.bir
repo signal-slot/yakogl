@@ -1,0 +1,11 @@
+block0 {
+        r0 = ICMP.i32.m1.eq r58, #0x0
+        r1 = MUX.v2i16.int_zero #0x0, #0x3c003c00, r0
+        r0 = MUX.v2i16.int_zero #0x3c003c00, #0x0, r0
+        r0 = MKVEC.v2i16 r0.h00, r1.h00
+        r1 = MOV.i32 #0x3c00.h00
+        r60 = ATEST r60, r1.h00, atest-param
+        r1 = MOV.i32 #0x3c000000
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

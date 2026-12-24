@@ -53,7 +53,8 @@ yakogl-shaderc = { path = "../.." }
 yakogl-shaderc-nir = { path = "../nir", optional = true }
 # The instruction set, `shaderc::online::mali::isa`.
 yakogl-mali-isa = { path = "isa" }
-# Mesa's BIR, which the Bifrost selection (snir/select_bifrost.rs) writes:
+# Mesa's BIR, which the Bifrost selection (snir/select_bifrost.rs) writes and
+# the Bifrost compile (snir/compile_bifrost.rs) takes to the clause bytes:
 # host tests only, until the Bifrost back end is a product path.
 yakogl-mali-bi-ir = { path = "bi_ir", optional = true }
 

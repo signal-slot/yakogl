@@ -26,9 +26,9 @@
 //!    `bi_add_nop_for_atest`;
 //! 3. [`scoreboard::assign_scoreboard`] (`bi_assign_scoreboard`,
 //!    bifrost/bi_scoreboard.c): slots, dependencies, staging barriers;
-//! 4. [`helpers::analyze_helper_terminate`] and
-//!    [`helpers::mark_clauses_td`] (bi_helper_invocations.c): which clauses
-//!    end the helper invocations.
+//! 4. [`helper_invocations::analyze_helper_terminate`] and
+//!    [`helper_invocations::mark_clauses_td`] (bi_helper_invocations.c):
+//!    which clauses end the helper invocations.
 //!
 //! What Mesa prints after these (`BIFROST_MESA_DEBUG=shaders`, the second
 //! `bi_print_shader`) is what [`crate::print::shader`] prints of the result,
@@ -37,37 +37,27 @@
 //! Mesa works on pointers into lists; here a block's instructions are an
 //! arena and a tuple holds indices into it until the clause is done, which
 //! keeps Mesa's order of every step (the worklist scan, the tie rules, the
-//! rewrites) without its aliasing. Where Mesa reads a field the BIR does
-//! not have, the field is named: the float controls of the NIR shader
-//! ([`Options::float_controls`]) for the flush-to-zero mode.
+//! rewrites) without its aliasing. The float controls of the NIR shader,
+//! which decide the flush-to-zero mode, are the program's
+//! ([`Shader::float_controls`]).
 //!
 //! Mesa's helper analysis before register allocation
 //! (`bi_analyze_helper_requirements`, which sets the `skip` modifier of
-//! texture instructions) is not here: it runs on SSA, and its result is in
-//! the post-RA program already.
+//! texture instructions) runs in [`crate::ra::late_passes`]; its result is
+//! in the post-RA program already.
 
 use alloc::string::String;
 
-use crate::{modifier, opc, Block, Index, Instr, Shader, Swizzle, MODIFIERS};
+use crate::bir::{mod_name, num_successors, set_opcode};
+use crate::early::build::new as build;
+use crate::{helper_invocations, modifier, opc, Block, Index, Instr, Shader, Swizzle, MODIFIERS};
 
 pub mod control_flow;
-pub mod helpers;
-pub mod liveness;
 pub mod sched;
 pub mod scoreboard;
 
 #[cfg(test)]
 mod tests;
-
-/// What the scheduler reads of the compile beyond the BIR.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    /// The NIR shader's `info.float_controls_execution_mode`
-    /// (`FLOAT_CONTROLS_*`, shader_enums.h): the denormal mode a float op
-    /// asks of its clause (bi_schedule.c `bi_instr_ftz`). GL shaders have
-    /// none (0).
-    pub float_controls: u32,
-}
 
 /// `FLOAT_CONTROLS_DENORM_PRESERVE_FP16` and the bits after it
 /// (shader_enums.h).
@@ -78,23 +68,19 @@ pub mod float_controls {
     pub const DENORM_FLUSH_TO_ZERO_FP32: u32 = 1 << 4;
 }
 
-/// bifrost_compile.c:4584-4601 for arch <= 8 with no float controls.
-pub fn schedule(s: &mut Shader) -> Result<(), String> {
-    schedule_with(s, Options::default())
-}
-
 /// bifrost_compile.c:4584-4601 for arch <= 8: `bi_opt_control_flow`,
 /// `bi_schedule`, `bi_assign_scoreboard`, `bi_analyze_helper_terminate`,
-/// `bi_mark_clauses_td`.
-pub fn schedule_with(s: &mut Shader, opts: Options) -> Result<(), String> {
+/// `bi_mark_clauses_td`. The float controls are the program's
+/// ([`Shader::float_controls`]).
+pub fn schedule(s: &mut Shader) -> Result<(), String> {
     if s.arch() >= 9 {
         return Err(String::from("the Bifrost scheduler is for arch <= 8"));
     }
     control_flow::opt_control_flow(s);
-    sched::schedule(s, opts)?;
+    sched::schedule(s)?;
     scoreboard::assign_scoreboard(s);
-    let flags = helpers::analyze_helper_terminate(s);
-    helpers::mark_clauses_td(s, &flags);
+    let flags = helper_invocations::analyze_helper_terminate(s);
+    helper_invocations::mark_clauses_td(s, &flags);
     Ok(())
 }
 
@@ -108,95 +94,6 @@ pub(crate) fn note(feature: &'static str) {
 #[cfg(not(test))]
 #[inline(always)]
 pub(crate) fn note(_feature: &'static str) {}
-
-/// `bi_null()`: zero-initialised, so its swizzle is `H00` (printed
-/// `_.h00`), unlike [`Index::NULL`].
-pub(crate) const MESA_NULL: Index = Index { swizzle: Swizzle::H00, ..Index::NULL };
-
-/// `bi_is_equiv`.
-pub(crate) fn is_equiv(a: &Index, b: &Index) -> bool {
-    a.ty == b.ty && a.value == b.value
-}
-
-/// `bi_is_word_equiv`.
-pub(crate) fn is_word_equiv(a: &Index, b: &Index) -> bool {
-    is_equiv(a, b) && a.offset == b.offset
-}
-
-/// `bi_is_staging_src`.
-pub(crate) fn is_staging_src(i: &Instr, s: usize) -> bool {
-    (s == 0 || s == 4) && i.info().sr_read
-}
-
-/// `bi_replace_index`: the replacement with the old operand's abs, neg and
-/// swizzle, not discarded.
-pub(crate) fn replace_index(old: &Index, mut r: Index) -> Index {
-    r.abs = old.abs;
-    r.neg = old.neg;
-    r.swizzle = old.swizzle;
-    r.discard = false;
-    r
-}
-
-/// `bi_replace_src`.
-pub(crate) fn replace_src(i: &mut Instr, s: usize, r: Index) {
-    i.src[s] = replace_index(&i.src[s], r);
-}
-
-/// `BITFIELD64_BIT`, zero past bit 63.
-pub(crate) fn bit64(b: u32) -> u64 {
-    1u64.checked_shl(b).unwrap_or(0)
-}
-
-/// `BITFIELD64_MASK(n) << shift`, zero bits shifted past 63.
-pub(crate) fn mask64(n: u32, shift: u32) -> u64 {
-    let m = if n >= 64 { !0 } else { (1u64 << n) - 1 };
-    m.checked_shl(shift).unwrap_or(0)
-}
-
-/// `bi_num_successors`.
-pub(crate) fn num_successors(b: &Block) -> usize {
-    if b.successors[1].is_some() {
-        2
-    } else if b.successors[0].is_some() {
-        1
-    } else {
-        0
-    }
-}
-
-/// The value of a modifier as its option's name.
-pub(crate) fn mod_name(i: &Instr, m: u8) -> &'static str {
-    MODIFIERS[m as usize].opts.get(i.mod_value(m, None) as usize).copied().unwrap_or("")
-}
-
-/// `bi_set_opcode`: Mesa's `bi_instr` keeps its modifier and immediate
-/// fields when the op changes; here they move to the new op's slots of the
-/// same names.
-pub(crate) fn set_opcode(i: &mut Instr, op: u16) {
-    let old = i.clone();
-    let oi = old.info();
-    i.op = op;
-    i.mods = [0; crate::MAX_OP_MODS];
-    i.imms = [0; crate::MAX_OP_IMMS];
-    for m in oi.mods.iter().filter(|m| !m.table) {
-        i.set_mod(m.modifier, m.src, old.mod_value(m.modifier, m.src));
-    }
-    for name in oi.imms {
-        if let Some(k) = i.info().imm_slot(name) {
-            i.imms[k] = old.imm(name);
-        }
-    }
-}
-
-/// A new instruction as Mesa's builder makes it (bi_builder.h.py): the op,
-/// its operands, every modifier zero.
-pub(crate) fn build(op: u16, dest: &[Index], src: &[Index]) -> Instr {
-    let mut i = Instr::new(op);
-    i.dest = dest.to_vec();
-    i.src = src.to_vec();
-    i
-}
 
 /// bir.c `bi_reconverge_branches`.
 pub(crate) fn reconverge_branches(s: &Shader, b: &Block) -> bool {

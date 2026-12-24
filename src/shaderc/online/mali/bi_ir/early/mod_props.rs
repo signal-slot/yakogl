@@ -130,7 +130,7 @@ fn fuse_small_int_to_f32(i: &mut Instr, m: &Instr) {
 /// `bi_opt_mod_prop_forward`.
 pub fn opt_mod_prop_forward(ctx: &mut Ctx) {
     let arch = ctx.arch();
-    let mut lut: Vec<Option<Instr>> = alloc::vec![None; ctx.ssa_alloc as usize];
+    let mut lut: Vec<Option<Instr>> = alloc::vec![None; ctx.shader.ssa_alloc as usize];
     for blk in ctx.shader.blocks.iter_mut() {
         let old = core::mem::take(&mut blk.instrs);
         let mut out = Vec::with_capacity(old.len());
@@ -301,9 +301,9 @@ fn record_use(uses: &mut [Option<Pos>], multiple: &mut BitSet, v: u32, at: Pos) 
 
 /// `bi_opt_mod_prop_backward`.
 pub fn opt_mod_prop_backward(ctx: &mut Ctx) {
-    let n = ctx.ssa_alloc as usize;
+    let n = ctx.shader.ssa_alloc as usize;
     let mut uses: Vec<Option<Pos>> = alloc::vec![None; n];
-    let mut multiple = BitSet::new(ctx.ssa_alloc);
+    let mut multiple = BitSet::new(ctx.shader.ssa_alloc);
     let nb = ctx.shader.blocks.len();
     let mut removed: Vec<Vec<bool>> = ctx.shader.blocks.iter().map(|b| alloc::vec![false; b.instrs.len()]).collect();
     let mut added: Vec<(Pos, Instr)> = Vec::new();

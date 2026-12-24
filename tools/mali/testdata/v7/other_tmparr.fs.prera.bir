@@ -1,0 +1,107 @@
+block0 {
+32      %234 = MOV.i32 r60
+32x2    %0 = COLLECT.i32 #0x34003000, #0x3c003800 
+        STORE.i64.tl %0^, #0x0, #0x0, byte_offset:0
+32x2    %2 = COLLECT.i32 #0x30002c00, #0x38003400 
+        STORE.i64.tl %2^, #0x8, #0x0, byte_offset:0
+32x2    %4 = COLLECT.i32 #0x2c002800, #0x34003000 
+        STORE.i64.tl %4^, #0x10, #0x0, byte_offset:0
+32x2    %6 = COLLECT.i32 #0x28002400, #0x30002c00 
+        STORE.i64.tl %6^, #0x18, #0x0, byte_offset:0
+32x2    %8 = COLLECT.i32 #0x44004400, #0x44004400 
+        STORE.i64.tl %8^, #0x20, #0x0, byte_offset:0
+32x2    %10 = COLLECT.i32 #0x45004500, #0x45004500 
+        STORE.i64.tl %10^, #0x28, #0x0, byte_offset:0
+32x2    %12 = COLLECT.i32 #0x46004600, #0x46004600 
+        STORE.i64.tl %12^, #0x30, #0x0, byte_offset:0
+32x2    %14 = COLLECT.i32 #0x47004700, #0x47004700 
+        STORE.i64.tl %14^, #0x38, #0x0, byte_offset:0
+32x2    %16 = COLLECT.i32 #0x48004800, #0x48004800 
+        STORE.i64.tl %16^, #0x40, #0x0, byte_offset:0
+32x2    %18 = COLLECT.i32 #0x48804880, #0x48804880 
+        STORE.i64.tl %18^, #0x48, #0x0, byte_offset:0
+32x2    %20 = COLLECT.i32 #0x49004900, #0x49004900 
+        STORE.i64.tl %20^, #0x50, #0x0, byte_offset:0
+32x2    %22 = COLLECT.i32 #0x49804980, #0x49804980 
+        STORE.i64.tl %22^, #0x58, #0x0, byte_offset:0
+32x2    %24 = COLLECT.i32 #0x4a004a00, #0x4a004a00 
+        STORE.i64.tl %24^, #0x60, #0x0, byte_offset:0
+32x2    %26 = COLLECT.i32 #0x4a804a80, #0x4a804a80 
+        STORE.i64.tl %26^, #0x68, #0x0, byte_offset:0
+32x2    %28 = COLLECT.i32 #0x4b004b00, #0x4b004b00 
+        STORE.i64.tl %28^, #0x70, #0x0, byte_offset:0
+32x2    %30 = COLLECT.i32 #0x4b804b80, #0x4b804b80 
+        STORE.i64.tl %30^, #0x78, #0x0, byte_offset:0
+32x2    %32 = COLLECT.i32 #0x4c004c00, #0x4c004c00 
+        STORE.i64.tl %32^, #0x80, #0x0, byte_offset:0
+32x2    %34 = COLLECT.i32 #0x4c404c40, #0x4c404c40 
+        STORE.i64.tl %34^, #0x88, #0x0, byte_offset:0
+32x2    %36 = COLLECT.i32 #0x4c804c80, #0x4c804c80 
+        STORE.i64.tl %36^, #0x90, #0x0, byte_offset:0
+32x2    %38 = COLLECT.i32 #0x4cc04cc0, #0x4cc04cc0 
+        STORE.i64.tl %38^, #0x98, #0x0, byte_offset:0
+32x2    %40 = COLLECT.i32 #0x4d004d00, #0x4d004d00 
+        STORE.i64.tl %40^, #0xa0, #0x0, byte_offset:0
+32x2    %42 = COLLECT.i32 #0x4d404d40, #0x4d404d40 
+        STORE.i64.tl %42^, #0xa8, #0x0, byte_offset:0
+32x2    %44 = COLLECT.i32 #0x4d804d80, #0x4d804d80 
+        STORE.i64.tl %44^, #0xb0, #0x0, byte_offset:0
+32x2    %46 = COLLECT.i32 #0x4dc04dc0, #0x4dc04dc0 
+        STORE.i64.tl %46^, #0xb8, #0x0, byte_offset:0
+32x2    %48 = COLLECT.i32 #0x4e004e00, #0x4e004e00 
+        STORE.i64.tl %48^, #0xc0, #0x0, byte_offset:0
+32x2    %50 = COLLECT.i32 #0x4e404e40, #0x4e404e40 
+        STORE.i64.tl %50^, #0xc8, #0x0, byte_offset:0
+32x2    %52 = COLLECT.i32 #0x4e804e80, #0x4e804e80 
+        STORE.i64.tl %52^, #0xd0, #0x0, byte_offset:0
+32x2    %54 = COLLECT.i32 #0x4ec04ec0, #0x4ec04ec0 
+        STORE.i64.tl %54^, #0xd8, #0x0, byte_offset:0
+32x2    %56 = COLLECT.i32 #0x4f004f00, #0x4f004f00 
+        STORE.i64.tl %56^, #0xe0, #0x0, byte_offset:0
+32x2    %58 = COLLECT.i32 #0x4f404f40, #0x4f404f40 
+        STORE.i64.tl %58^, #0xe8, #0x0, byte_offset:0
+32x2    %60 = COLLECT.i32 #0x4f804f80, #0x4f804f80 
+        STORE.i64.tl %60^, #0xf0, #0x0, byte_offset:0
+32x2    %62 = COLLECT.i32 #0x4fc04fc0, #0x4fc04fc0 
+        STORE.i64.tl %62^, #0xf8, #0x0, byte_offset:0
+32x2    %64 = COLLECT.i32 #0x50005000, #0x50005000 
+        STORE.i64.tl %64^, #0x100, #0x0, byte_offset:0
+32x2    %66 = COLLECT.i32 #0x50205020, #0x50205020 
+        STORE.i64.tl %66^, #0x108, #0x0, byte_offset:0
+32x2    %68 = COLLECT.i32 #0x50405040, #0x50405040 
+        STORE.i64.tl %68^, #0x110, #0x0, byte_offset:0
+32x2    %70 = COLLECT.i32 #0x50605060, #0x50605060 
+        STORE.i64.tl %70^, #0x118, #0x0, byte_offset:0
+32x2    %72 = COLLECT.i32 #0x50805080, #0x50805080 
+        STORE.i64.tl %72^, #0x120, #0x0, byte_offset:0
+32x2    %74 = COLLECT.i32 #0x50a050a0, #0x50a050a0 
+        STORE.i64.tl %74^, #0x128, #0x0, byte_offset:0
+32x2    %76 = COLLECT.i32 #0x50c050c0, #0x50c050c0 
+        STORE.i64.tl %76^, #0x130, #0x0, byte_offset:0
+32x2    %78 = COLLECT.i32 #0x50e050e0, #0x50e050e0 
+        STORE.i64.tl %78^, #0x138, #0x0, byte_offset:0
+32      %82 = LSHIFT_OR.i32 u2, #0x0, #0x3.b0
+32x2    %83 = LOAD.i64.tl %82^, #0x0, byte_offset:0
+32      %226, %227 = SPLIT.i32 %83^
+32      %84 = LSHIFT_OR.i32 u2[1], #0x0, #0x3.b0
+32x2    %85 = LOAD.i64.tl %84^, #0x0, byte_offset:0
+32      %228, %229 = SPLIT.i32 %85^
+32      %86 = FADD.v2f16 %226^, %228^
+32      %87 = FADD.v2f16 %227^, %229^
+32      %88 = LSHIFT_OR.i32 u3, #0x0, #0x3.b0
+32x2    %89 = LOAD.i64.tl %88^, #0x0, byte_offset:0
+32      %230, %231 = SPLIT.i32 %89^
+32      %90 = FADD.v2f16 %86^, %230^
+32      %91 = FADD.v2f16 %87^, %231^
+32      %92 = LSHIFT_OR.i32 u3[1], #0x0, #0x3.b0
+32x2    %93 = LOAD.i64.tl %92^, #0x0, byte_offset:0
+32      %232, %233 = SPLIT.i32 %93^
+32      %94 = FADD.v2f16 %90^, %232^
+32      %95 = FADD.v2f16 %91^, %233^
+32      %98 = ATEST %234^, %95.h11, atest-param
+32      %239 = MOV.i32 %94^
+32      %240 = MOV.i32 %95^
+32x2    %238 = COLLECT.i32 %239^, %240^ 
+32      %241 = BLEND.f16 %238^, %98^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
