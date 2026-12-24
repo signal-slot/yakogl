@@ -239,4 +239,14 @@ else()
   target_sources(app PRIVATE src/main_am62p.c)
   target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/pvr")
   include("${CMAKE_CURRENT_SOURCE_DIR}/../common/sample.cmake")
+  # Case 252's TQ_3D command body (an experiment, CONFIG_GL_TEST_PVR_TQ): it
+  # packs its words with Mesa's csbgen headers, so that one file takes the
+  # include directories of driver/compat/pvr_mesa.h. Without the knob the
+  # file is not built and case 252 keeps gl_test.c's weak default.
+  if(CONFIG_GL_TEST_PVR_TQ)
+    include("${PVR_REPO}/compat/pvr_mesa.cmake")
+    target_sources(app PRIVATE "${PVR_REPO}/tools/pvrlab/gl_test_pvr_tq.c")
+    set_property(SOURCE "${PVR_REPO}/tools/pvrlab/gl_test_pvr_tq.c" APPEND PROPERTY
+      INCLUDE_DIRECTORIES ${PVR_MESA_INCLUDE_DIRS})
+  endif()
 endif()
