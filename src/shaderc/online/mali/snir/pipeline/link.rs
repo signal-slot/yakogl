@@ -74,9 +74,14 @@ pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
 /// ([`opt_varyings::opt_varyings`], no `NIR_PASS` of its own), whose
 /// clean-up loop on the fragment shader prints in its stream
 /// (:6043-6061), then `gl_nir_opts` on each shader it changed (the
-/// caller's tails).
-pub(super) fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R<opt_varyings::Progress> {
-    opt_varyings::opt_varyings(vs, fs, &mut |fs| loop {
+/// caller's tails). Also where the pass's compaction took each varying
+/// slot it filled from ([`opt_varyings::Origins`]).
+pub(super) fn link_stages(
+    vs: &mut Shader,
+    frun: &mut Run,
+    fs: &mut Shader,
+) -> R<(opt_varyings::Progress, opt_varyings::Origins)> {
+    opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| loop {
         let mut progress = false;
         progress |= frun.pass(fs, "nir_opt_dce", opt_dce::opt_dce)?;
         progress |= frun.pass(fs, "nir_opt_cse", opt_cse::opt_cse)?;

@@ -642,15 +642,11 @@ fn check_linked_capped(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) -> (St
     let (v, f) = compile_linked(vs, fs);
     check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
     check_fs_stage_capped(&f, vs, fs, json, VIEWPORT_64X64, edits);
-    /* a program of the shader NIR path (feature `mali-shader-nir`) numbers
-     * the varyings of both records in its one layout, which the link pairs
-     * as they are (link.rs `pair`) */
-    let one_layout = v.info.program != 0 && v.info.program == f.info.program;
+    /* each record names a varying by its own stage's location, on either
+     * path (the shader NIR path's from its one layout, snir/product.rs
+     * `slot_varying`) */
     for s in &f.info.varyings {
-        let at = match one_layout {
-            true => s.varying,
-            false => s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name")),
-        };
+        let at = s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name"));
         assert!(
             v.info.varyings.iter().any(|x| x.varying == at && x.offset == s.offset && x.mask == s.mask),
             "{s:?} (vertex location {at:?}) in {:?}",
