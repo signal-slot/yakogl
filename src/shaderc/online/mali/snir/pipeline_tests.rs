@@ -411,6 +411,75 @@ fn report(results: &[(String, [Verdict; 2])]) {
     assert_eq!(differ, 0, "a vertex variant differs from Mesa's");
 }
 
+/// The vertex print `vs_ssa` with a `decl_var` line for each input it
+/// reads but does not declare, at the location the pair's `.bind` file
+/// (`bind`, its `NAME LOC` lines) gives it. Two attributes bound to one
+/// location are two variables there in Mesa's shader, but the print
+/// declares one variable for each location and component
+/// (nir_print.c:3140-3150), the later one of the list; the line is the
+/// one `print_var_decl` writes for the other (nir_print.c:957-1050: its
+/// precision, type, name, then the location with the components of its
+/// type, `xyzw` up to four, `abcdefghijklmnop` past them, :444-447),
+/// placed before the declarations of later locations and before the one
+/// at its own, so the list keeps the print's order of locations. An input
+/// the file does not name is left undeclared, and [`pair_link`] refuses
+/// it.
+pub(super) fn declare_bound(vs_ssa: String, bind: &str) -> String {
+    let at = |name: &str| {
+        bind.lines()
+            .map(|l| l.split('#').next().unwrap_or("").split_whitespace().collect::<Vec<_>>())
+            .find(|w| w.len() == 2 && w[0] == name)
+            .and_then(|w| w[1].parse::<u32>().ok())
+    };
+    let generic = |l: &str| {
+        let r = &l[l.find("(VERT_ATTRIB_GENERIC")? + "(VERT_ATTRIB_GENERIC".len()..];
+        r[..r.find(|c: char| !c.is_ascii_digit())?].parse::<u32>().ok()
+    };
+    let mut lines: Vec<String> = vs_ssa.lines().map(String::from).collect();
+    for (name, prec, glsl) in undeclared(&vs_ssa, "shader_in") {
+        let Some(loc) = at(&name) else { continue };
+        let comps = match glsl.as_str() {
+            "float" => 1,
+            "vec2" => 2,
+            "vec3" => 3,
+            "vec4" => 4,
+            "mat2" => 4,
+            "mat3" => 9,
+            "mat4" => 16,
+            _ => continue,
+        };
+        let swz = if comps >= 16 {
+            String::new()
+        } else if comps > 4 {
+            format!(".{}", &"abcdefghijklmnop"[..comps])
+        } else {
+            format!(".{}", &"xyzw"[..comps])
+        };
+        let prec = if prec.is_empty() { String::new() } else { format!("{prec} ") };
+        let line = format!(
+            "decl_var shader_in INTERP_MODE_NONE none {prec}{glsl} {name} (VERT_ATTRIB_GENERIC{loc}{swz}, 0, 0)"
+        );
+        let inputs: Vec<usize> = (0..lines.len()).filter(|&i| decl_mode_is(&lines[i], "shader_in")).collect();
+        let Some(&last) = inputs.last() else { continue };
+        let pos = inputs.iter().copied().find(|&i| generic(&lines[i]).is_some_and(|g| g >= loc)).unwrap_or(last + 1);
+        lines.insert(pos, line);
+    }
+    let mut out = lines.join("\n");
+    if vs_ssa.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+/// [`declare_bound`] with `tools/mali/testdata/<name>.bind`, when the pair
+/// has one.
+pub(super) fn declare_bound_of(name: &str, vs_ssa: String) -> String {
+    match std::fs::read_to_string(format!("{}/tools/mali/testdata/{name}.bind", repo_root!())) {
+        Ok(bind) => declare_bound(vs_ssa, &bind),
+        Err(_) => vs_ssa,
+    }
+}
+
 /// A pair's prints at the `ssa` point, with its varyings at their
 /// temporary places, and its link facts.
 pub(super) struct PairLink {
@@ -997,13 +1066,20 @@ pub(super) fn arch7_names(ext: &str) -> Vec<String> {
 }
 
 /// A file of an arch-7 reference: the sources from `tools/mali/testdata`,
-/// Mesa's texts from [`arch7_dir`].
+/// Mesa's texts from [`arch7_dir`], the vertex `ssa` print with the
+/// aliased attributes of the pair's `.bind` file ([`declare_bound_of`]).
 pub(super) fn arch7_read(name: &str, ext: &str) -> String {
     let path = match ext {
         "vert" | "frag" => format!("{}/tools/mali/testdata/{name}.{ext}", repo_root!()),
         _ => format!("{}/{name}.{ext}", arch7_dir()),
     };
-    std::fs::read_to_string(path).expect("the reference's file")
+    let text = std::fs::read_to_string(path).expect("the reference's file");
+    /* aliased attributes: the .bind file declares what the print does not */
+    if ext == "vs.ssa.nir" {
+        declare_bound_of(name, text)
+    } else {
+        text
+    }
 }
 
 /// The arch-7 references (`tools/mali/testdata/v7/<pair>.{vs.ssa,fs.ssa,
@@ -2328,4 +2404,21 @@ fn the_translation_on_mesa_texts() {
             std::println!("  {a:5} / {any:5}  {c}");
         }
     }
+}
+
+/// [`declare_bound`] declares an aliased attribute the print leaves out at
+/// its `.bind` location, before the declaration at that location, with
+/// the components of its type; one the file does not name stays out.
+#[test]
+fn an_aliased_attribute_is_declared_from_the_bind_file() {
+    let ssa = "decl_var shader_in INTERP_MODE_NONE none mediump vec4 a_1 (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)\n\
+               decl_var shader_in INTERP_MODE_NONE none mediump float a_9 (VERT_ATTRIB_GENERIC4.x, 0, 0)\n\
+               \x20   32    %1 = deref_var &a_0 (shader_in mediump mat3)\n\
+               \x20   32    %2 = deref_var &a_1 (shader_in mediump vec4)\n\
+               \x20   32    %3 = deref_var &a_7 (shader_in highp vec2)\n";
+    let got = declare_bound(ssa.to_string(), "# comment\na_0 1\na_1 1\n");
+    let want = "decl_var shader_in INTERP_MODE_NONE none mediump mat3 a_0 (VERT_ATTRIB_GENERIC1.abcdefghi, 0, 0)\n\
+                decl_var shader_in INTERP_MODE_NONE none mediump vec4 a_1 (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)\n";
+    assert!(got.starts_with(want), "{got}");
+    assert_eq!(undeclared(&got, "shader_in").iter().map(|u| u.0.as_str()).collect::<Vec<_>>(), ["a_7"]);
 }
