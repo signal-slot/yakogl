@@ -188,6 +188,8 @@ src/mali/genxml/mesa_tests.rs | generated-ok | our test over Mesa's generated pa
 tools/mali/gen_isa_rs.py | generated-ok | our generator over Mesa's ISA XML (MIT, NOTICE 1b)
 tools/mali/gen_pack_rs.py | generated-ok | our generator over Mesa's genxml (MIT, NOTICE 1b)
 tools/mali/gen_bifrost_isa_rs.py | generated-ok | our generator over Mesa's Bifrost ISA.xml (MIT, NOTICE 1e3)
+tools/mali/gen_bi_ir_ops_rs.py | generated-ok | our generator over Mesa's IR_pseudo.xml and Bifrost/Valhall ISA.xml (MIT, NOTICE 1e4)
+tools/mali/gen_bi_swizzles_rs.py | generated-ok | our generator over Mesa's IR_pseudo.xml and Bifrost ISA.xml (MIT, NOTICE 1e4)
 driver/boards/raspberrypi/rpi_zero_2w/board.yml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)
 driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.yaml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)
 driver/soc/brcm/bcm2710/soc.yml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)
