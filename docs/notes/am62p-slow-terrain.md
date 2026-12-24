@@ -263,6 +263,14 @@ reported strings (`tests/es2_report_guard.rs`).
      the knob: `pvr_render_wait_rering = true` (re-ring every 8 ms) would
      cut the stall to about 8 ms if a doorbell is enough.
    - Pictures and ES 2.0: none (the same commands, sooner).
+   - **Board verdict: no win.** The glmark2 wait A/B ran arm A against arm B
+     (re-ring every millisecond) and arm C (early re-post) at one commit
+     (`tools/cts/log/2026-12-23-am62p-glmark2-*-ab-a`, `-ab-b`, `-ab-c`).
+     `tools/cts/am62p-wait-ab-verdict.py` gives each of B and C a "loss"
+     against A: terrain's frame time does not move, and the arms' pictures
+     differ from A's split on the animated scenes (not yet looked into).
+     Arm C removes terrain's re-posts and does not speed it up. The knobs
+     stay default off.
    - Confirms it: the `render: fence N (frame fence) not moved at 20 ms,
      re-posted 1 kick(s) (M so far)` lines of the GM record (M over the
      frames run: about 1 a terrain frame now, 0 after); terrain's `FPS:`
@@ -422,6 +430,11 @@ reported strings (`tests/es2_report_guard.rs`).
    - Expected: -1.4 ms. Pictures and ES 2.0: none.
    - Confirms it: terrain's ms a frame, `pvr last completed kick per frame:
      ... wait` bounded within 20 us.
+   - **Board verdict: no win.** Arm D (interrupt wait) against arm A, in
+     the same A/B (`tools/cts/log/2026-12-23-am62p-glmark2-*-ab-a` and
+     `-ab-d`): `am62p-wait-ab-verdict.py` gives D a "loss", because
+     terrain's frame time does not move and the pictures differ from A's
+     split. The interrupt wait stays default off.
 8. **The transfer queue (path A).** One TQ job a level, or one submit for
    the chain. Unknown whether a transfer job costs less than a render's
    ~1.1 ms, and the most code: a transfer context, its CCB and programs, a
