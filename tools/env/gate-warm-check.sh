@@ -5,7 +5,7 @@
 # gate-warm-check.sh -- did this gate machine's image prepare the dependency
 # layout, decided in a second and without building anything.
 #
-#   tools/env/gate-warm-check.sh [--base-toml FILE] [ENTRY...]
+#   tools/env/gate-warm-check.sh [--base-toml FILE] [--generations LIST] [--stamp SHA] [ENTRY...]
 #
 # The entries looked at are those the image is meant to hold: every entry of
 # tools/cts/deps.toml without a `board` key, the set the image's
@@ -51,9 +51,30 @@
 #   the job all the same; this says so in a second and frees the machine.
 #   That is a machine from an image that did not prepare the layout at all.
 #
+# The image's generation. A job-built entry missing is a warning only when
+# the machine's image is a current generation: then the entry is younger
+# than the image and the step builds it (minutes, the list above). A machine
+# from an image that predates the last green image jobs, or from one that
+# never recorded its generation, lacks the entries for another reason (a
+# host that kept an old copy of the image: four pull-request runs spent
+# 16-34 minutes building MP2_QEMU, HOST_DEQP_CTS and the dEQP corpora in the
+# environment step on 2026-12-22/23, issue #32502), and there each missing
+# job-built entry is a `::error title=stale gate image::` naming it and its
+# marker, exit 1, in a second instead of tens of minutes of builds.
+#
+# --stamp SHA (the image job, after its builds) writes SHA, the commit the
+#   image job ran on, to <layout>/.gate-generation when the layout is warm:
+#   the captured image carries it.
+# --generations LIST (the jobs that start from the image) is the commits of
+#   the last green image jobs (tools/env/gate_generations.py), separated by
+#   white space. Empty (the API could not be read): the generation is not
+#   checked and a `::warning::` says so; the missing job-built entries stay
+#   warnings as before.
+#
 # Exit 0 (one line when every entry is present), 1 when an entry nothing
-# builds is missing, 2 when deps.toml or the --base-toml cannot be read or an
-# ENTRY is not one of the board-less entries.
+# builds is missing or a job-built one on a stale image, 2 when deps.toml or
+# the --base-toml cannot be read or an ENTRY is not one of the board-less
+# entries.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cts=$(cd "$here/../cts" && pwd)
@@ -62,17 +83,29 @@ if [ ! -r "$toml" ]; then
   echo "gate-warm-check: no readable deps.toml at $toml (DEPS_TOML or tools/cts/deps.toml): cannot tell which entries the image prepares" >&2
   exit 2
 fi
-base=
-if [ "${1-}" = --base-toml ]; then
-  if [ $# -lt 2 ] || [ ! -r "$2" ]; then
-    echo "gate-warm-check: --base-toml needs a readable file (got '${2-}')" >&2
-    exit 2
-  fi
-  base=$2
-  shift 2
-fi
+base= gens=- stamp=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --base-toml)
+      if [ $# -lt 2 ] || [ ! -r "$2" ]; then
+        echo "gate-warm-check: --base-toml needs a readable file (got '${2-}')" >&2
+        exit 2
+      fi
+      base=$2; shift 2 ;;
+    --generations)
+      [ $# -ge 2 ] || { echo "gate-warm-check: --generations needs a list (may be empty)" >&2; exit 2; }
+      gens=" $2"; shift 2 ;;
+    --stamp)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "gate-warm-check: --stamp needs the image job's commit" >&2
+        exit 2
+      fi
+      stamp=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
 export DEPS_TOML=$toml
-exec python3 -I - "$cts" "$base" "$@" <<'PY'
+exec python3 -I - "$cts" "$base" "$gens" "$stamp" "$@" <<'PY'
 import os
 import sys
 import tomllib
@@ -81,7 +114,10 @@ sys.path.insert(0, sys.argv[1])
 import deps_env  # noqa: E402  (read only: the same layout and markers)
 
 base_toml = sys.argv[2]
-named = sys.argv[3:]
+# "-": not asked; " <list>": asked, the list possibly empty
+generations = None if sys.argv[3] == "-" else sys.argv[3].split()
+stamp = sys.argv[4]
+named = sys.argv[5:]
 
 try:
     all_deps, _ = deps_env.load()
@@ -127,11 +163,39 @@ for d in counted:
         else:
             refused.append((d["name"], marker))
 
+STAMP = deps / ".gate-generation"
 if not built and not added and not refused:
     print(f"gate-warm-check: warm: all {len(counted)} entries the image prepares are in {deps}")
+    if stamp:
+        STAMP.write_text(stamp + "\n")
+        print(f"gate-warm-check: generation {stamp} written to {STAMP}")
     sys.exit(0)
 
 lines = []
+stale = []
+if built and generations is not None:
+    try:
+        have = STAMP.read_text().strip() or None
+    except OSError:
+        have = None
+    if not generations:
+        print("::warning title=gate image generation unknown::the last green image jobs could not "
+              "be read (tools/env/gate_generations.py); the missing job-built entries are built "
+              "without knowing whether this machine's image is current")
+    elif have not in generations:
+        stale, built = built, []
+        what = f"generation {have}" if have else f"no generation ({STAMP} is missing)"
+        for name, marker in stale:
+            print(f"::error title=stale gate image::{name} is missing: expected {marker}")
+        print(f"gate-warm-check: stale: this machine's image has {what}, the last green image "
+              f"jobs ran on {' '.join(generations)}; {len(stale)} job-built entries are missing: "
+              f"{' '.join(n for n, _ in stale)}. A current image has them; building them here "
+              f"would take tens of minutes. This is the host's copy of the image (connected), not "
+              f"the change; the job stops here.")
+        lines.append(f"### Stale gate image: {len(stale)} job-built entries missing\n\n"
+                     f"This machine's image has {what}; the last green `image` jobs ran on "
+                     f"{', '.join(f'`{g}`' for g in generations)}. Missing:\n\n")
+        lines += [f"- `{n}`: `{m}`\n" for n, m in stale]
 for name, marker in built:
     print(f"::warning title=gate image older than its entries::{name} is missing "
           f"({marker}): the environment step builds it in this job")
@@ -176,5 +240,5 @@ summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
         f.writelines(lines)
-sys.exit(1 if added or refused else 0)
+sys.exit(1 if added or refused or stale else 0)
 PY

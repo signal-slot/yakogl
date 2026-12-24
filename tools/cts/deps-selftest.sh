@@ -497,6 +497,54 @@ check "a 503 is tried again" "server-error: fetched; tries 2; waits [5]; part []
 check "an error of the local file is not tried again" "disk-full: FetchError: [Errno 28] No space left on device; tries 1; waits []; part []" "$out"
 check "a wrong sha256 is not tried again" "expected $(printf '%064d' 0); tries 1; waits []; part []" "$out"
 
+# --- a stale gate image: the environment step's warm check ------------------
+# The path of four pull-request runs that spent 16-34 minutes in the
+# environment step (issue #32502): a machine whose image is not a current
+# generation lacks job_built entries, and the step built them. The warm check
+# (tools/env/gate-warm-check.sh, run first by .github/actions/gate-env) stops
+# such a machine in seconds, naming each missing entry and its marker; on a
+# current generation a missing job_built entry stays a warning (the entry is
+# younger than the image). Nothing is built in either case.
+WARM=$HERE/../env/gate-warm-check.sh
+SL=$T/stale-layout
+mkdir -p "$SL/ready"; : > "$SL/ready/done"
+stale() { # [ARG...]: sets out, rc, took
+  local t0=$SECONDS
+  out=$(env -u CCFARM_DEPS_DIR -u GITHUB_STEP_SUMMARY CONNECTED_DEPS_DIR="$SL" \
+    DEPS_TOML="$HERE/../testdata/deps/stale-image.toml" timeout 300 "$WARM" "$@" 2>&1)
+  rc=$? took=$((SECONDS - t0))
+}
+stale --generations "c0ffee1 c0ffee0"
+[ "$rc" -eq 1 ] && ok "stale image, no generation recorded: exit 1" || bad "stale image, no generation: rc $rc: $out"
+[ "$took" -lt 60 ] && ok "stale image: the verdict within a minute (${took} s)" || bad "stale image: took ${took} s"
+check "stale image names SLOW_QEMU and its marker" "::error title=stale gate image::SLOW_QEMU is missing: expected $SL/slow-qemu/bin/qemu" "$out"
+check "stale image names SLOW_CTS and its marker" "::error title=stale gate image::SLOW_CTS is missing: expected $SL/slow-cts/done" "$out"
+check "stale image says the machine records no generation" "no generation ($SL/.gate-generation is missing)" "$out"
+check "stale image names the current generations" "jobs ran on c0ffee1 c0ffee0" "$out"
+absent "stale image names no entry that is present" "READY" "$out"
+absent "stale image is no warning" "::warning" "$out"
+printf 'deadbee\n' > "$SL/.gate-generation"
+stale --generations "c0ffee1 c0ffee0"
+[ "$rc" -eq 1 ] && ok "stale image, an old generation: exit 1" || bad "stale image, an old generation: rc $rc: $out"
+check "stale image names the old generation" "this machine's image has generation deadbee" "$out"
+printf 'c0ffee0\n' > "$SL/.gate-generation"
+stale --generations "c0ffee1 c0ffee0"
+[ "$rc" -eq 0 ] && ok "a current generation: exit 0 (the entries are younger than the image)" || bad "a current generation: rc $rc: $out"
+check "a current generation: a warning names SLOW_QEMU" "::warning title=gate image older than its entries::SLOW_QEMU is missing" "$out"
+absent "a current generation: no error" "::error" "$out"
+stale --generations ""
+[ "$rc" -eq 0 ] && ok "generations unknown: exit 0" || bad "generations unknown: rc $rc: $out"
+check "generations unknown: a warning says so" "::warning title=gate image generation unknown::" "$out"
+[ ! -e "$SL/built-slow-qemu" ] && [ ! -e "$SL/built-slow-cts" ] && ok "stale image: nothing was built" || bad "stale image: a build ran"
+# the image job's warm check, on a warm layout, records its generation
+mkdir -p "$SL/slow-qemu/bin" "$SL/slow-cts"; : > "$SL/slow-qemu/bin/qemu"; : > "$SL/slow-cts/done"
+stale --stamp c0ffee2
+[ "$rc" -eq 0 ] && ok "--stamp on a warm layout: exit 0" || bad "--stamp: rc $rc: $out"
+[ "$(cat "$SL/.gate-generation")" = c0ffee2 ] && ok "--stamp writes the generation into the layout" || bad "--stamp wrote: $(cat "$SL/.gate-generation")"
+rm "$SL/slow-cts/done"; printf 'c0ffee0\n' > "$SL/.gate-generation"
+stale --stamp c0ffee3
+[ "$(cat "$SL/.gate-generation")" = c0ffee0 ] && ok "--stamp leaves a layout that is not warm unstamped" || bad "--stamp stamped a layout with an entry missing"
+
 echo
 checks_end || fail=$((fail + 1))
 if [ "$fail" -eq 0 ]; then

@@ -10,7 +10,11 @@
 #      lacks a dependency the tree does not mark job_built stops here, within
 #      a minute, naming it. A pull request's run hands the base's deps.toml
 #      over, so that an unmarked entry the change adds is refused as the
-#      change's own.
+#      change's own. A missing job_built entry on a machine whose image is
+#      not one of the last two green image jobs' generations (or records
+#      none) stops the job here too, naming it, instead of building it for
+#      tens of minutes (tools/env/gate_generations.py; the image job's warm
+#      check, step 3, writes the generation into the layout).
 #   2. the project environment: build the entries tools/cts/deps.toml marks
 #      job_built (`deps-env.sh --build-job`, read from the tree being tested;
 #      no list here), refuse a layout with a missing entry (--check), and
@@ -41,12 +45,17 @@ runs:
     - name: the machine is warm (its image prepared the dependency layout)
       if: inputs.warm-check != 'after'
       shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }} # actions: read, the last green image jobs
       run: |
+        # The image generations a machine may start from; empty when the API
+        # cannot be read (the warm check then says so and checks no generation).
+        gens=$(python3 -I tools/env/gate_generations.py) || gens=
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
-          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
+          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml" --generations "$gens"
         else
-          tools/env/gate-warm-check.sh
+          tools/env/gate-warm-check.sh --generations "$gens"
         fi
     - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
       shell: bash
@@ -71,4 +80,5 @@ runs:
     - name: the machine is warm for the next job (what the next job's warm check reads)
       if: inputs.warm-check == 'after'
       shell: bash
-      run: tools/env/gate-warm-check.sh
+      # the layout records this job's commit as the image's generation
+      run: tools/env/gate-warm-check.sh --stamp "$GITHUB_SHA"
