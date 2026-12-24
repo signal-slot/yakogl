@@ -69,8 +69,6 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(s.stage_reasons(stage(nir="refused|t (the other stage does not translate)"))[1],
                          ["pass pipeline, other stage not translated"])
         self.assertEqual(s.stage_reasons(stage(select="refused|t"))[1], ["selection"])
-        self.assertEqual(s.stage_reasons(stage("refused|the reference: attribute locations x"))[1][0][:20],
-                         "Mesa's words not com")
         self.assertEqual(s.stage_reasons(stage(owns="error|died"))[0], "error")
 
 

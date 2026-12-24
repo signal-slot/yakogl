@@ -423,8 +423,6 @@ def stage_reasons(fields):
     if w.startswith("differ|"):
         return "differ", ["words differ from Mesa"], w.split("|", 1)[1]
     text = w.split("|", 1)[-1]
-    if text.startswith("the reference: attribute locations"):
-        return "refused", ["Mesa's words not comparable (the draw's attribute locations)"], text
     return "refused", ["Mesa's words: " + text], text
 
 
@@ -619,9 +617,6 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
            "GLSL (negative cases); the others' reasons:" % (len(nomesa), rejected), ""]
     whynot = collections.Counter(rows[k]["noref"] or "not drawn" for k in nomesa if rows[k]["old"] != "rejected")
     md += ["- %d: %s" % (n, w) for w, n in sorted(whynot.items(), key=lambda x: (-x[1], x[0]))]
-    moved = sum(1 for r in rows.values() if any("attribute locations" in c for c in r["reasons"]))
-    md += ["", "%d programs whose words are not compared: the reference's draw put an attribute elsewhere "
-           "(gl_ref.py binds a matrix attribute to one location)." % moved]
     ncases = sum(1 for cls, _ in all_cases if cls == "iv")
     md += ["", "%d must-pass cases without program data (class iv)." % ncases]
     text = "\n".join(md) + "\n"

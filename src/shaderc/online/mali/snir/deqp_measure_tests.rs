@@ -47,7 +47,7 @@ use super::pipeline_tests::{blocker_classes, link_places, refusal, shader_precis
 use super::select_tests::{self, Verdict};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::mali::tests::{linked, RouteStep};
-use crate::shaderc::online::{codegen, ir, store};
+use crate::shaderc::online::{codegen, store};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The attribute bindings the measure gives [`translated_at_ssa`]: none,
@@ -114,9 +114,6 @@ struct Program<'p> {
     fp16: &'p [Vec<String>; 2],
     places: &'p Result<Vec<Place>, String>,
     json: Option<&'p str>,
-    /// The reference's draw put an attribute elsewhere than the front end
-    /// ([`reference_moves_attributes`]): its words are not compared.
-    moved: bool,
 }
 
 /// The old path's verdict of a program: `compiles`, or the step that
@@ -264,7 +261,7 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
             Some(prog) => select_tests::fragment_differing_words(prog, json),
             None => select_tests::vertex_differing_words(&vs_progs, json),
         };
-        if let (Some((label, ours, theirs)), false) = (d, p.moved) {
+        if let Some((label, ours, theirs)) = d {
             let hex = |w: &[u64]| w.iter().map(|x| format!("{x:016x}\n")).collect::<String>();
             let at = |side: &str| std::path::Path::new(&dir).join(format!("{name}.{label}.{side}.words"));
             std::fs::write(at("ours"), hex(&ours)).expect("the dump directory");
@@ -272,41 +269,10 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
         }
     }
     row.words = p.json.map(|json| match &fs_prog {
-        _ if p.moved => Verdict::Refused(MOVED.into()),
         Some(prog) => select_tests::fragment_verdict(prog, json),
         None => select_tests::vertex_verdict(&vs_progs, json),
     });
     row
-}
-
-/// Why the words of a program whose reference moved its attributes are not
-/// compared.
-const MOVED: &str = "the reference: attribute locations other than the front end's (gl_ref.py binds a matrix \
-                     attribute to one location)";
-
-/// Whether the reference's draw puts an attribute at a location other
-/// than the front end's. gl_ref.py (the draw of corpus_diff.py's
-/// references) binds the attributes in declaration order, one location
-/// each, a matrix too (its other columns stay disabled, without
-/// `--mat-columns` or `--attrib-bindings`); the front end gives a matrix
-/// one location per column, in declaration order. The attribute after a
-/// matrix then aliases the matrix's second column in Mesa's program, which
-/// reads one location less. The translation test does not compare such a
-/// reference either (pipeline_tests.rs `attributes_at_front_end_locations`).
-fn reference_moves_attributes(vs: &str, buf: &mut [u8]) -> bool {
-    let arena = Arena::new(buf);
-    let Ok(l) = codegen::lower_source_nir(SHC_STAGE_VERTEX, vs.as_bytes(), &[], &arena) else { return false };
-    /* each attribute's first location: a matrix's columns are inputs of
-     * their own */
-    let mut first: Vec<(u8, &str)> = Vec::new();
-    for d in l.module.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute) {
-        match first.iter_mut().find(|f| f.1 == d.name) {
-            Some(f) => f.0 = f.0.min(d.location),
-            None => first.push((d.location, d.name)),
-        }
-    }
-    first.sort_unstable();
-    first.iter().enumerate().any(|(k, f)| usize::from(f.0) != k)
 }
 
 /// A panic's first line.
@@ -340,15 +306,12 @@ fn the_new_path_on_the_deqp_programs() {
         });
         /* the arena of the translation's names (link_places takes its own) */
         let _k = store::test_keep();
-        let moved = json.is_some()
-            && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reference_moves_attributes(&vs, &mut buf)))
-                .unwrap_or(false);
         let mut stages = Vec::new();
         for stage in [SHC_STAGE_VERTEX, SHC_STAGE_FRAGMENT] {
             let row = match &inputs {
                 Err(e) => StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))),
                 Ok((fp16, places)) => {
-                    let p = Program { name: Some(name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref(), moved };
+                    let p = Program { name: Some(name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref() };
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| new_path(&p, stage, &mut buf)))
                         .unwrap_or_else(|e| StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))))
                 }
