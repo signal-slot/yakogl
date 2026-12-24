@@ -36,11 +36,11 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::liveness::{dce_post_ra, liveness_ins, postra_liveness};
-use super::{
-    bit64, build, can_replace_with_csel, csel_from_mux, float_controls, is_equiv, is_staging_src, is_word_equiv,
-    mask64, note, reconverge_branches, replace_src, set_opcode, Options, MESA_NULL,
-};
+use super::{can_replace_with_csel, csel_from_mux, float_controls, note, reconverge_branches};
+use crate::bir::{bit64, is_equiv, is_staging_src, is_word_equiv, mask64, replace_src, set_opcode, NULL as MESA_NULL};
+use crate::dce::dce_post_ra;
+use crate::early::build::new as build;
+use crate::liveness::{postra_liveness, postra_liveness_ins as liveness_ins};
 use crate::{modifier, opc, pass, Clause, Flow, Index, IndexType, Instr, MessageType, Shader, Size, Swizzle, Tuple};
 
 /// `BIFROST_SLOT_ELDEST_DEPTH`, `BIFROST_SLOT_ELDEST_COLOUR` (bifrost.h).
@@ -143,7 +143,8 @@ struct Sched<'a> {
     worklist: Vec<bool>,
     dep_counts: Vec<u32>,
     dependents: Vec<Vec<bool>>,
-    opts: Options,
+    /// `ctx->nir->info.float_controls_execution_mode` ([`Shader::float_controls`]).
+    float_controls: u32,
     is_blend: bool,
     /// `ctx->ssa_alloc`: the DTSEL lowering's temporary.
     next_ssa: &'a mut u32,
@@ -164,7 +165,7 @@ fn can_iaddc(i: &Instr) -> bool {
 
 /// `bi_impacted_abs`.
 fn impacted_abs(i: &Instr) -> bool {
-    i.src[0].abs && i.src[1].abs && is_word_equiv(&i.src[0], &i.src[1])
+    i.src[0].abs && i.src[1].abs && is_word_equiv(i.src[0], i.src[1])
 }
 
 /// `bi_can_fma`.
@@ -228,8 +229,8 @@ fn fma_atomic(op: u16) -> bool {
     )
 }
 
-/// `bi_reads_zero`.
-fn reads_zero(i: &Instr) -> bool {
+/// `bi_reads_zero` (bi_schedule.c:657-661; `bi_lower_fau` reads it too).
+pub(crate) fn reads_zero(i: &Instr) -> bool {
     !(fma_atomic(i.op) || i.op == opc::IMULD)
 }
 
@@ -377,10 +378,10 @@ fn tuple_is_new_src(ins: &Instr, reg: &RegState, s: usize) -> bool {
     if is_staging_src(ins, s) {
         return false;
     }
-    if reg.reads[..reg.nr_reads].iter().any(|r| is_word_equiv(src, r)) {
+    if reg.reads[..reg.nr_reads].iter().any(|r| is_word_equiv(*src, *r)) {
         return false;
     }
-    if ins.src[..s].iter().any(|r| is_word_equiv(src, r)) {
+    if ins.src[..s].iter().any(|r| is_word_equiv(*src, *r)) {
         return false;
     }
     true
@@ -390,10 +391,10 @@ fn tuple_is_new_src(ins: &Instr, reg: &RegState, s: usize) -> bool {
 fn count_succ_reads(t0: &Index, t1: &Index, succ: &[Index]) -> u32 {
     let mut reads = 0;
     for i in 0..succ.len() {
-        if (0..i).any(|j| is_word_equiv(&succ[i], &succ[j])) {
+        if (0..i).any(|j| is_word_equiv(succ[i], succ[j])) {
             continue;
         }
-        if is_word_equiv(&succ[i], t0) || is_word_equiv(&succ[i], t1) {
+        if is_word_equiv(succ[i], *t0) || is_word_equiv(succ[i], *t1) {
             continue;
         }
         reads += 1;
@@ -408,7 +409,7 @@ fn has_staging_passthrough_hazard(fma: &Index, add: &Instr) -> bool {
             continue;
         }
         let count = add.count_read(s);
-        let read = (0..count).any(|d| is_equiv(fma, &Index::reg(src.value + d)));
+        let read = (0..count).any(|d| is_equiv(*fma, Index::reg(src.value + d)));
         if read && !reads_t(add, s) {
             return true;
         }
@@ -470,7 +471,7 @@ fn use_passthrough(ins: Option<&mut Instr>, old: Index, new: u32, except_sr: boo
         if (new == pass::PASS_FMA || new == pass::PASS_ADD) && !reads_temps(ins, i) {
             continue;
         }
-        if is_word_equiv(&ins.src[i], &old) {
+        if is_word_equiv(ins.src[i], old) {
             ins.src[i].ty = IndexType::Pass;
             ins.src[i].value = new;
             ins.src[i].offset = 0;
@@ -634,7 +635,7 @@ fn apply_constant_modifiers(
 }
 
 /// `bi_instr_ftz`.
-fn instr_ftz(opts: &Options, i: &Instr) -> Ftz {
+fn instr_ftz(float_controls: u32, i: &Instr) -> Ftz {
     if (i.op == opc::F16_TO_F32 || i.op == opc::V2F32_TO_V2F16) && i.mod_value(modifier::FTZ, None) != 0 {
         return Ftz::Enable;
     }
@@ -647,9 +648,9 @@ fn instr_ftz(opts: &Options, i: &Instr) -> Ftz {
         Size::S32 => (float_controls::DENORM_FLUSH_TO_ZERO_FP32, float_controls::DENORM_PRESERVE_FP32),
         _ => return Ftz::None,
     };
-    if opts.float_controls & ftz != 0 {
+    if float_controls & ftz != 0 {
         Ftz::Enable
-    } else if opts.float_controls & preserve != 0 {
+    } else if float_controls & preserve != 0 {
         Ftz::Disable
     } else {
         Ftz::None
@@ -808,7 +809,7 @@ impl Sched<'_> {
 
     /// `bi_numerically_incompatible`.
     fn numerically_incompatible(&self, c: &ClauseState, i: &Instr) -> bool {
-        let f = instr_ftz(&self.opts, i);
+        let f = instr_ftz(self.float_controls, i);
         c.ftz != Ftz::None && f != Ftz::None && c.ftz != f
     }
 
@@ -820,7 +821,7 @@ impl Sched<'_> {
         for p in succ.instrs() {
             let pins = &self.arena[p];
             for (s, src) in pins.src.iter().enumerate() {
-                if is_word_equiv(&ins.dest[0], src) && !reads_temps(pins, s) {
+                if is_word_equiv(ins.dest[0], *src) && !reads_temps(pins, s) {
                     return true;
                 }
             }
@@ -856,7 +857,7 @@ impl Sched<'_> {
             return false;
         }
         let hits =
-            |reg: u32, nr: u32| c.accesses.iter().any(|idx| (0..nr).any(|d| is_equiv(&Index::reg(reg + d), idx)));
+            |reg: u32, nr: u32| c.accesses.iter().any(|idx| (0..nr).any(|d| is_equiv(Index::reg(reg + d), *idx)));
         if info.sr_write {
             for d in 0..ins.dest.len() {
                 let nr = ins.count_write(d);
@@ -968,7 +969,7 @@ impl Sched<'_> {
                 t.reg.nr_reads += 1;
             }
         }
-        let f = instr_ftz(&self.opts, ins);
+        let f = instr_ftz(self.float_controls, ins);
         if f != Ftz::None {
             c.ftz = f;
         }
@@ -1325,15 +1326,14 @@ fn add_nop_for_atest(s: &mut Shader) {
 
 /// `bi_schedule`: every block, then `bi_opt_dce_post_ra` and
 /// `bi_add_nop_for_atest`.
-pub fn schedule(s: &mut Shader, opts: Options) -> Result<(), String> {
+pub fn schedule(s: &mut Shader) -> Result<(), String> {
     if s.blocks.len() > 1 {
         note("several blocks");
     }
     let (_, live_out) = postra_liveness(s);
     let is_blend = s.is_blend;
-    // no SSA value is left after register allocation: the DTSEL
-    // temporaries can take any
-    let mut next_ssa = 0;
+    // `bi_temp` for the DTSEL lowering
+    let mut next_ssa = s.ssa_alloc;
     for b in 0..s.blocks.len() {
         let instrs = core::mem::take(&mut s.blocks[b].instrs);
         if instrs.is_empty() {
@@ -1346,7 +1346,7 @@ pub fn schedule(s: &mut Shader, opts: Options) -> Result<(), String> {
             worklist: vec![false; n],
             dep_counts: vec![0; n],
             dependents: vec![vec![false; n]; n],
-            opts,
+            float_controls: s.float_controls,
             is_blend,
             next_ssa: &mut next_ssa,
         };
@@ -1378,6 +1378,7 @@ pub fn schedule(s: &mut Shader, opts: Options) -> Result<(), String> {
             }
         }
     }
+    s.ssa_alloc = next_ssa;
     dce_post_ra(s);
     add_nop_for_atest(s);
     Ok(())

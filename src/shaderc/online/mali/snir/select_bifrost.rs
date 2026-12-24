@@ -11,7 +11,9 @@
 //    bi_is_intr_immediate, bi_is_imm_desc_handle, bi_copy_component, bi_emit_load_attr,
 //    bi_emit_lea_attr, bi_emit_load_var, bi_make_vec_to, bi_load_ubo_to,
 //    bi_emit_load_blend_input, bi_emit_load_ubo, bi_emit_store_cvt,
-//    bi_emit_load_var_special_pan, bi_emit_intrinsic, bi_emit_load_const,
+//    bi_emit_load_var_special_pan, bi_addr_split, bi_emit_load, bi_emit_store, bi_clper,
+//    bi_emit_derivative, bi_emit_intrinsic, bi_emit_load_const, bi_fexp_32,
+//    bi_flog2_32, bi_fpow_32, bi_lower_fsincos_32,
 //    bi_alu_src_index, bi_swiz_b01, bi_nir_round, bi_translate_cmpf, bi_emit_alu,
 //    bi_emit_phi, bi_emit_phi_deferred, bi_emit_phis_deferred, bi_emit_instr, emit_block,
 //    emit_if, emit_loop, emit_cf_list and the selection part of bi_compile_variant_nir)
@@ -58,8 +60,7 @@
 //! Refused by name ([`PassError::Refused`]): what Mesa selects only on
 //! Valhall (`nir_instr_type_tex`, the `_buf` varyings, `lea_buf_pan`), the
 //! ALU opcodes whose selection is a lowering of several instructions here
-//! not transcribed (`fsin`, `fcos`, `fexp2`, `flog2`, `fpow`,
-//! `fquantize2f16`, a 64-bit `iadd`, `ufind_msb`, the 8-bit packs), the
+//! not transcribed (a 64-bit `iadd`), the
 //! intrinsics not in [`emit_intrinsic`]'s list, a continue construct, an
 //! undef and a 1-bit value.
 
@@ -119,6 +120,8 @@ mod preload {
     pub const VERTEX_ID: u32 = 61;
     pub const INSTANCE_ID: u32 = 62;
     pub const CUMULATIVE_COVERAGE: u32 = 60;
+    pub const PRIMITIVE_FLAGS: u32 = 58;
+    pub const POSITION_XY: u32 = 59;
 }
 
 /// `FRAG_RESULT_DATA0` (shader_enums.h).
@@ -452,10 +455,19 @@ pub fn select(sh: &mut Shader, opts: &Options) -> R<Ctx> {
     for k in 0..nblocks {
         blocks.push(bi::Block { index: k as u32, ..bi::Block::default() });
     }
-    let shader = bi::Shader { blocks, gpu_id: opts.gpu_id, stage, is_blend: false };
+    /* the shader NIR holds no float controls: a GL shader's
+     * float_controls_execution_mode is FLOAT_CONTROLS_DEFAULT_FLOAT_CONTROL_MODE
+     * (0), which asks no flush-to-zero mode of a clause */
+    let shader = bi::Shader {
+        blocks,
+        gpu_id: opts.gpu_id,
+        stage,
+        is_blend: false,
+        ssa_alloc: sh.imp.ssa_alloc,
+        float_controls: 0,
+    };
     let ctx = Ctx {
         shader,
-        ssa_alloc: sh.imp.ssa_alloc,
         /* gallium: the default UBO and, with sysvals, the sysval UBO
          * (pan_shader.c:200-205); a load of block 1 is there only with
          * sysvals, and a fragment shader has them (bi_pick_blend_constants
@@ -811,6 +823,32 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
             b.cached_split(dest, bits);
             Ok(())
         }
+        NirIntrinsic::LoadScratch => {
+            /* :1744-1746, bi_emit_load (:1083-1098) with BI_SEG_TL; below
+             * arch 9 bi_handle_segment leaves the address alone */
+            let (lo, hi) = addr_split(sh, sh.instr_src(i, 0))?;
+            let d = sh.def(dst_def);
+            let bits = u32::from(ncomp) * u32::from(d.bits);
+            let dest = def_index(sh, dst_def);
+            b.push(md(new(op(&format!("LOAD.i{bits}")), &[dest], &[lo, hi]), &[(modifier::SEG, "tl")]));
+            b.cached_split(dest, bits);
+            Ok(())
+        }
+        NirIntrinsic::StoreScratch => {
+            /* :1748-1750, bi_emit_store (:1100-1119) with BI_SEG_TL */
+            let value = sh.instr_src(i, 0);
+            let vd = sh.def(sh.src_def(value));
+            if index(NirIndex::WriteMask) as u32 != (1u32 << vd.comps) - 1 {
+                return refuse("a store_scratch whose write mask is not every component (nir_lower_wrmasks)");
+            }
+            let (lo, hi) = addr_split(sh, sh.instr_src(i, 1))?;
+            let bits = u32::from(vd.comps) * u32::from(vd.bits);
+            b.push(md(
+                new(op(&format!("STORE.i{bits}")), &[], &[src_index(sh, value), lo, hi]),
+                &[(modifier::SEG, "tl")],
+            ));
+            Ok(())
+        }
         NirIntrinsic::Texs2dPan => {
             let f = tex_flags(index(NirIndex::Flags) as u32);
             let sz = sh.def(dst_def).bits;
@@ -933,6 +971,47 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
             b.emit(op(o), &[def_index(sh, dst_def)], &[srci(0), srci(1), srci(2)]);
             Ok(())
         }
+        NirIntrinsic::LoadPixelCoord => {
+            /* :1945-1948: the preloaded i16vec2 */
+            let p = b.preload(preload::POSITION_XY);
+            b.emit(op("MOV.i32"), &[def_index(sh, dst_def)], &[p]);
+            Ok(())
+        }
+        NirIntrinsic::LoadFrontFace => {
+            /* :2017-2028 below arch 11: (primitive_flags & 1) == 0 is front
+             * facing */
+            let p = b.preload(preload::PRIMITIVE_FLAGS);
+            let ins = md(
+                new(op("ICMP.i32"), &[def_index(sh, dst_def)], &[p, bi::early::zero()]),
+                &[(modifier::CMPF, "eq"), (modifier::RESULT_TYPE, "m1")],
+            );
+            b.push(ins);
+            Ok(())
+        }
+        NirIntrinsic::LoadVarSpecialPan => {
+            /* bi_emit_load_var_special_pan (:1419-1441) */
+            let dst = def_index(sh, dst_def);
+            let Some(bary) = src_intrinsic(sh, i, 0) else {
+                return refuse("a load_var_special_pan without its barycentric");
+            };
+            let sample = interp_for_intrinsic(bary);
+            let src0 = varying_src0(b, bary)?;
+            if sh.def(dst_def).bits != 32 {
+                return refuse("a load_var_special_pan other than 32-bit");
+            }
+            let mut ins = md(
+                new(op("LD_VAR_SPECIAL"), &[dst], &[src0]),
+                &[(modifier::REGISTER_FORMAT, "f32"), (modifier::SAMPLE, sample), (modifier::UPDATE, "clobber")],
+            );
+            set_md(&mut ins, modifier::VARYING_NAME, index(NirIndex::Flags) as u8);
+            set_md(&mut ins, modifier::VECSIZE, ncomp - 1);
+            b.push(ins);
+            b.cached_split_i32(dst, usize::from(ncomp));
+            Ok(())
+        }
+        /* :2140-2152: ddx and ddy are the fine forms */
+        NirIntrinsic::Ddx => emit_derivative(b, i, 1),
+        NirIntrinsic::Ddy => emit_derivative(b, i, 2),
         _ => refuse("an intrinsic outside the Bifrost selection's list"),
     }
 }
@@ -1284,8 +1363,22 @@ fn emit_alu(b: &mut B, i: InstrId, nop: NirOp) -> R<()> {
             let ch: Vec<u32> = (0..comps).map(|k| u32::from(swizzle(0)[k]) * factor).collect();
             return b.make_vec_to(dst, &alloc::vec![idx; comps], &ch, 8);
         }
-        NirOp::PackUvec2ToUint | NirOp::PackUvec4ToUint => {
-            return refuse("pack_uvec2_to_uint or pack_uvec4_to_uint");
+        NirOp::PackUvec2ToUint => {
+            /* :2733-2741 */
+            let src = src_index(sh, sh.instr_src(i, 0));
+            let x = b.extract(src, usize::from(swizzle(0)[0]))?;
+            let y = b.extract(src, usize::from(swizzle(0)[1]))?;
+            b.emit(op("MKVEC.v2i16"), &[dst], &[half(x, false), half(y, false)]);
+            return Ok(());
+        }
+        NirOp::PackUvec4ToUint => {
+            /* :2743-2757 */
+            let src = src_index(sh, sh.instr_src(i, 0));
+            let mut v = [NULL; 4];
+            for (k, w) in v.iter_mut().enumerate() {
+                *w = b.extract(src, usize::from(swizzle(0)[k]))?;
+            }
+            return b.make_vec_to(dst, &v, &[0; 4], 8);
         }
         _ => {}
     }
@@ -1304,14 +1397,73 @@ fn emit_alu(b: &mut B, i: InstrId, nop: NirOp) -> R<()> {
         NirOp::FclampPos => md(new(fsized("FCLAMP", sz)?, &[dst], &[s0]), &[(modifier::CLAMP, "clamp_0_inf")]),
         NirOp::Fneg => new(fsized("FABSNEG", sz)?, &[dst], &[bi::early::neg(s0)]),
         NirOp::Fabs => new(fsized("FABSNEG", sz)?, &[dst], &[bi::early::abs(s0)]),
-        NirOp::Fsin | NirOp::Fcos => return refuse("fsin or fcos (bi_lower_fsincos_32)"),
-        NirOp::Fexp2 | NirOp::Flog2 | NirOp::Fpow => return refuse("fexp2, flog2 or fpow (bi_fexp_32, bi_flog2_32)"),
+        /* :2907-2943: the G31 has no BIFROST_NO_FP32_TRANSCENDENTALS
+         * (bi_quirks.h:36-38), so fexp2, flog2 and fpow take the FEXP and
+         * FLOGD forms */
+        NirOp::Fsin | NirOp::Fcos => return lower_fsincos_32(b, dst, s0, nop == NirOp::Fcos),
+        NirOp::Fexp2 | NirOp::Flog2 | NirOp::Fpow if sz != 32 => {
+            return refuse("an fexp2, flog2 or fpow other than 32-bit (lowered in Mesa)")
+        }
+        NirOp::Fexp2 => return fexp_32(b, dst, s0, imm_f32(1.0)),
+        NirOp::Flog2 => return flog2_32(b, dst, s0),
+        NirOp::Fpow => return fpow_32(b, dst, s0, s1),
         NirOp::FrexpExp => new(fsized("FREXPE", sz)?, &[dst], &[s0]),
         NirOp::FrexpSig => new(fsized("FREXPM", sz)?, &[dst], &[s0]),
         NirOp::Ldexp | NirOp::Ldexp16Pan => new(fsized("LDEXP", sz)?, &[dst], &[s0, s1]),
         NirOp::BcselPan => md(new(isized("MUX", sz)?, &[dst], &[s2, s1, s0]), &[(modifier::MUX, "int_zero")]),
-        NirOp::ExtractU8 | NirOp::ExtractI8 | NirOp::ExtractU16 | NirOp::ExtractI16 | NirOp::InsertU16 => {
-            return refuse("extract_*8, extract_*16 or insert_u16");
+        NirOp::ExtractU8 | NirOp::ExtractI8 if sz == 32 => {
+            /* :2972-2982 */
+            if comps != 1 {
+                return refuse("an extract_*8 of more than one component (scalarised in Mesa)");
+            }
+            let k = alu_src_as_uint(sh, i, 1, 0)? as usize;
+            let o = if nop == NirOp::ExtractI8 { "S8_TO_S32" } else { "U8_TO_U32" };
+            new(op(o), &[dst], &[byte(s0, k)])
+        }
+        NirOp::ExtractU8 | NirOp::ExtractI8 if sz == 16 => {
+            /* :2983-3008 */
+            if comps > 2 {
+                return refuse("an extract_*8 of 16 bits with more than two components");
+            }
+            let x = alu_src_as_uint(sh, i, 1, 0)? as u8;
+            let y = if comps == 1 { x } else { alu_src_as_uint(sh, i, 1, 1)? as u8 };
+            if x >= 2 || y >= 2 {
+                return refuse("an extract_*8 of 16 bits past the half");
+            }
+            let Some(sw) = bi::early::from_byte_channels([x, x, 2 + y, 2 + y]) else {
+                return refuse("an extract_*8 swizzle that is not a byte swizzle");
+            };
+            let Some(sw) = bi::early::try_compose(sw, s0.swizzle) else {
+                return refuse("an extract_*8 swizzle that does not compose");
+            };
+            let mut src = s0;
+            src.swizzle = sw;
+            let o = if nop == NirOp::ExtractI8 { "V2S8_TO_V2S16" } else { "V2U8_TO_V2U16" };
+            new(op(o), &[dst], &[src])
+        }
+        NirOp::ExtractU8 | NirOp::ExtractI8 => return refuse("an extract_*8 of 8 or 64 bits (lowered in Mesa)"),
+        NirOp::ExtractU16 | NirOp::ExtractI16 => {
+            /* :3013-3025 */
+            if comps != 1 || src_sz != 32 {
+                return refuse("an extract_*16 not of one 32-bit component (lowered in Mesa)");
+            }
+            let h = alu_src_as_uint(sh, i, 1, 0)?;
+            if h > 1 {
+                return refuse("an extract_*16 past the second half");
+            }
+            let o = if nop == NirOp::ExtractI16 { "S16_TO_S32" } else { "U16_TO_U32" };
+            new(op(o), &[dst], &[half(s0, h == 1)])
+        }
+        NirOp::InsertU16 => {
+            /* :3027-3036 */
+            if comps != 1 {
+                return refuse("an insert_u16 of more than one component (scalarised in Mesa)");
+            }
+            match alu_src_as_uint(sh, i, 1, 0)? {
+                0 => new(op("U16_TO_U32"), &[dst], &[half(s0, false)]),
+                1 => new(op("MKVEC.v2i16"), &[dst], &[imm_u16(0), half(s0, false)]),
+                _ => return refuse("an insert_u16 past the second half"),
+            }
         }
         NirOp::PackHalf2x16Split => new(op("V2F32_TO_V2F16"), &[dst], &[s0, s1]),
         NirOp::Ishl => new(isized("LSHIFT_OR", sz)?, &[dst], &[s0, zero, byte(s1, 0)]),
@@ -1323,7 +1475,18 @@ fn emit_alu(b: &mut B, i: InstrId, nop: NirOp) -> R<()> {
             md(new(cmp_sized("CSEL", ty, sz, cmpf)?, &[dst], &[s0, s1, s0, s1]), &[(modifier::CMPF, cmpf)])
         }
         NirOp::F2f32 => new(op("F16_TO_F32"), &[dst], &[s0]),
-        NirOp::Fquantize2f16 => return refuse("fquantize2f16"),
+        NirOp::Fquantize2f16 => {
+            /* :3077-3097 below arch 9: V2F32_TO_V2F16 into the low half of
+             * a new value (bi_f32_to_f16_to, :256-274), then F16_TO_F32,
+             * both with the flush-to-zero flag the clause header takes */
+            let t = half(b.temp(), false);
+            let mut f16 = new(op("V2F32_TO_V2F16"), &[t], &[s0, s0]);
+            set_md(&mut f16, modifier::FTZ, 1);
+            b.push(f16);
+            let mut f32 = new(op("F16_TO_F32"), &[dst], &[t]);
+            set_md(&mut f32, modifier::FTZ, 1);
+            f32
+        }
         NirOp::F2i32 | NirOp::F2i32Rtne => {
             let o = match src_sz {
                 32 => "F32_TO_S32",
@@ -1465,10 +1628,158 @@ fn emit_alu(b: &mut B, i: InstrId, nop: NirOp) -> R<()> {
             let o = if sz == 8 { op("MUX.i32") } else { isized("MUX", sz)? };
             md(new(o, &[dst], &[s1, s2, s0]), &[(modifier::MUX, "bit")])
         }
-        NirOp::UfindMsb => return refuse("ufind_msb"),
+        NirOp::UfindMsb => {
+            /* :3429-3439 */
+            let mut clz = b.emit_t(signed_sized("CLZ", false, src_sz)?, &[s0]);
+            if sz == 8 {
+                clz = byte(clz, 0);
+            } else if sz == 16 {
+                clz = half(clz, false);
+            }
+            new(op("ISUB.u32"), &[dst], &[Index::imm(u32::from(src_sz) - 1), clz])
+        }
         _ => return refuse("an ALU opcode outside bi_emit_alu's Bifrost cases"),
     };
     b.push(ins);
+    Ok(())
+}
+
+/// `bi_clper` (:1484-1504) with the G31's `BIFROST_LIMITED_CLPER`
+/// (bi_quirks.h:36-38): `CLPER_OLD.i32`, the lane XOR done by hand.
+fn clper_xor(b: &mut B, s0: Index, s1: Index) -> Index {
+    let lane_id = Index::fau(fau::LANE_ID, false);
+    let s1 = b.emit_t(op("LSHIFT_XOR.i32"), &[lane_id, s1, imm_u8(0)]);
+    b.emit_t(op("CLPER_OLD.i32"), &[s0, s1])
+}
+
+/// `bi_emit_derivative` (:1506-1550) of a fine derivative (`ddx`, `ddy`)
+/// along `axis` (1 for x, 2 for y).
+fn emit_derivative(b: &mut B, i: InstrId, axis: u8) -> R<()> {
+    let sh = b.sh;
+    let d = sh.instr(i).def;
+    let dst = def_index(sh, d);
+    let s0 = src_index(sh, sh.instr_src(i, 0));
+    let sz = sh.def(d).bits;
+    let left = s0;
+    let right = clper_xor(b, s0, imm_u8(axis));
+    if !super::select::all_uses_ignore_sign_bit(sh, d) {
+        /* sign_bit = XOR(sign_bit, axis_bit(lane_id)) */
+        let res = b.emit_t(fsized("FADD", sz)?, &[right, bi::early::neg(left)]);
+        let mut lane = Index::fau(fau::LANE_ID, false);
+        /* sz - ffs(axis) */
+        let lane_shift = imm_u8(sz - (axis.trailing_zeros() as u8 + 1));
+        if axis == 2 {
+            lane = b.emit_t(op("LSHIFT_AND.i32"), &[lane, Index::imm(2), imm_u8(0)]);
+        }
+        if sz == 16 {
+            lane = half(lane, false);
+        }
+        b.emit(isized("LSHIFT_XOR", sz)?, &[dst], &[lane, res, lane_shift]);
+    } else {
+        b.emit(fsized("FADD", sz)?, &[dst], &[right, bi::early::neg(left)]);
+    }
+    Ok(())
+}
+
+/// `bi_addr_split` (:1027-1049) of a 32-bit address: the address and
+/// zero. A 64-bit one (`nir_lower_vars_to_scratch`'s) is refused.
+fn addr_split(sh: &Shader, s: SrcId) -> R<(Index, Index)> {
+    if sh.def(sh.src_def(s)).bits != 32 {
+        return refuse("a 64-bit memory address");
+    }
+    Ok((src_index(sh, s), bi::early::zero()))
+}
+
+/// `bi_imm_f32`.
+fn imm_f32(f: f32) -> Index {
+    Index::imm(f.to_bits())
+}
+
+/// `nir_alu_src_comp_as_uint` of source `n`, component `c`.
+fn alu_src_as_uint(sh: &Shader, i: InstrId, n: u32, c: usize) -> R<u64> {
+    let s = sh.instr_src(i, n);
+    let chan = usize::from(sh.src(s).swizzle[c]);
+    comp_as_uint(sh, s, chan).map_or(refuse("a constant ALU source that is not constant"), Ok)
+}
+
+/// `bi_fma_rscale_f32` with `special` none (a new value).
+fn fma_rscale_f32(b: &mut B, s: [Index; 4]) -> Index {
+    b.emit_t(op("FMA_RSCALE.f32"), &s)
+}
+
+/// `bi_fexp_32` (:2449-2462).
+fn fexp_32(b: &mut B, dst: Index, s0: Index, log2_base: Index) -> R<()> {
+    /* Scale by base, Multiply by 2*24 and convert to integer to get a 8:24
+     * fixed-point input */
+    let scale = fma_rscale_f32(b, [s0, log2_base, bi::early::negzero(), Index::imm(24)]);
+    let fixed = b.temp();
+    let mut f2i = new(op("F32_TO_S32"), &[fixed], &[scale]);
+    set_md(&mut f2i, modifier::ROUND, opt(modifier::ROUND, "none"));
+    b.push(f2i);
+    /* Compute the result for the fixed-point input, but pass along the
+     * floating-point scale for correct NaN propagation */
+    b.emit(op("FEXP.f32"), &[dst], &[fixed, scale]);
+    Ok(())
+}
+
+/// `bi_flog2_32` (:2498-2505).
+fn flog2_32(b: &mut B, dst: Index, s0: Index) -> R<()> {
+    let frexp = b.temp();
+    let mut e = new(op("FREXPE.f32"), &[frexp], &[s0]);
+    set_md(&mut e, modifier::LOG, 1);
+    b.push(e);
+    let frexpi = b.emit_t(op("S32_TO_F32"), &[frexp]);
+    let add = b.emit_t(op("FADD_LSCALE.f32"), &[imm_f32(-1.0), s0]);
+    let flogd = b.emit_t(op("FLOGD.f32"), &[s0]);
+    b.emit(op("FMA.f32"), &[dst], &[flogd, add, frexpi]);
+    Ok(())
+}
+
+/// `bi_fpow_32` (:2522-2534): a constant base's `log2f` is the host
+/// libm's (Mesa calls it), whose bits `fold_libm::log2f` gives.
+fn fpow_32(b: &mut B, dst: Index, base: Index, exp: Index) -> R<()> {
+    let log2_base = if base.ty == IndexType::Constant {
+        imm_f32(super::fold_libm::log2f(f32::from_bits(base.value)))
+    } else {
+        let t = b.temp();
+        flog2_32(b, t, base)?;
+        t
+    };
+    fexp_32(b, dst, exp, log2_base)
+}
+
+/// `bi_lower_fsincos_32` (:2551-2586): the FSIN and FCOS tables and a
+/// Taylor step. 3.14159 is Mesa's literal, not `PI`: the constants'
+/// bits must be Mesa's.
+#[allow(clippy::approx_constant)]
+fn lower_fsincos_32(b: &mut B, dst: Index, s0: Index, cos: bool) -> R<()> {
+    /* TWO_OVER_PI, MPI_OVER_TWO (-3.14159f / 2.0 is a double halved, exact,
+     * then the float argument of bi_imm_f32), SINCOS_BIAS */
+    let two_over_pi = imm_f32(2.0f32 / 3.14159f32);
+    let mpi_over_two = imm_f32(-3.14159f32 / 2.0);
+    let bias = Index::imm(0x4940_0000);
+    /* bottom 6-bits of result times pi/32 approximately s0 mod 2pi */
+    let x_u6 = b.emit_t(op("FMA.f32"), &[s0, two_over_pi, bias]);
+    /* Approximate domain error (small) */
+    let d = b.emit_t(op("FADD.f32"), &[x_u6, bi::early::neg(bias)]);
+    let e = b.emit_t(op("FMA.f32"), &[d, mpi_over_two, s0]);
+    /* Lookup sin(x), cos(x) */
+    let sinx = b.emit_t(op("FSIN_TABLE.u6"), &[x_u6]);
+    let cosx = b.emit_t(op("FCOS_TABLE.u6"), &[x_u6]);
+    /* e^2 / 2 */
+    let e2_over_2 = fma_rscale_f32(b, [e, e, bi::early::negzero(), Index::imm(u32::MAX)]);
+    /* (-e^2)/2 f''(x) */
+    let quadratic =
+        b.emit_t(op("FMA.f32"), &[bi::early::neg(e2_over_2), if cos { cosx } else { sinx }, bi::early::negzero()]);
+    /* e f'(x) - (e^2/2) f''(x) */
+    let t = b.temp();
+    let i = md(
+        new(op("FMA.f32"), &[t], &[e, if cos { bi::early::neg(sinx) } else { cosx }, quadratic]),
+        &[(modifier::CLAMP, "clamp_m1_1")],
+    );
+    b.push(i);
+    /* f(x) + e f'(x) - (e^2/2) f''(x) */
+    b.emit(op("FADD.f32"), &[dst], &[t, if cos { cosx } else { sinx }]);
     Ok(())
 }
 

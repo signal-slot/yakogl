@@ -45,7 +45,12 @@
 //! tools/mali/bir_refs.sh): every print reads and prints back to its bytes,
 //! and every scheduled print packs to the program's bytes.
 //!
-//! What a print does not hold, and so neither does a parsed program:
+//! What a print does not hold, and so neither does a parsed program (the
+//! selection sets each; [`parse`] guesses the first three):
+//! - `ctx->ssa_alloc` ([`Shader::ssa_alloc`]), a block's `loop_header`
+//!   ([`Block::loop_header`]) and NOP's `scheduling_barrier`
+//!   ([`Instr::scheduling_barrier`]); the NIR's float controls
+//!   ([`Shader::float_controls`]);
 //! - a tuple's FAU index, a clause's flush-to-zero mode and the constant
 //!   word after a clause's last that the packer reads (bi_print.c
 //!   print_clause, print_tuple): [`Tuple::fau_idx`], [`Clause::ftz`],
@@ -85,7 +90,12 @@ use alloc::vec::Vec;
 
 pub use yakogl_mali_bifrost_isa::clause::{Flow, MessageType};
 
+pub mod bir;
+pub mod cse;
+pub mod dce;
 pub mod early;
+pub mod helper_invocations;
+pub mod liveness;
 pub mod ops;
 pub mod parse;
 pub mod print;
@@ -463,6 +473,10 @@ pub struct Instr {
     /// [`Instr::set_mod`] of [`modifier::REGISTER_FORMAT`] use it for such
     /// an op.
     pub register_format: u8,
+    /// `NOP`'s `scheduling_barrier` (not printed): the barrier the
+    /// selection puts for a subgroup barrier, which no pass moves an
+    /// instruction with side effects across (`bi_is_scheduling_barrier`).
+    pub scheduling_barrier: bool,
 }
 
 impl Instr {
@@ -480,6 +494,7 @@ impl Instr {
             branch_target: None,
             blend_target: 0,
             register_format: 0,
+            scheduling_barrier: false,
         }
     }
 
@@ -744,7 +759,9 @@ pub struct Block {
     /// The scoreboard state at entry and exit (scheduled blocks).
     pub scoreboard_in: Scoreboard,
     pub scoreboard_out: Scoreboard,
-    /// `loop_header`: the first block of a loop's body (not printed).
+    /// `loop_header` (not printed): set by the selection on the block a
+    /// loop's back edge goes to (bifrost_compile.c:3751); [`parse`] guesses
+    /// it ([`parse::shader`]).
     pub loop_header: bool,
 }
 
@@ -767,6 +784,15 @@ pub struct Shader {
     pub stage: Stage,
     /// A blend shader (`ctx->inputs->is_blend`).
     pub is_blend: bool,
+    /// `ctx->ssa_alloc`: one past the largest SSA value the program may
+    /// hold, the next value `bi_temp` gives (not printed: the selection sets
+    /// it, [`parse::shader`] guesses it).
+    pub ssa_alloc: u32,
+    /// The NIR shader's `info.float_controls_execution_mode`
+    /// (`FLOAT_CONTROLS_*`, [`schedule::float_controls`]): the denormal mode
+    /// a float op asks of its clause (bi_schedule.c `bi_instr_ftz`). GL
+    /// shaders have none (0); not printed.
+    pub float_controls: u32,
 }
 
 impl Shader {

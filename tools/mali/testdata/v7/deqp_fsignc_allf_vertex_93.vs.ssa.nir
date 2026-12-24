@@ -1,0 +1,579 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x9f1a185f, 0x5871831e, 0x58cea433, 0xd9276514, 0x45d7177b, 0x096afaa4, 0xc547d596, 0xd0f788d5}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 16-20
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x31
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int c (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump f16vec2 g (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int o (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int p (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump ivec3 u (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp float d (VERT_ATTRIB_GENERIC1.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp float m (VERT_ATTRIB_GENERIC2.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec3 r (VERT_ATTRIB_GENERIC3.xyz, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp float y (VERT_ATTRIB_GENERIC4.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp float ab (VERT_ATTRIB_GENERIC5.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32x4    %0 = undefined
+    32x3    %1 = undefined
+    32x2    %2 = undefined
+    32x2    %3 = undefined
+    32x2    %4 = undefined
+    32x3    %5 = undefined
+    32x2    %6 = undefined
+    32x2    %7 = undefined
+    32x4    %8 = undefined
+    32x4    %9 = undefined
+    32x4   %10 = undefined
+    32x4   %11 = undefined
+    32x4   %12 = undefined
+    32x4   %13 = undefined
+    32     %14 = load_const (0x00000007 = 0.000000)
+    32     %15 = load_const (0x00000000 = 0.000000)
+    32x3   %16 = load_const (0x00000001, 0xfffffffd, 0xfffffff1) = (+1, -3, -15) = (1, 4294967293, 4294967281)
+    32     %17 = load_const (0xfffffffb = -5 = 4294967291)
+    32     %18 = load_const (0x00000004)
+    32     %19 = load_const (0xc0000000 = -2.000000)
+    32     %20 = load_const (0x00000001)
+    32     %21 = load_const (0x00000009)
+    32x2   %22 = load_const (0x00000000, 0xc0000000) = (0.000000, -2.000000)
+    32     %23 = load_const (0x00000000)
+    32x2   %24 = load_const (0x00000001, 0xfffffffd) = (+1, -3) = (1, 4294967293)
+    32x2   %25 = load_const (0x00000003, 0x00000001)
+    32     %26 = load_const (0xfffffff2 = -14 = 4294967282)
+    32     %27 = load_const (0x00000007)
+    32     %28 = load_const (0x00000001)
+    32     %29 = load_const (0x00000001)
+    32     %30 = load_const (0x00000001)
+    32     %31 = load_const (0x00000001)
+    32x2   %32 = load_const (0xfffffffc, 0xfffffffb) = (-4, -5) = (4294967292, 4294967291)
+    32     %33 = load_const (0xfffffffc = -4 = 4294967292)
+    32     %34 = load_const (0x00000001)
+    32     %35 = load_const (0x40280000 = 2.625000)
+    32x2   %36 = load_const (0xbe800000, 0x3f800000) = (-0.250000, 1.000000)
+    32     %37 = load_const (0x0000000b = 11)
+    32x2   %38 = load_const (0x3f800000, 0x00000000) = (1.000000, 0.000000)
+    32x3   %39 = load_const (0x00000001, 0x00000001, 0x00000001) = (0.000000, 0.000000, 0.000000)
+    32x3   %40 = load_const (0x00000005, 0x00000004, 0x00000005) = (0.000000, 0.000000, 0.000000)
+    1x4    %41 = load_const (false, false, true, true)
+    32     %42 = load_const (0xfffffffe = -nan = -2 = 4294967294)
+    32     %43 = load_const (0x00000003 = 0.000000)
+    32x4   %44 = load_const (0x00000004, 0x00000002, 0xfffffffe, 0x00000000) = (0.000000, 0.000000, -nan, 0.000000) = (+4, +2, -2, +0) = (4, 2, 4294967294, 0)
+    1      %45 = load_const (true)
+    32x2   %46 = load_const (0xbe800000, 0x3fe00000) = (-0.250000, 1.750000) = (-1098907648, +1071644672) = (3196059648, 1071644672)
+    32     %47 = load_const (0xc0a00000 = -5.000000 = -1063256064 = 3231711232)
+    32     %48 = load_const (0x00000001 = 0.000000)
+    32x2   %49 = load_const (0x00000001, 0x00000001) = (0.000000, 0.000000)
+    1      %50 = load_const (true)
+    32     %51 = load_const (0xffffffdb = -nan = -37 = 4294967259)
+    32     %52 = load_const (0x00000001 = 0.000000)
+    32x4   %53 = load_const (0x00000001, 0x00000001, 0xfffffffd, 0x00000003) = (0.000000, 0.000000, -nan, 0.000000) = (+1, +1, -3, +3) = (1, 1, 4294967293, 3)
+    32     %54 = load_const (0x00000003 = 0.000000)
+    32     %55 = load_const (0xfffffffd = -nan = -3 = 4294967293)
+    32x3   %56 = load_const (0x00000001, 0x00000001, 0x00000001)
+    32x3   %57 = load_const (0x00000005, 0x00000004, 0x00000005)
+    1x4    %58 = load_const (false, false, true, true)
+    32     %59 = load_const (0xfffffffe = -2 = 4294967294)
+    32     %60 = load_const (0x00000003 = 0.000000)
+    32x4   %61 = load_const (0x00000004, 0x00000002, 0xfffffffe, 0x00000000) = (+4, +2, -2, +0) = (4, 2, 4294967294, 0)
+    1      %62 = load_const (true)
+    32x2   %63 = load_const (0xbe800000, 0x3fe00000) = (-0.250000, 1.750000)
+    32     %64 = load_const (0xc0a00000 = -5.000000 = -1063256064 = 3231711232)
+    32     %65 = load_const (0x00000001)
+    32x2   %66 = load_const (0x00000001, 0x00000001)
+    1      %67 = load_const (true)
+    32     %68 = load_const (0xffffffdb = -37 = 4294967259)
+    32     %69 = load_const (0x00000001)
+    32x4   %70 = load_const (0x00000001, 0x00000001, 0xfffffffd, 0x00000003) = (+1, +1, -3, +3) = (1, 1, 4294967293, 3)
+    32     %71 = load_const (0x00000003)
+    32     %72 = load_const (0xfffffffd = -3 = 4294967293)
+    32x3   %73 = mov %56 (0x1, 0x1, 0x1)
+    32x3   %74 = mov %73
+    32x3   %75 = mov %57 (0x5, 0x4, 0x5)
+    32x3   %76 = mov %75
+    1x4    %77 = mov %58 (false, false, true, true)
+    1x4    %78 = mov %77
+    32     %79 = mov %59 (0xfffffffe)
+    32     %80 = mov %79
+    32     %81 = mov %60 (0x3)
+    32     %82 = mov %81
+    32x4   %83 = mov %61 (0x4, 0x2, 0xfffffffe, 0x0)
+    32x4   %84 = mov %83
+    1      %85 = mov %62 (true)
+    1      %86 = mov %85
+    32x2   %87 = mov %63 (0xbe800000, 0x3fe00000)
+    32x2   %88 = mov %87
+    32     %89 = mov %64 (0xc0a00000)
+    32     %90 = mov %89
+    32     %91 = mov %65 (0x1)
+    32     %92 = mov %91
+    32x2   %93 = mov %66 (0x1, 0x1)
+    32x2   %94 = mov %93
+    1      %95 = mov %67 (true)
+    1      %96 = mov %95
+    32     %97 = mov %68 (0xffffffdb)
+    32     %98 = mov %97
+    32     %99 = mov %69 (0x1)
+    32    %100 = mov %99
+    32x4  %101 = mov %70 (0x1, 0x1, 0xfffffffd, 0x3)
+    32x4  %102 = mov %101
+    32    %103 = mov %71 (0x3)
+    32    %104 = mov %103
+    32    %105 = mov %72 (0xfffffffd)
+    32    %106 = mov %105
+    32    %107 = deref_var &gl_Position (shader_out highp vec4)
+    32    %108 = deref_var &dEQP_Position (shader_in highp vec4)
+    32x4  %109 = @load_deref (%108) (access=none)
+                 @store_deref (%107, %109) (wrmask=xyzw, access=none)
+    32    %110 = mov %15 (0x0)
+    32x4  %111 = mov %110.xxxx
+    32x4  %112 = vec4 %111.x, %13.y, %13.z, %13.w
+    32    %113 = deref_var &m (shader_in highp float)
+    32    %114 = @load_deref (%113) (access=none)
+    32x4  %115 = mov %114.xxxx
+    32x4  %116 = vec4 %112.x, %115.y, %112.z, %112.w
+    32    %117 = deref_var &m (shader_in highp float)
+    32    %118 = @load_deref (%117) (access=none)
+    32x4  %119 = mov %118.xxxx
+    32x4  %120 = vec4 %116.x, %116.y, %119.z, %116.w
+    32    %121 = deref_var &m (shader_in highp float)
+    32    %122 = @load_deref (%121) (access=none)
+    32x4  %123 = mov %122.xxxx
+    32x4  %124 = vec4 %120.x, %120.y, %120.z, %123.w
+    32x4  %125 = mov %124
+    32x4  %126 = fabs %125
+    32    %127 = load_const (0x3d981627 = 0.074261)
+    32    %128 = load_const (0xbc996e30 = -0.018729)
+    32x4  %129 = ffma_weak %126, %128 (-0.018729).xxxx, %127 (0.074261).xxxx
+    32    %130 = load_const (0xbe593484 = -0.212114)
+    32x4  %131 = ffma_weak %126, %129, %130 (-0.212114).xxxx
+    32    %132 = load_const (0x3fc90da4 = 1.570729)
+    32x4  %133 = ffma_weak %126, %131, %132 (1.570729).xxxx
+    32    %134 = load_const (0x3f800000 = 1.000000)
+    32x4  %135 = fsub %134 (1.000000).xxxx, %126
+    32x4  %136 = fsqrt %135
+    32    %137 = load_const (0x3fc90fdb = 1.570796)
+    32x4  %138 = fneg %136
+    32x4  %139 = ffma_weak %138, %133, %137 (1.570796).xxxx
+    32x4  %140 = fsign %125
+    32x4  %141 = fmul %140, %139
+    32x4  %142 = fmul %125, %125
+    32    %143 = load_const (0x3f800000 = 1.000000)
+    32    %144 = load_const (0x3e2aaaab = 0.166667)
+    32x4  %145 = ffma_weak %142, %144 (0.166667).xxxx, %143 (1.000000).xxxx
+    32x4  %146 = fmul %125, %145
+    32    %147 = load_const (0x3e5c2ed8 = 0.215022)
+    1x4   %148 = flt %126, %147 (0.215022).xxxx
+    32x4  %149 = bcsel %148, %146, %141
+    32    %150 = deref_var &v_color (shader_out mediump vec4)
+    32x4  %151 = mov %149
+    32x4  %152 = mov %151.xwyz
+    32x4  %153 = fsin %152
+    32x4  %154 = mov %149
+    32x4  %155 = mov %154.xwyz
+    32x4  %156 = fcos %155
+    32x4  %157 = fdiv %153, %156
+    32x4  %158 = fabs %157
+    32    %159 = load_const (0x3d981627 = 0.074261)
+    32    %160 = load_const (0xbc996e30 = -0.018729)
+    32x4  %161 = ffma_weak %158, %160 (-0.018729).xxxx, %159 (0.074261).xxxx
+    32    %162 = load_const (0xbe593484 = -0.212114)
+    32x4  %163 = ffma_weak %158, %161, %162 (-0.212114).xxxx
+    32    %164 = load_const (0x3fc90da4 = 1.570729)
+    32x4  %165 = ffma_weak %158, %163, %164 (1.570729).xxxx
+    32    %166 = load_const (0x3f800000 = 1.000000)
+    32x4  %167 = fsub %166 (1.000000).xxxx, %158
+    32x4  %168 = fsqrt %167
+    32    %169 = load_const (0x3fc90fdb = 1.570796)
+    32x4  %170 = fneg %168
+    32x4  %171 = ffma_weak %170, %165, %169 (1.570796).xxxx
+    32x4  %172 = fsign %157
+    32x4  %173 = fmul %172, %171
+    32x4  %174 = fmul %157, %157
+    32    %175 = load_const (0x3f800000 = 1.000000)
+    32    %176 = load_const (0x3e2aaaab = 0.166667)
+    32x4  %177 = ffma_weak %174, %176 (0.166667).xxxx, %175 (1.000000).xxxx
+    32x4  %178 = fmul %157, %177
+    32    %179 = load_const (0x3e5c2ed8 = 0.215022)
+    1x4   %180 = flt %158, %179 (0.215022).xxxx
+    32x4  %181 = bcsel %180, %178, %173
+                 @store_deref (%150, %181) (wrmask=xyzw, access=none)
+    32    %182 = mov %106
+    32    %183 = mov %104
+    32    %184 = iadd %182, %183
+    32x3  %185 = mov %16 (0x1, 0xfffffffd, 0xfffffff1)
+    32    %186 = mov %185.y
+    1     %187 = ilt %184, %186
+                 // succs: b1 b2
+    if %187 {
+        block b1:    // preds: b0
+        32    %188 = mov %98
+                     // succs: b6
+    } else {
+        block b2:    // preds: b0
+        32    %189 = deref_var &m (shader_in highp float)
+        32    %190 = @load_deref (%189) (access=none)
+        32    %191 = f2i32 %190
+        32x4  %192 = mov %191.xxxx
+        32x4  %193 = vec4 %192.x, %12.y, %12.z, %12.w
+        32    %194 = deref_var &m (shader_in highp float)
+        32    %195 = @load_deref (%194) (access=none)
+        32    %196 = f2i32 %195
+        32x4  %197 = mov %196.xxxx
+        32x4  %198 = vec4 %193.x, %197.y, %193.z, %193.w
+        32    %199 = deref_var &m (shader_in highp float)
+        32    %200 = @load_deref (%199) (access=none)
+        32    %201 = f2i32 %200
+        32x4  %202 = mov %201.xxxx
+        32x4  %203 = vec4 %198.x, %198.y, %202.z, %198.w
+        32    %204 = deref_var &o (uniform mediump int)
+        32    %205 = @load_deref (%204) (access=none)
+        32x4  %206 = mov %205.xxxx
+        32x4  %207 = vec4 %203.x, %203.y, %203.z, %206.w
+        32x4  %208 = mov %207
+        32x4  %209 = mov %208.wxyz
+        32x4  %210 = mov %209.xywz
+        32    %211 = mov %210.w
+        32    %212 = mov %100
+        1     %213 = ige %211, %212
+                     // succs: b3 b4
+        if %213 {
+            block b3:    // preds: b2
+            32    %214 = mov %17 (0xfffffffb)
+            32x4  %215 = mov %214.xxxx
+            32x4  %216 = vec4 %215.x, %11.y, %11.z, %11.w
+            32    %217 = deref_var &m (shader_in highp float)
+            32    %218 = @load_deref (%217) (access=none)
+            32    %219 = f2i32 %218
+            32x4  %220 = mov %219.xxxx
+            32x4  %221 = vec4 %216.x, %220.y, %216.z, %216.w
+            32    %222 = deref_var &c (uniform mediump int)
+            32    %223 = @load_deref (%222) (access=none)
+            32x4  %224 = mov %223.xxxx
+            32x4  %225 = vec4 %221.x, %221.y, %224.z, %221.w
+            32    %226 = deref_var &y (shader_in highp float)
+            32    %227 = @load_deref (%226) (access=none)
+            32    %228 = f2i32 %227
+            32x4  %229 = mov %228.xxxx
+            32x4  %230 = vec4 %225.x, %225.y, %225.z, %229.w
+            32    %231 = mov %18 (0x4)
+            32x4  %232 = mov %231.xxxx
+            32x4  %233 = vec4 %10.x, %10.y, %10.z, %232.w
+            32    %234 = deref_var &m (shader_in highp float)
+            32    %235 = @load_deref (%234) (access=none)
+            32    %236 = fabs %235
+            32    %237 = load_const (0x3d981627 = 0.074261)
+            32    %238 = load_const (0xbc996e30 = -0.018729)
+            32    %239 = ffma_weak %236, %238 (-0.018729), %237 (0.074261)
+            32    %240 = load_const (0xbe593484 = -0.212114)
+            32    %241 = ffma_weak %236, %239, %240 (-0.212114)
+            32    %242 = load_const (0x3fc90da4 = 1.570729)
+            32    %243 = ffma_weak %236, %241, %242 (1.570729)
+            32    %244 = load_const (0x3f800000 = 1.000000)
+            32    %245 = fsub %244 (1.000000), %236
+            32    %246 = fsqrt %245
+            32    %247 = load_const (0x3fc90fdb = 1.570796)
+            32    %248 = fneg %246
+            32    %249 = ffma_weak %248, %243, %247 (1.570796)
+            32    %250 = fsign %235
+            32    %251 = fmul %250, %249
+            32    %252 = fmul %235, %235
+            32    %253 = load_const (0x3f800000 = 1.000000)
+            32    %254 = load_const (0x3e2aaaab = 0.166667)
+            32    %255 = ffma_weak %252, %254 (0.166667), %253 (1.000000)
+            32    %256 = fmul %235, %255
+            32    %257 = load_const (0x3e5c2ed8 = 0.215022)
+            1     %258 = flt %236, %257 (0.215022)
+            32    %259 = bcsel %258, %256, %251
+            32    %260 = fexp2 %259
+            32    %261 = f2i32 %260
+            32x4  %262 = mov %261.xxxx
+            32x4  %263 = vec4 %262.x, %233.y, %233.z, %233.w
+            32    %264 = deref_var &m (shader_in highp float)
+            32    %265 = @load_deref (%264) (access=none)
+            32    %266 = mov %19 (0xc0000000)
+            32    %267 = fsub %265, %266
+            32    %268 = fsqrt %267
+            32    %269 = f2i32 %268
+            32x4  %270 = mov %269.xxxx
+            32x4  %271 = vec4 %263.x, %270.y, %263.z, %263.w
+            32    %272 = mov %20 (0x1)
+            32x4  %273 = mov %230
+            32    %274 = mov %273.x
+            32    %275 = isub %272, %274
+            32x4  %276 = mov %275.xxxx
+            32x4  %277 = vec4 %271.x, %271.y, %276.z, %271.w
+            32x4  %278 = mov %277
+            32x3  %279 = mov %278.wzy
+                         // succs: b5
+        } else {
+            block b4:    // preds: b2
+            32    %280 = deref_var &v_color (shader_out mediump vec4)
+            32    %281 = deref_var &v_color (shader_out mediump vec4)
+            32x4  %282 = @load_deref (%281) (access=none)
+            16x4  %283 = f2fmp %282
+            16x4  %284 = fabs %283
+            16    %285 = load_const (0x3c00 = 1.000000)
+            1x4   %286 = fge %285 (1.000000).xxxx, %284
+            16x4  %287 = frcp %283
+            16x4  %288 = bcsel %286, %283, %287
+            16x4  %289 = fmul %288, %288
+            16    %290 = load_const (0xa236 = -0.012131)
+            16    %291 = load_const (0x2adf = 0.053680)
+            16x4  %292 = ffma_weak %290 (-0.012131).xxxx, %289, %291 (0.053680).xxxx
+            16    %293 = load_const (0xaf83 = -0.117371)
+            16x4  %294 = ffma_weak %292, %289, %293 (-0.117371).xxxx
+            16    %295 = load_const (0x3234 = 0.193848)
+            16x4  %296 = ffma_weak %294, %289, %295 (0.193848).xxxx
+            16    %297 = load_const (0xb553 = -0.332764)
+            16x4  %298 = ffma_weak %296, %289, %297 (-0.332764).xxxx
+            16    %299 = load_const (0x3c00 = 1.000000)
+            16x4  %300 = ffma_weak %298, %289, %299 (1.000000).xxxx
+            16    %301 = load_const (0xbe48 = -1.570312)
+            16    %302 = load_const (0x0000 = 0.000000)
+            16x4  %303 = bcsel %286, %302 (0x0).xxxx, %301 (0xbe48).xxxx
+            16x4  %304 = fabs %288
+            16x4  %305 = ffma_weak %304, %300, %303
+            16    %306 = load_const (0x8000 = -32768 = 32768)
+            16    %307 = load_const (0x7fff = 32767)
+            16x4  %308 = iand %283, %306 (0x8000).xxxx
+            16x4  %309 = iand %305, %307 (0x7fff).xxxx
+            16x4  %310 = ior %309, %308
+            32x4  %311 = f2f32 %310
+                         @store_deref (%280, %311) (wrmask=xyzw, access=none)
+                         // succs: b5
+        }
+        block b5:    // preds: b3 b4
+        32x3  %312 = phi b3: %279, b4: %76
+                     // succs: b6
+    }
+    block b6:    // preds: b1 b5
+    32    %313 = phi b1: %188, b5: %98
+    32x3  %314 = phi b1: %76, b5: %312
+    32    %315 = mov %21 (0x9)
+    32    %316 = mov %80
+    32    %317 = iadd %315, %316
+    32    %318 = deref_var &m (shader_in highp float)
+    32    %319 = @load_deref (%318) (access=none)
+    32    %320 = fexp2 %319
+    32x2  %321 = mov %22 (0x0, 0xc0000000)
+    32    %322 = mov %321.y
+    32    %323 = deref_var &y (shader_in highp float)
+    32    %324 = @load_deref (%323) (access=none)
+    32    %325 = fadd %322, %324
+    32    %326 = mov %320
+    1     %327 = flt %325, %326 // preserve:inf
+                 // succs: b7 b8
+    if %327 {
+        block b7:    // preds: b6
+        32    %328 = mov %23 (0x0)
+        32x2  %329 = mov %94
+        32    %330 = mov %329.x
+        32    %331 = imul %328, %330
+                     // succs: b12
+    } else {
+        block b8:    // preds: b6
+        32x2  %332 = mov %24 (0x1, 0xfffffffd)
+        32x4  %333 = mov %332.xxyx
+        32x4  %334 = vec4 %9.x, %333.y, %333.z, %9.w
+        32    %335 = mov %317
+        32x4  %336 = mov %335.xxxx
+        32x4  %337 = vec4 %336.x, %334.y, %334.z, %334.w
+        32    %338 = mov %104
+        32x4  %339 = mov %338.xxxx
+        32x4  %340 = vec4 %337.x, %337.y, %337.z, %339.w
+        32x2  %341 = mov %25 (0x3, 0x1)
+        32x4  %342 = mov %341.xxyx
+        32x4  %343 = vec4 %342.x, %8.y, %342.z, %8.w
+        32    %344 = deref_var &p (uniform mediump int)
+        32    %345 = @load_deref (%344) (access=none)
+        32x4  %346 = mov %345.xxxx
+        32x4  %347 = vec4 %343.x, %346.y, %343.z, %343.w
+        32    %348 = deref_var &ab (shader_in highp float)
+        32    %349 = @load_deref (%348) (access=none)
+        32    %350 = f2i32 %349
+        32x4  %351 = mov %350.xxxx
+        32x4  %352 = vec4 %347.x, %347.y, %347.z, %351.w
+        32x4  %353 = mov %340
+        32x4  %354 = mov %352
+        32x4  %355 = isub %353, %354
+        32x4  %356 = mov %102
+        32x4  %357 = mov %356.zxwy
+        32x4  %358 = mov %357.yxwz
+        1     %359 = bany_inequal4 %355, %358
+                     // succs: b9 b10
+        if %359 {
+            block b9:    // preds: b8
+            32    %360 = mov %26 (0xfffffff2)
+            32x2  %361 = mov %360.xx
+            32x2  %362 = vec2 %361.x, %7.y
+            32    %363 = deref_var &y (shader_in highp float)
+            32    %364 = @load_deref (%363) (access=none)
+            32    %365 = f2i32 %364
+            32x2  %366 = mov %365.xx
+            32x2  %367 = vec2 %362.x, %366.y
+            32    %368 = mov %27 (0x7)
+            32x2  %369 = mov %368.xx
+            32x2  %370 = vec2 %369.x, %6.y
+            32    %371 = deref_var &d (shader_in highp float)
+            32    %372 = @load_deref (%371) (access=none)
+            32    %373 = f2i32 %372
+            32x2  %374 = mov %373.xx
+            32x2  %375 = vec2 %370.x, %374.y
+            32    %376 = mov %28 (0x1)
+            32    %377 = mov %29 (0x1)
+            32    %378 = imul %376, %377
+            32    %379 = mov %317
+            32    %380 = imul %378, %379
+            32x2  %381 = mov %367
+            32    %382 = mov %381.x
+            32x2  %383 = mov %375
+            32    %384 = mov %383.x
+            32    %385 = iadd %382, %384
+            32    %386 = iadd %380, %385
+                         // succs: b11
+        } else {
+            block b10:  // preds: b8, succs: b11
+        }
+        block b11:   // preds: b9 b10
+        32    %387 = phi b9: %386, b10: %92
+                     // succs: b12
+    }
+    block b12:   // preds: b7 b11
+    32    %388 = phi b7: %92, b11: %387
+    32    %389 = mov %313
+    32    %390 = mov %30 (0x1)
+    32    %391 = mov %31 (0x1)
+    32    %392 = imul %390, %391
+    32x2  %393 = mov %94
+    32    %394 = mov %393.y
+    32    %395 = imul %392, %394
+    32    %396 = imul %389, %395
+    32x2  %397 = mov %32 (0xfffffffc, 0xfffffffb)
+    32x3  %398 = mov %397.xxy
+    32x3  %399 = vec3 %398.x, %5.y, %398.z
+    32    %400 = mov %33 (0xfffffffc)
+    32    %401 = mov %388
+    32    %402 = mov %34 (0x1)
+    32    %403 = imul %401, %402
+    32    %404 = iadd %400, %403
+    32x3  %405 = mov %404.xxx
+    32x3  %406 = vec3 %399.x, %405.y, %399.z
+    32    %407 = deref_var &u (uniform mediump ivec3)
+    32x3  %408 = @load_deref (%407) (access=none)
+    32x3  %409 = mov %406
+    32x3  %410 = isub %408, %409
+    32    %411 = mov %35 (0x40280000)
+    32x2  %412 = mov %411.xx
+    32x2  %413 = vec2 %412.x, %4.y
+    32    %414 = mov %396
+    32    %415 = i2f32 %414
+    32x2  %416 = mov %415.xx
+    32x2  %417 = vec2 %413.x, %416.y
+    32    %418 = deref_var &p (uniform mediump int)
+    32    %419 = @load_deref (%418) (access=none)
+    32    %420 = i2f32 %419
+    32x2  %421 = mov %420.xx
+    32x2  %422 = vec2 %421.x, %3.y
+    32    %423 = deref_var &o (uniform mediump int)
+    32    %424 = @load_deref (%423) (access=none)
+    32    %425 = i2f32 %424
+    32x2  %426 = mov %425.xx
+    32x2  %427 = vec2 %422.x, %426.y
+    32    %428 = mov %396
+    32    %429 = i2f32 %428
+    32x2  %430 = mov %429.xx
+    32x2  %431 = vec2 %430.x, %2.y
+    32    %432 = deref_var &m (shader_in highp float)
+    32    %433 = @load_deref (%432) (access=none)
+    32x2  %434 = mov %433.xx
+    32x2  %435 = vec2 %431.x, %434.y
+    32x2  %436 = mov %427
+    32x2  %437 = mov %435
+    32x2  %438 = mov %36 (0xbe800000, 0x3f800000)
+    32x2  %439 = fmul %437, %438
+    32x2  %440 = fadd %436, %439
+    32x2  %441 = flog2 %440
+    32    %442 = deref_var &r (shader_in highp vec3)
+    32x3  %443 = @load_deref (%442) (access=none)
+    32x2  %444 = mov %443.yz
+    32x2  %445 = mov %417
+    32x2  %446 = mov %445.yx
+    32x2  %447 = mov %88
+    32x2  %448 = fmul %446, %447
+    32x2  %449 = fadd %444, %448
+    32x2  %450 = mov %441
+    1     %451 = bany_fnequal2 %449, %450 // preserve:inf,nan
+                 // succs: b13 b14
+    if %451 {
+        block b13:   // preds: b12
+        32    %452 = mov %37 (0xb)
+        32x4  %453 = mov %84
+        32    %454 = mov %453.y
+        32    %455 = isub %452, %454
+                     // succs: b15
+    } else {
+        block b14:   // preds: b12
+        32    %456 = deref_var &d (shader_in highp float)
+        32    %457 = @load_deref (%456) (access=none)
+        32    %458 = f2i32 %457
+        32x3  %459 = mov %458.xxx
+        32x3  %460 = vec3 %459.x, %1.y, %1.z
+        32    %461 = deref_var &c (uniform mediump int)
+        32    %462 = @load_deref (%461) (access=none)
+        32x3  %463 = mov %462.xxx
+        32x3  %464 = vec3 %460.x, %463.y, %460.z
+        32    %465 = mov %317
+        32x3  %466 = mov %465.xxx
+        32x3  %467 = vec3 %464.x, %464.y, %466.z
+        32x2  %468 = mov %38 (0x3f800000, 0x0)
+        32x4  %469 = mov %468.xyxx
+        32x4  %470 = vec4 %469.x, %469.y, %0.z, %0.w
+        32    %471 = deref_var &g (uniform mediump f16vec2)
+        16x2  %472 = @load_deref (%471) (access=none)
+        32    %473 = deref_var &g (uniform mediump f16vec2)
+        16x2  %474 = @load_deref (%473) (access=none)
+        1     %475 = bany_fnequal2 %472, %474 // preserve:inf,nan
+        16    %476 = b2f16 %475
+        32    %477 = f2f32 %476
+        32x4  %478 = mov %477.xxxx
+        32x4  %479 = vec4 %470.x, %470.y, %478.z, %470.w
+        32x3  %480 = mov %314
+        32x3  %481 = mov %74
+        32x3  %482 = imul %480, %481
+        32x3  %483 = mov %467
+        32x3  %484 = mov %410
+        32x3  %485 = isub %483, %484
+        1     %486 = bany_inequal3 %482, %485
+        32    %487 = b2f32 %486
+        32x4  %488 = mov %487.xxxx
+        32x4  %489 = vec4 %479.x, %479.y, %479.z, %488.w
+        32    %490 = deref_var &v_color (shader_out mediump vec4)
+        32x4  %491 = mov %489
+                     @store_deref (%490, %491) (wrmask=xyzw, access=none)
+                     // succs: b15
+    }
+    block b15:  // preds: b13 b14, succs: b16
+    block b16:
+}
+

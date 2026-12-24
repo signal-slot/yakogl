@@ -124,7 +124,7 @@ pub fn instruction(ins: &Instr, unit: Unit) -> Result<Instruction, String> {
     let lowered;
     let ins = if ins.op == crate::opc::TEXC_DUAL {
         let mut i = ins.clone();
-        crate::schedule::set_opcode(&mut i, crate::opc::TEXC);
+        crate::bir::set_opcode(&mut i, crate::opc::TEXC);
         i.dest.truncate(1);
         lowered = i;
         &lowered
@@ -246,4 +246,24 @@ pub fn shader(s: &Shader) -> Result<clause::Shader, String> {
         out.blocks.push(blk);
     }
     Ok(out)
+}
+
+/// What `bi_pack_clauses` (bifrost_compile.c:4244-4265) gives of a
+/// scheduled program: its bytes, padded for the prefetcher unless empty, and
+/// whether the first clause waits on slot 6 or 7 (`wait_6`, `wait_7` of the
+/// shader info).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Packed {
+    pub code: Vec<u8>,
+    pub wait_6: bool,
+    pub wait_7: bool,
+}
+
+/// [`shader`] packed by the clause packer for the program's GPU.
+pub fn pack(s: &Shader) -> Result<Packed, String> {
+    let input = shader(s)?;
+    let mut code = Vec::new();
+    let target = clause::Target::for_gpu_id(s.gpu_id, s.is_blend);
+    let p = clause::pack_program(&input, &target, &mut code).map_err(|e| format!("{e:?}"))?;
+    Ok(Packed { code, wait_6: p.wait_6, wait_7: p.wait_7 })
 }

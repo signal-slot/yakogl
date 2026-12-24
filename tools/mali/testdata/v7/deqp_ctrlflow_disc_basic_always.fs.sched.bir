@@ -1,0 +1,24 @@
+
+block0 {
+id(0) nbb td
+	* NOP
+	+         DISCARD.f32.eq fau.x, fau.x
+
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = MOV.i32 fau.y.h00
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+3c0000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r1 = MKVEC.v2i16 r1.h00, fau.y.h00
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+3c0000000000 
+
+}
+slot 0 reads: r0 r1
+
+

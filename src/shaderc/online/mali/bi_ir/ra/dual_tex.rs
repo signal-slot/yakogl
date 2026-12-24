@@ -68,7 +68,7 @@ fn fuse(i1: &Instr, i2: &Instr) -> Instr {
     let mut t = Instr::new(opc::TEXC_DUAL);
     t.dest.push(i1.dest[0]);
     t.dest.push(i2.dest[0]);
-    t.src.push(super::NULL);
+    t.src.push(crate::bir::NULL);
     t.src.push(i1.src[0]);
     t.src.push(i1.src[1]);
     t.src.push(Index::imm(descriptor(i1, i2)));

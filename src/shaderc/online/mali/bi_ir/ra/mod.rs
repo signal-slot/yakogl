@@ -17,36 +17,29 @@
 //! ([`late_passes`]):
 //!
 //! 1. fragment shaders: `bi_opt_dce`, `bi_analyze_helper_requirements`
-//!    ([`helpers`]);
+//!    ([`crate::dce`], [`crate::helper_invocations`]);
 //! 2. `bi_opt_fuse_dual_texture` ([`dual_tex`]);
 //! 3. `bi_lower_fau` ([`lower_fau`], arch <= 8);
-//! 4. `bi_opt_cse`, `bi_opt_dce` ([`cse`], [`dce`]);
+//! 4. `bi_opt_cse`, `bi_opt_dce` ([`crate::cse`], [`crate::dce`]);
 //! 5. `bi_iterator_schedule`, `bi_pressure_schedule` ([`sched`]);
 //! 6. `bi_register_allocate` ([`regalloc`], bi_ra.c whole, but spilling);
 //! 7. `bi_opt_post_ra` ([`post_ra`]).
 //!
 //! `bi_validate` between them checks and changes nothing; it is not run.
 //!
-//! What the print does not hold and the passes read (lib.rs lists what a
-//! parsed program lacks):
-//! - `ctx->ssa_alloc`: taken as one past the largest SSA value of the
-//!   program ([`Ctx::new`]). Mesa's may be larger (values DCE removed); it
-//!   reaches nothing printed: new values are numbered from it and
-//!   `squeeze_index` renumbers them all by first appearance before LCRA.
-//! - `block->loop_header` (set on a loop's continue block,
-//!   bifrost_compile.c:3751): a block with a predecessor at or after it in
-//!   layout order, which is that block in Mesa's structured emission.
-//! - `NOP.scheduling_barrier` (not in the op's modifiers): no NOP of a print
-//!   is taken as a barrier.
+//! The passes read what the print does not hold from the program: its
+//! `ctx->ssa_alloc` ([`Shader::ssa_alloc`]), a block's `loop_header`
+//! ([`crate::Block::loop_header`]) and a NOP's `scheduling_barrier`
+//! ([`Instr::scheduling_barrier`]): the selection's when the stages are
+//! chained, [`crate::parse::shader`]'s guesses for a program read from
+//! Mesa's print.
 
 use alloc::vec::Vec;
 
-use crate::{modifier, opc, Index, Instr, MessageType, Shader, Stage, Swizzle, MODIFIERS};
+use crate::bir::{is_equiv, mod_name};
+use crate::{cse, dce, helper_invocations, modifier, opc, Index, Instr, Shader, Stage};
 
-pub mod cse;
-pub mod dce;
 pub mod dual_tex;
-pub mod helpers;
 pub mod lower_fau;
 pub mod regalloc;
 pub mod sched;
@@ -66,26 +59,15 @@ pub enum Refusal {
     Spill,
 }
 
-/// The program and the `bi_context` fields the passes read.
+/// The program the passes work on (`bi_context`: the program and its
+/// `ssa_alloc`).
 pub struct Ctx<'s> {
     pub s: &'s mut Shader,
-    /// `ctx->ssa_alloc`.
-    pub ssa_alloc: u32,
 }
 
 impl<'s> Ctx<'s> {
     pub fn new(s: &'s mut Shader) -> Ctx<'s> {
-        let mut max = 0;
-        for b in &s.blocks {
-            for i in &b.instrs {
-                for x in i.dest.iter().chain(i.src.iter()) {
-                    if x.is_ssa() {
-                        max = max.max(x.value + 1);
-                    }
-                }
-            }
-        }
-        Ctx { s, ssa_alloc: max }
+        Ctx { s }
     }
 
     pub fn arch(&self) -> u32 {
@@ -94,8 +76,8 @@ impl<'s> Ctx<'s> {
 
     /// `bi_temp`.
     pub fn temp(&mut self) -> Index {
-        let v = self.ssa_alloc;
-        self.ssa_alloc += 1;
+        let v = self.s.ssa_alloc;
+        self.s.ssa_alloc += 1;
         Index::ssa(v)
     }
 
@@ -109,9 +91,9 @@ impl<'s> Ctx<'s> {
         self.s.blocks[b].predecessors.iter().filter_map(|&i| self.s.block_position(i)).collect()
     }
 
-    /// `block->loop_header` (see the module's header).
+    /// `block->loop_header`.
     pub fn loop_header(&self, b: usize) -> bool {
-        self.preds(b).iter().any(|&p| p >= b)
+        self.s.blocks[b].loop_header
     }
 
     /// `bi_predecessor_index`.
@@ -120,72 +102,9 @@ impl<'s> Ctx<'s> {
     }
 }
 
-/// compiler.h `bi_replace_index`: the replacement with the old index's
-/// modifiers, not marked as a last use.
-pub fn replace_index(old: Index, mut new: Index) -> Index {
-    new.abs = old.abs;
-    new.neg = old.neg;
-    new.swizzle = old.swizzle;
-    new.discard = false;
-    new
-}
-
-/// compiler.h `bi_replace_src`.
-pub fn replace_src(i: &mut Instr, s: usize, new: Index) {
-    i.src[s] = replace_index(i.src[s], new);
-}
-
-/// compiler.h `bi_is_equiv`: the same value of the same kind.
-pub fn is_equiv(a: Index, b: Index) -> bool {
-    a.ty == b.ty && a.value == b.value
-}
-
-/// compiler.h `bi_is_staging_src`.
-pub fn is_staging_src(i: &Instr, s: usize) -> bool {
-    (s == 0 || s == 4) && i.info().sr_read
-}
-
-/// bir.c `bi_writemask`.
-pub fn writemask(i: &Instr, d: usize) -> u32 {
-    let n = i.count_write(d);
-    let mask = if n >= 32 { u32::MAX } else { (1u32 << n) - 1 };
-    mask << i.dest[d].offset
-}
-
-/// The name of a modifier's value (`""` when the op has no such modifier
-/// and the value is not an option).
-pub fn mod_name(i: &Instr, m: u8) -> &'static str {
-    MODIFIERS[m as usize].opts.get(i.mod_value(m, None) as usize).copied().unwrap_or("")
-}
-
-/// bir.c `bi_side_effects`.
-pub fn side_effects(i: &Instr) -> bool {
-    let info = i.info();
-    if info.last {
-        return true;
-    }
-    if matches!(i.op, opc::DISCARD_F32 | opc::DISCARD_B32) {
-        return true;
-    }
-    match info.message {
-        MessageType::None
-        | MessageType::Varying
-        | MessageType::Attribute
-        | MessageType::Tex
-        | MessageType::Vartex
-        | MessageType::Load
-        | MessageType::Bit64 => false,
-        MessageType::Tile => i.op != opc::LD_TILE,
-        _ => true,
-    }
-}
-
 /// `bi_mov_i32_to`.
 pub fn mov(dest: Index, src: Index) -> Instr {
-    let mut m = Instr::new(opc::MOV_I32);
-    m.dest.push(dest);
-    m.src.push(src);
-    m
+    crate::early::build::new(opc::MOV_I32, &[dest], &[src])
 }
 
 /// compiler.h `bi_preload_reg` for the registers RA reads, arch < 9.
@@ -208,28 +127,23 @@ pub fn post_ra(s: &mut Shader) {
 /// print (the optimising route; arch 7 and 8). Returns the work register
 /// count (`ctx->info.work_reg_count`).
 pub fn late_passes(s: &mut Shader) -> Result<u32, Refusal> {
-    let mut c = Ctx::new(s);
-    if c.s.stage == Stage::Fragment {
-        dce::dce(&mut c);
-        helpers::analyze_helper_requirements(&mut c);
+    if s.stage == Stage::Fragment {
+        dce::opt_dce(s, false);
+        helper_invocations::analyze_helper_requirements(s);
     }
+    let mut c = Ctx::new(s);
     dual_tex::fuse_dual_texture(&mut c);
     if c.arch() <= 8 {
         lower_fau::lower_fau(&mut c);
     }
-    cse::cse(&mut c);
-    dce::dce(&mut c);
+    cse::opt_cse(c.s);
+    dce::opt_dce(c.s, false);
     sched::iterator_schedule(&mut c);
     sched::pressure_schedule(&mut c);
     let regs = regalloc::register_allocate(&mut c)?;
     post_ra(c.s);
     Ok(regs)
 }
-
-/// compiler.h `bi_null()`: a zeroed `bi_index` of type null, whose
-/// swizzle is 0, `BI_SWIZZLE_H00` (printed `_.h00`), where [`Index::NULL`]
-/// has the identity.
-pub const NULL: Index = Index { swizzle: Swizzle::H00, ..Index::NULL };
 
 /// `I->seg == BI_SEG_UBO`.
 pub fn seg_is_ubo(i: &Instr) -> bool {

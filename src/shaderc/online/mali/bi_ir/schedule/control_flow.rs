@@ -19,7 +19,8 @@
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use super::{mod_name, note, num_successors};
+use super::note;
+use crate::bir::{mod_name, num_successors};
 use crate::{modifier, Shader, MODIFIERS};
 
 fn pos(s: &Shader, index: u32) -> usize {

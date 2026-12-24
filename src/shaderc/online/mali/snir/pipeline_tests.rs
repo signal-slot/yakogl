@@ -967,7 +967,7 @@ fn the_fragment_pipeline_on_the_committed_references() {
 /// `SNIR_V7_TEXTS` (a directory `nir_refs.sh --gpu g31 --sha-dir` wrote,
 /// for a sweep over more pairs than are committed; a tool for the porting
 /// work, the committed run reads the tree's).
-fn arch7_dir() -> String {
+pub(super) fn arch7_dir() -> String {
     std::env::var("SNIR_V7_TEXTS").unwrap_or(concat!(repo_root!(), "/tools/mali/testdata/v7").to_string())
 }
 
