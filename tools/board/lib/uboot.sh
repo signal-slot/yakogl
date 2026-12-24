@@ -274,7 +274,7 @@ run_uboot() {
     # the iMX95's console file is followed, never opened as a bridge or device
     if [ "$IMX95_HOOK" = 1 ]; then UCAP=0; fi
     if [ "$DRY" = 1 ]; then
-        case "$BOARD" in imx8mp | imx95 | x2) ;; *) [ "$AM62P_RING" = 1 ] || BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
+        case "$BOARD" in imx8mp | imx95 | x2) ;; *) BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
         if [ "$BOOT" = uboot-tftp ]; then
             NETBOOT_SERVER=${NETBOOT_SERVER:-HOST_IP}
             NETBOOT_TFTP_ROOT=${NETBOOT_TFTP_ROOT:-/TFTP_ROOT}; NETBOOT_TFTP_LOG=${NETBOOT_TFTP_LOG:-/TFTP_LOG}
@@ -288,12 +288,7 @@ run_uboot() {
         src=mmc
     fi
     if [ "$BOARD" = am62p ]; then
-        if [ "$AM62P_RING" = 1 ]; then
-            # the console is the image's RAM ring: no serial console is needed
-            am62p_ring_config "$IMG"
-        else
-            : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge, BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path> (the console file), or AM62P_IMAGE_CONSOLE=ramlog with AM62P_RAMLOG_ADDR and AM62P_RAMLOG_SIZE (the RAM ring of the image)}"
-        fi
+        : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge, BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path> (the console file)}"
         # a dEQP image (its summary line is in the image) can run until the RTI's
         # 600 s bound (CONFIG_YAKOGL_AM62P_WDT_SECONDS, docs/notes/pvr-3d-mipmap-hang.md)
         # fires and the board reboots: the bound counts from the reboot, so it
@@ -344,8 +339,6 @@ run_uboot() {
     take_lock
     bget st 'systemctl is-system-running --wait >/dev/null 2>&1; cat /proc/uptime' || die "the board's Linux does not answer"
     common_prechecks
-    # am62p ring console: python3 on the board, the ring's magic cleared
-    [ "$AM62P_RING" = 1 ] && am62p_ring_prep
     # x2: no update on trial, the env saved and every UNDO line printed before any change
     [ "$BOARD" = x2 ] && x2_uboot_prechecks "$file"
     if [ "$BOARD" = imx8mp ]; then
@@ -411,9 +404,7 @@ run_uboot() {
     if [ "$UCAP" = 1 ]; then imx8mp_capture_start "$src" "$file"; fi
     # the iMX95's console file: its bytes from here on are this run's
     if [ "$IMX95_HOOK" = 1 ]; then console_file_start; fi
-    if [ "$AM62P_RING" = 1 ]; then
-        note "$NAME: no console capture: the console is the image's RAM ring, read after the cycle"
-    elif [ "$BOARD" = am62p ] && uart_is_file; then
+    if [ "$BOARD" = am62p ] && uart_is_file; then
         # the leased console's file: followed, no bridge opened (env route only)
         am62p_file_capture "$src" "$file"
     elif [ "$BOARD" = am62p ]; then
@@ -496,9 +487,7 @@ run_uboot() {
         exit 0
     fi
     if [ "$DRY" = 1 ]; then
-        if [ "$AM62P_RING" = 1 ]; then
-            echo "DRY host\$ wait until ssh answers from a new boot (boot_id not the one read before the run), <= $((RUN_BOUND + RETURN_BOUND)) s from the reboot (RUN_BOUND $RUN_BOUND + RETURN_BOUND $RETURN_BOUND); an old boot_id until then is rc 5"
-        elif [ "$BOARD" = am62p ]; then
+        if [ "$BOARD" = am62p ]; then
             echo "DRY host\$ wait until a kernel starts after the cycle in <rundir>/console.ts (<= $RUN_BOUND s from the reboot), then ssh (<= $RETURN_BOUND s more)$(uart_is_file && echo "; then follow stopped, reading $(uart_shown) once more")"
         else
             echo "DRY host\$ wait until ssh answers from a new boot (uptime < time since the reboot), <= $RUN_BOUND s"
@@ -512,10 +501,6 @@ run_uboot() {
         if [ "$BOARD" != am62p ] && [ "$src" = net ]; then
             echo "DRY host\$ grep ' file=$file ' $NETBOOT_TFTP_LOG > <rundir>/tftp.txt"
         fi
-        if [ "$AM62P_RING" = 1 ]; then
-            echo "DRY board\$ sudo -n python3 - read $(am62p_ring_hex "$AM62P_RING_ADDR") $(am62p_ring_hex "$AM62P_RING_SIZE") < (the ring reader: mmap of /dev/mem) > <tmp>/ramlog.bin   # the region raw"
-            echo "DRY host\$ python3 -I tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py <tmp>/ramlog.bin > <rundir>/console.txt   # exit 3 no ring (magic, version), 4 truncated; '[ramlog: N bytes lost]' wrapped: each a failure"
-        fi
         if [ "$src" = mmc ] && [ "$PROBE" = 0 ]; then
             b "sudo -n rm -f $STAGE_DIR/$file"
             [ "$STAGE_BOOT" = 1 ] && b "sudo -n rmdir $STAGE_DIR"
@@ -525,10 +510,7 @@ run_uboot() {
     fi
 
     # 8. the cycle is over
-    if [ "$AM62P_RING" = 1 ]; then
-        # no console to scan: ssh from a new boot (boot_id changed)
-        am62p_ring_wait
-    elif [ "$BOARD" = am62p ]; then
+    if [ "$BOARD" = am62p ]; then
         # the capture's scan says the log has a kernel start after the first SPL,
         # and either no image ran or the image's reset came before it
         until python3 "$HERE/am62p_netboot_uart.py" scan "$RD/console.ts" --back 2>/dev/null; do
@@ -597,9 +579,6 @@ run_uboot() {
         if [ "$BOARD" = imx8mp ]; then snvs_read > "$RD/$REC_FILE"; else bbm_read > "$RD/$REC_FILE"; fi
         [ -s "$RD/$REC_FILE" ] && [ "$(wc -w < "$RD/$REC_FILE")" = 4 ] || rm -f "$RD/$REC_FILE"
         if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
-    elif [ "$AM62P_RING" = 1 ]; then
-        # the ring, once Linux is back from a new boot
-        if [ "$rcc" != 5 ]; then am62p_ring_read; else meta ramlog not_read; fi
     else
         console_from_ts
     fi
