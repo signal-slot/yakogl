@@ -301,9 +301,14 @@ pub fn push_ubo(
 /// sel_u_fau130 (`u30`'s at the program's start). A load with a reader in
 /// another block than its first reader's, or one a phi reads, has no
 /// reference and is refused ([`MaliError::UboFallback`]), as is a word
-/// that is not a plain fp32 or int32 one (an fp16 uniform's halves, Mesa's
-/// `LD_PKA.i16` / `.i48`; gl_FragCoord's y transform) and a load of more
-/// than four words.
+/// that is not a plain fp32 or int32 one (an fp16 uniform's two halves,
+/// Mesa's `.i48` of a vec3; gl_FragCoord's y transform) and a load of more
+/// than four words. A mediump float alone in its word (an fp16 row of one
+/// component, [`FauWord::UniformHalves`] without its high half) is Mesa's
+/// 16-bit `load_ubo`, loaded with `LD_PKA.i16` into the register's low
+/// half (measured: deqp_snir_ubo_r21, dEQP-GLES2 uniform_api.random.21,
+/// `u_var3` at 0x1F8 in both stages, read as `.h00` by an
+/// `FCMP_OR.v2f16`).
 fn keep_loads(
     p: &mut Prog<'_>,
     ubo: &super::select::UboLayout,
@@ -326,7 +331,10 @@ fn keep_loads(
         let block = p.ins[at].block;
         let reads = |i: &Ins| i.srcs().iter().filter_map(word_of).any(|x| x >= first && x <= last);
         let apart = p.as_slice().iter().any(|i| reads(i) && (i.block != block || i.op == Op::Phi));
-        if !plain || words > 4 || apart {
+        /* a mediump float alone in its word: Mesa's 16-bit `load_ubo`,
+         * `LD_PKA.i16` (bi_emit_load_ubo's `num_components * bit_size`) */
+        let half = words == 1 && matches!(ubo.fau(first), Some(FauWord::UniformHalves { hi: None, .. }));
+        if !(plain || half) || words > 4 || apart {
             return Err(MaliError::UboFallback);
         }
         /* above the attribute loads that stand directly before its first
@@ -344,7 +352,7 @@ fn keep_loads(
         }
         let ld = p.temp()?;
         let srcs = [Src::of(Idx::Const(4 * u32::from(first))), Src::of(Idx::Const(0))];
-        p.insert(at, Ins::new(Op::LdPka { words: words as u8, half: false }, &[Dest::ssa(ld)], &srcs))?;
+        p.insert(at, Ins::new(Op::LdPka { words: words as u8, half }, &[Dest::ssa(ld)], &srcs))?;
         at += 1;
         let mut lanes = [ld; 4];
         if words > 1 {

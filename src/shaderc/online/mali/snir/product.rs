@@ -101,6 +101,11 @@ pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
 pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'s>> {
     let vs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
     let fs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
+    /* the uniform blocks a stage loads from memory, kept for its record
+     * ([`run`]'s `kept`), in the scratch rather than on the stack */
+    let kept = scratch.alloc_filled(2, old_select::UboLayout::NONE).map_err(oom)?;
+    let (vs_ubo, fs_ubo) = kept.split_at_mut(1);
+    let (vs_ubo, fs_ubo) = (&mut vs_ubo[0], &mut fs_ubo[0]);
     /* the rest of the scratch is the runs': the caller's record (the old
      * front end, the reflection, the attribute rows: `mali::record`) is
      * made after them, in what `buf` gives back below, so nothing is kept
@@ -121,20 +126,21 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
     let mut peak = 0usize;
     let pos = {
         let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Vertex(Variant::Position), &mut vs_layout, vs_out, &mut marks);
+        let r = run(&a, src, Which::Vertex(Variant::Position), &mut vs_layout, vs_ubo, vs_out, &mut marks);
         peak = peak.max(a.peak());
         r?
     };
     let pos_words = pos.words + pos.no_psiz;
     let var = {
         let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Vertex(Variant::Varying), &mut vs_layout, &mut vs_out[pos_words..], &mut marks);
+        let r =
+            run(&a, src, Which::Vertex(Variant::Varying), &mut vs_layout, vs_ubo, &mut vs_out[pos_words..], &mut marks);
         peak = peak.max(a.peak());
         r?
     };
     let frag = {
         let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Fragment, &mut fs_layout, fs_out, &mut marks);
+        let r = run(&a, src, Which::Fragment, &mut fs_layout, fs_ubo, fs_out, &mut marks);
         peak = peak.max(a.peak());
         r?
     };
@@ -148,8 +154,10 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
     // to it any more (each run's arena is gone, and only words and Copy
     // records left them).
     unsafe { scratch.give_back(buf) };
-    let vs = vertex_code(&vs_out[..pos_words + var.words], &pos, &var, &frag.generic, vs_layout)?;
-    let fs = fragment_code(&fs_out[..frag.words], &frag, fs_layout)?;
+    let mut vs = vertex_code(&vs_out[..pos_words + var.words], &pos, &var, &frag.generic, vs_layout)?;
+    let mut fs = fragment_code(&fs_out[..frag.words], &frag, fs_layout)?;
+    vs.ubo = *vs_ubo;
+    fs.ubo = *fs_ubo;
     Ok(Program { vs, fs, scratch_peak: peak, vs_moved: pos.moved.union(&var.moved) })
 }
 
@@ -492,6 +500,7 @@ fn run<'a>(
     src: Sources<'_>,
     which: Which,
     layout: &mut fau::Layout,
+    kept: &mut old_select::UboLayout,
     out: &mut [u64],
     marks: &mut Marks,
 ) -> R<Run> {
@@ -557,7 +566,8 @@ fn run<'a>(
             // read again.
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            keep_loaded(kept, &ubo, c.ubo_loaded)?;
+            memory_loads(&p, c.ubo_loaded)?;
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
                 Variant::Varying => 0,
@@ -594,7 +604,8 @@ fn run<'a>(
             // SAFETY: as in the vertex arm (`generic` is Copy too).
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            keep_loaded(kept, &ubo, c.ubo_loaded)?;
+            memory_loads(&p, c.ubo_loaded)?;
             Ok(Run {
                 words: c.words,
                 no_psiz: 0,
@@ -709,12 +720,33 @@ fn cap_values(p: &mut crate::shaderc::online::mali::bir::Prog<'_>, sh: &Shader, 
 }
 
 /// A program that loads uniforms from memory (`LD_PKA`) needs the block's
-/// layout in its record (`MaliShader::ubo`), which this path does not
-/// make: refused. Its selection pushes every uniform word today.
-fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> R<()> {
-    if p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. })) {
+/// layout in its record (`MaliShader::ubo`): [`keep_loaded`] keeps it
+/// when `fau::push_ubo` left a load (`loaded`, uniform words past the
+/// FAU's 128, bi_opt_push_ubo.c:183-186). An `LD_PKA` without that is a
+/// load no block is kept for: refused.
+fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>, loaded: bool) -> R<()> {
+    if !loaded && p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. })) {
         return refuse("a uniform load from memory (the record's block layout is not made)");
     }
+    Ok(())
+}
+
+/// Keep the stage's uniform block `ubo` in `kept` (the record's
+/// `MaliShader::ubo`, which the frame uploads as uniform buffer 0) when the
+/// run's program loads from it (`loaded`), as the old path's
+/// `compile_stage` does (mod.rs `keep_block`). The vertex shader's two
+/// variants keep one block: a second one must have the same rows.
+fn keep_loaded(kept: &mut old_select::UboLayout, ubo: &old_select::UboLayout, loaded: bool) -> R<()> {
+    if !loaded {
+        return Ok(());
+    }
+    if !kept.as_slice().is_empty() {
+        if kept.as_slice() != ubo.as_slice() {
+            return refuse("two vertex variants loading uniform blocks of different rows");
+        }
+        return Ok(());
+    }
+    super::super::keep_block(kept, ubo)?;
     Ok(())
 }
 

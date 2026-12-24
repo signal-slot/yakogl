@@ -481,12 +481,11 @@ fn finish_passes_nir(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    /* a load past the FAU stays refused on this path (snir/product.rs
-     * keeps no block for it) */
-    if early_passes_nir(p, fau_layout, fragment, ubo, scratch)? {
-        return Err(MaliError::UboFallback);
-    }
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    /* a load past the FAU's 128 words stays an `LD_PKA` from uniform
+     * buffer 0, and the caller keeps the block (snir/product.rs `run`) */
+    let ubo_loaded = early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    let c = finish_tail(p, fau_layout, fragment, scratch, out, marks)?;
+    Ok(Compiled { ubo_loaded, ..c })
 }
 
 /// The passes Mesa runs between selection and the modifier propagation,
