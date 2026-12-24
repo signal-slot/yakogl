@@ -47,6 +47,7 @@ bifrost_tri_tests.rs` writes them).
 | `uapi_pins.c`, `uapi_pins.sh`, `uapi_pins.expected` | the C compiler's sizes, offsets, ioctl numbers and constants for the header, which the `uapi` tests compare with |
 | `job_ref.c`, `job_ref.sh`, `job_ref.expected` | Mesa's own packer for the `job` tests' cases, which those tests compare with |
 | `src/jm_walk.rs`, `src/bin/jm_ref_cut.rs` | the v7 job-chain walker that prints a frame as `path: value` lines, and the tool that cuts Mesa's dumped memory into an excerpt |
+| `src/kick_dump.rs` | `PF_KICK_DUMP`: a kick's frame walked and its bytes in hex as it is submitted, by the OSAL and the mock (`pf_gltest`, below) |
 | `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
 | `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs` | the GL triangle through the library (below), and its host test over a G31 mock OSAL |
 | `src/mock_g31.rs` | the G31 mock OSAL: answers as the board's panfrost does and keeps every buffer and kick (the host tests' and `pf_gltest --mock`'s) |
@@ -389,6 +390,13 @@ counts the ones whose exception status is not DONE (as Mesa's
 `PAN_MESA_DEBUG=sync` does, `pandecode_abort_on_fault`); the first one is
 printed as `pf_gltest: job fault: ...`, and a case with any is a FAULT.
 The node is `YAKOGL_MALI_DEV`, else `/dev/dri/renderD128`.
+
+`PF_KICK_DUMP=all` (or `PF_KICK_DUMP=14,15`, the OSAL's kick numbers
+from 1, as a `job fault: kick N` line names them) prints each such kick's
+frame as it is submitted (`src/kick_dump.rs`): the chains walked by
+`src/jm_walk.rs`, then every byte the walk read, in hex at its GPU
+address, each line `pf_kick N: `. On the board it is what to send back
+with a faulted kick; under `--mock` it is the same frame on the host.
 
 `--mock` runs every child on the G31 mock OSAL instead, on any host: no
 GPU runs the kicks, so a case's pixel checks read what the CPU wrote and

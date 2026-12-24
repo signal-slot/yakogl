@@ -482,6 +482,16 @@ unsafe extern "C" fn o_submit(kick: *const c_void, len: usize) -> i64 {
         let mut list: Vec<&Bo<'static>> = s.bos.values().chain(s.windowed.values()).collect();
         list.extend(s.pending.iter().map(|(b, _)| b));
         list.push(&s.heap);
+        /* `PF_KICK_DUMP`: the kick's frame as the GPU is given it */
+        if crate::kick_dump::wanted(s.submitted + 1) {
+            let mut mem = crate::jm_walk::Memory::new();
+            for b in list.iter().filter(|b| !b.cpu_ptr().is_null()) {
+                // SAFETY: a live buffer's whole CPU mapping.
+                let bytes = unsafe { std::slice::from_raw_parts(b.cpu_ptr(), b.size as usize) };
+                mem.add(b.gpu().get(), bytes.to_vec());
+            }
+            crate::kick_dump::print(s.submitted + 1, &k, &mem);
+        }
         let mut prev: Option<Syncobj<'static>> = None;
         let mut vtc = None;
         for (jc, req, after) in jobs {

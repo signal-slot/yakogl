@@ -20,3 +20,8 @@ preload_stencil ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --dep
 clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
 clear_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-mask 1,0,1,0
 clear_depth_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear depth --second-clear-scissor 8,4,40,30
+# the frame shaders on a target of no whole tile (600 is not a multiple of
+# 16 or 32): gl_test case 168's second pass (a kept target and stencil)
+preload_stencil_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil --second-clear depth
+preload_zs_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil
+preload_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame

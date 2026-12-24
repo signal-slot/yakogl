@@ -21,6 +21,7 @@ pub mod gl_scene;
 pub mod gl_tri;
 pub mod jm_walk;
 pub mod job;
+pub mod kick_dump;
 pub mod mock_g31;
 pub mod osal;
 pub mod tri;

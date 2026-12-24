@@ -567,12 +567,53 @@ struct OpenFrame {
 /// a frame in flight may still write it back, and the queue runs frames in
 /// order, so a buffer given to another pair is written by its later frames
 /// after the earlier frame's write-back.
+///
+/// The layout is linear D24S8, one 32-bit word a pixel, the depth in the
+/// low 24 bits, row 0 at GL's y 0, `pitch` words a row ([`zs_pitch`]): the
+/// one row pitch the frames' write-back and preloads, the depth views and
+/// every CPU read and write of the buffer use.
 #[derive(Clone, Copy)]
 struct ZsBuf {
     ds_id: u32,
     w: u32,
     h: u32,
+    /// Words a row, `w` or more ([`zs_pitch`]).
+    pitch: u32,
     mem: OsalGpuMem,
+}
+
+impl ZsBuf {
+    /// The row stride in bytes.
+    fn row_stride(&self) -> u32 {
+        4 * self.pitch
+    }
+
+    /// The words the buffer's `h` rows take.
+    fn words(&self) -> usize {
+        (self.pitch as usize).saturating_mul(self.h as usize)
+    }
+}
+
+/// The row pitch in words of a depth/stencil buffer `w` pixels wide on this
+/// GPU. On arch 7 its rows are a multiple of 64 bytes, as Mesa lays out
+/// every linear and tiled surface from arch 7 on
+/// (`pan_linear_or_tiled_row_align_req` is 64 for Z24_UNORM_S8_UINT and
+/// S8_UINT, Mesa 26.2.1 src/panfrost/lib/pan_layout.h:164-230; a pitch
+/// that is not is refused, src/panfrost/lib/pan_mod.c:741-750), and the
+/// G31's depth/stencil preload reads the buffer as a texture. A frame that
+/// preloaded the stencil of a 600-wide buffer at 2400 bytes a row never
+/// finished on the board (gl_test case 168, issue #31625); the row stride
+/// was its only difference from Mesa's frame (tools/mali/panfrost/jm_ref/gl
+/// `preload_stencil_600`). On arch 10 the rows stay `4 * w` bytes, the
+/// G610's byte-pinned frames' layout: Mesa asks 64 bytes there too, and
+/// the G610 passes case 168 at 2400 (a change of its own, with its frames
+/// re-pinned, if it is to follow).
+fn zs_pitch(g: &MaliState, w: u32) -> u32 {
+    if g.jm.is_some() {
+        w.next_multiple_of(TEXTURE_ROW_ALIGN / 4)
+    } else {
+        w
+    }
 }
 
 /// One GL object's plane: (object, its storage generation, depth 0 or
@@ -602,7 +643,7 @@ const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane
 const DS_WRITE_PAIR: u32 = 0x8000;
 /// The planes kept: a depth and a stencil for each depth/stencil buffer.
 const PLANES: usize = 2 * ds_retention::DS_SLOTS;
-const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, mem: OsalGpuMem::ZERO };
+const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, pitch: 0, mem: OsalGpuMem::ZERO };
 
 /// Where the four samples of a 4x target are kept between frames, one plane
 /// a sample ([`frame::SampleStore`]), as Mesa keeps a multisampled surface
@@ -3208,7 +3249,8 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u3
     if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == ds_id && z.w == ds_w && z.h == ds_h) {
         return Ok(i);
     }
-    let bytes = 4 * ds_w as usize * ds_h as usize;
+    let pitch = zs_pitch(g, ds_w);
+    let bytes = 4 * pitch as usize * ds_h as usize;
     /* a free entry whose memory holds it, else one with none. An entry is
      * free when it holds nothing GL keeps (ds_retention): no live plane is
      * in its pair's buffer and the open frame does not use it, so a pair
@@ -3235,7 +3277,7 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u3
     for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == ds_id) {
         z.ds_id = 0;
     }
-    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, mem: g.zsbufs[i].mem };
+    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, pitch, mem: g.zsbufs[i].mem };
     let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == ds_id).count();
     if held > g.zs_high_water {
         g.zs_high_water = held;
@@ -3253,14 +3295,14 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u3
 /// it).
 ///
 /// The layout is the one `mali_depth_resolve` reads, written the other
-/// way: linear D24S8 at `4 * w` bytes a row, depth in the low 24 bits
+/// way: linear D24S8 at `ZsBuf::pitch` words a row, depth in the low 24 bits
 /// ([`ds_retention::depth_unorm24`]), each word's stencil byte kept, row 0
 /// at GL's y 0. Every submitted frame is waited for first: the pair may be
 /// given a buffer whose earlier pair's frame is still writing it back
 /// (`ZsBuf`: memory moves between pairs while frames are in flight).
 ///
 /// `Err` is the draw's errno: the buffer's (`zs_buffer`), a wait that
-/// failed, `-EINVAL` for a buffer shorter than `4 * w * h` bytes or with no
+/// failed, `-EINVAL` for a buffer shorter than `4 * pitch * h` bytes or with no
 /// CPU view, or every plane entry holding a plane GL keeps.
 fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) -> Result<(), Fail> {
     let (id, gen) = key.objects[ds_retention::DEPTH];
@@ -3270,8 +3312,7 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     }
     let buf = zs_buffer(g, key)?;
     let z = g.zsbufs[buf];
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let bytes = z.words().saturating_mul(4);
     if z.mem.cpu.is_null() || bytes == 0 || bytes > z.mem.size {
         return Err(Fail::Errno(-EINVAL));
     }
@@ -3279,10 +3320,10 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     // above), which no frame writes (every one was waited for, none open).
     let words = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, zw * zh)
+        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, z.words())
     };
-    let cols = zw.min(t.w as usize);
-    for (y, row) in words.chunks_exact_mut(zw).take(t.h as usize).enumerate() {
+    let cols = (z.w as usize).min(t.w as usize);
+    for (y, row) in words.chunks_exact_mut(z.pitch as usize).take(t.h as usize).enumerate() {
         for (x, w) in row[..cols].iter_mut().enumerate() {
             *w = (*w & 0xff00_0000) | t.unorm24(x as u32, y as u32);
         }
@@ -3310,13 +3351,13 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
 /// this pair's buffer back, as [`seed_depth`] does), then the plane's bits
 /// of each word are copied, the depth's low 24 or the stencil's high 8,
 /// each word's other plane kept, over the rows and columns both buffers
-/// have (the same linear D24S8 at `4 * w` bytes a row). The other pair's
+/// have (the same linear D24S8 at `ZsBuf::pitch` words a row). The other pair's
 /// buffer is left as it is: its entry no longer names the plane, so a later
 /// frame of that pair takes the plane back the same way.
 ///
 /// `Err`: [`NOT_BUILT_ZS_ELSEWHERE`] when no buffer holds the plane any more
 /// (its pair's entry was given up), a wait's errno, `-EINVAL` for a buffer
-/// shorter than its `4 * w * h` bytes or with no CPU view, or every plane
+/// shorter than its `4 * pitch * h` bytes or with no CPU view, or every plane
 /// entry holding a plane GL keeps.
 fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> Result<(), Fail> {
     let (id, gen) = key.objects[aspect];
@@ -3332,14 +3373,14 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
         return Err(Fail::Errno(rc));
     }
     let (s, d) = (g.zsbufs[src], g.zsbufs[buf]);
-    let words = |z: &ZsBuf| (z.w as usize).saturating_mul(z.h as usize);
+    let words = |z: &ZsBuf| z.words();
     for z in [&s, &d] {
         if z.mem.cpu.is_null() || words(z) == 0 || words(z).saturating_mul(4) > z.mem.size {
             return Err(Fail::Errno(-EINVAL));
         }
     }
     // SAFETY: two live, CPU-mapped allocations of different entries (`src`
-    // is not `buf`), each of at least `4 * w * h` bytes (checked above),
+    // is not `buf`), each of at least `4 * pitch * h` bytes (checked above),
     // which no frame writes: every submitted one was waited for, and the
     // open frame's write-back runs only after its submit.
     let (from, to) = unsafe {
@@ -3351,9 +3392,8 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
         )
     };
     let mask = if aspect == ds_retention::DEPTH { 0x00ff_ffff } else { 0xff00_0000 };
-    let (sw, dw) = (s.w as usize, d.w as usize);
-    let cols = sw.min(dw);
-    for (src_row, dst_row) in from.chunks_exact(sw).zip(to.chunks_exact_mut(dw)) {
+    let cols = (s.w as usize).min(d.w as usize);
+    for (src_row, dst_row) in from.chunks_exact(s.pitch as usize).zip(to.chunks_exact_mut(d.pitch as usize)) {
         for (w, &v) in dst_row[..cols].iter_mut().zip(&src_row[..cols]) {
             *w = (*w & !mask) | (v & mask);
         }
@@ -3716,7 +3756,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
             };
             Some(frame::ZsAttachment {
                 gpu: buf.mem.gpu,
-                row_stride: 4 * buf.w,
+                row_stride: buf.row_stride(),
                 clear_depth: f32::from_bits(value(z.start[0], 1.0f32.to_bits())),
                 clear_stencil: value(z.start[1], 0) as u8,
             })
@@ -4432,7 +4472,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
 ///
 /// The plane is in the buffer of the attachment pair whose frame last drew
 /// it (`PlaneEntry::ds_id`, its `ZsBuf`): the frame's Z/S write-back,
-/// linear D24S8 at `4 * w` bytes a row, the depth in the low 24 bits of
+/// linear D24S8 at `ZsBuf::pitch` words a row, the depth in the low 24 bits of
 /// each word and the stencil in the high byte (`frame::ZsAttachment`;
 /// Mesa's buffer for case 169 has the same layout, `ZS Write Format: D24S8`,
 /// `Row Stride: 256` for 64 wide, row 0 holding GL's bottom row,
@@ -4447,7 +4487,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
 /// buffer since given to another pair: the texels stay as they were);
 /// -EBUSY when the open frame still draws into it (the GL core submits and
 /// waits first, so this is a defect check); -EINVAL for a buffer shorter
-/// than its pair's `4 * w * h` bytes. No sample count is involved: a depth
+/// than its pair's `4 * pitch * h` bytes. No sample count is involved: a depth
 /// texture is a single-sampled attachment, and the 4x frame's Z/S is
 /// written back averaged into the same single-sampled layout.
 ///
@@ -4476,8 +4516,8 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
     let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
         return 1;
     };
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let (zw, zh, zp) = (z.w as usize, z.h as usize, z.pitch as usize);
+    let bytes = z.words().saturating_mul(4);
     if bytes == 0 || bytes > z.mem.size {
         return -EINVAL;
     }
@@ -4485,13 +4525,13 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
     // above), which no pending kick writes (the GL core waited).
     let words = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh)
+        core::slice::from_raw_parts(z.mem.cpu as *const u32, z.words())
     };
     // SAFETY: the caller's contract.
     unsafe {
         ds_retention::write_depth_texels(dst, w, h, pitch, |x, y| {
             ((x as usize) < zw && (y as usize) < zh)
-                .then(|| ds_retention::unorm24_depth(words[y as usize * zw + x as usize]))
+                .then(|| ds_retention::unorm24_depth(words[y as usize * zp + x as usize]))
         })
     };
     0
@@ -4540,8 +4580,7 @@ pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: 
     let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
         return 1;
     };
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let bytes = z.words().saturating_mul(4);
     if bytes == 0 || bytes > z.mem.size {
         return -EINVAL;
     }
@@ -4550,9 +4589,9 @@ pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: 
     // the caller's.
     let (words, out) = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        (core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh), core::slice::from_raw_parts_mut(dst, len))
+        (core::slice::from_raw_parts(z.mem.cpu as *const u32, z.words()), core::slice::from_raw_parts_mut(dst, len))
     };
-    ds_retention::d24s8_stencil_rows(words, zw, 1, 1, z.w, z.h, out, w, h, pitch);
+    ds_retention::d24s8_stencil_rows(words, z.pitch as usize, 1, 1, z.w, z.h, out, w, h, pitch);
     0
 }
 
@@ -4673,7 +4712,7 @@ pub unsafe extern "C" fn mali_ds_write(
                 Err(f) => return fail_errno(f),
             };
             let z = g.zsbufs[b];
-            let n = (pw as usize).saturating_mul(ph as usize);
+            let n = z.words();
             if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
                 return -EINVAL;
             }
@@ -4692,8 +4731,8 @@ pub unsafe extern "C" fn mali_ds_write(
         }
     };
     let z = g.zsbufs[buf];
-    let zw = z.w as usize;
-    let n = zw.saturating_mul(z.h as usize);
+    let zw = z.pitch as usize;
+    let n = z.words();
     if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
         return -EINVAL;
     }
@@ -4728,7 +4767,7 @@ pub unsafe extern "C" fn mali_ds_write(
 
 /// Where a depth texture's rendered depth is read in place: the linear
 /// D24S8 buffer of the attachment pair whose frame stored it (`ZsBuf`,
-/// `4 * w` bytes a row, the depth in the low 24 bits, row 0 at GL's y 0:
+/// `ZsBuf::pitch` words a row, the depth in the low 24 bits, row 0 at GL's y 0:
 /// the layout [`mali_depth_resolve`] reads).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DepthView {
@@ -4769,7 +4808,7 @@ fn depth_view(g: &MaliState, id: u32, w: u32, h: u32, frame: Option<&TargetKey>)
         return None;
     }
     let z = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null() && z.mem.gpu != 0)?;
-    let row_stride = w.checked_mul(4)?;
+    let row_stride = z.row_stride();
     let bytes = (row_stride as usize).checked_mul(h as usize)?;
     let fits = (z.w, z.h) == (w, h) && bytes != 0 && bytes <= z.mem.size;
     let aligned = row_stride % TEXTURE_ROW_ALIGN == 0 && z.mem.gpu % u64::from(TEXTURE_ROW_ALIGN) == 0;

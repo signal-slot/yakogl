@@ -107,7 +107,15 @@ unsafe extern "C" fn m_submit(kick: *const c_void, len: usize) -> i64 {
     let k = unsafe { *kick.cast::<OsalMaliJobKick>() };
     with(|m| {
         m.kicks.push(k);
-        m.kicks.len() as i64
+        let n = m.kicks.len();
+        if crate::kick_dump::wanted(n as i64) {
+            let mut mem = crate::jm_walk::Memory::new();
+            for (gpu, bytes, _) in &m.bufs {
+                mem.add(*gpu, bytes.to_vec());
+            }
+            crate::kick_dump::print(n as i64, &k, &mem);
+        }
+        n as i64
     })
 }
 

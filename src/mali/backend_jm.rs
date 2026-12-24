@@ -561,7 +561,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
             let value = |s: Start, default: u32| if let Start::Value(v) = s { v } else { default };
             Some(frame::ZsAttachment {
                 gpu: buf.mem.gpu,
-                row_stride: 4 * buf.w,
+                row_stride: buf.row_stride(),
                 clear_depth: f32::from_bits(value(z.start[0], 1.0f32.to_bits())),
                 clear_stencil: value(z.start[1], 0) as u8,
             })

@@ -28,6 +28,16 @@ use super::preload::{self, Preload, INVALID_PRELOAD};
 /// A frame the builder does not build yet.
 pub const NOT_BUILT_TARGET: &str =
     "mali jm frame: only a single-sampled RGBA8, XRGB8888 or RGB565 colour target is built";
+/// The target's or the depth/stencil buffer's rows are not a multiple of 64
+/// bytes. Mesa lays out every linear surface so from arch 7 on
+/// (`pan_linear_or_tiled_row_align_req`, Mesa 26.2.1
+/// src/panfrost/lib/pan_layout.h:164-230) and refuses one that is not
+/// (src/panfrost/lib/pan_mod.c:741-750); the frame shaders read both as
+/// textures. A depth/stencil preload of a buffer 2400 bytes a row never
+/// finished on the G31 (gl_test case 168, issue #31625), the stride its
+/// only difference from Mesa's frame.
+pub const INVALID_ROW_STRIDE: &str =
+    "mali jm frame: a target or depth/stencil buffer whose rows are not a multiple of 64 bytes";
 /// The thread storage given at the frame's end is missing, too small or
 /// not 16-byte aligned for the frame's programs.
 pub const INVALID_THREAD_STORAGE: &str =
@@ -42,6 +52,10 @@ pub const G31_TILE_BUDGET: TileBudget = TileBudget { colour: 8192 / 2, z: 8192 /
 
 /// `pan_max_effective_tile_size` below arch 10 (L/pan_props.h:84-93).
 const MAX_EFFECTIVE_TILE: u32 = 16 * 16;
+
+/// The row alignment of a linear surface from arch 7 on
+/// (`pan_linear_or_tiled_row_align_req`, L/pan_layout.h:164-230).
+const ROW_ALIGN: u32 = 64;
 
 /// `PAN_BIN_LEVEL_COUNT` (L/pan_desc.h).
 const BIN_LEVELS: usize = 12;
@@ -315,6 +329,10 @@ pub fn end_frame_preloaded(
     storage: Option<ThreadStorage>,
     preload: &Preload,
 ) -> Result<FrameEnd, FrameError> {
+    let rows_ok = |stride: u32| stride.is_multiple_of(ROW_ALIGN);
+    if !rows_ok(open.target.row_stride) || open.zs.is_some_and(|z| !rows_ok(z.row_stride)) {
+        return Err(FrameError::Invalid(INVALID_ROW_STRIDE));
+    }
     let keep_colour = open.clear.colour.is_none();
     let keep_zs = preload.zs.is_some();
     let kept = preload::zs_planes(preload);
@@ -469,6 +487,36 @@ mod tests {
         /* pf_tri's trace: "Effective Tile Size: 256", "Color Buffer
          * Allocation: 1024" for one RGBA8 target */
         assert_eq!(tile_size(G31_TILE_BUDGET, 4, 1), (256, 1024));
+    }
+
+    #[test]
+    fn rows_not_on_64_bytes_are_refused() {
+        /* gl_test case 168: a 600-wide depth/stencil buffer at 4 bytes a
+         * pixel, 2400 bytes a row (Mesa's: 2432) */
+        let mut mem = vec![0u8; 64 * 1024];
+        let mut arena = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
+        let ctx = Context {
+            heap: HeapRange { base: 0x8000_0000, size: 128 << 20 },
+            sample_positions: 0x2000_0000,
+            tiler_max_levels: 2,
+            tile_budget: G31_TILE_BUDGET,
+        };
+        let target = Target {
+            gpu: 0x3000_0000,
+            width: 600,
+            height: 600,
+            row_stride: 2432,
+            format: TargetFormat::Rgba8888,
+            samples: 1,
+        };
+        let clear = Clear { colour: Some([0.0, 0.0, 0.0, 1.0]) };
+        let zs = |row_stride| ZsAttachment { gpu: 0x4000_0000, row_stride, clear_depth: 1.0, clear_stencil: 0 };
+        let mut open = begin_frame(target, Some(zs(2400)), clear).unwrap();
+        assert_eq!(end_frame(&mut arena, &ctx, &mut open, None).unwrap_err(), FrameError::Invalid(INVALID_ROW_STRIDE));
+        let mut open = begin_frame(Target { row_stride: 2400, ..target }, None, clear).unwrap();
+        assert_eq!(end_frame(&mut arena, &ctx, &mut open, None).unwrap_err(), FrameError::Invalid(INVALID_ROW_STRIDE));
+        let mut open = begin_frame(target, Some(zs(2432)), clear).unwrap();
+        assert!(end_frame(&mut arena, &ctx, &mut open, None).is_ok());
     }
 
     #[test]
