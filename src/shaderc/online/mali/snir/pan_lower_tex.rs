@@ -159,6 +159,15 @@ fn build_cube_coord2_face(b: &mut Builder, coord: DefId) -> R<DefId> {
     Ok(vec(b, &[s, t, face])?)
 }
 
+/// Whether a cube look-up of `sh` is read as the 2D array of the cube's six
+/// faces (not Mesa's, docs/notes/mali-cube-noseam.md): a vertex shader's,
+/// in a build that reports ES 2.0, as the old path's vertex walk reads it
+/// (`mali::vertex_cubes_as_layers`). The record names its descriptor index
+/// in `MaliShader::cube_layers` (select.rs, snir/product.rs).
+fn cube_as_layers(sh: &Shader) -> bool {
+    sh.stage == super::Stage::Vertex && super::super::vertex_cubes_as_layers()
+}
+
 /// `build_cube_desc` (:117-134): the cube map descriptor's two words, S
 /// with the face in its top three bits and T.
 fn build_cube_desc(b: &mut Builder, coord: DefId) -> R<DefId> {
@@ -247,7 +256,21 @@ fn va_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
     }
     let coord_comps = tex.coord_components - is_array as u8;
     if let Some(c) = coord {
-        if dim == SamplerDim::Cube {
+        if dim == SamplerDim::Cube && !is_array && cube_as_layers(b.sh) {
+            /* not Mesa's: the six-layer read (docs/notes/mali-cube-noseam.md),
+             * S, T, then the face as the layer of the cube's 2D array view,
+             * `u2f32(face >> 29)`; the look-up stays a cube with the array
+             * bit, which the selection reads as that view */
+            let coord2_face = build_cube_coord2_face(&mut b, c)?;
+            sr[0] = channel(&mut b, coord2_face, 0)?;
+            sr[1] = channel(&mut b, coord2_face, 1)?;
+            let face = channel(&mut b, coord2_face, 2)?;
+            let shift = b.imm(32, 29)?;
+            let index = b.alu(NirOp::Ushr, &[face.into(), shift.into()])?;
+            sr[2] = b.alu(NirOp::U2f32, &[index.into()])?;
+            count_sr = 3;
+            fl |= flags::ARRAY_ENABLE;
+        } else if dim == SamplerDim::Cube {
             let desc = build_cube_desc(&mut b, c)?;
             sr[0] = channel(&mut b, desc, 0)?;
             sr[1] = channel(&mut b, desc, 1)?;
