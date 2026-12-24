@@ -165,3 +165,22 @@ fn pack_one(stem: &str, text: &str, code: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// TEXC's register format is not printed: a 32-bit result shows only as
+/// four destination registers (`32x4`, `r0:r1:r2:r3`), and reads back so, with
+/// the count of registers it writes and its print kept.
+#[test]
+fn texc_register_format_from_the_destination_count() {
+    for (line, regs) in [
+        ("32x4    %27 = TEXC.lod_mode %25^, %17^, %15^, #0xf0407800, sr_count:1, sr_count_2:0", 4),
+        ("32x2    %27 = TEXC.lod_mode %25^, %17^, %15^, #0xf0407800, sr_count:1, sr_count_2:0", 2),
+        ("        r0:r1:r2:r3 = TEXC.skip r2, r1, r0, #0xf0507800, sr_count:1, sr_count_2:0", 4),
+        ("        r2:r3 = TEXC.skip r2, r1, r0, #0xf0507800, sr_count:1, sr_count_2:0", 2),
+    ] {
+        let ins = parse::instr(line).unwrap();
+        assert_eq!(ins.count_write(0), regs, "{line}");
+        let mut out = String::new();
+        print::write_instr(&mut out, &ins);
+        assert_eq!(out.trim_end_matches('\n'), line);
+    }
+}

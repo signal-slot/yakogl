@@ -15,7 +15,9 @@
 //! What the text does not say (lib.rs) is filled in so: a `^` is
 //! `kill_ssa` on an SSA value and `discard` elsewhere; `m<n>` is a register
 //! in memory; the widths before the destinations are not read (the
-//! instruction's fields decide them, and the printer writes them again);
+//! instruction's fields decide them, and the printer writes them again),
+//! except that a `TEXC`'s first destination of 4 registers gives its
+//! unprinted register format `f32`;
 //! a tuple's FAU index, a clause's flush-to-zero and message type and the
 //! constants past its count are zero and none; a register operand's count is checked to be consecutive
 //! registers and otherwise not kept (the instruction's fields decide it).
@@ -35,6 +37,9 @@ pub struct ParseError {
 }
 
 type R<T> = Result<T, String>;
+
+/// `BI_REGISTER_FORMAT_F32`, the value of `register_format`'s `f32`.
+const REGFMT_F32: u8 = 1;
 
 /// The options a modifier prints as: (text, value), the longest text
 /// first, so that a shorter option that is a prefix of a longer one is
@@ -213,15 +218,30 @@ fn read_operand(s: &str, mods: &[u8]) -> R<Vec<(Index, u32, Vec<u8>)>> {
 pub fn instr(line: &str) -> R<Instr> {
     // the destination widths, then the padding to 8 columns (or one space)
     let body = line.trim_start_matches(|c: char| c.is_ascii_digit() || c == 'x' || c == ',');
+    let widths = &line[..line.len() - body.len()];
     let body = body.trim_start_matches(' ');
     let (dests, rest) = match body.find(" = ") {
         Some(p) => (Some(&body[..p]), &body[p + 3..]),
         None => (None, body),
     };
     let mut dest = Vec::new();
+    // the first destination's register count, as its width (an SSA value)
+    // or its register range shows it
+    let mut dest0_regs = None;
     if let Some(d) = dests {
         for item in d.split(", ") {
             let r = read_operand(item, &[])?;
+            if dest.is_empty() {
+                dest0_regs = match r[0].0.ty {
+                    IndexType::Register => Some(r[0].1),
+                    IndexType::Normal => match widths.split(',').next() {
+                        Some("32") => Some(1),
+                        Some(w) => w.strip_prefix("32x").and_then(|n| n.parse().ok()),
+                        None => None,
+                    },
+                    _ => None,
+                };
+            }
             dest.push(r[0].0);
         }
     }
@@ -245,7 +265,14 @@ pub fn instr(line: &str) -> R<Instr> {
     cands.sort_by(|a, b| OPS[*b as usize].name.len().cmp(&OPS[*a as usize].name.len()));
     for op in cands {
         match instr_as(op, &head[OPS[op as usize].name.len()..], tail, &dest, target) {
-            Ok(i) => return Ok(i),
+            Ok(mut i) => {
+                // TEXC's register format is not printed; without sr_count_2
+                // it decides the first destination's count (lib.rs)
+                if (op == opc::TEXC || op == opc::TEXC_DUAL) && i.imm("sr_count_2") == 0 && dest0_regs == Some(4) {
+                    i.register_format = REGFMT_F32;
+                }
+                return Ok(i);
+            }
             Err(e) => errors.push(format!("{}: {e}", OPS[op as usize].name)),
         }
     }
