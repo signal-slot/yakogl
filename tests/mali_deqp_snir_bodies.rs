@@ -55,18 +55,15 @@ const LOWERED: &[&str] = &[
     "deqp_snbody_tan_vs_mediump_vec4",
     "deqp_snbody_atan_vs_mediump_vec4",
     "deqp_snbody_asin_fs_mediump_vec3",
+    "deqp_snbody_atan_fs_mediump_atan2vec3",
 ];
 
 /// The programs the path compiles to Mesa's words while the product
 /// refuses them, each with the product's gap.
 const PATH_ONLY: &[(&str, &str)] = &[];
 
-/// mediump atan(y, x) of three lanes: `nir_atan2`'s body is built; the
-/// Valhall selection of its 16-bit lane pairs is not lowered yet.
-const ATAN2_V16: &str = "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet";
-
 /// The programs the path refuses, each with its refusal's text.
-const REFUSED: &[(&str, &str)] = &[("deqp_snbody_atan_fs_mediump_atan2vec3", ATAN2_V16)];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
