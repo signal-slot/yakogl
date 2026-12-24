@@ -227,6 +227,16 @@ vivante-depth-guard = ["gpu-vivante", "yakogl-vivante?/vivante-depth-guard"]
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st", "yakogl-vivante?/vivante-st"]
+# The i.MX 8M Nano's GPU, a GC7000UL of revision 0x6203 (NXP's hwdb row
+# `gc7000ULN_v122`; the 8M Nano EVK, issue #7), in place of the i.MX8MP's
+# revision 0x6204: the same `vivante/` back end and shader table, built with
+# `vivante::profile::GC7000UL_IMX8MN` as `profile::ACTIVE`. That row's limits
+# and bits equal the i.MX8MP's, so only the ids and the backend's name differ
+# (docs/notes/imx8mn-gc-differences.md). It implies `gpu-vivante`; it and
+# `vivante-st` exclude each other (src/core/gpu/vivante/profile.rs). Without
+# it the i.MX8MP's and the ST's streams are what they were
+# (tests/vivante_imx8mn_profile.rs).
+vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn", "yakogl-shaderc/vivante-imx8mn", "yakogl-vivante?/vivante-imx8mn"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and

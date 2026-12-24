@@ -4,8 +4,9 @@
 //! limits and the feature bits of its hardware database row, and the line
 //! width range the GL core reports for it.
 //!
-//! Two parts of the same family: the i.MX8MP's GC7000UL, which the backend
-//! was written for and the only one it has run on, and the STM32MP257F's
+//! Three parts of the same family: the i.MX8MP's GC7000UL, which the backend
+//! was written for, the i.MX 8M Nano's GC7000UL of revision 0x6203 (below),
+//! and the STM32MP257F's
 //! `GCNANOULTRA31_VIP2` (model 0x8000, revision 0x6205, product 0x80003,
 //! eco 0, read on the board under ST's Linux, issue #1281). Every value is
 //! from Mesa 26.2.1's copies of the vendors' databases (tag mesa-26.2.1):
@@ -14,10 +15,18 @@
 //! the `GCNANOULTRA31_VIP2` entry at :4720. The comparison is section 3 of
 //! docs/notes/pre-study-stm32mp257f-dk.md.
 //!
-//! The backend is built for one part, [`ACTIVE`]: the i.MX8MP's, or the
-//! STM32MP257F's with the `vivante-st` feature (Cargo.toml). Nothing carries
-//! the GPU's identity to the backend at run time yet, so the part is chosen
-//! when the library is built.
+//! The i.MX 8M Nano's part (model 0x7000, revision 0x6203, product 0x70003,
+//! eco 0, customer 0x4, read from its registers on the 8M Nano EVK,
+//! docs/notes/pre-study-imx8mn-evk.md section 1.2) is NXP's `gc7000ULN_v122`
+//! entry at :17945 of the same file; it differs from the i.MX8MP's row in
+//! the revision, the customer id and four bits no field here holds
+//! (docs/notes/imx8mn-gc-differences.md).
+//!
+//! The backend is built for one part, [`ACTIVE`]: the i.MX8MP's, the
+//! STM32MP257F's with the `vivante-st` feature, or the i.MX 8M Nano's with
+//! the `vivante-imx8mn` feature (Cargo.toml; the two exclude each other).
+//! Nothing carries the GPU's identity to the backend at run time yet, so the
+//! part is chosen when the library is built.
 
 use core::ffi::CStr;
 
@@ -215,15 +224,75 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     line_width_range: [1.0, 16.0],
 };
 
+/// The i.MX 8M Nano's GC7000UL: NXP `gc7000ULN_v122` (:17945), the ids
+/// :17947-17951, which are the ids read from the GPU's registers on the 8M
+/// Nano EVK (docs/notes/pre-study-imx8mn-evk.md section 1.2: ChipID 0x7000,
+/// ChipRevision 0x6203, ProductID 0x70003, EcoID 0, CustomerID 0x4). Every
+/// hwdb value below equals the i.MX8MP's row; the four measured fields are
+/// the i.MX8MP's until they are measured on the imx8mn
+/// (docs/notes/imx8mn-gc-differences.md). Every field is written out; the
+/// closing `..GC7000UL_IMX8MP` gives a measured field added to
+/// [`ChipProfile`] later the i.MX8MP's value until it is measured on the
+/// imx8mn, which is this part's rule for every measured field.
+#[allow(clippy::needless_update)] // the base is for a field added later (above)
+pub const GC7000UL_IMX8MN: ChipProfile = ChipProfile {
+    name: c"Vivante GC7000UL (i.MX8MN)",
+    renderer: b"Vivante GC7000UL (YakoGL)\0",
+    model: 0x7000,                    // :17947, board: ChipID 0x020
+    revision: 0x6203,                 // :17948, board: ChipRevision 0x024
+    product: 0x70003,                 // :17949, board: ProductID 0x0a8
+    eco: 0,                           // :17950, board: EcoID 0x0e8
+    customer: 0x4,                    // :17951, board: CustomerID 0x030
+    instructions: 512,                // :17958
+    temp_registers: 64,               // :17955
+    constants: 320,                   // :17959
+    varyings: 16,                     // :17982
+    streams: 16,                      // :17981 (the board's own feature word not read)
+    pixel_pipes: 1,                   // :17972
+    shader_cores: 2,                  // :17957
+    threads: 512,                     // :17956
+    non_power_of_two: true,           // :18142
+    wideline_triangle_emu: false,     // :18403
+    no_oneconst_limit: false,         // :18352
+    reads_lane_z_literals: true,      // the i.MX8MP's; to be measured on the imx8mn
+    fs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
+    vs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
+    no_index_const_on_a0: false,      // :18351
+    movai_movar_dirty_data_fix: true, // :18751
+    texld_u_fix: false,               // :18378
+    tx_border_clamp_fix: false,       // :18397
+    evis: false,                      // :18279
+    fe_draw_direct: false,            // :18421
+    multiview_render: false,          // :18420
+    pe_advance_blend_part0: false,    // :18381
+    tx_unnormalized_coord: false,     // :18423
+    /* the i.MX8MP's; to be measured on the imx8mn (wideline_triangle_emu is
+     * 0, :18403, so the wide-line registers are what the back end programs) */
+    line_width_range: [1.0, 16.0],
+    ..GC7000UL_IMX8MP
+};
+
 /// Every part this backend knows.
-pub const PROFILES: [&ChipProfile; 2] = [&GC7000UL_IMX8MP, &GCNANOULTRA31_VIP2_ST];
+pub const PROFILES: [&ChipProfile; 3] = [&GC7000UL_IMX8MP, &GCNANOULTRA31_VIP2_ST, &GC7000UL_IMX8MN];
+
+/* One part per build: the part features exclude each other, as src/core/lib.rs
+ * refuses two GPUs. */
+#[cfg(all(feature = "vivante-st", feature = "vivante-imx8mn"))]
+compile_error!(
+    "select at most one Vivante part feature: \"vivante-st\" (STM32MP257F) or \"vivante-imx8mn\" (i.MX 8M Nano); \
+     neither is the i.MX8MP"
+);
 
 /// The part the backend is built for: the i.MX8MP's GC7000UL by default.
-#[cfg(not(feature = "vivante-st"))]
+#[cfg(not(any(feature = "vivante-st", feature = "vivante-imx8mn")))]
 pub const ACTIVE: &ChipProfile = &GC7000UL_IMX8MP;
 /// The part the backend is built for: the STM32MP257F's GPU (`vivante-st`).
 #[cfg(feature = "vivante-st")]
 pub const ACTIVE: &ChipProfile = &GCNANOULTRA31_VIP2_ST;
+/// The part the backend is built for: the i.MX 8M Nano's GC7000UL
+/// (`vivante-imx8mn`).
+#[cfg(all(feature = "vivante-imx8mn", not(feature = "vivante-st")))]
+pub const ACTIVE: &ChipProfile = &GC7000UL_IMX8MN;
 
 /// The profile of the part with these ids (`CHIP_MODEL`, `CHIP_REV`,
 /// `CHIP_PRODUCT_ID`), or `None` for a part this backend does not know.
