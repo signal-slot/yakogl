@@ -5466,8 +5466,10 @@ pub extern "C" fn v3d_attachment_gone(id: u32) {
 ///   (v3dx_format_table.c:149), the same word layout the GC7000 measured.
 ///   Row 0 is GL's y 0: an FBO is drawn without `flip_y` (state.rs
 ///   `viewport`).
-/// - anything else (Untouched; Written, which no job stored; a 4x buffer;
-///   no buffer) is 1: the texels stay as they are.
+/// - Stored in a 4x buffer: sample 0 of each pixel (`zs_msaa_sample0`),
+///   each word read as above.
+/// - anything else (Untouched; Written, which no job stored; no buffer) is
+///   1: the texels stay as they are.
 ///
 /// Since a draw samples the buffer itself (`depth_sample`), this is the
 /// CPU's path alone: a write of the texels (glTexSubImage2D into a rendered
@@ -5494,7 +5496,27 @@ pub unsafe extern "C" fn v3d_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u3
             g.depth_resolves += 1;
             return 0;
         }
-        ZsKnown::Stored if !b.msaa => {}
+        ZsKnown::Stored if b.msaa => {
+            /* a 4x buffer: sample 0 of each pixel (zs_msaa_sample0) */
+            let mut scratch = match zs_msaa_sample0(b) {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            for y in 0..rh as usize {
+                for x in 0..rw as usize {
+                    // SAFETY: the scratch holds `b.h` rows of `b.w` words (rh <= b.h,
+                    // rw <= b.w); `dst` holds `rh` rows of `pitch` floats.
+                    unsafe {
+                        let word = (scratch.cpu as *const u32).add(y * b.w as usize + x).read();
+                        dst.add(y * pitch as usize + x).write((word >> 8) as f32 / 16_777_215.0);
+                    }
+                }
+            }
+            osal::gpu_free(&mut scratch);
+            g.depth_resolves += 1;
+            return 0;
+        }
+        ZsKnown::Stored => {}
         _ => return 1,
     }
     /* the buffer's layout (zs_buf): one D24S8 level, the UIF XOR dropped;
@@ -5566,6 +5588,64 @@ fn zs_cpu_level(b: &ZsBuf) -> Option<(V3dTexLayout, *mut u8)> {
         return None;
     }
     Some((l, (b.mem.cpu as *mut u8).wrapping_add(off)))
+}
+
+/// Sample 0 of every pixel of the 4x D24S8 buffer `b`, as `b.w` x `b.h`
+/// raster words (row 0 GL's y 0) in a scratch allocation the caller frees:
+/// what a depth or stencil resolve of a 4x surface keeps (ES 3.0 4.3.3 takes
+/// one sample a pixel; Mesa's v3d resolves Z/S with a store of decimate
+/// SAMPLE_0, v3dx_rcl.c). The jobs keep the samples (`zs_decimate`
+/// ALL_SAMPLES) in the layout `zs_buf` gave the buffer: one UIF level of
+/// twice the width and height (`v3d_tex_layout_msaa`, cpp 4), the XOR
+/// dropped. In it sample s of pixel (x, y) is the texel (2x + (s & 1), 2y +
+/// (s >> 1)), the placement Mesa's compiler relies on when it lowers a
+/// multisample texel fetch to a plain one (v3d_nir_lower_txf_ms.c), so
+/// sample 0 is the 2x2 block's first texel. The whole level is read back
+/// (`v3d_tex_load_box`) and packed in place. Read on the CPU instead of a
+/// second, sample-0 store of every 4x job, which would cost each 4x frame a
+/// 1x D24S8 buffer and a store for the few that are blitted or read.
+/// BOARD-UNVERIFIED: no Pi 4 / CM4 run has read a 4x depth/stencil back.
+/// `-EINVAL` when the layout does not fit the buffer, `-ENOMEM` without
+/// scratch memory.
+fn zs_msaa_sample0(b: &ZsBuf) -> Result<OsalGpuMem, i32> {
+    let mut l = V3dTexLayout::default();
+    // SAFETY: `l` is a live layout to fill.
+    if b.s8 || !unsafe { v3d_tex_layout_msaa(b.w, b.h, 4, &mut l) } || l.slices[0].offset != 0 {
+        return Err(-EINVAL);
+    }
+    if l.slices[0].tiling == V3D_TEX_TILING_UIF_XOR {
+        l.slices[0].tiling = V3D_TEX_TILING_UIF_NO_XOR;
+    }
+    let off = u64::from(b.address).checked_sub(b.mem.gpu).ok_or(-EINVAL)? as usize;
+    if b.mem.cpu.is_null() || off + l.size as usize > b.mem.size {
+        return Err(-EINVAL);
+    }
+    let image = (b.mem.cpu as *mut u8).wrapping_add(off);
+    let (sw, sh) = (2 * b.w as usize, 2 * b.h as usize);
+    let mut scratch = OsalGpuMem::ZERO;
+    if osal::gpu_alloc(V3D_HEAP_DATA, sw * sh * 4, OSAL_MEM_DATA, &mut scratch) != 0 || scratch.cpu.is_null() {
+        osal::gpu_free(&mut scratch);
+        glog_once!("yakogl/v3d: no {} bytes to read the samples of a 4x depth/stencil buffer", sw * sh * 4);
+        return Err(-ENOMEM);
+    }
+    // SAFETY: the buffer's live CPU mapping, `l.size` bytes from `image`
+    // (checked above); no job uses it (the caller's contract).
+    unsafe { osal::cache_invd(image as *mut c_void, l.size as usize) };
+    // SAFETY: as above; the scratch holds `sh` rows of `sw` words.
+    if !unsafe { v3d_tex_load_box(image, &l, 0, 0, 0, sw as u32, sh as u32, scratch.cpu as *mut u8, sw as u32 * 4) } {
+        osal::gpu_free(&mut scratch);
+        return Err(-EINVAL);
+    }
+    // SAFETY: the scratch holds `sw * sh` words (allocated above).
+    let words = unsafe { core::slice::from_raw_parts_mut(scratch.cpu as *mut u32, sw * sh) };
+    /* in place: pixel (x, y) goes to y * w + x from (2y) * 2w + 2x, which is
+     * never below it, so nothing read later has been written over */
+    for y in 0..b.h as usize {
+        for x in 0..b.w as usize {
+            words[y * b.w as usize + x] = words[2 * y * sw + 2 * x];
+        }
+    }
+    Ok(scratch)
 }
 
 /// Whether the open job loads or stores buffer `i`.
@@ -5731,8 +5811,10 @@ pub unsafe extern "C" fn v3d_ds_write(
 /// - Stored: the level read back through `v3d_tex_load_box` into a raster
 ///   scratch, and its top-left part (clipped to the buffer) written: a D24S8
 ///   word's bits 7..0 (Mesa's S8_UINT_Z24_UNORM, v3dx_format_table.c:149),
-///   or an S8 buffer's byte; row 0 is GL's y 0;
-/// - anything else (Untouched; a 4x buffer; no buffer) is 1: the bytes stay.
+///   or an S8 buffer's byte; row 0 is GL's y 0; a 4x D24S8 buffer gives
+///   sample 0 of each pixel (`zs_msaa_sample0`);
+/// - anything else (Untouched; a 4x S8 buffer; no buffer) is 1: the bytes
+///   stay.
 ///
 /// -EBUSY when the open job uses the buffer; -EINVAL when its layout does
 /// not fit it; -ENOMEM without scratch memory. The GL core has waited for
@@ -5759,6 +5841,26 @@ pub unsafe extern "C" fn v3d_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u
                 unsafe { core::ptr::write_bytes(dst.add(y * pitch as usize), v as u32 as u8, w as usize) };
             }
             return 0;
+        }
+        ZsKnown::Stored if b.msaa && !b.s8 => {
+            /* a 4x D24S8 buffer: sample 0 of each pixel (zs_msaa_sample0) */
+            let mut scratch = match zs_msaa_sample0(&b) {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            let n = b.w as usize * b.h as usize;
+            let dst_len = if w == 0 || h == 0 { 0 } else { (h as usize - 1) * pitch as usize + w as usize };
+            // SAFETY: the scratch holds `n` words (zs_msaa_sample0); the
+            // caller's contract: `h` rows of `pitch` bytes at `dst`.
+            let (words, dst) = unsafe {
+                (
+                    core::slice::from_raw_parts(scratch.cpu as *const u32, n),
+                    core::slice::from_raw_parts_mut(dst, dst_len),
+                )
+            };
+            let read = ds_plane::read_stencil_d24s8(words, b.w, b.h, dst, w, h, pitch);
+            osal::gpu_free(&mut scratch);
+            return if read.is_err() { -EINVAL } else { 0 };
         }
         ZsKnown::Stored if !b.msaa && !b.mem.cpu.is_null() => {}
         _ => return 1,

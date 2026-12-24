@@ -856,9 +856,20 @@ For the V3D item: (1) keep the samples per RT in that RT's own output
 format (`rt_fmt` + `rt_internal`, `v3d_job.c:259`, `:151`), not the `RGBA8`
 literal at `v3d_job.c:1118` (and the load at `:1056`), or an sRGB/RGB10_A2
 4x target would be stored as 8-bit bytes the tile buffer cannot hold; (2)
-lift the typed-target refusal at 4x (`v3d_job.c:311-316`); (3) keep a
-sample-0 store of depth and stencil into a 1x D24S8 beside the 4x one, for
-`v3d_depth_resolve` (`backend.rs:4798`) to read.
+lift the typed-target refusal at 4x (`v3d_job.c:311-316`); (3) let
+`v3d_depth_resolve` and `v3d_stencil_resolve` read one sample of a 4x
+depth/stencil. Done on the CPU, not by a second store (plan #592, item
+fix-invalidate-blit-msaa): `zs_msaa_sample0` (`src/v3d/backend.rs`) reads
+the kept 4x D24S8 level (`v3d_tex_layout_msaa`, the UIF XOR dropped, as
+`zs_buf` lays it out) and takes sample 0 of each pixel, the texel (2x, 2y)
+of the doubled image: Mesa's compiler places sample s of pixel (x, y) at
+(2x + (s & 1), 2y + (s >> 1)) when it lowers a multisample texel fetch
+(`src/broadcom/compiler/v3d_nir_lower_txf_ms.c`), the same samples the TLB
+stores `ALL_SAMPLES`. A sample-0 store beside the 4x one, as Mesa's
+`v3d_tlb_blit` makes, would cost every 4x job a 1x D24S8 buffer and a store
+for the few frames that are blitted or read. Host-tested only
+(`tests/es3_invalidate_blit_msaa_v3d.rs`); which sample the TLB stores where
+is BOARD-UNVERIFIED. A 4x S8 buffer still answers 1.
 
 ### (f2) PowerVR (`imagination/vulkan`, yakogl `src/pvr`)
 
@@ -955,7 +966,7 @@ AVERAGE works in is not stated: **board only**.
   run fills it. Integer formats copy one sample (Mesa: `u_blitter.c:1005`).
   `max_samples` stays 0 until the item's host test passes (note (a)).
 - **`v3d-msaa-fbo`:** the three points under (f1): per-RT sample format,
-  typed 4x targets, a sample-0 depth/stencil store for `v3d_depth_resolve`.
+  typed 4x targets, a sample-0 depth/stencil read for `v3d_depth_resolve`.
   sRGB and RGB10_A2 average on the 16F halves, as the TLB does.
 - **`pvr-msaa-fbo`:** colour through `downscale` (`pbe_reg_words`,
   `gamma` for sRGB, F16 source); depth/stencil need their own sample-0
@@ -997,7 +1008,7 @@ back end.
 | GC7000UL | `ds_write` and `stencil_resolve` are `None`; no D24S8 reader for a 4x surface | `gc-ds-read`: read sample 0 from the scale-2 surface, the top-left word of the 2x2 block (**unverified on a board**), through its own D24S8 reader (depth in bits 31..8, stencil in 7..0). `gc-ds-write`: add `ds_write` so a depth/stencil blit has a destination. `gc-ds-scale-convert`: move a plane between the 1x and the 4x surface instead of refusing |
 | Mali | `frame.rs:2149-2154` writes Z/S back with AVERAGE; `ds_write` and `stencil_resolve` are `None` | `mali-zs-sample0`: write Z/S back with `MSAA SINGLE` (sample 0), colour stays AVERAGE. `mali-ds-write`: add `stencil_resolve` and `ds_write` over the 1x `ZsBuf`. Depth samples do **not** survive across frames (the 4x Z/S is not stored); a resolve sees only the frame that drew |
 | PowerVR | `depth_resolve` and `ds_write` exist; a never-drawn single-sample destination makes the `ds_write` probe answer 1 and the blit gives `GL_INVALID_OPERATION` | `pvr-ds-undrawn`: after `gl-ds-dst-clear`, check whether the case still needs a change; fix it only if it does |
-| V3D | sample-0 depth/stencil store for `v3d_depth_resolve` (f5) | none in this design |
+| V3D | `v3d_depth_resolve` / `v3d_stencil_resolve` read sample 0 of a 4x D24S8 on the CPU ((f1) point 3) | none in this design |
 
 **Order.** `gl-ds-dst-clear` (D0), then `pvr-ds-undrawn`; the GC chain
 `gc-ds-read`, `gc-ds-write`, `gc-ds-scale-convert`; the Mali chain
@@ -1126,11 +1137,10 @@ Notes:
   the Mali file has none (it draws two 4x targets).
 - The three `es3_msaa_{gc,v3d,mali}_ds_resolve.rs` files blit depth, stencil
   or both from a 4x FBO to a 1x one and read the destination planes. GC7000UL
-  and Mali have no `#[ignore]` (sample 0 per pixel). The V3D file has 5
-  (`expected_case` for D24S8 depth, stencil and both, D16, D32F): the V3D has
-  no sample-0 store of the 4x depth/stencil, so a blit cannot resolve it
-  (note (f1) point 3; owner src/v3d, plan #330); its `today_case` tests pin
-  the destination staying at its clear.
+  and Mali have no `#[ignore]` (sample 0 per pixel). Neither has the V3D
+  file since the CPU read of sample 0 ((f1) point 3) made its
+  `expected_case` tests pass; the `today_case` tests that pinned the
+  destination staying at its clear were removed with it.
 - `es3_msaa_gl_deqp_rows.rs` mirrors the GL-core calls of
   `multisample.fbo_max_samples` and `rasterization.fbo.rbo_multisample_max`
   on the stand-in with `max_samples` 4 and 8 (query, renderbuffers at that
@@ -1162,9 +1172,6 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_storage_and_complete` | owner src/gl/framebuffer.rs:3505 (msaa::stored_samples refuses 4 samples while backend_max_samples is 0): a 4x renderbuffer is GL_INVALID_OPERATION, no FBO is 4x |
 | `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_draw_and_resolve_each_attachment` | owner src/gl/framebuffer.rs:3505 (4x storage refused) then src/v3d/backend.rs:6319 ('4x multisampling of several colour attachments'): four 4x targets neither store nor draw |
 | `es3_mrt4_msaa_v3d.rs` | `four_target_4x_draw_is_not_refused_by_draw_call` | owner src/v3d/backend.rs:6319: draw_call refuses a 4x draw with more than one colour target; the job builder (driver/src/v3d/v3d_job.c) keeps one RT's samples |
-| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
 | `es3_msaa_gc_formats.rs` | `srgb_red_reads_back_as_red` | GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue |
 | `es3_msaa_gc_mrt.rs` | `two_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
 | `es3_msaa_gc_mrt.rs` | `the_most_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |

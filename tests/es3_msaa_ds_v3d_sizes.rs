@@ -23,14 +23,13 @@
 //! ES 3.0 4.3.3 refusals — a scaled resolve and a GL_LINEAR depth/stencil
 //! blit answer GL_INVALID_OPERATION.
 //!
-//! What fails today, pinned by the `today_*` tests: the 4x depth/stencil
-//! buffer is not readable (both resolves answer 1 for a 4x buffer), so the
-//! GL core's blit leaves the destination at the clear it gave it (depth 1.0,
-//! stencil 0) without an error: the drawn depth and stencil are lost. The
-//! `expected_*` tests (`#[ignore]`d, owner src/v3d: a sample-0 store of the
-//! 4x depth/stencil, note (f1) point 3) want the source readable and the
-//! destination equal to its sample 0. The drawn values themselves are
-//! BOARD-UNVERIFIED (no Pi 4 run).
+//! The `expected_*` tests: the source is readable as sample 0 of each pixel
+//! (src/v3d/backend.rs `zs_msaa_sample0`, which reads it out of the kept
+//! samples; tests/es3_invalidate_blit_msaa_v3d.rs pins which sample) and the
+//! destination equals it. Until that read existed both resolves answered 1
+//! for a 4x buffer and the blit left the destination at its clear; the
+//! `today_*` tests that pinned that were removed with the fix. The drawn
+//! values themselves are BOARD-UNVERIFIED (no Pi 4 run).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_ds_v3d_sizes
@@ -845,36 +844,12 @@ fn run(fmt: GLenum, w: u32, h: u32) -> Outcome {
     Outcome { src: src_planes, dst: dst_planes }
 }
 
-/// Today: the V3D keeps the 4x depth/stencil in a 4x buffer only, which its
-/// CPU resolves do not read (`v3d_depth_resolve` / `v3d_stencil_resolve`
-/// answer 1 for a 4x buffer, src/v3d/backend.rs). The GL core takes that as
-/// "the source holds nothing" (src/gl/blit.rs `read_plane`) and leaves the
-/// destination as it was, without an error: the destination keeps the clear
-/// the GL core gave it before the blit (depth 1.0, stencil 0) everywhere,
-/// so the drawn depth 0.5 and stencil 1 of the lower left half are lost.
-fn today(fmt: GLenum, w: u32, h: u32) {
-    let _g = context();
-    let o = run(fmt, w, h);
-    assert_eq!(o.src.depth_rc, 1, "{w}x{h} {fmt:#x}: the 4x depth is not readable today");
-    assert!(o.src.depth.iter().all(|&v| v == DEPTH_FILL), "nothing read");
-    if let Some((rc, _)) = &o.src.stencil {
-        assert_eq!(*rc, 1, "{w}x{h} {fmt:#x}: the 4x stencil is not readable today");
-    }
-    assert_eq!(o.dst.depth_rc, 0, "{w}x{h} {fmt:#x}: the 1x destination depth reads back");
-    let bad: Vec<_> = o.dst.depth.iter().enumerate().filter(|(_, &v)| v != 1.0).take(4).collect();
-    assert!(bad.is_empty(), "{w}x{h} {fmt:#x}: destination depth stays 1.0: {bad:?}");
-    if let Some((rc, st)) = &o.dst.stencil {
-        assert_eq!(*rc, 0, "{w}x{h} {fmt:#x}: the 1x destination stencil reads back");
-        assert!(st.iter().all(|&v| v == 0), "{w}x{h} {fmt:#x}: destination stencil stays 0");
-    }
-}
-
 /// Expected (ES 3.0 4.3.3, docs/notes/es3-msaa-renderbuffers.md (f1) point 3
 /// and (g)): the 4x depth and stencil are readable as one sample (sample 0)
 /// a pixel, and the resolve blit copies exactly that into the destination,
-/// every pixel. Owner: src/v3d (a sample-0 depth/stencil store beside the 4x
-/// one, for `v3d_depth_resolve` / `v3d_stencil_resolve` to read). The job
-/// builder is stood in for and draws no pixels, so the host compares the
+/// every pixel (`v3d_depth_resolve` / `v3d_stencil_resolve` read sample 0
+/// out of the kept 4x samples, `zs_msaa_sample0`). The job builder is stood
+/// in for and draws no pixels, so the host compares the
 /// destination with what the source reads back, not with the drawn 0.5 / 1
 /// (those are BOARD-UNVERIFIED, no Pi 4 run).
 fn expected(fmt: GLenum, w: u32, h: u32) {
@@ -901,19 +876,10 @@ macro_rules! sizes {
         mod $name {
             use super::*;
             #[test]
-            fn today_119x131() { today($fmt, 119, 131); }
-            #[test]
-            fn today_40x40() { today($fmt, 40, 40); }
-            #[test]
-            fn today_64x64() { today($fmt, 64, 64); }
-            #[test]
-            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
             fn expected_119x131() { expected($fmt, 119, 131); }
             #[test]
-            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
             fn expected_40x40() { expected($fmt, 40, 40); }
             #[test]
-            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
             fn expected_64x64() { expected($fmt, 64, 64); }
         }
     )*};
