@@ -269,6 +269,54 @@ Verdict values: `right`, `wrong` (becomes an entry under "Wrong scenes"),
 | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | aa1a2644 | records/imx8mp/20261203-0751-gm32-loop-53622139/ | dump | right |
 | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | f1f8bc63 | records/imx8mp/20261202-2225-gm33-loop-d820eb73/ | dump | right |
 
+## Seen through x2-display
+
+The verdicts above rest on the UART frame dump. In addition, every scene was
+watched live on the Armadillo-X2 (standing in for the i.MX8MP) through
+x2-display, the NanoKVM on HDMI, in the X2 kexec run of plan #554 (HDMI scan-out
+adopted from Linux). The X2 by-eye verdicts are now in. Scenes 10, 11, 12, 15
+and 25 were judged in single-scene runs of the same session. Verdicts only; all
+33 are `right`. The scene's gm number is the 2-digit prefix.
+
+Some probe lines of that run fell outside the imx8mp column of
+`tools/cts/glmark2-pictures.txt` (among them terrain), while every scene looked
+right on screen, so those probes seem to depend on the animation phase of the
+last frame.
+
+- 01 `[build] use-vbo=false`: grey lit horse on black, whole body, smooth shading, no holes; right.
+- 02 `[build] use-vbo=true`: the same rearing horse drawn from VBOs, legs, mane and tail whole; right.
+- 03 `[texture] texture-filter=nearest`: wooden crate face, sharp plank and nail texture; right.
+- 04 `[texture] texture-filter=linear`: rotating crate, two faces with smooth wood texture; right.
+- 05 `[texture] texture-filter=mipmap`: crate with clean wood texture, no wrong mip level or smear; right.
+- 06 `[shading] shading=gouraud`: blue cat, smooth per-vertex shading, dark side in shadow; right.
+- 07 `[shading] shading=blinn-phong-inf`: blue lying cat, smooth shading, ears and face whole; right.
+- 08 `[shading] shading=phong`: blue cat with small white specular highlights on flank and head; right.
+- 09 `[shading] shading=cel`: green toon cat with flat tone bands, a white highlight band and a dark edge band; right.
+- 10 `[bump] bump-render=high-poly`: grey rock-like sphere with smooth high-poly relief, lit from one side; right.
+- 11 `[bump] bump-render=normals`: the same rock with a faceted low-poly outline and normal-mapped fine relief; right.
+- 12 `[bump] bump-render=height`: the rock with a dense pitted height-map relief over the low-poly shape; right.
+- 13 `[effect2d]` edge-detect kernel: the Linaro logo as faint outlines on near-black; right.
+- 14 `[effect2d]` box-blur kernel: the Linaro logo slightly blurred on light grey; right.
+- 15 `[pulsar] light=false:quads=5:texture=false`: translucent overlapping quads with red, green, blue and white corner gradients, blended; right.
+- 16 `[desktop]` blur-radius=5, blur: four Tux windows with green title bars over the Linaro background; right.
+- 17 `[desktop] effect=shadow:windows=4`: four overlapping Tux windows with dark drop shadows; right.
+- 18 `[buffer]` interleave=false, map: blue and white triangulated wave mesh, regular ridges; right.
+- 19 `[buffer]` interleave=false, subdata: the same wave mesh at another phase, no torn or missing columns; right.
+- 20 `[buffer]` interleave=true, map: the wave mesh again, interleaved data drawn the same; right.
+- 21 `[ideas] speed=duration`: spot-lit table top with the "ideas in motion" card and a red ball above; right.
+- 22 `[jellyfish]`: orange jellyfish with caustics, tentacles and outline strands on a blue gradient; right.
+- 23 `[terrain]`: green grassy hills with a brown valley, pale sky, blurred distance; right.
+- 24 `[shadow]`: white horse on a grey floor casting a dark shadow that follows its pose; right.
+- 25 `[refract]`: glass bunny refracting a blue-violet and warm environment, whole silhouette and ears; right.
+- 26 `[conditionals]` fragment-steps=0, vertex-steps=0: shaded rippling grid quad; right.
+- 27 `[conditionals]` fragment-steps=5, vertex-steps=0: the same grid; one row offset in the shot is a tear in the copied scan-out, not the GL picture; right.
+- 28 `[conditionals]` fragment-steps=0, vertex-steps=5: grid with fine per-cell detail, small tear offsets (scan-out copy); right.
+- 29 `[function]` complexity=low: rotated grid with swirl patterns in each cell; right.
+- 30 `[function]` complexity=medium: square grid with swirl patterns, a few tear offsets (scan-out copy); right.
+- 31 `[loop] fragment-loop=false`: rotated grid with swirl cells; right.
+- 32 `[loop] fragment-uniform=false`: the same at another rotation; right.
+- 33 `[loop] fragment-uniform=true`: the same pattern, whole; right.
+
 ## What was looked at
 
 Each of the 33 scenes has one entry here, in `tools/cts/imx8mp-glmark2-dumps.sh
