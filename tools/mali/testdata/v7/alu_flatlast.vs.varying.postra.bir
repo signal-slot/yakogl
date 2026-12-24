@@ -1,0 +1,10 @@
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:1
+        r3 = FMA.f32 r3, #0x40800000, #0x3f000000
+        r3 = F32_TO_U32.rtz r3
+        r3 = U32_TO_F32 r3
+        r3 = FMA.f32 r3, #0x3e800000, #0x0.neg
+        r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+        ST_CVT.f32.v4 r0:r1:r2:r3, r4, r5, r6
+}
+

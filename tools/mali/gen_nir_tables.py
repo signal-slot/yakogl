@@ -107,6 +107,14 @@ INTRINSICS = [
     # and pan_nir_lower_tex's Bifrost look-ups (pan_nir_lower_tex.c:202-420)
     'lea_attr_pan', 'load_raw_vertex_id_pan', 'store_global_cvt_pan', 'load_var_flat_pan',
     'texs_2d_pan', 'texs_cube_pan', 'texc0_pan', 'texc1_pan', 'texc2_pan',
+    # arch 7: pan_nir_lower_vertex_id's offset (pan_nir_lower_vertex_id.c:
+    # 31-42, bifrost_nir.c:417-419), a sysval of panfrost_nir_lower_sysvals
+    # (pan_nir_lower_sysvals.c:70-71)
+    'load_raw_vertex_offset_pan',
+    # arch 7: the depth/stencil preload's output (pan_fb_preload.c:375-575,
+    # lowered by pan_nir_lower_fs_outputs.c:140-176), the frame shader that
+    # loads a kept depth/stencil buffer (bifrost_compile.c:1647-1656)
+    'zs_emit_pan',
 ]
 
 # The Mali-G610 is arch 10; pan_compiler.c:94-97 gives arch 9 and 10 the

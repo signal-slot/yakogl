@@ -1,0 +1,142 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x8990d11e, 0xbd1eac6e, 0x27c5cab6, 0x7725611f, 0xc2082e9c, 0xa5cb60ce, 0xa54d4496, 0x28010b11}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 16-18
+outputs_written: 0
+inputs_read_indirectly: 16-18
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x11
+decl_var uniform INTERP_MODE_NONE none mediump float16_t u_A (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 a_1 (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16mat3 matrix_tmp
+    decl_var  INTERP_MODE_NONE none f16mat3 flattening_tmp
+    block b0:   // preds:
+    16x4   %0 = undefined
+    16x4   %1 = load_const (0x0000, 0x0000, 0x0000, 0x0000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32x4   %2 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    16     %3 = load_const (0x0000 = 0.000000)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32     %6 = load_const (0x00000001 = 0.000000)
+    32     %7 = load_const (0x00000001 = 0.000000)
+    32     %8 = load_const (0x00000002 = 0.000000)
+    32     %9 = load_const (0x00000002 = 0.000000)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32    %11 = load_const (0x00000001 = 0.000000)
+    16    %12 = load_const (0x0000 = 0.000000)
+    32x4  %13 = mov %2 (0x0, 0x0, 0x0, 0x0)
+    16x4  %14 = f2fmp %13
+    32    %15 = deref_var &u_A (uniform mediump float16_t)
+    16    %16 = @load_deref (%15) (access=none)
+    16    %17 = mov %3 (0x0)
+    1     %18 = fneu %16, %17 // preserve:inf,nan
+                // succs: b1 b2
+    if %18 {
+        block b1:   // preds: b0
+        32    %19 = mov %4 (0x0)
+        32    %20 = deref_var &flattening_tmp (function_temp f16mat3)
+        32    %21 = deref_array &(*%20)[%19] (function_temp f16vec3)  // &flattening_tmp[%19]
+        32    %22 = mov %5 (0x0)
+        32    %23 = deref_var &a_0 (shader_in mediump mat3)
+        32    %24 = deref_array &(*%23)[%22] (shader_in mediump vec3)  // &a_0[%22]
+        32x3  %25 = @load_deref (%24) (access=none)
+        16x3  %26 = f2fmp %25
+                    @store_deref (%21, %26) (wrmask=xyz, access=none)
+        32    %27 = mov %6 (0x1)
+        32    %28 = deref_var &flattening_tmp (function_temp f16mat3)
+        32    %29 = deref_array &(*%28)[%27] (function_temp f16vec3)  // &flattening_tmp[%27]
+        32    %30 = mov %7 (0x1)
+        32    %31 = deref_var &a_0 (shader_in mediump mat3)
+        32    %32 = deref_array &(*%31)[%30] (shader_in mediump vec3)  // &a_0[%30]
+        32x3  %33 = @load_deref (%32) (access=none)
+        16x3  %34 = f2fmp %33
+                    @store_deref (%29, %34) (wrmask=xyz, access=none)
+        32    %35 = mov %8 (0x2)
+        32    %36 = deref_var &flattening_tmp (function_temp f16mat3)
+        32    %37 = deref_array &(*%36)[%35] (function_temp f16vec3)  // &flattening_tmp[%35]
+        32    %38 = mov %9 (0x2)
+        32    %39 = deref_var &a_0 (shader_in mediump mat3)
+        32    %40 = deref_array &(*%39)[%38] (shader_in mediump vec3)  // &a_0[%38]
+        32x3  %41 = @load_deref (%40) (access=none)
+        16x3  %42 = f2fmp %41
+                    @store_deref (%37, %42) (wrmask=xyz, access=none)
+        32    %43 = deref_var &matrix_tmp (function_temp mediump f16mat3)
+        32    %44 = deref_var &flattening_tmp (function_temp f16mat3)
+        32    %45 = load_const (0x00000000 = 0.000000)
+        32    %46 = deref_array &(*%44)[0] (function_temp f16vec3)  // &flattening_tmp[0]
+        32    %47 = load_const (0x00000000 = 0.000000)
+        32    %48 = deref_array &(*%43)[0] (function_temp mediump f16vec3)  // &matrix_tmp[0]
+        16x3  %49 = @load_deref (%46) (access=none)
+                    @store_deref (%48, %49) (wrmask=xyz, access=none)
+        32    %50 = load_const (0x00000001 = 0.000000)
+        32    %51 = deref_array &(*%44)[1] (function_temp f16vec3)  // &flattening_tmp[1]
+        32    %52 = load_const (0x00000001 = 0.000000)
+        32    %53 = deref_array &(*%43)[1] (function_temp mediump f16vec3)  // &matrix_tmp[1]
+        16x3  %54 = @load_deref (%51) (access=none)
+                    @store_deref (%53, %54) (wrmask=xyz, access=none)
+        32    %55 = load_const (0x00000002 = 0.000000)
+        32    %56 = deref_array &(*%44)[2] (function_temp f16vec3)  // &flattening_tmp[2]
+        32    %57 = load_const (0x00000002 = 0.000000)
+        32    %58 = deref_array &(*%43)[2] (function_temp mediump f16vec3)  // &matrix_tmp[2]
+        16x3  %59 = @load_deref (%56) (access=none)
+                    @store_deref (%58, %59) (wrmask=xyz, access=none)
+        32    %60 = mov %10 (0x0)
+        32    %61 = deref_var &matrix_tmp (function_temp mediump f16mat3)
+        32    %62 = deref_array &(*%61)[%60] (function_temp mediump f16vec3)  // &matrix_tmp[%60]
+        16x3  %63 = @load_deref (%62) (access=none)
+        16x4  %64 = mov %63.xyzx
+        16x4  %65 = vec4 %64.x, %64.y, %64.z, %0.w
+        32    %66 = mov %11 (0x1)
+        32    %67 = deref_var &matrix_tmp (function_temp mediump f16mat3)
+        32    %68 = deref_array &(*%67)[%66] (function_temp mediump f16vec3)  // &matrix_tmp[%66]
+        16x3  %69 = @load_deref (%68) (access=none)
+        16    %70 = mov %69.x
+        16x4  %71 = mov %70.xxxx
+        16x4  %72 = vec4 %65.x, %65.y, %65.z, %71.w
+        16x4  %73 = mov %14
+        16x4  %74 = mov %72
+        16x4  %75 = fadd %73, %74
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    16x4  %76 = phi b1: %75, b2: %14
+    32    %77 = deref_var &u_A (uniform mediump float16_t)
+    16    %78 = @load_deref (%77) (access=none)
+    16    %79 = mov %12 (0x0)
+    1     %80 = feq %78, %79 // preserve:inf,nan
+                // succs: b4 b5
+    if %80 {
+        block b4:   // preds: b3
+        16x4  %81 = mov %76
+        32    %82 = deref_var &a_1 (shader_in mediump vec4)
+        32x4  %83 = @load_deref (%82) (access=none)
+        16x4  %84 = f2fmp %83
+        16x4  %85 = fadd %81, %84
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:   // preds: b4 b5
+    16x4  %86 = phi b4: %85, b5: %76
+    32    %87 = deref_var &v_color (shader_out mediump vec4)
+    16x4  %88 = mov %86
+    32x4  %89 = f2f32 %88
+                @store_deref (%87, %89) (wrmask=xyzw, access=none)
+    32    %90 = deref_var &gl_Position (shader_out highp vec4)
+    16x4  %91 = mov %86
+    32x4  %92 = f2f32 %91
+                @store_deref (%90, %92) (wrmask=xyzw, access=none)
+                // succs: b7
+    block b7:
+}
+

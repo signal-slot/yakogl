@@ -45,7 +45,7 @@
 use super::super::MaliError;
 use super::io_offset;
 use super::link_varyings::Place;
-use super::nir_builder::{channels, src_as_const, vec};
+use super::nir_builder::{channels, shift_channels, src_as_const, vec};
 use super::{
     metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
     Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
@@ -649,7 +649,8 @@ pub fn recompute_io_bases(sh: &mut Shader, modes: u32, counts: &mut IoCounts) ->
 /// `nir_lower_io_to_scalar(shader, modes, NULL, NULL)`
 /// (nir_lower_io_to_scalar.c:285-342) for `store_output`
 /// (`lower_store_output_to_scalar`, :128-205) and the fragment shader's
-/// `load_interpolated_input` (`lower_load_input_to_scalar`, :43-79): one
+/// `load_interpolated_input` and `load_input` (a flat varying)
+/// (`lower_load_input_to_scalar`, :43-79): one
 /// intrinsic per component, after its `nir_channel` of the value; a load's
 /// channels gathered in a `vec` that replaces it. A store keeps the base,
 /// not the range; a channel that writes nowhere (not a sysval output, not
@@ -703,14 +704,20 @@ pub fn lower_io_to_scalar(sh: &mut Shader, modes: u32) -> R<bool> {
                 sh.instr_remove(i);
                 Ok(true)
             }
-            NirIntrinsic::LoadInterpolatedInput if modes & mode::SHADER_IN != 0 => {
+            NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::LoadInput if modes & mode::SHADER_IN != 0 => {
                 let d = sh.instr(i).def;
                 let bits = sh.def(d).bits;
                 if bits != 32 {
                     return refuse(PASS, "an input load of other than 32 bits");
                 }
-                let bary = sh.src_def(sh.instr_src(i, 0));
-                let offset = sh.src_def(sh.instr_src(i, 1));
+                /* offset and vertex (if needed): the barycentrics and the
+                 * offset of load_interpolated_input, the offset of
+                 * load_input (:62-64) */
+                let n = sh.instr_num_srcs(i) as usize;
+                let mut srcs = [DefId::NONE; 2];
+                for (s, d) in srcs.iter_mut().enumerate().take(n) {
+                    *d = sh.src_def(sh.instr_src(i, s as u32));
+                }
                 let sem = sh.io_semantics(i).unwrap_or_default();
                 let (base, newc, dest_type) =
                     (idx(sh, i, NirIndex::Base), idx(sh, i, NirIndex::Component), idx(sh, i, NirIndex::DestType));
@@ -721,10 +728,10 @@ pub fn lower_io_to_scalar(sh: &mut Shader, modes: u32) -> R<bool> {
                     }
                     let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
                     loads[c as usize] = b.intrinsic(
-                        NirIntrinsic::LoadInterpolatedInput,
+                        op,
                         1,
                         bits,
-                        &[bary, offset],
+                        &srcs[..n],
                         &[
                             Ix::Set(NirIndex::Base, base),
                             Ix::Set(NirIndex::Component, (newc + c) % 4),
@@ -741,9 +748,6 @@ pub fn lower_io_to_scalar(sh: &mut Shader, modes: u32) -> R<bool> {
                 sh.def_rewrite_uses(d, v);
                 sh.instr_remove(i);
                 Ok(true)
-            }
-            NirIntrinsic::LoadInput if modes & mode::SHADER_IN != 0 => {
-                refuse(PASS, "a vector load_input in a scalarised mode")
             }
             _ => Ok(false),
         }
@@ -1201,7 +1205,7 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
     }
 
     /* unlower_io_to_vars (:536-682) */
-    super::nir_builder::intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+    super::nir_builder::intrinsics_pass::<PassError>(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
         let Some(m) = io_mode(sh, i) else { return Ok(false) };
         let sem = sh.io_semantics(i).unwrap_or_default();
         let var = vars[sem.location as usize + if m == mode::SHADER_OUT { 128 } else { 0 }];
@@ -1225,11 +1229,8 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
         }
         if m == mode::SHADER_OUT {
             let value = b.sh.src_def(b.sh.instr_src(i, 0));
-            /* nir_shift_channels(value, component, num_components) */
-            if comp != 0 || b.sh.def(value).comps != var_comps {
-                return refuse(PASS, "an output store into part of its variable");
-            }
             let mask = idx(b.sh, i, NirIndex::WriteMask) << comp;
+            let value = shift_channels(&mut b, value, comp as u8, var_comps)?;
             b.intrinsic(
                 NirIntrinsic::StoreDeref,
                 var_comps,

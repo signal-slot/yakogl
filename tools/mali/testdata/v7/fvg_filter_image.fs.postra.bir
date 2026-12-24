@@ -1,0 +1,1201 @@
+block0 {
+        r0 = FADD.f32 #0x3f800000, r0.abs.neg
+        r0 = FMA.f32 r0, u4, #0x0.neg
+        r1 = FMIN.f32.nan_suppress #0x3f800000, r1
+        r0 = FMIN.f32.nan_suppress #0x3f800000, r0
+        r0 = FMA.f32 r0, r1, #0x0.neg
+        DISCARD.f32.lt r0, u4[1]
+        r0 = FRCP.f32 u3[1]
+        r1 = FRCP.f32 u3
+        r4 = FMA.f32 r3, r0, #0x0.neg
+        r5 = FMA.f32 r2, r1, #0x0.neg
+        r4:r5 = TEXS_2D.f16.skip r5, r4, sampler_index:0, texture_index:0
+        r6 = MOV.i32 u6[1]
+        r6 = FMA.f32 #0x40400000, r6, #0x0.neg
+        r6 = FROUND.f32.rtp r6
+        r7 = F16_TO_F32 r5.h11
+        r5 = F16_TO_F32 r5.h00
+        r8 = F16_TO_F32 r4.h11
+        r4 = F16_TO_F32 r4.h00
+        r9 = FCMP.f32.lt.m1 #0x3f800000, r6
+        r10 = MOV.i32 u7
+        r10 = FMA.f32 u2[1], r10, #0x0.neg
+        r7 = FMA.f32 r7, u2, #0x0.neg
+        r5 = FMA.f32 r5, u2, #0x0.neg
+        r8 = FMA.f32 r8, u2, #0x0.neg
+        r4 = FMA.f32 r4, u2, #0x0.neg
+        r11 = FMA.f32 u2, u2[1], #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block71
+} -> block71 block1 
+
+block1 {
+        r9 = FADD.f32 r3, u6.neg
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r12 = FADD.f32 r2, u5[1].neg
+        r12 = FMA.f32 r12, r1, #0x0.neg
+        r12:r13 = TEXS_2D.f16.skip r12, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r13.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r13.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r12.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r12.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FADD.f32 r3, u6
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r12 = FADD.f32 r2, u5[1]
+        r12 = FMA.f32 r12, r1, #0x0.neg
+        r12:r13 = TEXS_2D.f16.skip r12, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r13.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r13.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r12.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r12.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40000000, r6
+        r12 = MOV.i32 u2
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block69
+} -> block69 block2  from block0
+
+block2 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0000000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0000000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40000000, r9, r3
+        r13 = FMA.f32 #0x40000000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40400000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block67
+} -> block67 block3  from block1
+
+block3 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0400000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0400000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40400000, r9, r3
+        r13 = FMA.f32 #0x40400000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40800000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block65
+} -> block65 block4  from block2
+
+block4 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0800000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0800000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40800000, r9, r3
+        r13 = FMA.f32 #0x40800000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40a00000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block63
+} -> block63 block5  from block3
+
+block5 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0a00000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0a00000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40a00000, r9, r3
+        r13 = FMA.f32 #0x40a00000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40c00000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block61
+} -> block61 block6  from block4
+
+block6 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0c00000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0c00000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40c00000, r9, r3
+        r13 = FMA.f32 #0x40c00000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x40e00000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block59
+} -> block59 block7  from block5
+
+block7 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc0e00000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc0e00000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x40e00000, r9, r3
+        r13 = FMA.f32 #0x40e00000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41000000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block57
+} -> block57 block8  from block6
+
+block8 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1000000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1000000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41000000, r9, r3
+        r13 = FMA.f32 #0x41000000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41100000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block55
+} -> block55 block9  from block7
+
+block9 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1100000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1100000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41100000, r9, r3
+        r13 = FMA.f32 #0x41100000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41200000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block53
+} -> block53 block10  from block8
+
+block10 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1200000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1200000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41200000, r9, r3
+        r13 = FMA.f32 #0x41200000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41300000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block51
+} -> block51 block11  from block9
+
+block11 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1300000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1300000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41300000, r9, r3
+        r13 = FMA.f32 #0x41300000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41400000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block49
+} -> block49 block12  from block10
+
+block12 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1400000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1400000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41400000, r9, r3
+        r13 = FMA.f32 #0x41400000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41500000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block47
+} -> block47 block13  from block11
+
+block13 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1500000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1500000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41500000, r9, r3
+        r13 = FMA.f32 #0x41500000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41600000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block45
+} -> block45 block14  from block12
+
+block14 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1600000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1600000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41600000, r9, r3
+        r13 = FMA.f32 #0x41600000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41700000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block43
+} -> block43 block15  from block13
+
+block15 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1700000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1700000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41700000, r9, r3
+        r13 = FMA.f32 #0x41700000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41800000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block41
+} -> block41 block16  from block14
+
+block16 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1800000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1800000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41800000, r9, r3
+        r13 = FMA.f32 #0x41800000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41880000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block39
+} -> block39 block17  from block15
+
+block17 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1880000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1880000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41880000, r9, r3
+        r13 = FMA.f32 #0x41880000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41900000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block37
+} -> block37 block18  from block16
+
+block18 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1900000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1900000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41900000, r9, r3
+        r13 = FMA.f32 #0x41900000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41980000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block35
+} -> block35 block19  from block17
+
+block19 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1980000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1980000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41980000, r9, r3
+        r13 = FMA.f32 #0x41980000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41a00000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block33
+} -> block33 block20  from block18
+
+block20 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1a00000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1a00000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41a00000, r9, r3
+        r13 = FMA.f32 #0x41a00000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41a80000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block31
+} -> block31 block21  from block19
+
+block21 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1a80000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1a80000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41a80000, r9, r3
+        r13 = FMA.f32 #0x41a80000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41b00000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block29
+} -> block29 block22  from block20
+
+block22 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1b00000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1b00000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r9 = FMA.f32 #0x41b00000, r9, r3
+        r13 = FMA.f32 #0x41b00000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FCMP.f32.lt.m1 #0x41b80000, r6
+        r12 = FMA.f32 #0x40000000, r11, r12
+        r11 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 r10, u7, #0x0.neg
+        BRANCHZ.i16.eq r9.h00, #0x0 -> block27
+} -> block27 block23  from block21
+
+block23 {
+        r9 = MOV.i32 u6
+        r13 = FMA.f32 #0xc1b80000, r9, r3
+        r13 = FMA.f32 r13, r0, #0x0.neg
+        r14 = MOV.i32 u5[1]
+        r15 = FMA.f32 #0xc1b80000, r14, r2
+        r15 = FMA.f32 r15, r1, #0x0.neg
+        r48:r49 = TEXS_2D.f16.skip r15, r13, sampler_index:0, texture_index:0
+        r13 = F16_TO_F32 r49.h11
+        r7 = FMA.f32 r13, r11, r7
+        r13 = F16_TO_F32 r49.h00
+        r5 = FMA.f32 r13, r11, r5
+        r13 = F16_TO_F32 r48.h11
+        r8 = FMA.f32 r13, r11, r8
+        r13 = F16_TO_F32 r48.h00
+        r4 = FMA.f32 r13, r11, r4
+        r6 = FCMP.f32.lt.m1 #0x41c00000, r6
+        r9 = FMA.f32 #0x41b80000, r9, r3
+        r13 = FMA.f32 #0x41b80000, r14, r2
+        r9 = FMA.f32 r9, r0, #0x0.neg
+        r13 = FMA.f32 r13, r1, #0x0.neg
+        r13:r14 = TEXS_2D.f16.skip r13, r9, sampler_index:0, texture_index:0
+        r9 = F16_TO_F32 r14.h11
+        r7 = FMA.f32 r9, r11, r7
+        r9 = F16_TO_F32 r14.h00
+        r5 = FMA.f32 r9, r11, r5
+        r9 = F16_TO_F32 r13.h11
+        r8 = FMA.f32 r9, r11, r8
+        r9 = F16_TO_F32 r13.h00
+        r4 = FMA.f32 r9, r11, r4
+        r9 = FMA.f32 r11, r10, #0x0.neg
+        r10 = FMA.f32 #0x40000000, r11, r12
+        BRANCHZ.i16.eq r6.h00, #0x0 -> block25
+} -> block25 block24  from block22
+
+block24 {
+        r6 = MOV.i32 u6
+        r11 = FMA.f32 #0xc1c00000, r6, r3
+        r3 = FMA.f32 #0x41c00000, r6, r3
+        r6 = MOV.i32 u5[1]
+        r12 = FMA.f32 #0xc1c00000, r6, r2
+        r2 = FMA.f32 #0x41c00000, r6, r2
+        r6 = FMA.f32 r11, r0, #0x0.neg
+        r0 = FMA.f32 r3, r0, #0x0.neg
+        r3 = FMA.f32 r12, r1, #0x0.neg
+        r1 = FMA.f32 r2, r1, #0x0.neg
+        r2:r3 = TEXS_2D.f16.skip r3, r6, sampler_index:0, texture_index:0
+        r6 = F16_TO_F32 r3.h11
+        r6 = FMA.f32 r6, r9, r7
+        r3 = F16_TO_F32 r3.h00
+        r3 = FMA.f32 r3, r9, r5
+        r5 = F16_TO_F32 r2.h11
+        r5 = FMA.f32 r5, r9, r8
+        r2 = F16_TO_F32 r2.h00
+        r2 = FMA.f32 r2, r9, r4
+        r0:r1 = TEXS_2D.f16.skip r1, r0, sampler_index:0, texture_index:0
+        r4 = F16_TO_F32 r1.h11
+        r4 = FMA.f32 r4, r9, r6
+        r1 = F16_TO_F32 r1.h00
+        r1 = FMA.f32 r1, r9, r3
+        r3 = F16_TO_F32 r0.h11
+        r3 = FMA.f32 r3, r9, r5
+        r0 = F16_TO_F32 r0.h00
+        r0 = FMA.f32 r0, r9, r2
+        r2 = FMA.f32 #0x40000000, r9, r10
+        JUMP #0x0 -> block26
+} -> block26  from block23
+
+block25 {
+        r2 = MOV.i32 r10
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block26  from block23
+
+block26 {
+        JUMP #0x0 -> block28
+} -> block28  from block24 block25
+
+block27 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block28  from block22
+
+block28 {
+        JUMP #0x0 -> block30
+} -> block30  from block26 block27
+
+block29 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block30  from block21
+
+block30 {
+        JUMP #0x0 -> block32
+} -> block32  from block28 block29
+
+block31 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block32  from block20
+
+block32 {
+        JUMP #0x0 -> block34
+} -> block34  from block30 block31
+
+block33 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block34  from block19
+
+block34 {
+        JUMP #0x0 -> block36
+} -> block36  from block32 block33
+
+block35 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block36  from block18
+
+block36 {
+        JUMP #0x0 -> block38
+} -> block38  from block34 block35
+
+block37 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block38  from block17
+
+block38 {
+        JUMP #0x0 -> block40
+} -> block40  from block36 block37
+
+block39 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block40  from block16
+
+block40 {
+        JUMP #0x0 -> block42
+} -> block42  from block38 block39
+
+block41 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block42  from block15
+
+block42 {
+        JUMP #0x0 -> block44
+} -> block44  from block40 block41
+
+block43 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block44  from block14
+
+block44 {
+        JUMP #0x0 -> block46
+} -> block46  from block42 block43
+
+block45 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block46  from block13
+
+block46 {
+        JUMP #0x0 -> block48
+} -> block48  from block44 block45
+
+block47 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block48  from block12
+
+block48 {
+        JUMP #0x0 -> block50
+} -> block50  from block46 block47
+
+block49 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block50  from block11
+
+block50 {
+        JUMP #0x0 -> block52
+} -> block52  from block48 block49
+
+block51 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block52  from block10
+
+block52 {
+        JUMP #0x0 -> block54
+} -> block54  from block50 block51
+
+block53 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block54  from block9
+
+block54 {
+        JUMP #0x0 -> block56
+} -> block56  from block52 block53
+
+block55 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block56  from block8
+
+block56 {
+        JUMP #0x0 -> block58
+} -> block58  from block54 block55
+
+block57 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block58  from block7
+
+block58 {
+        JUMP #0x0 -> block60
+} -> block60  from block56 block57
+
+block59 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block60  from block6
+
+block60 {
+        JUMP #0x0 -> block62
+} -> block62  from block58 block59
+
+block61 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block62  from block5
+
+block62 {
+        JUMP #0x0 -> block64
+} -> block64  from block60 block61
+
+block63 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block64  from block4
+
+block64 {
+        JUMP #0x0 -> block66
+} -> block66  from block62 block63
+
+block65 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block66  from block3
+
+block66 {
+        JUMP #0x0 -> block68
+} -> block68  from block64 block65
+
+block67 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block68  from block2
+
+block68 {
+        JUMP #0x0 -> block70
+} -> block70  from block66 block67
+
+block69 {
+        r2 = MOV.i32 r12
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block70  from block1
+
+block70 {
+        JUMP #0x0 -> block72
+} -> block72  from block68 block69
+
+block71 {
+        r2 = MOV.i32 u2
+        r0 = MOV.i32 r4
+        r3 = MOV.i32 r8
+        r1 = MOV.i32 r5
+        r4 = MOV.i32 r7
+} -> block72  from block0
+
+block72 {
+        r2 = FRCP.f32 r2
+        r0 = FMA.f32 r0, r2, #0x0.neg
+        r3 = FMA.f32 r3, r2, #0x0.neg
+        r1 = FMA.f32 r1, r2, #0x0.neg
+        r2 = FMA.f32 r4, r2, #0x0.neg
+        r4 = F32_TO_S32.rtz u5
+        r5 = FMA.f32 r0, r2, #0x0.neg
+        r6 = FMA.f32 r3, r2, #0x0.neg
+        r7 = FMA.f32 r1, r2, #0x0.neg
+        r8 = ICMP.i32.m1.eq r4, #0x1
+        r0 = MUX.i32.int_zero r0, r5, r8
+        r3 = MUX.i32.int_zero r3, r6, r8
+        r1 = MUX.i32.int_zero r1, r7, r8
+        r4 = ICMP.i32.m1.eq r4, #0x2
+        r3 = MUX.i32.int_zero r3, r0, r4
+        r1 = MUX.i32.int_zero r1, r0, r4
+        r2 = MUX.i32.int_zero r2, r0, r4
+        r0 = V2F32_TO_V2F16 r0, r0
+        r3 = V2F32_TO_V2F16 r3, r3
+        r1 = V2F32_TO_V2F16 r1, r1
+        r2 = V2F32_TO_V2F16 r2, r2
+        r60 = ATEST r60, r2.h00, atest-param
+        r0 = MKVEC.v2i16 r0.h00, r3.h00
+        r1 = MKVEC.v2i16 r1.h00, r2.h00
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+} from block70 block71
+
