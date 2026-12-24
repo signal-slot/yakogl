@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-units-cube-mixed: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slice rows103-115 (Armadillo-X2).
-# Cause: texture.units all_units cube/mixed cases end Fail 'Image comparison failed' (5 cases: mixed.3, mixed.7, only_cube.1-3). Same shape as gc-units-cube-residual (many cube maps in one draw); not reproduced on the host. Cause: tiled_copy::refresh freed the tiled copies the same draw had just made for earlier cube units once the copies passed the 16 MiB budget, so those units' descriptors got the linear storage (wrong faces); 438359246 keeps the draw's own copies. The verdict slice ran each all_units case in its own boot, so it does not test pool exhaustion in one long boot (gc-pool-oom-cube4); only_cube.1 still ends ResourceError in the long-boot slice 2026-12-23-x2-gles3-11544520-rows27p86-91p106.
-# Fixed: fixed by 438359246 on origin/main; confirmed on the Armadillo-X2 (standing in for the Verdin i.MX8MP) by tools/cts/log/2026-12-23-x2-gles3-820b658f-verdicts/
+# Cause: texture.units all_units cube/mixed cases end Fail 'Image comparison failed' (5 cases: mixed.3, mixed.7, only_cube.1-3). Same shape as gc-units-cube-residual (many cube maps in one draw); not reproduced on the host, cause not yet explained.
 # issue: new (text in final1)
+@commit 5b091df8
+dEQP-GLES3.functional.texture.units.all_units.mixed.3
+dEQP-GLES3.functional.texture.units.all_units.mixed.7
 dEQP-GLES3.functional.texture.units.all_units.only_cube.1
 dEQP-GLES3.functional.texture.units.all_units.only_cube.2
 dEQP-GLES3.functional.texture.units.all_units.only_cube.3

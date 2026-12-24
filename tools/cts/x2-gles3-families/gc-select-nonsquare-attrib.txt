@@ -5,6 +5,7 @@
 # issue: none yet
 # Fixed: fixed by 7ed8b6e66 on origin/main (varying_columns knows the six non-square matrix types; host test es3_nonsquare_attrib_gc). Board rerun of the default_vertex_attrib images pending (X2).
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.default_vertex_attrib.mat2x3.*
 dEQP-GLES3.functional.default_vertex_attrib.mat2x4.*
 dEQP-GLES3.functional.default_vertex_attrib.mat3x2.*
