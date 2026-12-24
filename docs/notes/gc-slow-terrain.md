@@ -11,6 +11,12 @@ at `964f50f0`; glmark2 at the pinned `22c527cb` (`$GLMARK2_SRC`).
 question; this note replaces its terrain half with counts taken from the
 running code.
 
+**Status at `951c68635` (plan #370, after constant layout K).** The noise
+shader is 424 instructions / 12 temporaries (etnaviv 414 / 12); the ten other
+shaders are 222 (etnaviv 279) and the eleven together 646. The counts are in
+"Plan #370: the counts at `951c68635`", with the X2 rows ("Rows the X2
+sessions fill"). The status below is the earlier state, kept as written.
+
 **Status at `f56aadc8a` (plan #370, after the luminance, quad.vert, noise,
 temps and vert fixes).** The noise shader is 436 instructions / 12
 temporaries (etnaviv 414 / 12) and the ten other shaders are 222 (etnaviv 279);
@@ -335,7 +341,7 @@ v1 (frame us) = 0xffff (saturated).
 
 | rank | cause | est ms a frame | fix (owner) | X2 record that confirms it |
 |---|---|---:|---|---|
-| 1 | **GPU shading of the 9 passes**: noise height map 33 to 44, terrain 50 to 75 (vertex 13 to 18 of it), tilt-shift 44 to 58, the rest about 10 | 140 to 205 | Largest parts first. (a) Terrain's fragment shader runs on every fragment because linear targets have no early depth (`backend.rs:1754-1783`): a tiled colour target with early depth and tile-status fast clear (`imx8mp-frame-floor.md` F4; also turns the 8 clear quads, about 9 ms, into fast clears). (b) The noise shader's 840 instructions: etnaviv compiles the same text to 414 (`gc-terrain-shaders.md`), and the compiler changes of plans #421 and #370 took ours to 436 at `f56aadc8a` (`gc-terrain-shaders-rest.md` for the other ten; ranks and what did not land in "Plan #421" and "Plan #370" below). (c) The 393 216 non-indexed vertices are glmark2's, not ours. | page 1 v2 (`gc_render_wait` sleeps per 100 frames) **10 000 to 17 000**: the CPU sleeps through 110 to 180 ms of each frame waiting on the GPU. Page 1 v1 (waits per 100 frames) 600 to 800. Page 1 v0 and v3 = 0xffff. Page 3 v1 (HI idle kcycles an interval) **16 000 to 40 000** (the GPU idle 20 to 50 ms a frame) while v0 = 0xffff. Page 0 v2 (gl) = 0xffff: the CPU waits inside GL calls. Page 0 v3 (swap) 12 500 to 30 000 us. If instead page 3 v1 reads over 80 000 (the GPU idle 100 ms or more), rank 1 is wrong and the time is on the CPU. |
+| 1 | **GPU shading of the 9 passes**: noise height map 33 to 44, terrain 50 to 75 (vertex 13 to 18 of it), tilt-shift 44 to 58, the rest about 10 | 140 to 205 | Largest parts first. (a) Terrain's fragment shader runs on every fragment because linear targets have no early depth (`backend.rs:1754-1783`): a tiled colour target with early depth and tile-status fast clear (`imx8mp-frame-floor.md` F4; also turns the 8 clear quads, about 9 ms, into fast clears). (b) The noise shader's 840 instructions: etnaviv compiles the same text to 414 (`gc-terrain-shaders.md`), and the compiler changes of plans #421 and #370 took ours to 436 at `f56aadc8a` and 424 at `951c68635` (`gc-terrain-shaders-rest.md` for the other ten; ranks and what did not land in "Plan #421" and "Plan #370" below). (c) The 393 216 non-indexed vertices are glmark2's, not ours. | page 1 v2 (`gc_render_wait` sleeps per 100 frames) **10 000 to 17 000**: the CPU sleeps through 110 to 180 ms of each frame waiting on the GPU. Page 1 v1 (waits per 100 frames) 600 to 800. Page 1 v0 and v3 = 0xffff. Page 3 v1 (HI idle kcycles an interval) **16 000 to 40 000** (the GPU idle 20 to 50 ms a frame) while v0 = 0xffff. Page 0 v2 (gl) = 0xffff: the CPU waits inside GL calls. Page 0 v3 (swap) 12 500 to 30 000 us. If instead page 3 v1 reads over 80 000 (the GPU idle 100 ms or more), rank 1 is wrong and the time is on the CPU. |
 | 2 | **52 kicks through a 4-slot ring with 1 ms polls**: the CPU blocks behind each long pass, wakes late, then feeds the one-level mipmap kicks slower than the GPU runs them | 7 to 10 | One kick per chain: all levels of a chain in one stream (`mipmap.rs:270-278`, `backend.rs:2222-2260`; `imx8mp-glmark2-gap.md` item 3). With it or instead, more stream slots (`GC_FRAMES`, `backend.rs:77`). | Page 1 v1 600 to 800, and page 4 v2 **6 to 8 a frame**: 5 to 7 in `frame_open`, 1 from rank 3. After the fix: kicks 52 -> 9 a frame (page 1 v4, 5 200 -> 900 per 100 frames, readable only on boards that store w3). The blocking waits stay about as many, because the CPU still waits behind the long passes; what goes is the GPU's idle time between them. So page 3 v1 falls by about 5 000 kcycles (about 7 ms) and page 0 v0 rises by 1 to 2 frames. |
 | 3 | **Mid-frame `finish()` and the CPU tiled copies of the height and normal maps** (the vertex stage cannot read linear storage, `tiled_copy.rs:170-180`) | 4 to 6 | Tile the two maps on the GPU instead of the CPU: a resolve-engine (RS) copy into the tiled copy, ordered in the stream after the render that wrote the map. That removes the `finish()` and the 1.5 MB of non-cacheable CPU traffic. Or render the two maps into tiled storage directly (`gc-terrain-tiled-copy.md`, "Not done"). | Page 4 v2 includes **1 a frame** from `tiled_copy.rs:371`. Page 4 v3 about **1 536 KiB a frame**: 512 read + 1 024 written, or 1 024 KiB if the zero fill is not counted; the streams and arenas add 91 KiB if counted. After the fix: v3 about 0 to 91, v2 one less, page 0 v0 up about 1 frame. |
 | 4 | **The 1 ms sleep poll** in `gc_render_wait` (`gc_render.c:969`) | 2 to 4 | Wake the wait from the interrupt (plan #328 item fence-irq). | Page 1 v2 / v1 = 15 to 25 sleeps a blocking wait. After the fix: page 1 v2 near 0 with the same v1, page 0 v0 up 0 to 1 frame. |
@@ -567,6 +573,47 @@ are the session reports and, when made, slice directories under
 `tools/cts/log/`. The commit `f56aadc8a` is on no measured X2 image. What
 the X2 shows and what it does not (no board timing of one pass) is in "X2
 results of the compiler changes" below.
+
+### Plan #370: the counts at `951c68635`
+
+One commit since `f56aadc8a` changes a count: constant-file layout K
+(`gc-noise-fix-6`), value-neutral, from `tests/gc_terrain_shader_count.rs`
+(`--nocapture`, `GLMARK2_SRC` set; instructions / temporaries):
+
+| shader | `f56aadc8a` | `951c68635` | etna |
+|---|---:|---:|---:|
+| terrain-noise.frag | 436 / 12 | **424 / 12** | 414 / 12 |
+| terrain.vert | 39 / 8 | 39 / 8 | 39 / 9 |
+| terrain.frag | 68 / 11 | 68 / 11 | 72 / 11 |
+| tilt_h.frag, tilt_v.frag | 29 / 5 each | 29 / 5 each | 46 / 5 |
+| bloom_h.frag, bloom_v.frag | 16 / 5 each | 16 / 5 each | 24 / 5 |
+| normalmap.frag | 17 / 4 | 17 / 4 | 21 / 4 |
+| quad.vert, luminance.frag, overlay.frag | 3 / 2, 3 / 3, 2 / 2 | same | 4 / 2, 3 / 3, 2 / 2 |
+| the ten (without noise) | 222 | 222 | 279 |
+| the eleven | 658 | **646** | 693 |
+
+The noise gap is 10 instructions (about 0.4 ms by the model). Two value-neutral
+steps remain, one instruction each (A2, `fold_abs_into_products`; O,
+`retarget_producers` on straight-line code); with both the noise shader would
+be 422. The 8 after those (X3 and NS) change values and are for the owner.
+K's 12 instructions in the noise pass are not measured on the board.
+
+### Rows the X2 sessions fill
+
+Both rows were measured on the Armadillo-X2 (targets x2, x2-console), standing
+in for the Verdin i.MX8MP (away since 2026-11-16): same SoC and GPU. The frame
+time is the console's `FrameTime` of the scene's 10 s.
+
+| image | compiler state | frame time | FPS | measured on |
+|---|---|---:|---:|---|
+| `85afd0cf` (before) | before the GC compiler changes | 162.702 ms | 7 | the X2 |
+| `a11abb6f` (after) | every commit of the table at `f56aadc8a` but the last (terrain.vert's 40th instruction) | 115.813 ms | 9 | the X2 |
+
+The saving is 46.9 ms a frame, 29 %, from the before to the after. Neither
+image holds K (`951c68635`), so the noise pass's 12 further instructions are on
+no image. As-found check after the runs (read-only): the container
+`slint-launcher` was Exited, 0 `yako_*` variables were set, and nothing was
+staged but the tmpfs `snvs_lpgpr`; the board was as found.
 
 ### X2 results of the compiler changes
 

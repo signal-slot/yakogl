@@ -13,8 +13,11 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
 
 ## Answer in short
 
-- **Today (`f56aadc8a`, plans #421 and #370): the noise shader is 436
-  instructions, 12 temporaries, against etnaviv's 414 and 12** (840 at
+- **Today (`951c68635`, plans #421 and #370): the noise shader is 424
+  instructions, 12 temporaries, against etnaviv's 414 and 12** (436 / 12 at
+  `f56aadc8a`; constant-file layout K took 12; A2 and O, one instruction
+  each and value-neutral, would make 422; the 8 after those change values);
+  the line below is the history up to 436 (840 at
   `98251549`, 556 at `85afd0cf`, 509 after the `mad` fusion `02b3bc2b`, 471
   at `3df3adfc9`, 463 after `f6bf771e6`, 455 after `db3a85fd2`, 446 after
   `4f3eb1d50`, 444 after `3687a82a5`, 440 after `a9e4917e7`, 436 after
@@ -26,6 +29,10 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
   Verdin i.MX8MP was measured at `85afd0cf`, `7183f671` and `a11abb6f`; the gain was
   well under the model's, see `gc-slow-terrain.md`, "Plan #421" and "Plan
   #370"; this note holds no run figure).
+- Update at `951c68635`: 10 instructions are left (424 against 414); the
+  X2 frame before (`85afd0cf`) and after (`a11abb6f`) is in
+  `gc-slow-terrain.md`, "Rows the X2 sessions fill". What follows is the
+  state at 436.
 - What is left of the 22 instructions (436 against 414; 32 at 446), from the
   per-class counts taken at 471: constant-lane fills with one const-vector
   `mov` (21 then), the gathers and splat copies (about 2, class S); the
