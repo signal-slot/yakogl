@@ -368,6 +368,25 @@ pub fn shader_of<'r, 'a>(
     fp16: &dyn Fn(&str) -> bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
+    shader_of_bound(m, partner, fp16, None, arena)
+}
+
+/// [`shader_of`] of a vertex stage whose attributes the program's link
+/// placed (glBindAttribLocation): `bound` names, by the location the
+/// module's declaration has (the source's own, one per attribute and
+/// column), the location the link gave it, None for one it did not place.
+/// The module stays at the source's locations, where each load names one
+/// declaration, so two attributes bound to one location stay two
+/// variables at that location, as Mesa keeps them until `nir_lower_io`
+/// (gl_assign_attribute_or_color_locations, gl_nir_linker.c:4108, writes
+/// `var->data.location` alone).
+pub fn shader_of_bound<'r, 'a>(
+    m: &Module<'a>,
+    partner: Option<&Module<'_>>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
     /* the classes as Mesa's lower_precision gives them, which this path
      * builds (precision.rs `mesa_classes`) */
     let mesa = precision::mesa_classes(m)?;
@@ -416,7 +435,7 @@ pub fn shader_of<'r, 'a>(
      * within one width) but for the scalar `update_type` makes of two
      * constants, whose exact width its shape gives */
     let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
-    translate(rewritten.as_ref().unwrap_or(m), place, user, arena)
+    translate(rewritten.as_ref().unwrap_or(m), place, user, bound, arena)
 }
 
 /// The translation alone, of a module in the class; `place` the program's
@@ -425,6 +444,7 @@ fn translate<'r, 'a>(
     m: &Module<'a>,
     place: Option<Placement<'a>>,
     user: user_calls::Calls<'a>,
+    bound: Option<&'a [Option<u8>]>,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
@@ -561,6 +581,7 @@ fn translate<'r, 'a>(
             locals,
             uniforms,
             inputs,
+            bound,
             outputs,
             consts: AVec::new(),
             record_ctors: AVec::new(),
@@ -771,6 +792,8 @@ struct Tx<'m, 's, 'r, 'a> {
     locals: &'a mut [VarId],
     uniforms: &'a mut [VarId],
     inputs: &'a mut [VarId],
+    /// The link's attribute locations by the module's ([`shader_of_bound`]).
+    bound: Option<&'a [Option<u8>]>,
     outputs: &'a mut [VarId],
     /// Each `const_temp` and its value, in the order made: their
     /// initializers are stored at the end ([`Tx::initializers`]).
