@@ -1,0 +1,2368 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image F4FB3 at 55c2211e: the console of the run (README.md)
+15:58:04 [!p]104[?7h[6n[32766;32766H[6n[   38.760117] ------------[ cut here ]------------
+15:58:04 [   38.765790] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+15:58:04 [   38.778189] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep hci_uart brcmfmac_wcc binfmt_misc btbcm bluetooth ecdh_generic ecc libaes brcmfmac brcmutil v3d gpu_sched cfg80211 drm_shmem_helper bcm2835_codec(C) raspberrypi_hwmon bcm2835_isp(C) bcm2835_v4l2(C) rpi_hevc_dec bcm2835_mmal_vchiq(C) rfkill videobuf2_vmalloc v4l2_mem2mem vc_sm_cma(C) videobuf2_dma_contig videobuf2_memops als_ltr30x(O) videobuf2_v4l2 industrialio_triggered_buffer videodev kfifo_buf industrialio lis331dlh_i2c(O) i2c_brcmstb videobuf2_common mc snd_bcm2835(C) gpio_keys raspberrypi_gpiomem nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x rtc_pcf8563 pinctrl_mcp23s08_i2c pinctrl_mcp23s08 snd_compress regmap_i2c
+15:58:04 [   38.778383]  snd_pcm_dmaengine mipi_dsi(O) snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+15:58:04 [   38.901444] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+15:58:04 [   38.915429] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+15:58:04 [   38.921757] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+15:58:04 [   38.929321] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+15:58:04 [   38.937419] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+15:58:04 [   38.943962] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+15:58:04 [   38.950404] sp : ffffffc08002b8b0
+15:58:04 [   38.954774] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8040f46c00
+15:58:04 [   38.963038] x26: ffffffd16efeabb8 x25: 00000009049e4e0f x24: ffffff804707b000
+15:58:04 [   38.971285] x23: ffffff80450abd80 x22: 0000000000000001 x21: ffffff8041562508
+15:58:04 [   38.979528] x20: ffffff8047080080 x19: 0000000000000001 x18: ffffffffffffffff
+15:58:04 [   38.987758] x17: 656e2f74656e7265 x16: ffffffd1dbf3fff0 x15: 0000000000000000
+15:58:04 [   38.995986] x14: 0000000000000000 x13: 000000046e33d5b4 x12: 00000000000002c6
+15:58:04 [   39.004203] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd16ed68124
+15:58:04 [   39.012416] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000900cadb00
+15:58:04 [   39.020620] x5 : 0000000000000034 x4 : 0000000000000000 x3 : 0000000040000000
+15:58:04 [   39.028816] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+15:58:04 [   39.037009] Call trace:
+15:58:04 [   39.040430]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+15:58:04 [   39.046529]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+15:58:04 [   39.052265]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+15:58:04 [   39.057816]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+15:58:04 [   39.063800]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+15:58:04 [   39.070252]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+15:58:04 [   39.078799]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+15:58:04 [   39.084780]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+15:58:04 [   39.090756]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+15:58:04 [   39.097953]  drm_atomic_commit+0xc0/0x110 [drm]
+15:58:04 [   39.103581]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+15:58:04 [   39.111224]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+15:58:04 [   39.118506]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+15:58:04 [   39.124639]  platform_shutdown+0x2c/0x48
+15:58:04 [   39.129510]  device_shutdown+0x150/0x278
+15:58:04 [   39.134371]  kernel_restart+0x48/0xc0
+15:58:04 [   39.138962]  __do_sys_reboot+0x1a8/0x240
+15:58:04 [   39.143816]  __arm64_sys_reboot+0x2c/0x40
+15:58:04 [   39.148746]  invoke_syscall+0x50/0x120
+15:58:04 [   39.153404]  el0_svc_common.constprop.0+0x48/0xf0
+15:58:04 [   39.159016]  do_el0_svc+0x24/0x38
+15:58:04 [   39.163198]  el0_svc+0x30/0xf8
+15:58:04 [   39.167106]  el0t_64_sync_handler+0x120/0x130
+15:58:04 [   39.172330]  el0t_64_sync+0x190/0x198
+15:58:04 [   39.176839] ---[ end trace 0000000000000000 ]---
+15:58:04 [   39.206772] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+15:58:04 [   39.215189] gpio-keys gpio_keys: failed to shutdown
+15:58:32 [   39.221028] reboot: Restarting system with command '0 tryboot'
+15:58:32  27.93 [sdcard] pieeprom.upd not found
+15:58:32  27.95 [sdcard] recover4.elf not found
+15:58:32  27.98 [sdcard] recovery.elf not found
+15:58:32  27.43 Read start4.elf bytes  2299008 hnd 0x64fb
+15:58:32  27.46 Read fixup4.dat bytes     5496 hnd 0x257
+15:58:32  27.48 0x00c03140 0x00000000 0x00001fff
+15:58:32  27.52 MEM GPU: 76 ARM: 948 TOTAL: 1024
+15:58:32  27.07 Starting start4.elf @ 0xfec00200 partition 0
+15:58:32  27.31 PCI0 reset
+15:58:32  27.81 +
+15:58:32 
+15:58:32 MESS:00:00:28.081391:0: arasan: arasan_emmc_open
+15:58:32 MESS:00:00:28.083054:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+15:58:33 MESS:00:00:28.203291:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+15:58:33 MESS:00:00:28.216162:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+15:58:33 MESS:00:00:28.266990:0: boot-part: 0 fs-type: 0
+15:58:33 MESS:00:00:28.268402:0: boot-part: 0 fs-type: 3
+15:58:33 MESS:00:00:28.272781:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+15:58:33 MESS:00:00:28.439337:0: brfs: File read: /mfs/sd/tryboot.txt
+15:58:33 MESS:00:00:28.442182:0: brfs: File read: 168 bytes
+15:58:33 MESS:00:00:28.527053:0: HDMI1:EDID error reading EDID block 0 attempt 0
+15:58:33 MESS:00:00:28.531561:0: HDMI1:EDID giving up on reading EDID block 0
+15:58:33 MESS:00:00:28.537519:0: brfs: File read: /mfs/sd/tryboot.txt
+15:58:33 MESS:00:00:28.542266:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+15:58:33 MESS:00:00:28.549229:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+15:58:33 MESS:00:00:29.051849:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+15:58:33 MESS:00:00:29.057489:0: *** Restart logging
+15:58:33 MESS:00:00:29.060133:0: brfs: File read: 168 bytes
+15:58:33 MESS:00:00:29.130476:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+15:58:34 MESS:00:00:29.135500:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+15:58:34 MESS:00:00:29.147008:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+15:58:34 MESS:00:00:29.156990:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+15:58:34 MESS:00:00:29.161677:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+15:58:34 MESS:00:00:29.169561:0: HDMI0: hdmi_pixel_encoding: 300000000
+15:58:34 MESS:00:00:29.175032:0: HDMI1: hdmi_pixel_encoding: 300000000
+15:58:34 MESS:00:00:29.192104:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+15:58:34 MESS:00:00:29.206452:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+15:58:34 MESS:00:00:29.209752:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+15:58:34 MESS:00:00:29.250587:0: brfs: File read: 56810 bytes
+15:58:34 MESS:00:00:29.268441:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+15:58:34 MESS:00:00:29.333880:0: brfs: File read: 5887 bytes
+15:58:34 MESS:00:00:29.336479:0: brfs: File read: /mfs/sd/tryboot.txt
+15:58:34 MESS:00:00:29.386152:0: brfs: File read: 168 bytes
+15:58:34 MESS:00:00:29.389918:0: brfs: File read: /mfs/sd/cmdline.txt
+15:58:34 MESS:00:00:29.393327:0: Read command line from file 'cmdline.txt':
+15:58:34 MESS:00:00:29.399162:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+15:58:34 MESS:00:00:29.548639:0: brfs: File read: 195 bytes
+15:58:37 MESS:00:00:32.382773:0: brfs: File read: /mfs/sd/yakogl-F4FB3.bin
+15:58:37 MESS:00:00:32.385759:0: Loaded 'yakogl-F4FB3.bin' to 0x200000 size 0x103f3f8
+15:58:37 MESS:00:00:32.392547:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+15:58:37 MESS:00:00:32.401331:0: uart: Set PL011 baud rate to 103448.300000 Hz
+15:58:37 MESS:00:00:32.407847:0: uart: Baud rate change done...
+15:58:37 MESS:00:00:32.409870:0:board: watchdog armed
+15:58:37 *** Booting Zephyr OS build af17c0c8aa2a ***
+15:58:37 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+15:58:37 v3d_deqp: build 55c2211ee
+15:58:37 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+15:58:37 v3d_deqp: the record at 210 s after boot at the latest
+15:58:37 V3D clock 250000000 -> 500000000 Hz (0)
+15:58:37 deqp: case filter 'dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.invalidate.*'
+15:58:37 Writing test log into deqp.qpa
+15:58:37 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+15:58:37   target implementation = 'YakoGL-Zephyr'
+15:58:37 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+15:58:37 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+15:58:37 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+15:58:37 osal(v3d): UIFCFG 0x00000045
+15:58:37 osal(v3d): ready: carve-out 48 MiB at phys 0x27e9000, GPU VA 0x181000..0x3100000
+15:58:37 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+15:58:37 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+15:58:37 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+15:58:37 yakogl/v3d: clear program built: 400 bytes of code
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over'..
+15:58:37 deqp: NotSupported dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over
+15:58:37 v3d_deqp: case #0 N 126ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over
+15:58:37   NotSupported (Format not supported)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.r16f_src_over'..
+15:58:37 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+15:58:37 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.r16f_src_over
+15:58:37 v3d_deqp: case #1 P 96ms k2/19 c20141/20348 r0 dEQP-GLES3.functional.fbo.color.blend.r16f_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.r8_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.r8_src_over
+15:58:37 v3d_deqp: case #2 P 60ms k2/19 c20141/20376 r0 dEQP-GLES3.functional.fbo.color.blend.r8_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over
+15:58:37 v3d_deqp: case #3 P 62ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rg8_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rg8_src_over
+15:58:37 v3d_deqp: case #4 P 61ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rg8_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgb10_a2_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgb10_a2_src_over
+15:58:37 v3d_deqp: case #5 P 63ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgb10_a2_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over
+15:58:37 v3d_deqp: case #6 P 64ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over'..
+15:58:37 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over
+15:58:37 v3d_deqp: case #7 P 62ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over
+15:58:37   Pass (Pass)
+15:58:37 
+15:58:37 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgb5_a1_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgb5_a1_src_over
+15:58:38 v3d_deqp: case #8 P 62ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgb5_a1_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over
+15:58:38 v3d_deqp: case #9 P 60ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgba16f_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgba16f_src_over
+15:58:38 v3d_deqp: case #10 P 64ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgba16f_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgba4_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgba4_src_over
+15:58:38 v3d_deqp: case #11 P 62ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgba4_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.blend.rgba8_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.rgba8_src_over
+15:58:38 v3d_deqp: case #12 P 59ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.rgba8_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over
+15:58:38 v3d_deqp: case #13 P 89ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f'..
+15:58:38 deqp: NotSupported dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f
+15:58:38 v3d_deqp: case #14 N 24ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f
+15:58:38   NotSupported (Format not supported)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r16f'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r16f
+15:58:38 v3d_deqp: case #15 P 30ms k2/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r16f
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r16i'..
+15:58:38 yakogl/v3d: integer clear program built: 408 bytes of code
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r16i
+15:58:38 v3d_deqp: case #16 P 38ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r16i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r16ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r16ui
+15:58:38 v3d_deqp: case #17 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r16ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r32f'..
+15:58:38 deqp: NotSupported dEQP-GLES3.functional.fbo.color.clear.r32f
+15:58:38 v3d_deqp: case #18 N 20ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r32f
+15:58:38   NotSupported (Format not supported)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r32i'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r32i
+15:58:38 v3d_deqp: case #19 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r32i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r32ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r32ui
+15:58:38 v3d_deqp: case #20 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r32ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r8'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r8
+15:58:38 v3d_deqp: case #21 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r8
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r8i'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r8i
+15:58:38 v3d_deqp: case #22 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r8i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.r8ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.r8ui
+15:58:38 v3d_deqp: case #23 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.r8ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg16f'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg16f
+15:58:38 v3d_deqp: case #24 P 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg16f
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg16i'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg16i
+15:58:38 v3d_deqp: case #25 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg16i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg16ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg16ui
+15:58:38 v3d_deqp: case #26 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg16ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg32f'..
+15:58:38 deqp: NotSupported dEQP-GLES3.functional.fbo.color.clear.rg32f
+15:58:38 v3d_deqp: case #27 N 21ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg32f
+15:58:38   NotSupported (Format not supported)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg32i'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg32i
+15:58:38 v3d_deqp: case #28 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg32i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg32ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg32ui
+15:58:38 v3d_deqp: case #29 P 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg32ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg8'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg8
+15:58:38 v3d_deqp: case #30 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg8
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg8i'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg8i
+15:58:38 v3d_deqp: case #31 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg8i
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rg8ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rg8ui
+15:58:38 v3d_deqp: case #32 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rg8ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb10_a2'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb10_a2
+15:58:38 v3d_deqp: case #33 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb10_a2
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb10_a2ui'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb10_a2ui
+15:58:38 v3d_deqp: case #34 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb10_a2ui
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb16f'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb16f
+15:58:38 v3d_deqp: case #35 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb16f
+15:58:38   Pass (Pass)
+15:58:38 
+15:58:38 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb565'..
+15:58:38 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb565
+15:58:39 v3d_deqp: case #36 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb565
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb5_a1'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb5_a1
+15:58:39 v3d_deqp: case #37 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb5_a1
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgb8'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgb8
+15:58:39 v3d_deqp: case #38 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgb8
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba16f'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba16f
+15:58:39 v3d_deqp: case #39 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba16f
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba16i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba16i
+15:58:39 v3d_deqp: case #40 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba16i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba16ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba16ui
+15:58:39 v3d_deqp: case #41 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba16ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba32f'..
+15:58:39 deqp: NotSupported dEQP-GLES3.functional.fbo.color.clear.rgba32f
+15:58:39 v3d_deqp: case #42 N 21ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba32f
+15:58:39   NotSupported (Format not supported)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba32i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba32i
+15:58:39 v3d_deqp: case #43 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba32i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba32ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba32ui
+15:58:39 v3d_deqp: case #44 P 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba32ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba4'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba4
+15:58:39 v3d_deqp: case #45 P 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba4
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba8'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba8
+15:58:39 v3d_deqp: case #46 P 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba8
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba8i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba8i
+15:58:39 v3d_deqp: case #47 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba8i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.rgba8ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.rgba8ui
+15:58:39 v3d_deqp: case #48 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.rgba8ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8
+15:58:39 v3d_deqp: case #49 P 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r11f_g11f_b10f'..
+15:58:39 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r11f_g11f_b10f
+15:58:39 v3d_deqp: case #50 N 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r11f_g11f_b10f
+15:58:39   NotSupported (Format not supported)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16f'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16f
+15:58:39 v3d_deqp: case #51 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16f
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16i
+15:58:39 v3d_deqp: case #52 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16ui
+15:58:39 v3d_deqp: case #53 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32f'..
+15:58:39 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32f
+15:58:39 v3d_deqp: case #54 N 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32f
+15:58:39   NotSupported (Format not supported)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32i
+15:58:39 v3d_deqp: case #55 P 32ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32ui
+15:58:39 v3d_deqp: case #56 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8
+15:58:39 v3d_deqp: case #57 P 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8i
+15:58:39 v3d_deqp: case #58 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8ui
+15:58:39 v3d_deqp: case #59 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16f'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16f
+15:58:39 v3d_deqp: case #60 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16f
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16i
+15:58:39 v3d_deqp: case #61 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16ui
+15:58:39 v3d_deqp: case #62 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32f'..
+15:58:39 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32f
+15:58:39 v3d_deqp: case #63 N 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32f
+15:58:39   NotSupported (Format not supported)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32i
+15:58:39 v3d_deqp: case #64 P 32ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32ui
+15:58:39 v3d_deqp: case #65 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8
+15:58:39 v3d_deqp: case #66 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8i'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8i
+15:58:39 v3d_deqp: case #67 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8i
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8ui
+15:58:39 v3d_deqp: case #68 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2
+15:58:39 v3d_deqp: case #69 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2ui'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2ui
+15:58:39 v3d_deqp: case #70 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2ui
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:39 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb16f'..
+15:58:39 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb16f
+15:58:39 v3d_deqp: case #71 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb16f
+15:58:39   Pass (Pass)
+15:58:39 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb565'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb565
+15:58:40 v3d_deqp: case #72 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb565
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb5_a1'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb5_a1
+15:58:40 v3d_deqp: case #73 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb5_a1
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb8'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb8
+15:58:40 v3d_deqp: case #74 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb8
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16f'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16f
+15:58:40 v3d_deqp: case #75 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16f
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16i
+15:58:40 v3d_deqp: case #76 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16ui
+15:58:40 v3d_deqp: case #77 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32f'..
+15:58:40 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32f
+15:58:40 v3d_deqp: case #78 N 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32f
+15:58:40   NotSupported (Format not supported)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32i
+15:58:40 v3d_deqp: case #79 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32ui
+15:58:40 v3d_deqp: case #80 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba4'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba4
+15:58:40 v3d_deqp: case #81 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba4
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8
+15:58:40 v3d_deqp: case #82 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8i
+15:58:40 v3d_deqp: case #83 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8ui
+15:58:40 v3d_deqp: case #84 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8
+15:58:40 v3d_deqp: case #85 P 34ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f'..
+15:58:40 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f
+15:58:40 v3d_deqp: case #86 N 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f
+15:58:40   NotSupported (Format not supported)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16f'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16f
+15:58:40 v3d_deqp: case #87 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16f
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i
+15:58:40 v3d_deqp: case #88 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui
+15:58:40 v3d_deqp: case #89 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f'..
+15:58:40 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f
+15:58:40 v3d_deqp: case #90 N 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f
+15:58:40   NotSupported (Format not supported)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i
+15:58:40 v3d_deqp: case #91 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui
+15:58:40 v3d_deqp: case #92 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8
+15:58:40 v3d_deqp: case #93 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i
+15:58:40 v3d_deqp: case #94 P 29ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui
+15:58:40 v3d_deqp: case #95 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16f'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16f
+15:58:40 v3d_deqp: case #96 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16f
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i
+15:58:40 v3d_deqp: case #97 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui
+15:58:40 v3d_deqp: case #98 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f'..
+15:58:40 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f
+15:58:40 v3d_deqp: case #99 N 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f
+15:58:40   NotSupported (Format not supported)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i'..
+15:58:40 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i
+15:58:40 v3d_deqp: case #100 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i
+15:58:40   Pass (Pass)
+15:58:40 
+15:58:40 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui
+15:58:41 v3d_deqp: case #101 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8
+15:58:41 v3d_deqp: case #102 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i
+15:58:41 v3d_deqp: case #103 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui
+15:58:41 v3d_deqp: case #104 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2
+15:58:41 v3d_deqp: case #105 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui
+15:58:41 v3d_deqp: case #106 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f
+15:58:41 v3d_deqp: case #107 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb565'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb565
+15:58:41 v3d_deqp: case #108 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb565
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb5_a1'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb5_a1
+15:58:41 v3d_deqp: case #109 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb5_a1
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb8'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb8
+15:58:41 v3d_deqp: case #110 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb8
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16f'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16f
+15:58:41 v3d_deqp: case #111 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16f
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i
+15:58:41 v3d_deqp: case #112 P 32ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui
+15:58:41 v3d_deqp: case #113 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f'..
+15:58:41 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f
+15:58:41 v3d_deqp: case #114 N 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f
+15:58:41   NotSupported (Format not supported)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i
+15:58:41 v3d_deqp: case #115 P 33ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui
+15:58:41 v3d_deqp: case #116 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba4'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba4
+15:58:41 v3d_deqp: case #117 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba4
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8
+15:58:41 v3d_deqp: case #118 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i
+15:58:41 v3d_deqp: case #119 P 30ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui
+15:58:41 v3d_deqp: case #120 P 31ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8
+15:58:41 v3d_deqp: case #121 P 35ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f'..
+15:58:41 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f
+15:58:41 v3d_deqp: case #122 N 28ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f
+15:58:41   NotSupported (Format not supported)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16f'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16f
+15:58:41 v3d_deqp: case #123 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16f
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i
+15:58:41 v3d_deqp: case #124 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui
+15:58:41 v3d_deqp: case #125 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f'..
+15:58:41 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f
+15:58:41 v3d_deqp: case #126 N 27ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f
+15:58:41   NotSupported (Format not supported)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32i
+15:58:41 v3d_deqp: case #127 P 59ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32ui
+15:58:41 v3d_deqp: case #128 P 58ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8'..
+15:58:41 yakogl/v3d: a 16x16 render target is sampled from its render image (1024 bytes, 1 levels): no tiled copy
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8
+15:58:41 v3d_deqp: case #129 P 51ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i
+15:58:41 v3d_deqp: case #130 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui'..
+15:58:41 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui
+15:58:41 v3d_deqp: case #131 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui
+15:58:41   Pass (Pass)
+15:58:41 
+15:58:41 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16f'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16f
+15:58:42 v3d_deqp: case #132 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16f
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i
+15:58:42 v3d_deqp: case #133 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui
+15:58:42 v3d_deqp: case #134 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f'..
+15:58:42 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f
+15:58:42 v3d_deqp: case #135 N 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f
+15:58:42   NotSupported (Format not supported)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32i'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32i
+15:58:42 v3d_deqp: case #136 P 60ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32i
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32ui
+15:58:42 v3d_deqp: case #137 P 58ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8
+15:58:42 v3d_deqp: case #138 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i
+15:58:42 v3d_deqp: case #139 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui
+15:58:42 v3d_deqp: case #140 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2
+15:58:42 v3d_deqp: case #141 P 44ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2ui
+15:58:42 v3d_deqp: case #142 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f
+15:58:42 v3d_deqp: case #143 P 44ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb565'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb565
+15:58:42 v3d_deqp: case #144 P 44ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb565
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb5_a1'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb5_a1
+15:58:42 v3d_deqp: case #145 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb5_a1
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb8'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb8
+15:58:42 v3d_deqp: case #146 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb8
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16f'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16f
+15:58:42 v3d_deqp: case #147 P 44ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16f
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16i'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16i
+15:58:42 v3d_deqp: case #148 P 48ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16i
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16ui
+15:58:42 v3d_deqp: case #149 P 48ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f'..
+15:58:42 deqp: NotSupported dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f
+15:58:42 v3d_deqp: case #150 N 26ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f
+15:58:42   NotSupported (Format not supported)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i
+15:58:42 v3d_deqp: case #151 P 61ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui
+15:58:42 v3d_deqp: case #152 P 59ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba4'..
+15:58:42 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba4
+15:58:42 v3d_deqp: case #153 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba4
+15:58:42   Pass (Pass)
+15:58:42 
+15:58:42 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8
+15:58:43 v3d_deqp: case #154 P 43ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8i'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8i
+15:58:43 v3d_deqp: case #155 P 46ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8i
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8ui'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8ui
+15:58:43 v3d_deqp: case #156 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8ui
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8
+15:58:43 v3d_deqp: case #157 P 47ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f'..
+15:58:43 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f
+15:58:43 v3d_deqp: case #158 N 25ms k5/19 c20141/20431 r0 dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f
+15:58:43   NotSupported (Format not supported)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r16f'..
+15:58:43 yakogl/v3d: tiled copies high-water 139264 of 16777216 bytes
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r16f
+15:58:43 v3d_deqp: case #159 P 86ms k5/21 c20141/20627 r0 dEQP-GLES3.functional.fbo.color.tex2d.r16f
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r16i'..
+15:58:43 yakogl/v3d: tiled copies high-water 307200 of 16777216 bytes
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r16i
+15:58:43 v3d_deqp: case #160 P 86ms k5/21 c20141/21003 r0 dEQP-GLES3.functional.fbo.color.tex2d.r16i
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r16ui'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r16ui
+15:58:43 v3d_deqp: case #161 P 81ms k5/21 c20141/21003 r0 dEQP-GLES3.functional.fbo.color.tex2d.r16ui
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r32f'..
+15:58:43 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2d.r32f
+15:58:43 v3d_deqp: case #162 N 20ms k5/21 c20141/21003 r0 dEQP-GLES3.functional.fbo.color.tex2d.r32f
+15:58:43   NotSupported (Format not supported)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r32i'..
+15:58:43 yakogl/v3d: tiled copies high-water 671744 of 16777216 bytes
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r32i
+15:58:43 v3d_deqp: case #163 P 101ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.r32i
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r32ui'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r32ui
+15:58:43 v3d_deqp: case #164 P 95ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.r32ui
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r8'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r8
+15:58:43 v3d_deqp: case #165 P 78ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.r8
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r8i'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r8i
+15:58:43 v3d_deqp: case #166 P 80ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.r8i
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.r8ui'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.r8ui
+15:58:43 v3d_deqp: case #167 P 80ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.r8ui
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg16f'..
+15:58:43 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg16f
+15:58:43 v3d_deqp: case #168 P 81ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg16f
+15:58:43   Pass (Pass)
+15:58:43 
+15:58:43 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg16i'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg16i
+15:58:44 v3d_deqp: case #169 P 81ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg16i
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg16ui'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg16ui
+15:58:44 v3d_deqp: case #170 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg16ui
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg32f'..
+15:58:44 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2d.rg32f
+15:58:44 v3d_deqp: case #171 N 20ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg32f
+15:58:44   NotSupported (Format not supported)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg32i'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg32i
+15:58:44 v3d_deqp: case #172 P 99ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg32i
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg32ui'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg32ui
+15:58:44 v3d_deqp: case #173 P 96ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg32ui
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg8'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg8
+15:58:44 v3d_deqp: case #174 P 80ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg8
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg8i'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg8i
+15:58:44 v3d_deqp: case #175 P 81ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg8i
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rg8ui'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rg8ui
+15:58:44 v3d_deqp: case #176 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rg8ui
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2
+15:58:44 v3d_deqp: case #177 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2ui'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2ui
+15:58:44 v3d_deqp: case #178 P 81ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2ui
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb16f'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb16f
+15:58:44 v3d_deqp: case #179 P 83ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb16f
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb565'..
+15:58:44 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb565
+15:58:44 v3d_deqp: case #180 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb565
+15:58:44   Pass (Pass)
+15:58:44 
+15:58:44 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb5_a1'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb5_a1
+15:58:45 v3d_deqp: case #181 P 81ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb5_a1
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgb8'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgb8
+15:58:45 v3d_deqp: case #182 P 79ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgb8
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba16f'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba16f
+15:58:45 v3d_deqp: case #183 P 85ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba16f
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba16i'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba16i
+15:58:45 v3d_deqp: case #184 P 84ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba16i
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba16ui'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba16ui
+15:58:45 v3d_deqp: case #185 P 85ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba16ui
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba32f'..
+15:58:45 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2d.rgba32f
+15:58:45 v3d_deqp: case #186 N 21ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba32f
+15:58:45   NotSupported (Format not supported)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba32i'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba32i
+15:58:45 v3d_deqp: case #187 P 100ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba32i
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui
+15:58:45 v3d_deqp: case #188 P 98ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba4'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba4
+15:58:45 v3d_deqp: case #189 P 83ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba4
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba8'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba8
+15:58:45 v3d_deqp: case #190 P 78ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba8
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba8i'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba8i
+15:58:45 v3d_deqp: case #191 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba8i
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.rgba8ui'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.rgba8ui
+15:58:45 v3d_deqp: case #192 P 82ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.rgba8ui
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8'..
+15:58:45 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8
+15:58:45 v3d_deqp: case #193 P 101ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8
+15:58:45   Pass (Pass)
+15:58:45 
+15:58:45 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f'..
+15:58:45 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f
+15:58:46 v3d_deqp: case #194 N 23ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f
+15:58:46   NotSupported (Format not supported)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r16f'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r16f
+15:58:46 v3d_deqp: case #195 P 107ms k5/28 c20141/21446 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r16f
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r16i'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r16i
+15:58:46 v3d_deqp: case #196 P 115ms k5/28 c20141/22432 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r16i
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r16ui'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r16ui
+15:58:46 v3d_deqp: case #197 P 115ms k5/28 c20141/22432 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r16ui
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r32f'..
+15:58:46 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2darray.r32f
+15:58:46 v3d_deqp: case #198 N 22ms k5/28 c20141/22432 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r32f
+15:58:46   NotSupported (Format not supported)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r32i'..
+15:58:46 yakogl/v3d: tiled copies high-water 1384448 of 16777216 bytes
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r32i
+15:58:46 v3d_deqp: case #199 P 144ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r32i
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r32ui'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r32ui
+15:58:46 v3d_deqp: case #200 P 138ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r32ui
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r8'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r8
+15:58:46 v3d_deqp: case #201 P 103ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r8
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r8i'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r8i
+15:58:46 v3d_deqp: case #202 P 105ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r8i
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.r8ui'..
+15:58:46 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.r8ui
+15:58:46 v3d_deqp: case #203 P 106ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.r8ui
+15:58:46   Pass (Pass)
+15:58:46 
+15:58:46 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg16f'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg16f
+15:58:47 v3d_deqp: case #204 P 112ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg16f
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg16i'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg16i
+15:58:47 v3d_deqp: case #205 P 115ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg16i
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui
+15:58:47 v3d_deqp: case #206 P 116ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg32f'..
+15:58:47 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2darray.rg32f
+15:58:47 v3d_deqp: case #207 N 22ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg32f
+15:58:47   NotSupported (Format not supported)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg32i'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg32i
+15:58:47 v3d_deqp: case #208 P 144ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg32i
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui
+15:58:47 v3d_deqp: case #209 P 142ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg8'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg8
+15:58:47 v3d_deqp: case #210 P 107ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg8
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg8i'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg8i
+15:58:47 v3d_deqp: case #211 P 107ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg8i
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui'..
+15:58:47 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui
+15:58:47 v3d_deqp: case #212 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui
+15:58:47   Pass (Pass)
+15:58:47 
+15:58:47 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2
+15:58:48 v3d_deqp: case #213 P 106ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2ui'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2ui
+15:58:48 v3d_deqp: case #214 P 106ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2ui
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f
+15:58:48 v3d_deqp: case #215 P 116ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb565'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb565
+15:58:48 v3d_deqp: case #216 P 107ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb565
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb5_a1'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb5_a1
+15:58:48 v3d_deqp: case #217 P 107ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb5_a1
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgb8'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgb8
+15:58:48 v3d_deqp: case #218 P 103ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgb8
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba16f'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba16f
+15:58:48 v3d_deqp: case #219 P 122ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba16f
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba16i'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba16i
+15:58:48 v3d_deqp: case #220 P 123ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba16i
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba16ui'..
+15:58:48 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba16ui
+15:58:48 v3d_deqp: case #221 P 122ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba16ui
+15:58:48   Pass (Pass)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f'..
+15:58:48 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f
+15:58:48 v3d_deqp: case #222 N 23ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f
+15:58:48   NotSupported (Format not supported)
+15:58:48 
+15:58:48 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i
+15:58:49 v3d_deqp: case #223 P 149ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui
+15:58:49 v3d_deqp: case #224 P 146ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba4'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba4
+15:58:49 v3d_deqp: case #225 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba4
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba8'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba8
+15:58:49 v3d_deqp: case #226 P 101ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba8
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba8i'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba8i
+15:58:49 v3d_deqp: case #227 P 109ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba8i
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.rgba8ui'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.rgba8ui
+15:58:49 v3d_deqp: case #228 P 109ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.rgba8ui
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8
+15:58:49 v3d_deqp: case #229 P 132ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f'..
+15:58:49 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f
+15:58:49 v3d_deqp: case #230 N 23ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f
+15:58:49   NotSupported (Format not supported)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r16f'..
+15:58:49 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r16f
+15:58:49 v3d_deqp: case #231 P 101ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r16f
+15:58:49   Pass (Pass)
+15:58:49 
+15:58:49 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r16i'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r16i
+15:58:50 v3d_deqp: case #232 P 115ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r16i
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r16ui'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r16ui
+15:58:50 v3d_deqp: case #233 P 114ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r16ui
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r32f'..
+15:58:50 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex3d.r32f
+15:58:50 v3d_deqp: case #234 N 20ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r32f
+15:58:50   NotSupported (Format not supported)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r32i'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r32i
+15:58:50 v3d_deqp: case #235 P 138ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r32i
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r32ui'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r32ui
+15:58:50 v3d_deqp: case #236 P 137ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r32ui
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r8'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r8
+15:58:50 v3d_deqp: case #237 P 99ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r8
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r8i'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r8i
+15:58:50 v3d_deqp: case #238 P 104ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r8i
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.r8ui'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.r8ui
+15:58:50 v3d_deqp: case #239 P 104ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.r8ui
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg16f'..
+15:58:50 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg16f
+15:58:50 v3d_deqp: case #240 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg16f
+15:58:50   Pass (Pass)
+15:58:50 
+15:58:50 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg16i'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg16i
+15:58:51 v3d_deqp: case #241 P 114ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg16i
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg16ui'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg16ui
+15:58:51 v3d_deqp: case #242 P 114ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg16ui
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg32f'..
+15:58:51 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex3d.rg32f
+15:58:51 v3d_deqp: case #243 N 21ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg32f
+15:58:51   NotSupported (Format not supported)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg32i'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg32i
+15:58:51 v3d_deqp: case #244 P 143ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg32i
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg32ui'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg32ui
+15:58:51 v3d_deqp: case #245 P 141ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg32ui
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg8'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg8
+15:58:51 v3d_deqp: case #246 P 102ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg8
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg8i'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg8i
+15:58:51 v3d_deqp: case #247 P 107ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg8i
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rg8ui'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rg8ui
+15:58:51 v3d_deqp: case #248 P 106ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rg8ui
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2
+15:58:51 v3d_deqp: case #249 P 102ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2ui'..
+15:58:51 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2ui
+15:58:51 v3d_deqp: case #250 P 105ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2ui
+15:58:51   Pass (Pass)
+15:58:51 
+15:58:51 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb16f'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb16f
+15:58:52 v3d_deqp: case #251 P 110ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb16f
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb565'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb565
+15:58:52 v3d_deqp: case #252 P 102ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb565
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb5_a1'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb5_a1
+15:58:52 v3d_deqp: case #253 P 103ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb5_a1
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgb8'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgb8
+15:58:52 v3d_deqp: case #254 P 98ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgb8
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba16f'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba16f
+15:58:52 v3d_deqp: case #255 P 116ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba16f
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba16i'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba16i
+15:58:52 v3d_deqp: case #256 P 122ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba16i
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba16ui'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba16ui
+15:58:52 v3d_deqp: case #257 P 122ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba16ui
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba32f'..
+15:58:52 deqp: NotSupported dEQP-GLES3.functional.fbo.color.tex3d.rgba32f
+15:58:52 v3d_deqp: case #258 N 21ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba32f
+15:58:52   NotSupported (Format not supported)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba32i'..
+15:58:52 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba32i
+15:58:52 v3d_deqp: case #259 P 148ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba32i
+15:58:52   Pass (Pass)
+15:58:52 
+15:58:52 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui
+15:58:53 v3d_deqp: case #260 P 145ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba4'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba4
+15:58:53 v3d_deqp: case #261 P 103ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba4
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba8'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba8
+15:58:53 v3d_deqp: case #262 P 96ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba8
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba8i'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba8i
+15:58:53 v3d_deqp: case #263 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba8i
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.rgba8ui'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.rgba8ui
+15:58:53 v3d_deqp: case #264 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.rgba8ui
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8
+15:58:53 v3d_deqp: case #265 P 126ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f'..
+15:58:53 deqp: NotSupported dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f
+15:58:53 v3d_deqp: case #266 N 24ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f
+15:58:53   NotSupported (Format not supported)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r16f'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r16f
+15:58:53 v3d_deqp: case #267 P 102ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.texcube.r16f
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r16i'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r16i
+15:58:53 v3d_deqp: case #268 P 108ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.texcube.r16i
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r16ui'..
+15:58:53 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r16ui
+15:58:53 v3d_deqp: case #269 P 109ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.texcube.r16ui
+15:58:53   Pass (Pass)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r32f'..
+15:58:53 deqp: NotSupported dEQP-GLES3.functional.fbo.color.texcube.r32f
+15:58:53 v3d_deqp: case #270 N 21ms k5/28 c20141/23926 r0 dEQP-GLES3.functional.fbo.color.texcube.r32f
+15:58:53   NotSupported (Format not supported)
+15:58:53 
+15:58:53 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r32i'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r32i
+15:58:54 v3d_deqp: case #271 P 134ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.r32i
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r32ui'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r32ui
+15:58:54 v3d_deqp: case #272 P 133ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.r32ui
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r8'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r8
+15:58:54 v3d_deqp: case #273 P 99ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.r8
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r8i'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r8i
+15:58:54 v3d_deqp: case #274 P 98ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.r8i
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.r8ui'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.r8ui
+15:58:54 v3d_deqp: case #275 P 99ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.r8ui
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg16f'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg16f
+15:58:54 v3d_deqp: case #276 P 108ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg16f
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg16i'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg16i
+15:58:54 v3d_deqp: case #277 P 108ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg16i
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg16ui'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg16ui
+15:58:54 v3d_deqp: case #278 P 108ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg16ui
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg32f'..
+15:58:54 deqp: NotSupported dEQP-GLES3.functional.fbo.color.texcube.rg32f
+15:58:54 v3d_deqp: case #279 N 21ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg32f
+15:58:54   NotSupported (Format not supported)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg32i'..
+15:58:54 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg32i
+15:58:54 v3d_deqp: case #280 P 139ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg32i
+15:58:54   Pass (Pass)
+15:58:54 
+15:58:54 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg32ui'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg32ui
+15:58:55 v3d_deqp: case #281 P 138ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg32ui
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg8'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg8
+15:58:55 v3d_deqp: case #282 P 103ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg8
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg8i'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg8i
+15:58:55 v3d_deqp: case #283 P 101ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg8i
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rg8ui'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rg8ui
+15:58:55 v3d_deqp: case #284 P 101ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rg8ui
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2
+15:58:55 v3d_deqp: case #285 P 102ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2ui'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2ui
+15:58:55 v3d_deqp: case #286 P 99ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2ui
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb16f'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb16f
+15:58:55 v3d_deqp: case #287 P 112ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb16f
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb565'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb565
+15:58:55 v3d_deqp: case #288 P 102ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb565
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb5_a1'..
+15:58:55 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb5_a1
+15:58:55 v3d_deqp: case #289 P 103ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb5_a1
+15:58:55   Pass (Pass)
+15:58:55 
+15:58:55 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgb8'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgb8
+15:58:56 v3d_deqp: case #290 P 100ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgb8
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba16f'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba16f
+15:58:56 v3d_deqp: case #291 P 118ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba16f
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba16i'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba16i
+15:58:56 v3d_deqp: case #292 P 116ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba16i
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba16ui'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba16ui
+15:58:56 v3d_deqp: case #293 P 116ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba16ui
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba32f'..
+15:58:56 deqp: NotSupported dEQP-GLES3.functional.fbo.color.texcube.rgba32f
+15:58:56 v3d_deqp: case #294 N 22ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba32f
+15:58:56   NotSupported (Format not supported)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba32i'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba32i
+15:58:56 v3d_deqp: case #295 P 144ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba32i
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba32ui'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba32ui
+15:58:56 v3d_deqp: case #296 P 143ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba32ui
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba4'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba4
+15:58:56 v3d_deqp: case #297 P 103ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba4
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba8'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba8
+15:58:56 v3d_deqp: case #298 P 98ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba8
+15:58:56   Pass (Pass)
+15:58:56 
+15:58:56 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba8i'..
+15:58:56 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba8i
+15:58:57 v3d_deqp: case #299 P 101ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba8i
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.color.texcube.rgba8ui'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.rgba8ui
+15:58:57 v3d_deqp: case #300 P 102ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.rgba8ui
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8
+15:58:57 v3d_deqp: case #301 P 122ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.bind_all'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.bind_all
+15:58:57 v3d_deqp: case #302 P 78ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.bind_all
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.bind_color'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.bind_color
+15:58:57 v3d_deqp: case #303 P 76ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.bind_color
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.bind_depth'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.bind_depth
+15:58:57 v3d_deqp: case #304 P 77ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.bind_depth
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.bind_depth_stencil'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.bind_depth_stencil
+15:58:57 v3d_deqp: case #305 P 78ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.bind_depth_stencil
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.bind_stencil'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.bind_stencil
+15:58:57 v3d_deqp: case #306 P 77ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.bind_stencil
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_all'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_all
+15:58:57 v3d_deqp: case #307 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_all
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_color'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_color
+15:58:57 v3d_deqp: case #308 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_color
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_all'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_all
+15:58:57 v3d_deqp: case #309 P 52ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_all
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_color'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_color
+15:58:57 v3d_deqp: case #310 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_color
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_all'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_all
+15:58:57 v3d_deqp: case #311 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_all
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_color'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_color
+15:58:57 v3d_deqp: case #312 P 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_color
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_depth'..
+15:58:57 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_depth
+15:58:57 v3d_deqp: case #313 P 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_depth
+15:58:57   Pass (Pass)
+15:58:57 
+15:58:57 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_depth_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_depth_stencil
+15:58:58 v3d_deqp: case #314 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_depth_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_none'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_none
+15:58:58 v3d_deqp: case #315 P 47ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_none
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.render_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.render_stencil
+15:58:58 v3d_deqp: case #316 P 47ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.render_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_all'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_all
+15:58:58 v3d_deqp: case #317 P 77ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_all
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_color'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_color
+15:58:58 v3d_deqp: case #318 P 76ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_color
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth
+15:58:58 v3d_deqp: case #319 P 77ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth_stencil
+15:58:58 v3d_deqp: case #320 P 78ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_stencil
+15:58:58 v3d_deqp: case #321 P 77ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_render_all'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_render_all
+15:58:58 v3d_deqp: case #322 P 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_render_all
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_render_color'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_render_color
+15:58:58 v3d_deqp: case #323 P 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_render_color
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth
+15:58:58 v3d_deqp: case #324 P 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth_stencil
+15:58:58 v3d_deqp: case #325 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.default.sub_render_stencil'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.default.sub_render_stencil
+15:58:58 v3d_deqp: case #326 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.default.sub_render_stencil
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.depth24_stencil8'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.depth24_stencil8
+15:58:58 v3d_deqp: case #327 P 52ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.depth24_stencil8
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.depth32f_stencil8'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.depth32f_stencil8
+15:58:58 v3d_deqp: case #328 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.depth32f_stencil8
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.depth_component16'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.depth_component16
+15:58:58 v3d_deqp: case #329 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.depth_component16
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.depth_component24'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.depth_component24
+15:58:58 v3d_deqp: case #330 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.depth_component24
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.depth_component32f'..
+15:58:58 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.depth_component32f
+15:58:58 v3d_deqp: case #331 P 45ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.depth_component32f
+15:58:58   Pass (Pass)
+15:58:58 
+15:58:58 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f'..
+15:58:58 deqp: NotSupported dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f
+15:58:59 v3d_deqp: case #332 N 25ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f
+15:58:59   NotSupported (Format not supported)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r16f'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r16f
+15:58:59 v3d_deqp: case #333 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r16f
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r16i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r16i
+15:58:59 v3d_deqp: case #334 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r16i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r16ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r16ui
+15:58:59 v3d_deqp: case #335 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r16ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r32f'..
+15:58:59 deqp: NotSupported dEQP-GLES3.functional.fbo.invalidate.format.r32f
+15:58:59 v3d_deqp: case #336 N 21ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r32f
+15:58:59   NotSupported (Format not supported)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r32i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r32i
+15:58:59 v3d_deqp: case #337 P 70ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r32i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r32ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r32ui
+15:58:59 v3d_deqp: case #338 P 68ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r32ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r8'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r8
+15:58:59 v3d_deqp: case #339 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r8
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r8i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r8i
+15:58:59 v3d_deqp: case #340 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r8i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.r8ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.r8ui
+15:58:59 v3d_deqp: case #341 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.r8ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg16f'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg16f
+15:58:59 v3d_deqp: case #342 P 53ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg16f
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg16i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg16i
+15:58:59 v3d_deqp: case #343 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg16i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg16ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg16ui
+15:58:59 v3d_deqp: case #344 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg16ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg32f'..
+15:58:59 deqp: NotSupported dEQP-GLES3.functional.fbo.invalidate.format.rg32f
+15:58:59 v3d_deqp: case #345 N 22ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg32f
+15:58:59   NotSupported (Format not supported)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg32i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg32i
+15:58:59 v3d_deqp: case #346 P 71ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg32i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg32ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg32ui
+15:58:59 v3d_deqp: case #347 P 70ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg32ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg8'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg8
+15:58:59 v3d_deqp: case #348 P 53ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg8
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg8i'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg8i
+15:58:59 v3d_deqp: case #349 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg8i
+15:58:59   Pass (Pass)
+15:58:59 
+15:58:59 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rg8ui'..
+15:58:59 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rg8ui
+15:58:59 v3d_deqp: case #350 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rg8ui
+15:58:59   Pass (Pass)
+15:58:59 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2
+15:59:00 v3d_deqp: case #351 P 53ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2ui'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2ui
+15:59:00 v3d_deqp: case #352 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2ui
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgb565'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgb565
+15:59:00 v3d_deqp: case #353 P 54ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgb565
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgb5_a1'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgb5_a1
+15:59:00 v3d_deqp: case #354 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgb5_a1
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgb8'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgb8
+15:59:00 v3d_deqp: case #355 P 52ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgb8
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba16f'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba16f
+15:59:00 v3d_deqp: case #356 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba16f
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba16i'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba16i
+15:59:00 v3d_deqp: case #357 P 60ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba16i
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba16ui'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba16ui
+15:59:00 v3d_deqp: case #358 P 61ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba16ui
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba32f'..
+15:59:00 deqp: NotSupported dEQP-GLES3.functional.fbo.invalidate.format.rgba32f
+15:59:00 v3d_deqp: case #359 N 22ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba32f
+15:59:00   NotSupported (Format not supported)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba32i'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba32i
+15:59:00 v3d_deqp: case #360 P 73ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba32i
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui
+15:59:00 v3d_deqp: case #361 P 71ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba4'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba4
+15:59:00 v3d_deqp: case #362 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba4
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba8'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba8
+15:59:00 v3d_deqp: case #363 P 52ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba8
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba8i'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba8i
+15:59:00 v3d_deqp: case #364 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba8i
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.rgba8ui'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.rgba8ui
+15:59:00 v3d_deqp: case #365 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.rgba8ui
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8
+15:59:00 v3d_deqp: case #366 P 64ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.format.stencil_index8'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.format.stencil_index8
+15:59:00 v3d_deqp: case #367 P 46ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.format.stencil_index8
+15:59:00   Pass (Pass)
+15:59:00 
+15:59:00 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_all'..
+15:59:00 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_all
+15:59:01 v3d_deqp: case #368 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_all
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_color'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_color
+15:59:01 v3d_deqp: case #369 P 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_color
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_depth'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_depth
+15:59:01 v3d_deqp: case #370 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_depth
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_depth_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_depth_stencil
+15:59:01 v3d_deqp: case #371 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_depth_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_none'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_none
+15:59:01 v3d_deqp: case #372 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_none
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.render_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.render_stencil
+15:59:01 v3d_deqp: case #373 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.render_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color
+15:59:01 v3d_deqp: case #374 P 64ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth
+15:59:01 v3d_deqp: case #375 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth_stencil
+15:59:01 v3d_deqp: case #376 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color'..
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color
+15:59:01 v3d_deqp: case #377 F 40ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color
+15:59:01   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth'..
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth
+15:59:01 v3d_deqp: case #378 F 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth
+15:59:01   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil'..
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil
+15:59:01 v3d_deqp: case #379 F 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil
+15:59:01   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil'..
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:01 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil
+15:59:01 v3d_deqp: case #380 F 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil
+15:59:01   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil
+15:59:01 v3d_deqp: case #381 P 68ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color
+15:59:01 v3d_deqp: case #382 P 60ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color_stencil
+15:59:01 v3d_deqp: case #383 P 62ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth'..
+15:59:01 yakogl/v3d: a 128x128 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth
+15:59:01 v3d_deqp: case #384 P 80ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth_stencil'..
+15:59:01 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth_stencil
+15:59:01 v3d_deqp: case #385 P 71ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth_stencil
+15:59:01   Pass (Pass)
+15:59:01 
+15:59:01 Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_stencil
+15:59:02 v3d_deqp: case #386 P 71ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_all
+15:59:02 v3d_deqp: case #387 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_color
+15:59:02 v3d_deqp: case #388 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_color
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_depth_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_depth_stencil
+15:59:02 v3d_deqp: case #389 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_depth_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_all
+15:59:02 v3d_deqp: case #390 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_color
+15:59:02 v3d_deqp: case #391 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_color
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_depth_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_depth_stencil
+15:59:02 v3d_deqp: case #392 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_depth_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_all
+15:59:02 v3d_deqp: case #393 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_color
+15:59:02 v3d_deqp: case #394 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_color
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_depth_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_depth_stencil
+15:59:02 v3d_deqp: case #395 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_depth_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_all
+15:59:02 v3d_deqp: case #396 P 60ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_color
+15:59:02 v3d_deqp: case #397 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_color
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_depth_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_depth_stencil
+15:59:02 v3d_deqp: case #398 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_depth_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_all
+15:59:02 v3d_deqp: case #399 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_color
+15:59:02 v3d_deqp: case #400 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_color
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_depth_stencil'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_depth_stencil
+15:59:02 v3d_deqp: case #401 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_depth_stencil
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_all'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_all
+15:59:02 v3d_deqp: case #402 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_all
+15:59:02   Pass (Pass)
+15:59:02 
+15:59:02 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_color'..
+15:59:02 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_color
+15:59:03 v3d_deqp: case #403 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_depth_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_depth_stencil
+15:59:03 v3d_deqp: case #404 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_depth_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_all'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_all
+15:59:03 v3d_deqp: case #405 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_all
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_color'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_color
+15:59:03 v3d_deqp: case #406 P 56ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_depth_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_depth_stencil
+15:59:03 v3d_deqp: case #407 P 58ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_depth_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_all'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_all
+15:59:03 v3d_deqp: case #408 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_all
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_color'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_color
+15:59:03 v3d_deqp: case #409 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_depth_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_depth_stencil
+15:59:03 v3d_deqp: case #410 P 57ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_depth_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_all'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_all
+15:59:03 v3d_deqp: case #411 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_all
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_color'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_color
+15:59:03 v3d_deqp: case #412 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_depth_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_depth_stencil
+15:59:03 v3d_deqp: case #413 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_depth_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_all'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_all
+15:59:03 v3d_deqp: case #414 P 55ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_all
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_color'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_color
+15:59:03 v3d_deqp: case #415 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_depth'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_depth
+15:59:03 v3d_deqp: case #416 P 51ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_depth
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_depth_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_depth_stencil
+15:59:03 v3d_deqp: case #417 P 53ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_depth_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_none'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_none
+15:59:03 v3d_deqp: case #418 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_none
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.render_stencil'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.render_stencil
+15:59:03 v3d_deqp: case #419 P 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.render_stencil
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color'..
+15:59:03 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color
+15:59:03 v3d_deqp: case #420 P 69ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color
+15:59:03   Pass (Pass)
+15:59:03 
+15:59:03 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth
+15:59:04 v3d_deqp: case #421 P 66ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth_stencil'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth_stencil
+15:59:04 v3d_deqp: case #422 P 59ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth_stencil
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color'..
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color
+15:59:04 v3d_deqp: case #423 F 41ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color
+15:59:04   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth'..
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth
+15:59:04 v3d_deqp: case #424 F 48ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth
+15:59:04   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil'..
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil
+15:59:04 v3d_deqp: case #425 F 50ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil
+15:59:04   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil'..
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 GL error 0x502 in glRenderbufferStorageMultisample
+15:59:04 deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil
+15:59:04 v3d_deqp: case #426 F 49ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil
+15:59:04   Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil
+15:59:04 v3d_deqp: case #427 P 73ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color
+15:59:04 v3d_deqp: case #428 P 73ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color_stencil'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color_stencil
+15:59:04 v3d_deqp: case #429 P 75ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color_stencil
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth
+15:59:04 v3d_deqp: case #430 P 68ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth_stencil'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth_stencil
+15:59:04 v3d_deqp: case #431 P 69ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth_stencil
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_stencil'..
+15:59:04 deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_stencil
+15:59:04 v3d_deqp: case #432 P 74ms k5/28 c20141/24370 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_stencil
+15:59:04   Pass (Pass)
+15:59:04 
+15:59:04 DONE!
+15:59:04 
+15:59:04 Test run totals:
+15:59:04   Passed:        388/433 (89.6%)
+15:59:04   Failed:        8/433 (1.8%)
+15:59:04   Not supported: 37/433 (8.5%)
+15:59:04   Warnings:      0/433 (0.0%)
+15:59:04   Waived:        0/433 (0.0%)
+15:59:04 deqp: done: 388 passed, 8 failed, 37 not supported, 0 warnings, complete=1
+15:59:04 deqp: summary: 433 cases begun, 433 with a result, 0 without
+15:59:04 v3d_deqp DONE: build 55c2211ee, filter 'dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.invalidate.*'
+15:59:04   433 cases in 27308 ms, record at 27 s after boot, reset at ~250 s
+15:59:04   totals: P 388 F 8 N 37  (R: not passed, a draw was refused in it; passed with one refused: 0)
+15:59:04   done: 388 passed, 8 failed, 37 not supported, 0 warnings, complete=1
+15:59:04   summary: 433 cases begun, 433 with a result, 0 without
+15:59:04   keep region (KiB, of 1024): after #0 2, most 5 at #16, last 5, high-water 28, before #0 (first not passed) 0; slowest #223 149 ms
+15:59:04   carve-out (KiB, of 48636): after #0 19880, last 20141, high-water 24370
+15:59:04   jobs: slow in 0 cases; no job hung or timed out
+15:59:04 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+15:59:04 FIRST FAILURE: none (no timeout)
+15:59:04 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+15:59:04 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+15:59:04 binning by interrupt (IRQ 106): 3668 interrupts, 0 overflow blocks fed by the ISR
+15:59:04 carve-out: 20096768 bytes used now, 24955392 at most, of 49803264; 0 frees held
+15:59:04 osal(v3d): pending frees: high-water 1/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+15:59:04 carve-out find: 3768 calls, 560316 map reads (148 a call, at most 1153 in one); free runs 3, longest 29705472 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+15:59:04 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 3668 jobs ended; emitted 39982, skipped 8803; groups compared 5460, mismatches 805
+15:59:04 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+15:59:04 UIFCFG 0x00000045 (read at init)
+15:59:04 log: 0 causes logged once, 0 repeats not printed
+15:59:04 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout (letters stop before the last cases)
+15:59:04     0 NPPPPPPPPPPPPPNPPPNPPPPPPPPNPPPPPPPPPPPPPPNPPPPPPPNPPPNPPPPPPPPNPPPPPPPPPPPPPPNPPPPPPPNPPPNPPPPPPPPNPPPPPPPPPPPPPPNPPPPPPPNPPPNP
+15:59:04 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+15:59:04 driver: osal(v3d): UIFCFG 0x00000045
+15:59:04 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27e9000, GPU VA 0x181000..0x3100000
+15:59:04 driver: ... 13 more lines (UART)
+15:59:04 not passed, by group (count, letters; reasons by count, F/R before N):
+15:59:04   color.blend                                                 1 N1                      1x Format not supported
+15:59:04   color.clear                                                 4 N4                      4x Format not supported
+15:59:04   color.repeated_clear.blit.rbo                               4 N4                      4x Format not supported
+15:59:05   color.repeated_clear.blit.tex2d                             4 N4                      4x Format not supported
+15:59:05   color.repeated_clear.sample.tex2d                           4 N4                      4x Format not supported
+15:59:05   color.tex2d                                                 4 N4                      4x Format not supported
+15:59:05   color.tex2darray                                            4 N4                      4x Format not supported
+15:59:05   color.tex3d                                                 4 N4                      4x Format not supported
+15:59:05   color.texcube                                               4 N4                      4x Format not supported
+15:59:05   invalidate.format                                           4 N4                      4x Format not supported
+15:59:05   invalidate.sub                                              4 F4                      4x ~: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+15:59:05   invalidate.whole                                            4 F4                      4x ~: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+15:59:05     0 N color.blend.r11f_g11f_b10f_src_over              126ms k2/6 c19880/19880         Format not supported
+15:59:05   ... 44 more not passed (the UART has every line)
+15:59:05 v3d_deqp: build 55c2211ee DONE: 433 cases, P 388 F 8 R 0 N 37 other 0
