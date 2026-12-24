@@ -8,3 +8,4 @@ date=2026-12-24
 result=cases
 listed=all
 scope=rows 52 of tools/cts/imx8mp-gles3-tree.txt (entry 51), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)
+variant=rerun-05352bac
