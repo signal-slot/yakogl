@@ -713,10 +713,14 @@ tools/cts/host-deqp-run.sh program_binary`: v3d, powervr and vivante each Pass
 `implementation_limits.num_program_binary_formats`, the four
 `state_query.integers.program_binary_formats_*` and the two
 `negative_api.shader.{get_,}program_binary`. No board run yet (#313, #320,
-#316). Left: the program-binary store is not cleared when the last context of
-a group is released (`group_release_with`, `src/gl/context.rs`), one heap block
-per program slot, harmless; the info log of a rejected binary goes through the
-transform feedback stopgap in `program_binary::reject`.
+#316). Both gaps that stood here are fixed. A rejected binary now sets
+`LINK_STATUS` false and writes its reason into the info log directly, with no
+transform feedback link (`2f74ca36`, `program_binary::reject`). The last
+release of a share group forgets the program binaries of its slots
+(`4b97800b`, `group_release_with` in `src/gl/context.rs`); the leak was memory
+only, and the unit test `program_binary::tests::releasing_a_group_frees_the_binaries_it_kept`
+pins it (the store is not visible through `glGetProgramBinary`, so no
+`tests/` file can show it).
 
 ## Appendix A: the vertex groups
 
