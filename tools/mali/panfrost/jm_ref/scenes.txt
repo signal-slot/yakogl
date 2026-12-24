@@ -26,3 +26,11 @@ lines   ../tri/pf_tri.vert ../tri/pf_tri.frag --prim lines --line-width 3
 indexed16 ../tri/pf_tri.vert ../tri/pf_tri.frag --indices u16:2,3,4,4,3,5
 indexed32 ../tri/pf_tri.vert ../tri/pf_tri.frag --indices u32:1,0,2,5,4,3 --prim lines
 occlusion ../tri/pf_tri.vert ../tri/pf_tri.frag --occlusion
+psiz psiz.vert ../tri/pf_tri.frag --prim points
+pair_tri psiz.vert ../tri/pf_tri.frag
+uniforms uniforms.vert uniforms.frag --uniform-values
+constant ../tri/pf_tri.vert ../tri/pf_tri.frag --constant-attrib col=0.25,0.5,0.75,1
+tls ../tri/pf_tri.vert tls.frag
+rgb565 ../tri/pf_tri.vert ../tri/pf_tri.frag --target rgb565
+rgb565_blend ../tri/pf_tri.vert ../tri/pf_tri.frag --target rgb565 --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA --depth-stencil
+xrgb8888 ../tri/pf_tri.vert ../tri/pf_tri.frag --target xrgb8888 --blend-func ONE,ONE

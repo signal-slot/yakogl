@@ -8,7 +8,7 @@
 
 #![allow(dead_code)]
 
-use yakogl_mali::mali::draw::{PushWord, StageInfo, Sysval};
+use yakogl_mali::mali::draw::{PushWord, StageInfo, Sysval, UboRow};
 use yakogl_mali::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
 use yakogl_mali::mali::jm::program::{
     MessagePreload, Program, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
@@ -120,6 +120,79 @@ pub fn pf_tri(code: u64) -> (Program<'static>, Program<'static>) {
     (Program { binary: code, info: vs }, Program { binary: code + tri_shaders::FS_OFFSET, info: fs })
 }
 
+/// gl_Position, gl_PointSize and v_col: jm_ref/psiz.vert's records.
+const PSIZ_VARYINGS: [Varying; 3] = [
+    Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
+    Varying { slot: VaryingSlot::PointSize, format: 0, offset: 0 },
+    Varying { slot: VaryingSlot::Generic(0), format: RGBA32F, offset: 0 },
+];
+
+/// jm_ref/psiz.vert: pf_tri.vert writing gl_PointSize too, which a Bifrost
+/// IDVS pair cannot (`bi_should_idvs`, bifrost_nir.c:1181-1184): one
+/// program, drawn by a vertex job and a tiler job, preloading the vertex
+/// and instance ids; its fragment program pf_tri's.
+pub fn psiz(code: u64) -> (Program<'static>, Program<'static>) {
+    let (mut vs, fs) = pf_tri(code);
+    vs.info.info = stage_info(&VS_SYSVALS, &VS_PUSH, 3, 0);
+    vs.info.varyings = &PSIZ_VARYINGS;
+    vs.info.idvs = false;
+    vs.info.secondary = None;
+    vs.info.preload = 1 << 61 | 1 << 62;
+    (vs, fs)
+}
+
+/// jm_ref/uniforms.vert's push words: the viewport's, then mvp's 16 and
+/// offs's 4 dwords of its uniform storage as they are (26 words, 13 FAU
+/// slots); it reads mvp's columns at a run-time index from its uniform
+/// block (UBO 0: mvp and offs, 80 bytes, as the stage's whole storage).
+const UNI_VS_PUSH: [PushWord; 26] = {
+    let mut p = [PushWord::Constant(0); 26];
+    let mut i = 0;
+    while i < 6 {
+        p[i] = VS_PUSH[i];
+        i += 1;
+    }
+    while i < 26 {
+        p[i] = PushWord::Uniform { dword: i - 6 };
+        i += 1;
+    }
+    p
+};
+const UNI_VS_UBO: [UboRow; 2] =
+    [UboRow { dword: 0, word: 0, comps: 16, halves: false }, UboRow { dword: 16, word: 16, comps: 4, halves: false }];
+/// jm_ref/uniforms.frag's: the blend constants, then tint as fp16 halves
+/// (mediump: Mesa's fp16 uniform words).
+const UNI_FS_PUSH: [PushWord; 6] = [
+    PushWord::Sysval { sysval: 0, component: 0 },
+    PushWord::Sysval { sysval: 0, component: 1 },
+    PushWord::Sysval { sysval: 0, component: 2 },
+    PushWord::Sysval { sysval: 0, component: 3 },
+    PushWord::UniformHalves { lo: 0, hi: Some(1) },
+    PushWord::UniformHalves { lo: 2, hi: Some(3) },
+];
+
+/// jm_ref/uniforms.vert and .frag with gl_ref.py's `--uniform-values`
+/// (mvp 16..31, offs 32..35, tint 48..51), each stage's uniform storage
+/// its own uniforms in declaration order.
+pub fn uniforms(code: u64) -> (Program<'static>, Program<'static>, (Vec<u32>, Vec<u32>)) {
+    let (mut vs, mut fs) = pf_tri(code);
+    vs.info.info.push = &UNI_VS_PUSH;
+    vs.info.info.ubo = &UNI_VS_UBO;
+    fs.info.info.push = &UNI_FS_PUSH;
+    let f = |r: std::ops::Range<u32>| r.map(|x| (x as f32).to_bits()).collect::<Vec<u32>>();
+    (vs, fs, (f(16..36), f(48..52)))
+}
+
+/// jm_ref/tls.frag: pf_tri.frag through a local array of 64 vec4s read at
+/// a run-time index, which Mesa keeps in thread storage (512 bytes a
+/// thread: 64 fp16 vec4s); it does not wait on dependency slot 6.
+pub fn tls(code: u64) -> (Program<'static>, Program<'static>) {
+    let (vs, mut fs) = pf_tri(code);
+    fs.info.tls_size = 512;
+    fs.info.wait_6 = false;
+    (vs, fs)
+}
+
 /// The two programs of a scene's shader pair (paths as scenes.txt names
 /// them) at `code`, and the two stages' GL uniform storage the scene sets
 /// (gl_ref.py `--uniform-values`, or zeros); `None` for a pair without a
@@ -128,6 +201,15 @@ pub fn for_scene(vs: &str, fs: &str, code: u64) -> Option<(Program<'static>, Pro
     match (vs, fs) {
         ("../tri/pf_tri.vert", "../tri/pf_tri.frag") => {
             let (v, f) = pf_tri(code);
+            Some((v, f, (Vec::new(), Vec::new())))
+        }
+        ("psiz.vert", "../tri/pf_tri.frag") => {
+            let (v, f) = psiz(code);
+            Some((v, f, (Vec::new(), Vec::new())))
+        }
+        ("uniforms.vert", "uniforms.frag") => Some(uniforms(code)),
+        ("../tri/pf_tri.vert", "tls.frag") => {
+            let (v, f) = tls(code);
             Some((v, f, (Vec::new(), Vec::new())))
         }
         _ => None,

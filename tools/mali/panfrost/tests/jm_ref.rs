@@ -31,8 +31,8 @@ use regex::Regex;
 use yakogl_mali::mali::arena::Arena;
 use yakogl_mali::mali::blend::{self, Base, Blending, Channel, Factor};
 use yakogl_mali::mali::draw::{
-    Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, Topology, VertexAttribute,
-    VertexBuffer, Viewport, ZsAttachment,
+    Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, ThreadStorage, Topology,
+    VertexAttribute, VertexBuffer, Viewport, ZsAttachment,
 };
 use yakogl_mali::mali::frame::FrameError;
 use yakogl_mali::mali::genxml::shared::{Func, StencilOp};
@@ -172,6 +172,9 @@ struct Gl {
     line_width: f32,
     indices: Option<(u32, Vec<u32>)>,
     occlusion: bool,
+    target: TargetFormat,
+    /// `--constant-attrib`: the attribute and its current value.
+    constant: Option<(String, [f32; 4])>,
 }
 
 impl Gl {
@@ -204,6 +207,8 @@ impl Gl {
             line_width: 1.0,
             indices: None,
             occlusion: false,
+            target: TargetFormat::Rgba8888,
+            constant: None,
         };
         let mut viewport_given = false;
         let mut back_given = false;
@@ -283,6 +288,20 @@ impl Gl {
                     g.occlusion = true;
                     i -= 1;
                 }
+                /* the values jm_programs.rs gives the scene's uniforms */
+                "--uniform-values" => i -= 1,
+                "--target" => {
+                    g.target = match v {
+                        "rgb565" => TargetFormat::Rgb565,
+                        "xrgb8888" => TargetFormat::Xrgb8888,
+                        _ => panic!("--target {v}"),
+                    }
+                }
+                "--constant-attrib" => {
+                    let (n, x) = v.split_once('=').expect("--constant-attrib NAME=X,Y,Z,W");
+                    let x = floats(x);
+                    g.constant = Some((n.to_string(), [x[0], x[1], x[2], x[3]]));
+                }
                 _ => panic!("jm_ref: gl_ref.py argument {a} is not read by this test; teach it the GL state"),
             }
         }
@@ -341,24 +360,41 @@ const CODE: u64 = 0x5000_0000;
 const UPLOAD: u64 = 0x6000_0000;
 const UPLOAD_BYTES: u32 = 1 << 20;
 const OCCLUSION: u64 = 0x7000_0000;
+const SCRATCH: u64 = 0x7800_0000;
 
 /// The builder's frame for a scene: each chain's head and the memory it
 /// built (the descriptor arena; the varyings arena is GPU-only memory the
 /// walk does not read).
-/// Where u_vbuf puts each client array's vertices `lo..=hi` (vec4s, 16
-/// bytes each) in the upload buffer, as the offset of vertex 0 from its
-/// start: one after the other, none below `lo`'s own offset, Mesa's
-/// `u_vbuf_upload_buffers` (`u_upload_data` with the start as the least
+/// Where the upload buffer holds each attribute, as the offset of vertex 0
+/// from its start, for `count` attributes of which `constant` is
+/// GL-disabled. st/mesa uploads the current value of a disabled one first,
+/// 16 bytes, read with stride 0 (`st_setup_current`, st_atom_array.cpp);
+/// then u_vbuf each client array's vertices `lo..=hi` (vec4s, 16 bytes
+/// each) one after the other, none below `lo`'s own offset
+/// (`u_vbuf_upload_buffers`: `u_upload_data` with the start as the least
 /// offset, the buffer offset moved back by it, u_vbuf.c:1229-1239).
-fn upload_offsets(count: u32, lo: u32, hi: u32) -> Vec<u32> {
+fn upload_offsets(count: u32, constant: Option<u32>, lo: u32, hi: u32) -> Vec<u32> {
     let (start, size) = (16 * lo, 16 * (hi - lo + 1));
-    let mut cursor = 0;
+    let mut cursor = if constant.is_some() { 16 } else { 0 };
     (0..count)
-        .map(|_| {
+        .map(|k| {
+            if Some(k) == constant {
+                return 0;
+            }
             let at = cursor.max(start);
             cursor = at + size;
             at - start
         })
+        .collect()
+}
+
+/// The attribute names of a GLSL ES 1.00 vertex shader in declaration
+/// order: gl_ref.py binds them to locations 0, 1, ... so.
+fn attribute_names(vs: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(dir().join(vs)).unwrap_or_else(|e| panic!("{vs}: {e}"));
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("attribute "))
+        .map(|l| l.trim_end_matches(';').split_whitespace().last().unwrap().to_string())
         .collect()
 }
 
@@ -379,16 +415,20 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
     };
     let (w, h) = g.size;
     let target =
-        Target { gpu: TARGET, width: w, height: h, row_stride: 4 * w, format: TargetFormat::Rgba8888, samples: 1 };
+        Target { gpu: TARGET, width: w, height: h, row_stride: g.target.bytes() * w, format: g.target, samples: 1 };
     let zs = g.depth_stencil.then_some(ZsAttachment { gpu: ZS, row_stride: 4 * w, clear_depth: 1.0, clear_stencil: 0 });
     let mut open = begin_frame(target, zs, Clear { colour: Some([0.0, 0.0, 1.0, 1.0]) }).unwrap();
     let (lo, hi) = g.indices.as_ref().map_or((0, 5), |(_, l)| (*l.iter().min().unwrap(), *l.iter().max().unwrap()));
-    let attributes: Vec<VertexAttribute> = upload_offsets(vsp.info.attribute_count, lo, hi)
+    let constant = g.constant.as_ref().map(|(n, _)| {
+        attribute_names(&scene.vs).iter().position(|a| a == n).unwrap_or_else(|| panic!("no attribute {n}")) as u32
+    });
+    let attributes: Vec<VertexAttribute> = upload_offsets(vsp.info.attribute_count, constant, lo, hi)
         .into_iter()
-        .map(|offset| VertexAttribute {
+        .enumerate()
+        .map(|(k, offset)| VertexAttribute {
             buffer: VertexBuffer { gpu: UPLOAD, size: UPLOAD_BYTES },
             offset,
-            stride: 16,
+            stride: if Some(k as u32) == constant { 0 } else { 16 },
             components: 4,
             instance_divisor: 0,
         })
@@ -425,7 +465,9 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         },
         scissor: g.scissor,
         line_width: g.line_width,
-        flip_y: false,
+        /* the pbuffer of --target xrgb8888 is a window system surface,
+         * which Mesa stores top-down */
+        flip_y: g.target == TargetFormat::Xrgb8888,
         blend_color: g.blend_color,
         blend: g.blend,
         blend_shader: None,
@@ -434,7 +476,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         vs_uniforms: &uniforms.0,
         fs_uniforms: &uniforms.1,
         zs: g.zs(),
-        colour_mask: TargetFormat::Rgba8888.draw_mask(g.colour_mask, 8),
+        colour_mask: g.target.draw_mask(g.colour_mask, if g.target == TargetFormat::Rgba8888 { 8 } else { 0 }),
         front_cw: g.front_cw,
         cull: g.cull(),
         textures: &[],
@@ -443,7 +485,10 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         alpha_to_coverage: false,
     };
     add_draw(&mut desc, &mut vary, &ctx, &mut open, &d, bounds)?;
-    let end = end_frame(&mut desc, &ctx, &mut open, None).unwrap();
+    /* the scratch memory of a program with thread storage (Mesa's
+     * `panfrost_batch_get_scratchpad`, at the batch's submit) */
+    let storage = Some(ThreadStorage { gpu: SCRATCH, tls_size: 1 << 16 });
+    let end = end_frame(&mut desc, &ctx, &mut open, storage)?;
     let bytes = desc.used().to_vec();
     let mem = || {
         let mut m = Memory::new();

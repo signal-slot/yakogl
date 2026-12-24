@@ -15,7 +15,8 @@ tools/mali/drm_shim_ref.sh).
         [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
         [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
         [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
-        [--indices u16|u32:I,I,...] [--occlusion]
+        [--indices u16|u32:I,I,...] [--occlusion] [--target rgb565|xrgb8888]
+        [--constant-attrib NAME=X,Y,Z,W]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -102,6 +103,18 @@ instead of glDrawArrays(…, 0, 6); the attribute arrays still hold six
 vertices, so no index may exceed 5. `--occlusion` counts the draw in a
 GL_ANY_SAMPLES_PASSED_EXT query (EXT_occlusion_query_boolean), begun before
 the draw and ended after it.
+
+`--target rgb565` draws into a GL_RGB565 renderbuffer
+(PIPE_FORMAT_B5G6R5_UNORM) instead of the RGBA8 texture; `--target
+xrgb8888` into a WxH pbuffer of a one-sample R8G8B8 config with no alpha
+(the surfaceless platform's XRGB8888 visual, PIPE_FORMAT_B8G8R8X8_UNORM,
+which Mesa draws upside down, as a window system surface), the default
+framebuffer. Neither with `--mrt`, `--samples 4`; xrgb8888 not with
+`--depth-stencil`.
+
+`--constant-attrib NAME=X,Y,Z,W` leaves attribute NAME's array disabled
+and sets its current value with glVertexAttrib4f (ES 2.0 path, not with
+`--interleaved`): the driver reads it as a constant.
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
@@ -201,6 +214,8 @@ EGL_CONTEXT_CLIENT_VERSION = 0x3098
 EGL_NONE = 0x3038
 EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES = 0x3033, 0x0001, 0x3031
 EGL_RED_SIZE, EGL_GREEN_SIZE, EGL_BLUE_SIZE, EGL_WIDTH, EGL_HEIGHT = 0x3024, 0x3023, 0x3022, 0x3057, 0x3056
+EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE = 0x3021, 0x3025, 0x3026
+GL_RGB565 = 0x8D62
 GL_VERTEX_SHADER, GL_FRAGMENT_SHADER = 0x8B31, 0x8B30
 GL_COMPILE_STATUS, GL_LINK_STATUS, GL_INFO_LOG_LENGTH = 0x8B81, 0x8B82, 0x8B84
 GL_TEXTURE_2D, GL_RGBA, GL_UNSIGNED_BYTE = 0x0DE1, 0x1908, 0x1401
@@ -460,6 +475,15 @@ def uniform_settings(vs_text, fs_text, struct_samplers=True):
     return out
 
 
+def parse_constant_attrib(text):
+    """`NAME=X,Y,Z,W` -> (NAME, (X, Y, Z, W))."""
+    name, values = text.split("=")
+    v = tuple(float(x) for x in values.split(","))
+    if not name or len(v) != 4:
+        raise ValueError(text)
+    return name, v
+
+
 def parse_attrib_bindings(text):
     """`a=1,b=1,c=0` as [(name, location)] in order (ValueError on a bad item)."""
     out = []
@@ -554,6 +578,8 @@ def main():
         color_mask = option(args, "--color-mask", None, lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         line_width = option(args, "--line-width", None, float)
         indices = option(args, "--indices", None, parse_indices)
+        colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
+        constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
         return 2
@@ -578,7 +604,10 @@ def main():
     if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
             or (color_mask is not None and len(color_mask) != 4)
             or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
-            or (indices is not None and (instances is not None or divisors is not None))):
+            or (indices is not None and (instances is not None or divisors is not None))
+            or (colour_target != "rgba8" and (mrt or samples > 1))
+            or (colour_target == "xrgb8888" and zs)
+            or (constant is not None and (interleaved or divisors is not None))):
         print(__doc__, file=sys.stderr)
         return 2
     if second_clear not in (None, "depth", "stencil") or (second_clear and not (second and zs)):
@@ -624,15 +653,39 @@ def main():
     egl.eglBindAPI(EGL_OPENGL_ES_API)
     attrs = (C.c_int * 3)(EGL_CONTEXT_CLIENT_VERSION, 3 if es3 else 2, EGL_NONE)
     cfg, surface = C.c_void_p(), None
-    if samples > 1:
-        # gl_test's 4x config and a pbuffer of the framebuffer's size
-        cfg_attrs = (C.c_int * 11)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES, samples, EGL_RED_SIZE, 8,
-                                   EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE)
-        n = C.c_int()
+    pbuffer = samples > 1 or colour_target == "xrgb8888"
+    if pbuffer:
+        # gl_test's 4x config, or a one-sample R8G8B8 one without alpha,
+        # and a pbuffer of the framebuffer's size
         egl.eglChooseConfig.argtypes = [C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_void_p]
-        if not egl.eglChooseConfig(dpy, cfg_attrs, C.byref(cfg), 1, C.byref(n)) or n.value != 1:
-            print("gl_ref: no %dx pbuffer config" % samples, file=sys.stderr)
-            return 1
+        egl.eglGetConfigAttrib.argtypes = [C.c_void_p, C.c_void_p, C.c_int, C.c_void_p]
+        if samples > 1:
+            cfg_attrs = (C.c_int * 11)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES, samples, EGL_RED_SIZE, 8,
+                                       EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE)
+            n = C.c_int()
+            if not egl.eglChooseConfig(dpy, cfg_attrs, C.byref(cfg), 1, C.byref(n)) or n.value != 1:
+                print("gl_ref: no %dx pbuffer config" % samples, file=sys.stderr)
+                return 1
+        else:
+            # eglChooseConfig sorts deeper colour first: take the first
+            # config whose sizes are exactly 8, 8, 8, 0 and one sample
+            cfg_attrs = (C.c_int * 15)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+                                       EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 0, EGL_SAMPLES, 0, EGL_NONE, 0, 0)
+            configs = (C.c_void_p * 64)()
+            n = C.c_int()
+            egl.eglChooseConfig(dpy, cfg_attrs, configs, 64, C.byref(n))
+
+            def size(c, a):
+                v = C.c_int()
+                egl.eglGetConfigAttrib(dpy, C.c_void_p(c), a, C.byref(v))
+                return v.value
+
+            exact = [c for c in configs[:n.value] if [size(c, a) for a in (EGL_RED_SIZE, EGL_GREEN_SIZE,
+                     EGL_BLUE_SIZE, EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE)] == [8, 8, 8, 0, 0, 0]]
+            if not exact:
+                print("gl_ref: no R8G8B8 pbuffer config without alpha", file=sys.stderr)
+                return 1
+            cfg = C.c_void_p(exact[0])
         egl.eglCreatePbufferSurface.restype = C.c_void_p
         egl.eglCreatePbufferSurface.argtypes = [C.c_void_p, C.c_void_p, C.c_void_p]
         surface = egl.eglCreatePbufferSurface(dpy, cfg, (C.c_int * 5)(EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE))
@@ -650,10 +703,21 @@ def main():
     print("gl_ref: renderer %s" % gl.glGetString(GL_RENDERER).decode())
     if samples > 1:
         print("gl_ref: a %dx%d pbuffer of %d samples" % (width, height, samples))
+    elif pbuffer:
+        print("gl_ref: a %dx%d R8G8B8 pbuffer" % (width, height))
 
     tex, fbo = C.c_uint(), C.c_uint()
-    if samples == 1:
-        # a 4x run draws into the pbuffer, the default framebuffer
+    if colour_target == "rgb565":
+        crb = C.c_uint()
+        gl.glGenRenderbuffers(1, C.byref(crb))
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, crb)
+        gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, width, height)
+        gl.glGenFramebuffers(1, C.byref(fbo))
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, crb)
+        print("gl_ref: a %dx%d RGB565 renderbuffer" % (width, height))
+    elif not pbuffer:
+        # a pbuffer run draws into the pbuffer, the default framebuffer
         gl.glGenTextures(1, C.byref(tex))
         gl.glBindTexture(GL_TEXTURE_2D, tex)
         gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, None)
@@ -856,7 +920,19 @@ def main():
               " stride %d" % (n_inst, ",".join(map(str, divisors)), 6 * vstride, vstride, records * istride,
                               istride))
     else:
+        const_loc = None
+        if constant is not None:
+            if constant[0] not in names:
+                print("gl_ref: --constant-attrib: not an attribute of the vertex shader: " + constant[0],
+                      file=sys.stderr)
+                return 2
+            const_loc = locs[names.index(constant[0])]
         for i in range(nloc):
+            if i == const_loc:
+                gl.glVertexAttrib4f(i, *(C.c_float(v) for v in constant[1]))
+                print("gl_ref: attribute %s at %d constant %s" % (
+                    constant[0], i, " ".join("%g" % v for v in constant[1])))
+                continue
             gl.glVertexAttribPointer(i, 4, GL_FLOAT, 0, 0, zeros)
             gl.glEnableVertexAttribArray(i)
     gl.glViewport(*viewport)
