@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-t6-glmark2-e377b254: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=glmark2
+commit=e377b254f9e8359bd1406e68aeb3bfe0f2b6e424
+date=2026-12-24
+result=cases
+value=ms
+scope=shader NIR path (mali-shader-nir), glmark2-es2 800x600, 33 default scenes, measured on nanopc-t6-2
