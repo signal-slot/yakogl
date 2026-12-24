@@ -47,9 +47,9 @@
 # major 3; pan_model.h:119-127; the arch revision nibble 9 is not part of it),
 # which pan_model.c:79 names "G31" with variant 0. panfrost_noop.c is one shim
 # for both kernels: an id whose arch (id >> 12) is 9 or less is presented as
-# the platform device "panfrost" with panfrost's ioctls and DRM version 1.1
-# (panfrost_noop.c:303-333); GPU_PROD_ID is PAN_GPU_ID and GPU_REVISION 0
-# (:56-101), which panfrost_kmod.c:186-188 makes the gpu_id 0x70930000. The
+# the platform device "panfrost" with panfrost's ioctls (panfrost_noop.c:
+# 303-333); GPU_PROD_ID 0x7093 and GPU_REVISION 0 are what
+# panfrost_kmod.c:186-188 makes the gpu_id 0x70930000 of. The
 # kmod back end is chosen by the DRM driver name the shim reports, not by
 # the loader (pan_kmod.c:54-72), so the draw takes panfrost_kmod and
 # gallium's job-manager path (pan_jm.c). MESA_LOADER_DRIVER_OVERRIDE=panfrost
@@ -59,12 +59,12 @@
 # (src/gallium/auxiliary/target-helpers/drm_helper.h:332-333), so the trace
 # is the same with either. The shim as
 # 26.2.1 ships it answers no DRM_PANFROST_PARAM_L2_FEATURES, which
-# panfrost_kmod.c:197-198 requires, so no job-manager id makes a screen;
-# tools/mali/mesa-drm-shim-g31.patch answers it, and SHADER_PRESENT,
-# TILER_FEATURES and MMU_FEATURES, with the board's registers for
-# PAN_GPU_ID=7093 only (the panthor path and every other id are unchanged).
-# The other registers Mesa reads (MEM_FEATURES, THREAD_*, MAX_THREADS,
-# TEXTURE_FEATURES*) are the shim's defaults, not the board's.
+# panfrost_kmod.c:197-198 requires, so no job-manager id makes a screen, and
+# its other answers are not the board's (AFBC offered, 256 threads per core,
+# DRM 1.1). tools/mali/mesa-drm-shim-g31.patch answers, for PAN_GPU_ID=7093
+# only, every GET_PARAM the board answers and the board's DRM version 1.4,
+# from its one table yakogl_g31_params (the panthor path and every other id
+# are unchanged).
 # Mesa releases before the glibc that defines once_flag (25.0 here) do not
 # build against it; tools/mali/mesa-glibc-once_flag.patch is the guard 26.2.1
 # carries (src/c11/threads.h, src/c11/impl/threads_posix.c), applied only to a
@@ -135,7 +135,7 @@ run)
   [ -d "$INST" ] || INST=$WORK/inst/lib/$(gcc -dumpmachine)
   [ -f "$INST/libpanfrost_noop_drm_shim.so" ] ||
     { echo "drm_shim_ref: $WORK has no build (run the build form)" >&2; exit 1; }
-  if [ "$GPU" = g31 ] && ! grep -qs 'PAN_GPU_ID=7093' "$WORK"/mesa-*/src/panfrost/drm-shim/panfrost_noop.c; then
+  if [ "$GPU" = g31 ] && ! grep -qs yakogl_g31_params "$WORK"/mesa-*/src/panfrost/drm-shim/panfrost_noop.c; then
     echo "drm_shim_ref: $WORK's shim lacks tools/mali/mesa-drm-shim-g31.patch (run the build form again)" >&2
     exit 1
   fi

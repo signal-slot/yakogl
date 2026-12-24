@@ -2,9 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Orange Pi Zero 2W (Allwinner H618, Mali-G31)
 
-The Orange Pi Zero 2W pre-study (Allwinner H618, an Arm Mali-G31 MP2: Bifrost, arch 7, job manager): what the board and its boot chain are, what upstream Zephyr already has for it, why `gpu-mali` (Valhall CSF, arch 10) does not apply as it is, what a Bifrost back end and compiler tail consist of measured against Mesa, and the ordered items that follow.
+The Orange Pi Zero 2W pre-study (Allwinner H618, an Arm Mali-G31: Bifrost, arch 7, job manager; the unit read reports one shader core): what the board and its boot chain are, what upstream Zephyr already has for it, why `gpu-mali` (Valhall CSF, arch 10) does not apply as it is, what a Bifrost back end and compiler tail consist of measured against Mesa, and the ordered items that follow.
 
-Date 2026-12-23, main `b1d184e62b`. Written before a board is in hand: nothing here has run on silicon, and no file under `src/`, `driver/`, `tools/` or `third_party/` changed. Stage 5 ('More boards', `ROADMAP.md`, issue #7).
+Date 2026-12-23, main `b1d184e62b`. Apart from the **[board]** reads of one unit's Linux, nothing here has run on silicon, and no file under `src/`, `driver/`, `tools/` or `third_party/` changed. Stage 5 ('More boards', `ROADMAP.md`, issue #7).
 
 ## How to read this note
 
@@ -16,6 +16,7 @@ Every claim carries its source. All sources were read on the host, one file at a
 - `sunxi-tools:<path>` is linux-sunxi/sunxi-tools master `2549daa189bb`.
 - `zephyr:<path>` is upstream Zephyr main at `25a3404639c4` (2026-12-23); `zephyr-pin:<path>` is the commit `west.yml` pins, `af17c0c8aa2a`.
 - `repo:<path>` is this tree.
+- **[board]** is a read on one 1 GB unit's Linux (Armbian, kernel `6.18.64-current-sunxi64`, panfrost 1.4): the registers through `DRM_IOCTL_PANFROST_GET_PARAM`, the device tree, the clock, regulator and thermal trees; read only, recorded in issue #31625.
 - **[vendor]** is orangepi.org's product page and HTML wiki. **[wiki]** is linux-sunxi.org, read from web.archive.org snapshots because the site did not answer; it is a secondary source.
 
 Not read: the board's schematic and user manual (the vendor's download answered "quota exceeded"), the H616 datasheet and user manual, the AXP313A datasheet, the vendor BSP. Every register fact below therefore comes from Linux, U-Boot or TF-A code, not from a vendor register description. Section 9 lists what else was not read.
@@ -33,8 +34,8 @@ No count, score or pass rate appears: none exists.
 5. The GPU's power, reset and clock are **plain MMIO**: one PRCM bit, three CCU registers. No SCMI or SMC. The supply rail is always on. [linux]
 6. `gpu-mali` **does not apply as it is**. The kernel side (`csf`, `fw`, `heap`, `sched`), the command stream of `src/mali`, and the instruction set of the compiler are all CSF/Valhall. What carries over is the GLSL front end, the NIR passes, most pre-RA BIR passes, the frame-descriptor shape, the AS register set and the board pattern. [repo][mesa]
 7. The compiler's Bifrost tail is the hard part: after register allocation Mesa runs a **clause scheduler** (FMA/ADD tuples, constants per clause, staging registers) and a clause packer, where Valhall has a linear tail. Byte-equality with Mesa then depends on every scheduling choice. [mesa]
-8. **Display is unknown ground**: no end-to-end H616 HDMI pipeline in Linux v6.18 or master (the HDMI PHY has no mainline source), and U-Boot has no video on H616, so no framebuffer is handed over. A first image is read back without a screen. [linux][uboot]
-9. Three decisions are the owner's: the licence route for the kernel side, vendoring Bifrost files into `third_party/`, and the first target's scope (section 8).
+8. **Display is unknown ground**: no end-to-end H616 HDMI pipeline in Linux v6.18 or master (the HDMI PHY has no mainline source), and U-Boot has no video on H616, so no framebuffer is handed over. The unit's Armbian kernel does bind `sun4i-drm` with TCON-TOP and HDMI (`card0`); no picture was checked on it. A first image is read back without a screen. [linux][uboot][board]
+9. The owner has decided the licence route for the kernel side, vendoring the Bifrost files into `third_party/` and Linux first; the first target's scope, the page-table format and the board remain (section 8).
 10. Next: host-only items first (references, generators, the NIR forks), then the board's Linux, then Zephyr (section 7).
 
 ## 1. The hardware
@@ -83,9 +84,9 @@ panfrost's match data for this compatible is `allwinner_h616_data`: one PM domai
 | `0x674` GPU_CLK1 ("gpu1") | parent pll-periph0-2x, M bits 1:0, gate bit 31, critical; the probe forces M = 2 "to reach a safe 400 MHz"; gpu0 is reparented to it during PLL_GPU changes | `:332-340`, `:1217-1223`, `:1245-1250` |
 | `0x67c` | bus gate bit 0; reset bit 16 (set = deasserted) | `:342-343`, `:1038` |
 
-panfrost's resume order is reset deassert, core clock, bus clock (`linux:drivers/gpu/drm/panfrost/panfrost_device.c:416-428`). **Mainline gives no target GPU frequency**: with no OPP table the only number in the sources is the 400 MHz fallback.
+panfrost's resume order is reset deassert, core clock, bus clock (`linux:drivers/gpu/drm/panfrost/panfrost_device.c:416-428`). **Mainline gives no target GPU frequency**: with no OPP table the only number in the sources is the 400 MHz fallback. The unit's Armbian Linux runs `gpu0` at **432 MHz** from `pll-gpu` (parent `osc24M`) and `bus-gpu` at 200 MHz (parent `psi-ahb1-ahb2`), with no devfreq device and no GPU OPP table, so the clock stays fixed [board].
 
-**Supply.** DCDC1 is always on and shared with VDD-SYS by its name. Mainline SPL programs only DCDC2 and DCDC3 on the AXP313 (`uboot:drivers/power/Kconfig:172-214`, `uboot:board/sunxi/board.c:602-610`); TF-A reports "no regulators to set up" (`tfa:plat/allwinner/sun50i_h616/sunxi_power.c`). DCDC1 therefore stays at the PMIC's power-on default, a value not found in any source read. If the image never changes a voltage, it needs no PMIC or I2C code.
+**Supply.** DCDC1 is always on and shared with VDD-SYS by its name. Mainline SPL programs only DCDC2 and DCDC3 on the AXP313 (`uboot:drivers/power/Kconfig:172-214`, `uboot:board/sunxi/board.c:602-610`); TF-A reports "no regulators to set up" (`tfa:plat/allwinner/sun50i_h616/sunxi_power.c`). DCDC1 therefore stays at the PMIC's power-on default, a value not found in any source read; on the unit's Armbian Linux `vdd-gpu-sys` reads **0.90 V** (constraints 0.81 to 0.99 V, always on) [board]. If the image never changes a voltage, it needs no PMIC or I2C code.
 
 ### 1.4 Interrupt controller, timer, console
 
@@ -101,7 +102,7 @@ BROM (AArch32), then the SPL from sector 16 (8 KiB) of the SD card (`uboot:doc/b
 
 - **Header.** eGON (`"eGON.BT0"`), a 32-bit additive checksum (`uboot:include/sunxi_image.h:34-81`, `uboot:tools/sunxi_egon.c:144-166`). A TOC0 (secure boot) form exists; whether a unit has the fuse burnt needs the board.
 - **SPL.** Switches to AArch64 by an RMR warm reset (`uboot:arch/arm/mach-sunxi/rmr_switch.S`), runs at EL3, sets up the AXP313 over I2C, and trains the DRAM. The DRAM driver is GPL source with board parameters in `uboot:configs/orangepi_zero2w_defconfig:4-15`; its header says the PHY is "completely unknown" and the driver "has plenty of magic numbers" (`uboot:arch/arm/mach-sunxi/dram_sun50i_h616.c:1-14`). Open, complete, reverse-derived.
-- **BL31.** Runs from DRAM at `0x40000000`, 256 KiB (`BL31_BASE`/`BL31_LIMIT`, `tfa:plat/allwinner/common/include/platform_def.h`); Linux reserves the same range (`sun50i-h616.dtsi:102-110`). The BL33 entry is a **build-time constant**, `PRELOADED_BL33_BASE ?= 0x4a000000` (`tfa:plat/allwinner/common/allwinner-common.mk`); BL33 is entered at **non-secure EL2** (`SPSR_64(MODE_EL2, ...)`, `tfa:plat/allwinner/common/sunxi_bl31_setup.c`).
+- **BL31.** Runs from DRAM at `0x40000000`, 256 KiB (`BL31_BASE`/`BL31_LIMIT`, `tfa:plat/allwinner/common/include/platform_def.h`); v6.18's dtsi reserves the same range (`sun50i-h616.dtsi:102-110`); the unit's Armbian device tree reserves 512 KiB (`secmon@40000000`, size `0x80000`) [board]. The BL33 entry is a **build-time constant**, `PRELOADED_BL33_BASE ?= 0x4a000000` (`tfa:plat/allwinner/common/allwinner-common.mk`); BL33 is entered at **non-secure EL2** (`SPSR_64(MODE_EL2, ...)`, `tfa:plat/allwinner/common/sunxi_bl31_setup.c`).
 - **U-Boot proper** runs at EL2 and "can load any AArch64 code (using the "go" command)" (`uboot:board/sunxi/README.sunxi64:91-96`).
 
 Three ways to start our image, none needing a closed blob:
@@ -114,7 +115,7 @@ Three ways to start our image, none needing a closed blob:
 
 Route (c) needs the BROM in FEL: a card with `fel-sdboot.sunxi`, or the head of the SPI flash erased ([wiki]). The H618's die revision moves the RVBAR alias (`0x08100040` instead of `0x09010040`); U-Boot's stub and sunxi-fel pick it from `0x03000024` (`uboot:arch/arm/include/asm/arch-sunxi/boot0.h:44-50`, `sunxi-tools:soc_info.c:653-673`).
 
-**Display.** `sun50i-h616.dtsi` has no mixer, TCON, TCON-TOP, HDMI or HDMI-PHY node at v6.18 or at master, and the board dts has no connector. The DE33 mixer and its clocks have H616 entries (`linux:drivers/gpu/drm/sun4i/sun8i_mixer.c:802-811`); `sun8i_hdmi_phy.c`, `sun8i_tcon_top.c`, `sun8i_dw_hdmi.c` and `sun4i_tcon.c` have none. U-Boot's `VIDEO_SUNXI` excludes `SUN50I_GEN_H6` (`uboot:arch/arm/mach-sunxi/Kconfig:977-985`) and nothing selects DE2 for the H616, so no scan-out is initialised and no simple-framebuffer exists. Our own HDMI would need DE33, TCON-TOP, TCON-TV, DW-HDMI and an H616 PHY sequence that only out-of-tree sources hold; none was read.
+**Display.** `sun50i-h616.dtsi` has no mixer, TCON, TCON-TOP, HDMI or HDMI-PHY node at v6.18 or at master, and the board dts has no connector. The DE33 mixer and its clocks have H616 entries (`linux:drivers/gpu/drm/sun4i/sun8i_mixer.c:802-811`); `sun8i_hdmi_phy.c`, `sun8i_tcon_top.c`, `sun8i_dw_hdmi.c` and `sun4i_tcon.c` have none. U-Boot's `VIDEO_SUNXI` excludes `SUN50I_GEN_H6` (`uboot:arch/arm/mach-sunxi/Kconfig:977-985`) and nothing selects DE2 for the H616, so no scan-out is initialised and no simple-framebuffer exists. Our own HDMI would need DE33, TCON-TOP, TCON-TV, DW-HDMI and an H616 PHY sequence that only out-of-tree sources hold; none was read. The unit's Armbian kernel is such a source: it binds a display pipeline, `sun4i-drm` with TCON-TOP and HDMI (`card0`); no picture was checked on it [board].
 
 ## 3. Zephyr
 
@@ -152,7 +153,7 @@ Modelled on the OK3572-C, whose SoC had to be defined here; the H618's does not.
 | Runner | `repo:tools/board/ok3572-c.sh`, `repo:tools/ok3572_uboot_console.py` | new `tools/board/<name>.sh`; route (a) or (b) of section 2 |
 | `docs/standalone-boot.md` section | its "Raspberry Pi Zero 2 W" section | new |
 
-The RAM window must stay clear of BL31's `0x40000000` + 256 KiB and of wherever U-Boot relocates; U-Boot's relocation on this board was not read.
+The RAM window must stay clear of the secure monitor's reservation at `0x40000000` (256 KiB in BL31's limits and v6.18's dtsi, 512 KiB in the unit's Armbian device tree) and of wherever U-Boot relocates; U-Boot's relocation on this board was not read.
 
 ## 4. The GPU: runtime side
 
@@ -161,7 +162,7 @@ The RAM window must stay clear of BL31's `0x40000000` + 256 KiB and of wherever 
 - `BIFROST_MODEL(PAN_PROD_ID(7, 0, 3), "G31", "G31", MODEL_ANISO(ALL), MODEL_TB_SIZES(8192, 8192))`, no quirks (`mesa:src/panfrost/model/pan_model.c:79`). The arch revision is not part of the match (`mesa:src/panfrost/model/pan_model.h:118-127`).
 - Mesa lists the G31 as OpenGL ES 3.1 and claims conformance for the G52, G57 and G610 only (`mesa:docs/drivers/panfrost.rst:5-27`).
 - The largest effective tile is 16x16 below arch 10 (`mesa:src/panfrost/lib/pan_props.h:84-93`).
-- Linux knows it as model `0x7003` with one revision row, r1p0, carrying `HW_ISSUE_TGOX_R1_1234` (`linux:drivers/gpu/drm/panfrost/panfrost_gpu.c:226-227`, `panfrost_issues.h:241-244`).
+- Linux knows it as model `0x7003` with one revision row, r1p0, carrying `HW_ISSUE_TGOX_R1_1234` (`linux:drivers/gpu/drm/panfrost/panfrost_gpu.c:226-227`, `panfrost_issues.h:241-244`). The unit read is **r0p0** (`GPU_ID` `0x70930000`), so `HW_ISSUE_TGOX_R1_1234` is not set: panfrost's probe reports issues `0x400`, `HW_ISSUE_9435` only [board].
 
 ### 4.2 What differs from arch 10
 
@@ -213,11 +214,11 @@ The minimal sequence, from panfrost (facts, with their lines):
 | `driver/rust/src/gpu/mali/{csf,fw,heap,sched}.rs`, `sched/job.rs` | c | no v7 use |
 | `driver/rust/src/board/nanopc_t6_{fw,mmu,osal,submit}.rs` | c | the shared CSF bring-up the other Mali boards reuse |
 | `tools/mali/panthor/` | c | panthor's UAPI: a VM, bind at a chosen VA, a group, a sync-object fence. panfrost's has one VM per device with **kernel-chosen addresses** and no bind (`mesa:src/panfrost/lib/kmod/panfrost_kmod.c:521-621`); frames built at fixed VAs do not transfer |
-| `tools/mali/drm_shim_ref.sh` | a | `--gpu g31`: the G31 id on panfrost's job-manager path (`tools/mali/README-pan_shc.md`, "Bifrost v7") |
+| `tools/mali/drm_shim_ref.sh` | a | `--gpu g31`: the G31 id on panfrost's job-manager path, answering the unit's registers (`tools/mali/README-pan_shc.md`, "Bifrost v7") |
 | `tools/mali/deqp_ref.sh`, `pan_tex_ref.sh`, `pan_zs_ref.sh`, `pan_ref_diff.py` | b | they read CSF traces and Valhall disassembly (`RUN_IDVS`, `RUN_FRAGMENT`, resource tables, shader program descriptors); a v7 trace has job headers, the Renderer State and Bifrost clauses |
 | `third_party/mesa-26.2.1/` | n/a | holds `v10.xml` and the Valhall ISA files only; v7 needs `v7.xml`, the Bifrost ISA files and, for a Linux runner, `panfrost_drm.h` |
 
-**References.** Mesa's drm-shim presents panfrost for an id below arch 10 (`mesa:src/panfrost/drm-shim/panfrost_noop.c:303-333`) and pandecode has the job-manager decoder for v7 (`mesa:src/panfrost/genxml/decode_jm.c`), so the reference method of the Valhall work extends. As shipped, the shim answers no `DRM_PANFROST_PARAM_L2_FEATURES` (`panfrost_noop.c:56-101`), which `mesa:src/panfrost/lib/kmod/panfrost_kmod.c:197-198` requires: no job-manager id makes a screen. It also answers fixed `SHADER_PRESENT`, `TILER_FEATURES` and `MMU_FEATURES` whatever the id (`panfrost_noop.c:67-72`, `:89-92`). `repo:tools/mali/mesa-drm-shim-g31.patch` answers those four with the board's registers for the G31 id only, so the tile hierarchy of `drm_shim_ref.sh --gpu g31` is the board's.
+**References.** Mesa's drm-shim presents panfrost for an id below arch 10 (`mesa:src/panfrost/drm-shim/panfrost_noop.c:303-333`) and pandecode has the job-manager decoder for v7 (`mesa:src/panfrost/genxml/decode_jm.c`), so the reference method of the Valhall work extends. As shipped, the shim answers no `DRM_PANFROST_PARAM_L2_FEATURES` (`panfrost_noop.c:56-101`), which `mesa:src/panfrost/lib/kmod/panfrost_kmod.c:197-198` requires: no job-manager id makes a screen. It also answers fixed `SHADER_PRESENT`, `TILER_FEATURES` and `MMU_FEATURES` whatever the id (`panfrost_noop.c:67-72`, `:89-92`). `repo:tools/mali/mesa-drm-shim-g31.patch` answers, for the G31 id only, every `GET_PARAM` the unit answers and its DRM version 1.4 [board], so `drm_shim_ref.sh --gpu g31` builds frames for the unit's machine: one core, the unit's tile hierarchy, no AFBC, 512 threads per core and as many TLS instances, 10 tasks and 16384 registers per core.
 
 ## 5. The GPU: shader compiler
 
@@ -272,13 +273,13 @@ NIR: the option tables for arch 7 and 10 differ only in `lower_int64_options` an
 ## 6. Risks and open questions of the board
 
 - **Display** has no mainline reference end to end (section 2).
-- **The GPU clock target and the DCDC1 voltage** are undefined in the sources read (section 1.3).
-- **The `GPU_ID` word**, the revision (it decides `HW_ISSUE_TGOX_R1_1234`), `TILER_FEATURES`, `MMU_FEATURES`, the thread limits, `SHADER_PRESENT` of the MP2, `AS_PRESENT`, `JS_PRESENT`: read on the board; the shim cannot stand in.
-- **Which Linux the board runs**: mainline panfrost (v6.18 reports UAPI 1.4) or a vendor kbase driver. A Linux-first route and `tools/mali/mesa-board-ref.sh` need panfrost and a Mesa on it.
+- **The GPU clock and the DCDC1 voltage** are in no source read; the unit's Armbian Linux holds 432 MHz at 0.90 V with no OPP table [board] (section 1.3).
+- **The GPU's registers** on the unit [board]: `GPU_ID` `0x70930000` (r0p0); `SHADER_PRESENT`, `TILER_PRESENT`, `L2_PRESENT`, `STACK_PRESENT` `0x1`, one core group; `CORE_FEATURES` 0; `AS_PRESENT` `0xff`; `JS_PRESENT` `0x7`; `L2_FEATURES` `0x07100206`; `TILER_FEATURES` `0x209` (512-byte bins, 2 hierarchy levels); `MEM_FEATURES` `0x1`; `MMU_FEATURES` `0x2821` (33-bit VA, 40-bit PA); `THREAD_FEATURES` `0x0a044000` (16384 registers per core, 10 tasks, as Mesa reads it); `MAX_THREADS` 512; `THREAD_TLS_ALLOC` 0; `THREAD_MAX_WORKGROUP_SZ` and `THREAD_MAX_BARRIER_SZ` 256; `COHERENCY_FEATURES` 0; `TEXTURE_FEATURES0..3` `0xf7fffffe`, `0xc3fff7ff`, `0xbfe1ff9f`, `0x10f6`; `JS_FEATURES0..2` `0x20e`, `0x4fe`, `0x7e` (3 to 15 are 0); `AFBC_FEATURES` `0x10001` (no AFBC); timestamp frequency 24 MHz. panfrost's probe reports features `0x27f7` (`AARCH64_MMU` and `TLS_HASHING` among them). `tools/mali/mesa-drm-shim-g31.patch` answers these values.
+- **The board's Linux**: the unit's Armbian image runs mainline-type panfrost (DRM 1.4, `renderD128`), no kbase, and has no Mesa installed; its apt sources offer Mesa 27.0.0~git (Armbian beta), 25.0.7 (trixie) and 26.1.6 (trixie-backports), not 26.2.1 [board]. A Linux-first route and `tools/mali/mesa-board-ref.sh` need a Mesa on it.
 - **Non-secure access.** TF-A notes that its "all peripherals non-secure" write does not work "unless a fuse is burnt" (`tfa:plat/allwinner/common/sunxi_security.c`). Linux at EL2 uses the GPU, which is the only evidence that our image can.
 - **A settle time** after clearing the power gate: the Linux driver has none.
 - **FEL.** No button, a booting SPI flash, and the FEL socket also powers the board; which of the two Type-C sockets is PHY0 was not found.
-- **Thermal.** No throttling without our own code; critical trips at 110 °C (`sun50i-h616.dtsi:975-1014`); [vendor] recommends heat sinks.
+- **Thermal.** No throttling without our own code; critical trips at 110 °C in v6.18's dtsi (`sun50i-h616.dtsi:975-1014`), at 100 °C in the unit's Armbian device tree, whose `gpu-thermal` has one trip and no cooling device [board]; [vendor] recommends heat sinks.
 - **DRAM.** Four sizes, one defconfig, reverse-derived training.
 - **SD cards.** [vendor] reports cards that fail to boot the board.
 - **Reset.** Whether the sun6i watchdog's reset restarts the whole boot chain was not read.
@@ -288,7 +289,7 @@ NIR: the option tables for arch 7 and 10 differ only in `lower_int64_options` an
 Host only (no board):
 
 1. **References for a v7 id**: `tools/mali/drm_shim_ref.sh` and the reference scripts take a G31 id and the panfrost loader; `pan_shc` takes arch 7 (its driver half and a v7 blend builder).
-2. **Vendoring**: `v7.xml`, the Bifrost ISA and generator files, the Bifrost disassembler, `panfrost_drm.h`. Needs the owner (section 8).
+2. **Vendoring**: `v7.xml`, the Bifrost ISA and generator files, the Bifrost disassembler, `panfrost_drm.h`, into `third_party/mesa-26.2.1/` (section 8).
 3. **The descriptor generator takes an arch**: `gen_pack_rs.py` without the "10" checks, with `padded`; `genxml/v7.rs` beside `v10.rs`; the shared enums move to one place before two arches import them.
 4. **The Bifrost ISA table** and its generator, with the disassembler as its check.
 5. **NIR forks and v7 I/O and texture lowering** in the shader-NIR pipeline, checked against Mesa's printed NIR before any back end exists.
@@ -312,10 +313,10 @@ Items 1 to 8 are the larger part and need no hardware.
 
 ## 8. Decisions that are the owner's
 
-1. **The licence route for the kernel side.** panfrost is GPL-2.0 only. The proposal is decision 1's existing rule for GPL-only drivers, facts and file:line only (section 4.3).
-2. **Vendoring into `third_party/`** (item 2), a directory this tree does not otherwise touch.
-3. **The first target's scope**: GLES2 `gl_test` only, or more. It decides whether AFBC, CRC, MSAA, MRT, blend shaders and instancing are in the first v7 frame builder.
-4. **Linux first, as decision 2 of the T6 port, or straight to Zephyr.** Linux first costs the panfrost runner (item 10) and separates back-end defects from kernel-side defects.
+1. **The licence route for the kernel side: decided by the owner.** panfrost is GPL-2.0 only; the kernel side takes decision 1's rule for GPL-only drivers, facts and file:line only (section 4.3).
+2. **Vendoring: decided by the owner.** The Bifrost files of item 2 are vendored in `third_party/mesa-26.2.1/`, as `v10.xml` is.
+3. **The first target's scope**: GLES2 `gl_test` only, or more. It decides whether CRC, MSAA, MRT, blend shaders and instancing are in the first v7 frame builder. AFBC is not among them: this GPU does not offer it (`AFBC_FEATURES` `0x10001` [board]; `mesa:src/panfrost/lib/pan_props.c:92-98`).
+4. **Linux first: decided by the owner**, as decision 2 of the T6 port. It costs the panfrost runner (item 10) and separates back-end defects from kernel-side defects.
 5. **The page-table format** (section 4.3), after one board experiment.
 6. **Which board**: the RAM size, and whether one joins the farm with a console bridge.
 
