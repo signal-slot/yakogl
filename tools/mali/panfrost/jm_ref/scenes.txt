@@ -36,3 +36,4 @@ rgb565_blend ../tri/pf_tri.vert ../tri/pf_tri.frag --target rgb565 --blend-func 
 xrgb8888 ../tri/pf_tri.vert ../tri/pf_tri.frag --target xrgb8888 --blend-func ONE,ONE
 clear ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only
 clear_zs ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only --depth-stencil
+interleaved ../tri/pf_tri.vert ../tri/pf_tri.frag --interleaved

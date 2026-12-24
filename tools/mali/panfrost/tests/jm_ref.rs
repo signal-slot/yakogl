@@ -177,6 +177,9 @@ struct Gl {
     constant: Option<(String, [f32; 4])>,
     /// `--clear-only`: the frame is the clear, no draw.
     clear_only: bool,
+    /// `--interleaved`: every attribute in one array buffer of six
+    /// vertices, stride the vertex, each at its place in it.
+    interleaved: bool,
 }
 
 impl Gl {
@@ -212,6 +215,7 @@ impl Gl {
             target: TargetFormat::Rgba8888,
             constant: None,
             clear_only: false,
+            interleaved: false,
         };
         let mut viewport_given = false;
         let mut back_given = false;
@@ -291,6 +295,10 @@ impl Gl {
                     g.occlusion = true;
                     i -= 1;
                 }
+                "--interleaved" => {
+                    g.interleaved = true;
+                    i -= 1;
+                }
                 "--clear-only" => {
                     g.clear_only = true;
                     i -= 1;
@@ -368,6 +376,8 @@ const UPLOAD: u64 = 0x6000_0000;
 const UPLOAD_BYTES: u32 = 1 << 20;
 const OCCLUSION: u64 = 0x7000_0000;
 const SCRATCH: u64 = 0x7800_0000;
+/// The array buffer object of `--interleaved`.
+const VBO: u64 = 0x6800_0000;
 
 /// The builder's frame for a scene: each chain's head and the memory it
 /// built (the descriptor arena; the varyings arena is GPU-only memory the
@@ -429,17 +439,29 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
     let constant = g.constant.as_ref().map(|(n, _)| {
         attribute_names(&scene.vs).iter().position(|a| a == n).unwrap_or_else(|| panic!("no attribute {n}")) as u32
     });
-    let attributes: Vec<VertexAttribute> = upload_offsets(vsp.info.attribute_count, constant, lo, hi)
-        .into_iter()
-        .enumerate()
-        .map(|(k, offset)| VertexAttribute {
-            buffer: VertexBuffer { gpu: UPLOAD, size: UPLOAD_BYTES },
-            offset,
-            stride: if Some(k as u32) == constant { 0 } else { 16 },
-            components: 4,
-            instance_divisor: 0,
-        })
-        .collect();
+    let n_attr = vsp.info.attribute_count;
+    let interleaved = (0..n_attr).map(|k| VertexAttribute {
+        buffer: VertexBuffer { gpu: VBO, size: 6 * 16 * n_attr },
+        offset: 16 * k,
+        stride: 16 * n_attr,
+        components: 4,
+        instance_divisor: 0,
+    });
+    let attributes: Vec<VertexAttribute> = if g.interleaved {
+        interleaved.collect()
+    } else {
+        upload_offsets(vsp.info.attribute_count, constant, lo, hi)
+            .into_iter()
+            .enumerate()
+            .map(|(k, offset)| VertexAttribute {
+                buffer: VertexBuffer { gpu: UPLOAD, size: UPLOAD_BYTES },
+                offset,
+                stride: if Some(k as u32) == constant { 0 } else { 16 },
+                components: 4,
+                instance_divisor: 0,
+            })
+            .collect()
+    };
     let (indices, bounds, count) = match &g.indices {
         Some((size, list)) => {
             let bytes: Vec<u8> = list
