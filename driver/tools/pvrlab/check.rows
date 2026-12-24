@@ -40,6 +40,18 @@ run: tools/host_c_check.sh --drop ' ok$' build/gltest_hdr_probe
   -no-pie -Wl,--unresolved-symbols=ignore-all
 scope: local
 
+# Case 266 (offscreen800)'s reference and compare, RUN
+# (tests/gltest_offscreen800.c includes gl_test.c as the GC7000 arm): the
+# 800x800 picture a pixel-exact reference makes passes, the tolerance and the
+# edge pixels the reference leaves out are what the case says, a wrong picture
+# fails.
+row: run     gl_test case 266 reference and compare
+run: tools/host_c_check.sh --drop '( ok|^gl_test: offscreen800: .*)$' build/gltest_offscreen800
+  cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal
+  -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_offscreen800.c
+  -no-pie -Wl,--unresolved-symbols=ignore-all
+scope: local
+
 # backend.h's yakogl_heap_base() on a table without heap_base, RUN
 # (tests/backend_h_heap_base.c): 0, as backend::heap_base reads it. The
 # inline called the pointer unchecked and gl_test jumped to address 0 on
