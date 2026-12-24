@@ -297,6 +297,14 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
             match origin {
                 /* a step of a built-in's expansion: no GLSL value */
                 Origin::Step => return K::No,
+                /* a vector relational built-in (lessThan .. notEqual, any,
+                 * all, not; builtin_functions.cpp's bodies of one operation
+                 * of ints or bools) is the compare or the logic the front
+                 * end made of it, its operands in the built-in's order
+                 * (greaterThan's exchanged as its `less` is): evaluated
+                 * below as the operator is (from_ir/int_bool.rs
+                 * `constant_value`) */
+                Origin::Builtin { id, .. } if vector_relational(builtin_call::builtin_name(id).unwrap_or("")) => {}
                 Origin::Builtin { id, args } => {
                     let srcs = m.origin_args_of(args);
                     let mut x = [[0f32; 4]; 4];
@@ -587,6 +595,23 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
         ("atan", 2) => Ok(each(&|a| fold_libm::atan2f(a[0], a[1]))),
         _ => Err(constant_call(name)),
     }
+}
+
+/// The built-in `name` is one of GLSL ES 1.00's vector relational
+/// functions (section 8.6), each one compare or one logic operation.
+fn vector_relational(name: &str) -> bool {
+    matches!(
+        name,
+        "lessThan"
+            | "lessThanEqual"
+            | "greaterThan"
+            | "greaterThanEqual"
+            | "equal"
+            | "notEqual"
+            | "any"
+            | "all"
+            | "not"
+    )
 }
 
 /// The lanes of a dot product the front end made for `v`: its `fdotN`, or
