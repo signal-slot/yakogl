@@ -21,10 +21,11 @@
 //! lower_samplers.rs `member_binding`): the reflection numbers an array of
 //! structures element by element, Mesa field by field.
 //!
-//! Refused by name: a structure some of whose samplers the stage does not
-//! read (Mesa numbers them all; the dead-variable pass would drop the
-//! unread split variable here), a structure that also holds a value of the
-//! uniform block, and a sampler inside two arrays (an array of arrays).
+//! Refused by name: an array of structures some of whose samplers the
+//! stage does not read (a structure's unread samplers keep Mesa's indices
+//! since tests/mali_snir_struct_sampler.rs), a structure that also holds a
+//! value of the uniform block, and a sampler inside two arrays (an array of
+//! arrays).
 //!
 //! The shapes `deqp_snir_smpstruct_shape_{basic,sia,nest}` (a structure,
 //! an array of structures read out of field order, a nested structure with
@@ -51,8 +52,8 @@
 //! any word: nir_lower_const_arrays_to_uniforms "more than 256 variables"
 //! (ais, nsa, sia), bi_emit_instr "a texture look-up in a vertex shader"
 //! (bs_both), nir_opt_varyings "a code motion through a uniform array or
-//! structure element" (rnd37), the unread-sampler refusal above (unused,
-//! rnd82).
+//! structure element" (rnd37); unused and rnd82 are Mesa's words since
+//! tests/mali_snir_struct_sampler.rs.
 //!
 //! The references (tools/mali/testdata/, Mesa 26.2.1's G610 drm-shim) were
 //! drawn with
@@ -307,12 +308,8 @@ fn the_other_structure_shapes_are_refused_by_name() {
     let vs = "attribute highp vec4 a_position;\nvarying mediump vec4 v_coords;\n\
               void main() { gl_Position = a_position; v_coords = a_position; }\n";
     let cases: &[(&str, &str)] = &[
-        /* u.b unread: Mesa gives it index 1 all the same */
-        (
-            "precision mediump float;\nstruct S { sampler2D a; samplerCube b; };\nuniform S u;\n\
-             varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u.a, v_coords.xy); }\n",
-            "a structure some of whose samplers no look-up of the stage reads",
-        ),
+        /* u.b unread in a structure that is no array: Mesa's index, now
+         * (tests/mali_snir_struct_sampler.rs) */
         /* u[1] unread: update_array_sizes would not shrink Mesa's */
         (
             "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\

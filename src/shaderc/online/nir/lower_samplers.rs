@@ -103,6 +103,12 @@ impl Bindings {
 /// stands ([`struct_sampler_count`]); its split variables `lower@<path>`
 /// (from_ir/tex.rs, made after it) take the index of their member in it
 /// ([`struct_sampler_index`]), not the next ones.
+///
+/// The split variables of a structure of samplers only are numbered in
+/// list order, as any sampler; one the dead-variable pass removed while a
+/// split variable of the same structure is read keeps its indices, with
+/// no binding of its own ([`reserves_indices`]): Mesa numbers a live
+/// structure's unread samplers too.
 pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
     let mut b = Bindings::NONE;
     let mut next = 0u32;
@@ -112,6 +118,13 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
     let mut nholders = 0;
     for v in (0..sh.num_vars()).map(VarId) {
         let var = sh.var(v);
+        if var.mode == 0 && reserves_indices(sh, v, &holders[..nholders]) {
+            /* an unread sampler of a structure one of whose samplers is
+             * read: Mesa's variable is the whole structure, live, and
+             * get_next_index numbers all its samplers */
+            next += var.ty.array.max(1);
+            continue;
+        }
         if var.mode != super::mode::UNIFORM {
             continue;
         }
@@ -199,6 +212,39 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
         next += var.ty.array.max(1);
     }
     Ok(b)
+}
+
+/// The structure uniform a split variable `lower@<root>.<path>` was split
+/// out of: `<root>`.
+fn split_root(name: &str) -> Option<&str> {
+    let path = name.strip_prefix(SPLIT_PREFIX)?;
+    path.find(['.', '[']).map(|i| &path[..i])
+}
+
+/// Whether the variable `v`, which the dead-variable pass removed (mode
+/// 0), still takes its indices in [`opaque_indices`]: a split sampler
+/// variable (from_ir/tex.rs `struct_samplers` makes all of a structure's
+/// together, in the order of its fields), not of a structure the
+/// translation keeps whole (`holders`, which number their own), while
+/// another split variable of the same structure is still a uniform. Only a
+/// structure that is no array gets here: an array of structures some of
+/// whose samplers are not read is refused before (from_ir/tex.rs
+/// `struct_read_whole`; `update_array_sizes` would resize Mesa's). Mesa splits only after the link:
+/// until then the variable is the whole structure, live while any of its
+/// members is read, and `get_next_index` (gl_nir_link_uniforms.c:797-829)
+/// gives every sampler in it its indices, read or not.
+fn reserves_indices(sh: &Shader, v: VarId, holders: &[(VarId, u32)]) -> bool {
+    let name = sh.var(v).name;
+    let Some(root) = split_root(name) else { return false };
+    if holders.iter().any(|&(h, _)| sh.var(h).name == root) {
+        return false;
+    }
+    (0..sh.num_vars()).map(VarId).any(|x| {
+        x != v
+            && sh.var(x).mode == super::mode::UNIFORM
+            && matches!(sh.var(x).ty.base, super::BaseType::Sampler(_))
+            && split_root(sh.var(x).name) == Some(root)
+    })
 }
 
 /// The indices `get_next_index` (:797-829) gives the samplers of a
