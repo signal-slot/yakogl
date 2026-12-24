@@ -15,6 +15,18 @@ run: cargo clippy -p yakogl-mali-panthor --all-targets
 row: test    yakogl-mali-panthor
 run: cargo_test -p yakogl-mali-panthor
 
+# yakogl-mali-panfrost (tools/mali/panfrost), the runner over panfrost's
+# uAPI for the job-manager Malis (the Orange Pi Zero 2W's Mali-G31): a std
+# crate no image links. Its tests pin the uAPI layout, ioctl numbers and
+# constants against the C compiler's (uapi_pins.expected) and the
+# hand-packed job descriptors against Mesa's packer (job_ref.expected);
+# pf_probe runs on the board only.
+row: clippy  yakogl-mali-panfrost
+run: cargo clippy -p yakogl-mali-panfrost --all-targets
+
+row: test    yakogl-mali-panfrost
+run: cargo_test -p yakogl-mali-panfrost
+
 # The Mali library tests (mali_lib_tests, tools/check.sh: what they
 # compare is described there): `cargo test --lib` of each package that
 # gate.env's MALI_TEST_SOURCES name, in the Mali's feature set, with the

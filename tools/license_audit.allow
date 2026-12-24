@@ -168,6 +168,8 @@ tools/mali/testdata/deqp_*.bind | Apache-2.0 | uniform values of a dEQP-GLES2 ca
 tools/mali/testdata/*.trace | Apache-2.0 AND MIT | pandecode dump of Mesa 26.2.1 panfrost on its drm-shim (shim-25.0.7/: Mesa 25.0.7) for our shaders, written by tools/mali/drm_shim_ref.sh (genxml field names, Valhall mnemonics: MIT, NOTICE 1e2, 1e3)
 tools/mali/testdata/* | Apache-2.0 | probe shaders written for this project and their disassembly / traces; compared byte for byte
 tools/mali/panthor/uapi_pins.expected | Apache-2.0 | expected output of the panthor UAPI pin check
+tools/mali/panfrost/uapi_pins.expected | Apache-2.0 | expected output of the panfrost UAPI pin check
+tools/mali/panfrost/job_ref.expected | Apache-2.0 | expected output of the panfrost job descriptor check (packed bytes of our test cases)
 tools/probes/stm32mp257f_dk/ramlog/crosscheck/expected/* | Apache-2.0 | decoded console text of the ramlog host cross-check; compared byte for byte, no header edit
 tools/mali/isa-ref/board-2026-10-18.txt | Apache-2.0 | disassembly of our board run
 tools/mali/board-dump/*.txt | Apache-2.0 | records of our board runs
