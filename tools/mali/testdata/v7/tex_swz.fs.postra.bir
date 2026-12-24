@@ -1,0 +1,6 @@
+block0 {
+        r0:r1 = TEXS_2D.f16.skip r1, r0, sampler_index:0, texture_index:0
+        r60 = ATEST r60, r1.h11, atest-param
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

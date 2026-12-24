@@ -1,0 +1,18 @@
+block0 {
+32      %39 = MOV.i32 r0
+32      %40 = MOV.i32 r1
+32      %41 = MOV.i32 r2
+32      %33 = MOV.i32 r60
+32      %5 = FMA.f32.clamp_m1_1 %41^, #0x3d800000, #0x0.neg
+32      %7 = FMA.f32 %5^, #0x45800000, #0x0.neg
+32      %8 = F32_TO_S32.rtz %7^
+32      %28 = U16_TO_U32 %8^.h00
+32x2    %15 = TEXC %28^, %39^, %40^, #0xf0587800, sr_count:1, sr_count_2:0
+32      %31, %32 = SPLIT.i32 %15^
+32      %18 = ATEST %33^, %32.h11, atest-param
+32      %36 = MOV.i32 %31^
+32      %37 = MOV.i32 %32^
+32x2    %35 = COLLECT.i32 %36^, %37^ 
+32      %38 = BLEND.f16 %35^, %18^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

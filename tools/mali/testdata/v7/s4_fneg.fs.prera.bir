@@ -1,0 +1,11 @@
+block0 {
+32      %22 = MOV.i32 r0
+32      %13 = MOV.i32 r60
+32      %3 = FADD.f32 %22^.neg, #0x0.neg
+32      %4 = V2F32_TO_V2F16 %3^, %3
+32      %7 = ATEST %13^, #0x3c00.h00, atest-param
+32      %19 = U16_TO_U32 %4^.h00
+32x2    %18 = COLLECT.i32 %19^, #0x3c000000 
+32      %21 = BLEND.f16 %18^, %7^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

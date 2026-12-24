@@ -1,0 +1,12 @@
+block0 {
+32      %24 = MOV.i32 r0
+32      %25 = MOV.i32 r1
+32      %17 = MOV.i32 r60
+32      %3 = FCMP.f32.ne.m1 %24^, %25^
+32      %7 = MUX.v2i16.int_zero #0x0, #0x3c003c00, %3^
+32      %9 = ATEST %17^, #0x3c00.h00, atest-param
+32      %21 = U16_TO_U32 %7^.h00
+32x2    %20 = COLLECT.i32 %21^, #0x3c000000 
+32      %23 = BLEND.f16 %20^, %9^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

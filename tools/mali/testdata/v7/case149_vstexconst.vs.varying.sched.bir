@@ -1,0 +1,31 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r0:r1 = TEXS_2D.f16.lod_mode r0, fau.y, sampler_index:0, texture_index:0
+3f00000000000000 
+
+id(0) nbb
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	*         _.h00 = F16_TO_F32 r0.h00
+	+         r0 = F16_TO_F32 r0.h11
+	*         _.h00 = F16_TO_F32 r1.h00
+	+         r7 = MOV.i32 t0
+	*         r8 = MOV.i32 r0
+	+         r9 = MOV.i32 t0
+	*         _.h00 = F16_TO_F32 r1.h11
+	+         r10 = MOV.i32 t
+	* NOP
+	+         ST_CVT.f32.v4 r7:r8:r9:r10, r4, r5, r6
+
+}
+slot 0 reads: r7 r8 r9 r10
+
+

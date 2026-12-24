@@ -22,3 +22,8 @@ publish.workspace = true
 
 [lib]
 path = "lib.rs"
+
+[features]
+# clause_unpack (a program's bytes back into clauses), for the tests of
+# yakogl-mali-bi-ir; no build of the library takes it
+unpack = []
