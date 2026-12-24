@@ -1,20 +1,22 @@
 Mesa 26.2.1 drm-shim: answer the Mali-G31's registers for PAN_GPU_ID=7093
 
 src/panfrost/drm-shim/panfrost_noop.c presents panfrost (the job-manager
-kernel driver) for an id below arch 10 (:303-333), but its GET_PARAM handler
-(:56-101) has no answer for DRM_PANFROST_PARAM_L2_FEATURES, which
+kernel driver) for an id below arch 10, but its GET_PARAM handler has no
+answer for DRM_PANFROST_PARAM_L2_FEATURES, which
 src/panfrost/lib/kmod/panfrost_kmod.c:197-198 queries as required: the
 driver asserts at panfrost_kmod.c:90 and no screen is made, for every
-job-manager id. The shim also answers a fixed core mask, tiler features and
-MMU features (:67-72, :89-92) whatever the id.
+job-manager id. The other answers are one fixed machine whatever the id: an
+MP4 core mask, 256 threads per core, no thread features, AFBC offered,
+every texture feature bit, DRM version 1.1.
 
 For PAN_GPU_ID=7093, the Mali-G31 of the Allwinner H618 (GPU_ID 0x70930000),
-this patch answers the four registers Mesa queries with what the board's
-Linux panfrost reported on 2026-12-23: SHADER_PRESENT 0x1, TILER_FEATURES
-0x209 (bin size 2^9, 2 hierarchy levels; pan_props.c:27-40), MMU_FEATURES
-0x2821 and L2_FEATURES 0x07100206. Any other id, and the whole panthor
-(CSF) path, answer as before. tools/mali/drm_shim_ref.sh's build form
-applies it to the extracted tarball tree.
+this patch answers every GET_PARAM that board answers and its DRM version
+(1.4), from one table, yakogl_g31_params: read on the board's Linux,
+panfrost 1.4, issue #31625 of signal-slot/yakogl. DRM 1.4 makes Mesa label
+its BOs (panfrost_kmod.c:635), so DRM_PANFROST_SET_LABEL_BO is a no-op here.
+Any other id, and the whole panthor (CSF) path, answer as before.
+tools/mali/drm_shim_ref.sh's build form applies it to the extracted tarball
+tree.
 
 Mesa is MIT licensed, so the patch is MIT too. It changes no compiler or
 driver code.
@@ -23,34 +25,105 @@ Applies to the tarball tree with `patch -p1` from its root.
 
 --- a/src/panfrost/drm-shim/panfrost_noop.c
 +++ b/src/panfrost/drm-shim/panfrost_noop.c
-@@ -58,6 +58,30 @@
+@@ -47,6 +47,65 @@
+    return 0;
+ }
+ 
++/* YakoGL: PAN_GPU_ID=7093 is the Mali-G31 of the Allwinner H618 (GPU_ID
++ * 0x70930000). The shim answers what that board answers: every
++ * DRM_IOCTL_PANFROST_GET_PARAM value below and the DRM version, read on the
++ * board's Linux, panfrost 1.4, issue #31625 of signal-slot/yakogl. A
++ * parameter not listed takes the generic path below: the board fails
++ * ALLOWED_JM_CTX_PRIORITIES and SELECTED_COHERENCY too, and Mesa reads
++ * SYSTEM_TIMESTAMP, a running counter, only for a timestamp query. Any other
++ * id answers as before. */
++#define YAKOGL_G31_GPU_ID 0x7093
++#define YAKOGL_G31_DRM_MINOR 4
++
++static const struct {
++   uint32_t param;
++   uint64_t value;
++} yakogl_g31_params[] = {
++   {DRM_PANFROST_PARAM_GPU_PROD_ID, 0x7093},
++   {DRM_PANFROST_PARAM_GPU_REVISION, 0x0},
++   {DRM_PANFROST_PARAM_SHADER_PRESENT, 0x1},
++   {DRM_PANFROST_PARAM_TILER_PRESENT, 0x1},
++   {DRM_PANFROST_PARAM_L2_PRESENT, 0x1},
++   {DRM_PANFROST_PARAM_STACK_PRESENT, 0x1},
++   {DRM_PANFROST_PARAM_AS_PRESENT, 0xff},
++   {DRM_PANFROST_PARAM_JS_PRESENT, 0x7},
++   {DRM_PANFROST_PARAM_L2_FEATURES, 0x07100206},
++   {DRM_PANFROST_PARAM_CORE_FEATURES, 0x0},
++   {DRM_PANFROST_PARAM_TILER_FEATURES, 0x209},
++   {DRM_PANFROST_PARAM_MEM_FEATURES, 0x1},
++   {DRM_PANFROST_PARAM_MMU_FEATURES, 0x2821},
++   {DRM_PANFROST_PARAM_THREAD_FEATURES, 0x0a044000},
++   {DRM_PANFROST_PARAM_MAX_THREADS, 512},
++   {DRM_PANFROST_PARAM_THREAD_MAX_WORKGROUP_SZ, 256},
++   {DRM_PANFROST_PARAM_THREAD_MAX_BARRIER_SZ, 256},
++   {DRM_PANFROST_PARAM_COHERENCY_FEATURES, 0x0},
++   {DRM_PANFROST_PARAM_TEXTURE_FEATURES0, 0xf7fffffe},
++   {DRM_PANFROST_PARAM_TEXTURE_FEATURES1, 0xc3fff7ff},
++   {DRM_PANFROST_PARAM_TEXTURE_FEATURES2, 0xbfe1ff9f},
++   {DRM_PANFROST_PARAM_TEXTURE_FEATURES3, 0x10f6},
++   {DRM_PANFROST_PARAM_JS_FEATURES0, 0x20e},
++   {DRM_PANFROST_PARAM_JS_FEATURES1, 0x4fe},
++   {DRM_PANFROST_PARAM_JS_FEATURES2, 0x7e},
++   {DRM_PANFROST_PARAM_JS_FEATURES3, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES4, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES5, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES6, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES7, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES8, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES9, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES10, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES11, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES12, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES13, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES14, 0x0},
++   {DRM_PANFROST_PARAM_JS_FEATURES15, 0x0},
++   {DRM_PANFROST_PARAM_NR_CORE_GROUPS, 1},
++   {DRM_PANFROST_PARAM_THREAD_TLS_ALLOC, 0},
++   {DRM_PANFROST_PARAM_AFBC_FEATURES, 0x10001},
++   {DRM_PANFROST_PARAM_SYSTEM_TIMESTAMP_FREQUENCY, 24000000},
++};
++
+ static int
+ pan_ioctl_noop(int fd, unsigned long request, void *arg)
+ {
+@@ -58,6 +117,15 @@
  {
     struct drm_panfrost_get_param *gp = arg;
  
-+   /* YakoGL: PAN_GPU_ID=7093 is the Mali-G31 of the Allwinner H618; these
-+    * are the registers its Linux panfrost reported on the board, so the
-+    * reference draws with the board's core mask, tiler hierarchy, VA size
-+    * and L2 features. L2_FEATURES is required by panfrost_kmod.c:197-198
-+    * and answered nowhere else here. Any other id keeps the answers below. */
-+   if (pan_get_gpu_id() == 0x7093) {
-+      switch (gp->param) {
-+      case DRM_PANFROST_PARAM_SHADER_PRESENT:
-+         gp->value = 0x1;
-+         return 0;
-+      case DRM_PANFROST_PARAM_TILER_FEATURES:
-+         gp->value = 0x209;
-+         return 0;
-+      case DRM_PANFROST_PARAM_MMU_FEATURES:
-+         gp->value = 0x2821;
-+         return 0;
-+      case DRM_PANFROST_PARAM_L2_FEATURES:
-+         gp->value = 0x07100206;
-+         return 0;
-+      default:
-+         break;
++   if (pan_get_gpu_id() == YAKOGL_G31_GPU_ID) {
++      for (unsigned i = 0; i < ARRAY_SIZE(yakogl_g31_params); i++) {
++         if (yakogl_g31_params[i].param == gp->param) {
++            gp->value = yakogl_g31_params[i].value;
++            return 0;
++         }
 +      }
 +   }
 +
     switch (gp->param) {
     case DRM_PANFROST_PARAM_GPU_PROD_ID: {
        gp->value = pan_get_gpu_id();
+@@ -154,6 +222,9 @@
+    [DRM_PANFROST_PERFCNT_ENABLE] = pan_ioctl_noop,
+    [DRM_PANFROST_PERFCNT_DUMP] = pan_ioctl_noop,
+    [DRM_PANFROST_MADVISE] = panfrost_ioctl_madvise,
++   /* YakoGL: Mesa labels BOs from DRM 1.4, which only YAKOGL_G31_GPU_ID
++    * reports */
++   [DRM_PANFROST_SET_LABEL_BO] = pan_ioctl_noop,
+ };
+ 
+ static int
+@@ -325,7 +396,8 @@
+ 
+       drm_shim_platform_device_setup("panthor", "/soc/mali", "arm,mali-valhall-csf");
+    } else {
+-      shim_device.version_minor = 1;
++      shim_device.version_minor =
++         gpu_id == YAKOGL_G31_GPU_ID ? YAKOGL_G31_DRM_MINOR : 1;
+       shim_device.driver_ioctls = panfrost_driver_ioctls;
+       shim_device.driver_ioctl_count = ARRAY_SIZE(panfrost_driver_ioctls);
+ 
