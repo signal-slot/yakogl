@@ -349,13 +349,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 if self.inputs[k].is_none() {
                     let location = match slot {
-                        /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more
-                         * attributes alias by glBindAttribLocation, which
-                         * the source does not say */
-                        IoSlot::Attrib(l) if l >= 16 => {
-                            return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"))
-                        }
-                        IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
+                        IoSlot::Attrib(l) => self.attrib_location(l, 1)?,
                         _ => self.varying_location(k)?,
                     };
                     self.inputs[k] =
@@ -522,6 +516,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
+    }
+
+    /// The `VERT_ATTRIB_GENERIC` location of the attribute of `cols`
+    /// columns the module declares at `l`: the link's when the program
+    /// bound it ([`super::shader_of_bound`]), else the source's.
+    pub(super) fn attrib_location(&self, l: u8, cols: u8) -> Result<i32, PassError> {
+        let at = match self.bound {
+            None => l,
+            Some(b) => b
+                .get(usize::from(l))
+                .copied()
+                .flatten()
+                .ok_or(shape("an attribute the link did not place (no load of it was seen)"))?,
+        };
+        /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more attributes
+         * alias by glBindAttribLocation, which the source does not say */
+        if u32::from(at) + u32::from(cols) > 16 {
+            return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"));
+        }
+        Ok(VERT_ATTRIB_GENERIC0 + i32::from(at))
     }
 
     #[allow(clippy::too_many_arguments)]

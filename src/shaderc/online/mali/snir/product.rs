@@ -330,21 +330,39 @@ impl<'a> Fp16<'a> {
     }
 }
 
-/// A stage through the front end with the origin table, at the program's
-/// attribute locations for a vertex shader with a map (mod.rs
-/// `compile_vs_mapped_blocks`' step).
-fn front<'a>(stage: u32, glsl: &[u8], map: Option<&ShcAttribMap>, a: &'a Arena<'a>) -> R<ir::Module<'a>> {
+/// A stage through the front end with the origin table, and for a vertex
+/// shader with a map the program's attribute locations by the source's
+/// ([`super::from_ir::shader_of_bound`]): the map as mod.rs
+/// `compile_vs_mapped_blocks`' step applies it
+/// (`powervr::abi::with_attrib_map`), whose rows say where each declared
+/// attribute went. The module stays at the source's locations: two
+/// attributes the map binds to one location are two variables there.
+fn front<'a>(
+    stage: u32,
+    glsl: &[u8],
+    map: Option<&ShcAttribMap>,
+    a: &'a Arena<'a>,
+) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
+    use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map};
     let l = codegen::lower_source_nir(stage, glsl, &[], a)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses a stage" })?;
-    match map.filter(|_| stage == SHC_STAGE_VERTEX) {
-        None => Ok(l.module),
-        Some(map) => {
-            let module = a.alloc_copy(core::slice::from_ref(&l.module)).map_err(oom)?;
-            crate::shaderc::online::powervr::abi::with_attrib_map(a, &module[0], l.reflection.attribs, map)
-                .map(|(m, _)| *m)
-                .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })
+    let Some(map) = map.filter(|_| stage == SHC_STAGE_VERTEX) else {
+        return Ok((l.module, None));
+    };
+    let module = a.alloc_copy(core::slice::from_ref(&l.module)).map_err(oom)?;
+    let (_, rows) = with_attrib_map(a, &module[0], l.reflection.attribs, map)
+        .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?;
+    let bound = a.alloc_filled(256, None::<u8>).map_err(oom)?;
+    for r in l.reflection.attribs {
+        /* a declaration the link did not place has no row */
+        let Some(to) = rows.iter().find(|x| x.name == r.name) else { continue };
+        for c in 0..matrix_columns(r.gl_type).unwrap_or(1) {
+            if let Some(b) = bound.get_mut(usize::from(r.location) + usize::from(c)) {
+                *b = to.location.checked_add(c);
+            }
         }
     }
+    Ok((l.module, Some(bound)))
 }
 
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
@@ -357,6 +375,7 @@ fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
+    bound: Option<&'a [Option<u8>]>,
     keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
@@ -364,7 +383,7 @@ fn at_ssa<'r, 'a>(
      * the shader is made: only the shader stays above the mark (the note's
      * "The scratch arena") */
     let mark = a.used();
-    let mut sh = super::from_ir::shader_of(m, Some(partner), &|n: &str| fp16.has(n), a)?;
+    let mut sh = super::from_ir::shader_of_bound(m, Some(partner), &|n: &str| fp16.has(n), bound, a)?;
     // SAFETY: shader_of returns the shader alone; nothing else it allocated
     // is read again.
     unsafe { sh.compact(mark) }?;
@@ -408,8 +427,8 @@ fn run<'a>(
      * `keep_prog` moves down to here (docs/notes/mali-shader-nir.md 7.5,
      * "The back end after the selection") */
     let mark = a.used();
-    let vm = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
-    let fm = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
+    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
     look_ups_without_variants(&vm, &fm)?;
     let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
@@ -419,12 +438,12 @@ fn run<'a>(
      * (`at_ssa`) until the back end, when the other stage has used it */
     let (mut vsh, mut fsh) = match which {
         Which::Vertex(_) => {
-            let fsh = at_ssa(&fm, &vm, &fp16f, false, a)?;
-            (at_ssa(&vm, &fm, &fp16v, true, a)?, fsh)
+            let fsh = at_ssa(&fm, &vm, &fp16f, None, false, a)?;
+            (at_ssa(&vm, &fm, &fp16v, bound, true, a)?, fsh)
         }
         Which::Fragment => {
-            let vsh = at_ssa(&vm, &fm, &fp16v, false, a)?;
-            (vsh, at_ssa(&fm, &vm, &fp16f, true, a)?)
+            let vsh = at_ssa(&vm, &fm, &fp16v, bound, false, a)?;
+            (vsh, at_ssa(&fm, &vm, &fp16f, None, true, a)?)
         }
     };
     let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;

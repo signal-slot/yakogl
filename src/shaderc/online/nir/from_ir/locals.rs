@@ -63,7 +63,7 @@
 //! `)[` over tools/mali/testdata).
 
 use super::glsl_ir::through;
-use super::vars::{float_type, uniform_at, HIGHP, VERT_ATTRIB_GENERIC0};
+use super::vars::{float_type, uniform_at, HIGHP};
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 use crate::shaderc::online::ir::{self, GlslPrecision, MatRhs};
@@ -1066,11 +1066,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = self.m.inputs[k];
         let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
         let location = match d.kind {
-            /* VERT_ATTRIB_GENERIC0..15, as vars.rs `load` */
-            IoKind::Attribute if u32::from(d.location) + u32::from(cols) > 16 => {
-                return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"))
-            }
-            IoKind::Attribute => VERT_ATTRIB_GENERIC0 + i32::from(d.location),
+            IoKind::Attribute => self.attrib_location(d.location, cols)?,
             _ => self.varying_location(k)?,
         };
         self.inputs[k] = self.var(mode::SHADER_IN, rows, cols, 0, super::io_precision::of(&d)?, location, d.name)?;
