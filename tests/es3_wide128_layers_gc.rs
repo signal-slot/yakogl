@@ -5,7 +5,7 @@
 //! (docs/notes/gc-128bit-texture-sampling.md; Mesa 26.2.1 etnaviv).
 //!
 //! A level of a layered texture holds every layer of it, and each layer is
-//! one plane's `align4(w) * align4(h) * 8` bytes, 4x4-tiled. Plane 1 starts
+//! one plane's `align16(w) * align4(h) * 8` (the owned layout's padded plane) bytes, 4x4-tiled. Plane 1 starts
 //! half-way into the level, after the level's layer-planes of plane 0
 //! (`second_plane_offset`, etnaviv_resource.h:91-94): a cube's six faces and
 //! an array's layers at every level, a volume's `max(depth >> l, 1)` slices
@@ -57,7 +57,7 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::{copy_bpp, second_plane_offset, tiled_layout, volume_tiled_layout};
+use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::wide128_sampled;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
@@ -83,15 +83,21 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
+/// The owned layout of the texture of class `texfmt` and shape `s`.
+fn layout_for(texfmt: u8, s: &Shape) -> yakogl::vivante::owned::Layout {
+    let type_ = match s.kind {
+        Kind::Cube => GLES_TEXTYPE_CUBE,
+        Kind::Array => GLES_TEXTYPE_2D_ARRAY,
+        Kind::Volume => GLES_TEXTYPE_3D,
+    };
+    yakogl::vivante::owned::layout_of(type_, texfmt, s.w, s.h, s.layers, s.levels as u8).expect("an owned layout")
 }
 
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -268,6 +274,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -276,6 +283,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -398,18 +406,19 @@ fn the_second_plane_follows_every_layer_of_the_first() {
         for class in WIDE {
             let t = bind_of(class.1, s);
             assert_eq!(copy_bpp(&t), 8, "{}: a plane's texel", s.name);
-            let (off, total) = if s.kind == Kind::Volume {
-                volume_tiled_layout(s.w, s.h, s.layers, s.levels, 16)
-            } else {
-                tiled_layout(s.w, s.h, s.layers, s.levels, 16)
-            };
+            assert_eq!(layout_for(class.1, s).plane_bpp(), 8, "{}: owned plane's texel", s.name);
+            let lay = layout_for(class.1, s);
+            let off: Vec<usize> = (0..s.levels as usize).map(|l| lay.level[l].off as usize).collect();
+            let total = lay.bytes as usize;
             let mut prev_end = 0usize;
             for l in 0..s.levels {
-                let (lw, lh) = level_dims(s.w, s.h, l);
-                let layer_plane = (align4(lw) * align4(lh) * 8) as usize;
+                let lv = lay.level[l as usize];
+                assert_eq!(lv.layers, layers_at(s, l), "{} {} level {l}: layers", s.name, class.0);
+                let layer_plane = (lv.padded_width * lv.padded_height * 8) as usize;
+                assert_eq!(lv.layer_stride as usize, layer_plane, "{} {} level {l}: layer stride", s.name, class.0);
                 assert_eq!(
-                    second_plane_offset(&t, l),
-                    layer_plane * layers_at(s, l) as usize,
+                    lay.second_plane_offset(l as u8).map(|v| v as usize),
+                    Some(layer_plane * layers_at(s, l) as usize),
                     "{} {} level {l}",
                     s.name,
                     class.0
@@ -417,7 +426,7 @@ fn the_second_plane_follows_every_layer_of_the_first() {
                 assert_eq!(off[l as usize] % GC_TEXDESC_LOD_ALIGN, 0, "{} level {l}: 64-byte level", s.name);
                 assert!(off[l as usize] >= prev_end, "{} level {l}: starts after the previous one", s.name);
                 /* both planes of every layer, and the next level after them */
-                prev_end = off[l as usize] + 2 * second_plane_offset(&t, l);
+                prev_end = off[l as usize] + 2 * lay.second_plane_offset(l as u8).expect("two planes") as usize;
                 let end = if l + 1 < s.levels { off[l as usize + 1] } else { total };
                 assert!(end >= prev_end, "{} level {l}: two planes of {} layers fit", s.name, layers_at(s, l));
             }
@@ -432,10 +441,16 @@ fn the_second_plane_follows_every_layer_of_the_first() {
 #[test]
 fn plane_one_of_each_level_is_layers_planes_in() {
     for (s, plane0) in [(&CUBE, [6 * 128usize; 3]), (&ARRAY, [3 * 128; 3]), (&VOLUME, [4 * 128, 2 * 128, 128])] {
-        let t = bind_of(GLES_TEXFMT_RGBA32F, s);
-        /* 4x4 texels * 8 bytes = 128 per layer-plane; 2x2 and 1x1 pad to one tile */
+        let lay = layout_for(GLES_TEXFMT_RGBA32F, s);
+        /* owned storage pads rows to 16 texels: 16x4 texels * 8 bytes = 512 per layer-plane
+         * at every level of these 4x4 textures (2x2 and 1x1 pad to the same tile) */
         for l in 0..3 {
-            assert_eq!(second_plane_offset(&t, l), plane0[l as usize], "{}: level {l}", s.name);
+            assert_eq!(
+                lay.second_plane_offset(l).map(|v| v as usize),
+                Some(plane0[l as usize] / 128 * 512),
+                "{}: level {l}",
+                s.name
+            );
         }
     }
 }
@@ -588,7 +603,8 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, stream: &[(u32, u32)]) {
     let layers = s.layers;
     let hw_type = if s.kind == Kind::Cube { GC_TEX_TYPE_CUBE_MAP } else { GC_TEX_TYPE_3D };
     let depth = if s.kind == Kind::Cube { 1 } else { layers };
-    let layer_plane = align4(s.w) * align4(s.h) * 8;
+    let lay = layout_for(class.1, s);
+    let layer_plane = lay.level[0].layer_stride;
     for (p, d) in [&d0, &d1].into_iter().enumerate() {
         assert_eq!(
             d[GC_TEXDESC_CONFIG0 as usize / 4],
@@ -602,7 +618,7 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, stream: &[(u32, u32)]) {
         );
         assert_eq!(d[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f, rnndb(class.3), "{what}: plane {p}: {}", class.3);
         assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(s.w) | texdesc_size_height(s.h), "{what}: size");
-        assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], align4(s.w) * 8, "{what}: plane {p}: stride");
+        assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: plane {p}: stride");
         assert_eq!(d[GC_TEXDESC_SLICE as usize / 4], layer_plane, "{what}: plane {p}: one layer of one plane");
         assert_eq!(d[GC_TEXDESC_3D_CONFIG as usize / 4], texdesc_3d_depth(depth), "{what}: plane {p}: depth");
         assert_eq!(
@@ -631,10 +647,15 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, stream: &[(u32, u32)]) {
             assert_eq!(a0, a1, "{what}: level {l} is unused in both");
             continue;
         }
-        let (lw, lh) = level_dims(s.w, s.h, l);
-        let plane = align4(lw) * align4(lh) * 8;
+        let plane = lay.level[l as usize].layer_stride;
         assert_eq!(a0 as usize % GC_TEXDESC_LOD_ALIGN, 0, "{what}: level {l}: 64-byte level");
+        assert_eq!(
+            a0 - d0[texdesc_lod_addr(0) as usize / 4],
+            lay.level[l as usize].off,
+            "{what}: level {l}: inside the owned storage at the layout's offset"
+        );
         let n = layers_at(s, l);
+        assert_eq!(Some(plane * n), lay.second_plane_offset(l as u8), "{what}: level {l}: second plane");
         assert_eq!(a1, a0 + plane * n, "{what}: level {l}: plane 1 after all {n} layers of plane 0");
         if l + 1 < s.levels {
             let next = d0[texdesc_lod_addr(l + 1) as usize / 4];
