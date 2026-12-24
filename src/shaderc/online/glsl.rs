@@ -399,7 +399,9 @@ fn run<'s>(
         t.const_builtins();
     }
     t.count();
-    if t.struct_array_reads() {
+    /* the walk's addressing of a struct array's member; the shader NIR
+     * keeps GLSL's dereference (snir/from_ir/aggregate_uniform.rs) */
+    if walks && t.struct_array_reads() {
         t.count();
     }
     t.rebalance()?;

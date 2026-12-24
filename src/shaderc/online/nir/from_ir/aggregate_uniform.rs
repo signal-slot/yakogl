@@ -17,36 +17,78 @@
 //! `const_temp` 2 and `i`, `deref_var &s`, `deref_array [%isub]`,
 //! `deref_struct ->a`, `load_deref`).
 //!
-//! - [`elements`]: the select's elements are whole reads of one leaf row
-//!   of each element of one array of the chain (the rows' names alike but
-//!   at that link, `[j]` for element `j`, the array as long as the list).
+//! - [`struct_reads`]: the select's elements are whole reads of one leaf
+//!   row (or one element of a member array's row, `s[0].b[1].b[1]` of
+//!   the row `s[0].b[1].b`) of each element of the arrays of the chain
+//!   that are read at a run-time index (the rows' chains alike but at
+//!   those places, `[j]` for element `j`, each array as long as its
+//!   select). A chain of several run-time indices (`s[0].b[j].b[i]`,
+//!   `s[ui_one].b[ui_two].b[ui_zero + 1]`; plan #494 item
+//!   snir-struct-dynidx) is a select over the last index among selects
+//!   over the one before it, and so on (lower.rs `uniform_leaf`, which
+//!   evaluates an inner index again for every element of the outer one):
+//!   level 0 is the last index of the chain, the select whose last
+//!   `Bcsel` is the root. GLSL evaluates each index once; the first
+//!   select of a level (the one of element 0 of the levels above it,
+//!   evaluated first) holds the index made, the other selects' copies of
+//!   it (the same variable's read, or the same expression of such reads
+//!   and constants) are not made.
 //! - [`index_tree`]: the index is a variable's read or an expression of
 //!   such reads and constants that nothing else reads; its values are
 //!   made at the dereference ([`Chain::Index`] of the select for the read,
 //!   of the read for its expression's values, aggregates.rs
 //!   `Tx::dynamic_index`), in their order.
-//! - [`Tx::struct_element_read`]: the chain with the run-time index at its
-//!   place, `load_deref` of the leaf, and the read's conversion
-//!   (precision.rs `narrow_read`: a structure is 32-bit, a mediump tree
-//!   reads it through `f2fmp`).
+//! - [`Tx::struct_element_read`]: the chain with each run-time index at
+//!   its place, made from the last to the first, `load_deref` of the
+//!   leaf, and the read's conversion (precision.rs `narrow_read`: a
+//!   structure is 32-bit, a mediump tree reads it through `f2fmp`).
+//!
+//! Mesa's `nir_lower_io` then gives the read one `load_uniform` at the
+//! offset `index * stride` summed over the indices (io_offset.rs), which
+//! `nir_opt_loop_unroll` makes constant for a counted loop's index and
+//! the selection reads from the block in memory otherwise (`LD_PKA`).
 //!
 //! Refused by name (the select stays aggregates.rs's otherwise): an index
 //! expression of more than [`MAX_TREE`] values, of a value read elsewhere
 //! too, or of a value other than an operation, a variable's read or a
 //! constant.
 
+use super::aggregates::{select, Select};
 use super::struct_uniforms::{links, struct_root, Link, MAX_LINKS};
 use super::vars::{uniform_at, uniform_type};
 use super::*;
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
-/// The elements of a select over a structure uniform array: the row of
-/// element 0's leaf, the place of the run-time index among its name's
-/// links, and the leaf's lanes.
-pub(super) struct StructElements {
+/// The most run-time indices one chain into a structure uniform takes.
+const MAX_LEVELS: usize = 4;
+
+/// The most leaf reads of one read at run-time indices (lower.rs
+/// `MAX_ARRAY_SLOTS`, aggregates.rs `MAX_ELEMENTS`).
+const MAX_LEAVES: usize = 64;
+
+/// A read of a structure uniform array's leaf at run-time indices: the
+/// row of leaf 0 and its element (a member array's row), the leaf's
+/// lanes, and per level the index made, the array's length, the place of
+/// the index among the chain's links and how many compares read it.
+pub(super) struct StructReads {
     u: usize,
-    link: usize,
+    elem: Option<u16>,
     rows: u8,
+    levels: usize,
+    index: [Src; MAX_LEVELS],
+    len: [usize; MAX_LEVELS],
+    place: [usize; MAX_LEVELS],
+    eqs: [u16; MAX_LEVELS],
+    /// The leaves, in the order of their indices (level 0's first).
+    leaves: [Src; MAX_LEAVES],
+    n: usize,
+    /// The compares, and the selects but the root.
+    inner: [ValueId; 2 * MAX_LEAVES],
+    n_inner: usize,
+    /// The other selects' copies of a level's index, and how many
+    /// compares read each.
+    spare: [(ValueId, u16); MAX_LEAVES],
+    n_spare: usize,
 }
 
 /// Whether two links are the same.
@@ -58,67 +100,326 @@ fn same(a: Link<'_>, b: Link<'_>) -> bool {
     }
 }
 
-/// [`StructElements`] of the elements `els` of a select (element `j` the
-/// select's `j`-th), `None` when they are not that.
-pub(super) fn elements(m: &Module<'_>, els: &[Src]) -> Option<StructElements> {
-    if els.len() < 2 {
+/// Whether the index values `a` and `b` are one value evaluated twice:
+/// the same variable's read, a constant of the same value, or the same
+/// operation of such values.
+fn same_index(m: &Module<'_>, a: Src, b: Src, depth: u32) -> bool {
+    if a.swizzle[0] != b.swizzle[0] || depth > 8 {
+        return false;
+    }
+    if a.val == b.val {
+        return true;
+    }
+    match (m.def(a.val), m.def(b.val)) {
+        (Some(&Op::ConstI32(x)), Some(&Op::ConstI32(y))) => {
+            x[usize::from(a.swizzle[0] & 3)] == y[usize::from(b.swizzle[0] & 3)]
+        }
+        (Some(&Op::LoadUniform { dword_off: x, comps: cx }), Some(&Op::LoadUniform { dword_off: y, comps: cy })) => {
+            x == y && cx == cy
+        }
+        (
+            Some(&Op::LoadLocal { local: x, index: None, comps: cx }),
+            Some(&Op::LoadLocal { local: y, index: None, comps: cy }),
+        ) => {
+            /* no store to the local between the two reads (an index's
+             * `j++` evaluated again) */
+            let (lo, hi) = (a.val.0.min(b.val.0) as usize, a.val.0.max(b.val.0) as usize);
+            x == y
+                && cx == cy
+                && !m.instrs[lo..hi].iter().any(|op| matches!(op, Op::StoreLocal { local, .. } if *local == x))
+        }
+        (Some(&Op::LoadInput { slot: x, comps: cx }), Some(&Op::LoadInput { slot: y, comps: cy })) => {
+            x == y && cx == cy
+        }
+        (Some(&Op::Alu(x, xs)), Some(&Op::Alu(y, ys))) if x == y && x != AluOp::Bcsel => {
+            (0..x.arity()).all(|k| same_index(m, xs[k], ys[k], depth + 1))
+        }
+        _ => false,
+    }
+}
+
+/// The selects of `r` from the one whose last `Bcsel` is `at`, at level
+/// `level`: its compares and selects, then its elements, each the select
+/// of the next level or, all of them, a leaf's read.
+fn gather(m: &Module<'_>, at: ValueId, level: usize, first: bool, r: &mut StructReads) -> Option<()> {
+    let s: Select = select(m, at).ok()?;
+    if level == r.levels {
+        if level == MAX_LEVELS || !first {
+            return None;
+        }
+        r.levels += 1;
+        r.index[level] = s.index;
+        r.len[level] = s.n;
+        r.eqs[level] = (s.n - 1) as u16;
+    } else if r.len[level] != s.n || !same_index(m, r.index[level], s.index, 0) {
+        return None;
+    } else if s.index.val == r.index[level].val {
+        r.eqs[level] += (s.n - 1) as u16;
+    } else {
+        /* a copy of the level's index, evaluated again (lower.rs
+         * `uniform_leaf`) */
+        if r.n_spare == MAX_LEAVES {
+            return None;
+        }
+        r.spare[r.n_spare] = (s.index.val, (s.n - 1) as u16);
+        r.n_spare += 1;
+    }
+    for k in 0..s.n - 1 {
+        for (x, own) in [(s.eqs[k], true), (s.sels[k], level > 0 || k > 0)] {
+            if !own {
+                continue;
+            }
+            if r.n_inner == r.inner.len() {
+                return None;
+            }
+            r.inner[r.n_inner] = x;
+            r.n_inner += 1;
+        }
+    }
+    let nested =
+        |e: &Src| m.origin_of(e.val) == Some(Origin::Index) && matches!(m.def(e.val), Some(Op::Alu(AluOp::Bcsel, _)));
+    let deeper = s.els[..s.n].iter().filter(|e| nested(e)).count();
+    if deeper == s.n {
+        for (k, e) in s.els[..s.n].iter().enumerate() {
+            let w = usize::from(width(m, e.val));
+            if (0..w).any(|c| usize::from(e.swizzle[c]) != c) {
+                return None;
+            }
+            gather(m, e.val, level + 1, first && k == 0, r)?;
+        }
+        return Some(());
+    }
+    /* the leaves all at one level, the last */
+    if deeper != 0 || level + 1 != r.levels || r.n + s.n > MAX_LEAVES {
+        return None;
+    }
+    r.leaves[r.n..r.n + s.n].copy_from_slice(&s.els[..s.n]);
+    r.n += s.n;
+    Some(())
+}
+
+/// The links of leaf read `e` (a `LoadUniform` of a structure uniform's
+/// row, whole), with its element as a last link when the row is a member
+/// array's: the row, its root's length in the name, the links, and the
+/// leaf's lanes.
+fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Option<(usize, Option<u16>, usize, u8)> {
+    let Some(&Op::LoadUniform { dword_off, comps }) = m.def(e.val) else { return None };
+    let (u, at) = uniform_at(m, dword_off)?;
+    let d = m.uniforms[u];
+    let (_, rows, cols, _) = uniform_type(d.gl_type)?;
+    let root = struct_root(d.name)?;
+    if cols > 1
+        || d.dword_off == SHC_UNIFORM_NO_BLOCK
+        || root.starts_with("gl_")
+        || (d.array_len <= 1 && at.elem != 0)
+        || at.lane != 0
+        || comps != rows
+        || width(m, e.val) != rows
+        || (0..usize::from(rows)).any(|c| usize::from(e.swizzle[c]) != c)
+    {
+        return None;
+    }
+    let mut n = links(&d.name[root.len()..], out)?;
+    let elem = (d.array_len > 1).then_some(at.elem);
+    if let Some(k) = elem {
+        if n == MAX_LINKS {
+            return None;
+        }
+        out[n] = Link::Elem(u32::from(k));
+        n += 1;
+    }
+    Some((u, elem, n, rows))
+}
+
+/// The length of the array at link `at` of the chains of structure `root`
+/// that are `l0` up to there: as long as the rows' largest index there
+/// (struct_uniforms.rs `member_type`), or a member array row's length.
+fn array_len(m: &Module<'_>, root: &str, l0: &[Link<'_>; MAX_LINKS], at: usize) -> Option<usize> {
+    let mut len = 0usize;
+    for x in m.uniforms.iter() {
+        if x.dword_off == SHC_UNIFORM_NO_BLOCK || struct_root(x.name) != Some(root) {
+            continue;
+        }
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        let n = links(&x.name[root.len()..], &mut l)?;
+        if !(0..at.min(n)).all(|i| same(l[i], l0[i])) {
+            continue;
+        }
+        if n > at {
+            let Link::Elem(k) = l[at] else { return None };
+            len = len.max(k as usize + 1);
+        } else if n == at {
+            /* the element of a member array's row */
+            len = len.max(usize::from(x.array_len));
+        }
+    }
+    Some(len)
+}
+
+/// [`StructReads`] of the read at run-time indices whose select's last
+/// `Bcsel` is `root`, `None` when it is not one of a structure uniform.
+pub(super) fn struct_reads<'a>(m: &Module<'a>, root: ValueId) -> Option<StructReads> {
+    let mut r = StructReads {
+        u: 0,
+        elem: None,
+        rows: 0,
+        levels: 0,
+        index: [Src::id(root); MAX_LEVELS],
+        len: [0; MAX_LEVELS],
+        place: [0; MAX_LEVELS],
+        eqs: [0; MAX_LEVELS],
+        leaves: [Src::id(root); MAX_LEAVES],
+        n: 0,
+        inner: [root; 2 * MAX_LEAVES],
+        n_inner: 0,
+        spare: [(root, 0); MAX_LEAVES],
+        n_spare: 0,
+    };
+    gather(m, root, 0, true, &mut r)?;
+    /* element (j0, j1, ..) is the leaf at sum(j_d * stride_d) */
+    let mut stride = [1usize; MAX_LEVELS];
+    for d in (0..r.levels - 1).rev() {
+        stride[d] = stride[d + 1] * r.len[d + 1];
+    }
+    if stride[0] * r.len[0] != r.n {
         return None;
     }
     let mut l0 = [Link::Elem(0); MAX_LINKS];
-    let (mut root0, mut n0, mut u0, mut rows0, mut link) = ("", 0, 0, 0, None);
-    for (j, e) in els.iter().enumerate() {
-        let Some(&Op::LoadUniform { dword_off, comps }) = m.def(e.val) else { return None };
-        let (u, at) = uniform_at(m, dword_off)?;
+    let (u0, elem0, n0, rows0) = leaf_links(m, r.leaves[0], &mut l0)?;
+    let root0 = struct_root(m.uniforms[u0].name)?;
+    let gl0 = m.uniforms[u0].gl_type;
+    let leaf = |k: usize, l: &mut [Link<'a>; MAX_LINKS]| -> Option<()> {
+        let (u, _, n, rows) = leaf_links(m, r.leaves[k], l)?;
         let d = m.uniforms[u];
-        let (_, rows, cols, _) = uniform_type(d.gl_type)?;
-        let root = struct_root(d.name)?;
-        if cols > 1
-            || d.array_len > 1
-            || d.dword_off == SHC_UNIFORM_NO_BLOCK
-            || root.starts_with("gl_")
-            || at.elem != 0
-            || at.lane != 0
-            || comps != rows
-            || width(m, e.val) != rows
-            || (0..usize::from(rows)).any(|c| usize::from(e.swizzle[c]) != c)
+        (struct_root(d.name) == Some(root0) && n == n0 && rows == rows0 && d.gl_type == gl0).then_some(())
+    };
+    /* each level's place: where its element 1 (0 of the others) differs */
+    for d in 0..r.levels {
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        leaf(stride[d], &mut l)?;
+        let mut diff = (0..n0).filter(|&i| !same(l[i], l0[i]));
+        let (Some(i), None) = (diff.next(), diff.next()) else { return None };
+        if !matches!((l[i], l0[i]), (Link::Elem(1), Link::Elem(0)))
+            || r.place[..d].contains(&i)
+            || array_len(m, root0, &l0, i)? != r.len[d]
         {
             return None;
         }
+        r.place[d] = i;
+    }
+    for k in 0..r.n {
         let mut l = [Link::Elem(0); MAX_LINKS];
-        let n = links(&d.name[root.len()..], &mut l)?;
-        if j == 0 {
-            (root0, n0, u0, rows0, l0) = (root, n, u, rows, l);
-            continue;
+        leaf(k, &mut l)?;
+        for i in 0..n0 {
+            let want = match r.place[..r.levels].iter().position(|&p| p == i) {
+                Some(d) => Link::Elem(((k / stride[d]) % r.len[d]) as u32),
+                None => l0[i],
+            };
+            if !same(l[i], want) {
+                return None;
+            }
         }
-        if root != root0 || n != n0 || rows != rows0 {
+    }
+    (r.u, r.elem, r.rows) = (u0, elem0, rows0);
+    Some(r)
+}
+
+/// The reads of [`StructReads`] `r` of the select whose last `Bcsel` is
+/// `root` marked: each level's index made at the dereference
+/// ([`index_tree`]), the copies of it, the leaves, the compares and the
+/// selects but the root not made ([`Chain::Inner`]).
+pub(super) fn mark_reads(
+    m: &Module<'_>,
+    uses: &mut [u16],
+    chain: &mut [Chain],
+    root: ValueId,
+    r: &StructReads,
+) -> Result<(), PassError> {
+    let one = |uses: &[u16], x: ValueId| uses.get(x.0 as usize) == Some(&1);
+    if r.leaves[..r.n].iter().any(|e| !one(uses, e.val) || chain[e.val.0 as usize] != Chain::No)
+        || r.inner[..r.n_inner].iter().any(|&x| !one(uses, x))
+    {
+        return Err(shape("a run-time index's select whose values are read for something else too"));
+    }
+    for d in 0..r.levels {
+        if r.index[..d].iter().any(|y| y.val == r.index[d].val) {
+            return Err(shape("a run-time index whose read is read for something else too"));
+        }
+        index_tree(m, uses, chain, r.index[d].val, r.eqs[d], root)?;
+    }
+    for &(x, want) in &r.spare[..r.n_spare] {
+        spare_tree(m, uses, chain, x, want)?;
+    }
+    for e in &r.leaves[..r.n] {
+        chain[e.val.0 as usize] = Chain::Inner;
+    }
+    for &x in &r.inner[..r.n_inner] {
+        chain[x.0 as usize] = Chain::Inner;
+    }
+    Ok(())
+}
+
+/// The values the read [`StructReads`] `r` of the select whose last
+/// `Bcsel` is `v` reads, written to `out` (aggregates.rs
+/// `index_read_values`): its leaves' reads, and each level's index with
+/// the values of its expression. `None` when the indices are not marked
+/// ([`mark_reads`]) or `out` is too short.
+pub(super) fn read_values(chain: &[Chain], v: ValueId, r: &StructReads, out: &mut [ValueId]) -> Option<usize> {
+    let mut n = 0;
+    let mut put = |x: ValueId| -> Option<()> {
+        *out.get_mut(n)? = x;
+        n += 1;
+        Some(())
+    };
+    for e in &r.leaves[..r.n] {
+        put(e.val)?;
+    }
+    for d in 0..r.levels {
+        let x = r.index[d].val;
+        if chain.get(x.0 as usize) != Some(&Chain::Index(v.0)) {
             return None;
         }
-        for i in 0..n {
-            if same(l[i], l0[i]) {
+        put(x)?;
+        for (k, c) in chain.iter().enumerate() {
+            if *c == Chain::Index(x.0) {
+                put(ValueId(k as u32))?;
+            }
+        }
+    }
+    Some(n)
+}
+
+/// A copy `x` of a level's index, read by `want` compares: it and the
+/// values of its expression but the constants not made ([`Chain::Inner`]),
+/// each read by the copy alone.
+fn spare_tree(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], x: ValueId, want: u16) -> Result<(), PassError> {
+    let bad = || shape("a run-time index's copy whose values are read for something else too");
+    if uses.get(x.0 as usize) != Some(&want) || chain.get(x.0 as usize) != Some(&Chain::No) {
+        return Err(bad());
+    }
+    let mut tree = [x; MAX_TREE];
+    let mut n = 1;
+    let mut k = 0;
+    while k < n {
+        let v = tree[k];
+        k += 1;
+        let Some(&Op::Alu(a, srcs)) = m.def(v) else { continue };
+        for s in &srcs[..a.arity()] {
+            if int_bool::is_konst(m, s.val) || tree[..n].contains(&s.val) {
                 continue;
             }
-            match (l[i], l0[i]) {
-                (Link::Elem(k), Link::Elem(0)) if k as usize == j && link.is_none_or(|p| p == i) => link = Some(i),
-                _ => return None,
+            let si = s.val.0 as usize;
+            if n == MAX_TREE || uses.get(si) != Some(&1) || chain.get(si) != Some(&Chain::No) {
+                return Err(bad());
             }
+            tree[n] = s.val;
+            n += 1;
         }
     }
-    let link = link?;
-    /* the array at that link as long as the list: Mesa's type is as long
-     * as the rows' largest index (struct_uniforms.rs `member_type`) */
-    let mut len = 0usize;
-    for x in m.uniforms.iter() {
-        if x.dword_off == SHC_UNIFORM_NO_BLOCK || struct_root(x.name) != Some(root0) {
-            continue;
-        }
-        let mut l = [Link::Elem(0); MAX_LINKS];
-        let n = links(&x.name[root0.len()..], &mut l)?;
-        if n > link && (0..link).all(|i| same(l[i], l0[i])) {
-            let Link::Elem(k) = l[link] else { return None };
-            len = len.max(k as usize + 1);
-        }
+    for v in &tree[..n] {
+        chain[v.0 as usize] = Chain::Inner;
     }
-    (len == els.len()).then_some(StructElements { u: u0, link, rows: rows0 })
+    Ok(())
 }
 
 /// The most values of a run-time index's expression.
@@ -183,30 +484,34 @@ pub(super) fn index_tree(
 }
 
 impl Tx<'_, '_, '_, '_> {
-    /// The read at a run-time index of the select whose last `Bcsel` is
-    /// `root`, index `index`, over a structure uniform array's elements
-    /// `e`: the chain's indices from the last to the first, the run-time
-    /// one's values made at its place (aggregates.rs `Tx::dynamic_index`),
-    /// `deref_var`, the links outwards, `load_deref` and the read's
-    /// conversion.
-    pub(super) fn struct_element_read(
-        &mut self,
-        root: ValueId,
-        index: Src,
-        e: &StructElements,
-    ) -> Result<Val, PassError> {
+    /// The read at run-time indices `r` of the select whose last `Bcsel`
+    /// is `root`: the chain's indices from the last to the first, each
+    /// run-time one's values made at its place (aggregates.rs
+    /// `Tx::dynamic_index`), `deref_var`, the links outwards, `load_deref`
+    /// and the read's conversion.
+    pub(super) fn struct_element_read(&mut self, root: ValueId, r: &StructReads) -> Result<Val, PassError> {
         let mark = self.mark(self.b.cursor);
-        let name = self.m.uniforms[e.u].name;
-        let r = struct_root(name).ok_or(shape("a structure uniform's row name"))?;
+        let name = self.m.uniforms[r.u].name;
+        let base = struct_root(name).ok_or(shape("a structure uniform's row name"))?;
         let mut l = [Link::Elem(0); MAX_LINKS];
-        let n = links(&name[r.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
+        let mut n = links(&name[base.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
+        if let Some(k) = r.elem {
+            if n == MAX_LINKS {
+                return Err(shape("a structure uniform's row name"));
+            }
+            l[n] = Link::Elem(u32::from(k));
+            n += 1;
+        }
         let mut idx = [DefId::NONE; MAX_LINKS];
         for i in (0..n).rev() {
             if let Link::Elem(k) = l[i] {
-                idx[i] = if i == e.link { self.dynamic_index(root, index)? } else { self.index(k)? };
+                idx[i] = match r.place[..r.levels].iter().position(|&p| p == i) {
+                    Some(d) => self.dynamic_index(root, r.index[d])?,
+                    None => self.index(k)?,
+                };
             }
         }
-        let var = self.struct_uniform_var(e.u)?;
+        let var = self.struct_uniform_var(r.u)?;
         let mut d = self.b.deref_var(var)?;
         for i in 0..n {
             let x = match l[i] {
@@ -224,7 +529,7 @@ impl Tx<'_, '_, '_, '_> {
             self.b.insert(x)?;
             d = self.b.sh.instr(x).def;
         }
-        let def = self.load_deref(d, e.rows)?;
+        let def = self.load_deref(d, r.rows)?;
         let def = self.narrow_read(root, def)?;
         self.first[root.0 as usize] = self.made_since(mark);
         Ok(Val { def, swz: [0, 1, 2, 3] })
