@@ -124,13 +124,11 @@ fn gm2_ideaslane_1_matches_its_reference_on_the_shader_nir_path() {
     mali_ref::assert_matches("gm2_ideaslane_1");
 }
 
-/// gm2_ideaslane_2 (a pair of the chain's lanes as a word of the colour)
-/// is the other refusal of the old walks; with the feature it only has to
-/// not be refused at FRAGCOLOR_LANE (no claim about its words).
+/// gm2_ideaslane_2 (a pair of the chain's lanes as a word of the colour),
+/// the other refusal of the old walks: the shader NIR path gives Mesa's
+/// words to the byte.
 #[cfg(feature = "mali-shader-nir")]
 #[test]
-fn gm2_ideaslane_2_is_not_refused_at_the_colour_lane_on_the_shader_nir_path() {
-    if let Err(e) = mali_ref::outcome("gm2_ideaslane_2") {
-        assert!(!e.contains("a gl_FragColor lane other than"), "refused at the colour lane: {e}");
-    }
+fn gm2_ideaslane_2_matches_its_reference_on_the_shader_nir_path() {
+    mali_ref::assert_matches("gm2_ideaslane_2");
 }
