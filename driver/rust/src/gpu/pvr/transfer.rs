@@ -8,6 +8,13 @@
 //! debug namespace (`pvr_debug_tq_*`, docs/notes/pvr-test-knobs.md) and the
 //! module is not compiled without the feature.
 //!
+//! With the feature `pvr-tq-mipmap` (off by default; Kconfig
+//! `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`) the same context carries the levels of a
+//! glGenerateMipmap chain: [`submit_chain`] queues one `TQ_3D` job a level
+//! behind a `FENCE` on the render kick that made level 0, all with one KICK,
+//! and the `yd_pvr_tq_*` entry points are what driver/src/pvr_tq_mip.c
+//! calls. The `pvr_debug_tq_*` entry points stay with `test-knobs`.
+//!
 //! What is built, each from the vendored DDK 25.2 kernel headers
 //! (`third_party/ti-img-rogue-ddk-25.2`; the numbers are pins of
 //! [`super::fwif`]) with the render context ([`super::render`]) as the
@@ -383,6 +390,120 @@ pub fn submit(k: &mut YdPvrKm, tq: &mut PvrDebugTq, body: &[u8], fence_out: &mut
     0
 }
 
+/// The bytes [`submit_chain`] writes for `count` jobs of `body_bytes` each:
+/// the `FENCE` (with `after`), then a `TQ_3D` and its `UPDATE` a job.
+#[cfg(feature = "pvr-tq-mipmap")]
+fn chain_bytes(body_bytes: u32, count: u32, after: u32) -> u32 {
+    let hdr = CCB_CMD_HEADER_SIZE as u32;
+    let ufo = hdr + round_up(UFO_SIZE as u64, u64::from(CCB_CMD_ALIGN)) as u32;
+    let job = hdr + round_up(u64::from(body_bytes), u64::from(CCB_CMD_ALIGN)) as u32 + ufo;
+    (if after != 0 { ufo } else { 0 }) + count * job
+}
+
+/// The most jobs one [`submit_chain`] takes: the levels above 0 of the
+/// longest chain (4096 texels a side, 13 levels).
+#[cfg(feature = "pvr-tq-mipmap")]
+pub const TQ_CHAIN_MAX_JOBS: u32 = 12;
+
+/// Queue a chain of transfer jobs and kick it once: `bodies` holds `count`
+/// command bodies of `body_bytes` each (the caller's words, as [`submit`]'s),
+/// run in that order, each followed by the `UPDATE` of the context's fence
+/// word to its own sequence number. With `after` not 0 the chain starts with
+/// a `FENCE` on the render service's fragment fence word (`r.fufo_off`)
+/// holding `after`: the firmware starts the first job once render kick
+/// `after` has completed. That test is an equality test, so the caller keeps
+/// every later render kick back until the chain has completed (the word then
+/// still holds `after` whenever the firmware looks). `fence_out` is the last
+/// job's number, what [`wait`] takes for the chain.
+///
+/// A mapping made since the last render kick is new to the firmware: the MMU
+/// caches are invalidated first, acknowledged, as before a render kick.
+///
+/// 0; -EINVAL on a context that is not live, before the render service is
+/// up, for no job or more than [`TQ_CHAIN_MAX_JOBS`], a body that is empty,
+/// not whole dwords or over [`TQ_CMD_MAX_BYTES`], or `bodies` of another
+/// length; -ESHUTDOWN on a stopped render service; -EBUSY when the client
+/// CCB has no room yet (the firmware has not read the jobs before it;
+/// nothing was written); -ETIMEDOUT when the firmware did not acknowledge
+/// the MMU invalidate (nothing was written, and the next kick asks again).
+#[cfg(feature = "pvr-tq-mipmap")]
+#[allow(clippy::too_many_arguments)] // the chain, its fence and the three states it is queued on
+pub fn submit_chain(
+    k: &mut YdPvrKm,
+    r: &YdPvrRender,
+    tq: &mut PvrDebugTq,
+    bodies: &[u8],
+    body_bytes: u32,
+    count: u32,
+    after: u32,
+    fence_out: &mut u32,
+) -> i32 {
+    if tq.live == 0
+        || r.inited == 0
+        || count == 0
+        || count > TQ_CHAIN_MAX_JOBS
+        || body_bytes == 0
+        || !body_bytes.is_multiple_of(4)
+        || body_bytes > TQ_CMD_MAX_BYTES
+        || bodies.len() != (body_bytes * count) as usize
+    {
+        return -errno::EINVAL;
+    }
+    if k.stop_cause != 0 {
+        return -errno::ESHUTDOWN;
+    }
+    // Room: the chain is one group (never split by the ring's end), and one
+    // byte stays free so that a full ring is not read as an empty one.
+    let need = chain_bytes(body_bytes, count, after);
+    k.invd(k.heap_cpu(tq.cccbctl_off), CCCB_CTL_SIZE);
+    let ro = hrd(k, tq.cccbctl_off, CCCB_CTL_READ_OFFSET) & (TQ_CCCB_SIZE - 1);
+    let used = tq.wo.wrapping_sub(ro) & (TQ_CCCB_SIZE - 1);
+    let pad = if tq.wo + need > TQ_CCCB_SIZE { TQ_CCCB_SIZE - tq.wo } else { 0 };
+    if used + pad + need >= TQ_CCCB_SIZE {
+        return -errno::EBUSY;
+    }
+    if super::mmu::take_dirty(k) {
+        let ret = mmu_cache_sync(k, tq);
+        if ret != 0 {
+            k.mmu_dirty = 1;
+            return ret;
+        }
+    }
+
+    let ring = k.heap_cpu(tq.cccb_off);
+    let mut wo = tq.wo;
+    ring_reserve(k, ring, &mut wo, need);
+    let ufo_of = |addr: u32, value: u32| {
+        let mut ufo = [0u8; UFO_SIZE];
+        ufo[UFO_ADDR..UFO_ADDR + 4].copy_from_slice(&addr.to_le_bytes());
+        ufo[UFO_VALUE..UFO_VALUE + 4].copy_from_slice(&value.to_le_bytes());
+        ufo
+    };
+    if after != 0 {
+        let fufo_fa = k.heap_fwaddr(r.fufo_off);
+        ring_put(k, ring, &mut wo, CCB_CMD_TYPE_FENCE, tq.seq.wrapping_add(1), &ufo_of(fufo_fa, after));
+    }
+    let tq_ufo_fa = k.heap_fwaddr(tq.ufo_off);
+    for body in bodies.chunks_exact(body_bytes as usize) {
+        tq.seq = tq.seq.wrapping_add(1);
+        ring_put(k, ring, &mut wo, CCB_CMD_TYPE_TQ_3D, tq.seq, body);
+        ring_put(k, ring, &mut wo, CCB_CMD_TYPE_UPDATE, tq.seq, &ufo_of(tq_ufo_fa, tq.seq));
+    }
+    tq.wo = wo;
+    k.fence();
+
+    let mut kick: KccbCmd = [0; KCCB_CMD_SIZE];
+    put32(&mut kick, KCCB_CMD_TYPE, KCCB_CMD_KICK);
+    put32(&mut kick, KCCB_KICK_CONTEXT, ctx_fwaddr(k, tq));
+    put32(&mut kick, KCCB_KICK_CWOFF, wo);
+    put32(&mut kick, KCCB_KICK_CWRAPMASK, TQ_CCCB_SIZE - 1);
+    put32(&mut kick, KCCB_KICK_NUM_CLEANUP, 0);
+    kccb_post(k, &kick);
+    tq.kicks = tq.kicks.wrapping_add(1);
+    *fence_out = tq.seq;
+    0
+}
+
 /// The last fence the firmware wrote (0: none, or no context).
 pub fn completed(k: &YdPvrKm, tq: &PvrDebugTq) -> u32 {
     if tq.live == 0 {
@@ -472,6 +593,7 @@ pub fn destroy(k: &mut YdPvrKm, tq: &mut PvrDebugTq) -> i32 {
 
 /// # Safety
 /// See the section comment.
+#[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub unsafe extern "C" fn pvr_debug_tq_create(
     k: *mut YdPvrKm,
@@ -489,6 +611,7 @@ pub unsafe extern "C" fn pvr_debug_tq_create(
 /// # Safety
 /// See the section comment; `cmd` valid for `cmd_bytes`, `fence_out` for
 /// writing.
+#[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub unsafe extern "C" fn pvr_debug_tq_submit(
     k: *mut YdPvrKm,
@@ -509,6 +632,7 @@ pub unsafe extern "C" fn pvr_debug_tq_submit(
 
 /// # Safety
 /// See the section comment.
+#[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub unsafe extern "C" fn pvr_debug_tq_wait(k: *mut YdPvrKm, tq: *const PvrDebugTq, fence: u32, timeout_us: u32) -> i32 {
     if k.is_null() || tq.is_null() {
@@ -520,6 +644,7 @@ pub unsafe extern "C" fn pvr_debug_tq_wait(k: *mut YdPvrKm, tq: *const PvrDebugT
 
 /// # Safety
 /// See the section comment.
+#[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub unsafe extern "C" fn pvr_debug_tq_completed(k: *const YdPvrKm, tq: *const PvrDebugTq) -> u32 {
     if k.is_null() || tq.is_null() {
@@ -531,6 +656,7 @@ pub unsafe extern "C" fn pvr_debug_tq_completed(k: *const YdPvrKm, tq: *const Pv
 
 /// # Safety
 /// See the section comment.
+#[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub unsafe extern "C" fn pvr_debug_tq_destroy(k: *mut YdPvrKm, tq: *mut PvrDebugTq) -> i32 {
     if k.is_null() || tq.is_null() {
@@ -538,6 +664,88 @@ pub unsafe extern "C" fn pvr_debug_tq_destroy(k: *mut YdPvrKm, tq: *mut PvrDebug
     }
     // SAFETY: the caller's contract.
     unsafe { destroy(km(k), &mut *tq) }
+}
+
+// ---- the C ABI of the mipmap chain (feature `pvr-tq-mipmap`) -------------------------
+//
+// What driver/src/pvr_tq_mip.c calls; the contract is the section above's.
+
+/// [`create`] without a parameter block (the chain's blits have no
+/// host-built ISP input).
+///
+/// # Safety
+/// See the section comment.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_tq_create(k: *mut YdPvrKm, r: *const YdPvrRender, tq: *mut PvrDebugTq) -> i32 {
+    if k.is_null() || r.is_null() || tq.is_null() {
+        return -errno::EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    unsafe { create(km(k), &*r, &mut *tq, 0) }
+}
+
+/// [`submit_chain`].
+///
+/// # Safety
+/// See the section comment; `bodies` valid for `count` * `body_bytes`,
+/// `fence_out` for writing.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[allow(clippy::too_many_arguments)] // submit_chain's, through C
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_tq_submit_chain(
+    k: *mut YdPvrKm,
+    r: *const YdPvrRender,
+    tq: *mut PvrDebugTq,
+    bodies: *const u32,
+    body_bytes: u32,
+    count: u32,
+    after: u32,
+    fence_out: *mut u32,
+) -> i32 {
+    if k.is_null()
+        || r.is_null()
+        || tq.is_null()
+        || bodies.is_null()
+        || fence_out.is_null()
+        || body_bytes > TQ_CMD_MAX_BYTES
+        || count > TQ_CHAIN_MAX_JOBS
+    {
+        return -errno::EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    unsafe {
+        let all = core::slice::from_raw_parts(bodies as *const u8, (body_bytes * count) as usize);
+        submit_chain(km(k), &*r, &mut *tq, all, body_bytes, count, after, &mut *fence_out)
+    }
+}
+
+/// [`wait`].
+///
+/// # Safety
+/// See the section comment.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_tq_wait(k: *mut YdPvrKm, tq: *const PvrDebugTq, fence: u32, timeout_us: u32) -> i32 {
+    if k.is_null() || tq.is_null() {
+        return -errno::EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    unsafe { wait(km(k), &*tq, fence, timeout_us) }
+}
+
+/// [`completed`].
+///
+/// # Safety
+/// See the section comment.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_tq_completed(k: *const YdPvrKm, tq: *const PvrDebugTq) -> u32 {
+    if k.is_null() || tq.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    unsafe { completed(&*k, &*tq) }
 }
 
 #[cfg(test)]
@@ -1087,6 +1295,200 @@ mod tests {
         assert!(t.lines().iter().any(|l| l.contains("tq: context cleanup not answered (slot 0 = 0x0)")));
     }
 
+    /// The render service's fragment fence word in the chain tests (a heap
+    /// offset of the rig's, below [`HEAP0`]).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    const FUFO: u32 = 0x3000;
+
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn chain_rig() -> Rig {
+        let mut t = created(0);
+        t.r.fufo_off = FUFO;
+        t.k.mmu_dirty = 0;
+        t
+    }
+
+    /// The command at `at` of the ring: (type, body size, job reference).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn cmd(t: &Rig, at: u32) -> (u32, u32, u32) {
+        let c = t.tq.cccb_off + at;
+        (
+            t.w(c + CCB_CMD_HEADER_TYPE as u32),
+            t.w(c + CCB_CMD_HEADER_SIZE_FIELD as u32),
+            t.w(c + CCB_CMD_HEADER_EXT_JOB_REF as u32),
+        )
+    }
+
+    /// A chain is a FENCE on the render's fence word, then a TQ_3D and the
+    /// UPDATE of the context's own word a level, and one KICK for all of it.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn a_chain_is_one_fence_then_a_job_and_its_update_a_level_and_one_kick() {
+        let mut t = chain_rig();
+        let bodies = words(3 * 40); // three bodies of 160 bytes
+        let mut fence = 0;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &bodies, 160, 3, 77, &mut fence), 0);
+        assert_eq!((fence, t.tq.seq), (3, 3));
+        let ring = t.tq.cccb_off;
+        // the FENCE: render kick 77's word, by equality
+        assert_eq!(cmd(&t, 0), (CCB_CMD_TYPE_FENCE, 16, 1));
+        assert_eq!(t.w(ring + 16 + UFO_ADDR as u32), t.fa(FUFO));
+        assert_eq!(t.w(ring + 16 + UFO_VALUE as u32), 77);
+        // the jobs, each with its words and its own fence value
+        let job = 16 + 160 + 16 + 16;
+        for l in 0..3u32 {
+            let at = 32 + l * job;
+            assert_eq!(cmd(&t, at), (CCB_CMD_TYPE_TQ_3D, 160, l + 1));
+            assert_eq!(t.bytes(ring + at + 16, 160), bodies[(l * 160) as usize..((l + 1) * 160) as usize]);
+            let u = at + 16 + 160;
+            assert_eq!(cmd(&t, u), (CCB_CMD_TYPE_UPDATE, 16, l + 1));
+            assert_eq!(t.w(ring + u + 16 + UFO_ADDR as u32), t.fa(t.tq.ufo_off));
+            assert_eq!(t.w(ring + u + 16 + UFO_VALUE as u32), l + 1);
+        }
+        assert_eq!(t.tq.wo, 32 + 3 * job);
+        assert_eq!(chain_bytes(160, 3, 77), t.tq.wo);
+        // one KICK, no MMUCACHE: no mapping was new
+        assert_eq!((t.kccb_wo(), t.tq.kicks), (1, 1));
+        let kick = t.kccb(0);
+        assert_eq!(kick[KCCB_CMD_TYPE / 4], KCCB_CMD_KICK);
+        assert_eq!(kick[KCCB_KICK_CONTEXT / 4], t.fa(t.tq.tc_off));
+        assert_eq!(kick[KCCB_KICK_CWOFF / 4], t.tq.wo);
+        // the render service's word is only named, never written
+        assert_eq!(t.w(FUFO), 0);
+    }
+
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn a_chain_after_no_kick_has_no_fence_and_the_next_chain_goes_on_counting() {
+        let mut t = chain_rig();
+        let (mut f1, mut f2) = (0, 0);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &words(8), 16, 2, 0, &mut f1), 0);
+        assert_eq!(cmd(&t, 0), (CCB_CMD_TYPE_TQ_3D, 16, 1));
+        assert_eq!(cmd(&t, 32), (CCB_CMD_TYPE_UPDATE, 16, 1));
+        assert_eq!(cmd(&t, 64), (CCB_CMD_TYPE_TQ_3D, 16, 2));
+        assert_eq!(t.tq.wo, 128);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &words(4), 16, 1, 5, &mut f2), 0);
+        assert_eq!((f1, f2), (2, 3));
+        assert_eq!(cmd(&t, 128), (CCB_CMD_TYPE_FENCE, 16, 3));
+        assert_eq!(cmd(&t, 160), (CCB_CMD_TYPE_TQ_3D, 16, 3));
+        assert_eq!(t.kccb(1)[KCCB_KICK_CWOFF / 4], 128 + 32 + 64);
+    }
+
+    /// A chain is never written over jobs the firmware has not read: the
+    /// room is counted against the control's read offset, the padding that
+    /// keeps the chain in one piece included.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn a_chain_with_no_room_in_the_ring_is_refused_whole() {
+        let mut t = chain_rig();
+        let mut fence = 9;
+        let bodies = words(12 * 40);
+        let need = chain_bytes(160, 12, 1);
+        // a ring the firmware has read 16 bytes of since it was full
+        t.tq.wo = TQ_CCCB_SIZE - need;
+        let ctl = (t.tq.cccbctl_off as usize + CCCB_CTL_READ_OFFSET) / 4;
+        t.mem[ctl] = TQ_CCCB_SIZE - need + 16;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &bodies, 160, 12, 1, &mut fence), -errno::EBUSY);
+        assert_eq!((fence, t.tq.seq, t.tq.wo, t.kccb_wo()), (9, 0, TQ_CCCB_SIZE - need, 0));
+        // it has read up to the write offset: the chain fits to the end
+        t.mem[ctl] = TQ_CCCB_SIZE - need;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &bodies, 160, 12, 1, &mut fence), 0);
+        assert_eq!((fence, t.tq.wo), (12, 0));
+        // a chain that would cross the end is padded, and the padding counts
+        t.tq.wo = TQ_CCCB_SIZE - 64;
+        t.mem[ctl] = need; // free: from the write offset round to `need`, less one
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &bodies, 160, 12, 1, &mut fence), -errno::EBUSY);
+        t.mem[ctl] = need + 16;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &bodies, 160, 12, 1, &mut fence), 0);
+        assert_eq!(cmd(&t, TQ_CCCB_SIZE - 64).0, CCB_CMD_TYPE_PADDING);
+        assert_eq!(cmd(&t, 0).0, CCB_CMD_TYPE_FENCE);
+        assert_eq!(t.tq.wo, need);
+    }
+
+    /// A mapping made since the last render kick (the blocks the bodies
+    /// point at, a new texture) is invalidated before the chain's KICK, as
+    /// before a render kick; without the acknowledgement nothing is queued
+    /// and the next kick asks again.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn a_chain_after_a_new_mapping_invalidates_the_mmu_caches_first() {
+        let mut t = chain_rig();
+        let mut fence = 0;
+        t.k.mmu_dirty = 1;
+        t.sim.ack_mmu.set(false);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &words(4), 16, 1, 1, &mut fence), -errno::ETIMEDOUT);
+        assert_eq!((t.k.mmu_dirty, t.tq.seq, t.tq.wo, t.kccb_wo()), (1, 0, 0, 1));
+        t.sim.ack_mmu.set(true);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &words(4), 16, 1, 1, &mut fence), 0);
+        assert_eq!(t.k.mmu_dirty, 0);
+        assert_eq!(t.kccb(1)[KCCB_CMD_TYPE / 4], KCCB_CMD_MMUCACHE);
+        assert_eq!(t.kccb(1)[KCCB_MMUCACHE_SYNC / 4], t.fa(t.tq.mc_sync_off));
+        assert_eq!(t.kccb(2)[KCCB_CMD_TYPE / 4], KCCB_CMD_KICK);
+        assert_eq!(t.kccb_wo(), 3);
+    }
+
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn a_chain_is_refused_unframed_too_long_or_without_a_live_context() {
+        let mut t = rig();
+        t.r.fufo_off = FUFO;
+        let mut fence = 9;
+        let b = words(13 * 4);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b[..16], 16, 1, 1, &mut fence), -errno::EINVAL);
+        assert_eq!(create(&mut t.k, &t.r, &mut t.tq, 0), 0);
+        t.k.mmu_dirty = 0;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &[], 16, 0, 1, &mut fence), -errno::EINVAL);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b, 16, 13, 1, &mut fence), -errno::EINVAL);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b[..12], 6, 2, 1, &mut fence), -errno::EINVAL);
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b[..16], 16, 2, 1, &mut fence), -errno::EINVAL);
+        t.r.inited = 0;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b[..16], 16, 1, 1, &mut fence), -errno::EINVAL);
+        t.r.inited = 1;
+        t.k.stop_cause = 4;
+        assert_eq!(submit_chain(&mut t.k, &t.r, &mut t.tq, &b[..16], 16, 1, 1, &mut fence), -errno::ESHUTDOWN);
+        assert_eq!((fence, t.tq.seq, t.tq.wo, t.kccb_wo()), (9, 0, 0, 0));
+    }
+
+    #[cfg(feature = "pvr-tq-mipmap")]
+    #[test]
+    fn the_chain_entry_points_refuse_null_and_do_the_same_work() {
+        let mut t = rig();
+        t.r.fufo_off = FUFO;
+        let (k, r, tq): (*mut YdPvrKm, *const YdPvrRender, *mut PvrDebugTq) = (&mut *t.k, &*t.r, &mut *t.tq);
+        let bodies = words(8);
+        let mut fence = 0u32;
+        // SAFETY: the rig's objects, alive for the test; nulls are refused.
+        unsafe {
+            let null = core::ptr::null_mut();
+            assert_eq!(yd_pvr_tq_create(null, r, tq), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_create(k, core::ptr::null(), tq), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_create(k, r, null.cast()), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_create(k, r, tq), 0);
+            (*k).mmu_dirty = 0;
+            let b = bodies.as_ptr().cast();
+            assert_eq!(yd_pvr_tq_submit_chain(null, r, tq, b, 16, 2, 3, &mut fence), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_submit_chain(k, r, tq, core::ptr::null(), 16, 2, 3, &mut fence), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_submit_chain(k, r, tq, b, 16, 2, 3, core::ptr::null_mut()), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_submit_chain(k, r, tq, b, TQ_CMD_MAX_BYTES + 4, 1, 3, &mut fence), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_submit_chain(k, r, tq, b, 16, TQ_CHAIN_MAX_JOBS + 1, 3, &mut fence), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_submit_chain(k, r, tq, b, 16, 2, 3, &mut fence), 0);
+            assert_eq!(fence, 2);
+            assert_eq!(yd_pvr_tq_completed(k, tq), 0);
+            assert_eq!(yd_pvr_tq_completed(core::ptr::null(), tq), 0);
+            assert_eq!(yd_pvr_tq_wait(k, core::ptr::null(), 2, 0), -errno::EINVAL);
+            assert_eq!(yd_pvr_tq_wait(k, tq, 2, 40), -errno::ETIMEDOUT);
+        }
+        t.sim.ufo.set(t.tq.ufo_off);
+        t.sim.done_seq.set(2);
+        // SAFETY: as above.
+        unsafe {
+            assert_eq!(yd_pvr_tq_wait(k, tq, 2, 40), 0);
+            assert_eq!(yd_pvr_tq_completed(k, tq), 2);
+        }
+        assert_eq!(t.w(t.tq.cccb_off + 32 + CCB_CMD_HEADER_TYPE as u32), CCB_CMD_TYPE_TQ_3D);
+    }
+
+    #[cfg(feature = "test-knobs")]
     #[test]
     fn the_c_entry_points_refuse_null_and_do_the_same_work() {
         let mut t = rig();
