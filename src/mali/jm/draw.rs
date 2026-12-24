@@ -399,6 +399,12 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
         b[4..8].fill(0);
         return Ok(b);
     }
+    /* an equation fixed function cannot do, or a constant whose channels
+     * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
+     * a blend shader's, which the caller names */
+    if !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color)) {
+        return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER));
+    }
     let mask = u32::from(d.colour_mask & 0xf);
     let equation = match &d.blend {
         Some(b) => blend::equation(b, mask),

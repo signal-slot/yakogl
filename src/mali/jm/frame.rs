@@ -19,8 +19,8 @@ use super::super::draw::{clear_colour, GpuThreads, Target, TargetFormat, ThreadS
 use super::super::frame::{FrameError, TileBudget};
 use super::super::genxml::v7::{
     BlockFormat, ColorBufferInternalFormat, ColorFormat, FragmentJob, FragmentJobPayload, FramebufferParameters,
-    FramebufferPointer, JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SamplePattern,
-    TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
+    FramebufferPointer, JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SFormat,
+    STarget, SamplePattern, TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
 };
 use super::job::Chain;
 
@@ -368,14 +368,23 @@ pub fn end_frame(
                 write_format: ZsFormat::D24S8,
                 block_format: BlockFormat::LINEAR,
                 msaa: Msaa::SINGLE,
-                clean_tile_write_enable: false,
+                /* `pan_clean_tile_write_zs_enabled`: the frame clears the
+                 * buffer's depth (and its stencil, D24S8 having one),
+                 * `GENX(pan_get_clean_tile_info)`, L/pan_desc.c:1281-1290 */
+                clean_tile_write_enable: true,
                 base: z.gpu,
                 row_stride: z.row_stride,
                 surface_stride: z.row_stride * t.height,
             },
+            /* no separate stencil: Mesa leaves S's Write Format 0, which
+             * v7.xml names no value of and the packer refuses unset; it is
+             * packed as S8 and its four bits (112..115) cleared after */
+            s: STarget { write_format: SFormat::S8, ..STarget::default() },
             ..ZsCrcExtension::default()
         };
-        arena.write(fbd, FramebufferParameters::LENGTH + 64, &ext.pack()?)?;
+        let mut bytes = ext.pack()?;
+        bytes[14] &= !0xf;
+        arena.write(fbd, FramebufferParameters::LENGTH + 64, &bytes)?;
     }
     arena.write(fbd, FramebufferParameters::LENGTH + 64 + ext_len, &rt.pack()?)?;
     let tag = FramebufferPointer {

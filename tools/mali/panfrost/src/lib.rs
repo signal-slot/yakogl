@@ -14,6 +14,7 @@
 
 pub mod dev;
 pub mod frame;
+pub mod jm_walk;
 pub mod job;
 pub mod tri;
 pub mod tri_shaders;

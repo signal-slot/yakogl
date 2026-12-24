@@ -22,6 +22,10 @@ path = "src/bin/pf_probe.rs"
 name = "pf_tri"
 path = "src/bin/pf_tri.rs"
 
+[[bin]]
+name = "jm_ref_cut"
+path = "src/bin/jm_ref_cut.rs"
+
 [dependencies]
 libc = "0.2"
 # The generated v7 descriptor packers (src/mali/genxml/v7.rs): pf_tri's frame.
@@ -32,3 +36,5 @@ yakogl-mali-genxml = { path = "../../../src/mali/genxml" }
 # builder it is the reference for.
 [dev-dependencies]
 yakogl-mali = { path = "../../../src/mali", features = ["gpu-mali", "host-test", "shaderc-online", "no-shader-table"] }
+# tests/jm_ref.rs: the allow files' path patterns (tri_ref.allow's form).
+regex = "1"

@@ -12,6 +12,10 @@ tools/mali/drm_shim_ref.sh).
         [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
         [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
+        [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
+        [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
+        [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
+        [--indices u16|u32:I,I,...] [--occlusion]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -75,6 +79,29 @@ buffer N alone first in the second frame, glClearBufferfv(GL_COLOR, N,
 the others from their old images, so Mesa's preload draws back only those
 (`fb->rts[N].preload` off, its blend descriptor off, its render target
 cleared to that colour; gl_test case 106's targets starting apart).
+
+`--depth-func F` (a GL compare function without `GL_`, e.g. GEQUAL) and
+`--depth-mask 0|1` replace the depth test's LESS and its writes, and
+`--stencil FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK` (GL names without
+`GL_`: `ALWAYS,1,255,KEEP,KEEP,REPLACE,255` is the default) the stencil
+test's state, both faces with glStencilFunc, glStencilOp and glStencilMask;
+`--stencil-back` the same for the back face alone (glStencil*Separate),
+after the front. All three need `--depth-stencil` and are set after the
+clear, which their write masks would cut.
+
+`--cull front|back` turns GL_CULL_FACE on with that glCullFace, and
+`--front-face cw|ccw` sets glFrontFace. `--polygon-offset F,U` turns
+GL_POLYGON_OFFSET_FILL on with glPolygonOffset(F, U). `--scissor X,Y,W,H`
+turns GL_SCISSOR_TEST on with that box; it does not cut the clear (the
+clear comes first). `--color-mask R,G,B,A` (0 or 1 each) sets glColorMask
+for the draw, after the clear. `--line-width W` sets glLineWidth.
+
+`--indices u16|u32:I,I,...` draws with glDrawElements from a client array of
+those indices (GL_UNSIGNED_SHORT or GL_UNSIGNED_INT, OES_element_index_uint)
+instead of glDrawArrays(…, 0, 6); the attribute arrays still hold six
+vertices, so no index may exceed 5. `--occlusion` counts the draw in a
+GL_ANY_SAMPLES_PASSED_EXT query (EXT_occlusion_query_boolean), begun before
+the draw and ended after it.
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
@@ -187,6 +214,14 @@ GL_COLOR = 0x1800
 GL_DEPTH_TEST, GL_STENCIL_TEST, GL_LESS, GL_ALWAYS, GL_KEEP, GL_REPLACE = 0x0B71, 0x0B90, 0x0201, 0x0207, 0x1E00, 0x1E01
 GL_GEQUAL = 0x0206
 GL_BLEND = 0x0BE2
+GL_FUNCS = {"NEVER": 0x0200, "LESS": 0x0201, "EQUAL": 0x0202, "LEQUAL": 0x0203, "GREATER": 0x0204,
+            "NOTEQUAL": 0x0205, "GEQUAL": 0x0206, "ALWAYS": 0x0207}
+GL_STENCIL_OPS = {"KEEP": 0x1E00, "ZERO": 0, "REPLACE": 0x1E01, "INCR": 0x1E02, "DECR": 0x1E03,
+                  "INVERT": 0x150A, "INCR_WRAP": 0x8507, "DECR_WRAP": 0x8508}
+GL_CULL_FACE, GL_FRONT, GL_BACK, GL_CW, GL_CCW = 0x0B44, 0x0404, 0x0405, 0x0900, 0x0901
+GL_POLYGON_OFFSET_FILL, GL_SCISSOR_TEST = 0x8037, 0x0C11
+GL_UNSIGNED_SHORT, GL_UNSIGNED_INT = 0x1403, 0x1405
+GL_ANY_SAMPLES_PASSED_EXT = 0x8C2F
 BLEND_FACTORS = {
     "ZERO": 0, "ONE": 1, "SRC_COLOR": 0x0300, "ONE_MINUS_SRC_COLOR": 0x0301,
     "SRC_ALPHA": 0x0302, "ONE_MINUS_SRC_ALPHA": 0x0303, "DST_ALPHA": 0x0304,
@@ -460,6 +495,26 @@ def attribute_locations(names, widths, bindings=None):
     return locs
 
 
+def parse_stencil(text):
+    """`FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK` as GL values
+    (KeyError or ValueError on a bad item)."""
+    w = text.split(",")
+    if len(w) != 7:
+        raise ValueError(text)
+    return (GL_FUNCS[w[0]], int(w[1]), int(w[2]), GL_STENCIL_OPS[w[3]], GL_STENCIL_OPS[w[4]],
+            GL_STENCIL_OPS[w[5]], int(w[6]))
+
+
+def parse_indices(text):
+    """`u16:0,1,2` as (GL type, bytes per index, [indices])."""
+    ty, _, items = text.partition(":")
+    size = {"u16": 2, "u32": 4}[ty]
+    idx = [int(x) for x in items.split(",")]
+    if not idx or any(not 0 <= i <= 5 for i in idx):
+        raise ValueError(text)
+    return (GL_UNSIGNED_SHORT if size == 2 else GL_UNSIGNED_INT), size, idx
+
+
 def option(args, name, default, parse):
     """The value of `--name V` in args (removed from it), parsed, or default."""
     if name not in args:
@@ -488,6 +543,17 @@ def main():
         bindings = option(args, "--attrib-bindings", None, parse_attrib_bindings)
         blend_color = option(args, "--blend-color", (0.0, 0.0, 0.0, 0.0),
                              lambda v: tuple(float(x) for x in v.split(",")))
+        depth_func = option(args, "--depth-func", GL_LESS, lambda v: GL_FUNCS[v])
+        depth_mask = option(args, "--depth-mask", 1, lambda v: {"0": 0, "1": 1}[v])
+        stencil = option(args, "--stencil", None, parse_stencil)
+        stencil_back = option(args, "--stencil-back", None, parse_stencil)
+        cull = option(args, "--cull", None, lambda v: {"front": GL_FRONT, "back": GL_BACK}[v])
+        front_face = option(args, "--front-face", None, lambda v: {"cw": GL_CW, "ccw": GL_CCW}[v])
+        polygon_offset = option(args, "--polygon-offset", None, lambda v: tuple(float(x) for x in v.split(",")))
+        scissor = option(args, "--scissor", None, lambda v: tuple(int(x) for x in v.split(",")))
+        color_mask = option(args, "--color-mask", None, lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
+        line_width = option(args, "--line-width", None, float)
+        indices = option(args, "--indices", None, parse_indices)
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
         return 2
@@ -506,6 +572,15 @@ def main():
     zs = "--depth-stencil" in args
     if zs:
         args.remove("--depth-stencil")
+    occlusion = "--occlusion" in args
+    if occlusion:
+        args.remove("--occlusion")
+    if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
+            or (color_mask is not None and len(color_mask) != 4)
+            or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
+            or (indices is not None and (instances is not None or divisors is not None))):
+        print(__doc__, file=sys.stderr)
+        return 2
     if second_clear not in (None, "depth", "stencil") or (second_clear and not (second and zs)):
         print(__doc__, file=sys.stderr)
         return 2
@@ -794,16 +869,57 @@ def main():
         gl.glStencilFunc(GL_ALWAYS, 1, 0xFF)
         gl.glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE)
     gl.glClear(GL_COLOR_BUFFER_BIT | (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT if zs else 0))
+    if zs:
+        # after the clear, which the depth and stencil write masks would cut
+        gl.glDepthFunc(depth_func)
+        gl.glDepthMask(depth_mask)
+        for faces, st in ((0x0408, stencil), (GL_BACK, stencil_back)):  # GL_FRONT_AND_BACK, GL_BACK
+            if st is not None:
+                func, ref, vmask, sfail, zfail, zpass, wmask = st
+                gl.glStencilFuncSeparate(faces, func, ref, vmask)
+                gl.glStencilOpSeparate(faces, sfail, zfail, zpass)
+                gl.glStencilMaskSeparate(faces, wmask)
     if blend_func is not None:
         gl.glEnable(GL_BLEND)
         gl.glBlendColor(*[C.c_float(c) for c in blend_color])
         gl.glBlendFunc(*blend_func)
+    if cull is not None:
+        gl.glEnable(GL_CULL_FACE)
+        gl.glCullFace(cull)
+    if front_face is not None:
+        gl.glFrontFace(front_face)
+    if polygon_offset is not None:
+        gl.glEnable(GL_POLYGON_OFFSET_FILL)
+        gl.glPolygonOffset(C.c_float(polygon_offset[0]), C.c_float(polygon_offset[1]))
+    if scissor is not None:
+        gl.glEnable(GL_SCISSOR_TEST)
+        gl.glScissor(*scissor)
+    if color_mask is not None:
+        gl.glColorMask(*color_mask)
+    if line_width is not None:
+        gl.glLineWidth(C.c_float(line_width))
+    query = None
+    if occlusion:
+        proc = egl.eglGetProcAddress
+        gen = C.CFUNCTYPE(None, C.c_int, C.c_void_p)(proc(b"glGenQueriesEXT"))
+        begin = C.CFUNCTYPE(None, C.c_uint, C.c_uint)(proc(b"glBeginQueryEXT"))
+        end = C.CFUNCTYPE(None, C.c_uint)(proc(b"glEndQueryEXT"))
+        query = C.c_uint()
+        gen(1, C.byref(query))
 
     def draw():
-        if instances is None and divisors is None:
+        if query is not None:
+            begin(GL_ANY_SAMPLES_PASSED_EXT, query)
+        if indices is not None:
+            ty, size, idx = indices
+            arr = (C.c_uint16 if size == 2 else C.c_uint32) * len(idx)
+            gl.glDrawElements(PRIMS[prim], len(idx), ty, arr(*idx))
+        elif instances is None and divisors is None:
             gl.glDrawArrays(PRIMS[prim], 0, 6)
         else:
             gl.glDrawArraysInstanced(PRIMS[prim], 0, 6, instances or 1)
+        if query is not None:
+            end(GL_ANY_SAMPLES_PASSED_EXT)
     draw()
     gl.glFlush()
     if second:
