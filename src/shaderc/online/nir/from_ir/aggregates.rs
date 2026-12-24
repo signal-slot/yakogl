@@ -394,13 +394,13 @@ const DYN_SHAPE: &str =
 
 /// A run-time index's select (lower.rs `select_among`, [`Origin::Index`]):
 /// its index, its elements in order and its values.
-struct Select {
-    index: Src,
-    els: [Src; MAX_ELEMENTS],
-    n: usize,
+pub(super) struct Select {
+    pub(super) index: Src,
+    pub(super) els: [Src; MAX_ELEMENTS],
+    pub(super) n: usize,
     /// The `Bcsel`s and the `Ieq`s.
-    sels: [ValueId; MAX_ELEMENTS],
-    eqs: [ValueId; MAX_ELEMENTS],
+    pub(super) sels: [ValueId; MAX_ELEMENTS],
+    pub(super) eqs: [ValueId; MAX_ELEMENTS],
 }
 
 /// The most elements a run-time index chooses among (lower.rs
@@ -409,7 +409,7 @@ const MAX_ELEMENTS: usize = 64;
 
 /// The select whose last `Bcsel` is `root`: `bcsel(ieq(i, 0), e0,
 /// bcsel(ieq(i, 1), e1, ... e[n-1]))`.
-fn select(m: &Module<'_>, root: ValueId) -> Result<Select, PassError> {
+pub(super) fn select(m: &Module<'_>, root: ValueId) -> Result<Select, PassError> {
     let bad = || shape(DYN_SHAPE);
     let mut s = Select {
         index: Src::id(root),
@@ -690,6 +690,9 @@ pub(super) fn index_read_values(m: &Module<'_>, chain: &[Chain], v: ValueId, out
     {
         return None;
     }
+    if let Some(r) = aggregate_uniform::struct_reads(m, v) {
+        return aggregate_uniform::read_values(chain, v, &r, out);
+    }
     let r = reads(m, v).ok()?;
     let mut n = 0;
     let mut put = |x: ValueId| -> Option<()> {
@@ -967,11 +970,17 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             continue;
         }
         let s = select(m, v)?;
-        /* a structure uniform array's member (aggregate_uniform.rs) */
-        let structure = uniform_select(m, &s).is_none() && aggregate_uniform::elements(m, &s.els[..s.n]).is_some();
-        /* a matrix uniform array's column or a structure uniform array's
-         * member: one level; else the levels of the chain ([`reads`]) */
-        let r = if uniform_select(m, &s).is_some() || structure {
+        /* a structure uniform array's leaf at one or more run-time
+         * indices (aggregate_uniform.rs) */
+        if uniform_select(m, &s).is_none() {
+            if let Some(r) = aggregate_uniform::struct_reads(m, v) {
+                aggregate_uniform::mark_reads(m, uses, chain, v, &r)?;
+                continue;
+            }
+        }
+        /* a matrix uniform array's column: one level; else the levels of
+         * the chain ([`reads`]) */
+        let r = if uniform_select(m, &s).is_some() {
             let r = reads(m, v)?;
             if r.levels != 1 {
                 return Err(shape(DYN_SHAPE));
@@ -987,19 +996,6 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
             || r.inner[..r.n_inner].iter().any(|&x| !one(x))
         {
             return Err(shape("a run-time index's select whose values are read for something else too"));
-        }
-        if structure {
-            aggregate_uniform::index_tree(m, uses, chain, s.index.val, (s.n - 1) as u16, v)?;
-            for e in &s.els[..s.n] {
-                chain[e.val.0 as usize] = Chain::Inner;
-            }
-            for k in 0..s.n - 1 {
-                chain[s.eqs[k].0 as usize] = Chain::Inner;
-                if k > 0 {
-                    chain[s.sels[k].0 as usize] = Chain::Inner;
-                }
-            }
-            continue;
         }
         /* each level's index: a variable's read or an expression, read by
          * that level's compares alone */
@@ -1884,8 +1880,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(c) = uniform_select(self.m, &s) {
             return self.uniform_column_read(root, &s, &c);
         }
-        if let Some(e) = aggregate_uniform::elements(self.m, &s.els[..s.n]) {
-            return self.struct_element_read(root, s.index, &e);
+        if let Some(r) = aggregate_uniform::struct_reads(self.m, root) {
+            return self.struct_element_read(root, &r);
         }
         let r = reads(self.m, root)?;
         let (s0, at) = read_slots(self.m, &r)?;
