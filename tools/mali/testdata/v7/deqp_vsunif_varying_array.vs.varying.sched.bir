@@ -1,0 +1,223 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	*         r9 = FMA.f32 r3, fau.y, t.neg
+	+ NOP
+	*         r10 = FMA.f32 r2, fau.y, t.neg
+	+ NOP
+3f00000000000000 
+
+id(0) nbb
+	*         r11 = FMA.f32 r1, fau.y, t.neg
+	+ NOP
+	*         r12 = FMA.f32 r0, fau.y, t.neg
+	+ NOP
+	*         r19 = FMA.f32 r3, fau.x, t.neg
+	+ NOP
+	*         r20 = FMA.f32 r2, fau.x, t.neg
+	+ NOP
+	*         r21 = FMA.f32 r1, fau.x, t.neg
+	+ NOP
+	*         r23 = FMA.f32 r3, fau.y, t.neg
+	+         r4 = MOV.i32 fau.x
+	*         r24 = FMA.f32 r2, fau.y, t.neg
+	+         r5 = MOV.i32 fau.x
+	* NOP
+	+         r6 = ICMP.s32.m1.lt fau.x, r4
+3e00000000000002 3e00000000000001 3f0000003e800000 
+
+id(0) nbb
+	* NOP
+	+         r7 = ICMP.s32.m1.lt fau.x, r5
+	*         r25 = FMA.f32 r1, fau.y, t.neg
+	+         r8 = MUX.i32.int_zero fau.x, t1, r6
+	* NOP
+	+         r13 = MUX.i32.int_zero r3, r9, t1
+	* NOP
+	+         r14 = MUX.i32.int_zero r2, r10, r8
+	* NOP
+	+         r15 = MUX.i32.int_zero r1, r11, r8
+	*         r22 = FMA.f32 r0, fau.y, t.neg
+	+         r8 = MUX.i32.int_zero r0, r12, r8
+	* NOP
+	+         r16 = ICMP.s32.m1.lt fau.y, r4
+	* NOP
+	+         r17 = ICMP.s32.m1.lt fau.y, r5
+3e00000000000000 3e80000000000000 
+
+id(0) nbb
+	*         r26 = FMA.f32 r0, fau.y, t.neg
+	+         r18 = MUX.i32.int_zero fau.x, r17, r16
+	* NOP
+	+         r13 = MUX.i32.int_zero r13, r19, t1
+	* NOP
+	+         r14 = MUX.i32.int_zero r14, r20, r18
+	* NOP
+	+         r15 = MUX.i32.int_zero r15, r21, r18
+	* NOP
+	+         r8 = MUX.i32.int_zero r8, r22, r18
+	* NOP
+	+         r4 = ICMP.s32.m1.lt fau.x, r4
+	* NOP
+	+         r5 = ICMP.s32.m1.lt fau.x, r5
+	* NOP
+	+         r18 = MUX.i32.int_zero fau.x, t1, r4
+3e00000000000000 
+
+id(0) nbb
+	* NOP
+	+         r13 = MUX.i32.int_zero r13, r23, r18
+	* NOP
+	+         r14 = MUX.i32.int_zero r14, r24, r18
+	* NOP
+	+         r15 = MUX.i32.int_zero r15, r25, r18
+	*         _.h00 = CSEL.i32.eq r18, t, r8, r26
+	+         r30 = MOV.i32 t
+	*         r31 = MOV.i32 r15
+	+         r32 = MOV.i32 r14
+	*         _.h00 = LSHIFT_OR.i32 t, r7.neg, t.b0
+	+         r33 = MOV.i32 r13
+	* NOP
+	+         r7 = MUX.i32.int_zero fau.x, t0, r6
+	*         r8 = LSHIFT_OR.i32 t, r17.neg, t.b0
+	+         r27:r28:r29 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r8 = MUX.i32.int_zero fau.x, r8, r16
+	* NOP
+	+         r13 = MUX.i32.int_zero r3, r9, r7
+	* NOP
+	+         r14 = MUX.i32.int_zero r2, r10, r7
+	* NOP
+	+         r15 = MUX.i32.int_zero r1, r11, r7
+	* NOP
+	+         r7 = MUX.i32.int_zero r0, r12, r7
+	* NOP
+	+         r13 = MUX.i32.int_zero r13, r19, r8
+	* NOP
+	+         r14 = MUX.i32.int_zero r14, r20, r8
+	* NOP
+	+         ST_CVT.f32.v4 r30:r31:r32:r33, r27, r28, r29
+
+id(0) nbb osrb
+	* NOP
+	+         r15 = MUX.i32.int_zero r15, r21, r8
+	* NOP
+	+         r7 = MUX.i32.int_zero r7, r22, r8
+	*         _.h00 = LSHIFT_OR.i32 t, r5.neg, t.b0
+	+         r5 = MUX.i32.int_zero fau.x, t, r4
+	* NOP
+	+         r8 = MUX.i32.int_zero r13, r23, t1
+	* NOP
+	+         r13 = MUX.i32.int_zero r14, r24, r5
+	* NOP
+	+         r14 = MUX.i32.int_zero r15, r25, r5
+	*         _.h00 = CSEL.i32.eq r5, t, r7, r26
+	+         r30 = MOV.i32 t
+	* NOP
+	+         r31 = MOV.i32 r14
+
+id(0) nbb
+	*         r32 = MOV.i32 r13
+	+         r5 = MOV.i32 fau.y
+	*         r33 = MOV.i32 r8
+	+         r7 = ICMP.s32.m1.lt fau.x, t1
+	*         _.h00 = LSHIFT_OR.i32 t, r6.neg, t.b0
+	+         r8 = MUX.i32.int_zero fau.x, t, t1
+	*         _.h00 = LSHIFT_OR.i32 t, r16.neg, t.b0
+	+         r13 = ICMP.s32.m1.lt fau.y, r5
+	* NOP
+	+         r14 = MUX.i32.int_zero fau.x, t0, t1
+	* NOP
+	+         r15 = MUX.i32.int_zero r3, r9, r8
+	* NOP
+	+         r17 = MUX.i32.int_zero r2, r10, r8
+	* NOP
+	+         r27:r28:r29 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:2
+300000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r18 = MUX.i32.int_zero r1, r11, r8
+	* NOP
+	+         r8 = MUX.i32.int_zero r0, r12, r8
+	* NOP
+	+         r15 = MUX.i32.int_zero r15, r19, r14
+	* NOP
+	+         r17 = MUX.i32.int_zero r17, r20, r14
+	* NOP
+	+         r18 = MUX.i32.int_zero r18, r21, r14
+	* NOP
+	+         r8 = MUX.i32.int_zero r8, r22, r14
+	* NOP
+	+         r5 = ICMP.s32.m1.lt fau.x, r5
+	* NOP
+	+         ST_CVT.f32.v4 r30:r31:r32:r33, r27, r28, r29
+
+id(0) nbb osrb
+	*         _.h00 = LSHIFT_OR.i32 t, r4.neg, t.b0
+	+         r14 = MUX.i32.int_zero fau.x, t, r5
+	* NOP
+	+         r15 = MUX.i32.int_zero r15, r23, t1
+	* NOP
+	+         r17 = MUX.i32.int_zero r17, r24, r14
+	* NOP
+	+         r18 = MUX.i32.int_zero r18, r25, r14
+	* NOP
+	+         _.h00 = MUX.i32.int_zero r8, r26, r14
+	*         r30 = MOV.i32 t1
+	+         r31 = MOV.i32 r18
+	* NOP
+	+         r6 = MUX.i32.int_zero r7, r6, r6
+	*         r32 = MOV.i32 r17
+	+         r27:r28:r29 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:3
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r3 = MUX.i32.int_zero r9, r3, r6
+	* NOP
+	+         r2 = MUX.i32.int_zero r10, r2, r6
+	* NOP
+	+         r1 = MUX.i32.int_zero r11, r1, r6
+	* NOP
+	+         r0 = MUX.i32.int_zero r12, r0, r6
+	*         r33 = MOV.i32 r15
+	+         r6 = MUX.i32.int_zero r13, r16, r16
+	* NOP
+	+         r3 = MUX.i32.int_zero r19, r3, t1
+	* NOP
+	+         r2 = MUX.i32.int_zero r20, r2, r6
+	* NOP
+	+         ST_CVT.f32.v4 r30:r31:r32:r33, r27, r28, r29
+
+id(0) nbb
+	* NOP
+	+         r1 = MUX.i32.int_zero r21, r1, r6
+	* NOP
+	+         r0 = MUX.i32.int_zero r22, r0, r6
+	* NOP
+	+         r4 = MUX.i32.int_zero r5, r4, r4
+	* NOP
+	+         r3 = MUX.i32.int_zero r23, r3, t1
+	* NOP
+	+         r2 = MUX.i32.int_zero r24, r2, r4
+	* NOP
+	+         r1 = MUX.i32.int_zero r25, r1, r4
+	* NOP
+	+         r0 = MUX.i32.int_zero r26, r0, r4
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:4
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         ST_CVT.f32.v4 r0:r1:r2:r3, r4, r5, r6
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

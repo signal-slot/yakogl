@@ -1,0 +1,23 @@
+block0 {
+32      %42 = MOV.i32 r4
+32      %43 = MOV.i32 r5
+32      %40 = MOV.i32 r0
+32      %41 = MOV.i32 r1
+32      %32 = MOV.i32 r60
+32      %5 = FADD.v2f16 %42^, %40^
+32      %6 = FADD.v2f16 %43^, %41^
+32x2    %8 = LD_VAR_IMM.v4.store.f16.center fau.y, index:2
+32      %27, %28 = SPLIT.i32 %8^
+32      %9 = FADD.v2f16 %5^, %27^
+32      %10 = FADD.v2f16 %6^, %28^
+32x2    %12 = LD_VAR_IMM.v4.store.f16.center fau.y, index:3
+32      %30, %31 = SPLIT.i32 %12^
+32      %13 = FADD.v2f16 %9^, %30^
+32      %14 = FADD.v2f16 %10^, %31^
+32      %17 = ATEST %32^, %14.h11, atest-param
+32      %37 = MOV.i32 %13^
+32      %38 = MOV.i32 %14^
+32x2    %36 = COLLECT.i32 %37^, %38^ 
+32      %39 = BLEND.f16 %36^, %17^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
