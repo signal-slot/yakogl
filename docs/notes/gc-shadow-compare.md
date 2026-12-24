@@ -16,7 +16,10 @@ of plan #380 selects, `select/tex_shadow.rs`; item shadow-compiler of plan
 `tests/es3_shadow_gc.rs`). Sections 3 and 6
 describe the tree before them and are kept as the record of it. **Nothing
 here was run on a board**: what the texture engine does with these
-instructions is the board checks at the end of section 5.
+instructions is the board checks at the end of section 5. Section 9 is the
+format a compared depth texture is sampled through (D24X8), chosen after
+the Armadillo-X2 showed that the compare has no effect on `EXT_R32F`
+texels.
 
 ## 1. Sources
 
@@ -643,10 +646,93 @@ is refused on the view, so its exact 24 bits can only come from the resolve;
 NEVER and ALWAYS, constants whatever the depth, take the view and keep their
 compare bits in its word (`shadow_compare_through_the_depth_view`); with the
 compare off the view is taken with no compare bits. Both decisions read the
-same `compare_op`. Left open: `gc_depth_sampled` cannot see the
+same `compare_op`. (The R32F texels themselves are no longer what the
+texture engine compares: section 9.) Left open: `gc_depth_sampled` cannot see the
 compare mode, so a draw that does both is refused by name rather than routed
 to the resolve (needs the GL core to pass the binding's compare, #397).
 
 **Pinned by** `tests/es3_shadow_gc.rs`, `tests/es3_shadow_offset_proj_gc.rs`
 and the `shadow_compare` lib tests; the texture-function half is in
 `gc-texture-functions.md`.
+
+## 9. A compared depth texture is sampled as D24X8
+
+Item fix-gc-shadow-depth-format of plan #432 (issue #24). Board check (a)
+of section 5 has its answer: the Armadillo-X2 trace of x2-gles3-rerun4
+(the slice `tools/cts/log/2026-12-24-x2-gles3-05352bac-rows52-52/` and the
+rule `tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt`) found that
+with the depth texture's R32F texels sampled as `EXT_R32F`, the texture
+engine hands back the texel itself: SAMP_CTRL0's COMPARE_ENABLE and
+COMPARE_FUNC, and the reference in SRC2, have no effect, for 2D and cube
+alike. Mesa never asks the engine to compare on that format: it samples
+`Z16_UNORM` as `D16` and `X8Z24_UNORM` / `S8_UINT_Z24_UNORM` as `D24X8`
+(`F:113`, `F:179-180`) and compares there (`D:112-113`), and its
+`Z32_FLOAT` rows are `EXT_R32F` "emulated" formats compared in the shader
+(section 2).
+
+**What the code does** (`src/vivante/tiled_copy.rs`, `src/vivante/texture.rs`):
+
+* `tiled_copy::depth24(t)`: a binding of the R32F class (where the GL
+  core keeps every `DEPTH_COMPONENT*` and `DEPTH*_STENCIL8` texture) under
+  GL_COMPARE_REF_TO_TEXTURE (`compare_op & 16 == 0`; the sampler object's
+  mode replaces the texture's in the GL core), not sampling a depth surface
+  in place (`depth_id == 0`: depth_sample.rs's view is already D24X8) and
+  not owned. Such a binding always wants a tiled copy (`wanted`), whatever
+  its type and levels, in either stage.
+* The copy is the usual 4x4-tiled one (HALIGN FOUR, the layer step
+  `align4(w) * align4(h) * 4`), made on the CPU from the R32F storage;
+  then every word is turned into D24X8 (`depth24_word`): the depth clamped
+  to [0, 1], converted to 24-bit unorm with rounding to nearest (ES 3.0.6
+  2.1.6), shifted into bits 31..8 where `TEXTURE_FORMAT_D24X8` reads it
+  (the PE's D24S8 word); bits 7..0 are 0. The resolve engine never makes
+  such a copy (it would move the float bytes as they are). The copy's key
+  carries `depth24`, so the same texture sampled without a compare is a
+  different copy, and two units of one draw that sample it both ways keep
+  both (`refresh` frees an older copy of the storage only when the draw
+  does not hold it).
+* The descriptor (`fill_descriptor`, through `format_words_as`): CONFIG0
+  FORMAT `TEXTURE_FORMAT_D24X8` (0x11, `X:60`), no FORMAT_EXT, TILED
+  addressing, the type of the texture (2D, CUBE_MAP, or 3D with CONFIG1
+  TEXTURE_ARRAY for a 2D array), no INT_FILTER (`F:320`), and the swizzle
+  (R, 0, 0, 1): `descriptor_swizzle` reads 0 in G and B of a D24X8 format
+  unless the binding is luminance (`depth_luminance`, the ES 2.0 depth
+  texture and depth_sample.rs's view, which read (R, R, R, 1)). The
+  application's GL_TEXTURE_SWIZZLE_* composes on top as for any binding.
+* SAMP_CTRL0 is section 8's: COMPARE_ENABLE (bit 17) and COMPARE_FUNC
+  (bits 18-20) from `GC_COMPARE_FUNC[compare_op & 7]`, a LINEAR mip filter
+  made NEAREST (`D:324-328`), MIN and MAG as bound (the engine filters the
+  compare results).
+* A depth texture sampled with GL_NONE is unchanged: no copy for a plain
+  2D one, its `EXT_R32F` words, no compare bit; the look-up returns the
+  stored depth exactly.
+
+**Why D24X8 for every depth format.** The binding does not say how many
+bits the depth has: `compare_op` bit 3 tells fixed from float, not 16 from
+24. D24X8 holds a `DEPTH_COMPONENT16` value (the GL core's `v / 65535`) to
+within half a 24-bit step, and a 24-bit value exactly; Mesa's `D16` would
+lose 8 bits of a 24-bit texture. `DEPTH_COMPONENT32F` and
+`DEPTH32F_STENCIL8` take D24X8 too, which is **not** Mesa's choice (its
+float depth compares in the shader without clamping, section 2 and 4.3):
+the texel is rounded to 24 bits (an error of at most 2^-25, against the
+float's finer steps below 0.5), and a reference outside [0, 1] is clamped
+by the engine, where ES 3.0.6 3.8.15.1 leaves a float depth's reference
+unclamped. dEQP's float shadow cases keep texels in [0, 1]; their
+out-of-range references (`refOutOfBoundsUpper` 1.1, `refOutOfBoundsLower`
+-0.1, `es3fTextureShadowTests.cpp:275-278`) differ from the clamped ones
+only against a texel of exactly 0 or 1. Mesa's exact route for float depth
+is the shader compare of section 4.3 with a per-draw key beside `LodKey`;
+it is the follow-up if the board shows the 32F cases still failing.
+
+**What is not known from the host.** The host checks the emitted words
+(`tests/es3_shadow_state_gc.rs`: the D24X8 descriptor, the compare bits
+for each function, the converted texel words, for `sampler2DShadow`,
+`samplerCubeShadow` and `sampler2DArrayShadow`, a sampler object's compare,
+and the plain depth sample left on `EXT_R32F` without compare bits), not
+what the engine returns. Board points for the rerun: that the engine
+compares on a TILED D24X8 copy for 2D, cube and 2D array; the PCF of the
+LINEAR cases; and the full 24 bits (gl_test `dtpu` verdict code 3 saw the
+D24X8 *view* of a PE surface return 16 of 24 bits; whether the engine's
+compare reads more than its filter returns is not measured). A depth
+texture a draw rendered into and then samples with a compare (LESS ..
+NOTEQUAL) is still refused on the depth view (section 8, #397), not routed
+to this copy.
