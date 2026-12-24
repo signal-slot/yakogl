@@ -8,8 +8,8 @@
 //! differences this file pins: its slots start at `VS_SAMPLER_BASE` (after
 //! the fragment stage's slots and companions), its key is numbered by the
 //! stage's own `TEX_ID` (the slot minus that base), and it is sampled from a
-//! tiled copy (`tiled_copy::wanted_vs`: every 2D texture the vertex stage
-//! reads, Mesa golden mode 26), which for a 16-byte class is both planes.
+//! owned tiled storage (every 2D texture the vertex stage reads, Mesa
+//! golden mode 26), which for a 16-byte class is both planes.
 //!
 //! - The tests that always run drive the draw's key as the GL core builds it
 //!   (`wide128_companions`, `wide128_planes`) and the compile of the vertex
@@ -79,10 +79,6 @@ const WIDE: [(&str, u8, u32, &str, &str, &str); 3] = [
 /// Is the class in the back end's sampled mask (so the GL core stores it)?
 fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
-}
-
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
 }
 
 /* ---- the key and the compile, as the GL core makes them ----------------- */
@@ -441,6 +437,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -450,6 +448,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -615,6 +614,7 @@ fn check_pair(
     let d0 = descriptor(stream, a).unwrap_or_else(|| panic!("{what}: no descriptor in slot {a}"));
     let d1 = descriptor(stream, b).unwrap_or_else(|| panic!("{what}: no companion descriptor in slot {b}"));
     let ext = rnndb(class.5);
+    let lay = yakogl::vivante::owned::layout_of(GLES_TEXTYPE_2D, class.1, W, H, 1, 1).expect("an owned 128-bit layout");
     for (p, d) in [&d0, &d1].into_iter().enumerate() {
         let c0 = d[GC_TEXDESC_CONFIG0 as usize / 4];
         let c1 = d[GC_TEXDESC_CONFIG1 as usize / 4];
@@ -624,7 +624,7 @@ fn check_pair(
         assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(W) | texdesc_size_height(H), "{what}: size");
         assert_eq!(
             d[GC_TEXDESC_LINEAR_STRIDE as usize / 4],
-            align4(W) * 8,
+            lay.level[0].pitch,
             "{what}: plane {p}: a row of G32R32 texels"
         );
     }
@@ -633,12 +633,13 @@ fn check_pair(
     }
     let (a0, a1) = (d0[texdesc_lod_addr(0) as usize / 4], d1[texdesc_lod_addr(0) as usize / 4]);
     assert_eq!(u64::from(a0) % 4096, 0, "{what}: the copy starts on a page");
-    let plane = align4(W) * align4(H) * 8;
+    let plane = lay.level[0].layer_stride;
+    assert_eq!(Some(a1 - a0), lay.second_plane_offset(0), "{what}: plane 1 at Layout::second_plane_offset");
     assert_eq!(a1, a0 + plane, "{what}: 16 bytes a texel: plane 1 half-way into the level");
     let (p0, p1) = (words_at(u64::from(a0), plane as usize / 4), words_at(u64::from(a1), plane as usize / 4));
     for y in 0..H {
         for x in 0..W {
-            let tile = (y / 4) * (align4(W) / 4) + x / 4;
+            let tile = (y / 4) * (lay.level[0].padded_width / 4) + x / 4;
             let at = (tile * 16 + (y % 4) * 4 + x % 4) as usize * 2;
             let want = m[(y * W + x) as usize];
             assert_eq!([p0[at], p0[at + 1]], want[..2], "{what}: R,G of ({x}, {y}) in plane 0");
@@ -661,7 +662,7 @@ fn stored_as_planes(class: &(&str, u8, u32, &str, &str, &str), stream: &[(u32, u
 
 /// A draw whose vertex stage alone samples the texture: the key is the
 /// vertex stage's, both plane descriptors are in the vertex sampler slots
-/// (the unit's slot and the one after it), and the tiled copy keeps both
+/// (the unit's slot and the one after it), and the owned storage keeps both
 /// planes at 8 bytes a texel. A class the mask does not hold is not sampled
 /// as planes (and not stored: the GL core has no 128-bit class for it).
 #[test]
@@ -715,7 +716,7 @@ fn one_texture_in_both_stages_shares_one_copy() {
             assert_eq!(planes, [Wide128Planes::NONE.with(0, 1); 2], "{}: both stages keyed", class.0);
             let f = check_pair(&format!("{} fragment", class.0), class, &s, 0, 1, &m);
             let v = check_pair(&format!("{} vertex", class.0), class, &s, 2, 3, &m);
-            assert_eq!(f, v, "{}: one tiled copy for both stages", class.0);
+            assert_eq!(f, v, "{}: one owned storage for both stages", class.0);
         });
     }
 }

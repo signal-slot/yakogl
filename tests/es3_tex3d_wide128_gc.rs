@@ -5,7 +5,7 @@
 //! its second plane by Mesa's volume rule.
 //!
 //! A 128-bit texture is sampled as two G32R32 planes (R,G and B,A) from its
-//! 4x4-tiled copy (src/vivante/tiled_copy.rs, wide_target.rs). Mesa 26.2.1
+//! owned 4x4-tiled storage (src/vivante/owned.rs, wide_target.rs). Mesa 26.2.1
 //! etnaviv sizes a level of such a resource in setup_miptree
 //! (etnaviv_resource.c:311-346) on the 64-bit twin's layer_stride_l, twice
 //! (`mip->size *= 2`), with `depth_l = u_minify(depth0, l)` slices for a 3D
@@ -37,9 +37,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
-use yakogl::backend::{
-    GlesTextureBind, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI, GLES_TEXTYPE_3D,
-};
+use yakogl::backend::{GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI, GLES_TEXTYPE_3D};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -50,8 +48,12 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::{copy_layout, second_plane_offset};
+
+fn align16(v: u32) -> u32 {
+    (v + 15) & !15
+}
 
 fn align4(v: u32) -> u32 {
     (v + 3) & !3
@@ -61,7 +63,7 @@ fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -238,6 +240,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -247,6 +251,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -376,15 +381,15 @@ const VOLUMES: [Volume; 3] = [
 /// A plane's texel: G32R32, 8 bytes.
 const PLANE_BPP: u32 = 8;
 
-/// Mesa's setup_miptree for a 128-bit PIPE_TEXTURE_3D (array_size 1) at 4x4
-/// padding: (offset, layer_stride, depth) of every level, layer_stride being
+/// Mesa's setup_miptree for a 128-bit PIPE_TEXTURE_3D (array_size 1) with the
+/// owned layout's 16-texel row padding: (offset, layer_stride, depth) of every level, layer_stride being
 /// one plane's slice (the G32R32 twin's).
 fn mesa_levels(v: &Volume) -> Vec<(u32, u32, u32)> {
     let (mut w, mut h, mut d) = (v.w, v.h, v.d);
     let mut size = 0u32;
     let mut out = Vec::new();
     for _ in 0..v.levels {
-        let layer_stride = align4(w) * PLANE_BPP * align4(h);
+        let layer_stride = align16(w) * PLANE_BPP * align4(h);
         out.push((size, layer_stride, d));
         /* mip->size = layer_stride * 2 (format_is_128bit);
          * size += align(mip->size, 64) * depth */
@@ -399,18 +404,6 @@ fn mesa_levels(v: &Volume) -> Vec<(u32, u32, u32)> {
 /// etna_resource_level_second_plane_offset: `size * depth / 2`.
 fn mesa_second_plane(layer_stride: u32, depth: u32) -> u32 {
     (2 * layer_stride * depth) / 2
-}
-
-fn bind_of(v: &Volume) -> GlesTextureBind {
-    GlesTextureBind {
-        format: v.class,
-        type_: GLES_TEXTYPE_3D,
-        width: v.w,
-        height: v.h,
-        layers: v.d as _,
-        mip_levels: v.levels as _,
-        ..Default::default()
-    }
 }
 
 /// The four words of texel (x, y) of slice `k` of level `l`: distinct for
@@ -492,27 +485,30 @@ fn program(ty: &str) -> GLuint {
 #[test]
 fn the_128_bit_volume_layout_is_mesas() {
     for v in &VOLUMES {
-        let t = bind_of(v);
-        let (off, total) = copy_layout(&t, 16);
+        let lay = owned::layout_of(GLES_TEXTYPE_3D, v.class, v.w, v.h, v.d, v.levels as u8).expect("an owned volume");
         let mesa = mesa_levels(v);
         for (l, &(o, s, d)) in mesa.iter().enumerate() {
-            assert_eq!(off[l] as u32, o, "{}: level {l}", v.name);
-            assert_eq!(off[l] % GC_TEXDESC_LOD_ALIGN, 0, "{}: level {l} on 64 bytes", v.name);
+            let lv = lay.level[l];
+            assert_eq!(lv.off, o, "{}: level {l}", v.name);
+            assert_eq!(lv.layer_stride, s, "{}: level {l}: a plane's slice", v.name);
+            assert_eq!(lv.layers, d, "{}: level {l}: depth", v.name);
+            assert_eq!(lv.off as usize % GC_TEXDESC_LOD_ALIGN, 0, "{}: level {l} on 64 bytes", v.name);
             assert_eq!(
-                second_plane_offset(&t, l as u32) as u32,
-                mesa_second_plane(s, d),
+                lay.second_plane_offset(l as u8),
+                Some(mesa_second_plane(s, d)),
                 "{}: level {l}: plane 1 after the level's {d} slices of plane 0",
                 v.name
             );
         }
         let (o, s, d) = *mesa.last().unwrap();
-        assert_eq!(total as u32, o + (2 * s).next_multiple_of(64) * d, "{}: the copy ends with the last level", v.name);
+        assert_eq!(lay.bytes, o + (2 * s).next_multiple_of(64) * d, "{}: the storage ends with the last level", v.name);
     }
-    /* the 8x8x8 chain by number: slices of 512, 128, 128, 128 plane bytes,
+    /* the 8x8x8 chain by number: slices of 1024, 512, 512, 512 plane bytes,
      * depths 8, 4, 2, 1 */
-    let t = bind_of(&VOLUMES[0]);
-    assert_eq!(&copy_layout(&t, 16).0[..4], &[0, 0x2000, 0x2400, 0x2600]);
-    assert_eq!((0..4).map(|l| second_plane_offset(&t, l)).collect::<Vec<_>>(), [0x1000, 0x200, 0x100, 0x80]);
+    let v = &VOLUMES[0];
+    let lay = owned::layout_of(GLES_TEXTYPE_3D, v.class, v.w, v.h, v.d, v.levels as u8).expect("an owned volume");
+    assert_eq!((0..4).map(|l| lay.level[l].off).collect::<Vec<_>>(), [0, 0x4000, 0x5000, 0x5800]);
+    assert_eq!((0..4).map(|l| lay.second_plane_offset(l).unwrap()).collect::<Vec<_>>(), [0x2000, 0x800, 0x400, 0x200]);
 }
 
 /// Through the GL API: both descriptors' level addresses are Mesa's, plane 1
@@ -533,11 +529,11 @@ fn a_mipmapped_128_bit_3d_texture_has_mesas_plane_addresses() {
                 assert_eq!(
                     d[GC_TEXDESC_CONFIG0 as usize / 4] & texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
                     texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-                    "{what}: plane {p}: sampled from the tiled copy"
+                    "{what}: plane {p}: sampled from the owned tiled storage"
                 );
                 assert_eq!(
                     d[GC_TEXDESC_SLICE as usize / 4],
-                    align4(v.w) * align4(v.h) * PLANE_BPP,
+                    mesa_levels(v)[0].1,
                     "{what}: plane {p}: SLICE is level 0's plane slice"
                 );
                 assert_eq!(d[GC_TEXDESC_3D_CONFIG as usize / 4], texdesc_3d_depth(v.d), "{what}: plane {p}: depth");
@@ -554,7 +550,7 @@ fn a_mipmapped_128_bit_3d_texture_has_mesas_plane_addresses() {
                     "{what}: level {l}: plane 1 at layer_stride * depth_l"
                 );
                 let (lw, lh) = level_dims(v.w, v.h, l);
-                let tw = align4(lw);
+                let tw = align16(lw);
                 for k in 0..depth {
                     let p0 = words_at(u64::from(a0 + k * s), s as usize / 4);
                     let p1 = words_at(u64::from(a1 + k * s), s as usize / 4);

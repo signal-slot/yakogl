@@ -45,8 +45,8 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::tiled_layout;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 
@@ -67,15 +67,18 @@ fn wide_mask() -> u64 {
         | gles_texfmt_bit(GLES_TEXFMT_RGBA32I)) as u64
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
+/// The owned layout of a 2D texture (a 2D array when `layers` > 1) of the
+/// 16-byte classes, as the draw's descriptors must address it.
+fn owned_of(w: u32, h: u32, layers: u32, levels: u32) -> Layout {
+    let ty = if layers > 1 { GLES_TEXTYPE_2D_ARRAY } else { GLES_TEXTYPE_2D };
+    owned::layout_of(ty, GLES_TEXFMT_RGBA32F, w, h, layers, levels as u8).expect("an owned 128-bit layout")
 }
 
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -253,6 +256,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -263,6 +268,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -562,6 +568,7 @@ fn check_planes(what: &str, fmt: &Fmt, (w, h, layers): (u32, u32, u32), m: &[Lev
     let d0 = descriptor(stream, 0).unwrap_or_else(|| panic!("{what}: no descriptor in slot 0"));
     let d1 = descriptor(stream, 1).unwrap_or_else(|| panic!("{what}: no companion descriptor in slot 1"));
     let ext = rnndb(fmt.ext);
+    let lay = owned_of(w, h, layers, levels);
     for (p, d) in [&d0, &d1].into_iter().enumerate() {
         let c0 = d[GC_TEXDESC_CONFIG0 as usize / 4];
         let c1 = d[GC_TEXDESC_CONFIG1 as usize / 4];
@@ -570,20 +577,21 @@ fn check_planes(what: &str, fmt: &Fmt, (w, h, layers): (u32, u32, u32), m: &[Lev
         assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(w) | texdesc_size_height(h), "{what}: size");
         assert_eq!(
             d[GC_TEXDESC_LINEAR_STRIDE as usize / 4],
-            align4(w) * 8,
+            lay.level[0].pitch,
             "{what}: plane {p}: a row of G32R32 texels"
         );
-        assert_eq!(d[GC_TEXDESC_SLICE as usize / 4], align4(w) * align4(h) * 8, "{what}: plane {p}: one plane's layer");
+        assert_eq!(d[GC_TEXDESC_SLICE as usize / 4], lay.level[0].layer_stride, "{what}: plane {p}: one plane's layer");
     }
-    let (off, _) = tiled_layout(w, h, layers, levels, 16);
     for l in 0..levels {
         let (a0, a1) = (d0[texdesc_lod_addr(l) as usize / 4], d1[texdesc_lod_addr(l) as usize / 4]);
         let (lw, lh) = level_dims(w, h, l);
-        let plane = align4(lw) * align4(lh) * 8;
+        let lv = lay.level[l as usize];
+        let plane = lv.layer_stride;
+        assert_eq!(a0 - d0[texdesc_lod_addr(0) as usize / 4], lv.off, "{what}: level {l}: the owned layout's offset");
         assert_eq!(
-            a0 - d0[texdesc_lod_addr(0) as usize / 4],
-            off[l as usize] as u32,
-            "{what}: level {l}: the 16-byte layout's offset"
+            Some(a1 - a0),
+            lay.second_plane_offset(l as u8),
+            "{what}: level {l}: plane 1 at Layout::second_plane_offset"
         );
         assert_eq!(a1, a0 + plane * layers, "{what}: level {l}: plane 1 half-way into the level");
         for z in 0..layers {
@@ -591,7 +599,7 @@ fn check_planes(what: &str, fmt: &Fmt, (w, h, layers): (u32, u32, u32), m: &[Lev
             let p1 = words_at(u64::from(a1) + u64::from(plane * z), plane as usize / 4);
             for y in 0..lh {
                 for x in 0..lw {
-                    let tile = (y / 4) * (align4(lw) / 4) + x / 4;
+                    let tile = (y / 4) * (lv.padded_width / 4) + x / 4;
                     let at = (tile * 16 + (y % 4) * 4 + x % 4) as usize * 2;
                     let want = m[l as usize][((z * lh + y) * lw + x) as usize];
                     assert_eq!([p0[at], p0[at + 1]], want[..2], "{what}: level {l} layer {z}: R,G of ({x}, {y})");
@@ -679,7 +687,7 @@ macro_rules! format_tests {
             }
 
             /// glTexImage3D of a 2D array: `layers` slices to each plane,
-            /// layer z at `z * align4(w) * align4(h) * 8` in both planes of
+            /// layer z at `z * Layout::level[l].layer_stride` in both planes of
             /// every level.
             #[test]
             fn a_2d_array_stores_its_layers_in_both_planes() {
