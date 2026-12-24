@@ -1,0 +1,14 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	* NOP
+	+         r60 = ATEST r60, r1.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

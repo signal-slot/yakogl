@@ -1,0 +1,12 @@
+block0 {
+32      %28 = MOV.i32 r0
+32      %29 = MOV.i32 r1
+32      %26 = MOV.i32 r60
+32x4    %5 = TEXS_2D.f32.lod_mode %28, %29, sampler_index:0, texture_index:0
+32      %17, %18, %19, %20 = SPLIT.i32 %5^
+32x4    %7 = TEXC.lod_mode _.h00, %28^, %29^, #0x2e687810, sr_count:0, sr_count_2:0
+32      %22, %23, %24, %25 = SPLIT.i32 %7^
+32      %10 = ATEST %26^, #0x3f800000, atest-param
+32      %13 = ZS_EMIT.stencil.z %17^, %23^, %10^
+}
+

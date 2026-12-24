@@ -1,0 +1,200 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0 = LD_ATTR_IMM.f32 r61, r62, attribute_index:15
+
+id(0) wait(0 ) nbb
+	*         r0 = V2F32_TO_V2F16 r0, r0
+	+         r2 = SWZ.v2i16 t.h00
+	*         _.h00 = FCMP.v2f16.ne.m1 fau.x.h00, t.h00
+	+         r1 = SWZ.v2i16 t.h00
+	* NOP
+	+         r2 = MUX.v2i16.int_zero fau.x, r2, t1
+	*         _.h00 = FCMP.v2f16.eq.m1 fau.x.h00, t.h00
+	+         r3 = SWZ.v2i16 t.h00
+	*         _.h00 = FADD.v2f16 r2, r0.h00
+	+         r0 = MUX.v2i16.int_zero r2, t, t1
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:14
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:13
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:12
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:11
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:10
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:9
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:8
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:7
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:6
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:5
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:4
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:3
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:2
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r1
+	*         _.h00 = FADD.v2f16 t1, r2.h00
+	+         r0 = MUX.v2i16.int_zero t1, t, r3
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = FADD.v2f16 r0, t.h00
+	* NOP
+	+         r0 = MUX.v2i16.int_zero r0, t1, r1
+	* NOP
+	+         _.h00 = FADD.v2f16 t1, r2.h00
+	* NOP
+	+         _.h00 = MUX.v2i16.int_zero r0, t1, r3
+	*         r1 = F16_TO_F32 t1.h00
+	+         r0 = F16_TO_F32 t1.h11
+	* NOP
+	+         _.h00 = FRCP.f32 t1
+	* NOP
+	+         r2 = FMAX.f32.nan_suppress t1, fau.y
+c700000000000000 
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r2 = FMIN.f32.nan_suppress r2, fau.y
+	*         r1 = FMA.f32 r1, t1, t.neg
+	+ NOP
+	*         r0 = FMA.f32 r0, r2, t.neg
+	+ NOP
+	*         r3 = FMA.f32 r1, fau.x, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32 r0, fau.x, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32 r1, fau.x, fau.y
+	+         r4 = MOV.i32 t0
+	*         r5 = MOV.i32 t0
+	+         r6 = MOV.i32 r2
+	* NOP
+	+         ST_CVT.f32.v4 r3:r4:r5:r6, r58, r59, fau.x
+470000000105e000 
+
+}
+slot 0 reads: r3 r4 r5 r6
+
+
