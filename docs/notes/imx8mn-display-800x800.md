@@ -8,8 +8,9 @@ agree with itself), which mode limits the i.MX 8M Nano's LCDIF, Samsung DSIM
 and ADV7535 path applies (mainline v6.12 and NXP linux-imx `lf-6.12.y`, each
 limit with file and line), and the ranked hypotheses a board session tests to
 find out why an EDID offering only 800x800 at 47.25 MHz (CVT reduced
-blanking) and 640x480 got 640x480 on 2026-12-24. Written from sources only;
-no board was touched. Issue #7 (ROADMAP stage 5).
+blanking) and 640x480 got 640x480 on 2026-12-24. Sections 1 to 3 were
+written from sources only; section 4 ('On the board') is the board session
+that tested them. Issue #7 (ROADMAP stage 5).
 
 ## 1. The panel's own timing, from Waveshare's documents
 
@@ -256,3 +257,178 @@ EDID), then confirm the pixel clock actually reaches 59.4 MHz.
 Open points the board session closes: the panel's EDID; the ADV7535's
 datasheet minimum pixel clock; the kernel release the board runs; the values
 of `LCDIF_MIN_XRES` and friends (not expected to matter at 800).
+
+## 4. On the board
+
+Board session of 2026-12-24 on the i.MX 8M Nano EVK under NXP's demo image
+(kernel `6.18.20-2.0.0-gb096ce610e95`, NXP Linux 6.18.20_2.0.0), over the
+serial console, record `records/imx8mn/20261224-display-survey/` (raw console
+text, the two EDIDs as built, the host model `pms.py` and its output). Nothing
+was written to the eMMC or the U-Boot environment and no kernel was changed:
+the only changes were run-time ones (`/sys/module/drm/parameters/debug`, the
+connector's debugfs `edid_override`, `systemctl restart weston`, two files on
+`/run`), all undone at the end. The NanoKVM stayed on Sipeed's 1080P EDID the
+whole time (its tools cannot change it, 4.4). Source lines below are NXP
+`nxp-imx/linux-imx` tag `lf-6.18.20-2.0.0`, the commit (`b096ce610e95`)
+the board's kernel names.
+
+### 4.1 The board does not run the drivers section 2 read [observe][sources]
+
+- The display path is bound to **NXP's own drivers**, not mainline's: the
+  LCDIF to `imx8mm-lcdif` (`drivers/gpu/drm/imx/lcdif/`, card `imx-drm`), the
+  DSI host to `imx_sec_dsim_drv` (`drivers/gpu/drm/imx/sec_mipi_dsim-imx.c`
+  over `drivers/gpu/drm/bridge/sec-dsim.c`), the bridge to `adv7511` with
+  `adi,dsi-lanes = <4>`. [observe] So the samsung-dsim lines of 2.2 do not
+  apply to this image; the ADV7535 lines of 2.1 do (`adv7533.c:136-147`: the
+  same two maximums, no minimum).
+- The DSI PHY reference (`dsi_phy_ref`) runs at **12 MHz**, not the 24 MHz of
+  2.2 (`clk_summary`) [observe]; `PHY_REF_CLK` is 12000 kHz in
+  `sec_mipi_dsim-imx.c:41` [sources].
+- No fixed mode anywhere: the command line has no `video=` and
+  `/etc/xdg/weston/weston.ini` has no `[output]` section, so Weston takes the
+  connector's preferred mode. But Weston **keeps its current mode when the
+  connector's EDID changes under it** (it stayed at 1920x1080 after an EDID
+  change and a reprobe), and takes the new preferred mode only when it starts.
+  [observe]
+
+### 4.2 Modes accepted and refused with the KVM's 1080P EDID [observe]
+
+The connector reads the KVM's EDID (`NanoKVM`, preferred 1920x1080 at
+148.5 MHz, eight established, two standard and six CTA modes; the same bytes
+at the start and at the end of the session). With `drm.debug=0x1e` set at run
+time and a forced reprobe:
+
+| Mode | Pixel clock (kHz) | Result | Reason in the log |
+| --- | --- | --- | --- |
+| 1920x1080 60 (preferred), 1920x1080 50 | 148500 | accepted | |
+| 1280x1024 75 / 60 | 135000 / 108000 | accepted | |
+| 1280x720 60 / 50 | 74250 | accepted | |
+| 1024x768 75 / 60 | 78750 / 65000 | accepted | |
+| 800x600 75 / 60 | 49500 / 40000 | accepted | |
+| 640x480 75 / 60 | 31500 / 25200 | accepted | |
+| 1920x1080 59.94 | 148352 | refused | `CLOCK_RANGE` |
+| 1280x720 59.94 | 74176 | refused | `CLOCK_RANGE` |
+| 640x480 59.94 (DMT 0x04, VIC 1) | 25175 | refused | `CLOCK_RANGE` |
+| 720x400 70 | 28320 | refused | `CLOCK_RANGE` |
+| 1920x1080i 50 | 74250 | refused | `NO_INTERLACE` |
+
+The video PLL runs at 148.5 MHz and `disp_pixel` at 148.5 MHz (divider 1)
+for the 1920x1080 mode.
+
+### 4.3 Why: the DSIM's exact-PLL rule [sources][observe]
+
+`CLOCK_RANGE` comes from the DSIM bridge's `mode_valid`
+(`sec-dsim.c:1638-1667`): when the last bridge is an HDMI bridge with
+detect and EDID (the ADV7535), it computes the lane clock
+`pixel clock x 24 / 4` (`sec_mipi_dsim_check_pll_out`, `:1248-1311`) and
+refuses the mode unless its PLL search (`sec_mipi_dsim_calc_pmsk`,
+`:1128-1246`, `k` forced to 0) finds `p`, `m`, `s` with
+`m x 12 MHz / (p x 2^s)` equal to it **exactly** (`pms_delta != 0`, `:1661`).
+The limits are `p` 1..63 narrowed by Fpref 2..30 MHz to 1..6, `m` 64..1023,
+`s` 0..5, VCO 1050..2100 MHz (`drivers/gpu/drm/imx/sec_mipi_pll_1432x.h`).
+The other `CLOCK_RANGE` check, `sec_dsim_mode_valid`
+(`sec_mipi_dsim-imx.c:214-241`, `clk_round_rate` of a "pixel" clock), does
+nothing on this board: the DSI node has no "pixel" clock (its `clock-names`
+are `cfg pll-ref apb-root`). The LCDIF's `lcdif_crtc_mode_valid`
+(`lcdif/lcdif-crtc.c:230-264`) checks only CEA and DMT modes, against the
+video PLL's rounding, and gives `MODE_BAD`, which the log never shows.
+
+The host model in the record, a line-for-line copy of that search, gives
+the board's result for all 16 distinct progressive modes above (12 accepted, 4
+refused). For pixel clocks from 43.75 to 87.5 MHz (the `s = 2` band, where
+800x800 modes fall) it reduces to: **accepted if and only if the pixel clock
+in kHz is a multiple of 100 or of 125** (checked over the band in 5 kHz
+steps).
+
+| 800x800 timing | Pixel clock | DSIM PLL (model) | Result |
+| --- | --- | --- | --- |
+| CVT-RB 59.8 Hz (the KVM test of 2026-12-24) | 47.25 MHz | p 2, m 189, s 2, exact | accepted |
+| Waveshare `hdmi_timings` as written, 49.09 Hz | 59.4 MHz | p 5, m 594, s 2, exact | accepted |
+| Waveshare raster at 60 Hz | 72.6 MHz | p 5, m 726, s 2, exact | accepted (model only; not sent on the board) |
+
+### 4.4 The panel's EDID on the board [observe]
+
+**The KVM's EDID could not be set.** The NanoKVM's MCP server offers only
+`cube_screenshot`, `cube_press_keys`, `cube_type_text` and the mouse tools;
+none selects or uploads an EDID. So the KVM stayed on Sipeed's 1080P template
+throughout, and "the mode the KVM reads with the panel's EDID" could not be
+measured.
+
+In its place the board was given the EDIDs at run time through
+`/sys/kernel/debug/dri/1/HDMI-A-1/edid_override` (no storage written; undone
+with `printf reset`; `echo reset` with a newline is refused with EINVAL):
+
+- **The panel's EDID**, built from Waveshare's `hdmi_timings` (section 1):
+  800x800, 59.4 MHz, h 68/32/200, negative syncs, with 640x480 at 59.94 as
+  the one established mode. Waveshare's **vertical front porch of 68 lines
+  cannot be written into an EDID** detailed timing (the field is 6 bits,
+  0..63), so the EDID carries v 63/32/205: the same 1100x1100 raster and
+  clock, vsync 5 lines earlier. The connector then offered exactly one mode,
+  `"800x800": 49 59400 800 868 900 1100 800 863 895 1100`, with 640x480
+  at 25.175 MHz refused (`CLOCK_RANGE`). After a Weston restart the CRTC ran
+  that mode: `video_pll` and `disp_pixel` at exactly 59400000 Hz, and the
+  DSIM registers (read-only through `/dev/mem`) held PLLCTRL `p 5, m 594,
+  s 2` (the model's answer), MDRESOL 800x800 and MVPORCH 63/205.
+- **The CVT-RB EDID** of 2026-12-24's KVM test, rebuilt (800x800, 47.25 MHz,
+  h 48/32/80, v 3/10/10, +h -v): the connector offered
+  `"800x800": 60 47250 800 848 880 960 800 803 813 823`, the CRTC ran it after
+  a Weston restart, `video_pll` and `disp_pixel` at exactly 47250000 Hz, DSIM
+  PLLCTRL `p 2, m 189, s 2`.
+- **What the KVM showed**: with the board sending 800x800 at 59.4 MHz and the
+  KVM still presenting its 1080P EDID, `cube_screenshot` answered "screenshot
+  capture is temporarily unavailable", then "failed to capture screenshot".
+  After the switch to 47.25 MHz the KVM's MCP server refused connections
+  (TCP connection refused) and had not come back by the end of the session.
+  The board went back to the KVM's own EDID and 1920x1080 at once (the
+  connector's EDID hash matched the one read at the start, 12 modes, CRTC at
+  1920x1080 148.5 MHz).
+
+### 4.5 The hypotheses of section 3, tested
+
+1. **Display stack does not take the sink's mode**: does not hold as stated
+   (no `video=`, no Weston `[output]` mode), but one part does: Weston keeps
+   the old mode across an EDID change and switches only when it is started
+   again. Not the cause of a refusal.
+2. **ADV7535 did not deliver the EDID**: does not hold. The EDID is read
+   over the ADV7535 whole (both blocks) and the mode list follows it.
+3. **The KVM cannot capture an 800x800 raster**: holds for the KVM on its
+   1080P EDID. The board sent 800x800 at both clocks and the KVM gave no
+   picture. Whether it captures 800x800 when its own EDID offers it was not
+   testable (4.4).
+4. **Forced sync polarity**: not tested (nothing on the farm measures the
+   polarity on the wire). Correction to 2.2: NXP's DSIM forces the adjusted
+   mode to **positive** HS and VS (`sec-dsim.c:1572-1580`), the opposite of
+   mainline's.
+5. **Pixel clock the video PLL cannot make**: does not hold. The 1443x PLL
+   made 59.4 and 47.25 MHz exactly with `disp_pixel` at divider 1.
+6. **DSIM PLL cannot hit the lane clock**: this is the rule that refuses
+   modes on this board (4.3). It refuses every 59.94 Hz-family clock and
+   720x400, but it accepts both 800x800 clocks and the 72.6 MHz variant.
+
+So on this image no driver refuses the panel's timing. The path sends 800x800
+at 59.4 MHz (or 47.25 or 72.6 MHz) whenever the connected sink's EDID offers
+it as the preferred mode and Weston starts after the sink is connected.
+What decides whether the panel's mode is sent:
+
+- The panel's real EDID (still unread) must carry an 800x800 mode whose clock
+  in kHz is a multiple of 100 or 125 (4.3). A 59.94 Hz-style clock would be
+  refused by `sec-dsim.c:1661` and the next mode in its EDID sent instead.
+  If it does not, give the board a corrected EDID at run time through
+  `edid_override` or with `drm.edid_firmware=` (a file in the image), not a
+  driver change.
+- Weston must start, or be restarted, after the panel is connected.
+- Our own driver (the tree's `samsung_dsim.rs`) need not copy NXP's
+  exact-PMS refusal. The refusal comes from NXP's choice of `k = 0` (the
+  `TODO` at `sec-dsim.c:1158-1163`), not from the hardware.
+
+What 2026-12-24's 640x480 result was cannot be settled from here: its EDID
+bytes were not kept, and a rebuilt CVT-RB 800x800 EDID is accepted. The
+likely reading, given 4.4, is that the board sent 800x800 and the KVM did
+not show it.
+
+**Request for a person** (the one step that needs the real panel): connect
+the Waveshare panel's HDMI input to J801's HDMI output in place of the
+NanoKVM, and its USB-C (power and touch) to a 5 V USB supply. A later
+session then reads its EDID from `/sys/class/drm/card1-HDMI-A-1/edid` over
+the serial console, and a person says whether it lights. Put the NanoKVM
+back afterwards.
