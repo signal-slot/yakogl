@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The bit packer the generated descriptors ([`super::v10`]) call.
+//! The bit packer the generated descriptors (one module per architecture,
+//! [`super::v10`]) call.
 //!
 //! Mesa's packers OR every field into its word and check the ranges only in
 //! debug builds (`gen_pack.py:289-336`, `util/bitpack_helpers.h:53-66`);
@@ -10,7 +11,7 @@
 //! naming the structure, the field and the cause; one [`Refusal`] per cause,
 //! each with its own message.
 //!
-//! Two fields that share bits (the members of a union in v10.xml: the
+//! Two fields that share bits (the members of a union, in v10.xml: the
 //! render-target variants, the blend shader and fixed-function halves, the
 //! preload mask and its single-register flags, ...) may each be packed, but
 //! not both with a non-zero value: the packer remembers which bits a
@@ -33,6 +34,9 @@ pub enum Refusal {
     BelowMinus { value: u64, minus: u32 },
     /// `align(align)`: the value is not a multiple of `align`.
     NotAligned { value: u64, align: u32 },
+    /// `type="padded"`: the value is not an odd number up to 15 shifted left
+    /// (zero among them; Mesa's `__gen_padded` asserts in debug builds only).
+    NotPadded { value: u64 },
     /// A non-zero value the enum does not name.
     NotInEnum { value: u32, enumeration: &'static str },
     /// An enum field at zero while zero is not one of the enum's values, and
@@ -57,7 +61,7 @@ pub enum Refusal {
 }
 
 /// A refused field: which structure was being packed or unpacked, the field's
-/// path in it (v10.xml's names, `.` between a struct and its member) and why.
+/// path in it (the XML's names, `.` between a struct and its member) and why.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PackError {
     pub structure: &'static str,
@@ -83,6 +87,9 @@ impl fmt::Display for PackError {
             Refusal::NotAligned { value, align } => {
                 write!(f, "mali {s}.{n}: {value:#x} is not a multiple of {align} (align({align}))")
             }
+            Refusal::NotPadded { value } => {
+                write!(f, "mali {s}.{n}: {value:#x} is not an odd number up to 15 shifted left (padded)")
+            }
             Refusal::NotInEnum { value, enumeration } => {
                 write!(f, "mali {s}.{n}: {value} is not a value of the enum {enumeration}")
             }
@@ -107,7 +114,7 @@ impl fmt::Display for PackError {
     }
 }
 
-/// What the packer needs to know of an enum: its name in v10.xml and whether
+/// What the packer needs to know of an enum: its name in the XML and whether
 /// zero is one of its values.
 #[derive(Clone, Copy, Debug)]
 pub struct EnumDef {
@@ -204,6 +211,17 @@ impl<const W: usize, const L: usize> Packer<W, L> {
             return Err(self.err(field, Refusal::NotPowerOfTwo { value: v }));
         }
         self.put(field, start, size, u64::from(v.trailing_zeros()))
+    }
+
+    /// `type="padded"` (8 bits): `v` = (2 * odd + 1) << shift, held as
+    /// `shift | odd << 5` (`__gen_padded`, pan_pack_helpers.h); `odd` is at
+    /// most 7 and `shift` at most 31.
+    pub fn uint_padded(&mut self, field: &'static str, start: u32, size: u32, v: u64) -> Result<(), PackError> {
+        let shift = v.trailing_zeros();
+        if v == 0 || shift > 31 || v >> (shift + 1) > 7 {
+            return Err(self.err(field, Refusal::NotPadded { value: v }));
+        }
+        self.put(field, start, size, u64::from(shift) | (v >> (shift + 1)) << 5)
     }
 
     /// A two's-complement field.
@@ -315,7 +333,7 @@ pub struct Arm<'a> {
 }
 
 impl<'a> Arm<'a> {
-    /// Every name in `chosen` (v10.xml's path) must be one of `members`.
+    /// Every name in `chosen` (the XML's path) must be one of `members`.
     pub fn new(structure: &'static str, chosen: &'a [&'a str], members: &[&str]) -> Result<Self, PackError> {
         if chosen.iter().all(|c| members.contains(c)) {
             Ok(Arm { structure, chosen })
@@ -442,6 +460,13 @@ impl<const W: usize> Unpacker<W> {
             return Err(self.err(field, Refusal::TooLargeForType { value: raw }));
         }
         Ok(1u64 << raw)
+    }
+
+    /// `type="padded"`: the value (2 * odd + 1) << shift of the held
+    /// `shift | odd << 5` (`__gen_unpack_padded`); every byte is one.
+    pub fn uint_padded(&self, start: u32, size: u32) -> u64 {
+        let raw = self.uint(start, size);
+        (2 * (raw >> 5) + 1) << (raw & 31)
     }
 
     /// An enum field: zero or a value `known` accepts.

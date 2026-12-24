@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Generate the Mali-G610 (Valhall, arch 10) descriptor packers in Rust.
+"""Generate a Mali architecture's descriptor packers in Rust.
 
-    tools/mali/gen_pack_rs.py rust   <v10.xml> > src/mali/genxml/v10.rs
-    tools/mali/gen_pack_rs.py cases  <v10.xml> > src/mali/genxml/v10_cases.rs
-    tools/mali/gen_pack_rs.py c-cases <v10.xml> > <build>/v10_cases.inc
+    tools/mali/gen_pack_rs.py rust   <vN.xml> > src/mali/genxml/vN.rs
+    tools/mali/gen_pack_rs.py cases  <vN.xml> > src/mali/genxml/vN_cases.rs
+    tools/mali/gen_pack_rs.py c-cases <vN.xml> > <build>/vN_cases.inc
 
-The input is Mesa's own description of the descriptors and command-stream
-instructions, src/panfrost/genxml/v10.xml, vendored unmodified under
-third_party/mesa-26.2.1/ (MIT; Collabora Ltd., Arm Ltd.). It is read the
-way Mesa's generator (gen_pack.py, vendored beside it) reads it: the same
-bit positions, lengths, defaults and modifiers. What differs is what a value
-that does not fit becomes. Mesa ORs every field into its word and checks the
+The input is Mesa's own description of one architecture's descriptors (and,
+from arch 10, command-stream instructions), src/panfrost/genxml/vN.xml,
+vendored unmodified under third_party/mesa-26.2.1/ (MIT; Collabora Ltd.,
+Arm Ltd.). The architecture N is the one the file's root states
+(`<panxml arch="N">`); it names the output (vN.rs, the seed of the cases).
+The file is read the way Mesa's generator (gen_pack.py, vendored beside it)
+reads it: the same bit positions, lengths, defaults and modifiers, and the
+same element and attribute vocabulary (`VOCABULARY`: anything else is
+refused, so a construct a new XML brings is not dropped unread). What
+differs is what a value that does not fit becomes. Mesa ORs every field into its word and checks the
 ranges only in debug builds (gen_pack.py:289-336, util/bitpack_helpers.h:
 53-66). The Rust packer refuses instead, naming the structure and the field:
 
@@ -28,17 +32,19 @@ ranges only in debug builds (gen_pack.py:289-336, util/bitpack_helpers.h:
     its bits is the descriptor's active union arm);
   - a ulod/slod value that is NaN or outside the fixed-point range (Mesa
     clamps);
+  - a `padded` value that is not an odd number up to 15 shifted left
+    (Mesa's __gen_padded asserts in debug builds only, pan_pack_helpers.h);
   - two fields that share bits (the members of one union: the render-target
     variants, the blend shader and fixed-function halves, ...) both non-zero.
 
 The three outputs:
 
-  rust     src/mali/genxml/v10.rs: a type per enum and per struct, its
+  rust     src/mali/genxml/vN.rs: a type per enum and per struct, its
            Default (Mesa's `_header`), pack() and unpack() (unpack_as(arm)
            where fields share bits: the caller names the union members).
-  cases    src/mali/genxml/v10_cases.rs: the cross-check cases as Rust,
+  cases    src/mali/genxml/vN_cases.rs: the cross-check cases as Rust,
            for the test in src/mali/genxml/mesa_tests.rs.
-  c-cases  the same cases as C over Mesa's generated v10_pack.h, written
+  c-cases  the same cases as C over Mesa's generated vN_pack.h, written
            by that test into its build directory and compiled with
            tools/mali/pack_ref.c.
 
@@ -52,6 +58,7 @@ been encoded non-zero in one. The generator fails if a field never is.
 """
 
 import hashlib
+import math
 import struct
 import sys
 import xml.etree.ElementTree as ET
@@ -66,6 +73,34 @@ RUST_KEYWORDS = {
 
 # The types gen_pack.py packs with util_bitpack_uint (gen_pack.py:336).
 UINT_TYPES = {"uint", "hex", "uint/float", "address", "Pixel Format", "Component Swizzle"}
+
+# Every element of a panxml file and the attributes it may carry: the union
+# of what gen_pack.py reads (gen_pack.py:524-563) and of what the vendored
+# files hold. An element or attribute outside this table is refused.
+# `count` and `element` (v7.xml's Uniform Buffer Pointer: an array whose
+# entry count is another field and whose entry size is in bytes) pack
+# nothing; gen_pack.py does not read them, and here they are only in the
+# field's comment. A `<value>` directly under a `<struct>` (v10.xml's Shader
+# Environment has one, after a field) is not read here; gen_pack.py adds it
+# to the #defines of the field before it.
+VOCABULARY = {
+    "panxml": {"arch"},
+    "enum": {"name"},
+    "value": {"name", "value"},
+    "struct": {"name", "size", "align", "no-direct-packing"},
+    "field": {"name", "start", "size", "type", "modifier", "prefix", "default", "count", "element"},
+    "aggregate": {"name", "size", "align"},
+    "section": {"name", "offset", "type"},
+}
+
+# What the generated module's header says of each architecture: the GPU this
+# tree drives with it, its family, and what the XML describes. The root's
+# arch picks the row; an arch without one is refused (a new row is the
+# whole change for a new architecture's prose).
+ARCHES = {
+    7: ("Mali-G31", "Bifrost", "descriptors and jobs"),
+    10: ("Mali-G610", "Valhall", "descriptors and command-stream instructions"),
+}
 
 
 class GenError(Exception):
@@ -193,8 +228,12 @@ class Field:
         self.default_text = el.get("default")
         if self.type == "bool" and self.size != 1:
             raise GenError("{}.{}: a bool of {} bits".format(struct.name, self.name, self.size))
-        if self.type == "padded":
-            raise GenError("{}.{}: 'padded' is not handled (no v10 field has it)".format(struct.name, self.name))
+        self.count = el.get("count")
+        self.element = el.get("element")
+        if self.type == "padded" and (self.size != 8 or self.modifier):
+            # __gen_padded asserts an 8-bit field and takes no modifier
+            raise GenError("{}.{}: a padded field of {} bits{}".format(
+                struct.name, self.name, self.size, " with a modifier" if self.modifier else ""))
         if self.modifier and self.type not in UINT_TYPES:
             raise GenError("{}.{}: a modifier on type {}".format(struct.name, self.name, self.type))
 
@@ -209,6 +248,8 @@ class Field:
             return "bool"
         if t in UINT_TYPES:
             return "uint"
+        if t == "padded":
+            return "padded"
         if t == "int":
             return "int"
         if t == "float":
@@ -244,6 +285,8 @@ class Field:
             if self.type == "address":
                 return "u64"
             return "u32" if self.value_bits() <= 32 else "u64"
+        if k == "padded":
+            return "u32"
         if k == "int":
             return "i32" if self.size <= 32 else "i64"
         return "f32"
@@ -262,7 +305,7 @@ class Field:
             return d == "true"
         if k in ("float", "ulod", "slod"):
             return float(d)
-        if k == "uint" or k == "int":
+        if k in ("uint", "int", "padded"):
             for vn, vv in self.values:
                 if self.prefix and d == safe_name("{}_{}".format(self.prefix, vn)).upper():
                     return vv
@@ -316,11 +359,32 @@ class Leaf:
         return max(self.start, o.start) <= min(self.end, o.end)
 
 
+def check_vocabulary(path, root):
+    for el in root.iter():
+        allowed = VOCABULARY.get(el.tag)
+        if allowed is None:
+            raise GenError("{}: element <{}> is not handled".format(path, el.tag))
+        extra = sorted(set(el.attrib) - allowed)
+        if extra:
+            raise GenError("{}: <{} name=\"{}\"> has attributes that are not handled: {}".format(
+                path, el.tag, el.get("name"), extra))
+
+
 class Gen:
     def __init__(self, path):
         root = ET.parse(path).getroot()
-        if root.tag != "panxml" or root.get("arch") != "10":
-            raise GenError("{} is not the arch 10 panxml".format(path))
+        if root.tag != "panxml":
+            raise GenError("{} is not a panxml file".format(path))
+        check_vocabulary(path, root)
+        try:
+            self.arch = int(root.get("arch"))
+        except (TypeError, ValueError):
+            raise GenError("{}: <panxml> states no arch".format(path))
+        if self.arch not in ARCHES:
+            raise GenError("{}: arch {} has no row in ARCHES".format(path, self.arch))
+        # the module's name, and the file's name as the comments give it
+        self.module = "v{}".format(self.arch)
+        self.xml = self.module + ".xml"
         self.enums = {}
         self.structs = {}
         self.aggregates = []
@@ -399,15 +463,19 @@ def f32_bits(v):
 
 
 def rust_float(v):
-    """The shortest decimal that reads back as the same binary32 (what Rust
-    prints for an f32); every value here is exact in binary32."""
+    """The shortest decimal without an exponent that reads back as the same
+    binary32 (what Rust prints for an f32); every value here is exact in
+    binary32. An infinity (v7.xml's Viewport defaults, `-INFINITY` and
+    `+INFINITY`) is f32's constant."""
     v = float(v)
+    if math.isinf(v):
+        return "f32::INFINITY" if v > 0 else "f32::NEG_INFINITY"
     if f32_bits(v) != f32_bits(struct.unpack("<f", struct.pack("<f", v))[0]) or \
             struct.unpack("<f", struct.pack("<f", v))[0] != v:
         raise GenError("{} is not exact in binary32".format(v))
     for p in range(1, 18):
         r = "{:.{}g}".format(v, p)
-        if f32_bits(float(r)) == f32_bits(v):
+        if "e" not in r and f32_bits(float(r)) == f32_bits(v):
             break
     if "e" in r or "inf" in r or "nan" in r:
         raise GenError("float literal " + r)
@@ -423,12 +491,12 @@ RUST_HEADER = """\
 // SPDX-FileCopyrightText: 2020 Collabora Ltd.
 // SPDX-FileCopyrightText: 2026 Arm Ltd.
 //
-// v10.rs - GENERATED by tools/mali/gen_pack_rs.py from Mesa 26.2.1's
-// src/panfrost/genxml/v10.xml (third_party/mesa-26.2.1/, unmodified).
+// {module}.rs - GENERATED by tools/mali/gen_pack_rs.py from Mesa 26.2.1's
+// src/panfrost/genxml/{xml} (third_party/mesa-26.2.1/, unmodified).
 // DO NOT EDIT: tools/check.sh regenerates it and requires these bytes.
 //
-//! The Mali-G610's descriptors and command-stream instructions (Valhall,
-//! arch 10), one Rust type per `<struct>` and `<enum>` of Mesa's v10.xml.
+//! The {gpu}'s {what} ({family},
+//! arch {arch}), one Rust type per `<struct>` and `<enum>` of Mesa's {xml}.
 //!
 //! `Default` is Mesa's `<NAME>_header`. `pack()` gives the descriptor's
 //! bytes or refuses, naming the structure and the field, where Mesa's
@@ -446,15 +514,21 @@ RUST_HEADER = """\
 // formatted.
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
-use super::pack::{Arm, EnumDef, PackError, Packer, Unpacker};
+use super::pack::{{Arm, EnumDef, PackError, Packer, Unpacker}};
 """
 
 
+def header(gen, template, **more):
+    gpu, family, what = ARCHES[gen.arch]
+    return template.format(module=gen.module, xml=gen.xml, gpu=gpu, family=family, what=what, arch=gen.arch,
+                           **more)
+
+
 def emit_rust(gen):
-    o = [RUST_HEADER]
+    o = [header(gen, RUST_HEADER)]
     for kind, item in gen.order:
         if kind == "enum":
-            o += emit_enum(item)
+            o += emit_enum(gen, item)
         else:
             o += emit_struct(gen, item)
     for el in gen.aggregates:
@@ -481,7 +555,7 @@ def enum_names_zero(e):
 
 def emit_unset_enum_leaves(gen):
     o = ["", "/// The packable fields that are an enum without a default whose zero is no named value, as"]
-    o.append("/// `<struct name>.<field path>` (v10.xml's names): `pack()` refuses each while it is zero.")
+    o.append("/// `<struct name>.<field path>` ({}'s names): `pack()` refuses each while it is zero.".format(gen.xml))
     o.append("pub const UNSET_ENUM_LEAVES: &[&str] = &[")
     for _, s in [x for x in gen.order if x[0] == "struct"]:
         if not s.packable():
@@ -492,13 +566,13 @@ def emit_unset_enum_leaves(gen):
     return o
 
 
-def emit_enum(e):
+def emit_enum(gen, e):
     o = ["/// `<enum name=\"{}\">`.".format(e.name)]
     o.append("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]")
     o.append("pub struct {}(pub u32);".format(e.rust))
     o.append("")
     o.append("impl {} {{".format(e.rust))
-    o.append("    /// The name v10.xml gives this enum.")
+    o.append("    /// The name {} gives this enum.".format(gen.xml))
     o.append("    pub const XML_NAME: &'static str = {};".format(rust_str(e.name)))
     for n, v in e.values:
         o.append("    pub const {}: Self = Self({});".format(upper_const(n), rust_int(v, "u32")))
@@ -507,7 +581,7 @@ def emit_enum(e):
     o.append("    pub const DEF: EnumDef = EnumDef {{ name: {}, zero_named: {} }};".format(
         rust_str(e.name), "true" if any(v == 0 for _, v in e.values) else "false"))
     o.append("")
-    o.append("    /// One of the values v10.xml names.")
+    o.append("    /// One of the values {} names.".format(gen.xml))
     o.append("    pub const fn is_known(self) -> bool {")
     o.append("        matches!(self.0, {})".format(value_pattern(sorted({v for _, v in e.values}))))
     o.append("    }")
@@ -550,6 +624,10 @@ def emit_struct(gen, s):
             mod = ""
             if f.modifier:
                 mod = ", {}{}".format(f.modifier[0], "" if f.modifier[0] == "log2" else "({})".format(f.modifier[1]))
+            if f.kind(gen) == "padded":
+                mod += ", padded"
+            if f.count is not None or f.element is not None:
+                mod += "; an array of `{}` entries of {} bytes".format(f.count, f.element)
             o.append("    /// `{}`: bits {}..={}{}.".format(f.name, f.start, f.end, mod))
             o.append("    pub {}: {},".format(f.rust, f.rust_type(gen)))
         o.append("}")
@@ -568,7 +646,7 @@ def emit_struct(gen, s):
         o.append("}")
         o.append("")
     o.append("impl {} {{".format(s.rust))
-    o.append("    /// The name v10.xml gives this struct.")
+    o.append("    /// The name {} gives this struct.".format(gen.xml))
     o.append("    pub const XML_NAME: &'static str = {};".format(rust_str(s.name)))
     if s.length():
         o.append("    /// Bytes, as Mesa's `{}_LENGTH`.".format(s.c))
@@ -578,7 +656,7 @@ def emit_struct(gen, s):
         o.append("    pub const ALIGN: usize = {};".format(s.align))
     for f in s.fields:
         for vn, vv in f.values:
-            o.append("    /// A value of `{}` named in v10.xml.".format(f.name))
+            o.append("    /// A value of `{}` named in {}.".format(f.name, gen.xml))
             o.append("    pub const {}: {} = {};".format(upper_const(vn), f.rust_type(gen), rust_int(vv, f.rust_type(gen))))
     if s.packable():
         o += emit_pack(gen, s)
@@ -646,6 +724,8 @@ def emit_pack(gen, s):
                 o.append("        p.uint_align({}, {}, {}, {}, {})?;".format(name, st, sz, arg, m[1]))
             elif m[0] == "log2":
                 o.append("        p.uint_log2({}, {}, {}, {})?;".format(name, st, sz, arg))
+        elif k == "padded":
+            o.append("        p.uint_padded({}, {}, {}, u64::from({}))?;".format(name, st, sz, v))
         elif k == "int":
             arg = v if f.rust_type(gen) == "i64" else "i64::from({})".format(v)
             o.append("        p.sint({}, {}, {}, {})?;".format(name, st, sz, arg))
@@ -703,7 +783,7 @@ def emit_unpack_as(gen, s):
     o = []
     o.append("")
     o.append("    /// The fields of a packed descriptor in which some fields share bits")
-    o.append("    /// (the members of a union): `arm` names the members (v10.xml's field")
+    o.append("    /// (the members of a union): `arm` names the members ({}'s field".format(gen.xml))
     o.append("    /// paths) the bytes hold; every other member is left at zero. Refuses a")
     o.append("    /// set bit that no fixed field or chosen member owns, a name that is no")
     o.append("    /// member, and two chosen members that share a bit.")
@@ -764,6 +844,8 @@ def unpack_expr(gen, f, name, st, sz):
         if ty == "u64":
             return inner
         return "u.narrow({}, {})?".format(name, inner)
+    if k == "padded":
+        return "u.narrow({}, u.uint_padded({}, {}))?".format(name, st, sz)
     if k == "int":
         if f.rust_type(gen) == "i64":
             return "u.sint({}, {})".format(st, sz)
@@ -794,7 +876,11 @@ def emit_aggregate(gen, el):
         size = max(size, off + st.length())
         secs.append((sec.get("name"), st, off))
     if el.get("size"):
-        size = max(size, int(el.get("size")))
+        # v7.xml's Tiler Job and Indexed Vertex Job: bytes, at least the
+        # sections' end (gen_pack.py's Aggregate.get_size asserts it)
+        if int(el.get("size")) < size:
+            raise GenError("aggregate {}: size {} < {}".format(name, el.get("size"), size))
+        size = int(el.get("size"))
     o.append("    /// Bytes, as Mesa's `{}_LENGTH`.".format(mesa_struct(name)))
     o.append("    pub const LENGTH: usize = {};".format(size))
     if el.get("align"):
@@ -851,6 +937,8 @@ def zero_value(gen, f):
             return m[1]
         if m[0] == "log2":
             return 1
+    if k == "padded":
+        return 1
     return 0
 
 
@@ -880,7 +968,18 @@ def valid_default(gen, f):
             return m[1]
         if m[0] == "log2" and (d == 0 or d & (d - 1)):
             return 1
+    if k == "padded" and not padded_ok(d):
+        return 1
     return d
+
+
+def padded_ok(v):
+    """What __gen_padded encodes: an odd number up to 15, shifted left by up to
+    31 (and the field's u32)."""
+    if v <= 0 or v >= 1 << 32:
+        return False
+    shift = (v & -v).bit_length() - 1
+    return (v >> (shift + 1)) <= 7
 
 
 def random_value(gen, f, rng):
@@ -923,6 +1022,10 @@ def random_once(gen, f, rng):
         if v >= 1 << (sz - 1):
             v -= 1 << sz
         return (v if v != 0 else 1) / 256.0
+    if k == "padded":
+        odd = rng.below(8)
+        top = 32 - (2 * odd + 1).bit_length()
+        return (2 * odd + 1) << rng.below(top + 1)
     # uint
     m = f.modifier
     e = 1 + rng.below((1 << sz) - 1)
@@ -957,6 +1060,8 @@ def encoded_nonzero(gen, f, v):
             return v != m[1]
         if m[0] == "log2":
             return v != 1
+    if k == "padded":
+        return v != 1
     return v != 0
 
 
@@ -1034,7 +1139,7 @@ def make_cases(gen):
             cases.append((s, "{}/defaults_named".format(s.rust), ("defaults", named)))
         covered = set()
         possible = set()
-        rng = Rng("v10:" + s.name)
+        rng = Rng("{}:{}".format(gen.module, s.name))
         n = 0
         while True:
             picked = []
@@ -1079,6 +1184,8 @@ def leaf_value_c(gen, f, v):
     if k == "bool":
         return "true" if v else "false"
     if k in ("float", "ulod", "slod"):
+        if math.isinf(v):
+            return "INFINITY" if v > 0 else "-INFINITY"
         return float(v).hex() + "f"
     if k == "int":
         return "{}ll".format(v) if f.size > 32 else str(v)
@@ -1090,10 +1197,10 @@ CASES_HEADER = """\
 // SPDX-FileCopyrightText: 2020 Collabora Ltd.
 // SPDX-FileCopyrightText: 2026 Arm Ltd.
 //
-// v10_cases.rs - GENERATED by tools/mali/gen_pack_rs.py from Mesa 26.2.1's
-// src/panfrost/genxml/v10.xml. DO NOT EDIT: tools/check.sh regenerates it.
+// {module}_cases.rs - GENERATED by tools/mali/gen_pack_rs.py from Mesa 26.2.1's
+// src/panfrost/genxml/{xml}. DO NOT EDIT: tools/check.sh regenerates it.
 //
-//! The cross-check cases of [`super::v10`], {count} of them: the same values
+//! The cross-check cases of [`super::{module}`], {count} of them: the same values
 //! go through Mesa's own packers in C (`tools/mali/gen_pack_rs.py c-cases`,
 //! compiled with tools/mali/pack_ref.c) and the test compares the bytes
 //! (`super::mesa_tests`).
@@ -1101,7 +1208,7 @@ CASES_HEADER = """\
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
 use super::pack::PackError;
-use super::v10::*;
+use super::{module}::*;
 
 /// One case: the bytes `pack()` gave, and, for a struct with `unpack()` or `unpack_as()`,
 /// whether unpacking them gave the same value back. `refused` names the
@@ -1148,7 +1255,7 @@ def rust_case_literal(gen, s, values, mode, indent, prefix=""):
 
 def emit_cases_rust(gen):
     cases = make_cases(gen)
-    o = [CASES_HEADER.format(count=len(cases))]
+    o = [header(gen, CASES_HEADER, count=len(cases))]
     for s, cid, (mode, values) in cases:
         o.append("        ({}, case_{} as fn() -> CaseOut),".format(rust_str(cid), case_fn(cid)))
     o.append("    ]")
