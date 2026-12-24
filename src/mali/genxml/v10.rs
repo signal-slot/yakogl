@@ -26,6 +26,49 @@
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
 use super::pack::{Arm, EnumDef, PackError, Packer, Unpacker};
+/// What v7.xml and v10.xml state identically, defined once in shared.rs.
+pub use super::shared::{
+    Channel,
+    DepthSource,
+    Func,
+    RgbComponentOrder,
+    YuvSwizzle,
+    YuvConversionMode,
+    YuvCrSiting,
+    Astc2dDimension,
+    Astc3dDimension,
+    MipmapMode,
+    LodAlgorithm,
+    Msaa,
+    IndexType,
+    OcclusionMode,
+    StencilOp,
+    WrapMode,
+    BlendOperandA,
+    BlendOperandB,
+    BlendOperandC,
+    BlendFunction,
+    BlendEquation,
+    RegisterFileFormat,
+    BlendMode,
+    PointSizeArrayFormat,
+    ShaderRegisterAllocation,
+    ColorFormat,
+    DownsamplingAccumulationMode,
+    SampleLayout,
+    ZsPreloadFormat,
+    TieBreakRule,
+    RtBuffer,
+    SamplePattern,
+    ZInternalFormat,
+    YuvConvK6,
+    YuvConvK7Clamp,
+    YuvConvK8,
+    RtClear,
+    TilerWeights,
+    FramebufferPadding,
+    FramebufferPointer,
+};
 
 /// `<enum name="Attribute Type">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,50 +89,6 @@ impl AttributeType {
     /// One of the values v10.xml names.
     pub const fn is_known(self) -> bool {
         matches!(self.0, 1..=3 | 5..=6)
-    }
-}
-
-/// `<enum name="Channel">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Channel(pub u32);
-
-impl Channel {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Channel";
-    pub const R: Self = Self(0);
-    pub const G: Self = Self(1);
-    pub const B: Self = Self(2);
-    pub const A: Self = Self(3);
-    pub const _0: Self = Self(4);
-    pub const _1: Self = Self(5);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Channel", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=5)
-    }
-}
-
-/// `<enum name="Depth Source">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DepthSource(pub u32);
-
-impl DepthSource {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Depth Source";
-    pub const MINIMUM: Self = Self(0);
-    pub const MAXIMUM: Self = Self(1);
-    pub const FIXED_FUNCTION: Self = Self(2);
-    pub const SHADER: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Depth Source", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
     }
 }
 
@@ -206,31 +205,6 @@ impl DrawMode {
     /// One of the values v10.xml names.
     pub const fn is_known(self) -> bool {
         matches!(self.0, 0..=6 | 8..=0xe)
-    }
-}
-
-/// `<enum name="Func">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Func(pub u32);
-
-impl Func {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Func";
-    pub const NEVER: Self = Self(0);
-    pub const LESS: Self = Self(1);
-    pub const EQUAL: Self = Self(2);
-    pub const LEQUAL: Self = Self(3);
-    pub const GREATER: Self = Self(4);
-    pub const NOT_EQUAL: Self = Self(5);
-    pub const GEQUAL: Self = Self(6);
-    pub const ALWAYS: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Func", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=7)
     }
 }
 
@@ -429,165 +403,6 @@ impl Format {
     }
 }
 
-/// `<enum name="RGB Component Order">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RgbComponentOrder(pub u32);
-
-impl RgbComponentOrder {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "RGB Component Order";
-    pub const RGBA: Self = Self(0);
-    pub const GRBA: Self = Self(2);
-    pub const BGRA: Self = Self(4);
-    pub const ARGB: Self = Self(8);
-    pub const AGRB: Self = Self(0xa);
-    pub const ABGR: Self = Self(0xc);
-    pub const RGB1: Self = Self(0x10);
-    pub const GRB1: Self = Self(0x12);
-    pub const BGR1: Self = Self(0x14);
-    pub const _1RGB: Self = Self(0x18);
-    pub const _1GRB: Self = Self(0x1a);
-    pub const _1BGR: Self = Self(0x1c);
-    pub const RRRR: Self = Self(0xe2);
-    pub const RRR1: Self = Self(0xe3);
-    pub const RRRA: Self = Self(0xe4);
-    pub const _000A: Self = Self(0xe5);
-    pub const _0001: Self = Self(0xe6);
-    pub const _0000: Self = Self(0xe7);
-    pub const SNAP4_V9: Self = Self(0xe8);
-    pub const SNAP4_V10: Self = Self(0xe9);
-    pub const SNAP4_V11: Self = Self(0xea);
-    pub const SNAP4_V12: Self = Self(0xeb);
-    pub const SNAP4_V13: Self = Self(0xec);
-    pub const SNAP4_V14: Self = Self(0xed);
-    pub const SNAP4_V15: Self = Self(0xee);
-    pub const SNAP4_V16: Self = Self(0xef);
-    pub const R000: Self = Self(0xf0);
-    pub const RBGA: Self = Self(0xf2);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "RGB Component Order", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 2 | 4 | 8 | 0xa | 0xc | 0x10 | 0x12 | 0x14 | 0x18 | 0x1a | 0x1c | 0xe2..=0xf0 | 0xf2)
-    }
-}
-
-/// `<enum name="YUV Swizzle">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvSwizzle(pub u32);
-
-impl YuvSwizzle {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Swizzle";
-    pub const YUVA: Self = Self(0);
-    pub const YVUA: Self = Self(1);
-    pub const UYVA: Self = Self(2);
-    pub const UVYA: Self = Self(3);
-    pub const VUYA: Self = Self(4);
-    pub const VYUA: Self = Self(5);
-    pub const Y00A: Self = Self(6);
-    pub const YXXA: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Swizzle", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=7)
-    }
-}
-
-/// `<enum name="YUV Conversion Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvConversionMode(pub u32);
-
-impl YuvConversionMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Conversion Mode";
-    pub const NO_CONVERSION: Self = Self(0);
-    pub const BT_601: Self = Self(3);
-    pub const BT_709: Self = Self(4);
-    pub const BT_2020: Self = Self(6);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Conversion Mode", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 3..=4 | 6)
-    }
-}
-
-/// `<enum name="YUV Cr Siting">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvCrSiting(pub u32);
-
-impl YuvCrSiting {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Cr Siting";
-    pub const CO_SITED: Self = Self(0);
-    pub const CENTER_Y: Self = Self(1);
-    pub const CENTER_X: Self = Self(2);
-    pub const CENTER: Self = Self(3);
-    pub const ONE_QUARTER: Self = Self(4);
-    pub const THREE_QUARTERS: Self = Self(5);
-    pub const REPLICATED: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Cr Siting", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=5 | 7)
-    }
-}
-
-/// `<enum name="ASTC 2D Dimension">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Astc2dDimension(pub u32);
-
-impl Astc2dDimension {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "ASTC 2D Dimension";
-    pub const _4: Self = Self(0);
-    pub const _5: Self = Self(1);
-    pub const _6: Self = Self(2);
-    pub const _8: Self = Self(4);
-    pub const _10: Self = Self(6);
-    pub const _12: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "ASTC 2D Dimension", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=2 | 4 | 6..=7)
-    }
-}
-
-/// `<enum name="ASTC 3D Dimension">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Astc3dDimension(pub u32);
-
-impl Astc3dDimension {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "ASTC 3D Dimension";
-    pub const _4: Self = Self(0);
-    pub const _5: Self = Self(1);
-    pub const _6: Self = Self(2);
-    pub const _3: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "ASTC 3D Dimension", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
 /// `<enum name="Pixel Kill">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelKill(pub u32);
@@ -651,133 +466,6 @@ impl WritebackMode {
     }
 }
 
-/// `<enum name="Mipmap Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MipmapMode(pub u32);
-
-impl MipmapMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Mipmap Mode";
-    pub const NEAREST: Self = Self(0);
-    pub const NONE: Self = Self(1);
-    pub const PERFORMANCE_TRILINEAR: Self = Self(2);
-    pub const TRILINEAR: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Mipmap Mode", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
-/// `<enum name="LOD Algorithm">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LodAlgorithm(pub u32);
-
-impl LodAlgorithm {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "LOD Algorithm";
-    pub const ISOTROPIC: Self = Self(0);
-    pub const ANISOTROPIC: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "LOD Algorithm", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 3)
-    }
-}
-
-/// `<enum name="MSAA">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Msaa(pub u32);
-
-impl Msaa {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "MSAA";
-    pub const SINGLE: Self = Self(0);
-    pub const AVERAGE: Self = Self(1);
-    pub const MULTIPLE: Self = Self(2);
-    pub const LAYERED: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "MSAA", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
-/// `<enum name="Index Type">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct IndexType(pub u32);
-
-impl IndexType {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Index Type";
-    pub const NONE: Self = Self(0);
-    pub const UINT8: Self = Self(1);
-    pub const UINT16: Self = Self(2);
-    pub const UINT32: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Index Type", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
-/// `<enum name="Occlusion Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OcclusionMode(pub u32);
-
-impl OcclusionMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Occlusion Mode";
-    pub const DISABLED: Self = Self(0);
-    pub const PREDICATE: Self = Self(1);
-    pub const COUNTER: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Occlusion Mode", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=1 | 3)
-    }
-}
-
-/// `<enum name="Stencil Op">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StencilOp(pub u32);
-
-impl StencilOp {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Stencil Op";
-    pub const KEEP: Self = Self(0);
-    pub const REPLACE: Self = Self(1);
-    pub const ZERO: Self = Self(2);
-    pub const INVERT: Self = Self(3);
-    pub const INCR_WRAP: Self = Self(4);
-    pub const DECR_WRAP: Self = Self(5);
-    pub const INCR_SAT: Self = Self(6);
-    pub const DECR_SAT: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Stencil Op", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=7)
-    }
-}
-
 /// `<enum name="Texture Dimension">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextureDimension(pub u32);
@@ -797,29 +485,6 @@ impl TextureDimension {
     /// One of the values v10.xml names.
     pub const fn is_known(self) -> bool {
         matches!(self.0, 0..=4)
-    }
-}
-
-/// `<enum name="Wrap Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WrapMode(pub u32);
-
-impl WrapMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Wrap Mode";
-    pub const REPEAT: Self = Self(8);
-    pub const CLAMP_TO_EDGE: Self = Self(9);
-    pub const CLAMP_TO_BORDER: Self = Self(0xb);
-    pub const MIRRORED_REPEAT: Self = Self(0xc);
-    pub const MIRRORED_CLAMP_TO_EDGE: Self = Self(0xd);
-    pub const MIRRORED_CLAMP_TO_BORDER: Self = Self(0xf);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Wrap Mode", zero_named: false };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 8..=9 | 0xb..=0xd | 0xf)
     }
 }
 
@@ -3592,201 +3257,6 @@ impl Attribute {
     }
 }
 
-/// `<enum name="Blend Operand A">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BlendOperandA(pub u32);
-
-impl BlendOperandA {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Blend Operand A";
-    pub const ZERO: Self = Self(1);
-    pub const SRC: Self = Self(2);
-    pub const DEST: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Blend Operand A", zero_named: false };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 1..=3)
-    }
-}
-
-/// `<enum name="Blend Operand B">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BlendOperandB(pub u32);
-
-impl BlendOperandB {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Blend Operand B";
-    pub const SRC_MINUS_DEST: Self = Self(0);
-    pub const SRC_PLUS_DEST: Self = Self(1);
-    pub const SRC: Self = Self(2);
-    pub const DEST: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Blend Operand B", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
-/// `<enum name="Blend Operand C">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BlendOperandC(pub u32);
-
-impl BlendOperandC {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Blend Operand C";
-    pub const ZERO: Self = Self(1);
-    pub const SRC: Self = Self(2);
-    pub const DEST: Self = Self(3);
-    pub const SRC_X_2: Self = Self(4);
-    pub const SRC_ALPHA: Self = Self(5);
-    pub const DEST_ALPHA: Self = Self(6);
-    pub const CONSTANT: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Blend Operand C", zero_named: false };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 1..=7)
-    }
-}
-
-/// `<struct name="Blend Function">`, 2 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct BlendFunction {
-    /// `A`: bits 0..=1.
-    pub a: BlendOperandA,
-    /// `Negate A`: bits 3..=3.
-    pub negate_a: bool,
-    /// `B`: bits 4..=5.
-    pub b: BlendOperandB,
-    /// `Negate B`: bits 7..=7.
-    pub negate_b: bool,
-    /// `C`: bits 8..=10.
-    pub c: BlendOperandC,
-    /// `Invert C`: bits 11..=11.
-    pub invert_c: bool,
-}
-
-impl BlendFunction {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "Blend Function";
-    /// Bytes, as Mesa's `MALI_BLEND_FUNCTION_LENGTH`.
-    pub const LENGTH: usize = 2;
-}
-
-/// `<struct name="Blend Equation">`, 4 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct BlendEquation {
-    /// `RGB`: bits 0..=11.
-    pub rgb: BlendFunction,
-    /// `Alpha`: bits 12..=23.
-    pub alpha: BlendFunction,
-    /// `Color Mask`: bits 28..=31.
-    pub color_mask: u32,
-}
-
-impl BlendEquation {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "Blend Equation";
-    /// Bytes, as Mesa's `MALI_BLEND_EQUATION_LENGTH`.
-    pub const LENGTH: usize = 4;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 4], PackError> {
-        let mut p = Packer::<1, 13>::new(Self::XML_NAME);
-        p.enum_value("RGB.A", 0, 2, self.rgb.a.0, self.rgb.a.is_known(), &BlendOperandA::DEF)?;
-        p.put("RGB.Negate A", 3, 1, u64::from(self.rgb.negate_a))?;
-        p.enum_value("RGB.B", 4, 2, self.rgb.b.0, self.rgb.b.is_known(), &BlendOperandB::DEF)?;
-        p.put("RGB.Negate B", 7, 1, u64::from(self.rgb.negate_b))?;
-        p.enum_value("RGB.C", 8, 3, self.rgb.c.0, self.rgb.c.is_known(), &BlendOperandC::DEF)?;
-        p.put("RGB.Invert C", 11, 1, u64::from(self.rgb.invert_c))?;
-        p.enum_value("Alpha.A", 12, 2, self.alpha.a.0, self.alpha.a.is_known(), &BlendOperandA::DEF)?;
-        p.put("Alpha.Negate A", 15, 1, u64::from(self.alpha.negate_a))?;
-        p.enum_value("Alpha.B", 16, 2, self.alpha.b.0, self.alpha.b.is_known(), &BlendOperandB::DEF)?;
-        p.put("Alpha.Negate B", 19, 1, u64::from(self.alpha.negate_b))?;
-        p.enum_value("Alpha.C", 20, 3, self.alpha.c.0, self.alpha.c.is_known(), &BlendOperandC::DEF)?;
-        p.put("Alpha.Invert C", 23, 1, u64::from(self.alpha.invert_c))?;
-        p.uint("Color Mask", 28, 4, u64::from(self.color_mask))?;
-        p.finish()
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 4]) -> Result<Self, PackError> {
-        const OWNED: [u32; 1] = [0xf0fb_bfbb];
-        let u = Unpacker::<1>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(BlendEquation {
-            rgb: BlendFunction {
-                a: BlendOperandA(u.enum_value("RGB.A", 0, 2, |v| BlendOperandA(v).is_known(), BlendOperandA::XML_NAME)?),
-                negate_a: u.bit(3),
-                b: BlendOperandB(u.enum_value("RGB.B", 4, 2, |v| BlendOperandB(v).is_known(), BlendOperandB::XML_NAME)?),
-                negate_b: u.bit(7),
-                c: BlendOperandC(u.enum_value("RGB.C", 8, 3, |v| BlendOperandC(v).is_known(), BlendOperandC::XML_NAME)?),
-                invert_c: u.bit(11),
-            },
-            alpha: BlendFunction {
-                a: BlendOperandA(u.enum_value("Alpha.A", 12, 2, |v| BlendOperandA(v).is_known(), BlendOperandA::XML_NAME)?),
-                negate_a: u.bit(15),
-                b: BlendOperandB(u.enum_value("Alpha.B", 16, 2, |v| BlendOperandB(v).is_known(), BlendOperandB::XML_NAME)?),
-                negate_b: u.bit(19),
-                c: BlendOperandC(u.enum_value("Alpha.C", 20, 3, |v| BlendOperandC(v).is_known(), BlendOperandC::XML_NAME)?),
-                invert_c: u.bit(23),
-            },
-            color_mask: u.narrow("Color Mask", u.uint(28, 4))?,
-        })
-    }
-}
-
-/// `<enum name="Register File Format">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RegisterFileFormat(pub u32);
-
-impl RegisterFileFormat {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Register File Format";
-    pub const F16: Self = Self(0);
-    pub const F32: Self = Self(1);
-    pub const I32: Self = Self(2);
-    pub const U32: Self = Self(3);
-    pub const I16: Self = Self(4);
-    pub const U16: Self = Self(5);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Register File Format", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=5)
-    }
-}
-
-/// `<enum name="Blend Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BlendMode(pub u32);
-
-impl BlendMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Blend Mode";
-    pub const SHADER: Self = Self(0);
-    pub const OPAQUE: Self = Self(1);
-    pub const FIXED_FUNCTION: Self = Self(2);
-    pub const OFF: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Blend Mode", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
 /// `<struct name="Blend Shader">`, 8 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct BlendShader {
@@ -4188,26 +3658,6 @@ impl Buffer {
                 raw: u.bit(246),
             },
         })
-    }
-}
-
-/// `<enum name="Point Size Array Format">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PointSizeArrayFormat(pub u32);
-
-impl PointSizeArrayFormat {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Point Size Array Format";
-    pub const NONE: Self = Self(0);
-    pub const FP16: Self = Self(2);
-    pub const FP32: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Point Size Array Format", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 2..=3)
     }
 }
 
@@ -5753,25 +5203,6 @@ impl AfrcChroma2pPlane {
     }
 }
 
-/// `<enum name="Shader Register Allocation">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ShaderRegisterAllocation(pub u32);
-
-impl ShaderRegisterAllocation {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Shader Register Allocation";
-    pub const _64_PER_THREAD: Self = Self(0);
-    pub const _32_PER_THREAD: Self = Self(2);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Shader Register Allocation", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 2)
-    }
-}
-
 /// `<enum name="Flush to zero mode">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FlushToZeroMode(pub u32);
@@ -6197,51 +5628,6 @@ impl ColorBufferInternalFormat {
     }
 }
 
-/// `<enum name="Color Format">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ColorFormat(pub u32);
-
-impl ColorFormat {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Color Format";
-    pub const RAW8: Self = Self(0);
-    pub const RAW16: Self = Self(1);
-    pub const RAW24: Self = Self(2);
-    pub const RAW32: Self = Self(3);
-    pub const RAW48: Self = Self(4);
-    pub const RAW64: Self = Self(5);
-    pub const RAW96: Self = Self(6);
-    pub const RAW128: Self = Self(7);
-    pub const RAW192: Self = Self(8);
-    pub const RAW256: Self = Self(9);
-    pub const RAW384: Self = Self(0xa);
-    pub const RAW512: Self = Self(0xb);
-    pub const RAW768: Self = Self(0xc);
-    pub const RAW1024: Self = Self(0xd);
-    pub const RAW1536: Self = Self(0xe);
-    pub const RAW2048: Self = Self(0xf);
-    pub const R8: Self = Self(0x10);
-    pub const R8G8: Self = Self(0x11);
-    pub const R8G8B8: Self = Self(0x12);
-    pub const R8G8B8A8: Self = Self(0x13);
-    pub const R4G4B4A4: Self = Self(0x14);
-    pub const R5G6B5: Self = Self(0x15);
-    pub const R8G8B8_FROM_R8G8B8A2: Self = Self(0x16);
-    pub const R10G10B10A2: Self = Self(0x18);
-    pub const A2B10G10R10: Self = Self(0x19);
-    pub const R5G5B5A1: Self = Self(0x1c);
-    pub const A1B5G5R5: Self = Self(0x1d);
-    pub const NATIVE: Self = Self(0x1f);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Color Format", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=0x16 | 0x18..=0x19 | 0x1c..=0x1d | 0x1f)
-    }
-}
-
 /// `<enum name="Float Color Format">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FloatColorFormat(pub u32);
@@ -6272,46 +5658,6 @@ impl FloatColorFormat {
     }
 }
 
-/// `<enum name="Downsampling Accumulation Mode">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DownsamplingAccumulationMode(pub u32);
-
-impl DownsamplingAccumulationMode {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Downsampling Accumulation Mode";
-    pub const UNSIGNED_NORMALIZED_INTEGER: Self = Self(0);
-    pub const SIGNED_NORMALIZED_INTEGER: Self = Self(1);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Downsampling Accumulation Mode", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=1)
-    }
-}
-
-/// `<enum name="Sample Layout">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SampleLayout(pub u32);
-
-impl SampleLayout {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Sample Layout";
-    pub const ORDERED_4X_GRID: Self = Self(0);
-    pub const ROTATED_4X_GRID: Self = Self(1);
-    pub const D3D_8X_GRID: Self = Self(2);
-    pub const D3D_16X_GRID: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Sample Layout", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
 /// `<enum name="ZS Format">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ZsFormat(pub u32);
@@ -6334,24 +5680,6 @@ impl ZsFormat {
     }
 }
 
-/// `<enum name="ZS Preload Format">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ZsPreloadFormat(pub u32);
-
-impl ZsPreloadFormat {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "ZS Preload Format";
-    pub const D32_S8X24: Self = Self(4);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "ZS Preload Format", zero_named: false };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 4)
-    }
-}
-
 /// `<enum name="S Format">`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SFormat(pub u32);
@@ -6368,111 +5696,6 @@ impl SFormat {
     /// One of the values v10.xml names.
     pub const fn is_known(self) -> bool {
         matches!(self.0, 1 | 4)
-    }
-}
-
-/// `<enum name="Tie-Break Rule">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TieBreakRule(pub u32);
-
-impl TieBreakRule {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Tie-Break Rule";
-    pub const _0_IN_180_OUT: Self = Self(0);
-    pub const _0_OUT_180_IN: Self = Self(1);
-    pub const MINUS_180_IN_0_OUT: Self = Self(2);
-    pub const MINUS_180_OUT_0_IN: Self = Self(3);
-    pub const _90_IN_270_OUT: Self = Self(4);
-    pub const _90_OUT_270_IN: Self = Self(5);
-    pub const MINUS_90_IN_90_OUT: Self = Self(6);
-    pub const MINUS_90_OUT_90_IN: Self = Self(7);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Tie-Break Rule", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=7)
-    }
-}
-
-/// `<struct name="RT Buffer">`, 16 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct RtBuffer {
-    /// `Base`: bits 0..=63.
-    pub base: u64,
-    /// `Row Stride`: bits 64..=95.
-    pub row_stride: u32,
-    /// `Surface Stride`: bits 96..=127.
-    pub surface_stride: u32,
-}
-
-impl RtBuffer {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "RT Buffer";
-    /// Bytes, as Mesa's `MALI_RT_BUFFER_LENGTH`.
-    pub const LENGTH: usize = 16;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 16], PackError> {
-        let mut p = Packer::<4, 3>::new(Self::XML_NAME);
-        p.uint("Base", 0, 64, self.base)?;
-        p.uint("Row Stride", 64, 32, u64::from(self.row_stride))?;
-        p.uint("Surface Stride", 96, 32, u64::from(self.surface_stride))?;
-        p.finish()
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 16]) -> Result<Self, PackError> {
-        const OWNED: [u32; 4] = [0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff];
-        let u = Unpacker::<4>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(RtBuffer {
-            base: u.uint(0, 64),
-            row_stride: u.narrow("Row Stride", u.uint(64, 32))?,
-            surface_stride: u.narrow("Surface Stride", u.uint(96, 32))?,
-        })
-    }
-}
-
-/// `<enum name="Sample Pattern">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SamplePattern(pub u32);
-
-impl SamplePattern {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Sample Pattern";
-    pub const SINGLE_SAMPLED: Self = Self(0);
-    pub const ORDERED_4X_GRID: Self = Self(1);
-    pub const ROTATED_4X_GRID: Self = Self(2);
-    pub const D3D_8X_GRID: Self = Self(3);
-    pub const D3D_16X_GRID: Self = Self(4);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Sample Pattern", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=4)
-    }
-}
-
-/// `<enum name="Z Internal Format">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ZInternalFormat(pub u32);
-
-impl ZInternalFormat {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "Z Internal Format";
-    pub const D16: Self = Self(0);
-    pub const D24: Self = Self(1);
-    pub const D32: Self = Self(2);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "Z Internal Format", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=2)
     }
 }
 
@@ -7177,107 +6400,6 @@ impl ZsCrcExtension {
                 row_stride: if m28 { u.narrow("S.Row Stride", u.uint(448, 32))? } else { 0 },
                 surface_stride: if m29 { u.narrow("S.Surface Stride", u.uint(480, 32))? } else { 0 },
             },
-        })
-    }
-}
-
-/// `<enum name="YUV Conv K6">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvConvK6(pub u32);
-
-impl YuvConvK6 {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Conv K6";
-    pub const _0: Self = Self(0);
-    pub const _16: Self = Self(1);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Conv K6", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=1)
-    }
-}
-
-/// `<enum name="YUV Conv K7 Clamp">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvConvK7Clamp(pub u32);
-
-impl YuvConvK7Clamp {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Conv K7 Clamp";
-    pub const MINUS_128_TO_127: Self = Self(0);
-    pub const MINUS_112_TO_111: Self = Self(1);
-    pub const _0_TO_255: Self = Self(2);
-    pub const _16_TO_239: Self = Self(3);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Conv K7 Clamp", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=3)
-    }
-}
-
-/// `<enum name="YUV Conv K8">`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct YuvConvK8(pub u32);
-
-impl YuvConvK8 {
-    /// The name v10.xml gives this enum.
-    pub const XML_NAME: &'static str = "YUV Conv K8";
-    pub const _220: Self = Self(0);
-    pub const _256: Self = Self(1);
-
-    /// The name and whether zero is one of the values, for the packer.
-    pub const DEF: EnumDef = EnumDef { name: "YUV Conv K8", zero_named: true };
-
-    /// One of the values v10.xml names.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=1)
-    }
-}
-
-/// `<struct name="RT Clear">`, 16 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct RtClear {
-    /// `Color 0`: bits 0..=31.
-    pub color_0: u32,
-    /// `Color 1`: bits 32..=63.
-    pub color_1: u32,
-    /// `Color 2`: bits 64..=95.
-    pub color_2: u32,
-    /// `Color 3`: bits 96..=127.
-    pub color_3: u32,
-}
-
-impl RtClear {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "RT Clear";
-    /// Bytes, as Mesa's `MALI_RT_CLEAR_LENGTH`.
-    pub const LENGTH: usize = 16;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 16], PackError> {
-        let mut p = Packer::<4, 4>::new(Self::XML_NAME);
-        p.uint("Color 0", 0, 32, u64::from(self.color_0))?;
-        p.uint("Color 1", 32, 32, u64::from(self.color_1))?;
-        p.uint("Color 2", 64, 32, u64::from(self.color_2))?;
-        p.uint("Color 3", 96, 32, u64::from(self.color_3))?;
-        p.finish()
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 16]) -> Result<Self, PackError> {
-        const OWNED: [u32; 4] = [0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff];
-        let u = Unpacker::<4>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(RtClear {
-            color_0: u.narrow("Color 0", u.uint(0, 32))?,
-            color_1: u.narrow("Color 1", u.uint(32, 32))?,
-            color_2: u.narrow("Color 2", u.uint(64, 32))?,
-            color_3: u.narrow("Color 3", u.uint(96, 32))?,
         })
     }
 }
@@ -8806,64 +7928,6 @@ impl TilerHeap {
     }
 }
 
-/// `<struct name="Tiler Weights">`, 32 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct TilerWeights {
-    /// `Weight0`: bits 16..=31.
-    pub weight0: u32,
-    /// `Weight1`: bits 48..=63.
-    pub weight1: u32,
-    /// `Weight2`: bits 80..=95.
-    pub weight2: u32,
-    /// `Weight3`: bits 112..=127.
-    pub weight3: u32,
-    /// `Weight4`: bits 144..=159.
-    pub weight4: u32,
-    /// `Weight5`: bits 176..=191.
-    pub weight5: u32,
-    /// `Weight6`: bits 208..=223.
-    pub weight6: u32,
-    /// `Weight7`: bits 240..=255.
-    pub weight7: u32,
-}
-
-impl TilerWeights {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "Tiler Weights";
-    /// Bytes, as Mesa's `MALI_TILER_WEIGHTS_LENGTH`.
-    pub const LENGTH: usize = 32;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 32], PackError> {
-        let mut p = Packer::<8, 8>::new(Self::XML_NAME);
-        p.uint("Weight0", 16, 16, u64::from(self.weight0))?;
-        p.uint("Weight1", 48, 16, u64::from(self.weight1))?;
-        p.uint("Weight2", 80, 16, u64::from(self.weight2))?;
-        p.uint("Weight3", 112, 16, u64::from(self.weight3))?;
-        p.uint("Weight4", 144, 16, u64::from(self.weight4))?;
-        p.uint("Weight5", 176, 16, u64::from(self.weight5))?;
-        p.uint("Weight6", 208, 16, u64::from(self.weight6))?;
-        p.uint("Weight7", 240, 16, u64::from(self.weight7))?;
-        p.finish()
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 32]) -> Result<Self, PackError> {
-        const OWNED: [u32; 8] = [0xffff_0000, 0xffff_0000, 0xffff_0000, 0xffff_0000, 0xffff_0000, 0xffff_0000, 0xffff_0000, 0xffff_0000];
-        let u = Unpacker::<8>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(TilerWeights {
-            weight0: u.narrow("Weight0", u.uint(16, 16))?,
-            weight1: u.narrow("Weight1", u.uint(48, 16))?,
-            weight2: u.narrow("Weight2", u.uint(80, 16))?,
-            weight3: u.narrow("Weight3", u.uint(112, 16))?,
-            weight4: u.narrow("Weight4", u.uint(144, 16))?,
-            weight5: u.narrow("Weight5", u.uint(176, 16))?,
-            weight6: u.narrow("Weight6", u.uint(208, 16))?,
-            weight7: u.narrow("Weight7", u.uint(240, 16))?,
-        })
-    }
-}
-
 /// `<struct name="Tiler State">`, 64 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct TilerState {
@@ -9044,82 +8108,6 @@ impl TilerContext {
                 word6: u.narrow("Private state.Word6", u.uint(960, 32))?,
                 word7: u.narrow("Private state.Word7", u.uint(992, 32))?,
             },
-        })
-    }
-}
-
-/// `<struct name="Framebuffer Padding">`, 64 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct FramebufferPadding;
-
-impl FramebufferPadding {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "Framebuffer Padding";
-    /// Bytes, as Mesa's `MALI_FRAMEBUFFER_PADDING_LENGTH`.
-    pub const LENGTH: usize = 64;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 64], PackError> {
-        Ok([0; 64])
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 64]) -> Result<Self, PackError> {
-        const OWNED: [u32; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let _u = Unpacker::<16>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(Self)
-    }
-}
-
-/// `<struct name="Framebuffer pointer">`, 8 bytes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FramebufferPointer {
-    /// `Type`: bits 0..=0.
-    pub type_: bool,
-    /// `ZS CRC Extension present`: bits 1..=1.
-    pub zs_crc_extension_present: bool,
-    /// `Render target count`: bits 2..=5, minus(1).
-    pub render_target_count: u32,
-    /// `Pointer`: bits 6..=63, shr(6).
-    pub pointer: u64,
-}
-
-impl Default for FramebufferPointer {
-    fn default() -> Self {
-        Self {
-            type_: true,
-            zs_crc_extension_present: Default::default(),
-            render_target_count: Default::default(),
-            pointer: Default::default(),
-        }
-    }
-}
-
-impl FramebufferPointer {
-    /// The name v10.xml gives this struct.
-    pub const XML_NAME: &'static str = "Framebuffer pointer";
-    /// Bytes, as Mesa's `MALI_FRAMEBUFFER_POINTER_LENGTH`.
-    pub const LENGTH: usize = 8;
-
-    /// The descriptor's bytes, or the first field that does not fit.
-    pub fn pack(&self) -> Result<[u8; 8], PackError> {
-        let mut p = Packer::<2, 4>::new(Self::XML_NAME);
-        p.put("Type", 0, 1, u64::from(self.type_))?;
-        p.put("ZS CRC Extension present", 1, 1, u64::from(self.zs_crc_extension_present))?;
-        p.uint_minus("Render target count", 2, 4, u64::from(self.render_target_count), 1)?;
-        p.uint_shr("Pointer", 6, 58, self.pointer, 6)?;
-        p.finish()
-    }
-
-    /// The fields of a packed descriptor; refuses a set bit no field owns.
-    pub fn unpack(bytes: &[u8; 8]) -> Result<Self, PackError> {
-        const OWNED: [u32; 2] = [0xffff_ffff, 0xffff_ffff];
-        let u = Unpacker::<2>::new(Self::XML_NAME, bytes, &OWNED)?;
-        Ok(FramebufferPointer {
-            type_: u.bit(0),
-            zs_crc_extension_present: u.bit(1),
-            render_target_count: u.narrow("Render target count", u.uint_minus("Render target count", 2, 4, 1)?)?,
-            pointer: u.uint_shr("Pointer", 6, 58, 6)?,
         })
     }
 }
