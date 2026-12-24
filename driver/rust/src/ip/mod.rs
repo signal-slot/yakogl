@@ -33,6 +33,11 @@ pub mod dw_wdt;
 pub mod hdptx;
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx8mp_hdmi_phy;
+/// NXP's classic i.MX I2C controller as a polled master (the i.MX 8M
+/// Nano's I2C1-I2C4), with `ip::adv7535`'s bus over it. Host tests only
+/// until the imx8mn feature exists.
+#[cfg(test)]
+pub mod imx_i2c;
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx_pwm;
 /// The i.MX WDOG, armed by an image that no earlier stage may have armed.
