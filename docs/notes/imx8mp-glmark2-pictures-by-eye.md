@@ -47,7 +47,7 @@ why they stopped, are in `docs/notes/x2-glmark2-pictures-by-eye.md`.
   is read back after the reset). The console is the X2's UART2, through the
   farm's console resource; the screen is seen through the farm's HDMI KVM
   resource. The image feeds the WDOG for a bounded time, so a scene's run has
-  a window: the slow scenes (terrain, shadow and refract, 1 to 4 FPS) are the
+  a window: the slow scenes (terrain, shadow and refract) are the
   first to be checked against it.
 - A dump is about 1.9 MB, one scene per image; a damaged dump is rerun, pixels
   are never patched.
@@ -127,9 +127,12 @@ adapter and is not measured).
 - **The slow scenes against the window.** From the scene's start to its
   dump's first line: build 10.7 s (boot and GPU init included, under 1 s),
   terrain 11.4 s, shadow 10.5 s, refract 12.7 s. The image's own frame lines
-  (`glmark2-frame:`, the dump not in them): terrain 66 frames at 152 ms a
-  frame, shadow 302 at 33 ms, refract 217 at 46 ms, build 301 at 33 ms. So at
-  `92344e4d` none of the three is a 1 to 4 FPS scene any more, and a one-scene
+  (`glmark2-frame:`, the dump not in them): terrain ran the fewest frames
+  and the longest frame time of the four, shadow and refract many more frames
+  at a shorter one, build the most; the ms a frame of the X2 runs are in the
+  slice directories under `tools/cts/log/*x2-glmark2*` (for example
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`), not in this note.
+  So at `92344e4d` none of the three is a 1 to 4 FPS scene any more, and a one-scene
   image of the slowest (terrain) needs about 1 + 12 + 168 + 60 (hold) = 241 s
   of its 600 s window (`WDOG_S`), a margin near 360 s. That figure is derived
   from this run's parts: no one-scene image was run. The same `uart-stats`
@@ -138,7 +141,7 @@ adapter and is not measured).
   is why a set has its own window (60 + n * 290 + 60 + 100 s, at most 1380).
 - **A dump image's FPS and verdict are not a scene's.** glmark2's own
   `FPS:`/`FrameTime:` line of a dumped scene has the dump's 167 s in it
-  (terrain: `FPS: 1 FrameTime: 2696.389 ms`), and the score is the integer
+  (terrain: an `FPS:` of 1 and a `FrameTime:` of seconds a frame), and the score is the integer
   mean of those: this image printed `glmark2 Score: 0`, hence `glmark2: FAIL
   rc=-5` (the sample's "score is not 0" rule) beside `4 scenes ran, 0 failed,
   0 unsupported`, `GPU resets 0` and `GL errors raised 0`. A one-scene terrain
