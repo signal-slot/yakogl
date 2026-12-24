@@ -957,7 +957,7 @@ pub const GLES_MAX_TARGETS: usize = 4;
 /// ([`draw_targets`]). The GL core's arrays hold [`GLES_MAX_TARGETS`]; a
 /// back end that writes fewer keeps the points past its count unnamed, so
 /// nothing is advertised that it cannot draw. ES 3.0 asks for 4 (Table
-/// 6.34); the V3D stays at 3 until its own half lands:
+/// 6.34):
 ///
 /// - PowerVR: four in the ES 3.0 report: four end-of-tile pairs and four
 ///   PBE states (`PVR_RENDER_MAX_RT`, driver/src/pvr_render.h;
@@ -972,8 +972,11 @@ pub const GLES_MAX_TARGETS: usize = 4;
 ///   (docs/notes/gc-mrt4-board-check.md; the -mrt4knob slices under
 ///   tools/cts/log/). Three in the ES 2.0 report (`report-es2`), as on the
 ///   PowerVR.
-/// - V3D: the TLB takes targets 0-3 and the compiler writes four
-///   (`MAX_RTS`), but no board has drawn four.
+/// - V3D: four in the ES 3.0 report: the TLB takes targets 0-3 and the
+///   compiler writes four (`MAX_RTS`), drawn on the reTerminal (CM4,
+///   BCM2711 / V3D 4.2; docs/notes/mrt4-v3d-pvr.md section 6.2, the
+///   -mrt4knob slices under tools/cts/log/). Three in the ES 2.0 report
+///   (`report-es2`), as on the PowerVR.
 /// - Mali-G610: one (`mali::backend::DRAW_TARGETS`): the skeleton draws
 ///   nothing.
 pub const DRAW_TARGETS: usize = {
@@ -987,7 +990,11 @@ pub const DRAW_TARGETS: usize = {
     }
     #[cfg(feature = "gpu-v3d")]
     {
-        3
+        if cfg!(feature = "report-es2") {
+            3
+        } else {
+            4
+        }
     }
     #[cfg(feature = "gpu-powervr")]
     {

@@ -238,8 +238,10 @@ impl Case {
     fn locations(&self) -> Vec<(usize, u32)> {
         self.outputs.iter().enumerate().flat_map(|(n, o)| (0..o.vectors()).map(move |e| (n, e))).collect()
     }
-    /// The V3D draws it: two or three targets (DRAW_TARGETS is 3) and no
-    /// format of GL_EXT_color_buffer_float.
+    /// The V3D drew it at the board run: two or three targets (DRAW_TARGETS
+    /// was 3 then; it is 4 since plan #505, and the four-target seeds are
+    /// tests/es3_mrt4_fragout_random_v3d.rs's) and no format of
+    /// GL_EXT_color_buffer_float.
     fn drawn(&self) -> bool {
         !self.rc14() && !self.not_supported()
     }

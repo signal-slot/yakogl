@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The V3D back end's draw-buffer and colour-attachment limit of 3 (plan 399,
-//! item fr2-pin; #1261).
+//! The V3D back end's draw-buffer and colour-attachment limit (plan 399,
+//! item fr2-pin; #1261; plan #505 item v3d-flip-5).
 //!
-//! `backend::DRAW_TARGETS` is 3 for the V3D, so the GL core answers
-//! GL_MAX_DRAW_BUFFERS = GL_MAX_COLOR_ATTACHMENTS = 3 and a GLSL ES 3.00
-//! fragment shader with four outputs (`layout(location = 0..3) out vec4`)
-//! does not link: the dEQP `fragment_out` cases of Pi 4 image FR2 that use
-//! four outputs end that way. ES 3.0 asks for a minimum of 4; the `#[ignore]`d
-//! test holds that result for the mrt4 work (DRAW_TARGETS = 4 for the V3D).
+//! `backend::DRAW_TARGETS` is 4 for the V3D in the ES 3.0 report (drawn on
+//! the reTerminal, docs/notes/mrt4-v3d-pvr.md section 6.2), so the GL core
+//! answers GL_MAX_DRAW_BUFFERS = GL_MAX_COLOR_ATTACHMENTS = 4, ES 3.0's
+//! minimum, and a GLSL ES 3.00 fragment shader with four outputs
+//! (`layout(location = 0..3) out vec4`) links. At three (the count before
+//! the flip, stood in with `backend::HOST_DRAW_TARGETS`) such a shader does
+//! not link: the dEQP `fragment_out` cases of Pi 4 image FR2 that use four
+//! outputs ended that way.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_draw_buffers_limit_v3d
@@ -124,7 +126,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
-/// The one context, on the build's own `DRAW_TARGETS` (3 for the V3D).
+/// The one context, on the build's own `DRAW_TARGETS` (4 for the V3D).
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
@@ -194,27 +196,29 @@ fn limit(pname: GLenum) -> GLint {
     n
 }
 
-/// `backend::DRAW_TARGETS` of the V3D is 3, for both queries.
+/// `backend::DRAW_TARGETS` of the V3D is 4, for both queries.
 #[test]
-fn max_draw_buffers_and_color_attachments_read_3() {
+fn max_draw_buffers_and_color_attachments_read_4() {
     let _g = context();
-    assert_eq!(backend::DRAW_TARGETS, 3);
-    assert_eq!(limit(GL_MAX_DRAW_BUFFERS), 3);
-    assert_eq!(limit(GL_MAX_COLOR_ATTACHMENTS), 3);
+    assert_eq!(backend::DRAW_TARGETS, 4);
+    assert_eq!(limit(GL_MAX_DRAW_BUFFERS), 4);
+    assert_eq!(limit(GL_MAX_COLOR_ATTACHMENTS), 4);
 }
 
-/// Four outputs do not link, and the log names the limit (dEQP FR2).
+/// At three draw targets (the stand-in), four outputs do not link, and the
+/// log names the limit (dEQP FR2 before the flip).
 #[test]
-fn four_fragment_outputs_fail_to_link_naming_the_draw_buffer_limit() {
+fn four_fragment_outputs_fail_to_link_at_three_naming_the_draw_buffer_limit() {
     let _g = context();
+    backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
     let (ok, log) = link_four_outputs();
+    backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
     assert_eq!(ok, 0, "linked: {log:?}");
     assert!(log.contains("beyond the 3 draw buffers"), "{log:?}");
 }
 
-/// ES 3.0's minimum of 4, held for the mrt4 work (DRAW_TARGETS = 4 for the V3D).
+/// ES 3.0's minimum of 4: the build's own count, and four outputs link.
 #[test]
-#[ignore = "mrt4: V3D DRAW_TARGETS is 3 until the mrt4 work raises it to 4 (docs/notes/v3d-fragment-out.md G5)"]
 fn es3_minimum_of_four_draw_buffers_and_four_outputs_link() {
     let _g = context();
     assert_eq!(limit(GL_MAX_DRAW_BUFFERS), 4);

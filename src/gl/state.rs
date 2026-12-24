@@ -3222,13 +3222,18 @@ mod tests {
         }
         let outputs = if fifteen { 64 } else { vectors * 4 };
         assert_eq!(geti1(GL_MAX_VERTEX_OUTPUT_COMPONENTS), outputs);
-        /* every colour attachment: three, and four on the Mali, the
-         * PowerVR and the GC7000, whose draws write four targets
+        /* every colour attachment: four on the Mali, the PowerVR, the
+         * GC7000 and the V3D, whose draws write four targets
          * (`backend::DRAW_TARGETS`; this test is the ES 3.0 report's, the
-         * PowerVR's and the GC7000's ES 2.0 report stays at three); the
-         * query itself is ES 3.0's (see es2_has_no_draw_buffer_queries) */
+         * PowerVR's, the GC7000's and the V3D's ES 2.0 report stays at
+         * three); the query itself is ES 3.0's (see
+         * es2_has_no_draw_buffer_queries) */
         let targets =
-            if cfg!(any(feature = "gpu-mali", feature = "gpu-powervr", feature = "gpu-vivante")) { 4 } else { 3 };
+            if cfg!(any(feature = "gpu-mali", feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d")) {
+                4
+            } else {
+                3
+            };
         if !crate::REPORT_ES2 {
             assert_eq!(geti1(GL_MAX_DRAW_BUFFERS), targets);
         }

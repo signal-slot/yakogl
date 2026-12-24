@@ -34,9 +34,9 @@ fn colour_attachments_one_and_two_are_their_own_slots() {
 /// The V3D and the GC7000 write every colour attachment a draw names
 /// (the V3D's MRT steps 1-3, docs/online-shaderc/v3d-backend.md; the
 /// GC7000's 8-RT bank, vivante/backend.rs `mrt_targets`): every draw buffer
-/// up to GL_MAX_DRAW_BUFFERS (`backend::DRAW_TARGETS`: 3 on the V3D until
-/// its four-target half lands, 4 on the GC7000 in the ES 3.0 report and 3
-/// in its ES 2.0 report) is taken, and one more is past it.
+/// up to GL_MAX_DRAW_BUFFERS (`backend::DRAW_TARGETS`: 4 on the V3D and the
+/// GC7000 in the ES 3.0 report and 3 in their ES 2.0 report) is taken, and
+/// one more is past it.
 #[cfg(any(feature = "gpu-v3d", feature = "gpu-vivante"))]
 #[test]
 fn the_v3d_and_the_gc7000_take_every_draw_buffer() {
