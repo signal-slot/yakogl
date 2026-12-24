@@ -10,8 +10,8 @@
 //! A GPU chain is glGenerateMipmap of an uploaded RGBA8 texture (as in
 //! gc_mipmap_gpu.rs); a CPU-filtered call is the back end's
 //! `generate_mipmap` refusing a texture that is not RGBA8; a CPU tiled copy
-//! is a vertex-stage sample of an uploaded texture (gc_tiled_copy_reuse.rs,
-//! whose stand-in OSAL this is).
+//! is a vertex-stage sample of an uploaded texture (gc_tiled_storage_upload.rs,
+//! whose stand-in OSAL this is; a vertex-sampled 2D texture is not owned yet, issue #24).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_fallback_stats
@@ -209,6 +209,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -217,6 +218,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -449,7 +451,7 @@ fn the_getter_answers_0_and_rejects_a_null_pointer() {
 }
 
 #[test]
-fn mip_chains_cpu_mip_calls_and_tiled_copy_bytes_count_since_boot() {
+fn mip_chains_cpu_mip_calls_and_copy_bytes_count_since_boot() {
     let mut end_of_first = YakoglGcFallbackStats::default();
     on_gc7000(|| {
         let s0 = stats();

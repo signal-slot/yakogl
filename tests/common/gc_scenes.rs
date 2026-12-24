@@ -246,7 +246,7 @@ pub struct StreamTally {
     /// copy back.
     pub rs_from_tiled: u32,
     /// RS jobs whose destination is TILED (`DEST_TILED`): a shadow's tile-in,
-    /// or a texture's RS tiled copy (`tiled_copy.rs`).
+    /// or a texture's RS tiled copy (a derived copy of a vertex-sampled map).
     pub rs_to_tiled: u32,
     /// Draws, and those with `PE_DEPTH_CONFIG` `EARLY_Z` set.
     pub draws: u32,
@@ -629,6 +629,7 @@ pub fn run_full(
         yakogl::backend::g_backend = counted_table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -681,6 +682,7 @@ pub fn run_full(
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {

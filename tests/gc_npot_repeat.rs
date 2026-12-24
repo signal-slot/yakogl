@@ -30,9 +30,8 @@
 //!   `chipMinorFeatures1_NON_POWER_OF_TWO`, common.xml.h:181, not a
 //!   descriptor field, so "no stray bit" is the whole NPOT check);
 //! - that the descriptor's level addresses, stride and slice reach the texels
-//!   the application uploaded (the GL core's storage for 2D; the back end's
-//!   4x4-tiled copy for a cube, `tiled_copy.rs`, which an NPOT cube face
-//!   always takes).
+//!   the application uploaded (the GL core's storage for 2D; the owned 4x4-tiled
+//!   storage of `vivante::owned` for a cube, with no tiled copy beside it).
 //!
 //! What it cannot see: the GPU. Whether the texture unit wraps at the SIZE
 //! field (127), not at the padded storage (128), is the board's answer; the
@@ -51,6 +50,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -61,7 +61,9 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
+use yakogl::vivante::tiled_texels::tiled_offset;
 
 /* ---- register meaning, from the rnndb headers --------------------------------------
  *
@@ -329,6 +331,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -337,6 +340,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -394,8 +398,7 @@ fn program(vs: &str, fs: &str) -> GLuint {
 }
 
 const VS: &str = "attribute vec4 p;\nvarying vec2 v;\nvoid main() { v = p.xy * 0.5 + 0.5; gl_Position = p; }\n";
-const FS_2D: &str =
-    "precision mediump float;\nuniform sampler2D s;\nvarying vec2 v;\nvoid main() { gl_FragColor = texture2D(s, v); }\n";
+const FS_2D: &str = "precision mediump float;\nuniform sampler2D s;\nvarying vec2 v;\nvoid main() { gl_FragColor = texture2D(s, v); }\n";
 const FS_CUBE: &str = "precision mediump float;\nuniform samplerCube s;\nvarying vec2 v;\nvoid main() { gl_FragColor = textureCube(s, vec3(v * 2.0 - 1.0, 1.0)); }\n";
 
 static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
@@ -546,10 +549,10 @@ fn assert_sampler(shape: &str, s: &Sampled, e: &Expect) {
     let d = &s.desc;
     let (w, h) = e.size;
     let hw_type = if e.cube { TYPE_CUBE_MAP } else { TYPE_2D };
-    /* A cube face that is not a multiple of 4 wide is sampled from the back
-     * end's 4x4-tiled copy (tiled_copy.rs `wanted`: the linear face step
-     * stride * h is not the tile-padded align4(w) * align4(h)); a plain 2D
-     * texture is sampled where the GL core stored it. */
+    /* A cube is one owned TILED resource (vivante::owned, issue #24): its
+     * descriptor is ADDRESSING TILED with HALIGN SIXTEEN, and no tiled copy
+     * stands beside it; a plain 2D texture is sampled where the GL core
+     * stored it. */
     let addressing = if e.cube { ADDRESSING_TILED } else { ADDRESSING_LINEAR };
     assert_eq!(
         d[D_CONFIG0],
@@ -575,8 +578,12 @@ fn assert_sampler(shape: &str, s: &Sampled, e: &Expect) {
     assert_eq!(d[D_CONFIG2], 0x0003_0000, "[{shape}] TEXDESC_CONFIG2 is the blob's constant");
     assert_eq!(
         d[D_CONFIG1],
-        (1 << 12) | (2 << 16) | (3 << 20) | if e.cube && !yakogl::REPORT_ES2 { 1 << 25 } else { 0 },
-        "[{shape}] TEXDESC_CONFIG1: FORMAT_EXT 0, swizzle R,G,B,A (bits 8-23), no TEXTURE_ARRAY, SEAMLESS_CUBE_MAP (bit 25) for a cube in an ES 3.0 build only, HALIGN 0"
+        (1 << 12)
+            | (2 << 16)
+            | (3 << 20)
+            | if e.cube && !yakogl::REPORT_ES2 { 1 << 25 } else { 0 }
+            | if e.cube { GC_TEXTURE_HALIGN_SIXTEEN << 26 } else { 0 },
+        "[{shape}] TEXDESC_CONFIG1: FORMAT_EXT 0, swizzle R,G,B,A (bits 8-23), no TEXTURE_ARRAY, SEAMLESS_CUBE_MAP (bit 25) for a cube in an ES 3.0 build only, HALIGN (bits 26-27) SIXTEEN for an owned cube"
     );
     assert_eq!(d[D_VOLUME], 0, "[{shape}] TEXDESC_VOLUME: log2 of depth 1");
     assert_eq!(d[D_3D_CONFIG], 1, "[{shape}] TEXDESC_3D_CONFIG.DEPTH (bits 0-13): a cube's six faces are not a depth");
@@ -616,23 +623,23 @@ fn assert_linear_level(shape: &str, s: &Sampled, level: usize, w: u32, h: u32, l
     }
 }
 
-/// Every texel of every face of a tiled cube reads back where the descriptor
-/// and the 4x4-tile layout (tiled_copy.rs `tiled_offset`) say.
+/// Every texel of every face of an owned tiled cube reads back where the
+/// descriptor and `owned::layout_of`'s layout say, and the descriptor's
+/// address is the owned storage's own (no tiled copy).
 fn assert_tiled_cube(shape: &str, s: &Sampled, size: u32) {
-    let tw = size.next_multiple_of(4);
-    assert_eq!(s.stride(), u64::from(tw) * 4, "[{shape}] TEXDESC_LINEAR_STRIDE of a tiled copy: align4({size}) texels");
-    assert_eq!(
-        s.slice(),
-        u64::from(tw) * u64::from(tw) * 4,
-        "[{shape}] TEXDESC_SLICE: the step between faces is align4(w) * align4(h) texels"
-    );
+    let lay = owned::layout_of(GLES_TEXTYPE_CUBE, GLES_TEXFMT_RGBA8, size, size, 6, 1).expect("an RGBA8 cube is owned");
+    let lv = lay.level[0];
+    assert_eq!(s.stride(), u64::from(lv.pitch), "[{shape}] TEXDESC_LINEAR_STRIDE: the owned level's pitch");
+    assert_eq!(s.slice(), u64::from(lv.layer_stride), "[{shape}] TEXDESC_SLICE: the owned layer step");
+    assert_eq!(lv.padded_width % 16, 0, "[{shape}] HALIGN SIXTEEN pads the rows to 16 texels");
+    let tw = lv.padded_width;
     for f in 0..6u32 {
         for y in 0..size {
             for x in 0..size {
-                let tile = u64::from(y / 4) * u64::from(tw / 4) + u64::from(x / 4);
-                let within = u64::from((y % 4) * 4 + x % 4);
-                let at = s.lod_addr(0) + u64::from(f) * s.slice() + (tile * 16 + within) * 4;
-                assert_eq!(texel_at(at), texel(x, y, f, 0), "[{shape}] face {f} texel ({x},{y}) in the tiled copy");
+                let at = s.lod_addr(0)
+                    + (lay.layer_offset(0, f) - lay.layer_offset(0, 0)) as u64
+                    + tiled_offset(x, y, tw, 4) as u64;
+                assert_eq!(texel_at(at), texel(x, y, f, 0), "[{shape}] face {f} texel ({x},{y}) in the owned storage");
             }
         }
     }
