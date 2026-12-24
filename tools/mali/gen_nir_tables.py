@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Generate the shader NIR's tables from Mesa's own Python files, in Rust.
 
-    tools/mali/gen_nir_tables.py <mesa-26.2.1 tree> --out <dir>
+    tools/mali/gen_nir_tables.py <mesa-26.2.1 tree> --out <dir> [--arch 10|7]
 
 The shader NIR (src/shaderc/online/nir/, docs/notes/mali-shader-nir.md
 section 3.3) runs Mesa's NIR passes; the Mali's own table, rules_bifrost.rs,
@@ -32,6 +32,17 @@ have, two Mesa names that give one Rust name.
 The later parts of the note's generator (the rule tables, the constant
 folds) are more entries of OUTPUTS: a function from the loaded `Mesa` to the
 text of one file.
+
+--arch 7 evaluates the conditions against the Mali-G31's options instead
+(arch 7, Bifrost: pan_compiler.c:85-91 gives arch 6 and 7 the table
+bifrost_nir_options_v6, which differs from the v9 one in
+lower_int64_options and the has_*dot_4x8 flags, bifrost_compile.h:80-164),
+and adds bifrost_nir_opt_boolean_bitwise to the passes whose replacements
+close REACHABLE (bi_optimize_late runs it below arch 9 only,
+bifrost_nir.c:346-348). The tables are written for arch 10, the default;
+the gate row (tools/gate/rows/mali-snir-tables.sh) checks that the arch-7
+run makes the same tables, so that one set serves both arches; only the
+counts in a pass's header comment may differ.
 """
 
 import os
@@ -90,12 +101,21 @@ INTRINSICS = [
     'decl_reg', 'load_reg', 'store_reg',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
+    # arch 7 (Bifrost, the Mali-G31): pan_nir_lower_vs_outputs' descriptor
+    # store (pan_nir_lower_vs_outputs.c:103-117 build_attr_desc_write),
+    # pan_nir_lower_fs_inputs' LD_VAR loads (pan_nir_lower_fs_inputs.c:80-92)
+    # and pan_nir_lower_tex's Bifrost look-ups (pan_nir_lower_tex.c:202-420)
+    'lea_attr_pan', 'load_raw_vertex_id_pan', 'store_global_cvt_pan', 'load_var_flat_pan',
+    'texs_2d_pan', 'texs_cube_pan', 'texc0_pan', 'texc1_pan', 'texc2_pan',
 ]
 
 # The Mali-G610 is arch 10; pan_compiler.c:94-97 gives arch 9 and 10 the
-# table bifrost_nir_options_v9 (bifrost_compile.h DEFINE_OPTIONS).
+# table bifrost_nir_options_v9 (bifrost_compile.h DEFINE_OPTIONS), and
+# :88-91 arch 6 and 7 (the Mali-G31) bifrost_nir_options_v6. --arch picks
+# one; main sets these two.
+OPTIONS_TABLES = {10: 'bifrost_nir_options_v9', 7: 'bifrost_nir_options_v6'}
 GPU_ARCH = 10
-OPTIONS_TABLE = 'bifrost_nir_options_v9'
+OPTIONS_TABLE = OPTIONS_TABLES[GPU_ARCH]
 # bifrost_nir_lower_algebraic_late's is_kraid is pan_use_kraid(), false in a
 # build without WITH_PANFROST_RUST (pan_compiler.c:54-66).
 IS_KRAID = 0
@@ -499,7 +519,8 @@ class Mesa:
         self.passes = [(name, Pass(nir_algebraic, rules)) for name, rules in (
             ('nir_opt_algebraic', ns['optimizations']),
             ('nir_opt_algebraic_late', ns['late_optimizations']),
-            ('bifrost_nir_lower_algebraic_late', bns['algebraic_late']))]
+            ('bifrost_nir_lower_algebraic_late', bns['algebraic_late']),
+            ('bifrost_nir_opt_boolean_bitwise', bns['opt_bool_bitwise']))]
         self.enums = c_enums(tree, ENUM_HEADERS)
         fields = c_struct_fields(tree, 'src/compiler/nir/nir_shader_compiler_options.h',
                                  'nir_shader_compiler_options')
@@ -561,7 +582,8 @@ class Mesa:
         def matchable(op):
             return any(s in reach for s in convs[op]) if op in convs else op in reach
 
-        xforms = [x for _, p in self.passes for x in p.xforms]
+        xforms = [x for name, p in self.passes if name not in BIFROST_ONLY or GPU_ARCH < 9
+                  for x in p.xforms]
         changed = True
         while changed:
             changed = False
@@ -918,7 +940,14 @@ RULE_PASSES = [
     ('nir_opt_algebraic', 'rules_opt.rs', 'OPT'),
     ('nir_opt_algebraic_late', 'rules_late.rs', 'LATE'),
     ('bifrost_nir_lower_algebraic_late', 'rules_bifrost.rs', 'BIFROST'),
+    ('bifrost_nir_opt_boolean_bitwise', 'rules_bool_bitwise.rs', 'BOOL_BITWISE'),
 ]
+# The passes Mesa runs below arch 9 only, and the GPU their header names
+# (bi_optimize_late, bifrost_nir.c:346-348): they close REACHABLE only for
+# --arch 7.
+BIFROST_ONLY = {
+    'bifrost_nir_opt_boolean_bitwise': 'on the Bifrost GPUs (arch below 9, bifrost_nir.c:346-348; the Mali-G31)',
+}
 RULE_SOURCES = [
     'src/compiler/nir/nir_opt_algebraic.py and',
     'src/panfrost/compiler/bifrost/bifrost_nir_algebraic.py, read with nir_algebraic.py',
@@ -1265,7 +1294,7 @@ def gen_rule_pass(mesa, k):
     used = ['Item', 'Node', 'Pass', 'Rule', 'SearchOp']
     used += [u for u in ('ExprCond', 'VarCond') if u + '::' in body]
     out = header(fname, RULE_SOURCES, RULE_COPYRIGHTS, [
-        'The algebraic pass %s on the Mali-G610 (rules.rs has the' % name,
+        'The algebraic pass %s %s (rules.rs has the' % (name, BIFROST_ONLY.get(name, 'on the Mali-G610')),
         'types): the automaton items built of REACHABLE opcodes (item 0 the',
         'wildcard, 1 a constant), the transforms whose root is one of them and',
         'whose condition holds on a stage, in Mesa\'s order, and their values.',
@@ -1317,6 +1346,10 @@ def gen_rules_late(mesa):
 
 def gen_rules_bifrost(mesa):
     return gen_rule_pass(mesa, 2)
+
+
+def gen_rules_bool_bitwise(mesa):
+    return gen_rule_pass(mesa, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -2424,6 +2457,7 @@ OUTPUTS = [
     ('rules_opt.rs', gen_rules_opt),
     ('rules_late.rs', gen_rules_late),
     ('rules_bifrost.rs', gen_rules_bifrost),
+    ('rules_bool_bitwise.rs', gen_rules_bool_bitwise),
     ('fold.rs', gen_folds),
 ]
 
@@ -2442,6 +2476,11 @@ def summary(mesa):
 
 
 def main(argv):
+    global GPU_ARCH, OPTIONS_TABLE
+    if len(argv) == 6 and argv[4] == '--arch' and argv[5].isdigit() and int(argv[5]) in OPTIONS_TABLES:
+        GPU_ARCH = int(argv[5])
+        OPTIONS_TABLE = OPTIONS_TABLES[GPU_ARCH]
+        argv = argv[:4]
     if len(argv) != 4 or argv[2] != '--out':
         print(__doc__, file=sys.stderr)
         return 2

@@ -78,6 +78,10 @@ fn bifrost_algebraic_late(sh: &mut Shader) -> R<bool> {
     searched(super::super::bifrost_nir_lower_algebraic_late(sh))
 }
 
+fn bifrost_boolean_bitwise(sh: &mut Shader) -> R<bool> {
+    searched(super::super::bifrost_nir_opt_boolean_bitwise(sh))
+}
+
 /// `nir_opt_peephole_select`'s options in `gl_nir_opts`
 /// (gl_nir_linker.c:91-104): first limit 8 with indirect loads and
 /// expensive ALU allowed, then limit 0 with discards allowed.
@@ -143,8 +147,9 @@ pub(super) fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
     Ok(())
 }
 
-/// `bi_optimize_loop` (bifrost_nir.c:202-276) for v10, with or without
-/// `nir_opt_find_array_copies` (`allow_copies`).
+/// `bi_optimize_loop` (bifrost_nir.c:202-276) on `run.arch`, with or
+/// without `nir_opt_find_array_copies` (`allow_copies`). Below arch 9 it
+/// has no `nir_opt_if` (:259-265).
 pub(super) fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()> {
     loop {
         let mut progress = false;
@@ -179,9 +184,11 @@ pub(super) fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: boo
             run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
             run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
         }
-        progress |= run.pass(sh, "nir_opt_if", |sh| {
-            opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
-        })?;
+        if run.arch >= 9 {
+            progress |= run.pass(sh, "nir_opt_if", |sh| {
+                opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
+            })?;
+        }
         progress |= run.pass(sh, "nir_opt_phi_to_bool", opt_phi_to_bool::opt_phi_to_bool)?;
         progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
         progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
@@ -209,7 +216,9 @@ fn late_algebraic_round(run: &mut Run, sh: &mut Shader) -> R<bool> {
     Ok(p)
 }
 
-/// `bi_optimize_late` (bifrost_nir.c:279-397) for v10.
+/// `bi_optimize_late` (bifrost_nir.c:279-397) on `run.arch`: below arch 9
+/// `bifrost_nir_opt_boolean_bitwise` runs before
+/// `pan_nir_lower_bool_to_bitsize` (:346-348).
 pub(super) fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "nir_opt_shrink_stores", full_store_masks)?;
     bi_optimize_loop(run, sh, false)?;
@@ -222,6 +231,9 @@ pub(super) fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     let mut late = true;
     while late {
         late = late_algebraic_round(run, sh)?;
+    }
+    if run.arch < 9 {
+        run.pass(sh, "bifrost_nir_opt_boolean_bitwise", bifrost_boolean_bitwise)?;
     }
     run.pass(sh, "pan_nir_lower_bool_to_bitsize", lower_bool_to_bitsize)?;
     run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;

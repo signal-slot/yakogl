@@ -1,0 +1,21 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x5767fc4c, 0xd8e1dfb2, 0xa24d3203, 0x1f9a9fe8, 0x4d41f2cb, 0x1ccfff43, 0x524bddc9, 0x1e4d743d}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+known_interpolation_qualifiers: true
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v_color (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+

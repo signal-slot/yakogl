@@ -42,7 +42,7 @@
 //! of the shader.
 
 use super::io_vs::{slot, VaryingSlot};
-use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var};
+use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var, swizzle};
 use super::{
     metadata, mode, AluType, BaseType, BlockId, Builder, Cursor, InstrId, IoSemantics, Ix, Kind, NirIndex,
     NirIntrinsic, PassError, Shader, Stage, Type, Var, VarId,
@@ -275,8 +275,14 @@ fn io_offset_src(sh: &Shader, load: InstrId) -> u32 {
 /// (a flat varying, :67-77). The load's uses go to it and the load is
 /// removed (`nir_def_replace`).
 ///
-/// Refused (no reference reaches them): the `LD_VAR` form (no layout, an
-/// arch before 9, or an offset past `pan_ld_var_buf_off_size`); a load at
+/// Below arch 9 (Bifrost) it is the `LD_VAR` form instead (:78-92): a
+/// constant of the load's `base` and `load_var_pan` (with the barycentric)
+/// or `load_var_flat_pan` of it, with the load's components from x,
+/// `dest_type` the collected type and the io semantics, then a
+/// `nir_swizzle` to the load's components when it starts past x.
+///
+/// Refused (no reference reaches them): on arch 9 and up the `LD_VAR` form
+/// (no layout, or an offset past `pan_ld_var_buf_off_size`) and a load at
 /// a component other than x (the `nir_swizzle` after it); an indirect
 /// varying; a built-in input (a location before `VARYING_SLOT_VAR0`); a
 /// varying the layout lacks or has no offset for; an interpolated load
@@ -296,6 +302,17 @@ pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Optio
         let dest_type = AluType(index(sh, i, NirIndex::DestType) as u8);
         if sem.num_slots != 1 || !src_is_zero(sh, i, io_offset_src(sh, i)) {
             return refuse("an indirect varying");
+        }
+        if arch < 9 {
+            /* LD_VAR (:78-92): an interpolated load of any float size, a
+             * flat one of any type, at any component */
+            if !flat && dest_type.base() != AluType::FLOAT {
+                return refuse("an interpolated input that is not a float");
+            }
+            if sem.location < slot::VAR0 {
+                return refuse("a built-in input (gl_FragCoord, gl_PointCoord, gl_FrontFacing)");
+            }
+            return Ok(false);
         }
         if !flat && (dest_type.base() != AluType::FLOAT || dest_type.size() != 32) {
             return refuse("an interpolated input that is not a 32-bit float");
@@ -327,7 +344,49 @@ pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Optio
         Ok(false)
     })?;
 
+    if arch < 9 {
+        return intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| lower_fs_input_load_var(sh, i));
+    }
     intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| lower_fs_input_load(sh, i, varying_layout.unwrap_or(&[])))
+}
+
+/// `lower_fs_input_load` (pan_nir_lower_fs_inputs.c:18-105), the `LD_VAR`
+/// path (:78-92) and the swizzle after it (:94-100), below arch 9.
+fn lower_fs_input_load_var(sh: &mut Shader, load: InstrId) -> R<bool> {
+    let op = match intrinsic_op(sh, load) {
+        Some(NirIntrinsic::LoadInterpolatedInput) => NirIntrinsic::LoadVarPan,
+        Some(NirIntrinsic::LoadInput) => NirIntrinsic::LoadVarFlatPan,
+        _ => return Ok(false),
+    };
+    let sem = sh.io_semantics(load).unwrap_or_default();
+    let dest_type = collected_type(sh, load, sem);
+    let base = index(sh, load, NirIndex::Base);
+    let component = index(sh, load, NirIndex::Component) as u8;
+    let Kind::Intrinsic { num_components, .. } = sh.instr(load).kind else { return Ok(false) };
+    let def = sh.instr(load).def;
+    let bits = sh.def(def).bits;
+    let bary = (op == NirIntrinsic::LoadVarPan).then(|| sh.src_def(sh.instr_src(load, 0)));
+
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(load));
+    let idx = b.imm(32, base as u32 as u64)?;
+    let ix = [Ix::Set(NirIndex::DestType, dest_type), Ix::Io(sem)];
+    let comps = num_components + component;
+    let mut res = match bary {
+        Some(bary) => b.intrinsic(op, comps, bits, &[idx, bary], &ix)?,
+        None => b.intrinsic(op, comps, bits, &[idx], &ix)?,
+    };
+    if component > 0 {
+        let mut swiz = [0u8; 4];
+        for (c, w) in swiz.iter_mut().enumerate().take(num_components as usize) {
+            *w = component + c as u8;
+        }
+        res = swizzle(&mut b, res, &swiz[..num_components as usize])?;
+    }
+
+    /* nir_def_replace */
+    sh.def_rewrite_uses(def, res);
+    sh.instr_remove(load);
+    Ok(true)
 }
 
 /// `lower_fs_input_load` (pan_nir_lower_fs_inputs.c:18-105), the

@@ -53,6 +53,7 @@ const PREFIX: &str = "deqp_snir_texarg_";
 /// `shaders.random.<group>.fragment.<seed>`).
 const EQUAL: &[&str] = &[
     "rnd_all_features_fragment_17",
+    "rnd_all_features_fragment_20",
     "rnd_all_features_fragment_34",
     "rnd_all_features_fragment_43",
     "rnd_all_features_fragment_56",
@@ -65,11 +66,8 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first. all_features.fragment.20: the halves of
-/// one V2F32_TO_V2F16 of two varying lanes in the other order, which Mesa
-/// reads back through a `.h10` swizzle in the FMA.v2f16 of `exp(vec3(k, j,
-/// c)).g`; not a look-up's argument, and so before this item.
-const DIFFERS: &[(&str, &str)] = &[("rnd_all_features_fragment_20", "fs.fragment")];
+/// the region that differs first: none.
+const DIFFERS: &[(&str, &str)] = &[];
 
 /// The programs the path still refuses, each with its stop: none.
 const REFUSED: &[(&str, &str)] = &[];

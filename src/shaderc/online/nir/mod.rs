@@ -1013,6 +1013,11 @@ pub struct Shader<'r, 'a> {
     /// [`lower_explicit_io::lower_vars_to_explicit_types`] (Panfrost's
     /// `info->tls_size`, bifrost_nir.c:1289).
     pub scratch_size: u32,
+    /// The `pan_arch` the Mali's pass pipeline lowered the shader for
+    /// (snir/pipeline/), `None` for a shader it has not run on. Arch 9
+    /// and up is Valhall's NIR; below it the NIR is Bifrost's (other IO
+    /// and texture intrinsics), which the Valhall selection refuses.
+    pub lowered_for: Option<u32>,
     defs: AVec<'a, Def>,
     instrs: AVec<'a, Instr>,
     srcs: AVec<'a, Src>,

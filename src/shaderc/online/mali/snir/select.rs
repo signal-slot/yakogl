@@ -1427,6 +1427,15 @@ fn note_store(cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: Op, addr: SrcId) {
     }
 }
 
+/// The selection is Valhall's: a shader the pipeline lowered for an arch
+/// below 9 (Bifrost's NIR, [`Shader::lowered_for`]) has no back end here.
+fn valhall_nir(sh: &Shader) -> R<()> {
+    match sh.lowered_for {
+        Some(arch) if arch < 9 => refuse("a shader lowered for Bifrost (arch below 9): no Bifrost back end"),
+        _ => Ok(()),
+    }
+}
+
 /// Select one vertex variant (bifrost_compile.c:4409-4429, [`emit_body`]):
 /// `sh` is the variant's NIR at selection. The BIR goes into `p`, which
 /// must be empty; the record's facts are returned. The variant's uniform
@@ -1443,6 +1452,7 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     if sh.stage != Stage::Vertex {
         return refuse("a stage other than the vertex shader");
     }
+    valhall_nir(sh)?;
     let mut cx = Ctx {
         vec: AVec::new(),
         scratch,
@@ -1593,6 +1603,7 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     if sh.stage != Stage::Fragment {
         return refuse("a stage other than the fragment shader");
     }
+    valhall_nir(sh)?;
     let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
     let mut cx =
         Ctx { vec: AVec::new(), scratch, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };

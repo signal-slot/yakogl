@@ -40,15 +40,24 @@ use super::resize_varying_io::resize_varying_io;
 use super::{Run, R};
 
 /// `bifrost_postprocess_nir` (bifrost_nir.c:864-1093) up to the stage's
-/// own passes: the image passes, the code motion, the varying sizes.
+/// own passes: the image passes (`pan_nir_lower_image_64bit` from arch 9,
+/// `pan_nir_lower_image_ms` below it: no image here), the code motion, the
+/// varying sizes (arch 9 and up, :901-902).
 pub(super) fn postprocess_head(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<()> {
-    run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
+    if run.arch >= 9 {
+        run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
+    }
     run.guard(sh, "nir_lower_image_atomics_to_global", not_in_the_table)?;
+    if run.arch < 9 {
+        run.guard(sh, "pan_nir_lower_image_ms", not_in_the_table)?;
+    }
     run.guard(sh, "pan_nir_lower_buf_image_access", not_in_the_table)?;
     let move_all = mv::CONST_UNDEF | mv::LOAD_UBO | mv::COMPARISONS | mv::COPIES | mv::LOAD_SSBO;
     run.pass(sh, "nir_opt_sink", |sh| opt_sink::opt_sink(sh, move_all))?;
     run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
-    run.pass(sh, "pan_nir_resize_varying_io", |sh| resize_varying_io(sh, layout))?;
+    if run.arch >= 9 {
+        run.pass(sh, "pan_nir_resize_varying_io", |sh| resize_varying_io(sh, layout))?;
+    }
     Ok(())
 }
 
