@@ -41,16 +41,16 @@
 //! tools/mali/gen_bi_swizzles_rs.py from Mesa's IR_pseudo.xml and
 //! bifrost/ISA.xml, as bi_swizzles.c.py makes it.
 
-use alloc::vec::Vec;
+use crate::{Index, Shader, Swizzle};
 
-use crate::{opc, Block, Index, IndexType, Instr, MessageType, Shader, Swizzle, OPS};
+/// The index and instruction helpers (compiler.h, bir.c) are the crate's,
+/// shared with the late passes and the scheduler; the passes here name
+/// them as `super::...`.
+pub use crate::bir::*;
 
 pub mod build;
 pub mod constant_fold;
 pub mod copy_prop;
-pub mod cse;
-pub mod dce;
-pub mod liveness;
 pub mod lower_branch;
 pub mod lower_mkvec_swz;
 pub mod lower_swizzle;
@@ -83,12 +83,11 @@ pub struct MessagePreload {
     pub zero_lod: bool,
 }
 
-/// The part of `bi_context` the passes read and write.
+/// The part of `bi_context` the passes read and write (the program's
+/// `ctx->ssa_alloc` is [`Shader::ssa_alloc`]).
 #[derive(Clone, Debug, Default)]
 pub struct Ctx {
     pub shader: Shader,
-    /// `ctx->ssa_alloc`: the next SSA value `bi_temp` gives.
-    pub ssa_alloc: u32,
     /// `ctx->inputs->fau.pushable_ubos`.
     pub pushable_ubos: u32,
     /// `ctx->nir->info.num_ubos`.
@@ -107,8 +106,8 @@ pub struct Ctx {
 impl Ctx {
     /// `bi_temp`.
     pub fn temp(&mut self) -> Index {
-        let v = self.ssa_alloc;
-        self.ssa_alloc += 1;
+        let v = self.shader.ssa_alloc;
+        self.shader.ssa_alloc += 1;
         Index::ssa(v)
     }
 
@@ -124,10 +123,11 @@ impl Ctx {
 /// `ctx->stage == MESA_SHADER_FRAGMENT`. The `bi_validate` points compute
 /// the kill flags (debug build).
 pub fn optimize(ctx: &mut Ctx, fragment: bool) {
+    use crate::{cse, dce, liveness};
     debug_assert!(ctx.arch() < 9);
-    liveness::compute_liveness_ssa(ctx); /* "NIR -> BIR" */
+    liveness::compute_liveness_ssa(&mut ctx.shader); /* "NIR -> BIR" */
     lower_swizzle::lower_swizzle(ctx);
-    liveness::compute_liveness_ssa(ctx); /* "Early lowering" */
+    liveness::compute_liveness_ssa(&mut ctx.shader); /* "Early lowering" */
     if ctx.pushable_ubos != 0 {
         push_ubo::opt_push_ubo(ctx, fragment);
     }
@@ -138,330 +138,23 @@ pub fn optimize(ctx: &mut Ctx, fragment: bool) {
     mod_props::opt_mod_prop_forward(ctx);
     mod_props::opt_mod_prop_backward(ctx);
     if ctx.arch() == 7 && fragment {
-        dce::opt_dce(ctx, false);
+        dce::opt_dce(&mut ctx.shader, false);
         message_preload::opt_message_preload(ctx);
         copy_prop::opt_copy_prop(ctx);
     }
-    dce::opt_dce(ctx, false);
-    cse::opt_cse(ctx);
-    dce::opt_dce(ctx, false);
+    dce::opt_dce(&mut ctx.shader, false);
+    cse::opt_cse(&mut ctx.shader);
+    dce::opt_dce(&mut ctx.shader, false);
     if ctx.pushable_ubos != 0 {
         push_ubo::opt_reorder_push(ctx);
     }
-    liveness::compute_liveness_ssa(ctx); /* "Optimization passes" */
+    liveness::compute_liveness_ssa(&mut ctx.shader); /* "Optimization passes" */
     mod_props::lower_opt_instructions(ctx);
     lower_mkvec_swz::lower_mkvec_swz(ctx);
     lower_branch::lower_branches(ctx);
 }
 
-/* ---- compiler.h's index and swizzle helpers ---- */
-
-/// `bi_null()`: zeroed, so its swizzle is `H00` (printed `_.h00`).
-pub const NULL: Index = Index { swizzle: Swizzle::H00, ..Index::NULL };
-
-/// `bi_zero()`.
-pub const fn zero() -> Index {
-    Index::imm(0)
-}
-
-/// `bi_negzero()`.
-pub const fn negzero() -> Index {
-    Index { neg: true, ..Index::imm(0) }
-}
-
-pub fn swizzle_of(v: u8) -> Swizzle {
-    Swizzle::ALL[v as usize]
-}
-
-/// `bi_swizzle_to_byte_channels`.
-pub fn to_byte_channels(s: Swizzle) -> [u8; 4] {
-    match s {
-        Swizzle::H00 => [0, 1, 0, 1],
-        Swizzle::H01 => [0, 1, 2, 3],
-        Swizzle::H10 => [2, 3, 0, 1],
-        Swizzle::H11 => [2, 3, 2, 3],
-        Swizzle::B0000 => [0, 0, 0, 0],
-        Swizzle::B1111 => [1, 1, 1, 1],
-        Swizzle::B2222 => [2, 2, 2, 2],
-        Swizzle::B3333 => [3, 3, 3, 3],
-        Swizzle::B0011 => [0, 0, 1, 1],
-        Swizzle::B2233 => [2, 2, 3, 3],
-        Swizzle::B1032 => [1, 0, 3, 2],
-        Swizzle::B3210 => [3, 2, 1, 0],
-        Swizzle::B0022 => [0, 0, 2, 2],
-        Swizzle::B1100 => [1, 1, 0, 0],
-        Swizzle::B2200 => [2, 2, 0, 0],
-        Swizzle::B3300 => [3, 3, 0, 0],
-        Swizzle::B2211 => [2, 2, 1, 1],
-        Swizzle::B3311 => [3, 3, 1, 1],
-        Swizzle::B1122 => [1, 1, 2, 2],
-        Swizzle::B3322 => [3, 3, 2, 2],
-        Swizzle::B0033 => [0, 0, 3, 3],
-        Swizzle::B1133 => [1, 1, 3, 3],
-    }
-}
-
-/// `bi_swizzle_from_byte_channels`.
-pub fn from_byte_channels(c: [u8; 4]) -> Option<Swizzle> {
-    Swizzle::ALL.iter().copied().find(|&s| to_byte_channels(s) == c)
-}
-
-/// `bi_try_compose_swizzles`: `a` applied to the result of `b`.
-pub fn try_compose(a: Swizzle, b: Swizzle) -> Option<Swizzle> {
-    let (ab, bb) = (to_byte_channels(a), to_byte_channels(b));
-    from_byte_channels([bb[ab[0] as usize], bb[ab[1] as usize], bb[ab[2] as usize], bb[ab[3] as usize]])
-}
-
-/// `bi_swizzle_from_half`.
-pub fn from_half(x: bool, y: bool) -> Swizzle {
-    swizzle_of((x as u8) << 1 | y as u8)
-}
-
-/// `bi_apply_swizzle`.
-pub fn apply_swizzle(value: u32, s: Swizzle) -> u32 {
-    let b = value.to_le_bytes();
-    let c = to_byte_channels(s);
-    u32::from_le_bytes([b[c[0] as usize], b[c[1] as usize], b[c[2] as usize], b[c[3] as usize]])
-}
-
-/// `bi_swizzle_replicates_8`.
-pub fn replicates_8(s: Swizzle) -> bool {
-    matches!(s, Swizzle::B0000 | Swizzle::B1111 | Swizzle::B2222 | Swizzle::B3333)
-}
-
-/// `bi_swizzle_replicates_16`.
-pub fn replicates_16(s: Swizzle) -> bool {
-    matches!(s, Swizzle::H00 | Swizzle::H11) || replicates_8(s)
-}
-
-/// `bi_swz_16`; `None` for a swizzle that is not of halves (Mesa's
-/// `UNREACHABLE`).
-pub fn swz_16(mut idx: Index, x: bool, y: bool) -> Index {
-    let halves = match idx.swizzle {
-        Swizzle::H00 => [false, false],
-        Swizzle::H01 => [false, true],
-        Swizzle::H10 => [true, false],
-        Swizzle::H11 => [true, true],
-        s => panic!("bi_swz_16 of {s:?}: not a half swizzle"),
-    };
-    idx.swizzle = from_half(halves[x as usize], halves[y as usize]);
-    idx
-}
-
-/// `bi_half`.
-pub fn half(idx: Index, upper: bool) -> Index {
-    swz_16(idx, upper, upper)
-}
-
-/// `bi_byte`.
-pub fn byte(mut idx: Index, lane: usize) -> Index {
-    let b = to_byte_channels(idx.swizzle);
-    idx.swizzle = swizzle_of(Swizzle::B0000 as u8 + b[lane]);
-    idx
-}
-
-/// `bi_imm_u8`.
-pub fn imm_u8(v: u8) -> Index {
-    byte(Index::imm(v as u32), 0)
-}
-
-/// `bi_imm_u16`.
-pub fn imm_u16(v: u16) -> Index {
-    half(Index::imm(v as u32), false)
-}
-
-/// `bi_neg` (toggles).
-pub fn neg(mut idx: Index) -> Index {
-    idx.neg = !idx.neg;
-    idx
-}
-
-/// `bi_abs`.
-pub fn abs(mut idx: Index) -> Index {
-    idx.abs = true;
-    idx
-}
-
-/// `bi_replace_index`: `replacement` with `old`'s modifiers and swizzle.
-pub fn replace_index(old: Index, mut replacement: Index) -> Index {
-    replacement.abs = old.abs;
-    replacement.neg = old.neg;
-    replacement.swizzle = old.swizzle;
-    replacement.discard = false;
-    replacement
-}
-
-/// `bi_replace_src`.
-pub fn replace_src(i: &mut Instr, s: usize, replacement: Index) {
-    i.src[s] = replace_index(i.src[s], replacement);
-}
-
-/// `bi_is_equiv`.
-pub fn is_equiv(a: Index, b: Index) -> bool {
-    a.ty == b.ty && a.value == b.value
-}
-
-/// `bi_is_word_equiv`.
-pub fn is_word_equiv(a: Index, b: Index) -> bool {
-    is_equiv(a, b) && a.offset == b.offset
-}
-
-/// `bi_is_value_equiv`.
-pub fn is_value_equiv(a: Index, b: Index) -> bool {
-    if a.ty == IndexType::Constant && b.ty == IndexType::Constant {
-        apply_swizzle(a.value, a.swizzle) == apply_swizzle(b.value, b.swizzle) && a.abs == b.abs && a.neg == b.neg
-    } else {
-        a.value == b.value
-            && a.abs == b.abs
-            && a.neg == b.neg
-            && a.swizzle == b.swizzle
-            && a.offset == b.offset
-            && a.ty == b.ty
-    }
-}
-
-/// `bi_is_zero`.
-pub fn is_zero(i: Index) -> bool {
-    i.ty == IndexType::Constant && i.value == 0
-}
-
-/* ---- instruction helpers ---- */
-
-/// The value of a modifier (`I-><name>`): zero when the op has none.
-pub fn md(i: &Instr, m: u8) -> u8 {
-    i.mod_value(m, None)
-}
-
-/// Set a modifier (`I-><name> = v`); an op without it keeps nothing, as a
-/// field Mesa's printer and packer never read.
-pub fn set_md(i: &mut Instr, m: u8, v: u8) {
-    i.set_mod(m, None, v);
-}
-
-/// `bi_set_opcode`: the op changes, its modifiers stay by name (Mesa's
-/// `bi_instr` keeps them in named fields).
-pub fn set_opcode(i: &mut Instr, op: u16) {
-    let old = i.clone();
-    i.op = op;
-    i.mods = [0; crate::MAX_OP_MODS];
-    for m in OPS[op as usize].mods.iter().filter(|m| !m.table) {
-        let v = old.mod_value(m.modifier, m.src);
-        i.set_mod(m.modifier, m.src, v);
-    }
-    /* the register format is a field of every bi_instr */
-    i.set_mod(crate::modifier::REGISTER_FORMAT, None, old.mod_value(crate::modifier::REGISTER_FORMAT, None));
-    if OPS[op as usize].imms != OPS[old.op as usize].imms {
-        let mut imms = [0; crate::MAX_OP_IMMS];
-        for (k, name) in OPS[op as usize].imms.iter().enumerate() {
-            imms[k] = old.imm(name);
-        }
-        i.imms = imms;
-    }
-}
-
-/// `bi_is_staging_src`.
-pub fn is_staging_src(i: &Instr, s: usize) -> bool {
-    (s == 0 || s == 4) && i.info().sr_read
-}
-
-/// `bi_side_effects` (bir.c:179-221). No `NOP` with `scheduling_barrier`
-/// is made here (the BIR has no such field), so the barrier case is a
-/// `NOP`'s `last` property alone.
-pub fn side_effects(i: &Instr) -> bool {
-    if i.info().last {
-        return true;
-    }
-    if i.op == opc::DISCARD_F32 || i.op == opc::DISCARD_B32 {
-        return true;
-    }
-    match i.info().message {
-        MessageType::None
-        | MessageType::Varying
-        | MessageType::Attribute
-        | MessageType::Tex
-        | MessageType::Vartex
-        | MessageType::Load
-        | MessageType::Bit64 => false,
-        MessageType::Tile => i.op != opc::LD_TILE,
-        _ => true,
-    }
-}
-
 /// `bi_op_supports_swizzle` below arch 9 (`bi_op_swizzles`, generated).
 pub fn op_supports_swizzle(op: u16, src: usize, s: Swizzle) -> bool {
     swizzles::OP_SWIZZLES[op as usize].get(src).is_some_and(|m| m & (1 << s as u32) != 0)
-}
-
-/// `bi_is_terminal_block` (compiler.h:1719-1725) of block `b` (by place):
-/// empty, and so are its successors, transitively.
-pub fn is_terminal_block(sh: &Shader, b: Option<u32>) -> bool {
-    match b {
-        None => true,
-        Some(b) => {
-            let blk: &Block = &sh.blocks[b as usize];
-            blk.instrs.is_empty()
-                && is_terminal_block(sh, blk.successors[0])
-                && is_terminal_block(sh, blk.successors[1])
-        }
-    }
-}
-
-/// `bi_predecessor_index`.
-pub fn predecessor_index(sh: &Shader, succ: usize, pred: usize) -> usize {
-    sh.blocks[succ]
-        .predecessors
-        .iter()
-        .position(|&p| p as usize == pred)
-        .expect("bi_predecessor_index: not a predecessor")
-}
-
-/// The SSA sources of an instruction (`bi_foreach_ssa_src`).
-pub fn ssa_srcs(i: &Instr) -> impl Iterator<Item = usize> + '_ {
-    (0..i.src.len()).filter(|&s| i.src[s].is_ssa())
-}
-
-/// A bit set over SSA values.
-#[derive(Clone, Debug)]
-pub struct BitSet(Vec<u64>);
-
-impl BitSet {
-    pub fn new(n: u32) -> BitSet {
-        BitSet(alloc::vec![0; (n as usize).div_ceil(64) + 1])
-    }
-
-    pub fn get(&self, v: u32) -> bool {
-        self.0.get(v as usize / 64).is_some_and(|w| w >> (v % 64) & 1 != 0)
-    }
-
-    pub fn set(&mut self, v: u32) {
-        let k = v as usize / 64;
-        if k >= self.0.len() {
-            self.0.resize(k + 1, 0);
-        }
-        self.0[k] |= 1 << (v % 64);
-    }
-
-    pub fn clear(&mut self, v: u32) {
-        if let Some(w) = self.0.get_mut(v as usize / 64) {
-            *w &= !(1 << (v % 64));
-        }
-    }
-
-    pub fn words(&self) -> &[u64] {
-        &self.0
-    }
-
-    pub fn words_mut(&mut self) -> &mut Vec<u64> {
-        &mut self.0
-    }
-}
-
-/// The modifier `m` of the op as a named option.
-pub fn md_is(i: &Instr, m: u8, opt: &str) -> bool {
-    crate::MODIFIERS[m as usize].opts.get(md(i, m) as usize) == Some(&opt)
-}
-
-/// The value of option `opt` of modifier `m` (`BI_<M>_<OPT>`).
-pub fn opt(m: u8, opt: &str) -> u8 {
-    crate::MODIFIERS[m as usize].value(opt).unwrap_or_else(|| panic!("no option {opt} of modifier {m}"))
 }

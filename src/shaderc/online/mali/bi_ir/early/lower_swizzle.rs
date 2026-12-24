@@ -101,7 +101,7 @@ pub fn lower_swizzle(ctx: &mut Ctx) {
         }
         ctx.shader.blocks[b].instrs = out;
     }
-    let mut replicates = BitSet::new(ctx.ssa_alloc);
+    let mut replicates = BitSet::new(ctx.shader.ssa_alloc);
     for blk in ctx.shader.blocks.iter_mut() {
         for ins in blk.instrs.iter_mut() {
             if !ins.dest.is_empty() && instr_replicates(ins, &replicates) {

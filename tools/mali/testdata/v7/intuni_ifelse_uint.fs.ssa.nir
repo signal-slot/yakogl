@@ -1,0 +1,63 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xd39301bc, 0xe03b33d9, 0x41a61f8d, 0x3e196071, 0xf25627bd, 0xd3364ec5, 0x85c308a1, 0x24a5f333}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none highp uvec2 u (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp vec4 a (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 colour (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    1      %0 = load_const (false)
+    32     %1 = load_const (0x00000007)
+    32     %2 = load_const (0x00000003)
+    32     %3 = deref_var &u (uniform highp uvec2)
+    32x2   %4 = @load_deref (%3) (access=none)
+    32     %5 = mov %4.x
+    32     %6 = deref_var &u (uniform highp uvec2)
+    32x2   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.y
+    1      %9 = ult %5, %8
+                // succs: b1 b2
+    if %9 {
+        block b1:   // preds: b0
+        32    %10 = deref_var &a (uniform highp vec4)
+        32x4  %11 = @load_deref (%10) (access=none)
+        32    %12 = deref_var &u (uniform highp uvec2)
+        32x2  %13 = @load_deref (%12) (access=none)
+        32    %14 = mov %13.x
+        32    %15 = mov %1 (0x7)
+        32    %16 = umod %14, %15
+        32    %17 = u2f32 %16
+        32x4  %18 = fmul %11, %17.xxxx
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %19 = deref_var &a (uniform highp vec4)
+        32x4  %20 = @load_deref (%19) (access=none)
+        32x4  %21 = mov %20.wzyx
+        32    %22 = deref_var &u (uniform highp uvec2)
+        32x2  %23 = @load_deref (%22) (access=none)
+        32    %24 = mov %23.y
+        32    %25 = mov %2 (0x3)
+        32    %26 = udiv %24, %25
+        32    %27 = u2f32 %26
+        32x4  %28 = fadd %21, %27.xxxx
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x4  %29 = phi b1: %18, b2: %28
+    32    %30 = deref_var &colour (shader_out highp vec4)
+    32x4  %31 = mov %29
+                @store_deref (%30, %31) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+

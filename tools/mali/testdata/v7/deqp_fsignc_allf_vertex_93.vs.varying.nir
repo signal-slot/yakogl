@@ -1,0 +1,187 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000 = 0.000000)
+32 %1 = @load_input (%0 (0x0)) (base=2, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)
+32 %2 = fabs %1
+32 %3 = load_const (0x3d981627 = 0.074261)
+32 %4 = load_const (0xbc996e30 = -0.018729)
+32 %5 = ffma %2, %4 (-0.018729), %3 (0.074261)
+32 %6 = load_const (0xbe593484 = -0.212114)
+32 %7 = ffma %2, %5, %6 (-0.212114)
+32 %8 = load_const (0x3fc90da4 = 1.570729)
+32 %9 = ffma %2, %7, %8 (1.570729)
+32 %10 = fneg %2
+32 %11 = load_const (0x3f800000 = 1.000000 = 1065353216)
+32 %12 = fadd %11 (1.000000), %10
+32 %13 = frsq %12
+32 %14 = frcp %13
+32 %15 = fneg %14
+32 %16 = load_const (0x3fc90fdb = 1.570796)
+32 %17 = ffma %15, %9, %16 (1.570796)
+32 %18 = flt_pan %0 (0.000000), %1 // preserve:inf,nan
+32 %19 = bcsel_pan %18, %11 (0x3f800000), %0 (0x0)
+32 %20 = flt_pan %1, %0 (0.000000) // preserve:inf,nan
+32 %21 = bcsel_pan %20, %11 (0x3f800000), %0 (0x0)
+32 %22 = fneg %21
+32 %23 = fadd %19, %22
+32 %24 = fmul %23, %17
+32 %25 = load_const (0x3e2aaaab = 0.166667)
+32 %26 = fmul %1, %25 (0.166667)
+32 %27 = ffma %26, %1, %11 (1.000000)
+32 %28 = fmul %1, %27
+32 %29 = load_const (0x3e5c2ed8 = 0.215022)
+32 %30 = flt_pan %2, %29 (0.215022)
+32 %31 = bcsel_pan %30, %28, %24
+32 %32 = fsin %31
+32 %33 = fcos %31
+32 %34 = frcp %33
+32 %35 = fmul %32, %34
+32 %36 = fabs %35
+32 %37 = ffma %36, %4 (-0.018729), %3 (0.074261)
+32 %38 = ffma %36, %37, %6 (-0.212114)
+32 %39 = ffma %36, %38, %8 (1.570729)
+32 %40 = fneg %36
+32 %41 = fadd %11 (1.000000), %40
+32 %42 = frsq %41
+32 %43 = frcp %42
+32 %44 = fneg %43
+32 %45 = ffma %44, %39, %16 (1.570796)
+32 %46 = flt_pan %0 (0.000000), %35 // preserve:inf,nan
+32 %47 = bcsel_pan %46, %11 (0x3f800000), %0 (0x0)
+32 %48 = flt_pan %35, %0 (0.000000) // preserve:inf,nan
+32 %49 = bcsel_pan %48, %11 (0x3f800000), %0 (0x0)
+32 %50 = fneg %49
+32 %51 = fadd %47, %50
+32 %52 = fmul %51, %45
+32 %53 = fmul %35, %25 (0.166667)
+32 %54 = ffma %53, %35, %11 (1.000000)
+32 %55 = fmul %35, %54
+32 %56 = flt_pan %36, %29 (0.215022)
+32 %57 = bcsel_pan %56, %55, %52
+32 %58 = f2i32 %1
+32 %59 = load_const (0x40000000 = 2.000000)
+32 %60 = fadd %1, %59 (2.000000)
+32 %61 = frsq %60
+32 %62 = frcp %61
+32 %63 = f2i32 %62
+16 %64 = f2f16 %57
+16 %65 = load_const (0x0000 = 0.000000)
+16x2 %66 = vec2 %65 (0x0), %64
+16x2 %67 = fabs %66
+16 %68 = fabs %64
+16 %69 = frcp %64
+16 %70 = load_const (0x3c00 = 1.000000)
+16x2 %71 = fge_pan %70 (1.000000).xx, %67
+16 %72 = load_const (0x7c00 = inf = 31744)
+16x2 %73 = vec2 %72 (0x7c00), %69
+16x2 %74 = bcsel_pan %71, %66, %73
+16x2 %75 = fge_pan %70 (1.000000).xx, %68.xx
+16x2 %76 = bcsel_pan %75, %64.xx, %69.xx
+16x2 %77 = fmul %74, %74
+16x2 %78 = fmul %76, %76
+16 %79 = load_const (0x2adf = 0.053680)
+16 %80 = load_const (0xa236 = -0.012131)
+16x2 %81 = ffma %80 (-0.012131).xx, %77, %79 (0.053680).xx
+16x2 %82 = ffma %80 (-0.012131).xx, %78, %79 (0.053680).xx
+16 %83 = load_const (0xaf83 = -0.117371)
+16x2 %84 = ffma %81, %77, %83 (-0.117371).xx
+16x2 %85 = ffma %82, %78, %83 (-0.117371).xx
+16 %86 = load_const (0x3234 = 0.193848)
+16x2 %87 = ffma %84, %77, %86 (0.193848).xx
+16x2 %88 = ffma %85, %78, %86 (0.193848).xx
+16 %89 = load_const (0xb553 = -0.332764)
+16x2 %90 = ffma %87, %77, %89 (-0.332764).xx
+16x2 %91 = ffma %88, %78, %89 (-0.332764).xx
+16x2 %92 = ffma %90, %77, %70 (1.000000).xx
+16x2 %93 = ffma %91, %78, %70 (1.000000).xx
+16 %94 = load_const (0xbe48 = -16824 = 48712)
+16x2 %95 = bcsel_pan %71, %65 (0x0).xx, %94 (0xbe48).xx
+16x2 %96 = bcsel_pan %75, %65 (0x0).xx, %94 (0xbe48).xx
+16x2 %97 = fabs %74
+16x2 %98 = fabs %76
+16x2 %99 = ffma %97, %92, %95
+16x2 %100 = ffma %98, %93, %96
+16 %101 = load_const (0x8000 = -32768 = 32768)
+16x2 %102 = iand %66, %101 (0x8000).xx
+16 %103 = iand %64, %101 (0x8000)
+16 %104 = load_const (0x7fff = 32767)
+16x2 %105 = iand %99, %104 (0x7fff).xx
+16x2 %106 = iand %100, %104 (0x7fff).xx
+16x2 %107 = ior %105, %102
+16x2 %108 = ior %106, %103.xx
+32 %109 = f2f32 %107.x
+32 %110 = f2f32 %107.y
+32 %111 = f2f32 %108.x
+32 %112 = f2f32 %108.y
+32 %113 = load_const (0x00000001)
+32 %114 = ige_pan %58, %113 (0x1)
+32 %115 = bcsel_pan %114, %0 (0x0), %109
+32 %116 = bcsel_pan %114, %57, %110
+32 %117 = bcsel_pan %114, %57, %111
+32 %118 = bcsel_pan %114, %57, %112
+32 %119 = load_const (0x00000005)
+32 %120 = load_const (0x00000004)
+32 %121 = bcsel_pan %114, %120 (0x4), %119 (0x5)
+32 %122 = load_const (0x00000006)
+32 %123 = bcsel_pan %114, %122 (0x6), %120 (0x4)
+32 %124 = bcsel_pan %114, %63, %119 (0x5)
+32 %125 = fexp2 %1
+32 %126 = load_const (0xc0000000 = -2.000000)
+32 %127 = @load_input (%0 (0x0)) (base=4, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC4 slots=1)
+32 %128 = fadd %126 (-2.000000), %127
+32 %129 = load_const (0xfffffffd = -3 = 4294967293)
+32 %130 = fge_pan %128, %125 // preserve:inf
+32 %131 = b2i32 %130
+32 %132 = isub %129 (0xfffffffd), %131
+32 %133 = load_const (0x00000010 = 16)
+32x3 %134 = @load_ubo (%0 (0x0), %133 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=16, range=12)
+32 %135 = iadd %134.x, %120 (0x4)
+32 %136 = isub %134.y, %132
+32 %137 = iadd %134.z, %119 (0x5)
+32x4 %138 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)
+32 %139 = i2f32 %138.w
+32 %140 = i2f32 %138.z
+32 %141 = load_const (0x41140000 = 9.250000)
+32 %142 = fadd %139, %141 (9.250000)
+32 %143 = fadd %140, %1
+32 %144 = flog2 %142
+32 %145 = flog2 %143
+32x3 %146 = @load_input (%0 (0x0)) (base=3, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC3 slots=1)
+32 %147 = fadd %146.y, %141 (9.250000)
+32 %148 = load_const (0x40930000 = 4.593750)
+32 %149 = fadd %146.z, %148 (4.593750)
+32 %150 = fneu_pan %149, %145 // preserve:inf,nan
+32 %151 = fneu_pan %147, %144 // preserve:inf,nan
+32 %152 = bcsel_pan %150, %150, %151
+32 %153 = @load_input (%0 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)
+32 %154 = f2i32 %153
+16x2 %155 = unpack_32_2x16 %138.y
+16x2 %156 = fneu_pan %155.yx, %155.yx // preserve:inf,nan
+16 %157 = bcsel_pan %156.x, %156.x, %156.y
+32 %158 = i2i32 %157
+32 %159 = bcsel_pan %158, %11 (0x3f800000), %0 (0x0)
+32 %160 = isub %154, %135
+32 %161 = isub %138.x, %136
+32 %162 = load_const (0x00000007)
+32 %163 = isub %162 (0x7), %137
+32 %164 = ine_pan %124, %163
+32 %165 = ine_pan %123, %161
+32 %166 = bcsel_pan %164, %164, %165
+32 %167 = ine_pan %121, %160
+32 %168 = bcsel_pan %166, %166, %167
+32 %169 = bcsel_pan %168, %11 (0x3f800000), %0 (0x0)
+32 %170 = bcsel_pan %152, %115, %11 (0x3f800000)
+32 %171 = bcsel_pan %152, %116, %0 (0x0)
+32 %172 = bcsel_pan %152, %117, %159
+32 %173 = bcsel_pan %152, %118, %169
+32 %174 = @load_raw_vertex_id_pan
+32 %175 = @load_instance_id
+32x3 %176 = @lea_attr_pan (%113 (0x1), %174, %175) (src_type=float32, desc_set=0)
+64 %177 = pack_64_2x32 %176.xy
+32 %178 = mov %176.z
+32x4 %179 = vec4 %170, %171, %172, %173
+@store_global_cvt_pan (%179, %177, %178) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

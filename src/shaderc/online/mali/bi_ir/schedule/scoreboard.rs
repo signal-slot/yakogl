@@ -16,8 +16,9 @@ use alloc::collections::VecDeque;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use super::note;
 use super::sched::must_message;
-use super::{mask64, note};
+use crate::bir::mask64;
 use crate::{opc, Block, Clause, IndexType, Instr, MessageType, Scoreboard, Shader, NUM_SLOTS};
 
 const NUM_GENERAL_SLOTS: u32 = 6;

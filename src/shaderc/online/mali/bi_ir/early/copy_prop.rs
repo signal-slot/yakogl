@@ -35,7 +35,7 @@ fn reads_fau(i: &Instr) -> bool {
 
 /// `bi_opt_word_prop`.
 fn word_prop(ctx: &mut Ctx) {
-    let n = ctx.ssa_alloc as usize;
+    let n = ctx.shader.ssa_alloc as usize;
     let mut collects: Vec<Option<Vec<Index>>> = alloc::vec![None; n];
     for b in 0..ctx.shader.blocks.len() {
         let old = core::mem::take(&mut ctx.shader.blocks[b].instrs);
