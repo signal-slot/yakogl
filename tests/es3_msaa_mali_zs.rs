@@ -4,13 +4,15 @@
 //! (mali-msaa-zs-tests, after mali-zs-sample0).
 //!
 //! src/mali/frame.rs writes the ZS target of a 4x frame with `Writeback MSAA`
-//! SINGLE (the GPU keeps sample 0 of depth/stencil, Mesa pan_fb.c:178-179)
-//! while the colour target stays AVERAGE (src/mali/frame_msaa_tests.rs holds
+//! LAYERED into the D24S8's four sample images (Mesa's multisampled
+//! depth/stencil; until ms4-stencil it was SINGLE, sample 0 alone, which
+//! lost the samples across a flush: dEQP-GLES2 multisample.stencil) while
+//! the colour target stays AVERAGE (src/mali/frame_msaa_tests.rs holds
 //! the descriptor words). This file drives a 4x RGBA8 + DEPTH24_STENCIL8
 //! framebuffer object whose samples differ (a triangle edge across pixels)
 //! on the real Mali back end over the mock OSAL and GPU model of
 //! tests/es3_msaa_mali.rs (its rig is copied here), and checks the emitted
-//! frame descriptors: ZS SINGLE, colour LAYERED in the draw's frame and AVERAGE in the resolve
+//! frame descriptors: ZS LAYERED, colour LAYERED in the draw's frame and AVERAGE in the resolve
 //! frame (the colour is averaged only by the resolve, not by the draw), and that a later draw on the
 //! same framebuffer preloads the depth (pre frame 1 EARLY_ZS_ALWAYS). The
 //! depth/stencil blit resolve into a renderbuffer goes through the Mali's
@@ -762,10 +764,11 @@ fn clear_all() {
     }
 }
 
-/// A 4x draw's frame writes its Z/S back as sample 0 (SINGLE) while its
-/// colour keeps all four samples (LAYERED, into the sample store).
+/// A 4x draw's frame writes its Z/S back a sample an image (LAYERED, the
+/// surface stride one image) as its colour keeps all four samples
+/// (LAYERED, into the sample store).
 #[test]
-fn the_4x_frame_writes_zs_single_and_colour_layered() {
+fn the_4x_frame_writes_zs_and_colour_layered() {
     use yakogl::mali::genxml::v10::Msaa;
     let _g = context();
     let _fbo = ds_framebuffer();
@@ -779,18 +782,18 @@ fn the_4x_frame_writes_zs_single_and_colour_layered() {
     let frames = gpu::frames();
     let f = frames.iter().rev().find(|f| f.zs.is_some() && f.draws == 1).expect("the draw's frame has a ZS target");
     let zs = f.zs.unwrap();
-    assert_eq!(zs.msaa, Msaa::SINGLE, "Z/S keeps sample 0 (pan_fb.c:178-179)");
+    assert_eq!(zs.msaa, Msaa::LAYERED, "Z/S keeps its four samples");
     /* the draw's colour goes into the sample store plane by plane; the colour
      * is averaged by the resolve frame (the next test) */
     assert_eq!(f.rt.writeback_msaa, Msaa::LAYERED, "colour keeps its four samples");
-    assert_eq!((zs.surface_stride, zs.row_stride), (0, 4 * 8), "one D24S8 word a pixel");
+    assert_eq!((zs.surface_stride, zs.row_stride), (4 * 8 * 8, 4 * 8), "one D24S8 word a sample, an image a sample");
     assert_eq!(f.params.sample_count, 4);
 }
 
-/// The colour that reaches the renderbuffer is the mean while the depth plane
-/// is a single sample: the edge pixels differ between the two.
+/// The colour that reaches the renderbuffer is the mean while the depth
+/// keeps its samples: no frame averages the Z/S.
 #[test]
-fn the_colour_resolve_averages_the_edge_next_to_a_single_sample_zs() {
+fn the_colour_resolve_averages_the_edge_next_to_a_layered_zs() {
     let _g = context();
     let fbo = ds_framebuffer();
     program();
@@ -806,14 +809,14 @@ fn the_colour_resolve_averages_the_edge_next_to_a_single_sample_zs() {
     let resolve = frames.last().expect("the resolve frame");
     assert_eq!(resolve.rt.writeback_msaa, yakogl::mali::genxml::v10::Msaa::AVERAGE, "the resolve averages the colour");
     assert!(
-        frames.iter().all(|f| f.zs.is_none_or(|z| z.msaa == yakogl::mali::genxml::v10::Msaa::SINGLE)),
+        frames.iter().all(|f| f.zs.is_none_or(|z| z.msaa != yakogl::mali::genxml::v10::Msaa::AVERAGE)),
         "no frame of the kick writes Z/S back averaged"
     );
 }
 
 /// A later draw on the same framebuffer, with no clear, starts from the
-/// depth the first one wrote: its frame preloads the depth and still writes
-/// Z/S SINGLE (colour LAYERED).
+/// depth the first one wrote: its frame preloads the depth and still
+/// writes Z/S LAYERED (colour LAYERED).
 #[test]
 fn a_later_draw_preloads_the_depth() {
     use yakogl::mali::genxml::v10::{Msaa, PrePostFrameShaderMode};
@@ -833,7 +836,7 @@ fn a_later_draw_preloads_the_depth() {
     let frames = gpu::frames();
     let f = frames.iter().rev().find(|f| f.zs.is_some() && f.draws == 1).expect("the second draw's frame");
     assert_eq!(f.params.pre_frame_1, PrePostFrameShaderMode::EARLY_ZS_ALWAYS, "the depth is preloaded");
-    assert_eq!(f.zs.unwrap().msaa, Msaa::SINGLE);
+    assert_eq!(f.zs.unwrap().msaa, Msaa::LAYERED);
     assert_eq!(f.rt.writeback_msaa, Msaa::LAYERED);
 }
 

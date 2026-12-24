@@ -2448,14 +2448,15 @@ fn a_stencil_clear_that_opens_a_frame_writes_no_colour() {
 }
 
 /// gl_test case 207 (msaazs)'s depth frame on the mock: a 4x target with
-/// its D24S8 cleared and tested is one frame whose ZS target keeps 4
-/// samples on chip and averages them into the single-sampled buffer
-/// (MSAA AVERAGE, as the colour's). A later 4x frame that tests that depth
-/// without clearing it preloads it with the single-sampled program, as
-/// Mesa does for a 4x view of a 1x image (frame_preload_tests.rs,
-/// `the_depth_preload_of_a_4x_target_is_the_board_s`).
+/// its D24S8 cleared and tested is one frame whose ZS target writes its 4
+/// samples back to the buffer's four sample images (MSAA LAYERED, the
+/// surface stride one image: Mesa's multisampled depth/stencil of a 4x
+/// surface). A later 4x frame that tests that depth without clearing it
+/// preloads each sample with the per-sample program, so a sample keeps
+/// its own depth and stencil across the flush (dEQP-GLES2
+/// multisample.stencil, tests/mali_ms4_stencil.rs).
 #[test]
-fn a_4x_depth_frame_averages_its_d24s8_and_preloads_it() {
+fn a_4x_depth_frame_keeps_its_d24s8_samples_and_preloads_them() {
     use crate::mali::genxml::v10::{FramebufferParameters, Msaa, ZsTarget};
     let _rig = Rig::new(true);
     assert_eq!(mali_init(), 0);
@@ -2472,13 +2473,20 @@ fn a_4x_depth_frame_averages_its_d24s8_and_preloads_it() {
         assert_eq!(params.sample_count, 4);
         assert!(params.has_zs_crc_extension && params.z_write_enable);
         let ext = ZsTarget::unpack(&with(|m| m.read(fbd + 128, 64)).try_into().unwrap()).unwrap();
-        assert_eq!((ext.msaa, ext.row_stride), (Msaa::SINGLE, 256));
+        let image = (256 * d.ds_h).next_multiple_of(64);
+        assert_eq!((ext.msaa, ext.row_stride, ext.surface_stride), (Msaa::LAYERED, 256, image));
         let mut again = d;
         (again.do_clear_depth, again.do_clear_stencil) = (false, false);
         // SAFETY: as in `fresh`.
         let g = unsafe { STATE.get() };
         assert_eq!(record_in(g, &again), Ok(()));
-        assert!(g.open.is_some_and(|o| o.frame.zs_preload.is_some()), "the depth preloaded");
+        let preload = g.open.and_then(|o| o.frame.zs_preload).expect("the depth preloaded");
+        let words = |a: u64, n: usize| with(|m| m.read(a, 8 * n));
+        /* the depth alone: the stencil starts from its clear value */
+        assert!(preload.z && !preload.s, "the depth alone preloaded");
+        let per_sample = &g.zs_sample_preload[0];
+        let ours: Vec<u8> = per_sample.words[..per_sample.n].iter().flat_map(|w| w.to_le_bytes()).collect();
+        assert_eq!(words(preload.shader.binary, per_sample.n), ours, "the per-sample depth program");
     });
     assert_eq!(mali_finish(), 0);
 }

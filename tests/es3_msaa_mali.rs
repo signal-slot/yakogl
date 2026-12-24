@@ -643,33 +643,45 @@ mod gpu {
     }
 
     /// The frame's linear D24S8 write-back (`ZS.MSAA` SINGLE: sample 0 of
-    /// each pixel): each word starts from the buffer when the frame preloads
-    /// depth/stencil (pre frame 1; the model takes both planes back, so a
-    /// test that relies on the values preloads both or neither) and from the
-    /// frame's `Z Clear` / `S Clear` otherwise; then every triangle whose
-    /// sample 0 of the pixel it covers writes depth 0.5 (the triangles' z 0
-    /// at the default depth range). So the tests that read the values draw
-    /// with a depth test the triangle passes and depth writes on, and no
-    /// stencil writes.
+    /// each pixel; LAYERED: each sample s of each pixel to the image at s
+    /// surface strides, a 4x frame's buffer of sample images): each word
+    /// starts from the buffer when the frame preloads depth/stencil (pre
+    /// frame 1, each sample from its own image when LAYERED; the model
+    /// takes both planes back, so a test that relies on the values preloads
+    /// both or neither) and from the frame's `Z Clear` / `S Clear`
+    /// otherwise; then every triangle whose sample of the pixel it covers
+    /// writes depth 0.5 (the triangles' z 0 at the default depth range). So
+    /// the tests that read the values draw with a depth test the triangle
+    /// passes and depth writes on, and no stencil writes.
     fn run_zs(params: &FramebufferParameters, z: &ZsTarget, tris: &[[f32; 12]]) {
         use yakogl::ds_retention::depth_unorm24;
-        assert_eq!(z.msaa, Msaa::SINGLE);
         let (w, h, n) = (params.width, params.height, params.sample_count);
+        let samples = match z.msaa {
+            Msaa::SINGLE => 1,
+            Msaa::LAYERED => {
+                assert_eq!(n, 4, "sample images for a 4x frame");
+                assert!(u64::from(z.surface_stride) >= u64::from(z.row_stride) * u64::from(h));
+                4
+            }
+            m => panic!("ZS MSAA {m:?}"),
+        };
         let preload = params.pre_frame_1 != PrePostFrameShaderMode::NEVER;
         let clear = depth_unorm24(params.z_clear) | (params.s_clear & 0xff) << 24;
-        for y in 0..h {
-            for x in 0..w {
-                let at = z.base + u64::from(y * z.row_stride + 4 * x);
-                let mut word = if preload { u32::from_le_bytes(read::<4>(at)) } else { clear };
-                let (cx, cy) = if n == 4 {
-                    sample_at(x, y, 0, w, h)
-                } else {
-                    ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0)
-                };
-                if tris.iter().any(|t| covered(t, cx, cy)) {
-                    word = (word & 0xff00_0000) | depth_unorm24(0.5);
+        for s in 0..samples {
+            for y in 0..h {
+                for x in 0..w {
+                    let at = z.base + u64::from(s * z.surface_stride) + u64::from(y * z.row_stride + 4 * x);
+                    let mut word = if preload { u32::from_le_bytes(read::<4>(at)) } else { clear };
+                    let (cx, cy) = if n == 4 {
+                        sample_at(x, y, s as usize, w, h)
+                    } else {
+                        ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0)
+                    };
+                    if tris.iter().any(|t| covered(t, cx, cy)) {
+                        word = (word & 0xff00_0000) | depth_unorm24(0.5);
+                    }
+                    put(at, word.to_le_bytes());
                 }
-                put(at, word.to_le_bytes());
             }
         }
     }
@@ -1321,10 +1333,10 @@ fn the_edge_of_an_earlier_job_survives_a_later_one() {
     check_halves(&read_pixels(dst.fb), |x, y| x + y < 7, |x, y| x + y == 7);
 }
 
-/// A 4x depth attachment: the frame keeps its depth in the single-sampled
-/// D24S8 plane (one value a pixel, ZS.MSAA SINGLE: sample 0, as Mesa
-/// 26.2.1's pan_fb.c:178-179 and mali-zs-sample0; no surface stride), and
-/// the blit's depth goes through `depth_resolve`, which reads that plane.
+/// A 4x depth attachment: the frame keeps its depth in the D24S8's four
+/// sample images (ZS.MSAA LAYERED, the surface stride one image: Mesa's
+/// multisampled depth/stencil, ms4-stencil), and the blit's depth goes
+/// through `depth_resolve`, which reads image 0 (sample 0) of a pixel.
 /// BOARD-UNVERIFIED (note (f4)); the model does not execute depth, so the
 /// values are not checked here (tests/es3_msaa_mali_zs.rs does).
 ///
@@ -1353,7 +1365,11 @@ fn depth_resolve_reads_one_sample_a_pixel() {
     assert_ne!(s.depth_id, 0);
     let frames = gpu::frames();
     let zs = frames[frames.len() - 2].zs.expect("the 4x frame writes its depth back");
-    assert_eq!((zs.msaa, zs.surface_stride, zs.row_stride), (Msaa::SINGLE, 0, 4 * 8), "one D24S8 word a pixel");
+    assert_eq!(
+        (zs.msaa, zs.surface_stride, zs.row_stride),
+        (Msaa::LAYERED, 4 * 8 * 8, 4 * 8),
+        "one D24S8 word a sample, an image a sample"
+    );
     /* into a renderbuffer: through ds_write since mali-ds-write */
     assert_eq!(resolve_blit(&fbo, true).0, GL_NO_ERROR, "ds_write on the Mali");
     DEPTH_ASKED.lock().unwrap().clear();
