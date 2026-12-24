@@ -9,7 +9,10 @@ released: 2026-08-20
 vendored: 2026-10-01
 date: 2026-10-01
 added: 2026-10-18, from the same tarball: src/panfrost/genxml/{v10.xml,gen_pack.py,pan_pack_helpers.h}, src/compiler/libcl/libcl.h;
-       src/panfrost/compiler/kraid/isa-v9-v14.xml, src/panfrost/compiler/bifrost/valhall/{ISA.xml,valhall.py,disasm.py,disassemble.h,test/assembler-cases.txt}
+       src/panfrost/compiler/kraid/isa-v9-v14.xml, src/panfrost/compiler/bifrost/valhall/{ISA.xml,valhall.py,disasm.py,disassemble.h,test/assembler-cases.txt};
+       2026-12-24, from the same tarball, for the Mali-G31 (Bifrost, arch 7, job manager): src/panfrost/genxml/v7.xml,
+       src/panfrost/compiler/bifrost/{bifrost.h,bifrost_isa.py,gen_disasm.py,bi_print_common.[ch],bifrost/{ISA.xml,disassemble.[ch],bi_disasm.h}},
+       include/drm-uapi/panfrost_drm.h
 licence: MIT (licenses/MIT; docs/license.rst; each file's own header names its holders)
 copyright: per file header (Broadcom; Intel Corporation; VMware, Inc.; Rob Clark; Collabora Ltd.; Arm Ltd.; and others)
 licence-files: docs/license.rst, licenses/MIT
@@ -124,6 +127,24 @@ Used by (our adapters, outside third_party/):
                              the gate, nothing in a product build
   src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt
                              test data of src/shaderc/online/mali/isa/tests.rs
+  src/panfrost/genxml/v7.xml
+                             generator input only, for the Mali-G31 (Bifrost,
+                             arch 7, job manager): read by the same
+                             gen_pack.py as v10.xml; the generators that
+                             consume it land separately and add their own
+                             `generated:` lines
+  src/panfrost/compiler/bifrost/{bifrost_isa.py,gen_disasm.py,bifrost/ISA.xml},
+  src/panfrost/compiler/bifrost/{bifrost.h,bi_print_common.[ch],bifrost/{disassemble.[ch],bi_disasm.h}}
+                             the Bifrost ISA and Mesa's disassembler
+                             (libpanfrost_bifrost_disasm of bifrost/meson.build:
+                             disassemble.c, bi_print_common.c and the
+                             bifrost_gen_disasm.c that
+                             `python3 gen_disasm.py bifrost/ISA.xml` writes,
+                             needs mako); generator input and reference only,
+                             nothing in a product build
+  include/drm-uapi/panfrost_drm.h
+                             the Panfrost kernel interface of the Mali-G31
+                             (includes drm.h, vendored above)
   src/util/*, include/*      the headers the above include
 
 files: (every vendored file, relative to this directory, with its sha256; sha256sum -c form)
@@ -131,6 +152,7 @@ files: (every vendored file, relative to this directory, with its sha256; sha256
 92445314d5fb3eff3a12eaf4cc864f9b459862a99594403b36ea79dfe149d267  include/c99_compat.h
 1617ef3ed0c0ceb7c1d37f828d529306478313c4363c0d6d597e11503e025f07  include/drm-uapi/drm.h
 6f1e99012854f40c59e62ba9ab031aa6e0f7354f41f25d0a9d23e6dfc6bd370b  include/drm-uapi/drm_mode.h
+ae210159e75baf8c0493dba5b0d32c3b3f16371a8937862d4ab154563a4cae83  include/drm-uapi/panfrost_drm.h
 4e02a6af8c7c585d8a3f9e04abe8fa5af3723f3d7ef0415c240329303005774d  include/drm-uapi/v3d_drm.h
 60883a8d2b2978b861ef686c5a9afb41cf91ffec7c56baca89c626e7fea2d385  include/no_extern_c.h
 323c587d0ccf10e376f8bf9a7f31fb4ca6078105194b42e0b1e0ee2bc9bde71f  licenses/MIT
@@ -218,6 +240,15 @@ bab3f56529235091509db4b00a221ed4e043209afa544dcd8add186b4223f7f7  src/imaginatio
 ec127fdc17d922eb69240815302d95f11dd02cb1fccd11abefd470c373995662  src/imagination/vulkan/pds/pvr_rogue_pds_defs.h
 07eff47801df4cca50556092e3de67ed02ab94e9d4758d6e299bc2e4a8a926a6  src/imagination/vulkan/pds/pvr_rogue_pds_disasm.h
 9559113eb4894220462153e23366b7c4a661fc9c0e52486914465790db032bd2  src/imagination/vulkan/pds/pvr_rogue_pds_encode.h
+1814ca11c8b8825901cc9be0e1d6d34cad666bcc99e0984963a34f96c97013e0  src/panfrost/compiler/bifrost/bi_print_common.c
+7e5542f411c1a178670a034f28f65cba623b46a5b77b8f6dbadae53bf9fae349  src/panfrost/compiler/bifrost/bi_print_common.h
+0d35e698e8d60b1d83dc3df55a5066ca6456b3ea0ad9cc0d45207a8c835e5d3c  src/panfrost/compiler/bifrost/bifrost.h
+aaf343120bb3b65d92fa9c090409afe8b252344e82313d1231fcb6f36822afeb  src/panfrost/compiler/bifrost/bifrost/ISA.xml
+de7000c00b3967891daab9a97358bf0d2ff9af810e018760baf405170b31ef57  src/panfrost/compiler/bifrost/bifrost/bi_disasm.h
+e6fdd8828a325adc4afe69d261fe4f01f0f7e351edb408afb38e4f5240c2bbf4  src/panfrost/compiler/bifrost/bifrost/disassemble.c
+1d779b54b434da78031a254bd59bc663c18d0865ea81337ca5047e6e2e12c2f3  src/panfrost/compiler/bifrost/bifrost/disassemble.h
+33ce7ea8a8398b13f13ccab4c4325a4c5768725db4eba1661d07ed23ed282fac  src/panfrost/compiler/bifrost/bifrost_isa.py
+0423fc0ca9afa2c0fdd65ce757f3a2ac0539836102487c7ea45cc87d3d449053  src/panfrost/compiler/bifrost/gen_disasm.py
 6ecb841eb1ff1d99f2123b9e63ae1a25eb59bd0bf7e87cfb6821a2af803d8a8d  src/panfrost/compiler/bifrost/valhall/ISA.xml
 b72c3a1d3353c7d8d9211f47ca5b02661a3a37af3e67404e199975b01ff5f360  src/panfrost/compiler/bifrost/valhall/disasm.py
 ee6253e8e3bfaf6c623aea4d64f3419c61d88df28bee1423372216aa1b0f0945  src/panfrost/compiler/bifrost/valhall/disassemble.h
@@ -227,6 +258,7 @@ b7b6943fcc96175e9fde553a5fc340b6abd383cb678e7fe8a76013f8ae02a9d3  src/panfrost/c
 0c90397237b688caa6c1de5474eda04732b374905fe6f4a1effb463f1d5b4607  src/panfrost/genxml/gen_pack.py
 70dc4c86969d1d6b1a42b4379abd9a90981ceb9a7149a528d9593c764040d11e  src/panfrost/genxml/pan_pack_helpers.h
 35c8c85f7ede930826743e4eb999448757030e78e62b519415edbbf3e14cc59f  src/panfrost/genxml/v10.xml
+0d86661a755b749fd49ac3645e10ea8222a3618bb2b25167be8bb91ef5507f36  src/panfrost/genxml/v7.xml
 b5199755381dff504ba73358ef466b8b8fbbf43967089da060510a4d45cb3a61  src/util/bitpack_helpers.h
 f7ac55be1a19f7a7bad10b64d16861a37b0e239d147a083612875c929a0bc2b5  src/util/bitscan.h
 80cc8ca72cb4bfb862f9fe4bdaf679db632b82bfcf9a1c5f35c07d2e699bb179  src/util/bitset.h

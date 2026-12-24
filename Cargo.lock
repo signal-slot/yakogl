@@ -536,6 +536,7 @@ name = "yakogl-mali-panfrost"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "yakogl-mali-genxml",
 ]
 
 [[package]]
