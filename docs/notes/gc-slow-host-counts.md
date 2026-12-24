@@ -492,7 +492,9 @@ cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
   `rs_from_tiled`, `rs_to_tiled`; `--nocapture`, `Lag` and `Done` agree, the
   figures are the same every frame): terrain 11 RS jobs knob off (9 fills,
   2 linear-to-tiled) and 14 on (9, 3, 2 copy-backs), shadow 3 / 3, refract
-  4 / 4, draws 51 / 51 / 3 / 12, early-depth draws 0 / 2. The totals 13.2 and
+  4 / 4 (before W12a: with W12a refract is 4 off and 5 on, one copy-back),
+  draws 51 / 51 / 3 / 12, early-depth draws 0 / 2 (before W12a; see the
+  tables below for shadow's and refract's 1). The totals 13.2 and
   16.2 of this section and the W10 / W11b figures derived from them (14.2,
   12.2 to 11.2) were the 11.2-fill figures: now 11, 14, 12 and 10 to 9. Every
   delta is unchanged (+3, +1, -2, -1 to -2). Unchanged and matching: shadow 3
@@ -512,7 +514,9 @@ for the depth: a renderbuffer depth, or a depth texture at scale 1 with its
 own stencil or none, never the window's. In this harness that is terrain's
 800x600 pass with the depth16 renderbuffer and refract's 1600x1200 pass,
 whose depth texture is laid out super-tiled under its tiled colour shadow;
-the knob-on kick counts do not change for either. Shadow's depth-only pass (no colour target)
+the knob-on kick counts do not change for either, but refract's pass now
+shows 1 tiled-shadow draw, 1 early-depth draw and 1 RS copy-back (RS total 4
+to 5; kicks 3 and RS other 4 as off), as `gc_scene_kicks_tiled` prints. Shadow's depth-only pass (no colour target)
 takes W12a's no-colour arm instead (`tests/gc_scene_kicks_tiled.rs:60-66`). Why each other draw is
 refused is item tiled-qualify-census's, not traced here.
 
@@ -1026,11 +1030,11 @@ and mipmapped colour (W12, W11b).
 |---|---:|---:|---:|
 | kicks | 11, 0 change | 2, 0 | 3, 0 |
 | RS jobs, linear to tiled | 3 to **1** (the two maps' RS copies go) | 0 | 0 |
-| RS jobs, tiled to linear | 2, 0 change (the maps' lazy resolves are not needed) | 0 | 0 |
-| RS jobs, all | 14 to **12** (against knob off, 11: +1) | 3, 0 | 4, 0 |
+| RS jobs, tiled to linear | 2, 0 change (the maps' lazy resolves are not needed) | 0 | 1 (W12a's copy-back), 0 change |
+| RS jobs, all | 14 to **12** (against knob off, 11: +1) | 3, 0 | 5, 0 (4 off) |
 | RS bytes | -0.52 MB (2 x 0.26) | 0 | 0 |
 | CPU untile or copy bytes | **0 change**, 0 today | 0 | 0 |
-| draws taking a tiled shadow | 2 to 4 (the two maps' passes join) | 0 | 0 |
+| draws taking a tiled shadow | 2 to 4 (the two maps' passes join) | 1 (the no-colour arm), 0 change | 1 (W12a), 0 change |
 
 Estimated ms a frame, **host-derived**:
 
