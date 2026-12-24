@@ -411,6 +411,19 @@ def clean_lines(text):
         yield _ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r")
 
 
+def run_kind(event, workflow):
+    """The class of a run, from its event and workflow: pr, nightly (the
+    gate's schedule), by_hand (workflow_dispatch, on any branch),
+    main_watch (main-watch.yml's own runs) or other."""
+    if event == "pull_request":
+        return "pr"
+    if event == "workflow_dispatch":
+        return "by_hand"
+    if event == "schedule":
+        return "main_watch" if workflow == SKIP_WORKFLOW else "nightly"
+    return "other"
+
+
 def parse_log(text):
     out = {"base": None, "paths": None, "scopes": None, "every_row": [],
            "rows": {}, "fail_rows": [], "summary": None, "built": [],
@@ -671,7 +684,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         evt = r.get("event", "")
         recs.append({
             "run": r["id"], "job": j["id"], "branch": r.get("head_branch"),
-            "event": evt, "kind": "pr" if evt == "pull_request" else "nightly",
+            "event": evt, "kind": run_kind(evt, workflow),
             "created": parse_ts(r.get("created_at")), "start": a, "end": b,
             "secs": dur, "conclusion": concl, "timeout": timeout,
             "runner": j.get("runner_name"), "env_secs": env_step(j),
@@ -717,8 +730,9 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             "all": concurrency(ivs, since, until),
             "pull_request": concurrency([(x["start"], x["end"]) for x in recs
                                          if x["kind"] == "pr"], since, until),
-            "nightly": concurrency([(x["start"], x["end"]) for x in recs
-                                    if x["kind"] == "nightly"], since, until)},
+            **{k: concurrency([(x["start"], x["end"]) for x in recs
+                               if x["kind"] == k], since, until)
+               for k in ("nightly", "by_hand", "main_watch")}},
     }
     per_day = {}
     for x in recs:

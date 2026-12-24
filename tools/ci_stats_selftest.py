@@ -219,6 +219,21 @@ check("main-watch: timeout is the workflow's own", mm["timeout"]["limit_min"], 9
 check("main-watch: scope of a skipped run is n/a, not unknown",
       (mm["full_scope"]["n_a_skipped"], mm["full_scope"]["unknown"], mm["full_scope"]["known"]),
       (1, 0, 1))
+# a hand-started run (workflow_dispatch) on main is not the nightly; main-watch's
+# schedule runs are labelled by their workflow
+dr = json.loads(load("runs-dispatch-main.json"))["workflow_runs"]
+dj = {1007: [dict(j, run_id=1007) for j in json.loads(load("jobs-1004.json"))["jobs"]]}
+drep = cs.analyze(dr, dj, [], {}, SINCE, UNTIL)
+dv = drep["measures"]["vms_at_once"]
+check("dispatch on main: not nightly", dv["nightly"]["max"], 0)
+check("dispatch on main: counted by hand", dv["by_hand"]["max"], 1)
+check("run kinds", [cs.run_kind(e, w) for e, w in (
+    ("schedule", "gate.yml"), ("workflow_dispatch", "gate.yml"),
+    ("pull_request", "gate.yml"), ("schedule", "main-watch.yml"),
+    ("workflow_dispatch", "main-watch.yml"))],
+    ["nightly", "by_hand", "pr", "main_watch", "by_hand"])
+check("main-watch schedule runs are main_watch, not nightly",
+      (mm["vms_at_once"]["main_watch"]["max"], mm["vms_at_once"]["nightly"]["max"]), (1, 0))
 check("main-watch: 90-min step counts as the timeout", cs.hit_timeout(
     {"conclusion": "cancelled", "steps": []}, 90 * 60, nolog, 90), True)
 check("main-watch: 90 min is no timeout of the gate", cs.hit_timeout(
