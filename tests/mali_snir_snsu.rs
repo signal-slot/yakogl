@@ -5,17 +5,28 @@
 //! `mali-shader-nir`, src/shaderc/online/nir/, issue #11251,
 //! docs/notes/mali-shader-nir.md).
 //!
-//! snsite-u measured the path refusing them at the constant fold of
-//! `any`/`all`/`not` and of the lane-wise compares
-//! (src/shaderc/online/nir/glsl_const.rs).
+//! They are dEQP's `shaders.constant_expressions.builtin_functions.
+//! vector_relational.*`: a `const bool` initialized by a call to `all`,
+//! `any`, `not` or a lane-wise compare on constants (snsite-u's eleven
+//! pairs). snsite-s measured the path
+//! refusing each of them in `glsl_const` with "a constant call to a
+//! built-in not evaluated here" (nir/glsl_const.rs `constant_call`): the
+//! call is a constant expression that Mesa's `ast_to_hir` evaluates
+//! (ast_function.cpp:656-665), and its body was not run here. The fold
+//! now evaluates the vector relational built-ins (lessThan,
+//! lessThanEqual, greaterThan, greaterThanEqual, equal, notEqual, any,
+//! all, not) as the compare or the logic operation the front end made of
+//! the call (`glsl_const::value`, from_ir/int_bool.rs `constant_value`):
+//! [`no_reference_is_refused_as_a_constant_call`] holds every reference
+//! past the site.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refuses the program (the text); the contract
-//!   check prints any that becomes equal, to move to LOWERED. Empty at the
-//!   tip: the constant fold of `any`/`all`/`not` and the lane-wise compares
-//!   no longer refuses, and all eleven references are byte-equal.
+//! - [`REFUSED`]: the path refuses the program at a later site of its own
+//!   (the reason), or, when it compiles the program, gives Mesa's words;
+//!   the product refuses it at the gap it names, or, with no gap named,
+//!   gives Mesa's words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -27,6 +38,9 @@
 mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
+
+/// The refusal of the site these references were made for.
+const SITE: &str = "a constant call to";
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
@@ -43,7 +57,7 @@ const LOWERED: &[&str] = &[
     "deqp_snsu_notequal_ivec3_vs",
 ];
 
-/// A program the path still refuses: its name, the path's
+/// A program the path still refuses past this site: its name, the path's
 /// refusal when the test was written (a site of its own), and the
 /// product's gap (`None`: the product gives Mesa's words).
 struct Refused {
@@ -144,6 +158,23 @@ fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The site stays lowered: no stage of any reference is refused as a
+/// constant call to a built-in whose body is not run.
+#[test]
+fn no_reference_is_refused_as_a_constant_call() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for name in every_name() {
+        let r = mali_ref::Reference::load(name);
+        if let Err(e) = program(&r.vs, &r.fs) {
+            if e.contains(SITE) {
+                bad.push(format!("{name}: {e}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "refused as a constant call:\n{}", bad.join("\n"));
 }
 
 /// The tables name every `deqp_snsu_*` reference on disk, once.
