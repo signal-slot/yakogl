@@ -227,6 +227,8 @@ pub const MAX_SYSVAL_COUNT: usize = 32;
 /// (pan_context.h:291-292); `PAN_SYSVAL(type, 0)` is the type itself.
 pub const PAN_SYSVAL_VIEWPORT_SCALE: u32 = 1;
 pub const PAN_SYSVAL_VIEWPORT_OFFSET: u32 = 2;
+/// `PAN_SYSVAL_TEXTURE_SIZE` (pan_context.h:293).
+pub const PAN_SYSVAL_TEXTURE_SIZE: u32 = 3;
 /// `PAN_SYSVAL_BLEND_CONSTANTS` (pan_context.h:305).
 pub const PAN_SYSVAL_BLEND_CONSTANTS: u32 = 16;
 /// `PAN_SYSVAL_VERTEX_INSTANCE_OFFSETS` (pan_context.h:303).
@@ -293,12 +295,9 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         for i in sh.block_instrs(b) {
             match sh.instr(i).kind {
                 Kind::Intrinsic { op, .. } => uses |= sysval_for_intrinsic(op).is_some(),
-                Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
-                    return Err(PassError::Refused {
-                        pass: "panfrost_nir_lower_sysvals",
-                        shape: "a texture size query (the TEXTURE_SIZE sysval)",
-                    })
-                }
+                /* a txs reaches here below arch 9 only: va_lower_tex_query
+                 * lowers it before on v9 and up */
+                Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => uses = true,
                 _ => {}
             }
         }
@@ -311,8 +310,21 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         /* the first slot is the blend constants' (:250-254) */
         sysvals.lookup(PAN_SYSVAL_BLEND_CONSTANTS)?;
     }
-    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| -> R<bool> {
-        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+    instructions_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| -> R<bool> {
+        let op = match sh.instr(i).kind {
+            Kind::Intrinsic { op, .. } => op,
+            Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
+                /* PAN_SYSVAL(TEXTURE_SIZE, PAN_TXS_SYSVAL_ID(texture_index,
+                 * nir_tex_instr_dest_size - is_array, is_array)) (:197-210);
+                 * the LOD is not read ("XXX: This is broken for dynamic
+                 * indexing") */
+                let t = *sh.tex(n);
+                let dim = sh.def(sh.instr(i).def).comps as u32 - t.is_array as u32;
+                let id = t.texture_index | dim << 7 | (t.is_array as u32) << 9;
+                return sysval_load(sh, i, sysvals, id << 16 | PAN_SYSVAL_TEXTURE_SIZE, 0);
+            }
+            _ => return Ok(false),
+        };
         if op == NirIntrinsic::LoadUbo {
             /* remap_load_ubo */
             let old_idx = sh.instr_src(i, 0);
@@ -326,31 +338,38 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
             return Ok(true);
         }
         let Some(sysval) = sysval_for_intrinsic(op) else { return Ok(false) };
-        let old = sh.instr(i).def;
-        let (comps, bits) = (sh.def(old).comps, sh.def(old).bits);
-        let vec4_index = sysvals.lookup(sysval)?;
-        let ubo_offset = (vec4_index * 16) as u64;
-        let mut b = Builder::at(sh, Cursor::AfterInstr(i));
-        /* nir_load_ubo's arguments, right to left: the offset first. */
-        let offset = b.imm(32, ubo_offset)?;
-        let index = b.imm(32, PAN_UBO_SYSVALS as u64)?;
-        let val = b.intrinsic(
-            NirIntrinsic::LoadUbo,
-            comps,
-            bits,
-            &[index, offset],
-            &[
-                Ix::Set(NirIndex::Access, 0),
-                Ix::Set(NirIndex::AlignMul, bits as i32 / 8),
-                Ix::Set(NirIndex::AlignOffset, 0),
-                Ix::Set(NirIndex::RangeBase, 0),
-                Ix::Set(NirIndex::Range, bits as i32 / 8),
-            ],
-        )?;
-        sh.def_rewrite_uses(old, val);
-        Ok(true)
+        sysval_load(sh, i, sysvals, sysval, 0)
     })?;
     /* the pass reports progress whenever the shader uses sysvals (:267) */
+    Ok(true)
+}
+
+/// The tail of `lower` (pan_nir_lower_sysvals.c:216-225): the value
+/// of instruction `i` read from `sysval`'s vec4 of UBO 1 at `offset` bytes
+/// into it, by a `load_ubo` after `i` that takes its uses.
+fn sysval_load(sh: &mut Shader, i: InstrId, sysvals: &mut Sysvals, sysval: u32, offset: u32) -> R<bool> {
+    let old = sh.instr(i).def;
+    let (comps, bits) = (sh.def(old).comps, sh.def(old).bits);
+    let vec4_index = sysvals.lookup(sysval)?;
+    let ubo_offset = (vec4_index * 16) as u64 + offset as u64;
+    let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+    /* nir_load_ubo's arguments, right to left: the offset first. */
+    let ubo_offset = b.imm(32, ubo_offset)?;
+    let index = b.imm(32, PAN_UBO_SYSVALS as u64)?;
+    let val = b.intrinsic(
+        NirIntrinsic::LoadUbo,
+        comps,
+        bits,
+        &[index, ubo_offset],
+        &[
+            Ix::Set(NirIndex::Access, 0),
+            Ix::Set(NirIndex::AlignMul, bits as i32 / 8),
+            Ix::Set(NirIndex::AlignOffset, 0),
+            Ix::Set(NirIndex::RangeBase, offset as i32),
+            Ix::Set(NirIndex::Range, bits as i32 / 8),
+        ],
+    )?;
+    sh.def_rewrite_uses(old, val);
     Ok(true)
 }
 

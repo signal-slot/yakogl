@@ -136,3 +136,7 @@ ine_pan
 ult_pan
 uge_pan
 bcsel_pan
+# pan_nir_lower_tex below arch 9 (bi_lower_tex, pan_nir_lower_tex.c:
+# 513-525): an array look-up's layer, rounded to the nearest even integer
+# (the Mali-G31's texture(sampler2DArray, ...)).
+f2u32_rtne
