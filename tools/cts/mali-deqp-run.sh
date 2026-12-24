@@ -7,7 +7,7 @@
 # per row of a tree table, into one slice directory.
 #
 #   BOARD_HOST=root@<t6> tools/cts/mali-deqp-run.sh --build DIR --out SLICEDIR \
-#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--dry-run]
+#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--shader-nir] [--dry-run]
 #   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--tree T] [--session S]
 #
 # --dry-run prints the plan and touches nothing: no ssh or scp, no board lock,
@@ -53,6 +53,20 @@
 # (no --shader-nir) is the old walks and stays the product's default. The slice
 # records the path in meta.txt: lib=...,features=mali-shader-nir (no such
 # features= for the old walks); name such a slice with the suffix -snir.
+#
+# --shader-nir says the build in --build is the shader NIR one: the run
+# refuses (exit 1) a build whose library record has no mali-shader-nir, and
+# writes variant=snir and the scope of the path into slice.txt. Without it
+# nothing changes: no variant.
+#
+# The slice also gets slice.txt, cases.tsv and README.md (tools/cts/log/README.md,
+# "The slice format"), written when the run ends or stops early: slice.txt from
+# meta.txt (board tag, set=gles2, the full commit, the date the directory name
+# starts with or else the start day, result=cases), cases.tsv by
+# `slices.py cases`, README.md by mali-slice-readme.py --write. So
+# `python3 -I tools/cts/slices.py check <slice>` passes when --out is named
+# <date>-<tag>-gles2-<sha8>[-suffix] (the format's name rule); the runner
+# does not rename it.
 #
 # The build directory is mali-deqp-build.sh's: deqp-gles2, data/ (the archive
 # directory, holding gles2/), build.txt with a commit= line, and lib/ with
@@ -177,7 +191,7 @@ usage() {
   exit 1
 }
 
-build= out= rows= reruns= replaces= tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
+build= out= rows= reruns= replaces= shader_nir=0 tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
 while [ $# -gt 0 ]; do
   case $1 in
     --build) build=${2:?}; shift 2 ;;
@@ -187,6 +201,7 @@ while [ $# -gt 0 ]; do
     --session) session=${2:?}; shift 2 ;;
     --reruns) reruns=${2:?}; shift 2 ;;
     --replaces) replaces=${2:?}; shift 2 ;;
+    --shader-nir) shader_nir=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h | --help) usage ;;
     *) echo "$me: unknown argument '$1'" >&2; usage ;;
@@ -241,6 +256,10 @@ else
   lib_features=$(sed -n 's/^lib_features=//p' "$build/build.txt" | head -1)
   [ -z "$lib_features" ] || lib_id="$lib_id,features=${lib_features// /+}"
   lib_id=$(sed -n 's/^lib=//p' "$build/build.txt" | head -1 | grep . || echo "$lib_id")
+fi
+if [ "$shader_nir" = 1 ] && [ -n "$build" ] && [[ $lib_id != *mali-shader-nir* ]]; then
+  echo "$me: --shader-nir: the build's library is not the shader NIR one (lib '$lib_id' has no mali-shader-nir; build it with tools/mali/panthor-gles/build.sh --shader-nir)" >&2
+  exit 1
 fi
 tree_rel=$(realpath --relative-to="$REPO" "$tree")
 
@@ -531,6 +550,29 @@ def finalize(raw, out):
           ', '.join('%d %s' % (v, k) for k, v in sorted(tally.items(), key=lambda kv: -kv[1]))))
 
 
+def slicefiles(raw, out, variant, tag):
+    """slice.txt of the slice (the keys of tools/cts/log/README.md)"""
+    meta = dict(l.rstrip('\n').split('=', 1) for l in open(os.path.join(raw, 'meta.txt')) if '=' in l)
+    plan_rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(raw, 'plan.tsv'))]
+    name = os.path.basename(os.path.normpath(out))
+    m = re.match(r'(\d{4}-\d{2}-\d{2})-', name)
+    date = m.group(1) if m else meta.get('started', '')[:10]
+    ncases = sum(int(r[2]) for r in plan_rows)
+    nm = os.environ.get('MALI_BOARD_NAME', 'NanoPC-T6')
+    scope = '%srows %s of %s, %d cases, the board\'s own Linux over panthor; measured on the %s' % (
+        'shader NIR path (mali-shader-nir): ' if variant == 'snir' else '',
+        meta.get('rows', ''), meta.get('tree', 'the tree'), ncases, nm)
+    keys = [('board', tag), ('set', 'gles2'), ('commit', meta['commit']), ('date', date),
+            ('result', 'cases')]
+    if variant:
+        keys.append(('variant', variant))
+    keys.append(('scope', scope))
+    with open(os.path.join(out, 'slice.txt'), 'w') as f:
+        f.write('# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n')
+        f.write('# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n' % name)
+        f.writelines('%s=%s\n' % kv for kv in keys)
+
+
 def lastline(path, prefix):
     try:
         lines = [l for l in open(path, encoding='utf-8', errors='replace').read().splitlines() if prefix in l]
@@ -540,7 +582,7 @@ def lastline(path, prefix):
 
 
 mode, args = sys.argv[1], sys.argv[2:]
-{'plan': plan, 'rest': rest, 'kmsg': kmsg, 'finalize': finalize, 'lastline': lastline}[mode](*args)
+{'plan': plan, 'rest': rest, 'kmsg': kmsg, 'finalize': finalize, 'lastline': lastline, 'slicefiles': slicefiles}[mode](*args)
 PYEOF
 )
 export MALI_DEQP_HERE=$HERE
@@ -645,6 +687,16 @@ export REDACT_WORDS
 LOCK_WAIT=${LOCK_WAIT:-0}
 finalized=0 cpid= staged=0 board_ok=1
 rm -f "$raw/meta.txt"   # a stale one must not become a slice on an early exit
+# slice.txt, cases.tsv and README.md from what finalize wrote (never fatal:
+# the run's own exit status stays what it was).
+slice_files() {
+  local variant=
+  [ "$shader_nir" = 0 ] || variant=snir
+  py slicefiles "$raw" "$out" "$variant" "$MALI_BOARD_TAG" &&
+    python3 -I "$HERE/slices.py" cases "$out" > /dev/null &&
+    python3 -I "$HERE/mali-slice-readme.py" --write "$out" > /dev/null ||
+    echo "$me: could not write slice.txt, cases.tsv or README.md in $out" >&2
+}
 on_exit() {
   rc=$?
   set +e
@@ -657,7 +709,7 @@ on_exit() {
     echo "ended=$(date -u +%FT%TZ)" >> "$raw/meta.txt"
     echo "boot_id_after=unknown" >> "$raw/meta.txt"
     fix_meta
-    py finalize "$raw" "$out" > /dev/null &&
+    py finalize "$raw" "$out" > /dev/null && slice_files &&
       echo "$me: stopped early (exit $rc): slice $out written with what ran" >&2
   fi
 }
@@ -884,6 +936,7 @@ echo "ended=$(date -u +%FT%TZ)" >> "$raw/meta.txt"
 fix_meta
 summary=$(py finalize "$raw" "$out")
 finalized=1
+slice_files
 echo "$me: boot_id after ${boot_now:-unknown}"
 echo "$me: slice $out: $summary (raw logs $raw, never committed)"
 exit "$exit_rc"
