@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-shadow-wrong-value: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slice 2026-12-23-x2-gles3-11544520-rows27p86-91p106 (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Cause: shadow sampling returns wrong values on the board. With the compiler refusal gone (gc-shadow-compiler), every texture.shadow case (2d, 2d_array, cube; all formats and compare modes, `always_*` included, so not the compare function alone) draws and then Fails with "Image verification failed". It is not reproduced on the host: the host dEQP run of texture.shadow with the GC7000UL library does not fail this way, and tests/es3_shadow_gc.rs passes. The cause is open: the trace starts from src/vivante/depth_sample.rs and docs/notes/gc-shadow-compare.md (the sampler words the board reads: depth format, compare mode bits, the border and the reference clamp).
+# issue: #24
+@commit 11544520
+dEQP-GLES3.functional.texture.shadow.2d.*	^Image verification failed
+dEQP-GLES3.functional.texture.shadow.2d_array.*	^Image verification failed
+dEQP-GLES3.functional.texture.shadow.cube.*	^Image verification failed
