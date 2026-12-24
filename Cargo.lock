@@ -515,6 +515,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "yakogl-mali-bi-ir"
+version = "0.1.0"
+dependencies = [
+ "yakogl-mali-bifrost-isa",
+]
+
+[[package]]
 name = "yakogl-mali-bifrost-isa"
 version = "0.1.0"
 

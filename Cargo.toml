@@ -57,6 +57,7 @@ members = [
     "tools/mali/panthor-gles",
     "src/shaderc/online/mali/isa",
     "src/shaderc/online/mali/bifrost_isa",
+    "src/shaderc/online/mali/bi_ir",
     "src/mali/genxml",
     "src/core",
     "src/shaderc",

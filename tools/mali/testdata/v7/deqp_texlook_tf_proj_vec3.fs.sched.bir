@@ -1,0 +1,22 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r2 = FRCP.f32 r2
+	*         _.h00 = FMA.f32 r0, t1, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r1, r2, t.neg
+	+         r0:r1 = TEXS_2D.f16.skip t0, t, sampler_index:0, texture_index:0
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r60 = ATEST r60, r1.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

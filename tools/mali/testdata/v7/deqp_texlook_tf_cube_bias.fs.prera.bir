@@ -1,0 +1,27 @@
+block0 {
+32      %58 = MOV.i32 r0
+32      %59 = MOV.i32 r1
+32      %60 = MOV.i32 r2
+32      %61 = MOV.i32 r3
+32      %52 = MOV.i32 r60
+32,32   %39, %40 = CUBEFACE %59, %60, %61
+32      %8 = CUBE_SSEL %61, %59^, %40
+32      %9 = CUBE_TSEL %60^, %61^, %40
+32      %10 = FRCP.f32 %39^
+32      %12 = FMA.f32 #0x3f000000, %10^, #0x0.neg
+32      %14 = FMA.f32.clamp_0_1 %8^, %12, #0x3f000000
+32      %16 = FMA.f32.clamp_0_1 %9^, %12^, #0x3f000000
+32      %18 = MUX.i32.bit %14^, %40^, #0x1fffffff
+32      %21 = FMA.f32.clamp_m1_1 %58^, #0x3d800000, #0x0.neg
+32      %23 = FMA.f32 %21^, #0x45800000, #0x0.neg
+32      %24 = F32_TO_S32.rtz %23^
+32      %47 = U16_TO_U32 %24^.h00
+32x2    %29 = TEXC %47^, %18^, %16^, #0xf0507800, sr_count:1, sr_count_2:0
+32      %50, %51 = SPLIT.i32 %29^
+32      %32 = ATEST %52^, %51.h11, atest-param
+32      %55 = MOV.i32 %50^
+32      %56 = MOV.i32 %51^
+32x2    %54 = COLLECT.i32 %55^, %56^ 
+32      %57 = BLEND.f16 %54^, %32^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
