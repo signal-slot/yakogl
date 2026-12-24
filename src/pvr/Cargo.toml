@@ -43,6 +43,8 @@ test-knobs = ["yakogl-gl/test-knobs"]
 msaa-fbo = []
 # Hardware instance divisors (`max_instance_divisor`).
 pvr-instance-divisor = []
+# glGenerateMipmap's chain on the transfer queue (`mip_chain_tq`).
+pvr-tq-mipmap = []
 # For build.rs: `cfg(mesa_reference)`.
 mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
 no-shader-table = ["yakogl-gl/no-shader-table"]

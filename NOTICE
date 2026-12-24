@@ -78,6 +78,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       pvr_arch_job_transfer.c, pvr_arch_job_common.c, pvr_arch_tex_state.c
       and pvr_transfer_frag_store.c, and the machine code Mesa's pco
       compiles from pvr_usc.c's pvr_uscgen_tq).
+      driver/src/pvr_tq_mip.c (the same transfer job for the levels of a
+      mipmap chain, after the same five files, with the same machine code).
       Our own code over the vendored Mesa (Apache-2.0):
       driver/src/pvr_pds_pixel_event_gen.[ch], pvr_render_regs.[ch],
       driver/compat/pvr_mesa.h, pvr_mesa_pds.c, pvr_mesa.cmake,
