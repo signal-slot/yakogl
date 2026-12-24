@@ -8,7 +8,8 @@ Vendored so far: `ti-img-rogue-ddk-25.2/` (the PowerVR DDK headers, step 2),
 PDS generators and csbgen, step 3; the Mali-G610's v10.xml and Mesa's
 gen_pack.py, the input of our generated Rust packers and their cross-check;
 Arm's Valhall isa-v9-v14.xml and Mesa's valhall ISA.xml and disassembler, the
-input of our generated instruction table and its reference text) and `zephyr-pr114866-2026-07-29-2473da6b/`
+input of our generated instruction table and its reference text; for the Mali-G31,
+v7.xml, the Bifrost ISA.xml and its disassembler and generator files, and panfrost_drm.h) and `zephyr-pr114866-2026-07-29-2473da6b/`
 (TI's Zephyr DSI driver, the data source where the AM62Px TRM is silent;
 group E step 7).
 
