@@ -20,9 +20,6 @@
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_tri`
 
-use std::ffi::c_void;
-use std::sync::Mutex;
-
 use yakogl::mali::arch::{Arch, Heap, Jm};
 use yakogl::mali::arena::Arena;
 use yakogl::mali::draw::{
@@ -30,149 +27,15 @@ use yakogl::mali::draw::{
 };
 use yakogl::mali::jm::frame::G31_TILE_BUDGET;
 use yakogl::mali::jm::program::Program;
-use yakogl::osal::mali::{
-    OsalMaliGpu, OsalMaliJmHeap, OsalMaliJobKick, OsalMaliThreads, OSAL_QUERY_MALI_GPU, OSAL_QUERY_MALI_JM_HEAP,
-    OSAL_QUERY_MALI_THREADS,
-};
-use yakogl::osal::{OsalGpuMem, OsalOps};
 use yakogl_mali_panfrost::bundle::Bundle;
 use yakogl_mali_panfrost::gl_tri::{self, GlScene};
 use yakogl_mali_panfrost::tri::{self, COLOURS, HEAP_BYTES, POSITIONS};
 
 mod jm_programs;
 
-const GPU_ID: u32 = 0x7093_0000;
-const TILER_FEATURES: u32 = 0x209;
-const HEAP_GPU: u64 = 0x8000_0000;
+mod mock_g31;
 
-/// What the mock keeps: each buffer (GPU VA, its memory, the flags) in
-/// allocation order, and each kick.
-struct Mock {
-    next: u64,
-    bufs: Vec<(u64, &'static mut [u8], u32)>,
-    kicks: Vec<OsalMaliJobKick>,
-}
-
-static MOCK: Mutex<Option<Mock>> = Mutex::new(None);
-
-fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
-    let mut g = MOCK.lock().unwrap_or_else(|e| e.into_inner());
-    f(g.get_or_insert_with(|| Mock { next: 0x1000_0000, bufs: Vec::new(), kicks: Vec::new() }))
-}
-
-unsafe extern "C" fn m_init(_arg: *mut c_void) -> i32 {
-    use yakogl::shaderc::online::store;
-    let scratch: &'static mut [u8] = Box::leak(vec![0u8; store::SCRATCH_BYTES].into_boxed_slice());
-    let keep: &'static mut [u64] = Box::leak(vec![0u64; store::KEEP_BYTES / 8].into_boxed_slice());
-    // SAFETY: both are leaked; only the compiler touches them.
-    unsafe {
-        store::shc_online_lend_scratch(scratch.as_mut_ptr(), scratch.len());
-        store::shc_online_lend_keep(keep.as_mut_ptr().cast(), store::KEEP_BYTES);
-    }
-    0
-}
-
-unsafe extern "C" fn m_alloc(_heap: u64, size: usize, flags: u32, out: *mut OsalGpuMem) -> i32 {
-    let len = size.next_multiple_of(4096);
-    let words: &'static mut [u64] = Box::leak(vec![0u64; len / 8].into_boxed_slice());
-    // SAFETY: the leaked words, viewed as bytes.
-    let mem: &'static mut [u8] = unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast(), len) };
-    let cpu = mem.as_mut_ptr();
-    let gpu = with(|m| {
-        let gpu = m.next;
-        m.next += len as u64 + 0x1_0000;
-        m.bufs.push((gpu, mem, flags));
-        gpu
-    });
-    /* `impl_` is the OSAL's handle, never null for a live buffer (the GL
-     * layer tells an allocated texture by it, framebuffer.rs
-     * `attachment_storage`): the CPU address stands for it */
-    // SAFETY: the caller's out-parameter.
-    unsafe { *out = OsalGpuMem { cpu: cpu.cast(), gpu, phys: gpu, size: len, impl_: cpu.cast() } };
-    0
-}
-
-/// A freed buffer stays (its bytes are read after the run).
-unsafe extern "C" fn m_free(mem: *mut OsalGpuMem) -> i32 {
-    // SAFETY: the caller's buffer.
-    if let Some(m) = unsafe { mem.as_mut() } {
-        *m = OsalGpuMem::ZERO;
-    }
-    0
-}
-
-unsafe extern "C" fn m_cache(_cpu: *mut c_void, _n: usize) {}
-
-unsafe extern "C" fn m_submit(kick: *const c_void, len: usize) -> i64 {
-    if len != std::mem::size_of::<OsalMaliJobKick>() {
-        return -22;
-    }
-    // SAFETY: a kick of the size checked.
-    let k = unsafe { *kick.cast::<OsalMaliJobKick>() };
-    with(|m| {
-        m.kicks.push(k);
-        m.kicks.len() as i64
-    })
-}
-
-unsafe extern "C" fn m_wait(_id: i64, _timeout_us: i64) -> i32 {
-    0
-}
-
-unsafe extern "C" fn m_completed() -> i64 {
-    with(|m| m.kicks.len() as i64)
-}
-
-unsafe extern "C" fn m_query(what: u32, out: *mut c_void, sz: usize) -> i32 {
-    // SAFETY: each arm writes an out-parameter of the size checked.
-    unsafe {
-        match what {
-            OSAL_QUERY_MALI_GPU if sz == std::mem::size_of::<OsalMaliGpu>() => {
-                *out.cast::<OsalMaliGpu>() = OsalMaliGpu {
-                    gpu_id: GPU_ID,
-                    tiler_features: TILER_FEATURES,
-                    cs_reg_count: 0,
-                    unpreserved_cs_reg_count: 0,
-                    core_features: 0,
-                };
-            }
-            OSAL_QUERY_MALI_JM_HEAP if sz == std::mem::size_of::<OsalMaliJmHeap>() => {
-                *out.cast::<OsalMaliJmHeap>() = OsalMaliJmHeap { gpu: HEAP_GPU, size: HEAP_BYTES };
-            }
-            OSAL_QUERY_MALI_THREADS if sz == std::mem::size_of::<OsalMaliThreads>() => {
-                *out.cast::<OsalMaliThreads>() = OsalMaliThreads { max_threads: 512, tls_alloc: 0, shader_present: 1 };
-            }
-            _ => return -95,
-        }
-    }
-    0
-}
-
-static OPS: OsalOps = OsalOps {
-    init: Some(m_init),
-    shutdown: None,
-    gpu_alloc: Some(m_alloc),
-    gpu_free: Some(m_free),
-    mmu_map: None,
-    map_phys: None,
-    gpu_write: None,
-    gpu_read: None,
-    cache_flush: Some(m_cache),
-    cache_invd: Some(m_cache),
-    submit: Some(m_submit),
-    wait: Some(m_wait),
-    completed: Some(m_completed),
-    reg_read: None,
-    reg_write: None,
-    query: Some(m_query),
-    log: None,
-    wait_vblank: None,
-    present: None,
-    lock: None,
-    unlock: None,
-    thread_id: None,
-    display_busy: None,
-};
+use mock_g31::{with, HEAP_GPU, TILER_FEATURES};
 
 fn f32_bytes(rows: &[[f32; 4]]) -> Vec<u8> {
     rows.iter().flatten().flat_map(|v| v.to_le_bytes()).collect()
@@ -180,8 +43,7 @@ fn f32_bytes(rows: &[[f32; 4]]) -> Vec<u8> {
 
 #[test]
 fn pf_gl_draws_jm_tri_s_frame_through_gl() {
-    // SAFETY: OPS is a static.
-    unsafe { yakogl::osal::osal_set_ops(&OPS) };
+    mock_g31::install();
     let r = gl_tri::run(GlScene::PfTri).expect("the pf_tri scene runs");
     assert_eq!((r.lost, r.refused), (0, 0), "work lost, draws refused");
     let (bufs, kicks) = with(|m| {

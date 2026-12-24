@@ -20,9 +20,20 @@
 //! vertex shader's varying layout with `generic_size_B`, the fragment
 //! shader's varying loads and its flags of `pan_shader_update_info`.
 //!
+//! The user uniforms are Mesa's block (UBO 0, `nir_lower_uniforms_to_ubo`)
+//! in the packed layout the shared selection computes for Valhall
+//! ([`select::ubo_layout`]: `PackedDriverUniformStorage`, a fragment
+//! shader's mediump floats as fp16 halves, which panfrost asks for on every
+//! arch from 6, `fp16_const_buffers`, Mesa 26.2.1 src/gallium/drivers/
+//! panfrost/pan_screen.c:588): each word `bi_opt_push_ubo` pushed is named
+//! as the front end's uniform dword it holds ([`BiPush`]), and a stage that
+//! still reads the block from memory (`ubo_mask` bit 0) carries the block's
+//! rows ([`BifrostStage::ubo`]) for the frame to upload.
+//!
 //! What the frame builder does not feed yet is refused by name here: a
-//! texture look-up, a load of a uniform buffer other than the sysvals', a
-//! point size store, a special or buffer varying load, a hole in the
+//! texture look-up, a load of a uniform buffer other than the uniforms' and
+//! the sysvals', a fragment uniform the link moved into the vertex shader,
+//! a point size store, a special or buffer varying load, a hole in the
 //! fragment shader's varying indices.
 
 extern crate alloc;
@@ -34,12 +45,15 @@ use yakogl_mali_bi_ir::early::{FauLayout, MessagePreload};
 /// BIR's message preload, as [`BifrostFragment::messages`] holds it.
 pub use yakogl_mali_bi_ir::early::MessagePreload as BiMessagePreload;
 
+use super::super::fau::FauWord;
+use super::super::select::{UboLayout, UboRow};
 use super::compile_bifrost::{compile_bifrost, Compiled};
 use super::io_link::VaryingLink;
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::product::{at_ssa, front, precisions, Fp16, Sources};
+use super::select::{self, Moved};
 use super::select_bifrost::{self, Idvs};
 use super::{mode, AluType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader};
 use crate::shaderc::online::arena::Arena;
@@ -76,10 +90,28 @@ pub struct BifrostStage {
     pub tls_size: u32,
     /// `info.fau`: each pushed word's (UBO, byte offset).
     pub fau: Vec<(u16, u16)>,
+    /// What each word of [`BifrostStage::fau`] holds, in FAU order.
+    pub push: Vec<BiPush>,
     /// The sysval table (`PAN_SYSVAL_*`).
     pub sysvals: Vec<u32>,
     /// `info->ubo_count`.
     pub ubo_count: u32,
+    /// The uniform block's rows (UBO 0, Mesa's packed words), when the
+    /// program still loads from it in memory (`ctx->ubo_mask` bit 0, which
+    /// makes `panfrost_emit_const_buf` upload the block, Mesa 26.2.1
+    /// src/gallium/drivers/panfrost/pan_cmdstream.c:1557-1577); empty when
+    /// every read is pushed.
+    pub ubo: Vec<UboRow>,
+}
+
+/// One pushed word (`info.fau`): a word of the sysval buffer (UBO 1,
+/// `PAN_UBO_SYSVALS`) at its byte offset, or a word of the uniform block
+/// (UBO 0) as the layout names it ([`UboLayout::fau`]: a front-end
+/// uniform dword, two of them as fp16 halves).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BiPush {
+    Sysval { offset: u16 },
+    Uniform(FauWord),
 }
 
 /// A slot of the vertex shader's varying layout.
@@ -180,27 +212,67 @@ fn refuse_unfed(sh: &Shader) -> R<()> {
             return refuse("a texture look-up (the arch-7 frame builds no texture yet)");
         }
         if intrinsic(sh, i) == Some(NirIntrinsic::LoadUbo)
-            && const_src(sh, i, 0) != Some(u64::from(io_vs::PAN_UBO_SYSVALS))
+            && !matches!(const_src(sh, i, 0), Some(b) if b == u64::from(io_vs::PAN_UBO_SYSVALS) || b == UNIFORM_UBO)
         {
-            return refuse("a load of a uniform buffer other than the sysvals' (the arch-7 frame builds no UBO 0 yet)");
+            return refuse("a load of a uniform buffer other than the uniforms' and the sysvals'");
         }
     }
     Ok(())
 }
 
+/// The uniform block's index (`nir_lower_uniforms_to_ubo`: UBO 0).
+const UNIFORM_UBO: u64 = 0;
+
 fn sysvals(sh: &Shader) -> Vec<u32> {
     sh.sysvals.map(|s| s.sysvals[..s.count].to_vec()).unwrap_or_default()
 }
 
-/// `info->ubo_count` of a stage with this sysval table and no user
-/// uniform buffer (refused before): `MAX2(PAN_UBO_SYSVALS, 0) + 1` with a
-/// sysval (pan_nir_lower_sysvals.c:249), else 0.
-fn ubo_count(sysvals: &[u32]) -> u32 {
+/// `info->ubo_count` of a stage with this sysval table, with or without
+/// user uniforms: `nir_lower_uniforms_to_ubo` makes the uniforms UBO 0
+/// (`num_ubos` 1, st_glsl_to_nir.cpp), and the sysvals then take
+/// `MAX2(PAN_UBO_SYSVALS, num_ubos) + 1` (Mesa 26.2.1
+/// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c:256); `info->ubo_count`
+/// is `num_ubos` (pan_compiler.c:303).
+fn ubo_count(sysvals: &[u32], uniforms: bool) -> u32 {
+    let n = u32::from(uniforms);
     if sysvals.is_empty() {
-        0
+        n
     } else {
-        io_vs::PAN_UBO_SYSVALS + 1
+        io_vs::PAN_UBO_SYSVALS.max(n) + 1
     }
+}
+
+/// The stage's pushed words as [`BiPush`]: a sysval word by its offset,
+/// a word of the uniform block by what `layouts` (the variants' layouts of
+/// the block, which agree on every word they both name) put there.
+fn push_words(fau: &[(u16, u16)], layouts: &[&UboLayout]) -> R<Vec<BiPush>> {
+    let mut out = Vec::new();
+    for &(ubo, offset) in fau {
+        out.push(if u32::from(ubo) == io_vs::PAN_UBO_SYSVALS {
+            BiPush::Sysval { offset }
+        } else if u64::from(ubo) == UNIFORM_UBO && offset % 4 == 0 {
+            let w = layouts.iter().find_map(|l| l.fau(offset / 4));
+            BiPush::Uniform(w.map_or(refuse("a pushed uniform word no row of the block holds"), Ok)?)
+        } else {
+            return refuse("a pushed word of a uniform buffer other than the uniforms' and the sysvals'");
+        });
+    }
+    Ok(out)
+}
+
+/// The block's rows of the variants that read it from memory, one row a
+/// word, in word order.
+fn memory_rows(reads: &[(bool, &UboLayout)]) -> Vec<UboRow> {
+    let mut rows: Vec<UboRow> = Vec::new();
+    for (_, l) in reads.iter().filter(|r| r.0) {
+        for r in l.as_slice() {
+            if !rows.iter().any(|o| o.word == r.word) {
+                rows.push(*r);
+            }
+        }
+    }
+    rows.sort_unstable_by_key(|r| r.word);
+    rows
 }
 
 fn compile_error(e: super::compile_bifrost::CompileError) -> PassError {
@@ -248,6 +320,8 @@ fn with_pair<'a, T>(
 struct VsRun {
     compiled: Compiled,
     sysvals: Vec<u32>,
+    /// The variant's layout of the uniform block.
+    ubo: UboLayout,
     /// (record, `VERT_ATTRIB_*` slot) of each attribute load.
     loads: Vec<(u32, u8)>,
 }
@@ -264,6 +338,20 @@ fn run_vertex<'a>(
         let opts = Options { arch: 7, link };
         pipeline::vertex(vsh, Some(fsh), variant, &opts, None)?;
         refuse_unfed(vsh)?;
+        /* the uniform block's words by the front end's module, as the
+         * Valhall product maps them (product.rs `run`) */
+        let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
+            .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the vertex shader" })?;
+        let fl = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
+            .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
+        /* a fragment uniform the link moved here needs the GL core to
+         * write it into the vertex block too, which the Valhall record's
+         * reflection arranges at link (product.rs `with_moved_rows`) and
+         * the arch-7 compile at the first draw cannot */
+        if select::moved_uniforms(&m.module, &fl.module, vsh)? != Moved::NONE {
+            return refuse("a fragment uniform the link moved into the vertex shader");
+        }
+        let ubo = select::ubo_layout(&m.module, vsh)?;
         let mut loads = Vec::new();
         for i in instrs(vsh) {
             match intrinsic(vsh, i) {
@@ -282,7 +370,7 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone() };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, sysvals: sysvals(vsh), loads })
+        Ok(VsRun { compiled: r?, sysvals: sysvals(vsh), ubo, loads })
     })
 }
 
@@ -291,6 +379,9 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         let opts = FragmentOptions { arch: 7, link, nr_cbufs_for_fragcolor: 1 };
         let lf = pipeline::fragment_and_layout(fsh, Some(vsh), &opts, None)?;
         refuse_unfed(fsh)?;
+        let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
+            .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
+        let ubo = select::ubo_layout(&m.module, fsh)?;
         let Some(layout) = lf.layout else { return refuse("no vertex varying layout") };
         let count = layout.iter().rposition(Option::is_some).map_or(0, |k| k + 1);
         /* `pan_varying_collect_formats` of the fragment shader: one slot a
@@ -304,8 +395,10 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
                 preload: 0,
                 tls_size: 0,
                 fau: Vec::new(),
+                push: Vec::new(),
                 sysvals: Vec::new(),
                 ubo_count: 0,
+                ubo: Vec::new(),
             },
             varyings: Vec::new(),
             messages: [MessagePreload::default(); 2],
@@ -354,14 +447,17 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
             select_bifrost::Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
         let c = compile_bifrost(fsh, &mut sel, None).map_err(compile_error)?;
         let sv = sysvals(fsh);
+        let fau = sel.fau.words[..sel.fau.count as usize].to_vec();
         fs.stage = BifrostStage {
             code: c.code,
             work_reg_count: c.work_reg_count,
             preload: c.preload,
             tls_size: c.tls_size,
-            fau: sel.fau.words[..sel.fau.count as usize].to_vec(),
-            ubo_count: ubo_count(&sv),
+            push: push_words(&fau, &[&ubo])?,
+            fau,
+            ubo_count: ubo_count(&sv, ubo.rows() != 0),
             sysvals: sv,
+            ubo: memory_rows(&[(c.ubo_mask & 1 != 0, &ubo)]),
         };
         fs.varyings = varyings.into_iter().flatten().collect();
         fs.messages = c.messages;
@@ -442,14 +538,17 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
         var.compiled.preload,
     ));
     code.extend_from_slice(&var.compiled.code);
+    let words = fau.words[..fau.count as usize].to_vec();
     let vs = BifrostVertex {
         stage: BifrostStage {
             code,
             work_reg_count: pos.compiled.work_reg_count,
             preload: pos.compiled.preload,
             tls_size: pos.compiled.tls_size.max(var.compiled.tls_size),
-            fau: fau.words[..fau.count as usize].to_vec(),
-            ubo_count: ubo_count(&pos.sysvals),
+            push: push_words(&words, &[&pos.ubo, &var.ubo])?,
+            fau: words,
+            ubo_count: ubo_count(&pos.sysvals, pos.ubo.rows() != 0 || var.ubo.rows() != 0),
+            ubo: memory_rows(&[(pos.compiled.ubo_mask & 1 != 0, &pos.ubo), (var.compiled.ubo_mask & 1 != 0, &var.ubo)]),
             sysvals: pos.sysvals,
         },
         secondary,

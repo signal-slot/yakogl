@@ -50,7 +50,10 @@ out=$root/build/jm_ref
 mkdir -p "$out"
 (cd "$root" && cargo build -q -p yakogl-mali-panfrost --bin jm_ref_cut)
 cut=${CARGO_TARGET_DIR:-$root/target}/debug/jm_ref_cut
-scenes=$here/jm_ref/scenes.txt
+# JM_REF_DIR: another directory of scenes.txt, shaders and excerpts
+# (jm_ref/gl, the GL path's own scenes, tests/gl_ref.rs)
+jdir=${JM_REF_DIR:-$here/jm_ref}
+scenes=$jdir/scenes.txt
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
   mapfile -t names < <(grep -v '^\s*\(#\|$\)' "$scenes" | awk '{print $1}')
@@ -72,7 +75,7 @@ for name in "${names[@]}"; do
     if ! LD_PRELOAD=$inst/libpanfrost_noop_drm_shim.so LD_LIBRARY_PATH=$inst \
          PAN_GPU_ID=7093 MESA_LOADER_DRIVER_OVERRIDE=panfrost MESA_SHADER_CACHE_DISABLE=true \
          BIFROST_MESA_DEBUG=shaderdb PAN_MESA_DEBUG=linear,nocrc,trace,dump PANDECODE_DUMP_FILE="$t.$run.trace" \
-         python3 -I -u "$root/tools/mali/gl_ref.py" "$inst" "$here/jm_ref/$vs" "$here/jm_ref/$fs" \
+         python3 -I -u "$root/tools/mali/gl_ref.py" "$inst" "$jdir/$vs" "$jdir/$fs" \
          ${args[@]+"${args[@]}"} > "$t.stdout" 2> "$t.stderr"; then
       tail -5 "$t.stderr"
       echo "jm_ref: $name: the draw failed"
@@ -87,15 +90,15 @@ for name in "${names[@]}"; do
   [ -n "$ok" ] || { fail=1; continue; }
   "$cut" "$name" "$t.1.trace" "$t.2.trace" "$t.3.trace" > "$t.mem"
   if [ -n "$check" ]; then
-    if cmp -s "$t.mem" "$here/jm_ref/$name.mem"; then
+    if cmp -s "$t.mem" "$jdir/$name.mem"; then
       echo "jm_ref: $name: the excerpt is the committed one"
     else
-      echo "jm_ref: $name: the excerpt differs from jm_ref/$name.mem ($t.mem)"
+      echo "jm_ref: $name: the excerpt differs from $jdir/$name.mem ($t.mem)"
       fail=1
     fi
   else
-    cp "$t.mem" "$here/jm_ref/$name.mem"
-    echo "jm_ref: $name: jm_ref/$name.mem ($(grep -c '^row' "$t.mem") rows)"
+    cp "$t.mem" "$jdir/$name.mem"
+    echo "jm_ref: $name: $jdir/$name.mem ($(grep -c '^row' "$t.mem") rows)"
   fi
 done
 exit $fail

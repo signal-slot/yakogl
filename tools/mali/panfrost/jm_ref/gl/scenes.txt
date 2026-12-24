@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The GL path's own scenes (tests/gl_ref.rs), beside jm_ref/scenes.txt:
+# GL state the arch-7 path builds that no jm_ref scene draws, in the same
+# form (tools/mali/gl_ref.py's arguments; shader paths relative to this
+# directory). `JM_REF_DIR=tools/mali/panfrost/jm_ref/gl jm_ref.sh <shim>`
+# writes their excerpts here (<scene>.mem).
+#
+# name  vertex shader  fragment shader  gl_ref.py arguments
+uniform_array uniform_array.vert uniform_array.frag --uniform-values

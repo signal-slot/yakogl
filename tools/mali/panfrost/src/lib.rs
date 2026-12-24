@@ -17,6 +17,7 @@
 pub mod bundle;
 pub mod dev;
 pub mod frame;
+pub mod gl_scene;
 pub mod gl_tri;
 pub mod jm_walk;
 pub mod job;

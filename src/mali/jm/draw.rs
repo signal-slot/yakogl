@@ -723,9 +723,17 @@ pub fn add_draw(
     let mut push = [None, None];
     for (k, (p, uniforms)) in stages.iter().enumerate() {
         if !p.info.push.is_empty() {
-            let b = desc.alloc(4 * p.info.push.len(), 16)?;
+            /* the Renderer State's uniform_count counts 64-bit slots, so
+             * an odd count's last slot reads one word past the program's:
+             * zero (Mesa's is whatever its fresh pool holds, zero on a
+             * first frame) rather than a stale word of the arena */
+            let n = p.info.push.len();
+            let b = desc.alloc(4 * n.next_multiple_of(2), 16)?;
             for (i, w) in p.info.push.iter().enumerate() {
                 desc.write(b, 4 * i, &push_word(*w, p.info.sysvals, d, t.height, uniforms).to_le_bytes())?;
+            }
+            if n % 2 == 1 {
+                desc.write(b, 4 * n, &0u32.to_le_bytes())?;
             }
             push[k] = Some(b);
         }

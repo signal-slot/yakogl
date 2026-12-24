@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Differences of the GL path's frames from Mesa's every scene may show,
+# each named; `<id> <-|+> <regex>`, `-` Mesa's line, `+` the GL path's
+# (tests/gl_ref.rs).
+
+# vbuf: a client array's attribute buffer runs to its upload buffer's end
+# in Mesa (u_vbuf uploads the arrays into one 1 MiB upload buffer,
+# u_vbuf.c:1229-1239, and `panfrost_emit_vertex_data` names the rest of
+# that buffer, pan_cmdstream.c:2400-2440); the GL core stages each array
+# alone (src/mali/backend.rs `vertex_attributes`), so ours runs to the
+# array's end: the six vertices, and the 64-byte rounding of its address.
+vbuf - /attributes/buffers/\d+/size: \d+$
+vbuf + /attributes/buffers/\d+/size: \d+$

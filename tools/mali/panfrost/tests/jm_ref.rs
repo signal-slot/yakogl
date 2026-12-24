@@ -24,10 +24,9 @@
 //!
 //! `cargo test -p yakogl-mali-panfrost --test jm_ref`
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use regex::Regex;
 use yakogl::mali::arena::Arena;
 use yakogl::mali::blend::{self, Base, Blending, Channel, Factor};
 use yakogl::mali::draw::{
@@ -42,9 +41,12 @@ use yakogl::mali::jm::draw::add_draw;
 use yakogl::mali::jm::frame::{begin_frame, end_frame_preloaded, Clear, Context, HeapRange, G31_TILE_BUDGET};
 use yakogl::mali::jm::preload::Preload;
 use yakogl_mali_panfrost::frame::single_sample_positions;
-use yakogl_mali_panfrost::jm_walk::{walk, Excerpt, Memory, UNDEFINED};
+use yakogl_mali_panfrost::jm_walk::{walk, Excerpt, Memory};
 
 mod jm_programs;
+mod walk_compare;
+
+use walk_compare::{differences, rules};
 
 fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("jm_ref")
@@ -684,66 +686,6 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         chains.extend([end.kick.vertex_tiler, end.kick.fragment].into_iter().filter(|&h| h != 0).map(|h| (h, mem())));
     }
     Ok(chains)
-}
-
-/// One allow rule.
-struct Rule {
-    file: String,
-    id: String,
-    side: char,
-    re: Regex,
-    used: bool,
-}
-
-fn rules(path: &Path) -> Vec<Rule> {
-    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    text.lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
-        .map(|(n, l)| {
-            let mut w = l.trim().splitn(3, char::is_whitespace);
-            let (id, side, re) = (w.next().unwrap(), w.next().unwrap_or(""), w.next().unwrap_or("").trim());
-            assert!(side == "-" || side == "+", "{}:{}: want '<id> <-|+> <regex>'", path.display(), n + 1);
-            Rule {
-                file: path.file_name().unwrap().to_string_lossy().into(),
-                id: id.into(),
-                side: side.chars().next().unwrap(),
-                re: Regex::new(re).unwrap_or_else(|e| panic!("{}:{}: {e}", path.display(), n + 1)),
-                used: false,
-            }
-        })
-        .collect()
-}
-
-/// The differing lines: `(side, line)`, Mesa's `-` and the builder's `+`,
-/// keyed by path. A word Mesa left undefined (`undefined`: it differed
-/// between jm_ref.sh's runs) asks for no value, so it matches whatever the
-/// builder wrote at the same path.
-fn differences(mesa: &[String], mine: &[String]) -> Vec<(char, String)> {
-    let split = |l: &String| {
-        let (p, v) = l.split_once(": ").unwrap_or((l.as_str(), ""));
-        (p.to_string(), v.to_string())
-    };
-    let theirs: HashMap<String, String> = mesa.iter().map(split).collect();
-    let ours: HashMap<String, String> = mine.iter().map(split).collect();
-    let mut out = Vec::new();
-    let same = |p: &String, mesa: Option<&String>, mine: Option<&String>| match (mesa, mine) {
-        (Some(a), Some(_)) if a == UNDEFINED => true,
-        (a, b) => a == b && a.is_some() && !p.is_empty(),
-    };
-    for l in mesa {
-        let (p, v) = split(l);
-        if !same(&p, Some(&v), ours.get(&p)) {
-            out.push(('-', l.clone()));
-        }
-    }
-    for l in mine {
-        let (p, v) = split(l);
-        if !same(&p, theirs.get(&p), Some(&v)) {
-            out.push(('+', l.clone()));
-        }
-    }
-    out
 }
 
 #[test]

@@ -1090,6 +1090,12 @@ impl FirstRefusal {
         }
     }
 
+    /// Keep `why` in place of any reason kept.
+    pub fn replace(&self, why: &'static str) {
+        self.ptr.store(core::ptr::null_mut(), Ordering::Release);
+        self.note(why);
+    }
+
     pub fn get(&self) -> Option<&'static str> {
         let p = self.ptr.load(Ordering::Acquire);
         if p.is_null() {
@@ -1115,8 +1121,17 @@ pub fn first_refusal() -> Option<&'static str> {
     FIRST_REFUSAL.get()
 }
 
+/// The reason of the latest draw this backend refused in the process
+/// (a host test that runs several scenes in one process reads each one's).
+pub fn latest_refusal() -> Option<&'static str> {
+    LATEST_REFUSAL.get()
+}
+
+static LATEST_REFUSAL: FirstRefusal = FirstRefusal::new();
+
 fn refuse(why: &'static str) -> i32 {
     FIRST_REFUSAL.note(why);
+    LATEST_REFUSAL.replace(why);
     backend::note_draw_refused(why, 0);
     refusal_line(why.as_ptr() as usize, -ENOTSUP, format_args!("{}", why));
     -ENOTSUP

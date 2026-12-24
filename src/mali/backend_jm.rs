@@ -30,9 +30,11 @@
 //! start from a whole colour clear ([`NOT_BUILT_JM_PRELOAD`]), a colour
 //! clear that is not one ([`NOT_BUILT_JM_CLEAR`]), a draw that tests or
 //! writes depth or stencil ([`NOT_BUILT_JM_ZS`]), an indexed draw
-//! ([`NOT_BUILT_JM_INDEXED`]), a program with user uniforms
-//! ([`NOT_BUILT_JM_UNIFORMS`]), and, from src/mali/jm/ and [`Jm`], several
-//! targets, multisampling, textures and the rest.
+//! ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
+//! uniforms' and the sysvals' ([`NOT_BUILT_JM_UNIFORMS`]), and, from
+//! src/mali/jm/ and [`Jm`], several targets, multisampling, textures and
+//! the rest. The user uniforms are the stage's pushed words and its block
+//! in memory (UBO 0), uploaded at each draw from the GL core's values.
 
 use super::*;
 use crate::mali::arch::{Arch, Heap, Jm, JmOpen, NOT_BUILT_JM_DEPTH_ONLY, NOT_BUILT_JM_TARGETS};
@@ -50,9 +52,11 @@ pub const NOT_BUILT_JM_CLEAR: &str =
 pub const NOT_BUILT_JM_ZS: &str = "mali jm: depth and stencil buffers are not built yet";
 /// An indexed draw (jm's vertex job needs the index bounds).
 pub const NOT_BUILT_JM_INDEXED: &str = "mali jm: indexed draws are not built yet";
-/// A program that reads user uniforms (UBO 0 or its pushed words).
+/// A program that names a uniform buffer past UBO 0 (the uniforms) and
+/// the sysvals': ES 2.0 has no uniform blocks.
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_UNIFORMS: &str = "mali jm: programs with user uniforms are not built yet";
+pub const NOT_BUILT_JM_UNIFORMS: &str =
+    "mali jm: a program naming a uniform buffer past the uniforms' and the sysvals' is not built";
 /// A build without the arch-7 compile.
 #[cfg_attr(feature = "mali-bifrost", allow(dead_code))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
@@ -379,14 +383,15 @@ mod programs {
     use alloc::vec::Vec;
 
     use super::*;
-    use crate::mali::draw::{DrawCall, PushWord, StageInfo, Sysval};
+    use crate::mali::draw::{DrawCall, PushWord, StageInfo, Sysval, UboRow};
     use crate::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
     use crate::mali::jm::program::{
         MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
     };
+    use crate::shaderc::online::mali::fau::FauWord;
     use crate::shaderc::online::mali::snir::io_vs;
     use crate::shaderc::online::mali::snir::product_bifrost::{
-        compile_pair, BiMessagePreload, BifrostProgram, BifrostStage, VsVarying, VERT_ATTRIB_GENERIC0,
+        compile_pair, BiMessagePreload, BiPush, BifrostProgram, BifrostStage, VsVarying, VERT_ATTRIB_GENERIC0,
     };
     use crate::shaderc::online::mali::snir::AluType;
     use crate::shaderc::online::mali_codegen::Sources;
@@ -398,6 +403,8 @@ mod programs {
     struct Tables {
         sysvals: Vec<Sysval>,
         push: Vec<PushWord>,
+        /// The uniform block's rows, when the stage reads it from memory.
+        ubo: Vec<UboRow>,
         varyings: Vec<Varying>,
     }
 
@@ -437,7 +444,12 @@ mod programs {
             .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))?
             .map_err(|e| {
                 glog_once!("mali jm: the arch-7 compile refused a program: {:?}", e);
-                FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)
+                /* a refusal names its shape, which the draw's refusal then
+                 * carries whole (gl_test's histogram reads it) */
+                match e {
+                    crate::shaderc::online::mali::snir::PassError::Refused { shape, .. } => FrameError::NotBuilt(shape),
+                    _ => FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM),
+                }
             })?;
         let c = tables(key, compiled)?;
         table.push(c);
@@ -453,22 +465,38 @@ mod programs {
         }
     }
 
-    /// The stage's sysvals and push words: a word of the sysval buffer
-    /// (UBO 1, `PAN_UBO_SYSVALS`) is a component of its 16-byte slot; one
-    /// of UBO 0 is a user uniform, refused.
-    fn stage_tables(s: &BifrostStage) -> Result<(Vec<Sysval>, Vec<PushWord>), FrameError> {
+    /// The stage's sysvals, push words and uniform block: a word of the
+    /// sysval buffer (UBO 1, `PAN_UBO_SYSVALS`) is a component of its
+    /// 16-byte slot; one of the uniform block (UBO 0) is the GL uniform
+    /// storage's dword (or two as fp16 halves) the compile named, which
+    /// the draw copies as `panfrost_emit_const_buf` copies its relocations
+    /// (pan_cmdstream.c:1590-1651); the block's rows when the stage reads
+    /// it from memory. A stage naming a uniform buffer past those two is
+    /// refused ([`NOT_BUILT_JM_UNIFORMS`]: ES 2.0 has no uniform blocks).
+    fn stage_tables(s: &BifrostStage) -> Result<(Vec<Sysval>, Vec<PushWord>, Vec<UboRow>), FrameError> {
         let sysvals = s.sysvals.iter().map(|&v| sysval(v)).collect::<Result<Vec<_>, _>>()?;
         let mut push = Vec::new();
-        for &(ubo, offset) in &s.fau {
-            if u32::from(ubo) != io_vs::PAN_UBO_SYSVALS {
-                return Err(FrameError::NotBuilt(NOT_BUILT_JM_UNIFORMS));
-            }
-            push.push(PushWord::Sysval { sysval: usize::from(offset / 16), component: usize::from(offset % 16 / 4) });
+        for p in &s.push {
+            push.push(match *p {
+                BiPush::Sysval { offset } => {
+                    PushWord::Sysval { sysval: usize::from(offset / 16), component: usize::from(offset % 16 / 4) }
+                }
+                BiPush::Uniform(FauWord::Uniform { dword }) => PushWord::Uniform { dword: usize::from(dword) },
+                BiPush::Uniform(FauWord::UniformHalves { lo, hi }) => {
+                    PushWord::UniformHalves { lo: usize::from(lo), hi: hi.map(usize::from) }
+                }
+                BiPush::Uniform(FauWord::FbWposYTransform(c)) => {
+                    PushWord::FbWposYTransform { component: usize::from(c) }
+                }
+                BiPush::Uniform(_) => return Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+            });
         }
         if s.ubo_count > 2 {
             return Err(FrameError::NotBuilt(NOT_BUILT_JM_UNIFORMS));
         }
-        Ok((sysvals, push))
+        let ubo =
+            s.ubo.iter().map(|r| UboRow { dword: r.dword, word: r.word, comps: r.comps, halves: r.halves }).collect();
+        Ok((sysvals, push, ubo))
     }
 
     /// `pan_varying_format` (src/panfrost/compiler/pan_nir_collect_varyings.c:
@@ -515,8 +543,8 @@ mod programs {
     }
 
     fn tables(key: ([u8; 32], [u8; 32]), p: BifrostProgram) -> Result<Compiled, FrameError> {
-        let (vs_sysvals, vs_push) = stage_tables(&p.vs.stage)?;
-        let (fs_sysvals, fs_push) = stage_tables(&p.fs.stage)?;
+        let (vs_sysvals, vs_push, vs_ubo) = stage_tables(&p.vs.stage)?;
+        let (fs_sysvals, fs_push, fs_ubo) = stage_tables(&p.fs.stage)?;
         let mut vs_varyings = Vec::new();
         for v in &p.vs.varyings {
             vs_varyings.push(match *v {
@@ -554,8 +582,8 @@ mod programs {
         Ok(Compiled {
             key,
             program: p,
-            vs: Tables { sysvals: vs_sysvals, push: vs_push, varyings: vs_varyings },
-            fs: Tables { sysvals: fs_sysvals, push: fs_push, varyings: fs_varyings },
+            vs: Tables { sysvals: vs_sysvals, push: vs_push, ubo: vs_ubo, varyings: vs_varyings },
+            fs: Tables { sysvals: fs_sysvals, push: fs_push, ubo: fs_ubo, varyings: fs_varyings },
             attributes,
         })
     }
@@ -564,7 +592,7 @@ mod programs {
         StageInfo {
             sysvals: &t.sysvals,
             push: &t.push,
-            ubo: &[],
+            ubo: &t.ubo,
             varyings: t.varyings.len() as u32,
             varying_bytes,
             no_psiz_offset: None,
@@ -704,8 +732,8 @@ mod programs {
             blend: d.blend.then(|| blending(d)).transpose()?,
             polygon_offset: d.polygon_offset.then_some([d.polygon_offset_factor, d.polygon_offset_units]),
             sample_mask: d.sample_mask,
-            vs_uniforms: &[],
-            fs_uniforms: &[],
+            vs_uniforms: super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
+            fs_uniforms: super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
             zs: depth_stencil_state(d),
             colour_mask: if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 },
             front_cw: d.front_cw,
