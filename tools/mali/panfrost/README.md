@@ -20,6 +20,10 @@ and line; no code of it is here. The structures and ioctl numbers in
 descriptors in `src/job.rs` are hand-packed from Mesa 26.2.1's
 `src/panfrost/genxml/v7.xml` (MIT), read from the release tarball named in
 `third_party/mesa-26.2.1/UPSTREAM`; no generator output is committed.
+`pf_tri`'s frame is packed with the generated v7 packers of
+`src/mali/genxml/v7.rs`, and its shader programs are Mesa 26.2.1's
+compiler output for the two programs in `tri/`, embedded as bytes with
+their provenance (`src/tri_shaders.rs`).
 
 ## Files
 
@@ -29,6 +33,12 @@ descriptors in `src/job.rs` are hand-packed from Mesa 26.2.1's
 | `src/dev.rs` | the device (open, GET_PARAM), buffers (CREATE_BO, MMAP_BO, GET_BO_OFFSET, MADVISE, WAIT_BO), syncobjs, SUBMIT |
 | `src/job.rs` | the v7 Job Header and Write Value job, packed by hand with each field's `v7.xml` line |
 | `src/bin/pf_probe.rs` | the board probe (below) |
+| `src/frame.rs` | the job-manager frame parts: a descriptor buffer layout, the job chain (`pan_jc_add_job`), the tiler heap and context, the framebuffer descriptor for one linear RGBA8 target, the fragment job, exception names, the host dump for `pf_decode` |
+| `src/tri.rs` | `pf_tri`'s frame (one IDVS draw) and its expected picture |
+| `src/tri_shaders.rs`, `tri/pf_tri.vert`, `tri/pf_tri.frag` | the shader programs as Mesa compiles them, and their GLSL |
+| `src/tri_mesa_tests.rs`, `src/tri_mesa_consts.rs` | tests: each of `pf_tri`'s descriptors against Mesa's bytes for the same draw |
+| `src/bin/pf_tri.rs` | the triangle (below) |
+| `pf_decode.c`, `tri_ref.sh`, `tri_ref.py`, `tri/tri_ref.allow` | Mesa's pandecode over `pf_tri`'s frame, compared with Mesa's own frame (below) |
 | `uapi_pins.c`, `uapi_pins.sh`, `uapi_pins.expected` | the C compiler's sizes, offsets, ioctl numbers and constants for the header, which the `uapi` tests compare with |
 | `job_ref.c`, `job_ref.sh`, `job_ref.expected` | Mesa's own packer for the `job` tests' cases, which those tests compare with |
 
@@ -155,8 +165,8 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
   cargo build -p yakogl-mali-panfrost --release --target aarch64-unknown-linux-musl
 ```
 
-The binary is `target/aarch64-unknown-linux-musl/release/pf_probe` under the
-cargo target directory.
+The binaries are `target/aarch64-unknown-linux-musl/release/pf_probe` and
+`pf_tri` under the cargo target directory.
 
 ### Run on the board
 
@@ -171,10 +181,107 @@ ssh <user>@<board> /tmp/pf_probe
 A failed job also shows in the kernel log (`dmesg`), which the probe does
 not read.
 
+## pf_tri
+
+```
+pf_tri [--out DIR] [render node]
+pf_tri --dump FILE
+```
+
+One triangle (red, green and blue corners) on a 64x64 RGBA8 target cleared
+to `40 80 c0 00`, with Mesa's frame for the same draw on the G31: the
+vertex/tiler chain is one Indexed Vertex (IDVS) job, the fragment chain one
+Fragment job, submitted in that order (requirements 0, then
+`PANFROST_JD_REQ_FS` waiting on the first one's syncobj). The target is
+linear, not AFBC (the G31 has none) and not u-interleaved tiled as Mesa's
+texture is: the CPU reads a linear target back row by row, so the check
+needs no detiling code that could itself be wrong. The node is opened as
+`pf_probe` opens it.
+
+It prints the four buffers (descriptors, code, target, 128 MiB tiler heap)
+and the address the kernel chose for each, every descriptor's address, the
+syncobj waits and WAIT_BO (5 s each), each job's header after the run
+(exception status with its name, first incomplete task, fault pointer, the
+32 bytes), the target's first 64 bytes (`ee` is the sentinel it held
+before the frame: a fragment job that never wrote shows as `ee`), the
+centre pixel (32,32) and the corners (0,0) and (63,63) against the
+expected ones, the coverage (pixels with alpha 255; the expected range
+counts the few pixel centres within 1/32 pixel of an edge as either way)
+and the first 16 pixels that differ. It writes `DIR/pf_tri.rgba` (the
+target, row 0 first, row 0 being window y 0), `DIR/pf_tri.ppm` (the same,
+flipped so GL's origin is at the bottom) and `DIR/pf_tri.txt` (the printed
+summary). The last line is `pf_tri: PASS` when both jobs ended DONE and the
+target is the expected picture (covered pixels within 3 of the
+interpolated colour, F16 varyings and dithering; every other pixel the
+clear colour exactly), else `pf_tri: FAIL (<reasons>)`. Exit status as
+`pf_probe`'s.
+
+The kernel's lines for a failed job, in `dmesg` (Linux v6.18):
+
+- `js fault, js=<slot>, status=<name>, head=0x..., tail=0x...`
+  (`panfrost_job.c:445`): a job ended in a fault; slot 1 is the
+  vertex/tiler chain, slot 0 the fragment chain.
+- `gpu sched timeout, js=<slot>, config=0x..., status=0x..., head=0x...,
+  tail=0x..., sched_job=...` (`panfrost_job.c:776`): a chain did not finish.
+- `Unhandled Page fault in AS<n> at VA 0x...` (`panfrost_mmu.c:851`): a GPU
+  address outside every buffer; compare the VA with the addresses
+  `pf_tri` printed.
+- `GPU Fault 0x... (<name>) at 0x...` (`panfrost_gpu.c:39`).
+
+`--dump FILE` needs no GPU: it packs the frame at fixed host addresses
+and writes it for `pf_decode`.
+
+### The frame, against Mesa's
+
+Mesa 26.2.1's gallium driver builds a draw on arch 7 so
+(`src/gallium/drivers/panfrost/pan_jm.c`, `src/panfrost/lib/pan_desc.c`):
+
+- `GENX(jm_launch_draw)` (`pan_jm.c:951-1027`): an IDVS vertex shader gets
+  one `INDEXED_VERTEX_JOB` with its invocation (`:963-977`), primitive and
+  fragment draw (`jm_emit_tiler_job`, `:845-874`; `jm_emit_primitive`,
+  `:693-765`; `jm_emit_tiler_draw`, `:514-687`) and vertex draw
+  (`jm_emit_vertex_draw`, `:477-489`), added to the vertex/tiler chain
+  (`:1014-1021`; `pan_jc_add_job`, `src/panfrost/lib/pan_jc.h:138-212`).
+- The tiler heap and context (`jm_emit_tiler_desc`, `pan_jm.c:412-458`)
+  over the device's 128 MiB heap (`pan_device.c:101-102`).
+- The framebuffer descriptor (`GENX(pan_emit_fbd)`, `pan_desc.c:1369-1514`)
+  and the fragment job (`GENX(jm_emit_fragment_job)`, `pan_jm.c:280-297`).
+- `GENX(jm_submit_batch)` (`pan_jm.c:190-230`): the two chains, one SUBMIT
+  each.
+
+`src/frame.rs` builds the chain, the tiler context and the framebuffer in
+separate functions; `src/tri.rs` puts the draw together. Two host checks
+hold it to Mesa's:
+
+- `cargo test -p yakogl-mali-panfrost` (`src/tri_mesa_tests.rs`): every
+  descriptor, unpacked with the v7 packer, against Mesa's bytes for the
+  same program, with only the addresses and the differences below put in
+  Mesa's place.
+- `tools/mali/panfrost/tri_ref.sh <shim work dir> [out dir]`: Mesa's
+  reference draw on the drm-shim's G31 (`tools/mali/drm_shim_ref.sh run
+  --gpu g31`, in a tree its `build` form made), `pf_decode` (Mesa's
+  pandecode and Bifrost disassembler, built against that tree) over
+  `pf_tri --dump`, and `tri_ref.py`, which compares the two decodes line by
+  line after taking out the addresses and accepts only the differences
+  `tri/tri_ref.allow` names. Its last line is `tri_ref: PASS` or
+  `tri_ref: FAIL`; a missing or unbuilt tree prints `tri_ref: MISSING` and
+  exits 3. `python3 -I tools/mali/panfrost/tri_ref.py --selftest` checks
+  the comparer.
+
+What differs, each a rule of `tri/tri_ref.allow` and a replaced field in
+`src/tri_mesa_tests.rs`: Mesa draws six vertices (`gl_ref.py`), `pf_tri`
+three; Mesa's vertex data sits in its upload buffer (the attribute buffer
+runs to that buffer's end, the second record's offset is 32); Mesa's
+texture has a CRC buffer, so its framebuffer has the ZS/CRC extension and
+tag 3; Mesa's target is u-interleaved tiled; the clear colours.
+
 ## Host checks
 
 - `cargo test -p yakogl-mali-panfrost`: the layout pins, the job bytes
-  against Mesa's, the buffer flags and the wait deadline.
+  against Mesa's, the buffer flags, the wait deadline, `pf_tri`'s frame
+  parts and descriptors against Mesa's, and its expected picture.
+- `tools/mali/panfrost/tri_ref.sh <shim work dir>`: `pf_tri`'s frame
+  through Mesa's pandecode against Mesa's own (above).
 - `tools/mali/panfrost/uapi_pins.sh`: rebuilds the pins from the vendored
   header (host gcc; and aarch64 under qemu-aarch64 when
   `aarch64-linux-gnu-gcc` and `qemu-aarch64` are on `PATH`).
