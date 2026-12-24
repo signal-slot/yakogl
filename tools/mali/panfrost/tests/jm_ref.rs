@@ -673,6 +673,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         let preload = Preload {
             colour: second.then_some(&preload_colour),
             zs: (second && zs.is_some()).then_some(&preload_zs),
+            zs_cleared: [false; 2],
             /* the G31 of PAN_GPU_ID 0x7093 is arch 7.0 */
             early_zs_always: false,
         };
@@ -752,8 +753,9 @@ fn a_constant_of_differing_channels_is_refused() {
 }
 
 /// A frame that keeps its target needs the colour preload program, and a
-/// depth/stencil preload needs a depth/stencil buffer: without them the
-/// frame is refused rather than built with a clear of 0.
+/// depth/stencil preload needs a depth/stencil buffer and a plane to draw
+/// back: without them the frame is refused rather than built with a clear
+/// of 0.
 #[test]
 fn a_kept_target_without_its_preload_is_refused() {
     let mut mem = vec![0u8; 1 << 16];
@@ -772,9 +774,16 @@ fn a_kept_target_without_its_preload_is_refused() {
     let mut open = begin_frame(target, None, Clear { colour: None }).unwrap();
     assert!(invalid(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &Preload::default())));
     let mut open = begin_frame(target, None, Clear { colour: Some([0.0; 4]) }).unwrap();
-    let p = Preload { colour: None, zs: Some(&zs), early_zs_always: false };
+    let p = Preload { colour: None, zs: Some(&zs), zs_cleared: [false; 2], early_zs_always: false };
     assert!(invalid(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p)));
     let mut open = begin_frame(target, None, Clear { colour: None }).unwrap();
-    let p = Preload { colour: Some(&colour), zs: None, early_zs_always: false };
+    let p = Preload { colour: Some(&colour), zs: None, zs_cleared: [false; 2], early_zs_always: false };
+    assert!(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p).is_ok());
+    let zsa = ZsAttachment { gpu: ZS, row_stride: 256, clear_depth: 1.0, clear_stencil: 0 };
+    let p = Preload { colour: None, zs: Some(&zs), zs_cleared: [true; 2], early_zs_always: false };
+    let mut open = begin_frame(target, Some(zsa), Clear { colour: Some([0.0; 4]) }).unwrap();
+    assert!(invalid(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p)));
+    let p = Preload { zs_cleared: [false, true], ..p };
+    let mut open = begin_frame(target, Some(zsa), Clear { colour: Some([0.0; 4]) }).unwrap();
     assert!(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p).is_ok());
 }

@@ -1708,6 +1708,8 @@ fn clear_quad_draw(
     (q.ds_w, q.ds_h) = (d.ds_w, d.ds_h);
     q.prim = backend::GLES_PRIM_TRIANGLES;
     q.index_count = 6;
+    /* one instance: the arch-10 draw reads 0 as 1, jm's draws nothing */
+    q.instance_count = 1;
     (q.vs, q.fs) = (&p.vs, &p.fs);
     q.attribs[0] = GlesAttrib {
         vi_reg: p.location,

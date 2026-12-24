@@ -181,6 +181,14 @@ fn verdict(got: std::thread::Result<Got>, want: &[String; 3], code: &str) -> Res
 /// One pair's variants: (variant, verdict).
 type Verdict = Result<Option<String>, (String, String)>;
 
+/// The refusal a report-es2 build's front end gives a GLSL ES 3.00 pair.
+const REPORT_ES2_REFUSES: &str = "report-es2: the front end refuses GLSL ES 3.00";
+
+/// A source that declares GLSL ES 3.00.
+fn es3(src: Option<String>) -> bool {
+    src.is_some_and(|t| t.lines().any(|l| l.trim_start().starts_with("#version 300")))
+}
+
 fn pair(read: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, Verdict)> {
     let need = |ext: &str| read(ext).ok_or_else(|| ("files".to_string(), format!("no {ext}")));
     let p = match (|| -> Result<PairLink, (String, String)> {
@@ -188,6 +196,11 @@ fn pair(read: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, Verdict)> {
         pair_link(&vs, &fs, vss, &fss).map_err(|r| ("link".to_string(), r))
     })() {
         Ok(p) => p,
+        /* a report-es2 build's front end refuses GLSL ES 3.00 by design:
+         * such a pair is counted as refused, not as differing */
+        Err(_) if cfg!(feature = "report-es2") && ["vert", "frag"].iter().any(|e| es3(read(e))) => {
+            return std::vec![("pair", Ok(Some(REPORT_ES2_REFUSES.to_string())))];
+        }
         Err(e) => return std::vec![("pair", Err(e))],
     };
     let fs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fragment(&p)));

@@ -54,8 +54,14 @@ pub struct Preload<'a> {
     /// `None`.
     pub colour: Option<&'a Program<'a>>,
     /// The depth/stencil preload program: the frame keeps its depth/stencil
-    /// buffer (depth and stencil both: the buffer is combined D24S8).
+    /// buffer, the planes [`Preload::zs_cleared`] does not name.
     pub zs: Option<&'a Program<'a>>,
+    /// With `zs`, the planes (depth, stencil) the frame clears instead of
+    /// keeping: the program draws back the other one, and the cleared one
+    /// starts from its clear value (Mesa's `fb->zs.clear.z` and `.s`,
+    /// G/pan_job.c:616-624; `pan_preload_get_key` takes a view only of a
+    /// plane it preloads, P:744-760). Both false: both kept.
+    pub zs_cleared: [bool; 2],
     /// The GPU is arch 7.2 or later, which has the EARLY_ZS_ALWAYS mode
     /// (P:1225-1236: Mesa takes the minor from the GPU ID).
     pub early_zs_always: bool,
@@ -108,12 +114,30 @@ fn image(gpu: u64, row_stride: u32, width: u32, height: u32, format: u32, swizzl
     }
 }
 
+/// The planes (depth, stencil) the depth/stencil program of `p` draws
+/// back; none without one.
+pub fn zs_planes(p: &Preload) -> [bool; 2] {
+    match p.zs {
+        Some(_) => [!p.zs_cleared[0], !p.zs_cleared[1]],
+        None => [false; 2],
+    }
+}
+
 /// The modes of the framebuffer's pre-frame shaders 0 (colour) and 1
-/// (depth/stencil): colour INTERSECT; depth/stencil ALWAYS on a GPU before
-/// 7.2 (the builder's draws cover the whole target, Mesa's `always`),
-/// EARLY_ZS_ALWAYS from 7.2 (`pan_preload_emit_pre_frame_dcd`, P:1173-1240).
-pub fn modes(p: &Preload) -> (PrePostFrameShaderMode, PrePostFrameShaderMode) {
-    let colour = if p.colour.is_some() { PrePostFrameShaderMode::INTERSECT } else { PrePostFrameShaderMode::NEVER };
+/// (depth/stencil): colour INTERSECT, ALWAYS when the frame writes any
+/// tile clean (`clean_any`: a cleared target or depth/stencil buffer;
+/// "forcing clean_tile_writes breaks INTERSECT readbacks",
+/// `pan_fix_frame_shader_mode`, L/pan_desc.h:376-384, applied by
+/// `GENX(pan_emit_fbd)`, L/pan_desc.c:1390-1393); depth/stencil ALWAYS on
+/// a GPU before 7.2 (the builder's draws cover the whole target, Mesa's
+/// `always`), EARLY_ZS_ALWAYS from 7.2 (`pan_preload_emit_pre_frame_dcd`,
+/// P:1173-1240).
+pub fn modes(p: &Preload, clean_any: bool) -> (PrePostFrameShaderMode, PrePostFrameShaderMode) {
+    let colour = match (p.colour, clean_any) {
+        (None, _) => PrePostFrameShaderMode::NEVER,
+        (Some(_), true) => PrePostFrameShaderMode::ALWAYS,
+        (Some(_), false) => PrePostFrameShaderMode::INTERSECT,
+    };
     let zs = match (p.zs, p.early_zs_always) {
         (None, _) => PrePostFrameShaderMode::NEVER,
         (Some(_), true) => PrePostFrameShaderMode::EARLY_ZS_ALWAYS,
@@ -145,29 +169,41 @@ pub fn frame_shader_dcds(
     let coords = arena.upload(&bytes, 64)?;
     let dcds = arena.alloc(3 * Draw::LENGTH, Draw::ALIGN as u64)?;
     if let (Some(prog), Some(z)) = (p.zs, open.zs) {
-        let images = [
+        /* the views of the planes it draws back, depth first
+         * (`pan_preload_emit_textures`, P:843-956) */
+        let planes = zs_planes(p);
+        let all = [
             image(z.gpu, z.row_stride, t.width, t.height, Z_TEXTURE_FORMAT, 0),
             image(z.gpu, z.row_stride, t.width, t.height, S_TEXTURE_FORMAT, 0),
         ];
-        let d = dcd(arena, open, prog, &images, true, coords.gpu, thread_storage)?;
+        let mut images = [all[0]; 2];
+        let mut n = 0;
+        for (k, im) in all.iter().enumerate() {
+            if planes[k] {
+                images[n] = *im;
+                n += 1;
+            }
+        }
+        let d = dcd(arena, open, prog, &images[..n], Some(planes), coords.gpu, thread_storage)?;
         arena.write(dcds, Draw::LENGTH, &d)?;
     }
     if let Some(prog) = p.colour {
         let (format, swizzle) = target_texture_format(t.format);
         let images = [image(t.gpu, t.row_stride, t.width, t.height, format, swizzle)];
-        let d = dcd(arena, open, prog, &images, false, coords.gpu, thread_storage)?;
+        let d = dcd(arena, open, prog, &images, None, coords.gpu, thread_storage)?;
         arena.write(dcds, 0, &d)?;
     }
     Ok(Some(dcds))
 }
 
-/// One preload's Draw descriptor (`pan_preload_emit_dcd`, P:1018-1078).
+/// One preload's Draw descriptor (`pan_preload_emit_dcd`, P:1018-1078);
+/// `zs` the planes a depth/stencil program draws back.
 fn dcd(
     arena: &mut Arena,
     open: &OpenFrame,
     prog: &Program,
     images: &[SampledTexture],
-    zs: bool,
+    zs: Option<[bool; 2]>,
     coords: u64,
     thread_storage: u64,
 ) -> Result<[u8; Draw::LENGTH], FrameError> {
@@ -219,7 +255,7 @@ fn dcd(
     let viewport = arena.upload(&vp.pack()?, Viewport::ALIGN as u64)?;
     let state = arena.alloc(RendererState::LENGTH + Blend::LENGTH, 64)?;
     arena.write(state, 0, &rsd(prog, zs).pack()?)?;
-    arena.write(state, RendererState::LENGTH, &blend(prog, zs, t.format)?)?;
+    arena.write(state, RendererState::LENGTH, &blend(prog, zs.is_some(), t.format)?)?;
     let d = Draw {
         four_components_per_vertex: true,
         draw_descriptor_is_64b: true,
@@ -240,16 +276,19 @@ fn dcd(
 }
 
 /// The preload's Renderer State (`pan_preload_emit_rsd`, P:196-251): the
-/// program's, every sample, depth written (always passing) when the frame
-/// keeps depth, stencil replaced when it keeps stencil; Z/S forced late
-/// for the depth/stencil program, early for the colour one ("Skipping
-/// ATEST requires forcing Z/S"), and only the colour one may kill.
-fn rsd(prog: &Program, zs: bool) -> RendererState {
+/// program's, every sample, depth written (always passing) when it draws
+/// the depth back, stencil replaced when it draws the stencil back (`zs`,
+/// Mesa's `views->z` and `views->s`); Z/S forced late for the
+/// depth/stencil program, early for the colour one ("Skipping ATEST
+/// requires forcing Z/S"), and only the colour one may kill.
+fn rsd(prog: &Program, planes: Option<[bool; 2]>) -> RendererState {
+    let zs = planes.is_some();
+    let [z, s] = planes.unwrap_or([false; 2]);
     let mut r = shader_rsd(prog);
     r.multisample_misc.sample_mask = 0xffff;
-    r.multisample_misc.depth_write_mask = zs;
+    r.multisample_misc.depth_write_mask = z;
     r.multisample_misc.depth_function = Func::ALWAYS;
-    r.stencil_mask_misc.stencil_enable = zs;
+    r.stencil_mask_misc.stencil_enable = s;
     r.stencil_mask_misc.stencil_mask_front = 0xff;
     r.stencil_mask_misc.stencil_mask_back = 0xff;
     r.stencil_front.compare_function = Func::ALWAYS;

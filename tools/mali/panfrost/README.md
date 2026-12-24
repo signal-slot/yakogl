@@ -53,6 +53,7 @@ bifrost_tri_tests.rs` writes them).
 | `src/gl_scene.rs`, `tests/gl_ref.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
 | `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
+| `internal_ref.py` | Mesa's frame shaders for the G31 (the colour, depth, stencil and depth/stencil preloads) drawn on the shim, cut into `tools/mali/testdata/v7/internal/` (NIR, the three BIR prints, the code), which the product's own build of them is held to (`src/shaderc/online/mali/snir/preload_bifrost_tests.rs`) |
 
 ## Addresses are the kernel's
 

@@ -21,7 +21,8 @@
 //! depth range, a clear to opaque blue (with depth and stencil, under
 //! `--depth-stencil`'s state), the scene's state, six vertices (or
 //! `--indices`), glFlush; `--second-frame` draws again into the kept
-//! target and flushes. `--occlusion` and `--target xrgb8888` (a pbuffer)
+//! target and flushes, after `--second-clear`'s clear (scissored by
+//! `--second-clear-scissor`, masked by `--second-clear-mask`). `--occlusion` and `--target xrgb8888` (a pbuffer)
 //! are not driven here: such a scene is reported as not run.
 
 use std::ffi::CString;
@@ -47,7 +48,7 @@ use yakogl::gl::program::{
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderInfoLog, glGetShaderiv, glShaderSource};
 use yakogl::gl::state::{
     glBlendColor, glBlendFunc, glClear, glClearColor, glColorMask, glCullFace, glDepthFunc, glDepthMask, glDepthRangef,
-    glEnable, glFlush, glFrontFace, glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc,
+    glDisable, glEnable, glFlush, glFrontFace, glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc,
     glStencilFuncSeparate, glStencilMaskSeparate, glStencilOp, glStencilOpSeparate, glViewport,
 };
 use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
@@ -182,6 +183,11 @@ struct Args {
     constant: Option<(String, [f32; 4])>,
     clear_only: bool,
     second: bool,
+    /// `--second-clear`: the buffer bits the second frame clears first,
+    /// with `--second-clear-scissor`'s box and `--second-clear-mask`.
+    second_clear: GLbitfield,
+    second_clear_scissor: Option<[i32; 4]>,
+    second_clear_mask: Option<[u8; 4]>,
     interleaved: bool,
     tex2d: Option<Tex2d>,
 }
@@ -289,6 +295,22 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--second-frame" => {
                 g.second = true;
                 i -= 1;
+            }
+            "--second-clear" => {
+                g.second_clear = match v {
+                    "colour" => GL_COLOR_BUFFER_BIT,
+                    "depth" => GL_DEPTH_BUFFER_BIT,
+                    "stencil" => GL_STENCIL_BUFFER_BIT,
+                    _ => return Err(format!("gl_scene: --second-clear {v}")),
+                }
+            }
+            "--second-clear-scissor" => {
+                let n = ints(v)?;
+                g.second_clear_scissor = Some([n[0] as i32, n[1] as i32, n[2] as i32, n[3] as i32]);
+            }
+            "--second-clear-mask" => {
+                let n = ints(v)?;
+                g.second_clear_mask = Some([n[0] as u8, n[1] as u8, n[2] as u8, n[3] as u8]);
             }
             "--interleaved" => {
                 g.interleaved = true;
@@ -674,6 +696,28 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         }
         glFlush();
         if g.second {
+            if g.second_clear != 0 {
+                if let Some([x, y, sw, sh]) = g.second_clear_scissor {
+                    glEnable(GL_SCISSOR_TEST);
+                    glScissor(x, y, sw, sh);
+                }
+                if let Some(m) = g.second_clear_mask {
+                    glColorMask(m[0], m[1], m[2], m[3]);
+                }
+                glClear(g.second_clear);
+                /* the draw's own scissor and colour mask again */
+                if g.second_clear_scissor.is_some() {
+                    match g.scissor {
+                        Some([x, y, sw, sh]) => glScissor(x, y, sw, sh),
+                        None => glDisable(GL_SCISSOR_TEST),
+                    }
+                }
+                if g.second_clear_mask.is_some() {
+                    let m = g.color_mask.unwrap_or([1; 4]);
+                    glColorMask(m[0], m[1], m[2], m[3]);
+                }
+                gl_error("second clear")?;
+            }
             draw();
             glFlush();
         }

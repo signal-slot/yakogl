@@ -7,7 +7,8 @@ tools/mali/drm_shim_ref.sh).
 
     tools/mali/gl_ref.py <libdir> vs.vert fs.frag [--prim triangles|lines|points]
         [--size WxH] [--viewport X,Y,W,H] [--depth-range N,F] [--uniform-values]
-        [--second-frame] [--depth-stencil] [--second-clear depth|stencil]
+        [--second-frame] [--depth-stencil] [--second-clear colour|depth|stencil]
+        [--second-clear-scissor X,Y,W,H] [--second-clear-mask R,G,B,A]
         [--second-clear-buffer N]
         [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
@@ -74,6 +75,14 @@ on) and the stencil test (ALWAYS, REPLACE): with `--second-frame` the
 second frame also reloads depth and stencil, Mesa's Z/S preload (pre
 frame 1). `--second-clear depth` (or `stencil`) clears that plane first
 in the second frame, so Mesa preloads only the other one.
+
+`--second-clear colour` (with `--second-frame`) clears the colour first in
+the second frame. `--second-clear-scissor X,Y,W,H` makes that clear (any
+plane's) a scissored one, GL_SCISSOR_TEST on with that box for the clear
+alone, and `--second-clear-mask R,G,B,A` (0 or 1 each) a masked one,
+glColorMask for the clear alone: st/mesa draws such a clear as a quad
+(`clear_with_quad`, st_cb_clear.c), into the second frame, which then
+starts from the first one's image.
 
 `--second-clear-buffer N` (with `--mrt` and `--second-frame`) clears draw
 buffer N alone first in the second frame, glClearBufferfv(GL_COLOR, N,
@@ -584,6 +593,10 @@ def main():
         near, far = option(args, "--depth-range", (0.0, 1.0), lambda v: tuple(float(x) for x in v.split(",")))
         second_clear = option(args, "--second-clear", None, str)
         second_clear_buffer = option(args, "--second-clear-buffer", None, int)
+        second_clear_scissor = option(args, "--second-clear-scissor", None,
+                                      lambda v: tuple(int(x) for x in v.split(",")))
+        second_clear_mask = option(args, "--second-clear-mask", None,
+                                   lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         blend_func = option(args, "--blend-func", None, lambda v: tuple(BLEND_FACTORS[x] for x in v.split(",")))
         mrt = option(args, "--mrt", 0, int)
         levels = option(args, "--levels", 1, int)
@@ -640,7 +653,12 @@ def main():
             or (constant is not None and (interleaved or divisors is not None))):
         print(__doc__, file=sys.stderr)
         return 2
-    if second_clear not in (None, "depth", "stencil") or (second_clear and not (second and zs)):
+    if (second_clear not in (None, "colour", "depth", "stencil")
+            or (second_clear in ("depth", "stencil") and not (second and zs))
+            or (second_clear == "colour" and not second)
+            or ((second_clear_scissor or second_clear_mask) and not second_clear)
+            or (second_clear_scissor is not None and len(second_clear_scissor) != 4)
+            or (second_clear_mask is not None and len(second_clear_mask) != 4)):
         print(__doc__, file=sys.stderr)
         return 2
     if second_clear_buffer is not None and not (second and 0 <= second_clear_buffer < mrt):
@@ -1043,7 +1061,21 @@ def main():
     gl.glFlush()
     if second:
         if second_clear:
-            gl.glClear(GL_DEPTH_BUFFER_BIT if second_clear == "depth" else GL_STENCIL_BUFFER_BIT)
+            if second_clear_scissor is not None:
+                gl.glEnable(GL_SCISSOR_TEST)
+                gl.glScissor(*second_clear_scissor)
+            if second_clear_mask is not None:
+                gl.glColorMask(*second_clear_mask)
+            gl.glClear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
+                        "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
+            # the draw's own scissor and colour mask again
+            if second_clear_scissor is not None:
+                if scissor is None:
+                    gl.glDisable(GL_SCISSOR_TEST)
+                else:
+                    gl.glScissor(*scissor)
+            if second_clear_mask is not None:
+                gl.glColorMask(*(color_mask or (1, 1, 1, 1)))
         if second_clear_buffer is not None:
             colour = (C.c_float * 4)(0.25, 0.5, 0.75, 1.0)
             gl.glClearBufferfv(GL_COLOR, second_clear_buffer, colour)

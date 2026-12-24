@@ -37,14 +37,38 @@ fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
 /// vertex shader's varying from uniforms, which Mesa types uint32:
 /// jm_ref/gl/uniform_varying), 249 (`linewidth`); 18 (`image`, an EGLImage
 /// of a native buffer) and 248 (`tearbars`, a window surface), which need
-/// the OSAL's `map_phys`.
+/// the OSAL's `map_phys`. The frame shaders and the clear quad: 5
+/// (`scissor`), 58 (`clearscis`) and 59 (`clearmask`), clears drawn as the
+/// quad; 11 (`persist`), 21 (`rgb565`), 171 (`viewwin`, a window whose
+/// stride is wider than its width), 173 (`splitzs`) and 183 (`unipad`,
+/// many draws of one program in a frame), frames that keep their target
+/// (the colour preload); 13 (`zls`) and 172 (`swapzs`), frames that keep
+/// their depth and stencil (the depth/stencil preload).
 #[test]
 fn the_cases_the_arch7_path_builds_are_not_refused() {
-    let v = verdicts(&[1, 18, 191, 248, 249]);
-    assert_eq!(v.len(), 5);
+    let cases = [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172];
+    let v = verdicts(&cases);
+    assert_eq!(v.len(), cases.len());
     for (case, word, why) in v {
         assert!(word == "PASS" || word == "FAIL", "case {case}: {word} {why}");
     }
+}
+
+/// 40 (`qtstrip`): an indexed draw whose indices an element buffer holds,
+/// which the GL core hands over in place: jm's vertex job needs their
+/// bounds, which nothing read (`NOT_BUILT_JM_INDEXED`).
+#[test]
+fn an_indexed_draw_read_in_place_is_refused_whole() {
+    let v = verdicts(&[40]);
+    assert_eq!(v.len(), 1);
+    let (_, word, why) = &v[0];
+    assert_eq!(
+        (word.as_str(), why.as_str()),
+        (
+            "REFUSED",
+            "draw: mali jm: an indexed draw from an element buffer read in place (its index bounds unread) is not built yet"
+        )
+    );
 }
 
 /// 26 (`heavy`): four draws of 6144 vertices a frame, whose varying
@@ -58,23 +82,6 @@ fn a_frame_s_varyings_grow_past_the_first_chunk() {
     assert_eq!(v.len(), 1);
     let (_, word, why) = &v[0];
     assert_eq!((word.as_str(), why.as_str()), ("PASS", ""));
-}
-
-/// A window surface reaches the arch-7 path through `map_phys` (171,
-/// `viewwin`, a window whose stride is wider than its width): what stops it
-/// now is the frame builder's named refusal, not EGL.
-#[test]
-fn a_window_surface_reaches_the_frame_builder() {
-    let v = verdicts(&[171]);
-    assert_eq!(v.len(), 1);
-    let (_, word, why) = &v[0];
-    assert_eq!(
-        (word.as_str(), why.as_str()),
-        (
-            "REFUSED",
-            "draw: mali jm: a frame that does not start from a whole colour clear (a colour preload) is not built yet"
-        )
-    );
 }
 
 /// A refused case names the refusal whole: an occlusion query (196,

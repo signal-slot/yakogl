@@ -47,12 +47,6 @@ pub const NOT_BUILT_JM_QUEUE: &str = "mali jm: the job manager has no command-st
 pub const NOT_BUILT_JM_DEPTH_ONLY: &str = "mali jm: a frame without a colour target is not built yet";
 /// A frame of several render-target slots, or a draw with a mask a target.
 pub const NOT_BUILT_JM_TARGETS: &str = "mali jm: a frame of several render targets is not built yet";
-/// A frame that keeps its target's contents (no colour clear): jm builds
-/// it from the colour preload program (`jm::frame::end_frame_preloaded`,
-/// `jm::preload`), which Mesa builds from NIR (pan_fb_preload.c:375-575)
-/// and the arch-7 compile does not build yet.
-pub const NOT_BUILT_JM_KEPT: &str =
-    "mali jm: a frame that keeps its target (the colour preload program) is not built yet";
 /// A multisampled frame's resolve.
 pub const NOT_BUILT_JM_RESOLVE: &str = "mali jm: a multisampled frame's resolve is not built yet";
 /// A GPU of an arch this back end draws for on neither path.
@@ -318,6 +312,29 @@ impl Arch for V10 {
 /// Arch 7 (src/mali/jm/).
 pub struct Jm;
 
+impl Jm {
+    /// [`Arch::end_frame`] of a frame that keeps its target or its
+    /// depth/stencil buffer, loaded by the frame shaders of `preload`
+    /// (`jm::frame::end_frame_preloaded`): the clear colour and the
+    /// attachment as the frame ends with them, then jm's end with the
+    /// storage [`Arch::alloc_thread_storage`] gave. The job manager's
+    /// frame shaders have no place in the CSF trait.
+    pub fn end_frame_preloaded(
+        open: &mut JmOpen,
+        desc: &mut Arena,
+        ctx: &jm::frame::Context,
+        clear: [f32; 4],
+        zs: Option<ZsAttachment>,
+        preload: &jm::preload::Preload,
+    ) -> Result<jm::frame::FrameEnd, FrameError> {
+        if open.frame.clear.colour.is_some() {
+            open.frame.clear.colour = Some(clear);
+        }
+        open.frame.zs = zs;
+        jm::frame::end_frame_preloaded(desc, ctx, &mut open.frame, open.storage, preload)
+    }
+}
+
 /// A job-manager frame being built: jm's, and the thread storage
 /// [`Arch::alloc_thread_storage`] gave it, which its end names.
 #[derive(Clone, Copy, Debug)]
@@ -326,6 +343,25 @@ pub struct JmOpen {
     pub storage: Option<ThreadStorage>,
     /// The draws added so far.
     pub draws: u32,
+    /// The program binaries the frame has uploaded.
+    pub programs: JmProgramCache,
+}
+
+/// The program binaries a job-manager frame has uploaded, as arch 10's
+/// [`frame::ProgramCache`]: a draw (or a frame shader) whose binary the
+/// code arena already holds, padded, points at that copy. Mesa uploads a
+/// program once, when it is compiled (`panfrost_shader_get`), so a frame
+/// of many draws of one program costs its code once, not once a draw
+/// (gl_test case 183 draws one program many times in a frame). Arch 7 has
+/// no shader program descriptor: the binary is the whole of it. The table
+/// keeps the last [`frame::PROGRAM_CACHE_ENTRIES`] binaries; one it no
+/// longer holds is uploaded again, which costs room and is never wrong.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct JmProgramCache {
+    entries: [Option<super::arena::Block>; frame::PROGRAM_CACHE_ENTRIES],
+    next: usize,
+    /// Uploads a lookup saved.
+    pub hits: u32,
 }
 
 impl Arch for Jm {
@@ -380,11 +416,10 @@ impl Arch for Jm {
         if !more.is_empty() || empty != 0 {
             return Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS));
         }
-        if clear.is_none() {
-            return Err(FrameError::NotBuilt(NOT_BUILT_JM_KEPT));
-        }
+        /* no clear: the frame keeps the target, which its end loads with
+         * the colour preload program ([`Jm::end_frame_preloaded`]) */
         let frame = jm::frame::begin_frame(*target, None, jm::frame::Clear { colour: clear })?;
-        Ok(JmOpen { frame, storage: None, draws: 0 })
+        Ok(JmOpen { frame, storage: None, draws: 0, programs: JmProgramCache::default() })
     }
 
     fn begin_frame_depth_only(_desc: &mut Arena, _rec: &mut Pool<'_>) -> Result<JmOpen, FrameError> {
@@ -426,17 +461,25 @@ impl Arch for Jm {
     /// it: the compile pads it with the zeros the prefetcher reads past the
     /// last clause (`BIFROST_SHADER_PREFETCH`, Mesa 26.2.1
     /// src/panfrost/compiler/bifrost/bifrost_compile.c:29-31, 4258-4266);
-    /// the block's rest up to the next 128 bytes is zeroed too. Each draw's
-    /// programs are uploaded again: no cache yet. Arch 7 has no shader
-    /// program descriptor: `spds` is unread.
+    /// the block's rest up to the next 128 bytes is zeroed too. A binary
+    /// the frame already uploaded is not uploaded again
+    /// ([`JmProgramCache`]). Arch 7 has no shader program descriptor:
+    /// `spds` is unread.
     fn upload_program_cached<'a>(
-        _open: &mut JmOpen,
+        open: &mut JmOpen,
         code: &mut Arena,
         _spds: &mut Arena,
         binary: &[u8],
         meta: Self::Meta<'a>,
     ) -> Result<Self::Program<'a>, FrameError> {
         let len = binary.len().next_multiple_of(128).max(128);
+        let cache = &mut open.programs;
+        for e in cache.entries.iter().flatten() {
+            if e.len == len && code.bytes(*e)?[..binary.len()] == *binary {
+                cache.hits += 1;
+                return Ok(jm::program::Program { binary: e.gpu, info: meta });
+            }
+        }
         let b = code.alloc(len, 128)?;
         code.write(b, 0, binary)?;
         const ZEROS: [u8; 128] = [0; 128];
@@ -444,6 +487,8 @@ impl Arch for Jm {
         if tail > 0 {
             code.write(b, binary.len(), &ZEROS[..tail.min(128)])?;
         }
+        cache.entries[cache.next] = Some(b);
+        cache.next = (cache.next + 1) % cache.entries.len();
         Ok(jm::program::Program { binary: b.gpu, info: meta })
     }
 
@@ -459,11 +504,7 @@ impl Arch for Jm {
         clear: [f32; 4],
         zs: Option<ZsAttachment>,
     ) -> Result<jm::frame::FrameEnd, FrameError> {
-        if open.frame.clear.colour.is_some() {
-            open.frame.clear.colour = Some(clear);
-        }
-        open.frame.zs = zs;
-        jm::frame::end_frame(desc, ctx, &mut open.frame, open.storage)
+        Jm::end_frame_preloaded(open, desc, ctx, clear, zs, &jm::preload::Preload::default())
     }
 
     fn resolve_frame(
@@ -535,11 +576,12 @@ mod tests {
         assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v)), NOT_BUILT_JM_DEPTH_ONLY);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[t], 0)), NOT_BUILT_JM_TARGETS);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 1)), NOT_BUILT_JM_TARGETS);
-        assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0)), NOT_BUILT_JM_KEPT);
         assert!(matches!(Jm::queue_init(&mut v, 0), Err(FrameError::NotBuilt(NOT_BUILT_JM_QUEUE))));
         assert_eq!(Jm::user_regs(96, 4), None);
         assert_eq!(a.top(), 0);
         let open = Jm::begin_frame_slots(&mut a, &mut v, &t, Some([0.0; 4]), &[], 0).unwrap();
         assert_eq!(open.draws, 0);
+        let open = Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0).unwrap();
+        assert_eq!(open.frame.clear.colour, None);
     }
 }

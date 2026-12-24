@@ -302,10 +302,12 @@ pub fn end_frame(
 /// or its depth/stencil buffer (`preload.zs`), each loaded into the tile
 /// buffers by its pre-frame shader ([`preload`]): the target's clean tiles
 /// are then not written (`GENX(pan_get_clean_tile_info)`,
-/// L/pan_desc.c:1270-1290: only a cleared buffer's are) and a kept depth's
-/// clear value is 0 (`fb->zs.clear_value`, unset). A kept target without
-/// the colour program, or a depth/stencil program without a buffer, is
-/// refused.
+/// L/pan_desc.c:1262-1300: only a cleared buffer's are, and the
+/// depth/stencil buffer's when either plane is cleared) and a kept plane's
+/// clear value is 0 (`fb->zs.clear_value`, set only for a cleared plane,
+/// G/pan_job.c:616-624). A kept target without the colour program, a
+/// depth/stencil program without a buffer, or one that draws back no
+/// plane, is refused.
 pub fn end_frame_preloaded(
     arena: &mut Arena,
     ctx: &Context,
@@ -315,7 +317,8 @@ pub fn end_frame_preloaded(
 ) -> Result<FrameEnd, FrameError> {
     let keep_colour = open.clear.colour.is_none();
     let keep_zs = preload.zs.is_some();
-    if keep_colour != preload.colour.is_some() || (keep_zs && open.zs.is_none()) {
+    let kept = preload::zs_planes(preload);
+    if keep_colour != preload.colour.is_some() || (keep_zs && (open.zs.is_none() || kept == [false; 2])) {
         return Err(FrameError::Invalid(INVALID_PRELOAD));
     }
     for p in [preload.colour, preload.zs].into_iter().flatten() {
@@ -353,7 +356,10 @@ pub fn end_frame_preloaded(
     let (rt_internal, rt_writeback, swizzle) = rt_formats(t.format);
     let (tile, cbuf) = tile_size(ctx.tile_budget, t.format.tib_bytes(), 1);
     let zs = open.zs;
-    let (pre_frame_0, pre_frame_1) = preload::modes(preload);
+    /* the depth/stencil tiles are written clean when the frame clears a
+     * plane (both without a preload) */
+    let zs_clean = zs.is_some() && kept != [true; 2];
+    let (pre_frame_0, pre_frame_1) = preload::modes(preload, !keep_colour || zs_clean);
     let params = FramebufferParameters {
         sample_locations: ctx.sample_positions,
         pre_frame_0,
@@ -373,8 +379,8 @@ pub fn end_frame_preloaded(
         /* `pan_get_z_internal_format` of Z24_UNORM_S8_UINT is D24, as the
          * default without a buffer */
         z_internal_format: ZInternalFormat::D24,
-        z_clear: zs.filter(|_| !keep_zs).map_or(0.0, |z| z.clear_depth),
-        s_clear: zs.filter(|_| !keep_zs).map_or(0, |z| u32::from(z.clear_stencil)),
+        z_clear: zs.filter(|_| !kept[0]).map_or(0.0, |z| z.clear_depth),
+        s_clear: zs.filter(|_| !kept[1]).map_or(0, |z| u32::from(z.clear_stencil)),
         z_write_enable: zs.is_some(),
         color_buffer_allocation: cbuf,
         sample_count: 1,
@@ -408,9 +414,9 @@ pub fn end_frame_preloaded(
                 block_format: BlockFormat::LINEAR,
                 msaa: Msaa::SINGLE,
                 /* `pan_clean_tile_write_zs_enabled`: the frame clears the
-                 * buffer's depth (and its stencil, D24S8 having one),
+                 * buffer's depth or its stencil (D24S8 having one),
                  * `GENX(pan_get_clean_tile_info)`, L/pan_desc.c:1281-1290 */
-                clean_tile_write_enable: !keep_zs,
+                clean_tile_write_enable: zs_clean,
                 base: z.gpu,
                 row_stride: z.row_stride,
                 surface_stride: z.row_stride * t.height,
