@@ -653,6 +653,32 @@ level (`level=n/a`), so a level does not sort them:
   do. Whether the split's rewrite of these programs is wrong or the boot
   differs is not read.
 
+The mode-11 A/B (board item `vs-split-session`): it ran the class V
+dEQP-GLES2 shards, every shard holding a `_vertex` case that failed in the
+f2538b20 sweep, on an image built with `CONFIG_DEQP_MP2_LANE_Z_MODE=11`
+against the default image, both from an origin/main commit. Its slices are
+the `vssplit-default` and mode-11 suffixed directories under
+`tools/cts/log/` that the session's pull request adds; this note was written
+from the session's handoff before those slices were in the tree, so check
+the directory names against `tools/cts/log/` and add them here. Outcome:
+- The vertex split is already on in the default image (`326b51bdf`), so mode
+  11 is a no-op for vertex code: the A/B shows no difference caused by the
+  split. It cannot answer whether the split helps; that is mode 4 (fragment
+  split only) against the default, a board item not yet run.
+- Seven vertex failures remain under both images: the
+  `matrix.mul.dynamic_*_vec4_mat4` vertex cases, `faceforward` vec3 and
+  `refract` vec3_float. They fail in both stages, so they are Cause 1's
+  dot-product shape, not a gap of the vertex split. Section 6.9's statement
+  that refract and faceforward passed under mode 11 holds only for refract
+  vec4.
+- One case passed in the mode-11 arm only; whether it repeats is not read.
+- Not run: the same shards on a low-level boot (none came up).
+
+So the issue draft below does not become "make the vertex split the ST
+default": it already is. Its remaining part is the acos vec4 vertex and
+`side_effects` vec4 cases and the alpha excess of 182, to be sorted by a mode
+4 against default A/B; the seven cases above move to Cause 1's draft.
+
 Title: `DK (GC8000): vertex mul/mad lanes z and w are wrong per boot; gl_test 182 and some vertex dEQP cases still fail with the ST vertex split`
 
 Body: Without the vertex split (f2538b20 sweep and gl_test set, f1a37b23
