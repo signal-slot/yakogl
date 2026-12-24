@@ -459,6 +459,15 @@ pub(super) fn grafts(
             chain[s] = Chain::GraftStore;
             continue;
         }
+        /* read by a 32-bit operation of an assignment GLSL's dead code
+         * removes: its `lowerp` statement stays and takes the graft
+         * (dEQP-GLES2 random.all_features.fragment.22's
+         * `ivec3(-9, af, y).yxz * ab * aj - ...;`) */
+        if chain[r] == Chain::DeadLowerp {
+            chain[s] = Chain::GraftStore;
+            chain[r] = Chain::DeadLowerpGraft(s as u32);
+            continue;
+        }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));
         }
@@ -971,6 +980,12 @@ pub(super) fn defer_rhs(
              * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
             let stored_between = |v: ValueId| {
                 let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
+                /* an assignment's value (`f(g = x, --g)`): GLSL reads its
+                 * own `assignment_tmp` (ast_to_hir.cpp `do_assignment`),
+                 * which no later store writes ([`statements::assign_values`]) */
+                if m.origin_of(v) == Some(Origin::AssignValue) {
+                    return false;
+                }
                 let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
                 between.iter().any(|node| match *node {
                     Step::Instr(x) => {
