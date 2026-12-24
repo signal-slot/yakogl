@@ -806,6 +806,8 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
             set_imm(&mut ins, "sr_count_2", sr_count_2);
             ins.blend_target = rt;
             b.push(ins);
+            /* info.bifrost->blend[rt].type (:1703) */
+            b.ctx.blend_types[rt as usize] = t;
             Ok(())
         }
         NirIntrinsic::LoadUbo => {
