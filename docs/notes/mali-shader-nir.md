@@ -453,7 +453,7 @@ translation puts back what Mesa has at that point, or step 1 refuses.
 | `-` and `/` as operators | see 4.2 | origin table |
 | the GLSL expression tree, as `lower_precision` reads it | M3 | not lost for precision: #11254 found that the front end applies the class rule on the syntax tree and records it per instruction and per slot (`docs/notes/mali-precision-frontend.md` section 0); the conversions are not in the IR and the translation makes them (4.6) |
 | precision tables after `mali/glsl.rs` | `glsl::passes` empties `Module::prec`/`local_prec` when it rewrites, and rebalances trees Mesa leaves alone (Mesa rebalances after `lower_precision`) | dependency: #11266 (being fixed) keeps the tables through the passes; the translation reads the module after `glsl::passes` and assumes it landed |
-| invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | rebuilt on the translation's output (`from_ir/invariant.rs`): the propagation over the assignments' variables, `do_mat_op_to_vec`'s temporaries left fast math, then `exact` on each assignment to an invariant variable; refused beside a user-defined function call |
+| invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | rebuilt on the translation's output (`src/shaderc/online/nir/from_ir/invariant.rs`): the propagation over the assignments' variables, `do_mat_op_to_vec`'s temporaries left fast math, then `exact` on each assignment to an invariant variable; refused beside a user-defined function call |
 | which GLSL variable a local was (a user variable or a constructor's temporary) | none in one block: both become SSA | none |
 | when a constant appeared (folded early vs folded by NIR) | instruction positions during the loop | Q1 |
 | that a loop is a GLSL `do`/`while` | `nir_opt_loop` peels a do/while loop's initial break, which Mesa does not | not lost: `ir::Node::Loop::do_while` (4.7) |
@@ -574,7 +574,7 @@ How the flag travels:
    walk and no other back end reads it, so their words do not move (the
    powervr, vivante and v3d corpus and library tests are the check).
 2. **Translation.** `CfKind::Loop::do_while` is the flag in the shader
-   NIR. The translation (`from_ir/`) still refuses control flow; when
+   NIR. The translation (`src/shaderc/online/nir/from_ir/`) still refuses control flow; when
    M4 builds a `Node::Loop` it sets `do_while` from the node, as
    glsl_to_nir.cpp:793 does.
 3. **The reader of Mesa's prints.** `nir_print.c` `print_loop` does not
@@ -872,7 +872,7 @@ for a sweep over more pairs than are committed.
 
 ### 6.3 Interfaces that later lowerings use
 
-Three facts of the translation (`snir/builtins.rs`, `snir/from_ir/call.rs`,
+Three facts of the translation (`snir/builtins.rs`, `src/shaderc/online/nir/from_ir/call.rs`,
 `snir/rows.rs`, `emit.rs`) decided results of the lowerings of built-in
 bodies and of mediump arithmetic. They were stated only in commit messages.
 
@@ -975,11 +975,11 @@ it differs. Mesa paths are those of Mesa 26.2.1. The words of each are
 checked against Mesa's drm-shim prints (`tools/mali/deqp_ref.sh --instrument
 shim`); the tests are named in the entries. This section records designs,
 not results. The source tree this section was written against has no
-`from_ir/discard.rs` and no `from_ir/builtin_math.rs`: the discard lowering
-lives in `from_ir/cf.rs` and the built-in bodies in `nir/builtins/`; the
+discard module and no built-in math module of the translation: the discard lowering
+lives in `src/shaderc/online/nir/from_ir/cf.rs` and the built-in bodies in `nir/builtins/`; the
 sections below say where each is read from.
 
-#### 6.4.1 Kept loops with `break` or `continue`: `from_ir/loop_jumps.rs`
+#### 6.4.1 Kept loops with `break` or `continue`: `src/shaderc/online/nir/from_ir/loop_jumps.rs`
 
 - **Mesa.** `glsl_to_nir` gives every loop a continue construct and builds
   the loop's continue instructions in it (a `for` step, a `do`-`while`
@@ -1015,7 +1015,7 @@ sections below say where each is read from.
   conditional `break` or `continue` needs no construct and is not special.
   Test: `tests/mali_snir_loopbrk.rs`.
 
-#### 6.4.2 `discard`: `Tx::discard` in `from_ir/cf.rs`
+#### 6.4.2 `discard`: `Tx::discard` in `src/shaderc/online/nir/from_ir/cf.rs`
 
 - **Mesa.** `glsl_to_nir` makes `discard` with `nir_discard`
   (`glsl_to_nir.cpp:811-823`), which is `demote` where the driver sets
@@ -1040,7 +1040,7 @@ sections below say where each is read from.
   `cond_retval` does not build (the int and bool case was handed to
   snir-condint). Test: `tests/mali_snir_discard.rs`.
 
-#### 6.4.3 Aggregate `?:` and whole copies: `from_ir/aggregate_select.rs`
+#### 6.4.3 Aggregate `?:` and whole copies: `src/shaderc/online/nir/from_ir/aggregate_select.rs`
 
 - **Mesa.** A `?:` of structures, arrays or matrices is, in `ast_to_hir`,
   an `if` assigning a `conditional_tmp` whole; `glsl_to_nir` copies it with
@@ -1132,14 +1132,49 @@ sections below say where each is read from.
 
 Each entry says which Mesa pass the code follows and what it still refuses.
 Mesa paths are those of Mesa 26.2.1. The words are checked against Mesa's
-drm-shim prints, as in 6.4. This section records designs, not results. Two
-other lowerings of the same round (a uniform layout that takes a cut
-array, a 64-bit `load_ubo` and a uniform the link moves; boolean vectors)
-are in review and are not described here. The source tree has no
-`from_ir/compare.rs`: the structure compare is in `from_ir/mod.rs` and
-`aggregates.rs` (6.5.2).
+drm-shim prints, as in 6.4. This section records designs, not results.
+Two other lowerings of the same round are merged; both are described here.
+The source tree has no module for the structure compare: it is in
+`src/shaderc/online/nir/from_ir/mod.rs` and `src/shaderc/online/nir/from_ir/aggregates.rs` (6.5.2).
 
-#### 6.5.1 Structure uniforms and per-member uniform locations: `from_ir/struct_uniforms.rs`
+- **Uniform layout** (`snir-ubo`; `src/shaderc/online/mali/snir/select.rs`,
+  `snir/product.rs`). Mesa lays the uniform block from the link's sizes, and
+  the selection follows it in three shapes. A uniform array the link cuts
+  to the highest element any stage reads, plus one
+  (`gl_nir_link_uniforms.c` `update_array_sizes`), has its row cut to that
+  many elements (`trimmed_arrays`), so the uniform after it starts inside
+  the declared array; mat2, mat3, int and bool uniforms have rows. A
+  `load_ubo` of 1, 8 or 64 bits is split into words as `bi_emit_load_ubo`
+  does (the 64-bit one is the vectorizer's join of two vec4 fp16 loads). A
+  uniform `nir_opt_varyings` moves into the vertex shader is a row the
+  vertex source does not declare: `moved_uniforms` finds them (`Moved`, a
+  bit per fragment row), `moved_dword` places each after the vertex
+  block's own words, `with_moved` adds them to the vertex module, and
+  `product::with_moved_rows` names them in the vertex record so the GL core
+  writes them into the vertex block. Still refused, by name
+  (`PassError::Refused` in the layout pass): a cut array of a type other
+  than a scalar, vector or matrix, more than 256 rows beside a cut array,
+  more than 128 uniforms or loads, a moved uniform past the block's
+  dwords or past the 256th row, a uniform neither stage declares, and two
+  `load_ubo` that share words. Test: `tests/mali_snir_ubo.rs`, on
+  dEQP-GLES2 programs of each shape against Mesa 26.2.1's words and FAU
+  values.
+- **Boolean vectors** (`snir-boolvec`; `src/shaderc/online/nir/opcodes.rs`,
+  `nir/shader/create.rs`, `mali/snir/rows.rs`). A 1-bit vector operation is left whole by
+  `nir_lower_alu_width` before `pan_nir_lower_bool_to_bitsize`, which
+  renames a compare to its 32- or 16-bit `_pan` twin; the second
+  `nir_lower_alu_width` splits it per lane. The `_pan` compares and
+  `bcsel_pan` are in the reachable opcode set (`tools/mali/snir_ops.txt`,
+  tables regenerated by `tools/mali/gen_nir_tables.py`), so bvec3 and bvec4
+  compares, selects and constructors build. A 16-bit `inot` of one lane is
+  `LSHIFT_OR.v2i16` with the `.not` source (`bi_emit_alu`; a `NIR_ROWS` row
+  in `rows.rs`). Still refused: an opcode with no row, by its name. One
+  known difference from Mesa is not a boolean one: a `texture2DProj`
+  coordinate adds constants to 16-bit lanes at 16 bits where Mesa adds at
+  32 (`random.all_features.fragment.5`, the precision lowering). Test:
+  `tests/mali_snir_boolvec.rs`, against Mesa's words, FAU words and facts.
+
+#### 6.5.1 Structure uniforms and per-member uniform locations: `src/shaderc/online/nir/from_ir/struct_uniforms.rs`
 
 - **Mesa.** `glsl_to_nir` makes a structure uniform one variable of the
   structure's type (`nir_visitor::visit(ir_variable *)`,
@@ -1160,7 +1195,7 @@ are in review and are not described here. The source tree has no
   constant indices, and a member array read at a run-time index
   (`uniform_index.rs`) are taken.
 - **Element of a structure array at a run-time index.**
-  `from_ir/aggregate_uniform.rs` takes the front end's select among the
+  `src/shaderc/online/nir/from_ir/aggregate_uniform.rs` takes the front end's select among the
   elements' rows (`s[i].a`, `s[2 - i].b`) as one `deref_array` of the
   structure array's variable, the index expression's values made where
   the index is (`Tx::dynamic_index`), as `glsl_to_nir` does
@@ -1178,7 +1213,7 @@ are in review and are not described here. The source tree has no
   than an operation, a read or a constant. Tests: `tests/mali_snir_structuni.rs`,
   `tests/mali_snir_struct_dloop.rs`.
 
-#### 6.5.2 Structure `==` and `!=`: `from_ir/mod.rs`, `from_ir/aggregates.rs`
+#### 6.5.2 Structure `==` and `!=`: `src/shaderc/online/nir/from_ir/mod.rs`, `src/shaderc/online/nir/from_ir/aggregates.rs`
 
 - **Mesa.** GLSL compares aggregates leaf by leaf: one compare per leaf,
   joined with `iand` for `==` and `ior` for `!=`. The right-hand side of the
@@ -1197,7 +1232,7 @@ are in review and are not described here. The source tree has no
   gives Mesa's words; no dEQP-GLES2 program with such a compare is
   refused. Test: `tests/mali_snir_structeq.rs`.
 
-#### 6.5.3 Local structure arrays at a run-time index: `from_ir/aggregates.rs`
+#### 6.5.3 Local structure arrays at a run-time index: `src/shaderc/online/nir/from_ir/aggregates.rs`
 
 - **Mesa.** A read of `s[i].b[j].x` stays one `ir_dereference`;
   `glsl_to_nir` evaluates each index where it dereferences, the last
@@ -1299,7 +1334,7 @@ are in review and are not described here. The source tree has no
   an indirectly indexed output store, and an indirect access other than a
   fragment input's. Test: `tests/mali_snir_varying_dynread.rs`.
 
-#### 6.5.9 A condition's built-in call ahead of later constructor statements: `from_ir/cf.rs`
+#### 6.5.9 A condition's built-in call ahead of later constructor statements: `src/shaderc/online/nir/from_ir/cf.rs`
 
 - **Mesa.** The front end's `<name>_retval` statement of a built-in call in
   a condition stands ahead of the constructor statements the IR made after
@@ -1626,7 +1661,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S8b** blend switch | `blend.rs` reads `snir`; delete `blend_nir.rs`'s passes, `blend_nir_rules.rs`, `gen_blend_nir_rules.py` and their check.sh row | -4,000 | 2 | the blend gate rows and tests unchanged | S8 |
 | **S9a** IO, vertex | `snir/io_vs.rs`: outputs at the end (`nir_lower_io_vars_to_temporaries` model), `load_ubo` form, `nir_lower_viewport_transform`, `nir_lower_point_size`, `panfrost_nir_lower_sysvals` (viewport), `pan_nir_lower_vs_outputs`, `nir_lower_mem_access_bit_sizes` (stores, UBO loads), `nir_opt_load_store_vectorize` (UBO) | 1,400 | 5 | per pass, NIR before and after on hand cases taken from shim dumps | S1 |
 | **S9b** IO, fragment | `snir/io_fs.rs`: `nir_lower_fragcolor`, `panfrost_nir_remove_fragcolor_stores`, `pan_nir_lower_fs_inputs`, `pan_nir_lower_fs_outputs` | 800 | 4 | as S9a | S1 |
-| **S10a** translation core | `snir/from_ir/`, `snir/scope.rs` (section 1 classifier, `Unknown` refused), `glsl::passes` entry for the new path | 1,200 | 5 | the classifier's in-class count over the committed pairs is printed; translation of 10 hand shaders printed and read against Mesa's NIR after `glsl_to_nir`; then the early checkpoint of section 7.2 over the in-class pairs | S1, S2, #11266 |
+| **S10a** translation core | `src/shaderc/online/nir/from_ir/`, `snir/scope.rs` (section 1 classifier, `Unknown` refused), `glsl::passes` entry for the new path | 1,200 | 5 | the classifier's in-class count over the committed pairs is printed; translation of 10 hand shaders printed and read against Mesa's NIR after `glsl_to_nir`; then the early checkpoint of section 7.2 over the in-class pairs | S1, S2, #11266 |
 | **S10b** origin table | `ir.rs` (`Origin`), `lower.rs`, `builtin_call.rs` record it | 400 | 4 | the other back ends' gate rows unchanged; front-end unit tests per origin; `Module::prec` unchanged on all pairs | S10a's classifier (to count origins in class) |
 | **S10c** built-ins as Mesa | `snir/builtins.rs`: `builtin_functions.cpp` bodies of the ES 2 float built-ins in class | 800 | 5 | NIR-equal on the references that call each built-in | S10a, S10b |
 | **S11a** early BIR passes | `opt.rs`: `lower_swizzle`, `copy_prop`, `constant_fold`, `cse` (first), `finish_passes_nir` in `mod.rs` | 900 | 5 | BIR unit cases; the old path's words unchanged (all Mali rows) | none |
