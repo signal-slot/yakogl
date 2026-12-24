@@ -231,9 +231,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of a lowered tree: `f2f32` of it (lower_precision.cpp:853-856), of
     /// the lanes the reader reads (the swizzle is in the tree, a `mov`
     /// [`Tx::src`] made), made right after them as glsl_to_nir visits the
-    /// root's subtree whole. A 32-bit source of a 16-bit operation is no
-    /// shape of `lower_precision`'s (a read in the tree is converted at
-    /// the read, a constant made at 16 bits): refused.
+    /// root's subtree whole. A 32-bit source of a 16-bit operation is a
+    /// mediump or lowp input's read the front end records at 32 bits
+    /// (`f2fmp` of it); any other is no shape of `lower_precision`'s (a
+    /// read in the tree is converted at the read, a constant made at 16
+    /// bits): refused.
     pub(super) fn widen_src(&mut self, v: ValueId, x: ValueId, s: AluSrc) -> Result<AluSrc, PassError> {
         let have = bits(self, s.def);
         let want = if self.medium(v) { 16 } else { 32 };
@@ -242,6 +244,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(s);
         }
         if want == 16 {
+            /* a mediump or lowp input read whole through a constructor
+             * of its own type (`color += vec4(a_0)`):
+             * `emit_inline_vector_constructor` assigns `ir_swizzle(a_0)`
+             * to the constructor's temporary (ast_function.cpp:1621-1626),
+             * a lowered tree, so the dereference under it is `f2fmp`
+             * (lower_precision.cpp:723-735), right after the
+             * `load_deref`. The front end's table has the read at 32 bits
+             * and no temporary ([`Tx::swizzled_rhs_read`] is the same
+             * read stored to a variable). */
+            if matches!(self.m.def(x), Some(Op::LoadInput { .. })) && self.lowerable_rvalue(x) {
+                let at = self.after_operand(x, s.def);
+                let (half, _) = self.at(at, |t| Ok(t.b.alu(NirOp::F2fmp, &[AluSrc::from(s.def)])?))?;
+                return Ok(AluSrc { def: half, swizzle: s.swizzle });
+            }
             return Err(shape("a 32-bit operand of a 16-bit operation (not a shape lower_precision makes)"));
         }
         /* a 16-bit variable's read, read whole by a 32-bit operation in a
