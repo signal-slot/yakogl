@@ -43,6 +43,22 @@
 //! flight (the start of a new queue, `glFinish`, `glGenerateMipmap`). So a
 //! copy is never freed while a draw that names its address can still run.
 //!
+//! # Superseded copies
+//!
+//! The stamps of a storage only move forward: a write into its texels moves
+//! `content_gen`, a render into it moves `target_kick`. So when a new copy
+//! of a storage is made, every older live copy of the same storage (the
+//! same key but for the stamps, `Key::same_storage`) can never be looked up
+//! again, and is marked dead at once, freed by the next
+//! [`Textures::free_dead`]. glmark2's `desktop` renders its screen-sized
+//! window textures every frame and samples them: when these copies stayed
+//! live until the least-recently-used eviction at [`MAX_COPIES`], dozens of
+//! 1.9 MB copies no draw could name held the Pi 5's GPU memory, and its
+//! next scene's copies were refused as [`REF_MEMORY`]
+//! (tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a, entry 16). A GPU chain
+//! of the storage is not dropped this way: it passes to the new copy
+//! (section "Mip chains").
+//!
 //! # Mip chains (P10, `IOC`)
 //!
 //! `glGenerateMipmap` on a 2D or cube RGBA8 texture (the GL core's offer,
@@ -586,6 +602,14 @@ impl Textures {
             old.chain = false;
             old.dead = true;
             chain = true;
+        }
+        if key.content_gen != 0 && !key.stand_in {
+            /* the older copies of this storage hold texels its stamps have
+             * moved past: no key names them again, so they are dead now, not
+             * when the LRU reaches them (module docs, "Superseded copies") */
+            for c in self.copies.iter_mut().filter(|c| !c.dead && !c.chain && c.key.same_storage(&key)) {
+                c.dead = true;
+            }
         }
         // SAFETY: the copy's own bytes, written above.
         unsafe { osal::cache_flush(mem.cpu, layout.size as usize) };
