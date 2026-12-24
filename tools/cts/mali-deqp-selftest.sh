@@ -81,6 +81,7 @@ run() {
   mkdir -p "$d/board/root" "$d/build"
   cp -r "$FIX/fixture-build/." "$d/build/"
   chmod +x "$d/build/deqp-gles2"
+  [ -z "${BUILD_EXTRA-}" ] || printf '%s\n' "$BUILD_EXTRA" >> "$d/build/build.txt"
   sed -i "s/^commit=.*/commit=${COMMIT:-$c1}/" "$d/build/build.txt"
   printf '[    0.000000] Booting Linux on physical CPU 0x0\n' > "$d/board/kmsg"
   echo 5a1e0000-0000-4000-8000-00000000b007 > "$d/board/boot_id"
@@ -106,7 +107,7 @@ sidecars() {
     [ "$(cat "$f.license" 2>/dev/null)" = "SPDX-License-Identifier: Apache-2.0
 SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 Results of our NanoPC-T6 dEQP-GLES2 run, written by tools/cts/mali-deqp-run.sh." ] || return 1
-  done < <(find "$d" -type f ! -name '*.license')
+  done < <(find "$d" -type f ! -name '*.license' ! -name slice.txt ! -name cases.tsv ! -name README.md)
   [ "$n" = "$2" ] && [ "$(find "$d" -type f -name '*.license' | wc -l)" = "$2" ]
 }
 refusal_is() { [ "$(col "$1" refusals.tsv "$2" 2)" = "$3" ]; }
@@ -317,6 +318,40 @@ check "the dry run prints replaces=A,B and none without the option" \
 rrdry rpbad --replaces "x/$S1"
 check "a bad --replaces value is a usage error (exit 1)" \
   bash -c "[ \"\$(cat '$tmp/rrd/rpbad.rc')\" = 1 ] && grep -q -- '--replaces wants slice directory names' '$tmp/rrd/rpbad.txt'"
+
+# slice.txt, cases.tsv and README.md of the run, and --shader-nir: a slice named
+# as the format wants passes slices.py check; --shader-nir writes variant=snir
+# and refuses a build whose library lacks the feature.
+SLICES=$HERE/slices.py
+named=$tmp/log/2026-12-24-t6-gles2-${c1:0:8}
+mkdir -p "$tmp/log"
+cp -r "$tmp/clean/slice" "$named"
+rm -f "$named/slice.txt" "$named/cases.tsv" "$named/README.md"
+check "a plain run writes slice.txt, cases.tsv and README.md" \
+  bash -c "cd '$tmp/clean/slice' && [ -f slice.txt ] && [ -f cases.tsv ] && [ -f README.md ] && grep -qx 'board=t6' slice.txt && grep -qx 'set=gles2' slice.txt && ! grep -q '^variant=' slice.txt"
+RUN_ARGS=(--shader-nir)
+BUILD_EXTRA='lib_features=report-es2 mali-shader-nir' run snir clean 1-3
+RUN_ARGS=()
+check "--shader-nir with a shader NIR build exits 0" rc_is snir 0
+check "--shader-nir writes variant=snir" grep -qx 'variant=snir' "$tmp/snir/slice/slice.txt"
+check "--shader-nir's slice.txt names the path in its scope" grep -q '^scope=shader NIR path' "$tmp/snir/slice/slice.txt"
+check "--shader-nir's meta.txt lib names the feature" grep -q '^lib=.*mali-shader-nir' "$tmp/snir/slice/meta.txt"
+RUN_ARGS=(--shader-nir)
+run snirbad clean 1-3
+RUN_ARGS=()
+check "--shader-nir with a build lacking the feature is refused (exit 1)" \
+  bash -c "[ \"\$(cat '$tmp/snirbad/rc')\" = 1 ] && grep -q 'not the shader NIR one' '$tmp/snirbad/out.txt'"
+# the slice as a directory of the format's name: the commit the runner wrote
+# is the repository's c1, the name carries its sha8
+mv "$tmp/snir/slice" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-snir"
+mv "$named" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old"
+cp "$tmp/clean/slice/slice.txt" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
+cp "$tmp/clean/slice/cases.tsv" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
+cp "$tmp/clean/slice/README.md" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
+check "slices.py check passes the --shader-nir slice (named by the format)" \
+  python3 -I "$SLICES" check "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-snir"
+check "slices.py check passes the default slice (named by the format)" \
+  python3 -I "$SLICES" check "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old"
 
 # checks_end names each check line that did not run
 checks_end || failed=$((failed + 1))
