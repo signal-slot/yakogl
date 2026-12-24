@@ -10,6 +10,7 @@
 //!
 //! | module | what it does |
 //! | --- | --- |
+//! | [`arch`] | the back end's calls into a frame builder, by the GPU's arch |
 //! | [`genxml`] | the descriptors and CS instructions, packed or refused |
 //! | [`arena`] | bump arenas over (CPU mapping, GPU VA) pairs |
 //! | [`cs`] | the command-stream encoder and decoder |
@@ -22,6 +23,7 @@
 
 #![cfg(feature = "gpu-mali")]
 
+pub mod arch;
 pub mod arena;
 pub mod backend;
 pub mod blend;

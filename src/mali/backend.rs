@@ -82,6 +82,7 @@
 //! needs a limit that is the hardware's, the value is Mesa's for this GPU,
 //! cited.
 
+use super::arch::{Arch, ArchKind, Heap, V10};
 use super::arena::{Arena, ArenaError, Pool, PoolTop, POOL_CHUNKS};
 use super::blend;
 use super::cs::Stream;
@@ -1000,6 +1001,9 @@ struct MaliState {
     row_copies: u32,
     /// The count last printed.
     row_copies_noted: u32,
+    /// The state on an arch-7 GPU (src/mali/backend_jm.rs); `None` on
+    /// arch 10, whose state is the fields above.
+    jm: Option<jm_path::JmState>,
 }
 
 const NO_SLOT: Slot = Slot {
@@ -1039,6 +1043,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     table_high_water: [0; Table::ALL.len()],
     row_copies: 0,
     row_copies_noted: 0,
+    jm: None,
 });
 
 fn note_high_water(slot: &mut usize, label: &str, now: usize, capacity: usize) {
@@ -1363,9 +1368,15 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     }
     let mut gpu = OsalMaliGpu::default();
     query(OSAL_QUERY_MALI_GPU, &mut gpu)?;
+    /* the arch (`pan_arch`, GPU_ID bits 31:28): an arch-7 GPU is the job
+     * manager's (src/mali/backend_jm.rs); every other is brought up as
+     * arch 10, whose model lookup refuses what it has no row for */
+    if ArchKind::of(gpu.gpu_id) == Some(ArchKind::Jm) {
+        return jm_path::bring_up(g, &gpu);
+    }
     let mut heap = OsalMaliHeap::default();
     query(OSAL_QUERY_MALI_TILER_HEAP, &mut heap)?;
-    let Some(user_regs) = frame::user_regs(gpu.cs_reg_count, gpu.unpreserved_cs_reg_count) else {
+    let Some(user_regs) = V10::user_regs(gpu.cs_reg_count, gpu.unpreserved_cs_reg_count) else {
         glog!(
             "{} (cs_reg_count {}, unpreserved {})",
             INVALID_OSAL_ANSWER,
@@ -1422,12 +1433,11 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
         glog!("{}", e);
         -EINVAL
     })?;
-    let ctx = frame::build_context(
+    let ctx = V10::build_context(
         &mut ctx_arena,
-        heap.first_chunk_gpu,
-        heap.chunk_size,
+        Heap { gpu: heap.first_chunk_gpu, chunk_size: heap.chunk_size, size: 0 },
         g.geometry.gpu,
-        frame::tiler_max_levels(gpu.tiler_features),
+        V10::tiler_max_levels(gpu.tiler_features),
         model.tile_budget(),
     )
     .map_err(frame_error)?;
@@ -1436,7 +1446,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     /* the queue-init stream: HEAP_SET of the OSAL's heap context */
     // SAFETY: as above.
     let mut init = Stream::new(unsafe { words_of(&g.init) }, user_regs);
-    frame::queue_init(&mut init, heap.ctx_gpu).map_err(frame_error)?;
+    V10::queue_init(&mut init, heap.ctx_gpu).map_err(frame_error)?;
     let n = init.words().len();
     // SAFETY: both buffers are this backend's, written above.
     unsafe {
@@ -1503,6 +1513,7 @@ fn release(g: &mut MaliState) {
     }
     g.open = None;
     g.ctx = None;
+    g.jm = None;
     g.next = 0;
     g.model = None;
     g.threads = None;
@@ -2147,11 +2158,11 @@ fn add_gl_draw(
     let programs = (
         frame::Program {
             tls_size: vs.tls_size,
-            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, vs.code, vs.meta)?
+            ..V10::upload_program_cached(open, &mut a.code, &mut a.spds, vs.code, vs.meta)?
         },
         frame::Program {
             tls_size: fs.tls_size,
-            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, fs.code, fs.meta)?
+            ..V10::upload_program_cached(open, &mut a.code, &mut a.spds, fs.code, fs.meta)?
         },
     );
     /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
@@ -2221,9 +2232,9 @@ fn add_gl_draw(
             let format = if j == 0 { target.format } else { surface_format(d.targets[i].format)? };
             masks[j] = format.draw_mask(d.target_color_mask[i], d.target_alpha_bits_rt[i]);
         }
-        return frame::add_draw_to_targets(open, &mut a.desc, cs, ctx, target, has_zs, &draw, &masks);
+        return V10::add_draw_to_targets(open, &mut a.desc, cs, ctx, target, has_zs, &draw, &masks);
     }
-    frame::add_draw(open, &mut a.desc, cs, ctx, target, has_zs, &draw)
+    V10::add_draw(open, &mut a.desc, cs, ctx, target, has_zs, &draw, None)
 }
 
 /// The sampler bindings the draw's fragment shader (or, `vertex`, its
@@ -3530,9 +3541,9 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     // SAFETY: the slot is free of the GPU since the wait above.
     let (mut a, mut cs) = unsafe { slot_arenas(&g.slots[i], g.user_regs, Tops::ZERO, 0) }?;
     let mut f = if depth_only {
-        frame::begin_frame_depth_only(&mut a.desc, &mut cs)?
+        V10::begin_frame_depth_only(&mut a.desc, &mut cs)?
     } else {
-        frame::begin_frame_slots(&mut a.desc, &mut cs, &more[..n], empty_slots(&key))?
+        V10::begin_frame_slots(&mut a.desc, &mut cs, &target, clear, &more[..n], empty_slots(&key))?
     };
     f.alpha_bits = key.alpha_bits;
     let store = if target.samples == 4 && !depth_only {
@@ -3643,6 +3654,9 @@ fn start_clear(g: &mut MaliState, reached: u8, rgba: [f32; 4]) -> Result<(), Fai
 /// End the open frame, if any, and submit it. A frame that cannot be ended
 /// or submitted loses its draws (counted, [`FRAME_LOST`]).
 fn end_open(g: &mut MaliState) -> i32 {
+    if g.jm.is_some() {
+        return jm_path::end_open(g);
+    }
     if g.open.is_none() {
         return 0;
     }
@@ -3697,18 +3711,18 @@ fn submit_open(g: &mut MaliState) -> i32 {
     // SAFETY: the open frame's slot, which the GPU does not read until the
     // submit below.
     let built = unsafe { slot_arenas(&slot, g.user_regs, o.tops, o.cs_len) }.and_then(|(mut a, mut cs)| {
-        frame::end_frame(&o.frame, &mut a.desc, &mut cs, &ctx, &o.target, o.clear, zs)?;
+        V10::end_frame(&mut o.frame, &mut a.desc, &mut cs, &ctx, &o.target, o.clear, zs)?;
         /* the kept samples averaged into the target, in the same kick: the
          * GL core reads the target once the kick completed */
         if let (Some(store), Some(p)) = (o.frame.sample_store, o.kept) {
-            frame::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
+            V10::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
         }
         /* and those of each of targets 1.. that keeps them, one resolve
          * frame a target, each averaging its own store into its memory */
         let (more, _) = colour_targets(&o.key);
         for (store, t) in o.frame.more_stores.iter().zip(&more) {
             if let (Some(store), Some(p)) = (*store, o.kept) {
-                frame::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
+                V10::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
             }
         }
         Ok((a.tops(), cs.words().len()))
@@ -3984,7 +3998,7 @@ fn thread_storage(g: &mut MaliState, o: &mut OpenFrame) -> Result<(), FrameError
         return Ok(());
     }
     let threads = g.threads.ok_or(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS))?;
-    let bytes = frame::tls_total_bytes(need, threads)
+    let bytes = V10::tls_total_bytes(need, threads)
         .and_then(|b| b.checked_add(4096))
         .ok_or(FrameError::NotBuilt(frame::NOT_BUILT_TLS_SIZE))?;
     let m = &mut g.slots[o.slot].tls;
@@ -3998,7 +4012,7 @@ fn thread_storage(g: &mut MaliState, o: &mut OpenFrame) -> Result<(), FrameError
     }
     // SAFETY: the slot's own buffer, which the GPU does not read (above).
     let mut arena = Arena::new("tls", m.gpu, unsafe { bytes_of(m) })?;
-    frame::alloc_thread_storage(&mut o.frame, &mut arena, threads)
+    V10::alloc_thread_storage(&mut o.frame, &mut arena, threads)
 }
 
 /// Whether a draw failed only for the open frame's room: an arena or the
@@ -4195,7 +4209,9 @@ pub unsafe extern "C" fn mali_draw(draw: *const GlesDraw) -> i32 {
         return -EINVAL;
     };
     // SAFETY: as in `mali_init`.
-    match record_in(unsafe { STATE.get() }, d) {
+    let g = unsafe { STATE.get() };
+    let recorded = if g.jm.is_some() { jm_path::record_in(g, d) } else { record_in(g, d) };
+    match recorded {
         Ok(()) => {
             LAST_REFUSAL.store(0, Ordering::Relaxed);
             0
@@ -4961,6 +4977,10 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
      * BOARD-UNVERIFIED: no u32 draw has run on a Mali board yet */
     max_index_size: 4,
 };
+
+/// The back end on an arch-7 GPU.
+#[path = "backend_jm.rs"]
+mod jm_path;
 
 #[cfg(test)]
 #[path = "backend_tests.rs"]
