@@ -1166,8 +1166,12 @@ are in review and are not described here. The source tree has no
   the index is (`Tx::dynamic_index`), as `glsl_to_nir` does
   (`:2916-2929`).
 - **Differs / refuses.** A structure type is named by its path (`s`,
-  `s.b`): the IR keeps no GLSL type name. Still refused by name: a
-  structure holding a sampler together with a value, a built-in structure
+  `s.b`): the IR keeps no GLSL type name. A structure holding
+  samplers beside its values is taken: the samplers stay fields of its type
+  and take no word (`struct_uniforms.rs`), and `lower_samplers.rs`
+  numbers them (6.5.8); only an array of such structures is refused, as
+  `update_array_sizes` may shrink it. Still refused by name: a
+  built-in structure
   (`gl_DepthRange`), a leaf whose row is no float, int or bool, a member
   matrix copied or converted whole, and an index expression of more than
   `MAX_TREE` values, of a value read elsewhere, or of an instruction other
@@ -1188,8 +1192,10 @@ are in review and are not described here. The source tree has no
   does, and joins the leaves' compares as the existing aggregate compare
   does. The classifier (`scope.rs`, `int_bool.rs`) lets such a slot through.
   There is no separate `compare.rs`; the code lives in the files named.
-- **Refuses.** Structures with nested or array members: only flat
-  structure uniforms are taken. Test: `tests/mali_snir_structeq.rs`.
+- **Nested and array members.** The compare is one per leaf, so a structure
+  with nested structure or array members goes through the same walk and
+  gives Mesa's words; no dEQP-GLES2 program with such a compare is
+  refused. Test: `tests/mali_snir_structeq.rs`.
 
 #### 6.5.3 Local structure arrays at a run-time index: `from_ir/aggregates.rs`
 
@@ -1259,7 +1265,9 @@ are in review and are not described here. The source tree has no
   type is each shader's own here, named by the uniform's path:
   `import_type` takes the vertex shader's structure of that name when its
   fields are the same, else copies it there.
-- **Refuses.** A moved uniform structure whose layout is not known, of
+- **Refuses.** No dEQP-GLES2 program is stopped by a refusal of this
+  pass. The pass still refuses, by name, a moved uniform structure whose
+  layout is not known, of
   more than 64 fields, or that the vertex shader declares otherwise; a moved
   member the vertex shader's structure does not have; a moved expression of
   more than 64 instructions, of an ALU instruction of more than four
@@ -1283,13 +1291,24 @@ are in review and are not described here. The source tree has no
   at `0 + offset` (`:333-349`, `:608-614`). The driver's
   `nir_lower_indirect_derefs_to_if_else_trees` on inputs
   (`pan_shader.c:568-569`) makes the binary search.
-- **Refuses.** The vertex pipeline keeps the guard (a vertex shader is not
+- **Refuses.** No dEQP-GLES2 program is stopped by it. The vertex pipeline keeps the guard (a vertex shader is not
   in `support_indirect_inputs`, and `nir_lower_io_indirect_loads` is not
   ported). Refused by name: an indirectly indexed varying with an element
   the vertex shader does not store, one that shrinks to one element, one
   whose slot a direct access named first, one past the last generic varying,
   an indirectly indexed output store, and an indirect access other than a
   fragment input's. Test: `tests/mali_snir_varying_dynread.rs`.
+
+#### 6.5.9 A condition's built-in call ahead of later constructor statements: `from_ir/cf.rs`
+
+- **Mesa.** The front end's `<name>_retval` statement of a built-in call in
+  a condition stands ahead of the constructor statements the IR made after
+  the call, so the loads keep Mesa's order (a dead `*-0.0` subexpression
+  included).
+- **What the translation does.** `Tx::stmts` keeps each statement's value,
+  block and first instruction; `cond_retval` puts the call's statement at
+  the first of the later ones (`cond_stmts_after`). Test:
+  `tests/mali_snir_frag20.rs`.
 
 #### 6.5.8 Sampler indices after structure uniforms: `nir/lower_samplers.rs`
 
@@ -1301,11 +1320,14 @@ are in review and are not described here. The source tree has no
 - **What the pass does.** `opaque_indices` numbers the split-out
   `lower@<path>` variables and the plain samplers in that order, so a
   sampler declared after a structure uniform gets the index Mesa gives it.
+  A structure that holds samplers beside values takes as many indices as it
+  has samplers where it stands (`struct_sampler_count`), and its split
+  variable takes its member's index in it (`struct_sampler_index`).
 - **Refuses.** A sampler array read at a run-time index (the
   `texture_offset` and `sampler_offset` sources), a sampler the link gave no
-  index, and more than 32 sampler uniforms; a structure that holds a sampler
-  and a value stays refused at the structure uniform (6.5.1). Test:
-  `tests/mali_snir_sampler_after_struct.rs`.
+  index, an array of structures that hold samplers, and more than 32 sampler
+  uniforms. Tests: `tests/mali_snir_sampler_after_struct.rs`,
+  `tests/mali_snir_sampler_instruct.rs`.
 
 ## 7. Shadow mode
 
