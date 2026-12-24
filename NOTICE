@@ -200,6 +200,7 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (nir_constant_expressions.py); Apache-2.0 AND MIT.
       src/shaderc/online/nir/rules.rs,
       src/shaderc/online/mali/snir/rules_bifrost.rs,
+      src/shaderc/online/mali/snir/rules_bool_bitwise.rs,
       src/shaderc/online/nir/rules_late.rs and
       src/shaderc/online/nir/rules_opt.rs: generated from
       src/compiler/nir/nir_opt_algebraic.py and
