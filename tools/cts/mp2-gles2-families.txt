@@ -99,14 +99,14 @@ qw-mipmap-generate-low-quality	dEQP-GLES2.functional.texture.mipmap.*.generate.*
 #
 # ---- texture paths ----
 alpha-texture-cube-specification	dEQP-GLES2.functional.texture.specification.*.a8_cube,dEQP-GLES2.functional.texture.specification.*.a16f_cube,dEQP-GLES2.functional.texture.specification.*.cube_alpha
-lanez-texture-cube-coordinate	dEQP-GLES2.functional.texture.specification.*cube*
+lanez-texture-cube-coordinate	dEQP-GLES2.functional.texture.specification.*cube*	.*	d19a6da49
 alpha-mipmap-generate	dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_*,dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_*,dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_*
-lanez-texture-colour-scale	dEQP-GLES2.functional.texture.filtering.*,dEQP-GLES2.functional.texture.size.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wrap.*,dEQP-GLES2.functional.texture.mipmap.*
-lanez-fbo-colour-scale	dEQP-GLES2.functional.fbo.render.color.mix_*
+lanez-texture-colour-scale	dEQP-GLES2.functional.texture.filtering.*,dEQP-GLES2.functional.texture.size.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wrap.*,dEQP-GLES2.functional.texture.mipmap.*	.*	d19a6da49
+lanez-fbo-colour-scale	dEQP-GLES2.functional.fbo.render.color.mix_*	.*	d19a6da49
 #
 # ---- shader paths ----
-lanez-fs-mul-mad	dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.*
-lanez-fs-dynamic-indexing	dEQP-GLES2.functional.shaders.indexing.*_fragment,dEQP-GLES2.functional.shaders.struct.*nested_struct_array*_fragment
-lanez-fs-swizzle-ivec	dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec3_*_fragment,dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec4_*_fragment
-lanez-vs-arithmetic	dEQP-GLES2.functional.shaders.*_vertex,dEQP-GLES2.functional.shaders.random.*.vertex.*
-lanez-fs-arithmetic	dEQP-GLES2.functional.shaders.*_fragment,dEQP-GLES2.functional.shaders.random.*.fragment.*,dEQP-GLES2.functional.shaders.random.*.combined.*,dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+lanez-fs-mul-mad	dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.*	.*	d19a6da49
+lanez-fs-dynamic-indexing	dEQP-GLES2.functional.shaders.indexing.*_fragment,dEQP-GLES2.functional.shaders.struct.*nested_struct_array*_fragment	.*	d19a6da49
+lanez-fs-swizzle-ivec	dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec3_*_fragment,dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_ivec4_*_fragment	.*	d19a6da49
+lanez-vs-arithmetic	dEQP-GLES2.functional.shaders.*_vertex,dEQP-GLES2.functional.shaders.random.*.vertex.*	.*	d19a6da49
+lanez-fs-arithmetic	dEQP-GLES2.functional.shaders.*_fragment,dEQP-GLES2.functional.shaders.random.*.fragment.*,dEQP-GLES2.functional.shaders.random.*.combined.*,dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz	.*	d19a6da49
