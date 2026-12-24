@@ -1073,6 +1073,7 @@ fn lower_ordered<'a>(
         slot_word: ir::GlslPrecision::None,
         mesa_prec: AVec::new(),
         wide_outer: None,
+        mesa_wide: false,
         origins,
         aggregates: AVec::new(),
         origin: AVec::new(),
@@ -1269,6 +1270,10 @@ struct Lower<'x, 'a> {
     /// `asin` or `acos` set it High for its expansion: what Mesa's
     /// lowered call is ([`ir::Module::mesa_prec`]).
     wide_outer: Option<Prec>,
+    /// The expression being lowered is Medium in [`Lower::prec`] but
+    /// computed at 32 bits in Mesa's GLSL IR ([`Precs::mesa_instr`]): its
+    /// Medium values record High in [`ir::Module::mesa_prec`].
+    mesa_wide: bool,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
     /// The types of the locals of several slots when [`Lower::origins`],
@@ -10258,6 +10263,8 @@ impl<'a> Lower<'_, 'a> {
                 self.cur = cur;
                 q
             }
+            /* a root Mesa's visitor does not reach (`Precs::mesa_instr`) */
+            _ if self.mesa_wide && self.cur == Prec::Medium && p == Prec::Medium => Prec::High,
             _ => p,
         };
         self.instrs.push(self.a, op)?;
@@ -10725,11 +10732,12 @@ impl<'a> Lower<'_, 'a> {
         if !self.precs.seen(e) {
             UNSEEN.with(|n| n.set(n.get() + 1));
         }
-        let saved = (self.cur, self.cur_class);
+        let saved = (self.cur, self.cur_class, self.mesa_wide);
         self.cur = self.precs.instr(e);
         self.cur_class = self.precs.class(e);
+        self.mesa_wide = self.cur == Prec::Medium && self.precs.mesa_instr(e) == Prec::High;
         let r = f(self);
-        (self.cur, self.cur_class) = saved;
+        (self.cur, self.cur_class, self.mesa_wide) = saved;
         r
     }
 }

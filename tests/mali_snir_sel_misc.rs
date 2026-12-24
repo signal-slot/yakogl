@@ -35,8 +35,19 @@
 //! The three sites stopped other programs of the harvest too
 //! (tools/mali/snir_deqp.py over every program, before and after this
 //! change, with Mesa's words of the programs that moved): each that the
-//! path now selects gives Mesa's words but `all_features.fragment.5`,
-//! held below with its first difference.
+//! path now selects gives Mesa's words.
+//!
+//! `all_features.fragment.5` (snir-allf5-precision) compiled after this
+//! item's sites with one word apart: it added the constant -4.5 to an fp16
+//! pair (`FADD_IMM.v2f16`) before `F16_TO_F32`, where Mesa widens first
+//! and adds at fp32 (`FADD_IMM.f32 -4.5`). The add is a root inside the
+//! coordinate of `texture2DProj(a, C + b + atan(..) - vec3(..))`, an
+//! argument of a built-in call whose result is mediump: Mesa's
+//! `find_precision_visitor` lowers such an argument only when it is a root
+//! itself, inlines the call and does not visit below it
+//! (lower_precision.cpp:859-893), so `C + b + atan(..)` stays at 32 bits
+//! (precision.rs `Precs::mesa_instr`, the shader NIR path's
+//! `Module::mesa_prec`). It is pinned with the equal programs.
 //!
 //! The programs that are now Mesa's words in both stages are pinned on the
 //! path and in the product (the GL core's compile and link under
@@ -47,7 +58,6 @@
 //! | reference | case | next stop |
 //! |---|---|---|
 //! | allf_f22 | shaders.random.all_features.fragment.22 | glsl_to_nir: a grafted local read by a matrix product |
-//! | allf_f5 | shaders.random.all_features.fragment.5 | compiles; fragment word 79 differs (ours `FADD_IMM.v2f16` of the pair before `F16_TO_F32`, Mesa's `F16_TO_F32` then `FADD_IMM.f32 -4.5`) |
 //!
 //! `uniform_api.random.{4,60,80}` (the selection's "a uniform other than a
 //! float, vec2, vec3, vec4 or mat4") are the uniform layout's (snir-ubo,
@@ -81,16 +91,15 @@ const EQUAL: &[&str] = &[
     "deqp_snir_selmisc_allf_v13",
     "deqp_snir_selmisc_allf_v93",
     "deqp_snir_selmisc_inot16",
+    /* random.all_features.fragment.5: tests/mali_snir_stmt_misc.rs's
+     * reference deqp_snir_stmisc_c82bb72fd717c223 (its later stop there
+     * was `bi_emit_alu: inot`), moved here; Mesa's words since
+     * snir-allf5-precision (this file's head) */
+    "deqp_snir_selmisc_allf_f5",
 ];
 
 /// The other programs (this file's head).
-const REST: &[&str] = &[
-    "deqp_snir_selmisc_allf_f22",
-    /* random.all_features.fragment.5: tests/mali_snir_stmt_misc.rs's
-     * reference deqp_snir_stmisc_c82bb72fd717c223 (its later stop there
-     * was `bi_emit_alu: inot`), moved here */
-    "deqp_snir_selmisc_allf_f5",
-];
+const REST: &[&str] = &["deqp_snir_selmisc_allf_f22"];
 
 /// The refusal texts of the three sites at 6f0248aaf.
 const SITES: &[&str] = &[
