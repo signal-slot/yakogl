@@ -313,6 +313,11 @@ is away). They are development measurements, not stage-2 results.
   waits per frame are pinned on the host in `tests/gc_chain_open_kick.rs`
   (and the kick counts in `tests/gc_scene_kicks.rs`). The CPU mipmap fallback
   is ruled out.
+  With `chain_open_kick` (the mipmap chain stays in the open kick) the kick
+  waits inside the frame are gone on the X2: the CPU waits for the same GPU
+  work at the swap instead, so the frame is held by GPU time, and the
+  pictures match with the knob off and on. Slice:
+  `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`.
 - shadow and refract: held by the display at one screen buffer. With the
   swap waiting for the panel, neither scene is limited by the depth resolve
   or the GPU work; the before-and-after slice is
