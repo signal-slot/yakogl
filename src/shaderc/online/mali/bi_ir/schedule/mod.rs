@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2020-2025 Collabora Ltd.
+// SPDX-FileCopyrightText: 1999-2009 Brian Paul, VMware, Inc.
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (bi_compile_variant_nir,
 //    the arch <= 8 steps between the post-RA print and the packer, lines 4584-4601)
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/compiler.h (bi_is_equiv,
 //    bi_is_word_equiv, bi_is_staging_src, bi_replace_index, bi_null, bi_num_successors)
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bir.c (bi_reconverge_branches,
 //    bi_can_replace_with_csel, bi_csel_from_mux)
+// Upstream: Mesa 26.2.1 src/compiler/shader_enums.h (FLOAT_CONTROLS_DENORM_*)
 // Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 1999-2008 Brian Paul; Copyright (C) 2009 VMware, Inc.
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. NOTICE lists this file from the Upstream lines above.
