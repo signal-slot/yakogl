@@ -34,7 +34,7 @@ use super::flop_reset::{self, FlopResetBuffers};
 use super::regs::*;
 use super::{dmb_sy, hw, submit, GcCore, GcSubmit, CMDBUF_TAIL, EVENT_COUNT, OFF_FLOP_RESET, OFF_RING, RING_SIZE};
 use crate::env::Env;
-use crate::errno::{EFAULT, EINVAL, ETIMEDOUT};
+use crate::errno::{EBUSY, EFAULT, EINVAL, ETIMEDOUT};
 use crate::mmio::Mmio;
 use crate::ylog;
 
@@ -158,6 +158,15 @@ pub fn ring_init(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) {
 /// on the ST part ([`hw::flop_reset_applies`]), the PPU flop-reset job runs
 /// once on the new ring and is waited for ([`flop_reset_run`]) before this
 /// returns, so before any client's submit. Otherwise exactly [`ring_init`].
+///
+/// Refused with -EBUSY, before any register or ring word is written, while
+/// `c.fe_running` says the front end still runs a ring of an earlier init:
+/// only a core reset stops it, and every caller's reset path clears the flag
+/// first (`reset_reinit`, `gc_reinit`, `gc_render_quiesce`, and a bring-up
+/// retried after a partial init in `gc_render_init_dev`). Starting it again
+/// over its own idle loop would rewrite the words it is fetching (the
+/// ring2-defect-study, plan #548). The check reads no register, so a ring
+/// init after a reset reads and writes what it always did.
 pub fn ring_init_with(
     c: &mut GcCore,
     m: &impl Mmio,
@@ -165,6 +174,15 @@ pub fn ring_init_with(
     clock_hz: u32,
     opts: hw::HwOptions,
 ) -> Result<(), i32> {
+    if c.fe_running {
+        ylog!(
+            env,
+            Err,
+            "fe: still running the ring at 0x{:08x} from an earlier init; ring init refused, a core reset must come first",
+            c.ring_gpu
+        );
+        return Err(-EBUSY);
+    }
     ring_init(c, m, env, clock_hz);
     if c.identity().is_some_and(|id| hw::flop_reset_applies(id, opts)) {
         flop_reset_run(c, m, env, clock_hz)?;

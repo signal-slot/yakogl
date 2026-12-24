@@ -35,6 +35,12 @@ __weak void gc_render_mark(unsigned int step)
 struct gc_dev g_gc;
 
 static bool s_ready;
+/* A bring-up has reached the GPU (gc_render_init_dev's register init or
+ * later) since the device's own reset; one that fails after that leaves the
+ * front end running and the MMU on for the retry to find. */
+static bool s_gpu_touched;
+/* gc_irq_connect() has run: it registers a host handler, once per boot. */
+static bool s_irq_connected;
 
 void *gc_cpu_of(struct gc_dev *g, uint32_t gpu_va)
 {
@@ -502,6 +508,31 @@ int gc_render_init_dev(struct gc_dev *g)
 	}
 
 	gc_render_mark(GC_RENDER_STEP_DEV_READY);
+	/*
+	 * A bring-up retried after a partial init (an earlier call returned an
+	 * error after it had reached the GPU): reset the core first, as the
+	 * recovery's reset_reinit() does. The failed call may have left the
+	 * front end running its idle loop (a ring init whose flop-reset job did
+	 * not finish) and the MMU on; init over them shows as "mmu: already
+	 * enabled" and a ring init on a running front end, which then fails the
+	 * retry too ("render service init failed"; plan #548's
+	 * ring2-defect-study). The first bring-up runs on the reset the device
+	 * init gave it (gc_bringup_attach) and does not come here, so its
+	 * register writes and command stream are what they were. The reset comes
+	 * before the semaphores are set up again: after it the GPU raises no
+	 * interrupt the connected handler could deliver meanwhile.
+	 */
+	if (s_gpu_touched) {
+		LOG_WRN("render: bring-up retried after a partial init; resetting the GPU first");
+		g->fe_running = false;
+		g->mmu_on = false;
+		rc = gc_bringup_reset(g->regs, g->id);
+		if (rc) {
+			LOG_ERR("render: the reset before the retry did not take (%d); "
+				"the GPU is left stopped", rc);
+			return rc;
+		}
+	}
 	g->event_free = GC_EVENT_ALL;
 	g->fence_next = 1;
 	g->fence_done = 0;
@@ -510,9 +541,13 @@ int gc_render_init_dev(struct gc_dev *g)
 	k_sem_init(&g->fence_wake, 0, 1);
 	k_mutex_init(&g->submit_lock);
 
-	rc = map_carveout(g);
-	if (rc) {
-		return rc;
+	/* Mapped once: a retry keeps the mapping the first call made rather
+	 * than map the same physical range a second time. */
+	if (g->carveout == NULL) {
+		rc = map_carveout(g);
+		if (rc) {
+			return rc;
+		}
 	}
 	gc_render_mark(GC_RENDER_STEP_CARVEOUT);
 #ifdef CONFIG_YAKOGL_GC_CARVEOUT_FILL
@@ -536,6 +571,7 @@ int gc_render_init_dev(struct gc_dev *g)
 	 * tables have to exist before the MMU is switched on, the MMU has to be
 	 * on before the front end is started on a virtual address, and the
 	 * interrupt has to be connected before the first event can fire. */
+	s_gpu_touched = true;
 	rc = gc_hw_init(g);
 	if (rc) {
 		return rc;
@@ -546,7 +582,12 @@ int gc_render_init_dev(struct gc_dev *g)
 		return rc;
 	}
 	gc_render_mark(GC_RENDER_STEP_MMU);
-	gc_irq_connect(g);
+	/* Connected once (a second IRQ_CONNECT is a host-level error, see
+	 * reset_reinit()); a retry keeps the handler the first call registered. */
+	if (!s_irq_connected) {
+		gc_irq_connect(g);
+		s_irq_connected = true;
+	}
 	gc_render_mark(GC_RENDER_STEP_IRQ);
 	rc = gc_mmu_enable(g);
 	if (rc) {

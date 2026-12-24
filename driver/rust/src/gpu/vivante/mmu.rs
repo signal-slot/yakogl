@@ -178,7 +178,12 @@ pub fn enable(c: &mut GcCore, m: &impl Mmio, env: &impl Env) -> Result<(), i32> 
     let mtlb = c.carveout_phys + OFF_MTLB as u64;
 
     if rd(VIVS_MMUv2_SEC_CONTROL) & VIVS_MMUv2_SEC_CONTROL_ENABLE != 0 {
-        ylog!(env, Wrn, "mmu: already enabled; the reset did not clear it");
+        ylog!(
+            env,
+            Wrn,
+            "mmu: already enabled (SEC_CONTROL.ENABLE set before this enable): no reset since \
+             the last enable, or it did not clear it; a reset is needed first"
+        );
         c.mmu_on = true;
         return Ok(());
     }

@@ -569,6 +569,89 @@ fn flop_reset_that_does_not_finish_times_out() {
     assert!(lines.iter().any(|l| l.1.starts_with("ring: ")), "the stall dump");
 }
 
+/// A bring-up that fails partway, then retried (plan #548's
+/// ring2-defect-study). The first `gc_render_init_dev` gets through the reset,
+/// hw init, MMU and the ring init's start, and its flop-reset job does not
+/// finish: the front end runs the ring and the MMU is on. A retry that does
+/// not reset first, as `gc_render_init_dev` did before the fix, finds the MMU
+/// on ("mmu: already enabled", the wording naming what was found and the
+/// reset it needs), and `ring_init_with` refuses the running front end with
+/// -EBUSY before it touches a register or a ring word. The retry as
+/// `gc_render_init_dev` now runs it -- `fe_running` and `mmu_on` cleared, the
+/// core reset, then hw init, MMU and ring init again -- succeeds, reads and
+/// writes exactly what a first bring-up does, leaves the carveout byte for
+/// byte as a first bring-up's, and runs the job once.
+#[test]
+fn bring_up_retried_after_a_partial_init_resets_first() {
+    let phys = BASE_STM32MP257F;
+    let first = bring_up_opts(phys, true, ON, true, Some(job_done_at(phys)));
+    assert_eq!(first.rc, Ok(()));
+
+    // The partial init: the job's front end never reaches the new idle loop.
+    let mut run = bring_up_opts(phys, true, ON, true, None);
+    assert_eq!(run.rc, Err(-ETIMEDOUT));
+    let b = &mut run.b;
+    assert!(b.c.fe_running && b.c.mmu_on, "the failed init left the front end running and the MMU on");
+    let regs = b.c.regs;
+
+    // The retry without a reset.
+    b.m.clear_log();
+    let ring_before = b._carveout.0.clone();
+    mmu::enable(&mut b.c, &b.m, &b.e).unwrap();
+    let rc = cmdbuf::ring_init_with(&mut b.c, &b.m, &b.e, CLOCK_HZ, ON);
+    assert_eq!(rc, Err(-EBUSY), "ring init on a running front end is refused");
+    assert_eq!(writes(&gc_only(b.m.accesses())), [], "no register written by the refused retry");
+    assert!(b._carveout.0 == ring_before, "no ring word written by the refused retry");
+    {
+        let lines = b.e.lines.borrow();
+        let has = |p: &str| lines.iter().any(|l| l.1.starts_with(p));
+        let want = "mmu: already enabled (SEC_CONTROL.ENABLE set before this enable): no reset since the last \
+                    enable, or it did not clear it; a reset is needed first";
+        assert!(lines.iter().any(|l| l.1 == want), "the whole line, not cut: {lines:?}");
+        assert!(has("fe: still running the ring at 0xfa844000 from an earlier init; ring init refused"), "{lines:?}");
+    }
+
+    // The retry as gc_render_init_dev runs it now: reset first.
+    let lines_before = b.e.lines.borrow().len();
+    b.c.fe_running = false;
+    b.c.mmu_on = false;
+    // the core reset clears the MMU's enable (the model keeps it) and stops
+    // the ring: the FE idle, its DMA address where the job's FE would be
+    b.m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
+    b.m.set_gc_idle_state(None);
+    b.m.poke(GC, VIVS_FE_DMA_ADDRESS, job_done_at(phys));
+    b.m.clear_log();
+    hw::reset_with(&b.m, regs, &b.e, &b.id, ON).unwrap();
+    hw::init_with(&b.m, regs, &b.e, ON);
+    mmu::init(&mut b.c, &b.e).unwrap();
+    mmu::enable(&mut b.c, &b.m, &b.e).unwrap();
+    b.m.set_gc_idle_state(Some(FE_IN_WAIT));
+    assert_eq!(cmdbuf::ring_init_with(&mut b.c, &b.m, &b.e, CLOCK_HZ, ON), Ok(()));
+    // The model keeps register values through the reset, so a read may
+    // return what the failed init left; what is read, and every write, are
+    // a first bring-up's.
+    let shape = |a: &[Access]| {
+        a.iter()
+            .map(|x| match x {
+                Access::R(_, o, _) => (false, *o, 0),
+                Access::W(_, o, v) => (true, *o, *v),
+            })
+            .collect::<Vec<_>>()
+    };
+    let retry = gc_only(b.m.accesses());
+    assert_eq!(writes(&retry), writes(&first.all), "the retry writes what a first bring-up writes");
+    assert_eq!(shape(&retry), shape(&first.all), "and reads the same registers in the same order");
+    assert!(b._carveout.0 == first.bytes, "the carveout, byte for byte, as after a first bring-up");
+    assert_eq!((b.c.wait_pos, b.c.ring_pos), (first.b.c.wait_pos, first.b.c.ring_pos));
+    let lines = b.e.lines.borrow();
+    let retry_lines = &lines[lines_before..];
+    assert!(!retry_lines.iter().any(|l| l.1.starts_with("mmu: already enabled")), "{retry_lines:?}");
+    assert_eq!(retry_lines.iter().filter(|l| l.1.starts_with("flop reset: PPU job ran")).count(), 1);
+    drop(lines);
+    let walk = FrontEnd { c: &b.c, states: Default::default() }.run();
+    assert!(walk.idle && walk.cl_kicks == 1, "{walk:?}");
+}
+
 /// The wait after the job is galcore's idle test for a WAIT/LINK front end:
 /// the FE back in the idle loop, and every module but the FE idle. The FE
 /// spinning there (IDLE_STATE 0x7ffffffe, what the DK read) and AXI_LP in
