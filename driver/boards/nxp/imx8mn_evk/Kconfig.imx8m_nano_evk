@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+# The part as upstream Zephyr's imx8mn_evk names it
+# (boards/nxp/imx8mn_evk/Kconfig.imx8mn_evk at the pinned Zephyr); the board's
+# own part number is to read from its label (docs/notes/imx8mn-soc-vs-imx8mp.md,
+# section 6). The A53 side needs nothing that differs between the parts with
+# a GPU.
+config BOARD_IMX8M_NANO_EVK
+	select SOC_MIMX8MN6_A53 if BOARD_IMX8M_NANO_EVK_MIMX8MN6_A53
+	select SOC_PART_NUMBER_MIMX8MN6DVTJZ
