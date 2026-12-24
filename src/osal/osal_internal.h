@@ -145,11 +145,18 @@ struct osal_v3d_cpu_of {
  * for the last submitted kick. -ENOTSUP from an OSAL that holds every free
  * for the next kick. */
 #define OSAL_QUERY_MALI_FRAME_OPEN 19u
-/* out = struct osal_mali_threads: THREAD_MAX_THREADS and SHADER_PRESENT, which
+/* out = struct osal_mali_threads: THREAD_MAX_THREADS, THREAD_TLS_ALLOC (below
+ * arch 10; 0 where there is none) and SHADER_PRESENT, which
  * size a frame's thread-local storage (Mesa's pan_get_total_stack_size).
  * Optional: without it (-ENOTSUP) the Mali backend refuses only the draws of
  * a program that uses thread-local storage. */
 #define OSAL_QUERY_MALI_THREADS 23u
+/* out = struct osal_mali_jm_heap: the tiler heap of a job-manager Mali (arch
+ * 7, the Mali-G31), one growable buffer. Answered instead of
+ * OSAL_QUERY_MALI_TILER_HEAP by an OSAL of a GPU below arch 10, whose
+ * submit() then takes a struct osal_mali_job_kick (the arch of the gpu_id it
+ * answered decides which kick). */
+#define OSAL_QUERY_MALI_JM_HEAP 24u
 /* in/out = struct osal_v3d_tfu_queue: run one TFU job after the job of fence
  * `after` (0: none) without the caller waiting for that job, as Mesa's v3d
  * queues its TFU ioctl with an in-sync on the render's out-sync. The OSAL
@@ -236,13 +243,21 @@ struct osal_mali_heap {
 };
 struct osal_mali_threads {
 	uint32_t max_threads;    /* THREAD_MAX_THREADS */
-	uint32_t reserved;
+	uint32_t tls_alloc;      /* THREAD_TLS_ALLOC below arch 10; 0: the threads a core */
 	uint64_t shader_present; /* SHADER_PRESENT */
 };
 struct osal_mali_kick {
 	uint64_t stream_gpu;   /* the stream's first word, 64-byte aligned */
 	uint32_t stream_bytes; /* a non-zero multiple of 8 */
 	uint32_t reserved;
+};
+struct osal_mali_jm_heap {
+	uint64_t gpu;  /* the heap buffer's GPU address */
+	uint64_t size; /* its bytes */
+};
+struct osal_mali_job_kick {
+	uint64_t vertex_tiler; /* the vertex/tiler chain's first job, 0: none */
+	uint64_t fragment;     /* the fragment job, 0: none; submitted after */
 };
 struct osal_v3d_bin_pool {
 	uint32_t jobs;          /* jobs binned without error so far */

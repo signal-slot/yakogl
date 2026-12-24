@@ -18,15 +18,15 @@
 //!
 //! `cargo test -p yakogl-mali-panfrost --test jm_tri`
 
-use yakogl_mali::mali::arena::Arena;
-use yakogl_mali::mali::draw::{
+use yakogl::mali::arena::Arena;
+use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, PushWord, StageInfo, Sysval, Target, TargetFormat, Topology, VertexAttribute,
     VertexBuffer, Viewport,
 };
-use yakogl_mali::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
-use yakogl_mali::mali::jm::draw::add_draw;
-use yakogl_mali::mali::jm::frame::{begin_frame, end_frame, Clear, Context, HeapRange, G31_TILE_BUDGET};
-use yakogl_mali::mali::jm::program::{
+use yakogl::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
+use yakogl::mali::jm::draw::add_draw;
+use yakogl::mali::jm::frame::{begin_frame, end_frame, Clear, Context, HeapRange, G31_TILE_BUDGET};
+use yakogl::mali::jm::program::{
     MessagePreload, Program, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
 };
 use yakogl_mali_panfrost::frame::single_sample_positions;
@@ -151,7 +151,7 @@ fn f32_bytes(rows: &[[f32; 4]]) -> Vec<u8> {
 #[test]
 fn jm_builds_pf_tri_s_frame() {
     let a = addrs();
-    let want = tri::build(&a).unwrap();
+    let want = tri::build(&a, &yakogl_mali_panfrost::bundle::Bundle::mesa_tri()).unwrap();
     let region = |name: &str| want.desc.region(name).unwrap_or_else(|| panic!("pf_tri has no region {name}"));
 
     let mut desc_mem = vec![0u8; tri::DESC_BYTES];
@@ -188,7 +188,7 @@ fn jm_builds_pf_tri_s_frame() {
     let clear = Clear { colour: Some(tri::CLEAR.map(|c| f32::from(c) / 255.0)) };
     let mut open = begin_frame(target, None, clear).unwrap();
     let (vsp, fsp) = programs(a.code);
-    let attr = |b: yakogl_mali::mali::arena::Block| VertexAttribute {
+    let attr = |b: yakogl::mali::arena::Block| VertexAttribute {
         buffer: VertexBuffer { gpu: b.gpu, size: b.len as u32 },
         offset: 0,
         stride: 16,

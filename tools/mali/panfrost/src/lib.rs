@@ -10,12 +10,14 @@
 //! WAIT_BO), [`dev::Syncobj`] and [`dev::Device::submit`]; [`job`]
 //! hand-packs the job header and the Write Value job; [`uapi`] is the
 //! header's structures and ioctl numbers. The binary `pf_probe` uses all of
-//! them (README.md).
+//! them (README.md). [`osal`] is the library's development OSAL over them
+//! (the `OsalOps` table a GL program installs).
 
 pub mod bundle;
 pub mod dev;
 pub mod frame;
 pub mod job;
+pub mod osal;
 pub mod tri;
 pub mod tri_shaders;
 pub mod uapi;

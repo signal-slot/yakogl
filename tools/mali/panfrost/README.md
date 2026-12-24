@@ -35,6 +35,7 @@ bifrost_tri_tests.rs` writes them).
 | `src/dev.rs` | the device (open, GET_PARAM), buffers (CREATE_BO, MMAP_BO, GET_BO_OFFSET, MADVISE, WAIT_BO), syncobjs, SUBMIT |
 | `src/job.rs` | the v7 Job Header and Write Value job, packed by hand with each field's `v7.xml` line |
 | `src/bin/pf_probe.rs` | the board probe (below) |
+| `src/osal.rs` | the library's development OSAL over panfrost (`OsalOps`): buffers, the two-chain kick (`OsalMaliJobKick`), the GPU, thread and heap queries |
 | `src/frame.rs` | the job-manager frame parts: a descriptor buffer layout, the job chain (`pan_jc_add_job`), the tiler heap and context, the framebuffer descriptor for one linear RGBA8 target, the fragment job, exception names, the host dump for `pf_decode` |
 | `src/tri.rs` | `pf_tri`'s frame (one IDVS draw) built from a shader bundle, and its expected pictures |
 | `src/tri_shaders.rs`, `tri/pf_tri.vert`, `tri/pf_tri.frag` | the shader programs as Mesa compiles them, and their GLSL |

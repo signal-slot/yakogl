@@ -24,11 +24,13 @@ path = "src/bin/pf_tri.rs"
 
 [dependencies]
 libc = "0.2"
+# The library, for the development OSAL (src/osal.rs) and the GL programs
+# over it, in the image configuration of the Mali build as
+# tools/mali/panthor takes it: the in-process compiler, no table, no OSAL
+# (this crate is the OSAL) and no host-test (a host-test library defines
+# `g_backend` in yakogl-core as well, and the test binaries would not link).
+# tests/jm_tri.rs reads the arch-7 frame builder (src/mali/jm/) through it;
+# pf_tri itself stays independent of the builder it is the reference for.
+yakogl = { path = "../../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table"] }
 # The generated v7 descriptor packers (src/mali/genxml/v7.rs): pf_tri's frame.
 yakogl-mali-genxml = { path = "../../../src/mali/genxml" }
-
-# tests/jm_tri.rs: the library's arch-7 frame builder (src/mali/jm/)
-# against pf_tri's frame. A test-only edge: pf_tri stays independent of the
-# builder it is the reference for.
-[dev-dependencies]
-yakogl-mali = { path = "../../../src/mali", features = ["gpu-mali", "host-test", "shaderc-online", "no-shader-table"] }
