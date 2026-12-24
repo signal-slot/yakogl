@@ -1,0 +1,14 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = @load_cumulative_coverage_pan
+32 %2 = load_const (0x00000000 = 0.000000)
+16x4 %3 = @load_var_pan (%2 (0x0), %0) (dest_type=float16, io location=32 slots=1 mediump)
+16 %4 = mov %3.w
+32 %5 = @atest_pan (%1, %4)
+64 %6 = @load_blend_descriptor_pan (base=0)
+@blend_pan (%5, %6, %3) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

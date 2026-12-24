@@ -1,0 +1,25 @@
+block0 {
+32      %44 = MOV.i32 r0
+32      %40 = MOV.i32 r60
+32      %4 = FMA.v2f16 %44^, #0x3800.h00, #0x3800.h00
+32      %5 = F16_TO_F32 %4.h00
+32      %6 = F16_TO_F32 %4^.h11
+32      %8 = F16_TO_F32 u2.h00
+32      %9 = F32_TO_U32 %8^
+32x2    %32 = COLLECT.i32 #0x3f000000, %9^ 
+32x2    %13 = TEXC %32^, %5, %6, #0x107b7800, sr_count:2, sr_count_2:0
+32      %33, %34 = SPLIT.i32 %13^
+32      %15 = FADD.v2f16 u2.h00, #0x3c00.h00
+32      %16 = F16_TO_F32 %15^.h00
+32      %17 = F32_TO_U32 %16^
+32x2    %37 = COLLECT.i32 #0x3e800000, %17^ 
+32x2    %20 = TEXC %37^, %6^, %5^, #0x107b7800, sr_count:2, sr_count_2:0
+32      %38, %39 = SPLIT.i32 %20^
+32      %21 = FMA.v2f16 %33.h00, %38.h00, #0x0.neg
+32      %23 = ATEST %40^, #0x3c00.h00, atest-param
+32      %41 = MKVEC.v2i16 %33^.h00, %38^.h00
+32      %42 = MKVEC.v2i16 %21^.h00, #0x3c00.h00
+32x2    %25 = COLLECT.i32 %41^, %42^ 
+32      %43 = BLEND.f16 %25^, %23^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

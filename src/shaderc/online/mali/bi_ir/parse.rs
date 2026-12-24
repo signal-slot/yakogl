@@ -271,6 +271,19 @@ pub fn instr(line: &str) -> R<Instr> {
                 if (op == opc::TEXC || op == opc::TEXC_DUAL) && i.imm("sr_count_2") == 0 && dest0_regs == Some(4) {
                     i.register_format = REGFMT_F32;
                 }
+                // BLEND's render target is not printed; it is its
+                // descriptor's: blend_target is the blend_pan's io location
+                // - DATA0 (bifrost_compile.c:1694-1701), its descriptor
+                // load_blend_descriptor_pan of base = the same target
+                // (pan_nir_lower_fs_outputs.c:187-198), the FAU entry
+                // BIR_FAU_BLEND_0 + base (bifrost_compile.c:1626-1631)
+                if op == opc::BLEND {
+                    if let Some(d) = i.src.get(2).filter(|d| d.ty == IndexType::Fau) {
+                        if (fau::BLEND_0..fau::BLEND_0 + 8).contains(&d.value) {
+                            i.blend_target = d.value - fau::BLEND_0;
+                        }
+                    }
+                }
                 return Ok(i);
             }
             Err(e) => errors.push(format!("{}: {e}", OPS[op as usize].name)),

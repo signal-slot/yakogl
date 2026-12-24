@@ -46,27 +46,22 @@ fn uses_are_all_cvt(sh: &Shader, d: DefId, bits: u8) -> (bool, bool) {
 /// `load_var_flat_pan` (`fuse_io_instr`, :81-123; the `LD_VAR` loads of
 /// arch 6 to 8) whose every use converts it to the other size takes that
 /// size; after an `f2fmp` use an `f2f32` is put back (`reinsert_mp_cvt`,
-/// :44-53). Refused before any change: a mediump `load_var_buf_pan` whose
+/// :44-53). A non-float `load_var_flat_pan` (arch 6 to 8) so fused is a
+/// float load from then on; Mesa also makes its slot of the fragment
+/// shader's varying formats (`info->varyings.formats`) float (:108-118),
+/// which is the program's metadata, not its NIR: the load's `dest_type`
+/// says it. Refused before any change: a mediump `load_var_buf_pan` whose
 /// every use converts it (its `fuse_io_instr` keeps the `src_type`, not
-/// ported), and a non-float `load_var_flat_pan` whose every use converts
-/// it (`fuse_io_instr` then changes the varying layout's type, :108-118).
+/// ported).
 pub(super) fn fuse_io_cvt(sh: &mut Shader) -> R<bool> {
     const PASS: &str = "pan_nir_fuse_io_cvt";
     each(sh, &mut |i| {
-        if let Kind::Intrinsic { op: op @ (NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarFlatPan), .. } =
-            sh.instr(i).kind
-        {
+        if let Kind::Intrinsic { op: NirIntrinsic::LoadVarBufPan, .. } = sh.instr(i).kind {
             let d = sh.instr(i).def;
             let other = if sh.def(d).bits == 32 { 16 } else { 32 };
             let mediump = sh.io_semantics(i).is_some_and(|io| io.medium_precision);
-            if op == NirIntrinsic::LoadVarBufPan && mediump && uses_are_all_cvt(sh, d, other).0 {
+            if mediump && uses_are_all_cvt(sh, d, other).0 {
                 return refuse(PASS, "a mediump varying load whose every use converts it");
-            }
-            if op == NirIntrinsic::LoadVarFlatPan
-                && AluType(sh.index(i, NirIndex::DestType).unwrap_or(0) as u8).base() != AluType::FLOAT
-                && uses_are_all_cvt(sh, d, other).0
-            {
-                return refuse(PASS, "a flat integer varying load whose every use converts it");
             }
         }
         Ok(())

@@ -1,0 +1,13 @@
+block0 {
+32      %16 = MOV.i32 r62
+32      %15 = MOV.i32 r61
+32x3    %4 = LEA_ATTR_IMM.f32 %15, %16, attribute_index:1
+32      %17, %18, %19 = SPLIT.i32 %4^
+32x4    %7 = LD_ATTR_IMM.f32.v4 %15, %16, attribute_index:2
+        ST_CVT.f32.v4 %7^, %17^, %18^, %19^
+32x3    %9 = LEA_ATTR_IMM.f32 %15, %16, attribute_index:2
+32      %25, %26, %27 = SPLIT.i32 %9^
+32      %12 = LD_ATTR_IMM.f32 %15^, %16^, attribute_index:1
+        ST_CVT.f32 %12^, %25^, %26^, %27^
+}
+

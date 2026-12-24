@@ -270,7 +270,7 @@ fn vs_outputs_refusals() {
         lower_vs_outputs(&mut sh, 10, &[POS_SLOT], false),
         Err(PassError::Refused {
             pass: "pan_nir_lower_vs_outputs",
-            shape: "a vertex shader without IDVS (build_attr_desc_write)"
+            shape: "a vertex shader without IDVS on arch 9 or later (build_attr_desc_write)"
         })
     );
 }

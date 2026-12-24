@@ -1,0 +1,34 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0 = IADD.s32 r61, fau.x
+	*         _.h00 = LSHIFT_OR.i32 t1, t, fau.x.b0
+	+ NOP
+	*         r1 = LSHIFT_AND.i32 t0, fau.y, t.b0
+	+ NOP
+200000001 
+
+id(0) wait(0 ) nbb r_uncond
+	*         _.h00 = LSHIFT_AND.i32 r0, fau.x, t.b0
+	+         _.h00 = S32_TO_F32 r1
+	*         r1 = FMA.f32 t1, fau.x, fau.y
+	+         _.h00 = S32_TO_F32 t0
+	*         r0 = FMA.f32 t1, fau.x, fau.y
+	+ NOP
+	* NOP
+	+         r2 = MOV.i32 fau.y
+	*         _.h00 = FMA.f32 r1, fau.x, fau.y
+	+         r3 = MOV.i32 t
+	*         _.h00 = FMA.f32 r0, fau.x, fau.y
+	+         r4 = MOV.i32 t
+	*         r5 = MOV.i32 fau.y
+	+         r6 = MOV.i32 r2
+	* NOP
+	+         ST_CVT.f32.v4 r3:r4:r5:r6, r58, r59, fau.y
+bf80000040000000 105e00000000000 3f80000000000002 
+
+}
+slot 0 reads: r3 r4 r5 r6
+
+

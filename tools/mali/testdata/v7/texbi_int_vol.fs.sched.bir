@@ -1,0 +1,48 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r2 = MOV.i32 fau.y
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	*         _.h00 = MOV.i32 r2
+	+         r2 = MOV.i32 t1
+	*         r1 = FMA.f32 r1, fau.x, fau.x
+	+         r3 = MOV.i32 t0
+	*         r0 = FMA.f32 r0, fau.x, fau.x
+	+         r2:r3:r4:r5 = TEXC.skip.lod_mode r2:r3, t, t0, fau.y, sr_count:2, sr_count_2:0
+cf4c78003f000000 18000000000 
+
+id(0) nbb
+	*         _.h00 = MOV.i32 fau.x
+	+         r6 = MOV.i32 t
+	* NOP
+	+         r6:r7:r8:r9 = TEXC.skip r6, r0, r1, fau.y, sr_count:1, sr_count_2:0
+3f7c780000000000 
+
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = MOV.i32 fau.y
+	* NOP
+	+         r60 = ATEST r60, t1, fau.x
+3f80000000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r0 = IADD.s32 r4, r6
+	* NOP
+	+         r1 = IADD.s32 r5, r7
+	*         r2 = MOV.i32 t
+	+         _.h00 = S32_TO_F32 r0
+	*         r0 = FMA.f32 t1, fau.x, t.neg
+	+         _.h00 = S32_TO_F32 r1
+	*         r1 = FMA.f32 t1, fau.x, t.neg
+	+         r3 = MOV.i32 fau.y
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+3f8000003c010204 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

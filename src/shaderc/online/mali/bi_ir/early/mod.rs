@@ -101,6 +101,10 @@ pub struct Ctx {
     pub ubo_mask: u32,
     /// `ctx->info.bifrost->messages`.
     pub messages: [MessagePreload; 2],
+    /// `ctx->info.bifrost->blend[rt].type`: the `nir_alu_type` of render
+    /// target `rt`'s `BLEND` (bifrost_compile.c:1703), 0 (`nir_type_invalid`)
+    /// for a target the program does not blend to.
+    pub blend_types: [u8; 8],
 }
 
 impl Ctx {
