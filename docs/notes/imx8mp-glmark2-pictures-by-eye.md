@@ -317,6 +317,76 @@ last frame.
 - 32 `[loop] fragment-uniform=false`: the same at another rotation; right.
 - 33 `[loop] fragment-uniform=true`: the same pattern, whole; right.
 
+### At the plan's pinned glmark2 commit (plan #559, x2-kvm-byeye-c)
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP, on 2026-12-24. The image is the glmark2 sample of the X2
+glmark2 slice of plan #559 (item x2-glmark2-c, dated 2026-12-24 under
+`tools/cts/log/`; issue #1196), rebuilt from a clean worktree of that
+slice's commit with west for
+`armadillo_x2/mimx8ml8/a53` and `CONFIG_GC_BOARD_WDOG_SELF_ARM=y`; its bytes
+are the slice's image (the same sha256). Verdicts only.
+
+- **From the eMMC (uboot-mmc): no picture on x2-display.** Booted by
+  Atmark's U-Boot from the board's own eMMC (`BOARD_BOOT=uboot-mmc
+  tools/board.sh x2 install / run / uninstall`), the image drives HDMI from
+  cold (`x2 display: cold (HDMIMIX off)`, `hdmi: up`) and every scene ran to
+  its end on the console, but the NanoKVM showed one uniform dark frame
+  through the whole run, the same in a second eMMC boot of the same image:
+  no scene could be seen. This is the open state of
+  `driver/docs/x2-hdmi-cold.md` ("the picture on CON8 has not been seen
+  yet", issue #23138), not a GL fault: the scenes' own picture lines were
+  printed as usual. The U-Boot environment was back to its saved state after
+  each `uninstall`.
+- **So the pictures were watched in a kexec-dev run of the same image.** The
+  same bytes, jumped to from Armadillo Base OS (`tools/board.sh x2 run`,
+  kexec-dev, a development run), adopt Linux's 1920x1080 scan-out (`x2
+  display: adopt`) and copy the 800x600 window to its top-left corner. Every
+  scene was watched there through x2-display and judged by content against
+  the scene's entry under "What was looked at" and the `imx8mp` column of
+  `tools/cts/glmark2-pictures.txt`. No picture differs from what that column
+  and the earlier verdicts describe.
+- **Reading the NanoKVM.** A screenshot taken without a JPEG quality
+  argument returned the same cached frame each time; the captures here were
+  taken with the quality argument set, which returns a fresh frame. The
+  capture runs a few seconds behind the board's console.
+
+Verdicts, in the order the sample runs them:
+
+- `[build] use-vbo=false`: grey lit horse rearing on black, whole body, smooth shading; right.
+- `[build] use-vbo=true`: the same horse from VBOs, legs, mane and tail whole; right.
+- `[texture] texture-filter=nearest`: rotating wooden crate, sharp plank texture; right.
+- `[texture] texture-filter=linear`: the crate with smooth wood texture; right.
+- `[texture] texture-filter=mipmap`: the crate, clean wood texture, no wrong mip level or smear; right.
+- `[shading] shading=gouraud`: blue cat, smooth per-vertex shading, dark side in shadow; right.
+- `[shading] shading=blinn-phong-inf`: blue curled cat with white highlights on flank and tail; right.
+- `[shading] shading=phong`: blue cat with small white specular highlights; right.
+- `[shading] shading=cel`: green toon cat, flat tone bands, white highlight spots, dark edge band; right.
+- `[bump] bump-render=high-poly`: grey rock with smooth high-poly relief, lit from one side; right.
+- `[bump] bump-render=normals`: the rock with a faceted outline and fine normal-mapped relief; right.
+- `[bump] bump-render=height`: the rock with dense pitted height-map relief over the low-poly shape; right.
+- `[effect2d] kernel=0,1,0;1,-4,1;0,1,0;`: the Linaro logo as faint outlines on near-black; right.
+- `[effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;`: the Linaro logo slightly blurred on light grey; right.
+- `[pulsar] light=false:quads=5:texture=false`: translucent overlapping quads with red, green, blue and white corner gradients, blended; right.
+- `[desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4`: Tux windows with green title bars, the Linaro background blurred through them; right.
+- `[desktop] effect=shadow:windows=4`: overlapping Tux windows with dark drop shadows; right.
+- `[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map`: blue and white triangulated wave mesh, regular ridges; right.
+- `[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata`: the same wave mesh at another phase, no torn or missing columns; right.
+- `[buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map`: the wave mesh again, interleaved data drawn the same; right.
+- `[ideas] speed=duration`: spot-lit table with the "ideas in motion" card, the purple logo casting its shadow and a red ball; right.
+- `[jellyfish] <default>`: orange jellyfish with caustics, tentacles and outline strands on a blue gradient; right.
+- `[terrain] <default>`: green grassy hills with a brown valley, pale sky, blurred distance; right.
+- `[shadow] <default>`: white horse on a grey floor casting a dark shadow that follows its pose; right.
+- `[refract] <default>`: glass bunny refracting a blue-violet and warm environment, whole silhouette and ears; right.
+- `[conditionals] fragment-steps=0:vertex-steps=0`: shaded rippling grid quad; right.
+- `[conditionals] fragment-steps=5:vertex-steps=0`: the same grid; the small row offsets at its edges are tears in the copied scan-out, not the GL picture; right.
+- `[conditionals] fragment-steps=0:vertex-steps=5`: grid with fine per-cell detail, small tear offsets (scan-out copy); right.
+- `[function] fragment-complexity=low:fragment-steps=5`: rotating grid with swirl patterns in each cell; right.
+- `[function] fragment-complexity=medium:fragment-steps=5`: the swirl grid at another rotation; right.
+- `[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5`: rotating grid with swirl cells; right.
+- `[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5`: the same pattern at another rotation; right.
+- `[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5`: the same pattern, whole; right.
+
 ## What was looked at
 
 Each of the 33 scenes has one entry here, in `tools/cts/imx8mp-glmark2-dumps.sh
