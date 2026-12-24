@@ -2064,6 +2064,8 @@ pub fn eliminate_dead(
     /* `1.0 - g` of such a step's `g` reads the compare itself; before
      * `fold_copies`, which then reads through the copy it leaves. */
     super::peephole::fold_step_complements(sel, dead);
+    /* `mov t, |c * x|` as `mov t, c * |x|`: the copy is then plain. */
+    super::peephole::fold_abs_into_products(sel, dead);
     super::peephole::fold_copies(sel, dead);
     dead.fill(0);
     let values = vregs_needed(sel);
