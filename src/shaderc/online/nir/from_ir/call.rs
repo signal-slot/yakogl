@@ -58,7 +58,7 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
         return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
     }
     for o in m.origin {
-        let Origin::Builtin { id, args } = *o else { continue };
+        let Origin::Builtin { id, args, .. } = *o else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a look-up's sampler is an argument too: GLSL does not evaluate
          * it (tex.rs) */
@@ -119,7 +119,7 @@ pub(super) fn calls<'a>(
 ) -> Result<(), PassError> {
     let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
     for i in 0..m.instrs.len() {
-        let Some(Origin::Builtin { id, args }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let Some(Origin::Builtin { id, args, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a call nothing reads is dropped (statements.rs) */
         if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
