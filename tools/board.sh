@@ -347,13 +347,6 @@
 #                      imx95 uboot-mmc: the same file, and the eMMC one-shot route;
 #                      am62p uboot-mmc and uboot-tftp: the same file mode ('The
 #                      am62p console file' above)
-#   AM62P_IMAGE_CONSOLE  am62p uboot-mmc run and tree: ramlog takes the image's
-#                      console from its RAM ring over ssh, no serial console
-#                      ('The am62p ring console' in tools/board/am62p.sh); uart
-#                      (the default) is BOARD_UART or the console file
-#   AM62P_RAMLOG_ADDR, AM62P_RAMLOG_SIZE  the ring's physical address and bytes
-#                      (header included); required in ramlog mode, no default
-#   AM62P_RAMLOG_CONFIG  the image's Zephyr .config (default: beside the image)
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read; reterminal: RETERMINAL_END_RE); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -518,9 +511,6 @@ if [ "$BOOT" = kexec-dev ]; then ROW=DEV; else ROW=row; fi
 # (run_imx95_typed), which arms nothing. Either way the verbs that install
 # the hook or store a boot (bootcmd, a default) are refused.
 IMX95_HOOK=0
-# am62p AM62P_IMAGE_CONSOLE=ramlog: the console is the image's RAM ring
-# (hook_am62p_verbs sets it, 'The am62p ring console' in tools/board/am62p.sh)
-AM62P_RING=0
 # the verbs a board refuses, and its checks of its own settings, once its
 # backend is known: hook_<board>_verbs
 board_hook verbs "$@"
