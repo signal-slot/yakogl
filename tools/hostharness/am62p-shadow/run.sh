@@ -23,10 +23,13 @@
 #         perf is missing or kernel.perf_event_paranoid is above 2 (perf
 #         record cannot open cpu-clock:u then); named, it fails instead
 # environment: GM2_FRAMES (default 20), as the harness's.
+#   GM2_REATTACH=1  turn on the gl re-attach guard (gl_set_reattach_same_keeps)
+#                   for the run; the kick log then shows the frame without the
+#                   guard's dead clear kick. Default off.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-[ $# -ge 1 ] || { sed -n '3,25p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,28p' "$0"; exit 2; }
 SRC="$1"
 OUT="${2:-$ROOT/build/am62p-shadow}"
 shift $(( $# >= 2 ? 2 : 1 ))
