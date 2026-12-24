@@ -6,6 +6,8 @@
 # main moves faster, so a run for each
 # merge was cancelled by the next one before it ended and only held a
 # runner the pull requests needed (the owner, 2026-10-25: main once a day).
+# A merge that changes tools/cts/deps.toml runs job `image` alone (no row):
+# the machine image's next generation (see that job).
 #
 # A pull request runs the rows its diff reaches: `check.sh --no-clippy
 # --changed <merge base>`, where the merge base is that of the base branch
@@ -69,6 +71,12 @@ name: gate
 on:
   pull_request:
     branches: [main]
+  # A merge to main that changes tools/cts/deps.toml starts only the `image`
+  # job below (job `check` skips a push): the machine image's next
+  # generation, so that the pull requests after it start warm (see `image`).
+  push:
+    branches: [main]
+    paths: [tools/cts/deps.toml]
   schedule:
     - cron: "0 17 * * *" # 02:00 JST
   workflow_dispatch:
@@ -79,9 +87,11 @@ permissions:
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled.
+# dispatched run are one per commit and never cancelled. A push's run (the
+# image job alone) has a group of its own, so it never holds back or replaces
+# the nightly of the same commit.
 concurrency:
-  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'push' && format('image-{0}', github.sha) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -113,8 +123,9 @@ jobs:
     # Only the schedule, a dispatch and a pull request from a branch of this
     # repository (header, "Pull requests from a fork"). A fork's pull request
     # gets `outside` above; its head.repo is null when the fork is gone, and
-    # null is not this repository either.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # null is not this repository either. A push to main (a deps.toml
+    # change) runs the image job alone, never the rows.
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     # A yakogl-gate runner that connected made for this run: the run-bound
     # label keeps GitHub from handing the runner to another queued job, so
     # connected's order (red-main fix, runs on main, then the oldest approved
@@ -252,9 +263,9 @@ jobs:
       # Whether the machine's image prepared the dependency layout, in a
       # second and building nothing (tools/env/gate-warm-check.sh). An entry
       # the step below builds (deps.toml marks it job_built) and the image
-      # lacks is a warning that names it: the image is older than the entry,
-      # as every image is while main's nightly is red (a generation is
-      # captured only from a green job on main), and the step below then
+      # lacks is a warning that names it: the image is older than the entry
+      # (a generation is made by job `image` on the nightly, a dispatch and
+      # a merge that changes tools/cts/deps.toml), and the step below then
       # spends 10-60 minutes on it. Any other missing entry stops the job
       # here: the step below would build the marked entries and then refuse
       # the job in its --check all the same (plan #425). Both read the marks
@@ -482,6 +493,17 @@ jobs:
   # only that, with the same scripts as `check`, and ends green when it is
   # prepared, whatever the rows of `check` do. It runs beside `check` on
   # the nightly and on a dispatch, never on a pull request.
+  #
+  # It also runs alone on a merge to main that changes tools/cts/deps.toml
+  # (the push trigger above). A job-built entry a merge adds is missing on
+  # every machine until the next generation; with the nightly as the only
+  # generation, every pull request's job built it in its environment step
+  # until 17:00 UTC (16-34 minutes each in runs 51437306667, 51207546603,
+  # 51195737061 and 51459475868, plan #374). Now the generation follows the
+  # merge, and the pull requests started after its capture are warm. A pull
+  # request's job still builds such an entry while no generation holds it
+  # (gate-warm-check.sh: a warning, not a failure, since the image's age is
+  # not the change's fault).
   image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]

@@ -33,14 +33,16 @@
 #
 # - One the environment step builds (marked job_built): a `::warning::` line
 #   each and the job goes ahead. The image is older than the entry: a
-#   generation of the image is captured only from a green job on main
-#   (yakogl-gate.yaml, `refresh: main`), so while main's nightly is red every
-#   machine starts from the last green one and builds what was added since.
+#   generation is captured from a green job on main (yakogl-gate.yaml,
+#   `refresh: main`), made by gate.yml's job `image` on the nightly, on a
+#   dispatch and on every merge that changes tools/cts/deps.toml, so a merged
+#   entry is missing only until the generation after its merge is captured.
 #   On 2026-12-04 that was MP2_QEMU and DEQP_ES2_PROGRAMS (with
 #   HOST_DEQP_CTS), 10-16 minutes of the step in every pull request's job.
 #   Failing here would make every pull request red for the image's age, not
-#   for its change, so it is a warning that names the cause, in the log and
-#   in the step summary.
+#   for its change (plan #374: a pull request that failed on it was red on
+#   MESA_SHIM_WORK, merged that day), so it is a warning that names the
+#   cause, in the log and in the step summary.
 # - One this change adds (its marker is no board-less entry's marker in
 #   --base-toml) and nothing builds: a `::error::` line each, exit 1. Merged,
 #   it would stop every gate job here until the image carried it, and the
@@ -209,14 +211,16 @@ for name, marker in refused:
 if built:
     msg = (f"gate-warm-check: {len(built)} of {len(counted)} entries are missing and the "
            f"environment step builds them in this job: {' '.join(n for n, _ in built)}. The image "
-           f"is older than these entries: a generation is captured only from a green job on main "
-           f"(tools/env/yakogl-gate.yaml, refresh: main), so every machine builds them until "
-           f"main's nightly is green.")
+           f"is older than these entries: gate.yml's job `image` makes the next generation on a "
+           f"merge that changes tools/cts/deps.toml, on the nightly and on a dispatch on main "
+           f"(tools/env/yakogl-gate.yaml, refresh: main); until it is captured every machine "
+           f"builds them.")
     print(msg)
     lines.append(f"### Gate image older than its entries: {len(built)} built in this job\n\n"
-                 "A generation of the image is captured only from a green job on main "
-                 "(`tools/env/yakogl-gate.yaml`, `refresh: main`); until main's nightly is green "
-                 "every machine builds these in the environment step:\n\n")
+                 "gate.yml's job `image` makes the next generation on a merge that changes "
+                 "`tools/cts/deps.toml`, on the nightly and on a dispatch on main "
+                 "(`tools/env/yakogl-gate.yaml`, `refresh: main`); until it is captured every "
+                 "machine builds these in the environment step:\n\n")
     lines += [f"- `{n}`: `{m}`\n" for n, m in built]
 if added:
     print(f"gate-warm-check: {len(added)} entries this change adds to tools/cts/deps.toml are "
