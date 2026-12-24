@@ -1018,6 +1018,12 @@ pub struct Shader<'r, 'a> {
     /// and up is Valhall's NIR; below it the NIR is Bifrost's (other IO
     /// and texture intrinsics), which the Valhall selection refuses.
     pub lowered_for: Option<u32>,
+    /// The sysval UBO's table (`panfrost_compiled_shader::sysvals`), as
+    /// `panfrost_nir_lower_sysvals` left it ([`io_vs::lower_sysvals`]):
+    /// `None` until the Mali's pass pipeline ran that pass on a shader
+    /// that uses a sysval. The driver fills UBO 1 by it (one vec4 per
+    /// entry, pan_cmdstream.c `panfrost_upload_sysvals`).
+    pub sysvals: Option<io_vs::Sysvals>,
     defs: AVec<'a, Def>,
     instrs: AVec<'a, Instr>,
     srcs: AVec<'a, Src>,

@@ -196,6 +196,7 @@ impl Info {
             program: self.program,
             awaits_program: self.awaits_program,
             tls_size: self.tls_size,
+            arch7: None,
         }
     }
 }
@@ -1204,6 +1205,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
              front end refuses gl_FragData[n > 0] (the test pins its verdict), and a vertex shader writes none",
         ),
         E::Interpolation => Some("ES 1.00 has no interpolation qualifier: every varying is smooth"),
+        E::Arch7Variant => Some(
+            "an arch-7 Mali's records (mali_codegen::arch7_gpu, set at a G31's bring-up only): a variant of a \
+             stage its link does not ask for; tools/mali/panfrost's tests reach the arch-7 path",
+        ),
         E::ProgramVariant | E::ProgramMixed => Some(
             "the shader NIR path's program records (feature mali-shader-nir, snir/product.rs): a link's \
              refusals, not a stage's; tests/mali_shader_nir.rs reaches them",
@@ -1918,6 +1923,7 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         program: 0,
         awaits_program: None,
         tls_size: 0,
+        arch7: None,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.
