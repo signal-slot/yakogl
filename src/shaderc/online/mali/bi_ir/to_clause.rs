@@ -5,7 +5,8 @@
 //    map_modifier, SRC_SWIZZLE_BUCKETS, DST_SWIZZLE_BUCKETS, pick_from_bucket: an IR
 //    instruction's modifiers as the encoding's)
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost/bi_pack.c (bi_get_src_new,
-//    bi_pack_tuple: which IR source is which encoded source, the staging register)
+//    bi_pack_tuple: which IR source is which encoded source, the staging register;
+//    bi_lower_texc_dual)
 // Upstream-Copyright: Copyright (C) 2020 Collabora, Ltd.
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
@@ -119,6 +120,17 @@ fn src_of(idx: &Index) -> Result<Src, String> {
 
 /// One instruction as the packer's.
 pub fn instruction(ins: &Instr, unit: Unit) -> Result<Instruction, String> {
+    // bi_pack.c bi_lower_texc_dual: in hardware, TEXC with one destination
+    let lowered;
+    let ins = if ins.op == crate::opc::TEXC_DUAL {
+        let mut i = ins.clone();
+        crate::schedule::set_opcode(&mut i, crate::opc::TEXC);
+        i.dest.truncate(1);
+        lowered = i;
+        &lowered
+    } else {
+        ins
+    };
     let op = isa_op(ins, unit)?;
     let isa = &ISA_OPS[op as usize];
     let mut out = Instruction::new(op);

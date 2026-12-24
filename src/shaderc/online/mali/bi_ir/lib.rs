@@ -90,6 +90,7 @@ pub mod ops;
 pub mod parse;
 pub mod print;
 pub mod ra;
+pub mod schedule;
 pub mod to_clause;
 
 pub use ops::{modifier, opc, MAX_OP_IMMS, MAX_OP_MODS, MODIFIERS, NUM_OPCODES, OPS};

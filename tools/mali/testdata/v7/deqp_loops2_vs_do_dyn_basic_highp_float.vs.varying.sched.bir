@@ -1,0 +1,76 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r0 = V2F32_TO_V2F16 r0, r1
+	* NOP
+	+         r1 = V2F32_TO_V2F16 r2, r3
+	*         r3 = MOV.i32 fau.y
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:2
+3d4ccccd00000000 
+
+} -> block1 
+slot 0 writes: r2
+
+
+slot 0 writes: r2
+
+block1 {
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         r4 = MOV.i32 r1
+	*         r1 = FMA.f32 fau.y, r2, t.neg
+	+ NOP
+	*         r3 = FMA.f32 fau.x, r2, r3
+	+ NOP
+	*         _.h00 = FCMP.f32.ge.m1 t0, r1
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block4
+4000000000000000 
+
+} -> block4 block2  from block0 block4
+
+
+
+block2 {
+id(0) nbb no_prefetch pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block5
+4000000000000000 
+
+} -> block5  from block1
+
+
+
+block4 {
+id(0) nbb r_uncond no_prefetch pcrel(0)
+	* NOP
+	+         r1 = MKVEC.v2i16 r4.h11, r0.h00
+	*         r0 = MKVEC.v2i16 r0.h11, r4.h00
+	+         JUMP fau.y -> block1
+4000000000000000 
+
+} -> block1  from block1
+
+
+
+block5 {
+id(0) nbb
+	* NOP
+	+         r1 = F16_TO_F32 r4.h00
+	*         r2 = F16_TO_F32 r4.h11
+	+         r3:r4:r5 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r0 = F16_TO_F32 r0.h11
+	* NOP
+	+         ST_CVT.f32.v3 r0:r1:r2, r3, r4, r5
+
+} from block2
+slot 0 reads: r0 r1 r2
+
+

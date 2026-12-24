@@ -1,0 +1,631 @@
+block0 {
+32      %581 = MOV.i32 r60
+32      %3 = FCMP.v2f16.lt.m1 #0x3800.h00, u2
+        BRANCHZ.i16.eq %3.h00, #0x0 -> block2
+} -> block2 block1 
+
+block1 {
+32x2    %6 = TEXS_2D.f16 #0x3f000000, #0x3f000000, sampler_index:0, texture_index:0
+32      %389, %390 = SPLIT.i32 %6^
+32      %391 = U16_TO_U32 %389^.h00
+        JUMP #0x0 -> block3
+} -> block3  from block0
+
+block2 {
+32x2    %9 = TEXS_2D.f16 #0x3f000000, #0x3f000000, sampler_index:1, texture_index:1
+32      %393, %394 = SPLIT.i32 %9^
+32      %395 = U16_TO_U32 %393^.h00
+} -> block3  from block0
+
+block3 {
+32      %11 = PHI %391, %395 
+        BRANCHZ.i16.eq %3^.h11, #0x0 -> block5
+} -> block5 block4  from block1 block2
+
+block4 {
+32x2    %15 = TEXS_2D.f16 #0x3f000000, #0x3f000000, sampler_index:0, texture_index:0
+32      %399, %400 = SPLIT.i32 %15^
+32      %401 = U16_TO_U32 %399^.h11
+        JUMP #0x0 -> block6
+} -> block6  from block3
+
+block5 {
+} -> block6  from block3
+
+block6 {
+32      %17 = PHI %401, #0x0 
+32      %19 = FCMP.v2f16.lt.m1 #0x40003c00, u2[1].h00
+        BRANCHZ.i16.eq %19.h00, #0x0 -> block77
+} -> block77 block7  from block4 block5
+
+block7 {
+32      %22 = FADD.v2f16 #0x3800.h00, u2[1].neg.h11
+32      %23 = F16_TO_F32 %22.h00
+32      %24 = F16_TO_F32 %22^.h11
+32x2    %25 = TEXS_2D.f16 %23^, %24^, sampler_index:1, texture_index:1
+32      %404, %405 = SPLIT.i32 %25^
+32      %26 = FADD.v2f16 #0x3800.h00, u2[1].h11
+32      %27 = F16_TO_F32 %26.h00
+32      %28 = F16_TO_F32 %26^.h11
+32x2    %29 = TEXS_2D.f16 %27^, %28^, sampler_index:1, texture_index:1
+32      %406, %407 = SPLIT.i32 %29^
+32      %30 = FADD.v2f16 %405^.h00, %407^.h00
+        BRANCHZ.i16.eq %19^.h11, #0x0 -> block75
+} -> block75 block8  from block6
+
+block8 {
+32      %33 = FMA.v2f16 #0xc000c000, u2[1].h11, #0x3800.h00
+32      %34 = F16_TO_F32 %33.h00
+32      %35 = F16_TO_F32 %33^.h11
+32x2    %36 = TEXS_2D.f16 %34^, %35^, sampler_index:1, texture_index:1
+32      %410, %411 = SPLIT.i32 %36^
+32      %37 = FADD.v2f16 %30^.h00, %411^.h00
+32      %39 = FMA.v2f16 #0x4000.h00, u2[1].h11, #0x3800.h00
+32      %40 = F16_TO_F32 %39.h00
+32      %41 = F16_TO_F32 %39^.h11
+32x2    %42 = TEXS_2D.f16 %40^, %41^, sampler_index:1, texture_index:1
+32      %413, %414 = SPLIT.i32 %42^
+32      %43 = FADD.v2f16 %37^.h00, %414^.h00
+32      %45 = FCMP.v2f16.lt.m1 #0x44004200, u2[1].h00
+        BRANCHZ.i16.eq %45.h00, #0x0 -> block73
+} -> block73 block9  from block7
+
+block9 {
+32      %48 = FMA.v2f16 #0xc200c200, u2[1].h11, #0x3800.h00
+32      %49 = F16_TO_F32 %48.h00
+32      %50 = F16_TO_F32 %48^.h11
+32x2    %51 = TEXS_2D.f16 %49^, %50^, sampler_index:1, texture_index:1
+32      %418, %419 = SPLIT.i32 %51^
+32      %52 = FADD.v2f16 %43^.h00, %419^.h00
+32      %54 = FMA.v2f16 #0x4200.h00, u2[1].h11, #0x3800.h00
+32      %55 = F16_TO_F32 %54.h00
+32      %56 = F16_TO_F32 %54^.h11
+32x2    %57 = TEXS_2D.f16 %55^, %56^, sampler_index:1, texture_index:1
+32      %421, %422 = SPLIT.i32 %57^
+32      %58 = FADD.v2f16 %52^.h00, %422^.h00
+        BRANCHZ.i16.eq %45^.h11, #0x0 -> block71
+} -> block71 block10  from block8
+
+block10 {
+32      %61 = FMA.v2f16 #0xc400c400, u2[1].h11, #0x3800.h00
+32      %62 = F16_TO_F32 %61.h00
+32      %63 = F16_TO_F32 %61^.h11
+32x2    %64 = TEXS_2D.f16 %62^, %63^, sampler_index:1, texture_index:1
+32      %425, %426 = SPLIT.i32 %64^
+32      %65 = FADD.v2f16 %58^.h00, %426^.h00
+32      %67 = FMA.v2f16 #0x4400.h00, u2[1].h11, #0x3800.h00
+32      %68 = F16_TO_F32 %67.h00
+32      %69 = F16_TO_F32 %67^.h11
+32x2    %70 = TEXS_2D.f16 %68^, %69^, sampler_index:1, texture_index:1
+32      %428, %429 = SPLIT.i32 %70^
+32      %71 = FADD.v2f16 %65^.h00, %429^.h00
+32      %73 = FCMP.v2f16.lt.m1 #0x46004500, u2[1].h00
+        BRANCHZ.i16.eq %73.h00, #0x0 -> block69
+} -> block69 block11  from block9
+
+block11 {
+32      %76 = FMA.v2f16 #0xc500c500, u2[1].h11, #0x3800.h00
+32      %77 = F16_TO_F32 %76.h00
+32      %78 = F16_TO_F32 %76^.h11
+32x2    %79 = TEXS_2D.f16 %77^, %78^, sampler_index:1, texture_index:1
+32      %433, %434 = SPLIT.i32 %79^
+32      %80 = FADD.v2f16 %71^.h00, %434^.h00
+32      %82 = FMA.v2f16 #0x4500.h00, u2[1].h11, #0x3800.h00
+32      %83 = F16_TO_F32 %82.h00
+32      %84 = F16_TO_F32 %82^.h11
+32x2    %85 = TEXS_2D.f16 %83^, %84^, sampler_index:1, texture_index:1
+32      %436, %437 = SPLIT.i32 %85^
+32      %86 = FADD.v2f16 %80^.h00, %437^.h00
+        BRANCHZ.i16.eq %73^.h11, #0x0 -> block67
+} -> block67 block12  from block10
+
+block12 {
+32      %89 = FMA.v2f16 #0xc600c600, u2[1].h11, #0x3800.h00
+32      %90 = F16_TO_F32 %89.h00
+32      %91 = F16_TO_F32 %89^.h11
+32x2    %92 = TEXS_2D.f16 %90^, %91^, sampler_index:1, texture_index:1
+32      %440, %441 = SPLIT.i32 %92^
+32      %93 = FADD.v2f16 %86^.h00, %441^.h00
+32      %95 = FMA.v2f16 #0x4600.h00, u2[1].h11, #0x3800.h00
+32      %96 = F16_TO_F32 %95.h00
+32      %97 = F16_TO_F32 %95^.h11
+32x2    %98 = TEXS_2D.f16 %96^, %97^, sampler_index:1, texture_index:1
+32      %443, %444 = SPLIT.i32 %98^
+32      %99 = FADD.v2f16 %93^.h00, %444^.h00
+32      %101 = FCMP.v2f16.lt.m1 #0x48004700, u2[1].h00
+        BRANCHZ.i16.eq %101.h00, #0x0 -> block65
+} -> block65 block13  from block11
+
+block13 {
+32      %104 = FMA.v2f16 #0xc700c700, u2[1].h11, #0x3800.h00
+32      %105 = F16_TO_F32 %104.h00
+32      %106 = F16_TO_F32 %104^.h11
+32x2    %107 = TEXS_2D.f16 %105^, %106^, sampler_index:1, texture_index:1
+32      %448, %449 = SPLIT.i32 %107^
+32      %108 = FADD.v2f16 %99^.h00, %449^.h00
+32      %110 = FMA.v2f16 #0x4700.h00, u2[1].h11, #0x3800.h00
+32      %111 = F16_TO_F32 %110.h00
+32      %112 = F16_TO_F32 %110^.h11
+32x2    %113 = TEXS_2D.f16 %111^, %112^, sampler_index:1, texture_index:1
+32      %451, %452 = SPLIT.i32 %113^
+32      %114 = FADD.v2f16 %108^.h00, %452^.h00
+        BRANCHZ.i16.eq %101^.h11, #0x0 -> block63
+} -> block63 block14  from block12
+
+block14 {
+32      %117 = FMA.v2f16 #0xc800c800, u2[1].h11, #0x3800.h00
+32      %118 = F16_TO_F32 %117.h00
+32      %119 = F16_TO_F32 %117^.h11
+32x2    %120 = TEXS_2D.f16 %118^, %119^, sampler_index:1, texture_index:1
+32      %455, %456 = SPLIT.i32 %120^
+32      %121 = FADD.v2f16 %114^.h00, %456^.h00
+32      %123 = FMA.v2f16 #0x4800.h00, u2[1].h11, #0x3800.h00
+32      %124 = F16_TO_F32 %123.h00
+32      %125 = F16_TO_F32 %123^.h11
+32x2    %126 = TEXS_2D.f16 %124^, %125^, sampler_index:1, texture_index:1
+32      %458, %459 = SPLIT.i32 %126^
+32      %127 = FADD.v2f16 %121^.h00, %459^.h00
+32      %129 = FCMP.v2f16.lt.m1 #0x49004880, u2[1].h00
+        BRANCHZ.i16.eq %129.h00, #0x0 -> block61
+} -> block61 block15  from block13
+
+block15 {
+32      %132 = FMA.v2f16 #0xc880c880, u2[1].h11, #0x3800.h00
+32      %133 = F16_TO_F32 %132.h00
+32      %134 = F16_TO_F32 %132^.h11
+32x2    %135 = TEXS_2D.f16 %133^, %134^, sampler_index:1, texture_index:1
+32      %463, %464 = SPLIT.i32 %135^
+32      %136 = FADD.v2f16 %127^.h00, %464^.h00
+32      %138 = FMA.v2f16 #0x4880.h00, u2[1].h11, #0x3800.h00
+32      %139 = F16_TO_F32 %138.h00
+32      %140 = F16_TO_F32 %138^.h11
+32x2    %141 = TEXS_2D.f16 %139^, %140^, sampler_index:1, texture_index:1
+32      %466, %467 = SPLIT.i32 %141^
+32      %142 = FADD.v2f16 %136^.h00, %467^.h00
+        BRANCHZ.i16.eq %129^.h11, #0x0 -> block59
+} -> block59 block16  from block14
+
+block16 {
+32      %145 = FMA.v2f16 #0xc900c900, u2[1].h11, #0x3800.h00
+32      %146 = F16_TO_F32 %145.h00
+32      %147 = F16_TO_F32 %145^.h11
+32x2    %148 = TEXS_2D.f16 %146^, %147^, sampler_index:1, texture_index:1
+32      %470, %471 = SPLIT.i32 %148^
+32      %149 = FADD.v2f16 %142^.h00, %471^.h00
+32      %151 = FMA.v2f16 #0x4900.h00, u2[1].h11, #0x3800.h00
+32      %152 = F16_TO_F32 %151.h00
+32      %153 = F16_TO_F32 %151^.h11
+32x2    %154 = TEXS_2D.f16 %152^, %153^, sampler_index:1, texture_index:1
+32      %473, %474 = SPLIT.i32 %154^
+32      %155 = FADD.v2f16 %149^.h00, %474^.h00
+32      %157 = FCMP.v2f16.lt.m1 #0x4a004980, u2[1].h00
+        BRANCHZ.i16.eq %157.h00, #0x0 -> block57
+} -> block57 block17  from block15
+
+block17 {
+32      %160 = FMA.v2f16 #0xc980c980, u2[1].h11, #0x3800.h00
+32      %161 = F16_TO_F32 %160.h00
+32      %162 = F16_TO_F32 %160^.h11
+32x2    %163 = TEXS_2D.f16 %161^, %162^, sampler_index:1, texture_index:1
+32      %478, %479 = SPLIT.i32 %163^
+32      %164 = FADD.v2f16 %155^.h00, %479^.h00
+32      %166 = FMA.v2f16 #0x4980.h00, u2[1].h11, #0x3800.h00
+32      %167 = F16_TO_F32 %166.h00
+32      %168 = F16_TO_F32 %166^.h11
+32x2    %169 = TEXS_2D.f16 %167^, %168^, sampler_index:1, texture_index:1
+32      %481, %482 = SPLIT.i32 %169^
+32      %170 = FADD.v2f16 %164^.h00, %482^.h00
+        BRANCHZ.i16.eq %157^.h11, #0x0 -> block55
+} -> block55 block18  from block16
+
+block18 {
+32      %173 = FMA.v2f16 #0xca00ca00, u2[1].h11, #0x3800.h00
+32      %174 = F16_TO_F32 %173.h00
+32      %175 = F16_TO_F32 %173^.h11
+32x2    %176 = TEXS_2D.f16 %174^, %175^, sampler_index:1, texture_index:1
+32      %485, %486 = SPLIT.i32 %176^
+32      %177 = FADD.v2f16 %170^.h00, %486^.h00
+32      %179 = FMA.v2f16 #0x4a00.h00, u2[1].h11, #0x3800.h00
+32      %180 = F16_TO_F32 %179.h00
+32      %181 = F16_TO_F32 %179^.h11
+32x2    %182 = TEXS_2D.f16 %180^, %181^, sampler_index:1, texture_index:1
+32      %488, %489 = SPLIT.i32 %182^
+32      %183 = FADD.v2f16 %177^.h00, %489^.h00
+32      %185 = FCMP.v2f16.lt.m1 #0x4b004a80, u2[1].h00
+        BRANCHZ.i16.eq %185.h00, #0x0 -> block53
+} -> block53 block19  from block17
+
+block19 {
+32      %188 = FMA.v2f16 #0xca80ca80, u2[1].h11, #0x3800.h00
+32      %189 = F16_TO_F32 %188.h00
+32      %190 = F16_TO_F32 %188^.h11
+32x2    %191 = TEXS_2D.f16 %189^, %190^, sampler_index:1, texture_index:1
+32      %493, %494 = SPLIT.i32 %191^
+32      %192 = FADD.v2f16 %183^.h00, %494^.h00
+32      %194 = FMA.v2f16 #0x4a80.h00, u2[1].h11, #0x3800.h00
+32      %195 = F16_TO_F32 %194.h00
+32      %196 = F16_TO_F32 %194^.h11
+32x2    %197 = TEXS_2D.f16 %195^, %196^, sampler_index:1, texture_index:1
+32      %496, %497 = SPLIT.i32 %197^
+32      %198 = FADD.v2f16 %192^.h00, %497^.h00
+        BRANCHZ.i16.eq %185^.h11, #0x0 -> block51
+} -> block51 block20  from block18
+
+block20 {
+32      %201 = FMA.v2f16 #0xcb00cb00, u2[1].h11, #0x3800.h00
+32      %202 = F16_TO_F32 %201.h00
+32      %203 = F16_TO_F32 %201^.h11
+32x2    %204 = TEXS_2D.f16 %202^, %203^, sampler_index:1, texture_index:1
+32      %500, %501 = SPLIT.i32 %204^
+32      %205 = FADD.v2f16 %198^.h00, %501^.h00
+32      %207 = FMA.v2f16 #0x4b00.h00, u2[1].h11, #0x3800.h00
+32      %208 = F16_TO_F32 %207.h00
+32      %209 = F16_TO_F32 %207^.h11
+32x2    %210 = TEXS_2D.f16 %208^, %209^, sampler_index:1, texture_index:1
+32      %503, %504 = SPLIT.i32 %210^
+32      %211 = FADD.v2f16 %205^.h00, %504^.h00
+32      %213 = FCMP.v2f16.lt.m1 #0x4c004b80, u2[1].h00
+        BRANCHZ.i16.eq %213.h00, #0x0 -> block49
+} -> block49 block21  from block19
+
+block21 {
+32      %216 = FMA.v2f16 #0xcb80cb80, u2[1].h11, #0x3800.h00
+32      %217 = F16_TO_F32 %216.h00
+32      %218 = F16_TO_F32 %216^.h11
+32x2    %219 = TEXS_2D.f16 %217^, %218^, sampler_index:1, texture_index:1
+32      %508, %509 = SPLIT.i32 %219^
+32      %220 = FADD.v2f16 %211^.h00, %509^.h00
+32      %222 = FMA.v2f16 #0x4b80.h00, u2[1].h11, #0x3800.h00
+32      %223 = F16_TO_F32 %222.h00
+32      %224 = F16_TO_F32 %222^.h11
+32x2    %225 = TEXS_2D.f16 %223^, %224^, sampler_index:1, texture_index:1
+32      %511, %512 = SPLIT.i32 %225^
+32      %226 = FADD.v2f16 %220^.h00, %512^.h00
+        BRANCHZ.i16.eq %213^.h11, #0x0 -> block47
+} -> block47 block22  from block20
+
+block22 {
+32      %229 = FMA.v2f16 #0xcc00cc00, u2[1].h11, #0x3800.h00
+32      %230 = F16_TO_F32 %229.h00
+32      %231 = F16_TO_F32 %229^.h11
+32x2    %232 = TEXS_2D.f16 %230^, %231^, sampler_index:1, texture_index:1
+32      %515, %516 = SPLIT.i32 %232^
+32      %233 = FADD.v2f16 %226^.h00, %516^.h00
+32      %235 = FMA.v2f16 #0x4c00.h00, u2[1].h11, #0x3800.h00
+32      %236 = F16_TO_F32 %235.h00
+32      %237 = F16_TO_F32 %235^.h11
+32x2    %238 = TEXS_2D.f16 %236^, %237^, sampler_index:1, texture_index:1
+32      %518, %519 = SPLIT.i32 %238^
+32      %239 = FADD.v2f16 %233^.h00, %519^.h00
+32      %241 = FCMP.v2f16.lt.m1 #0x4c804c40, u2[1].h00
+        BRANCHZ.i16.eq %241.h00, #0x0 -> block45
+} -> block45 block23  from block21
+
+block23 {
+32      %244 = FMA.v2f16 #0xcc40cc40, u2[1].h11, #0x3800.h00
+32      %245 = F16_TO_F32 %244.h00
+32      %246 = F16_TO_F32 %244^.h11
+32x2    %247 = TEXS_2D.f16 %245^, %246^, sampler_index:1, texture_index:1
+32      %523, %524 = SPLIT.i32 %247^
+32      %248 = FADD.v2f16 %239^.h00, %524^.h00
+32      %250 = FMA.v2f16 #0x4c40.h00, u2[1].h11, #0x3800.h00
+32      %251 = F16_TO_F32 %250.h00
+32      %252 = F16_TO_F32 %250^.h11
+32x2    %253 = TEXS_2D.f16 %251^, %252^, sampler_index:1, texture_index:1
+32      %526, %527 = SPLIT.i32 %253^
+32      %254 = FADD.v2f16 %248^.h00, %527^.h00
+        BRANCHZ.i16.eq %241^.h11, #0x0 -> block43
+} -> block43 block24  from block22
+
+block24 {
+32      %257 = FMA.v2f16 #0xcc80cc80, u2[1].h11, #0x3800.h00
+32      %258 = F16_TO_F32 %257.h00
+32      %259 = F16_TO_F32 %257^.h11
+32x2    %260 = TEXS_2D.f16 %258^, %259^, sampler_index:1, texture_index:1
+32      %530, %531 = SPLIT.i32 %260^
+32      %261 = FADD.v2f16 %254^.h00, %531^.h00
+32      %263 = FMA.v2f16 #0x4c80.h00, u2[1].h11, #0x3800.h00
+32      %264 = F16_TO_F32 %263.h00
+32      %265 = F16_TO_F32 %263^.h11
+32x2    %266 = TEXS_2D.f16 %264^, %265^, sampler_index:1, texture_index:1
+32      %533, %534 = SPLIT.i32 %266^
+32      %267 = FADD.v2f16 %261^.h00, %534^.h00
+32      %269 = FCMP.v2f16.lt.m1 #0x4d004cc0, u2[1].h00
+        BRANCHZ.i16.eq %269.h00, #0x0 -> block41
+} -> block41 block25  from block23
+
+block25 {
+32      %272 = FMA.v2f16 #0xccc0ccc0, u2[1].h11, #0x3800.h00
+32      %273 = F16_TO_F32 %272.h00
+32      %274 = F16_TO_F32 %272^.h11
+32x2    %275 = TEXS_2D.f16 %273^, %274^, sampler_index:1, texture_index:1
+32      %538, %539 = SPLIT.i32 %275^
+32      %276 = FADD.v2f16 %267^.h00, %539^.h00
+32      %278 = FMA.v2f16 #0x4cc0.h00, u2[1].h11, #0x3800.h00
+32      %279 = F16_TO_F32 %278.h00
+32      %280 = F16_TO_F32 %278^.h11
+32x2    %281 = TEXS_2D.f16 %279^, %280^, sampler_index:1, texture_index:1
+32      %541, %542 = SPLIT.i32 %281^
+32      %282 = FADD.v2f16 %276^.h00, %542^.h00
+        BRANCHZ.i16.eq %269^.h11, #0x0 -> block39
+} -> block39 block26  from block24
+
+block26 {
+32      %285 = FMA.v2f16 #0xcd00cd00, u2[1].h11, #0x3800.h00
+32      %286 = F16_TO_F32 %285.h00
+32      %287 = F16_TO_F32 %285^.h11
+32x2    %288 = TEXS_2D.f16 %286^, %287^, sampler_index:1, texture_index:1
+32      %545, %546 = SPLIT.i32 %288^
+32      %289 = FADD.v2f16 %282^.h00, %546^.h00
+32      %291 = FMA.v2f16 #0x4d00.h00, u2[1].h11, #0x3800.h00
+32      %292 = F16_TO_F32 %291.h00
+32      %293 = F16_TO_F32 %291^.h11
+32x2    %294 = TEXS_2D.f16 %292^, %293^, sampler_index:1, texture_index:1
+32      %548, %549 = SPLIT.i32 %294^
+32      %295 = FADD.v2f16 %289^.h00, %549^.h00
+32      %297 = FCMP.v2f16.lt.m1 #0x4d804d40, u2[1].h00
+        BRANCHZ.i16.eq %297.h00, #0x0 -> block37
+} -> block37 block27  from block25
+
+block27 {
+32      %300 = FMA.v2f16 #0xcd40cd40, u2[1].h11, #0x3800.h00
+32      %301 = F16_TO_F32 %300.h00
+32      %302 = F16_TO_F32 %300^.h11
+32x2    %303 = TEXS_2D.f16 %301^, %302^, sampler_index:1, texture_index:1
+32      %553, %554 = SPLIT.i32 %303^
+32      %304 = FADD.v2f16 %295^.h00, %554^.h00
+32      %306 = FMA.v2f16 #0x4d40.h00, u2[1].h11, #0x3800.h00
+32      %307 = F16_TO_F32 %306.h00
+32      %308 = F16_TO_F32 %306^.h11
+32x2    %309 = TEXS_2D.f16 %307^, %308^, sampler_index:1, texture_index:1
+32      %556, %557 = SPLIT.i32 %309^
+32      %310 = FADD.v2f16 %304^.h00, %557^.h00
+        BRANCHZ.i16.eq %297^.h11, #0x0 -> block35
+} -> block35 block28  from block26
+
+block28 {
+32      %313 = FMA.v2f16 #0xcd80cd80, u2[1].h11, #0x3800.h00
+32      %314 = F16_TO_F32 %313.h00
+32      %315 = F16_TO_F32 %313^.h11
+32x2    %316 = TEXS_2D.f16 %314^, %315^, sampler_index:1, texture_index:1
+32      %560, %561 = SPLIT.i32 %316^
+32      %317 = FADD.v2f16 %310^.h00, %561^.h00
+32      %319 = FMA.v2f16 #0x4d80.h00, u2[1].h11, #0x3800.h00
+32      %320 = F16_TO_F32 %319.h00
+32      %321 = F16_TO_F32 %319^.h11
+32x2    %322 = TEXS_2D.f16 %320^, %321^, sampler_index:1, texture_index:1
+32      %563, %564 = SPLIT.i32 %322^
+32      %323 = FADD.v2f16 %317^.h00, %564^.h00
+32      %325 = FCMP.v2f16.lt.m1 #0x4e004dc0, u2[1].h00
+        BRANCHZ.i16.eq %325.h00, #0x0 -> block33
+} -> block33 block29  from block27
+
+block29 {
+32      %328 = FMA.v2f16 #0xcdc0cdc0, u2[1].h11, #0x3800.h00
+32      %329 = F16_TO_F32 %328.h00
+32      %330 = F16_TO_F32 %328^.h11
+32x2    %331 = TEXS_2D.f16 %329^, %330^, sampler_index:1, texture_index:1
+32      %568, %569 = SPLIT.i32 %331^
+32      %332 = FADD.v2f16 %323^.h00, %569^.h00
+32      %334 = FMA.v2f16 #0x4dc0.h00, u2[1].h11, #0x3800.h00
+32      %335 = F16_TO_F32 %334.h00
+32      %336 = F16_TO_F32 %334^.h11
+32x2    %337 = TEXS_2D.f16 %335^, %336^, sampler_index:1, texture_index:1
+32      %571, %572 = SPLIT.i32 %337^
+32      %338 = FADD.v2f16 %332^.h00, %572^.h00
+        BRANCHZ.i16.eq %325^.h11, #0x0 -> block31
+} -> block31 block30  from block28
+
+block30 {
+32      %341 = FMA.v2f16 #0xce00ce00, u2[1].h11, #0x3800.h00
+32      %342 = F16_TO_F32 %341.h00
+32      %343 = F16_TO_F32 %341^.h11
+32x2    %344 = TEXS_2D.f16 %342^, %343^, sampler_index:1, texture_index:1
+32      %575, %576 = SPLIT.i32 %344^
+32      %345 = FADD.v2f16 %338^.h00, %576^.h00
+32      %347 = FMA.v2f16 #0x4e00.h00, u2[1].h11, #0x3800.h00
+32      %348 = F16_TO_F32 %347.h00
+32      %349 = F16_TO_F32 %347^.h11
+32x2    %350 = TEXS_2D.f16 %348^, %349^, sampler_index:1, texture_index:1
+32      %578, %579 = SPLIT.i32 %350^
+32      %351 = FADD.v2f16 %345^.h00, %579^.h00
+        JUMP #0x0 -> block32
+} -> block32  from block29
+
+block31 {
+} -> block32  from block29
+
+block32 {
+32      %352 = PHI %351, %338 
+        JUMP #0x0 -> block34
+} -> block34  from block30 block31
+
+block33 {
+} -> block34  from block28
+
+block34 {
+32      %353 = PHI %352, %323 
+        JUMP #0x0 -> block36
+} -> block36  from block32 block33
+
+block35 {
+} -> block36  from block27
+
+block36 {
+32      %354 = PHI %353, %310 
+        JUMP #0x0 -> block38
+} -> block38  from block34 block35
+
+block37 {
+} -> block38  from block26
+
+block38 {
+32      %355 = PHI %354, %295 
+        JUMP #0x0 -> block40
+} -> block40  from block36 block37
+
+block39 {
+} -> block40  from block25
+
+block40 {
+32      %356 = PHI %355, %282 
+        JUMP #0x0 -> block42
+} -> block42  from block38 block39
+
+block41 {
+} -> block42  from block24
+
+block42 {
+32      %357 = PHI %356, %267 
+        JUMP #0x0 -> block44
+} -> block44  from block40 block41
+
+block43 {
+} -> block44  from block23
+
+block44 {
+32      %358 = PHI %357, %254 
+        JUMP #0x0 -> block46
+} -> block46  from block42 block43
+
+block45 {
+} -> block46  from block22
+
+block46 {
+32      %359 = PHI %358, %239 
+        JUMP #0x0 -> block48
+} -> block48  from block44 block45
+
+block47 {
+} -> block48  from block21
+
+block48 {
+32      %360 = PHI %359, %226 
+        JUMP #0x0 -> block50
+} -> block50  from block46 block47
+
+block49 {
+} -> block50  from block20
+
+block50 {
+32      %361 = PHI %360, %211 
+        JUMP #0x0 -> block52
+} -> block52  from block48 block49
+
+block51 {
+} -> block52  from block19
+
+block52 {
+32      %362 = PHI %361, %198 
+        JUMP #0x0 -> block54
+} -> block54  from block50 block51
+
+block53 {
+} -> block54  from block18
+
+block54 {
+32      %363 = PHI %362, %183 
+        JUMP #0x0 -> block56
+} -> block56  from block52 block53
+
+block55 {
+} -> block56  from block17
+
+block56 {
+32      %364 = PHI %363, %170 
+        JUMP #0x0 -> block58
+} -> block58  from block54 block55
+
+block57 {
+} -> block58  from block16
+
+block58 {
+32      %365 = PHI %364, %155 
+        JUMP #0x0 -> block60
+} -> block60  from block56 block57
+
+block59 {
+} -> block60  from block15
+
+block60 {
+32      %366 = PHI %365, %142 
+        JUMP #0x0 -> block62
+} -> block62  from block58 block59
+
+block61 {
+} -> block62  from block14
+
+block62 {
+32      %367 = PHI %366, %127 
+        JUMP #0x0 -> block64
+} -> block64  from block60 block61
+
+block63 {
+} -> block64  from block13
+
+block64 {
+32      %368 = PHI %367, %114 
+        JUMP #0x0 -> block66
+} -> block66  from block62 block63
+
+block65 {
+} -> block66  from block12
+
+block66 {
+32      %369 = PHI %368, %99 
+        JUMP #0x0 -> block68
+} -> block68  from block64 block65
+
+block67 {
+} -> block68  from block11
+
+block68 {
+32      %370 = PHI %369, %86 
+        JUMP #0x0 -> block70
+} -> block70  from block66 block67
+
+block69 {
+} -> block70  from block10
+
+block70 {
+32      %371 = PHI %370, %71 
+        JUMP #0x0 -> block72
+} -> block72  from block68 block69
+
+block71 {
+} -> block72  from block9
+
+block72 {
+32      %372 = PHI %371, %58 
+        JUMP #0x0 -> block74
+} -> block74  from block70 block71
+
+block73 {
+} -> block74  from block8
+
+block74 {
+32      %373 = PHI %372, %43 
+        JUMP #0x0 -> block76
+} -> block76  from block72 block73
+
+block75 {
+} -> block76  from block7
+
+block76 {
+32      %374 = PHI %373, %30 
+        JUMP #0x0 -> block78
+} -> block78  from block74 block75
+
+block77 {
+} -> block78  from block6
+
+block78 {
+32      %375 = PHI %374, #0x0 
+32      %377 = FMA.v2f16 %375^.h00, #0x2555.h00, #0x0.neg
+32      %380 = ATEST %581^, #0x3c00.h00, atest-param
+32      %586 = MKVEC.v2i16 %11^.h00, %17^.h00
+32      %587 = MKVEC.v2i16 %377^.h00, #0x3c00.h00
+32x2    %585 = COLLECT.i32 %586^, %587^ 
+32      %588 = BLEND.f16 %585^, %380^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+} from block76 block77
+
