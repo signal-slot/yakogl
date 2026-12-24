@@ -54,6 +54,12 @@
 //!   `wait_resource`, `no_spill`, `is_psiz_write`, `blend_target`, the NIR
 //!   debug information): [`Instr::blend_target`] is the one the Bifrost
 //!   packer reads;
+//! - the register format of `TEXC` and `TEXC_DUAL`, which is not one of
+//!   their modifiers (Mesa's `bi_emit_texc` sets it from the NIR
+//!   destination type): [`Instr::register_format`]. With `sr_count_2` zero
+//!   the print shows it only as the first destination's register count
+//!   (`32x4`, `r0:r1:r2:r3`), from which [`parse`] takes 4 as `f32` and 2 as
+//!   `f16` (`u32` and `s32` print as `f32` does);
 //! - which of `discard` and `kill_ssa` an operand's `^` is
 //!   (bi_printer.c.py prints either the same): [`parse`] takes `kill_ssa`
 //!   for an SSA value and `discard` for anything else;
@@ -449,9 +455,11 @@ pub struct Instr {
     pub branch_target: Option<u32>,
     /// `BLEND`'s render target (not printed).
     pub blend_target: u32,
-    /// Mesa's `register_format` field for an op without that modifier
-    /// (TEXC, TEXC_DUAL: their write count, `bi_count_write_registers`);
-    /// not printed, [`parse`] takes it from the destination's registers.
+    /// `bi_instr`'s `register_format` for an op that does not have it among
+    /// its modifiers ([`OpInfo::mods`]): `TEXC` and `TEXC_DUAL`, whose
+    /// written register count it decides. [`Instr::mod_value`] and
+    /// [`Instr::set_mod`] of [`modifier::REGISTER_FORMAT`] use it for such
+    /// an op.
     pub register_format: u8,
 }
 
@@ -484,11 +492,13 @@ impl Instr {
         match info.mod_slot(modifier, src) {
             Some(k) if info.mods[k].table => self.table as u8,
             Some(k) => self.mods[k],
+            None if modifier == modifier::REGISTER_FORMAT && src.is_none() => self.register_format,
             None => 0,
         }
     }
 
-    /// Set a modifier the op has; false when it has none such.
+    /// Set a modifier the op has (or the register format, which every
+    /// `bi_instr` has); false when it has none such.
     pub fn set_mod(&mut self, modifier: u8, src: Option<u8>, value: u8) -> bool {
         let info = self.info();
         match info.mod_slot(modifier, src) {
@@ -498,6 +508,10 @@ impl Instr {
             }
             Some(k) => {
                 self.mods[k] = value;
+                true
+            }
+            None if modifier == modifier::REGISTER_FORMAT && src.is_none() => {
+                self.register_format = value;
                 true
             }
             None => false,
@@ -516,12 +530,10 @@ impl Instr {
     /// bir.c `bi_is_regfmt_16` of the instruction's register format (a
     /// format that is not 16- or 32-bit, which Mesa refuses, reads as 32).
     fn regfmt_16(&self) -> bool {
-        let v = match self.info().mod_slot(modifier::REGISTER_FORMAT, None) {
-            Some(_) => self.mod_value(modifier::REGISTER_FORMAT, None),
-            None => self.register_format,
-        };
         matches!(
-            MODIFIERS[modifier::REGISTER_FORMAT as usize].opts.get(v as usize),
+            MODIFIERS[modifier::REGISTER_FORMAT as usize]
+                .opts
+                .get(self.mod_value(modifier::REGISTER_FORMAT, None) as usize),
             Some(&"f16") | Some(&"s16") | Some(&"u16")
         )
     }
