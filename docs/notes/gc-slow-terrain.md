@@ -876,6 +876,16 @@ fill cheaper and the frame unmoved) says the frame is the waits behind the
 kicks. Rank 1's row therefore stands for the GPU work the CPU waits behind,
 not proof that fragment shading is the held resource; the rank-1 text
 "early depth or tiled target" as the lever is not borne out by the board. The
-board measurement of `chain_open_kick` is pending (item
-`x2-glmark2-ab-chain-kick`); until that slice exists no board figure
-confirms that cutting the waits moves the frame.
+board measurement of `chain_open_kick` is the slice
+`tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/` (X2, one boot, the
+knob off then on, `gc_tiled_rt` off in both arms). Its verdict line, as
+board.sh printed it: `board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev
+DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s
+(kexec-dev: a development run, never a row)`. Both arms are console-green (ssh
+did not come back, so the record words come from the console). Opening the
+mipmap chain in one kick (11 kicks to 1 on the host) took the CPU's waits out
+of terrain's GL calls on the board, but the frame did not move: the same wait
+reappeared at the swap, and the GPU time per frame was the same in both arms.
+So the kick waits are not what holds terrain; the CPU waits for GPU work that
+takes as long either way, and the next lever is GPU work per frame, not CPU
+waits. The pictures match and this slice has no picture defect.
