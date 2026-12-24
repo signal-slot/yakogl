@@ -11,7 +11,7 @@
 # Not the X2's gc-default-uniform-overflow. Issue #313.
 # Fixed by a0ee07e34 (a 128 KiB image buffer), expected to flip on rerun: it
 # is not an ancestor of these cases' build 637c0dd5 (slice
-# 2026-12-11-am62p-gles3-637c0dd5-rows42-46). Pinned by d23072f95
+# 2026-12-11-am62p-gles3-637c0dd5-rows42-46). Pinned by 756e89547
 # (tests/pvr_uniform_random_compile.rs, which fails at a0ee07e34^ and passes
 # at the tip) and, for .83, tests/es3_uniform_random83_pvr.rs (features
 # host-test,gpu-powervr,shaderc-online). One case, one family: .83 was in
