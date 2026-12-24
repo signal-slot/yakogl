@@ -17,7 +17,8 @@ holds causes and evidence only; the run records are the slice directories.
 immediate in an instruction source (`build::Src::imm_f32`) is read with bits
 8-10 set in lane z by about half the threads (0.5 reads 0.9375, 1.0 reads
 1.875, 8.0 reads 15.0), which reproduces gl_test case 189 to the byte. In
-response (plan #375):
+response (plan #375). This hypothesis was refuted by the board A/B runs of
+section 2; the per-boot lane-z gain of 6.1 is the cause that stands:
 
 - `ChipProfile::reads_lane_z_literals` (`src/vivante/profile.rs`): true on the
   i.MX8MP row, false on the ST row; when false the compiler puts a float
