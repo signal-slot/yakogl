@@ -236,7 +236,11 @@ impl Samplers {
                  * filled below; an element of a sampler array is refused,
                  * Mesa binds no texture there either (st_atom_texture.c:
                  * 118-120) and the old path takes it */
-                if holder(i).is_some() {
+                /* an element of a structure's sampler array nothing reads
+                 * is such a structure index too: Mesa's variable is the
+                 * structure, numbered whole (lower_samplers.rs
+                 * `reserves_indices`) */
+                if holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
                     return refuse("a descriptor index no look-up reads below one that is read");
                 }
                 continue;

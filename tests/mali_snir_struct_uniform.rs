@@ -114,7 +114,6 @@ const FAU_PAST_128: &str =
     "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
 const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
-const UNREAD_STRUCT_SAMPLERS: &str = "a descriptor index no look-up reads below one that is read";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
@@ -126,11 +125,8 @@ const STILL_REFUSED: &[(&str, &str)] = &[
     /* a sampler in an array of structures inside an array of structures */
     ("deqp_snir_suni_rnd23", SAMPLER_IN_NESTED_ARRAYS),
     ("deqp_snir_suni_rnd79", SAMPLER_IN_NESTED_ARRAYS),
-    /* a structure's sampler the stage does not look up: Mesa numbers
-     * them all, and the product's descriptor list (snir/product.rs) does
-     * not hold an unread index below a read one */
-    ("deqp_snir_suni_rnd24", UNREAD_STRUCT_SAMPLERS),
-    ("deqp_snir_suni_rnd41", UNREAD_STRUCT_SAMPLERS),
+    /* rnd24 and rnd41 (a structure's sampler the stage does not look
+     * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
 ];
 
 /// The refusals of a structure uniform before this change.

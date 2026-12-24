@@ -45,8 +45,9 @@
 //! ([`Tx::struct_samplers`], lower_samplers.rs): `lower@<path>`, an array
 //! over the structure array around it, and the deref chain without the
 //! structure's member derefs. The descriptor index of each is Mesa's,
-//! the structure's samplers numbered together, field by field; a
-//! structure some of whose samplers the stage does not read is refused
+//! the structure's samplers numbered together, field by field, its
+//! unread ones too (lower_samplers.rs `opaque_indices`); an array of
+//! structures some of whose samplers the stage does not read is refused
 //! ([`struct_read_whole`]).
 //!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
@@ -441,8 +442,19 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
 /// structures whole only when its last element is read; the split
 /// variables the translation makes are each one sampler variable
 /// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
-/// would shrink. So a structure some of whose samplers no look-up of the
-/// stage reads is refused, not numbered differently from Mesa.
+/// would shrink. So an array of structures some of whose samplers no
+/// look-up of the stage reads is refused, not numbered differently from
+/// Mesa.
+///
+/// A structure that is no array (`u.m`, `u.s[1].m`, `u.m[2]`) is not
+/// resized by `update_array_sizes` (it resizes a variable that is a 1D
+/// array, gl_nir_link_uniforms.c:203-206; Mesa's variable is the
+/// structure, the split comes after the link), and its samplers take
+/// their indices all together while one of them is read: the split
+/// variables of the unread ones, made with the others
+/// ([`Tx::struct_samplers`]) and dropped by the dead-variable pass, still
+/// take theirs (lower_samplers.rs `opaque_indices`), and none is resized
+/// (link_uniforms.rs `update_array_sizes`).
 ///
 /// A structure that holds values of the block too is the translation's
 /// whole variable with its sampler fields (struct_uniforms.rs), which
@@ -454,6 +466,11 @@ fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> 
     for l in looks {
         let d = m.uniforms[usize::from(l.uniform)];
         if !d.name.contains('.') || reads_values(m, root_of(d.name)) {
+            continue;
+        }
+        /* a structure, not an array of structures: Mesa numbers its
+         * unread samplers too, and so does opaque_indices */
+        if d.name.as_bytes().get(root_of(d.name).len()) == Some(&b'.') {
             continue;
         }
         for (j, u) in struct_rows(m, root_of(d.name)) {

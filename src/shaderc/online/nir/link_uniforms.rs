@@ -183,6 +183,13 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         if var.mode != mode::UNIFORM || var.ty.array == 0 {
             continue;
         }
+        /* a sampler split out of a structure (from_ir/tex.rs): Mesa's
+         * variable here is the structure, which is no 1D array of the
+         * member (:203-206); an array of structures is read whole or
+         * refused before (tex.rs `struct_read_whole`) */
+        if var.name.starts_with(super::lower_samplers::SPLIT_PREFIX) {
+            continue;
+        }
         let size = var.ty.array;
         /* :222-240: the largest of the stages' last bits; a stage that
          * reaches the size keeps it */
