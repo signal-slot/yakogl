@@ -1,0 +1,60 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r0 = V2F32_TO_V2F16 r0, r1
+	*         _.h00 = FCMP.v2f16.ne.m1 fau.x.h00, t.h00
+	+         r1 = SWZ.v2i16 t.h00
+	* NOP
+	+         r4 = MUX.v2i16.int_zero fau.x, r0, t1
+	* NOP
+	+         r2 = V2F32_TO_V2F16 r2, r3
+	* NOP
+	+         r1 = MUX.v2i16.int_zero fau.x, r0.h10, r1
+
+id(0) nbb
+	* NOP
+	+         r0 = FADD.v2f16 r4, r0
+	*         _.h00 = FCMP.v2f16.eq.m1 fau.x.h00, t.h00
+	+         r3 = SWZ.v2i16 t.h00
+	* NOP
+	+         r0 = MUX.v2i16.int_zero r4, r0, t1
+	*         _.h00 = FADD.v2f16 r1, r2
+	+         _.h00 = MUX.v2i16.int_zero r1, t, r3
+	*         r3 = F16_TO_F32 t1.h00
+	+         _.h00 = F16_TO_F32 t1.h11
+	* NOP
+	+         _.h00 = FRCP.f32 t1
+	*         r2 = F16_TO_F32 r0.h00
+	+         _.h00 = FMAX.f32.nan_suppress t1, fau.y
+	* NOP
+	+         r1 = FMIN.f32.nan_suppress t1, fau.x
+c700000047000000 
+
+id(0) wait(0 ) nbb r_uncond
+	*         r2 = FMA.f32 r2, r1, t.neg
+	+         _.h00 = F16_TO_F32 r0.h11
+	*         r0 = FMA.f32 t1, r1, t.neg
+	+ NOP
+	*         r3 = FMA.f32 r3, r1, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r2, fau.x, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32 r0, fau.x, fau.y
+	+         r4 = MOV.i32 t0
+	*         _.h00 = FMA.f32 r3, fau.x, fau.y
+	+         r5 = MOV.i32 t0
+	*         r6 = MOV.i32 t0
+	+         r7 = MOV.i32 r1
+	* NOP
+	+         ST_CVT.f32.v4 r4:r5:r6:r7, r58, r59, fau.y
+105e00000000000 
+
+}
+slot 0 reads: r4 r5 r6 r7
+
+

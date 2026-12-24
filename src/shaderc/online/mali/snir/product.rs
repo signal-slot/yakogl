@@ -391,12 +391,12 @@ fn slot_varying(
 /// in two bytes and its bytes. The stage's parse, which the names are read
 /// from, is given back (a run holds both stages' lists through all its
 /// steps).
-struct Fp16<'a> {
+pub(super) struct Fp16<'a> {
     names: &'a [u8],
 }
 
 impl<'a> Fp16<'a> {
-    fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
+    pub(super) fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
         use crate::shaderc::online::ast::Precision;
         let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
         let mark = a.used();
@@ -440,7 +440,7 @@ impl<'a> Fp16<'a> {
 /// (`powervr::abi::with_attrib_map`), whose rows say where each declared
 /// attribute went. The module stays at the source's locations: two
 /// attributes the map binds to one location are two variables there.
-fn front<'a>(
+pub(super) fn front<'a>(
     stage: u32,
     glsl: &[u8],
     map: Option<&ShcAttribMap>,
@@ -474,7 +474,7 @@ fn front<'a>(
 /// (`Shader::instrs_to_far_end`), and it stays there: for the run's own
 /// stage, whose passes grow it further, and for the other stage until its
 /// passes ahead of the link are done ([`ahead_of_link`]).
-fn at_ssa<'r, 'a>(
+pub(super) fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
@@ -527,7 +527,7 @@ const ARCH: u32 = 10;
 /// allocated before the shader was translated, so that the shader stays
 /// the arena's top; a shader with more varying variables than `room`
 /// holds gets a list of its own.
-fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+pub(super) fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();
@@ -636,7 +636,7 @@ fn run<'a>(
             let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
-                Variant::Varying => 0,
+                Variant::Varying | Variant::None => 0,
             };
             Ok(Run {
                 words: c.words,
@@ -871,6 +871,21 @@ fn stage_samplers(
     Samplers::of(sh, b, m, textures, cube)
 }
 
+/// [`Samplers::of`] for the arch-7 compile (snir/product_bifrost.rs): the
+/// sampler bindings of descriptor indices 0 to the highest one read, of
+/// the stage `sh` whose sampler uniforms the link indexed as `b`, from its
+/// front-end module `m`; the same rule and the same refusals.
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub(super) fn sampler_bindings(
+    sh: &Shader,
+    b: &Bindings,
+    m: &ir::Module<'_>,
+    textures: u64,
+) -> R<([u8; MAX_LOOK_UPS], usize)> {
+    let s = Samplers::of(sh, b, m, textures, 0)?;
+    Ok((s.binding, s.n))
+}
+
 /// The generic slots of `layout` (the vertex shader's varying layout) as
 /// the record's slots: one per slot, at its byte offset, its 32-bit words.
 /// The frame's varying size is the largest end of them
@@ -940,6 +955,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             program: 0,
             awaits_program: None,
             tls_size: 0,
+            arch7: None,
         },
         fau,
         ubo: old_select::UboLayout::NONE,

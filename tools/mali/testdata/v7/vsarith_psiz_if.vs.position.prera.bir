@@ -1,0 +1,33 @@
+block0 {
+32      %42 = MOV.i32 r62
+32      %41 = MOV.i32 r61
+32x4    %2 = LD_ATTR_IMM.f32.v4 %41, %42, attribute_index:1
+32      %43, %44, %45, %46 = SPLIT.i32 %2
+32      %3 = FADD.f32 #0x40000000, %43^
+32      %5 = FMA.f32 #0x40a00000, %44^, #0x0.neg
+32x4    %6 = LD_ATTR_IMM.f32.v4 %41, %42, attribute_index:0
+32      %48, %49, %50, %51 = SPLIT.i32 %6^
+32      %7 = FCMP.f32.lt.m1 #0x0, %48
+32      %8 = MUX.i32.int_zero %5^, %3^, %7^
+32      %9 = FRCP.f32 %51^
+32      %11 = FMAX.f32.nan_suppress %9^, #0xc7000000
+32      %13 = FMIN.f32.nan_suppress %11^, #0x47000000
+32      %14 = FMA.f32 %48^, %13, #0x0.neg
+32      %15 = FMA.f32 %49^, %13, #0x0.neg
+32      %16 = FMA.f32 %50^, %13, #0x0.neg
+32      %21 = FMA.f32 %14^, u0, u0[1]
+32      %22 = FMA.f32 %15^, u1, u1[1]
+32      %23 = FMA.f32 %16^, u2, u2[1]
+32      %25 = FMAX.f32.nan_suppress %8^, #0x3f800000
+32x3    %28 = LEA_ATTR_IMM.f32 %41, %42, attribute_index:0
+32      %63, %64, %65 = SPLIT.i32 %28^
+32x4    %31 = COLLECT.i32 %21^, %22^, %23^, %13^ 
+        ST_CVT.f32.v4 %31^, %63^, %64^, %65^
+32x3    %32 = LEA_ATTR_IMM.f32 %41, %42, attribute_index:1
+32      %66, %67, %68 = SPLIT.i32 %32^
+        ST_CVT.f32 %25^, %66^, %67^, %68^
+32x3    %36 = LEA_ATTR_IMM.f32 %41^, %42^, attribute_index:2
+32      %70, %71, %72 = SPLIT.i32 %36^
+        ST_CVT.f32.v4 %2^, %70^, %71^, %72^
+}
+

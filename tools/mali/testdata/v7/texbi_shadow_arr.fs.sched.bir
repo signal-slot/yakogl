@@ -1,0 +1,51 @@
+
+block0 {
+id(0) nbb
+	*         _.h00 = FMA.v2f16 r0, fau.x.h00, fau.x.h00
+	+ NOP
+	*         r1 = F16_TO_F32 t0.h00
+	+         r0 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 fau.x.h00
+	+         _.h00 = F32_TO_U32 t
+	*         _.h00 = MOV.i32 fau.y
+	+         _.h00 = MOV.i32 t1
+	*         r2 = MOV.i32 t0
+	+         r3 = MOV.i32 t1
+	* NOP
+	+         r2:r3 = TEXC.skip r2:r3, r1, r0, fau.y, sr_count:2, sr_count_2:0
+3f00000000003800 107b780000000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.x.h00
+	* NOP
+	+         _.h00 = FADD.v2f16 fau.x.h00, t1.h00
+	*         _.h00 = F16_TO_F32 t1.h00
+	+         _.h00 = F32_TO_U32 t
+	*         _.h00 = MOV.i32 fau.y
+	+         _.h00 = MOV.i32 t1
+	*         r4 = MOV.i32 t0
+	+         r5 = MOV.i32 t1
+	* NOP
+	+         r4:r5 = TEXC.skip r4:r5, r0, r1, fau.y, sr_count:2, sr_count_2:0
+3e80000000003c00 107b780000000000 
+
+id(0) wait(6 ) nbb td
+	* NOP
+	+         r60 = ATEST r60, r3.h00, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r1 = MKVEC.v2i16 r2.h00, r4.h00
+	*         _.h00 = FMA.v2f16 r2.h00, r4.h00, t.neg
+	+         _.h00 = MKVEC.v2i16 t.h00, fau.y.h00
+	*         r0 = MOV.i32 r1
+	+         r1 = MOV.i32 t1
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+3c0000000000 
+
+}
+slot 0 reads: r0 r1
+
+

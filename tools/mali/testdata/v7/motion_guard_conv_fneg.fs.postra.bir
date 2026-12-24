@@ -1,0 +1,9 @@
+block0 {
+        r0 = MOV.i32 #0x3c00.h00
+        r60 = ATEST r60, r0.h00, atest-param
+        r0 = LD_VAR_FLAT_IMM.f16 , index:0
+        r0 = U16_TO_U32 r0.h00
+        r1 = MOV.i32 #0x3c000000
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

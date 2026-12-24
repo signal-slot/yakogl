@@ -1,0 +1,52 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0xb2ca73ad, 0xdf86fab6, 0x124b375d, 0xa9f41b47, 0xb6a68990, 0xbbe0c5ed, 0x51676ca7, 0xb1f8bfc0}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 16
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_coords (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec2 tt (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32     %1 = deref_var &gl_Position (shader_out highp vec4)
+    32     %2 = deref_var &a_position (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+                @store_deref (%1, %3) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &v_coords (shader_out mediump vec4)
+    32     %5 = deref_var &a_coords (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+                @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32     %7 = mov %0 (0x0)
+    32     %8 = deref_var &a_coords (shader_in highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32    %10 = mov %9.x
+    1     %11 = flt %7, %10 // preserve:inf
+                // succs: b1 b2
+    if %11 {
+        block b1:   // preds: b0
+        32    %12 = deref_var &tt (shader_out mediump vec2)
+        32    %13 = deref_var &a_coords (shader_in highp vec4)
+        32x4  %14 = @load_deref (%13) (access=none)
+        32    %15 = mov %14.y
+        32x2  %16 = mov %15.xx
+        32    %17 = mov %16.x
+        32x2  %18 = mov %17.xx
+                    @store_deref (%12, %18) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+
