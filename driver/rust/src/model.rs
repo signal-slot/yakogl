@@ -127,6 +127,9 @@ struct State {
     regs: BTreeMap<(&'static str, u32), u32>,
     log: Vec<Access>,
     faults: Faults,
+    /// What the GC's IDLE_STATE reads instead of all idle, when set
+    /// ([`Model::set_gc_idle_state`]).
+    gc_idle_state: Option<u32>,
     /// Reads of PWMCR left until a software reset completes.
     swr_reads_left: u32,
     /// Sample words in the PWM FIFO (PWMSR.FIFOAV).
@@ -300,7 +303,9 @@ impl Model {
                     | if gack { GPUMIX_ADB_ACK } else { 0 }
             }
             (GC, GC_IDLE_STATE) => {
-                if s.faults.gc_never_idle {
+                if let Some(v) = s.gc_idle_state {
+                    v
+                } else if s.faults.gc_never_idle {
                     0x7fff_fff2
                 } else {
                     0x7fff_ffff
@@ -416,6 +421,14 @@ impl Model {
         for g in [CCM_CCGR70, CCM_CCGR87] {
             assert!(Model::value(s, CCM, g) & 3 == 3, "GC {what} {off:#x} with gate {g:#x} closed");
         }
+    }
+
+    /// From now on the GC's IDLE_STATE reads `v` (`None`: the default
+    /// answer again). The model runs no command stream: a test sets what the
+    /// GPU would report, e.g. 0x7ffffffe, the FE alone busy while it spins in
+    /// the ring's WAIT/LINK loop.
+    pub fn set_gc_idle_state(&self, v: Option<u32>) {
+        self.0.borrow_mut().gc_idle_state = v;
     }
 
     /// Mark PU domains powered (the state a test starts from).

@@ -368,7 +368,9 @@ pub struct HwOptions {
     /// [`super::cmdbuf::ring_init_with`] puts the job
     /// ([`super::flop_reset`], galcore's encoding) into the ring right
     /// after the idle loop is running and waits for the front end to come
-    /// back to its idle loop with every module idle. Every ring init runs
+    /// back to its idle loop with every module but the front end idle (the
+    /// FE spinning there reads busy; [`super::cmdbuf::WAITLINK_IDLE_MASK`]).
+    /// Every ring init runs
     /// it: the bring-up's, a recovery's (`reset_reinit`) and a power cycle's
     /// (`gc_reinit`), before any client's submit. Nothing else changes; no
     /// register write is added. Off: the ring is what it always was.
