@@ -50,6 +50,7 @@ mod fcflow_r0;
 mod fne_order;
 mod fopform_s0;
 mod frag20;
+mod fsarith2_6;
 mod fsignc;
 mod fsopform;
 mod fspair;
