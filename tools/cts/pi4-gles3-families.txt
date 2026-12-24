@@ -135,3 +135,6 @@ v3d-oom-int-clear-refused	dEQP-GLES3.functional.fragment_ops.scissor.clear_int_b
 # 'Program(NotYet("a flat varying past input 31"))': the link fails and dEQP reports an
 # array capture as NotSupported.
 v3d-ns-gap-tf-flat-varying-past-31	dEQP-GLES3.functional.transform_feedback.random_full_array_capture.*	Capturing arrays is not supported
+# V3D 4.2 ldvary C-term / r5 clash: a uniform load placed in r5 while an ldvary's C term was unread
+# (mat2 widened to mat4, bool_ivec2 combined into a 3-vector); slice 84bc7a3e-rows32-47, tests/es3_v3d_conv_cterm.rs.
+v3d-conv-ldvary-r5-image	dEQP-GLES3.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment,dEQP-GLES3.functional.shaders.conversions.vector_combine.bool_ivec2_to_ivec3_fragment,dEQP-GLES3.functional.shaders.conversions.vector_combine.bool_ivec2_to_uvec3_fragment	Image comparison failed	1f389f2a8
