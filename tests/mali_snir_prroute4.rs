@@ -40,12 +40,16 @@
 //!   program for the same shader, byte for byte, and its record's
 //!   `cube_layers` is its `cube_samplers`.
 //!
+//! uniform_api.random.13 reads no cube in its vertex shader
+//! (`Prr4::vertex_cube`): it was declined because its fragment translation
+//! needed more than the product's scratch (`SCRATCH_BYTES`; its runs
+//! peaked at about 3.7 MB on a 64 MiB arena); at 9bd0a9b13 it fits and is
+//! Mesa's words.
+//!
 //! [`LEFT`] holds the programs of the contract the product still declines
 //! for another cause, with the path's refusal in the product's scratch:
-//! uniform_api.random.13's fragment translation needs more scratch than
-//! the product's runs have (its runs peak at about 3.7 MB on a 64 MiB
-//! arena), and struct_array_dynamic_index_fragment loads from the uniform
-//! block in memory, whose layout the path's record does not keep.
+//! struct_array_dynamic_index_fragment loads from the uniform block in
+//! memory, whose layout the path's record does not keep.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -72,34 +76,39 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 /// (dEQP-GLES2.functional.<case>), the reference's name after
 /// `deqp_snir_prr4_`, and whether the draw set its struct members
 /// (`mali_ref::differences_members`: gl_ref.py's `--uniform-values` sets
-/// them by their dEQP names; `--zero-uniforms` sets none).
+/// them by their dEQP names; `--zero-uniforms` sets none), and whether
+/// its vertex shader reads a cube (the six-layer read of a `report-es2`
+/// build).
 struct Prr4 {
     cases: &'static str,
     name: &'static str,
     members_set: bool,
+    vertex_cube: bool,
 }
 
 /// The programs the product takes from the path; the program key in the
 /// comment.
-const PRR4: &[Prr4] = &[/* 8fea1f1d62aa4d55 */ Prr4 {
-    cases: "uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_both",
-    name: "bss_both_init",
-    members_set: false,
-}];
+const PRR4: &[Prr4] = &[
+    /* 8fea1f1d62aa4d55 */
+    Prr4 {
+        cases: "uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_both",
+        name: "bss_both_init",
+        members_set: false,
+        vertex_cube: true,
+    },
+    /* 772e4fdc67a94d0d: its fragment translation fits the product's
+     * scratch since it was listed in LEFT */
+    Prr4 { cases: "uniform_api.random.13", name: "uapi_random_13", members_set: true, vertex_cube: false },
+];
 
 /// The programs of the contract the product still declines: the program,
 /// the reference's name, and a piece of the path's refusal in the
 /// product's scratch. One that compiles moves to [`PRR4`].
-const LEFT: &[(&str, &str, &str)] = &[
-    /* 772e4fdc67a94d0d */
-    ("uniform_api.random.13", "uapi_random_13", "the scratch arena ran out"),
-    /* 1b27dee266c31ad7 */
-    (
-        "shaders.struct.uniform.struct_array_dynamic_index_fragment",
-        "sadi_fragment",
-        "a uniform load from memory (the record's block layout is not made)",
-    ),
-];
+const LEFT: &[(&str, &str, &str)] = &[/* 1b27dee266c31ad7 */ (
+    "shaders.struct.uniform.struct_array_dynamic_index_fragment",
+    "sadi_fragment",
+    "a uniform load from memory (the record's block layout is not made)",
+)];
 
 fn reference(name: &str) -> String {
     format!("deqp_snir_prr4_{name}")
@@ -270,7 +279,7 @@ fn the_product_takes_both_records_from_the_path() {
         match (MaliShader::of(&v), MaliShader::of(&f)) {
             (Some(vr), Some(fr)) if fr.program != 0 && vr.program == fr.program => {
                 let want = if LAYERS { vr.cube_samplers } else { 0 };
-                if vr.cube_samplers == 0 || vr.cube_layers != want {
+                if (vr.cube_samplers != 0) != p.vertex_cube || vr.cube_layers != want {
                     bad.push(format!(
                         "{} ({name}): the vertex record's cube_samplers {:#x}, cube_layers {:#x}, not {want:#x}",
                         p.cases, vr.cube_samplers, vr.cube_layers
@@ -305,7 +314,7 @@ fn in_an_es2_build_the_vertex_program_is_the_old_path_s_six_layer_read() {
     }
     let _one = serial();
     let mut bad = Vec::new();
-    for p in PRR4 {
+    for p in PRR4.iter().filter(|p| p.vertex_cube) {
         let name = reference(p.name);
         let r = mali_ref::Reference::load(&name);
         let old = match compile(SHC_STAGE_VERTEX, &r.vs) {
