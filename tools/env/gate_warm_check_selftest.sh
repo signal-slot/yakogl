@@ -157,8 +157,11 @@ grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own n
   [ "$(grep -c 'uses: \./\.github/actions/gate-env$' "$here/../../.github/workflows/gate.yml")" -ge 2 ] &&
   ok "gate.yml: check and image build the marked entries through the one action" ||
   bad "gate.yml: check and image must both use the action, which holds --build-job"
-grep -Eq 'tools/env/gate-warm-check\.sh( --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
-  ! grep -Eq 'gate-warm-check\.sh [^-]' "$gy" &&
+# every call passes options with a quoted value each (--base-toml,
+# --generations, --stamp), never an entry name of its own
+calls=$(grep -E '^[^#]*tools/env/gate-warm-check\.sh' "$gy")
+[ -n "$calls" ] &&
+  ! grep -Evq 'tools/env/gate-warm-check\.sh( --[a-z-]+ "[^"]*")*$' <<<"$calls" &&
   ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
 run "$tmp/warm" "$here/../cts/deps.toml"
 [ "$rc" != 2 ] && ok "the real deps.toml's job_built marks load" || bad "the real deps.toml: exit 2" "$out"
