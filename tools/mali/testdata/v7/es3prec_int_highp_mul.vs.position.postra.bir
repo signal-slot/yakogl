@@ -1,0 +1,19 @@
+block0 {
+        r0 = IADD.s32 r61, u2
+        r1 = LSHIFT_OR.i32 r0, #0x0, #0x1.b0
+        r1 = LSHIFT_AND.i32 r1, #0x2, #0x0.b0
+        r1 = S32_TO_F32 r1
+        r0 = LSHIFT_AND.i32 r0, #0x2, #0x0.b0
+        r0 = S32_TO_F32 r0
+        r1 = FMA.f32 r1, #0x40000000, #0xbf800000
+        r0 = FMA.f32 r0, #0x40000000, #0xbf800000
+        r1 = FMA.f32 r1, u0, u0[1]
+        r0 = FMA.f32 r0, u1, u1[1]
+        r2 = MOV.i32 #0x3f800000
+        r3 = MOV.i32 r1
+        r4 = MOV.i32 r0
+        r5 = MOV.i32 u2[1]
+        r6 = MOV.i32 r2
+        ST_CVT.f32.v4 r3:r4:r5:r6, r58, r59, #0x105e000
+}
+
