@@ -1423,16 +1423,8 @@ fn fs_outputs_refusals() {
         "FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"
     );
     assert_eq!(
-        outputs_refusal(one_store("FRAG_RESULT_DATA1", "float32", 4), false),
-        "a colour output other than the first (gl_FragData[n], n > 0)"
-    );
-    assert_eq!(
-        outputs_refusal(one_store("FRAG_RESULT_DATA0", "int32", 4), false),
-        "a colour output that is not a 16- or 32-bit float"
-    );
-    assert_eq!(
-        outputs_refusal(one_store("FRAG_RESULT_DATA0", "float32", 3), false),
-        "a colour store of fewer than 4 components or not at x"
+        outputs_refusal(one_store("FRAG_RESULT_DATA0", "int16", 4), false),
+        "a colour output that is not a 16- or 32-bit float or a 32-bit integer"
     );
     const NOTHING: &str = r"impl main {
     block b0:  // preds:
@@ -1442,6 +1434,29 @@ fn fs_outputs_refusals() {
 }
 ";
     assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour store");
+}
+
+/// gl_FragData[1] alone and an integer colour are lowered
+/// (pan_nir_lower_fs_outputs.c:90-203): render target 1's descriptor and
+/// location, the colour's type, an alpha of 1.0 when colour 0 is not a
+/// float or not written. Mesa's prints of
+/// deqp_audit_o_fragdata_valid_dynamic_index and intuni_intrt hold the
+/// pass end to end.
+#[test]
+fn fs_outputs_of_another_target_and_an_integer_colour() {
+    for (location, ty, rt) in [("FRAG_RESULT_DATA1", "float32", 1), ("FRAG_RESULT_DATA0", "int32", 0)] {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Fragment, one_store(location, ty, 4));
+        assert_eq!(pan_nir_lower_fs_outputs(&mut sh, false), Ok(true));
+        let text = printed(&mut sh);
+        assert!(!text.contains("@store_output"), "{text}");
+        assert!(text.contains(&std::format!("@load_blend_descriptor_pan (base={rt})")), "{text}");
+        assert!(text.contains(&std::format!("io location={location} slots=1, src_type={ty})")), "{text}");
+        /* no alpha default: colour 0 is not a float, or not written */
+        assert!(!text.contains("wrmask=w"), "{text}");
+        assert!(text.contains("load_const (0x3f800000 = 1.000000"), "{text}");
+    }
 }
 
 /// A shader without `store_output` that has the Panfrost output
