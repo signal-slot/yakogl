@@ -546,7 +546,7 @@ fn run<'a>(
             memory_loads(&p)?;
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
-                Variant::Varying => 0,
+                Variant::Varying | Variant::None => 0,
             };
             Ok(Run {
                 words: c.words,
