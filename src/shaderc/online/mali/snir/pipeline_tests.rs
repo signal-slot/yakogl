@@ -48,7 +48,7 @@ pub(super) fn refusal(e: PassError) -> String {
 /// inputs and of the vertex shader's outputs (at the temporary places)
 /// and each varying's two places. `nir_opt_varyings` takes the other
 /// stage's shader itself.
-struct Link {
+pub(super) struct Link {
     fs_precision: Vec<(u8, u8)>,
     vs_precision: Vec<(u8, u8, u8)>,
     places: Vec<Place>,
@@ -129,7 +129,7 @@ fn front_loops(stage: u32, src: &str) -> Option<Loops> {
 /// same depths in the same order. Otherwise, when the front end has a
 /// do/while loop the flag would be a guess, and the shader is refused by
 /// name; without one there is no flag to set.
-fn mark_do_while(sh: &mut super::Shader, loops: &[(u32, bool)]) -> Result<(), String> {
+pub(super) fn mark_do_while(sh: &mut super::Shader, loops: &[(u32, bool)]) -> Result<(), String> {
     fn walk(sh: &super::Shader, l: CfList, depth: u32, out: &mut Vec<(u32, CfId)>) {
         let mut c = l.first;
         while !c.is_none() {
@@ -364,7 +364,7 @@ fn vertex_verdicts(
     [one(Variant::Position, position), one(Variant::Varying, varying)]
 }
 
-fn leak(s: String) -> &'static str {
+pub(super) fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
@@ -400,12 +400,12 @@ fn report(results: &[(String, [Verdict; 2])]) {
 
 /// A pair's prints at the `ssa` point, with its varyings at their
 /// temporary places, and its link facts.
-struct PairLink {
-    vs_ssa: String,
-    fs_ssa: String,
-    link: Link,
-    vs_loops: Loops,
-    fs_loops: Loops,
+pub(super) struct PairLink {
+    pub(super) vs_ssa: String,
+    pub(super) fs_ssa: String,
+    pub(super) link: Link,
+    pub(super) vs_loops: Loops,
+    pub(super) fs_loops: Loops,
 }
 
 /// The one place the tests take the varying link from: every test,
@@ -416,7 +416,7 @@ struct PairLink {
 /// with the varyings at their temporary places ([`at_temporary_places`])
 /// and the precisions each stage's print declares. `Err`: the refusal of
 /// both stages.
-fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
+pub(super) fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
     /* An attribute the print reads but does not declare: the link has
      * placed it before the print (gl_assign_attribute_or_color_locations,
      * gl_nir_linker.c:4108, before gl_nir_link_varyings' gl_nir_opts,
@@ -465,11 +465,11 @@ fn pair_verdicts_at(
 }
 
 /// The options of both stages' pipelines from a pair's link facts.
-fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
+pub(super) fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
     Options { arch: 10, link: varying_link(link) }
 }
 
-fn varying_link(link: &Link) -> VaryingLink<'_> {
+pub(super) fn varying_link(link: &Link) -> VaryingLink<'_> {
     VaryingLink {
         fs_precision: Some(&link.fs_precision),
         vs_precision: Some(&link.vs_precision),
@@ -518,7 +518,11 @@ fn run_fragment_at(p: &PairLink, trace: pipeline::Trace, arch: u32) -> Result<(S
 
 /// A print read by the test reader ([`parse::try_shader`]), or its
 /// refusal naming the stage and the form it does not read.
-fn read_back<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Result<super::Shader<'r, 'a>, String> {
+pub(super) fn read_back<'r, 'a>(
+    arena: &'r Arena<'a>,
+    stage: Stage,
+    text: &'static str,
+) -> Result<super::Shader<'r, 'a>, String> {
     parse::try_shader(arena, stage, text).map_err(|form| {
         format!("the test reader: a {} print: {form}", if stage == Stage::Vertex { "vertex" } else { "fragment" })
     })
@@ -963,12 +967,12 @@ fn the_fragment_pipeline_on_the_committed_references() {
 /// `SNIR_V7_TEXTS` (a directory `nir_refs.sh --gpu g31 --sha-dir` wrote,
 /// for a sweep over more pairs than are committed; a tool for the porting
 /// work, the committed run reads the tree's).
-fn arch7_dir() -> String {
+pub(super) fn arch7_dir() -> String {
     std::env::var("SNIR_V7_TEXTS").unwrap_or(concat!(repo_root!(), "/tools/mali/testdata/v7").to_string())
 }
 
 /// The names of the arch-7 references with the file `<name><ext>`.
-fn arch7_names(ext: &str) -> Vec<String> {
+pub(super) fn arch7_names(ext: &str) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(arch7_dir())
         .expect("the arch-7 reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(ext).map(String::from))
@@ -981,7 +985,7 @@ fn arch7_names(ext: &str) -> Vec<String> {
 
 /// A file of an arch-7 reference: the sources from `tools/mali/testdata`,
 /// Mesa's texts from [`arch7_dir`].
-fn arch7_read(name: &str, ext: &str) -> String {
+pub(super) fn arch7_read(name: &str, ext: &str) -> String {
     let path = match ext {
         "vert" | "frag" => format!("{}/tools/mali/testdata/{name}.{ext}", repo_root!()),
         _ => format!("{}/{name}.{ext}", arch7_dir()),

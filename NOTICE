@@ -184,6 +184,16 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (Apache-2.0), so Apache-2.0 AND MIT. tools/mali/isa-ref/:
       Mesa 25.0.7's pandecode output on the board (the shader blocks,
       unchanged) and Mesa 26.2.1's disassembly of the same words.
+      The Bifrost ISA (src/panfrost/compiler/bifrost/bifrost/ISA.xml,
+      Copyright (C) 2020 Collabora Ltd.):
+      src/shaderc/online/mali/bifrost_isa/table.rs: generated from ISA.xml
+      (through Mesa's bifrost_isa.py) by our
+      tools/mali/gen_bifrost_isa_rs.py (Apache-2.0), so Apache-2.0 AND MIT.
+      tools/mali/isa-ref/bifrost-cases.mesa-26.2.1.txt: Mesa 26.2.1's
+      Bifrost disassembly (gen_disasm.py's output on ISA.xml, with
+      bifrost/disassemble.c) of the words our encoder packs;
+      tools/mali/isa-ref/bifrost-clauses.mesa-26.2.1.txt: the same
+      disassembler's reading of the programs our clause packer packs.
 
    e4. Panfrost Bifrost/Valhall compiler and the shader NIR
       (src/shaderc/online/mali/, src/shaderc/online/nir/)
@@ -202,6 +212,20 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Collabora, Ltd. (nir_lower_blend.c, pan_blend.c, pan_blend_cso.c,
       pan_nir.h, bifrost_nir.c, bifrost_compile.c, bi_lower_swizzle.c,
       bi_lower_mkvec_swz.c, bifrost_nir_algebraic.py); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/bi_ir/ops.rs: generated from
+      src/panfrost/compiler/bifrost/IR_pseudo.xml, bifrost/ISA.xml and
+      valhall/ISA.xml, read through bifrost_isa.py as bi_opcodes.c.py,
+      bi_opcodes.h.py and bi_printer.c.py read them, by our
+      tools/mali/gen_bi_ir_ops_rs.py. Copyright (C) 2020-2024 Collabora,
+      Ltd. (IR_pseudo.xml, bifrost/ISA.xml, valhall/ISA.xml, bifrost_isa.py,
+      bi_opcodes.c.py, bi_opcodes.h.py, bi_printer.c.py); Copyright (C) 2026
+      Arm Ltd. (valhall/ISA.xml, bi_printer.c.py); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/bi_ir/early/swizzles.rs: generated from
+      src/panfrost/compiler/bifrost/IR_pseudo.xml and bifrost/ISA.xml,
+      read through bifrost_isa.py as bi_swizzles.c.py reads them, by our
+      tools/mali/gen_bi_swizzles_rs.py. Copyright (C) 2020-2025 Collabora,
+      Ltd. (IR_pseudo.xml, bifrost/ISA.xml, bifrost_isa.py,
+      bi_swizzles.c.py); Apache-2.0 AND MIT.
       src/shaderc/online/nir/opcodes.rs and
       src/shaderc/online/nir/intrinsics.rs: generated from
       src/compiler/nir/nir_opcodes.py, nir_intrinsics.py and the constants of

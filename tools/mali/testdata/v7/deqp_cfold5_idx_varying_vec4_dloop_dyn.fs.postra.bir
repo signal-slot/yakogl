@@ -1,0 +1,207 @@
+block0 {
+        r0 = MOV.i32 #0x2
+        r0 = ICMP.s32.m1.lt u2, r0
+        BRANCHZ.i16.eq r0.h00, #0x0 -> block5
+} -> block5 block1 
+
+block1 {
+        r0 = MOV.i32 #0x1
+        r0 = ICMP.s32.m1.lt u2, r0
+        BRANCHZ.i16.eq r0.h00, #0x0 -> block3
+} -> block3 block2  from block0
+
+block2 {
+        r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+        JUMP #0x0 -> block4
+} -> block4  from block1
+
+block3 {
+        r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+} -> block4  from block1
+
+block4 {
+        JUMP #0x0 -> block9
+} -> block9  from block2 block3
+
+block5 {
+        r0 = MOV.i32 #0x3
+        r0 = ICMP.s32.m1.lt u2, r0
+        BRANCHZ.i16.eq r0.h00, #0x0 -> block7
+} -> block7 block6  from block0
+
+block6 {
+        r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+        JUMP #0x0 -> block8
+} -> block8  from block5
+
+block7 {
+        r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+} -> block8  from block5
+
+block8 {
+} -> block9  from block6 block7
+
+block9 {
+        r0 = V2F32_TO_V2F16 r0, r0
+        r1 = V2F32_TO_V2F16 r1, r1
+        r2 = V2F32_TO_V2F16 r2, r2
+        r3 = V2F32_TO_V2F16 r3, r3
+        r4 = MOV.i32 #0x2
+        r4 = ICMP.s32.m1.lt u2[1], r4
+        BRANCHZ.i16.eq r4.h00, #0x0 -> block14
+} -> block14 block10  from block4 block8
+
+block10 {
+        r4 = MOV.i32 #0x1
+        r4 = ICMP.s32.m1.lt u2[1], r4
+        BRANCHZ.i16.eq r4.h00, #0x0 -> block12
+} -> block12 block11  from block9
+
+block11 {
+        r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+        JUMP #0x0 -> block13
+} -> block13  from block10
+
+block12 {
+        r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+} -> block13  from block10
+
+block13 {
+        JUMP #0x0 -> block18
+} -> block18  from block11 block12
+
+block14 {
+        r4 = MOV.i32 #0x3
+        r4 = ICMP.s32.m1.lt u2[1], r4
+        BRANCHZ.i16.eq r4.h00, #0x0 -> block16
+} -> block16 block15  from block9
+
+block15 {
+        r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+        JUMP #0x0 -> block17
+} -> block17  from block14
+
+block16 {
+        r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+} -> block17  from block14
+
+block17 {
+} -> block18  from block15 block16
+
+block18 {
+        r4 = V2F32_TO_V2F16 r4, r4
+        r5 = V2F32_TO_V2F16 r5, r5
+        r6 = V2F32_TO_V2F16 r6, r6
+        r7 = V2F32_TO_V2F16 r7, r7
+        r0 = MKVEC.v2i16 r0.h00, r1.h00
+        r1 = MKVEC.v2i16 r4.h00, r5.h00
+        r0 = FADD.v2f16 r0, r1
+        r1 = MKVEC.v2i16 r6.h00, r7.h00
+        r2 = MKVEC.v2i16 r2.h00, r3.h00
+        r1 = FADD.v2f16 r2, r1
+        r2 = MOV.i32 #0x2
+        r2 = ICMP.s32.m1.lt u3, r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block23
+} -> block23 block19  from block13 block17
+
+block19 {
+        r2 = MOV.i32 #0x1
+        r2 = ICMP.s32.m1.lt u3, r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block21
+} -> block21 block20  from block18
+
+block20 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+        JUMP #0x0 -> block22
+} -> block22  from block19
+
+block21 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+} -> block22  from block19
+
+block22 {
+        JUMP #0x0 -> block27
+} -> block27  from block20 block21
+
+block23 {
+        r2 = MOV.i32 #0x3
+        r2 = ICMP.s32.m1.lt u3, r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block25
+} -> block25 block24  from block18
+
+block24 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+        JUMP #0x0 -> block26
+} -> block26  from block23
+
+block25 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+} -> block26  from block23
+
+block26 {
+} -> block27  from block24 block25
+
+block27 {
+        r2 = V2F32_TO_V2F16 r2, r2
+        r3 = V2F32_TO_V2F16 r3, r3
+        r4 = V2F32_TO_V2F16 r4, r4
+        r5 = V2F32_TO_V2F16 r5, r5
+        r2 = MKVEC.v2i16 r2.h00, r3.h00
+        r0 = FADD.v2f16 r0, r2
+        r2 = MKVEC.v2i16 r4.h00, r5.h00
+        r1 = FADD.v2f16 r1, r2
+        r2 = MOV.i32 #0x2
+        r2 = ICMP.s32.m1.lt u3[1], r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block32
+} -> block32 block28  from block22 block26
+
+block28 {
+        r2 = MOV.i32 #0x1
+        r2 = ICMP.s32.m1.lt u3[1], r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block30
+} -> block30 block29  from block27
+
+block29 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+        JUMP #0x0 -> block31
+} -> block31  from block28
+
+block30 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+} -> block31  from block28
+
+block31 {
+        JUMP #0x0 -> block36
+} -> block36  from block29 block30
+
+block32 {
+        r2 = MOV.i32 #0x3
+        r2 = ICMP.s32.m1.lt u3[1], r2
+        BRANCHZ.i16.eq r2.h00, #0x0 -> block34
+} -> block34 block33  from block27
+
+block33 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+        JUMP #0x0 -> block35
+} -> block35  from block32
+
+block34 {
+        r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+} -> block35  from block32
+
+block35 {
+} -> block36  from block33 block34
+
+block36 {
+        r2 = V2F32_TO_V2F16 r2, r2
+        r3 = V2F32_TO_V2F16 r3, r3
+        r4 = V2F32_TO_V2F16 r4, r4
+        r5 = V2F32_TO_V2F16 r5, r5
+        r2 = MKVEC.v2i16 r2.h00, r3.h00
+        r0 = FADD.v2f16 r0, r2
+        r2 = MKVEC.v2i16 r4.h00, r5.h00
+        r1 = FADD.v2f16 r1, r2
+        r60 = ATEST r60, r1.h11, atest-param
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+} from block31 block35
+

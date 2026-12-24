@@ -21,6 +21,7 @@ generated: driver/src/v3d/generated/v3d_packet_v42_pack.h and driver/src/v3d/gen
            src/mali/genxml/v10.rs and v10_cases.rs, by our tools/mali/gen_pack_rs.py on src/panfrost/genxml/v10.xml (under "Used by" below);
            src/mali/genxml/v7.rs, v7_cases.rs and shared.rs, by our tools/mali/gen_pack_rs.py on src/panfrost/genxml/v7.xml and v10.xml (under "Used by" below);
            Mesa's v10_pack.h, by Mesa's gen_pack.py, in the build directory of src/mali/genxml/mesa_tests.rs only;
+           src/shaderc/online/mali/bifrost_isa/table.rs, by our tools/mali/gen_bifrost_isa_rs.py on src/panfrost/compiler/bifrost/bifrost/ISA.xml through bifrost_isa.py (under "Used by" below);
            src/shaderc/online/mali/isa/v10.rs, by our tools/mali/gen_isa_rs.py on src/panfrost/compiler/kraid/isa-v9-v14.xml and src/panfrost/compiler/bifrost/valhall/ISA.xml (under "Used by" below)
 patches: none
 local-changes: none (a change would be a patch under patches/, with its reason)
@@ -153,7 +154,16 @@ Used by (our adapters, outside third_party/):
                              bifrost_gen_disasm.c that
                              `python3 gen_disasm.py bifrost/ISA.xml` writes,
                              needs mako); generator input and reference only,
-                             nothing in a product build
+                             nothing in a product build: our generated
+                             src/shaderc/online/mali/bifrost_isa/table.rs (the
+                             Bifrost instruction table, ISA.xml read through
+                             bifrost_isa.py):
+                               python3 tools/mali/gen_bifrost_isa_rs.py src/panfrost/compiler/bifrost
+                             (tools/gate/rows/mali-bifrost-isa.sh regenerates
+                             it and requires the committed bytes); the
+                             disassembler prints the references
+                             tools/mali/isa-ref/bifrost-{cases,clauses}.mesa-26.2.1.txt
+                             (tools/mali/bi_disasm_ref.sh)
   include/drm-uapi/panfrost_drm.h
                              the Panfrost kernel interface of the Mali-G31
                              (includes drm.h, vendored above)

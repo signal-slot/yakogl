@@ -1,0 +1,81 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000000)
+16x2 %2 = @load_var_pan (%1 (0x0), %0) (dest_type=float16, io location=32 slots=1 mediump)
+32 %3 = f2i32 %2.x
+32 %4 = f2i32 %2.y
+32 %5 = iabs %3
+32 %6 = iabs %4
+32 %7 = ixor %3, %4
+32 %8 = u2f32 %6 // exact
+32 %9 = frcp %8 // exact
+32 %10 = load_const (0x4f7ffffe = 4.294967e+09)
+32 %11 = fmul %9, %10 (4.294967e+09) // exact
+32 %12 = f2u32 %11 // exact
+32 %13 = imul %6, %12
+32 %14 = ineg %13
+32 %15 = extract_u16 %12, %1 (0x0)
+32 %16 = extract_u16 %14, %1 (0x0)
+32 %17 = load_const (0x00000001)
+32 %18 = extract_u16 %12, %17 (0x1)
+32 %19 = extract_u16 %14, %17 (0x1)
+32 %20 = imul %15, %16
+32 %21 = imul %15, %19
+32 %22 = imul %18, %16
+32 %23 = imul %18, %19
+32 %24 = extract_u16 %20, %17 (0x1)
+32 %25 = iadd %22, %24
+32 %26 = extract_u16 %25, %1 (0x0)
+32 %27 = extract_u16 %25, %17 (0x1)
+32 %28 = iadd %21, %26
+32 %29 = extract_u16 %28, %17 (0x1)
+32 %30 = iadd %29, %27
+32 %31 = iadd %23, %30
+32 %32 = iadd %12, %31
+32 %33 = extract_u16 %5, %1 (0x0)
+32 %34 = extract_u16 %32, %1 (0x0)
+32 %35 = extract_u16 %5, %17 (0x1)
+32 %36 = extract_u16 %32, %17 (0x1)
+32 %37 = imul %33, %34
+32 %38 = imul %33, %36
+32 %39 = imul %35, %34
+32 %40 = imul %35, %36
+32 %41 = extract_u16 %37, %17 (0x1)
+32 %42 = iadd %39, %41
+32 %43 = extract_u16 %42, %1 (0x0)
+32 %44 = extract_u16 %42, %17 (0x1)
+32 %45 = iadd %38, %43
+32 %46 = extract_u16 %45, %17 (0x1)
+32 %47 = iadd %46, %44
+32 %48 = iadd %40, %47
+32 %49 = imul %48, %6
+32 %50 = isub %5, %49
+32 %51 = uge_pan %50, %6
+32 %52 = b2i32 %51
+32 %53 = iadd %48, %52
+32 %54 = isub %50, %6
+32 %55 = bcsel_pan %51, %54, %50
+32 %56 = uge_pan %55, %6
+32 %57 = b2i32 %56
+32 %58 = iadd %53, %57
+32 %59 = ineg %58
+32 %60 = ilt_pan %7, %1 (0x0)
+32 %61 = bcsel_pan %60, %59, %58
+32 %62 = i2f32 %61
+16 %63 = f2f16 %62
+16 %64 = load_const (0x291f = 0.040009)
+16 %65 = load_const (0x0000 = 0.000000)
+16 %66 = load_const (0x3c00 = 1.000000)
+16x2 %67 = vec2 %63, %65 (0x0)
+16x2 %68 = ffma %67, %64 (0.040009).xx, %66 (1.000000).xx
+32 %69 = @load_cumulative_coverage_pan
+16 %70 = load_const (0x3c29 = 1.040039)
+32 %71 = @atest_pan (%69, %70 (1.040039))
+64 %72 = @load_blend_descriptor_pan (base=0)
+16x4 %73 = vec4 %68.x, %68.y, %66 (0x3c00), %70 (0x3c29)
+@blend_pan (%71, %72, %73) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

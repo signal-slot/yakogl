@@ -1,0 +1,536 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x44cb535a, 0xf127f024, 0xf562320f, 0xf334099d, 0xbd19492a, 0x5892f118, 0x6622adcb, 0xc2e12254}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x20
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none mediump int ui_zero (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_one (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_three (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4[40] arr
+    block b0:    // preds:
+    16x4    %0 = load_const (0x0000, 0x0000, 0x0000, 0x0000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32      %1 = load_const (0x00000004 = 0.000000)
+    32      %2 = load_const (0x00000000 = 0.000000)
+    32x4    %3 = load_const (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000) = (0.125000, 0.250000, 0.500000, 1.000000)
+    32      %4 = load_const (0x00000001 = 0.000000)
+    32x4    %5 = load_const (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000) = (0.125000, 0.250000, 0.500000, 1.000000)
+    32      %6 = load_const (0x3f000000 = 0.500000)
+    32      %7 = load_const (0x00000002 = 0.000000)
+    32x4    %8 = load_const (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000) = (0.125000, 0.250000, 0.500000, 1.000000)
+    32      %9 = load_const (0x3e800000 = 0.250000)
+    32     %10 = load_const (0x00000003 = 0.000000)
+    32x4   %11 = load_const (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000) = (0.125000, 0.250000, 0.500000, 1.000000)
+    32     %12 = load_const (0x3e000000 = 0.125000)
+    32     %13 = load_const (0x00000004)
+    32     %14 = load_const (0x00000001)
+    32x4   %15 = load_const (0x40800000, 0x40800000, 0x40800000, 0x40800000) = (4.000000, 4.000000, 4.000000, 4.000000)
+    32     %16 = load_const (0x00000001)
+    32x4   %17 = load_const (0x40a00000, 0x40a00000, 0x40a00000, 0x40a00000) = (5.000000, 5.000000, 5.000000, 5.000000)
+    32     %18 = load_const (0x00000001)
+    32x4   %19 = load_const (0x40c00000, 0x40c00000, 0x40c00000, 0x40c00000) = (6.000000, 6.000000, 6.000000, 6.000000)
+    32     %20 = load_const (0x00000001)
+    32x4   %21 = load_const (0x40e00000, 0x40e00000, 0x40e00000, 0x40e00000) = (7.000000, 7.000000, 7.000000, 7.000000)
+    32     %22 = load_const (0x00000001)
+    32x4   %23 = load_const (0x41000000, 0x41000000, 0x41000000, 0x41000000) = (8.000000, 8.000000, 8.000000, 8.000000)
+    32     %24 = load_const (0x00000001)
+    32x4   %25 = load_const (0x41100000, 0x41100000, 0x41100000, 0x41100000) = (9.000000, 9.000000, 9.000000, 9.000000)
+    32     %26 = load_const (0x00000001)
+    32x4   %27 = load_const (0x41200000, 0x41200000, 0x41200000, 0x41200000) = (10.000000, 10.000000, 10.000000, 10.000000)
+    32     %28 = load_const (0x00000001)
+    32x4   %29 = load_const (0x41300000, 0x41300000, 0x41300000, 0x41300000) = (11.000000, 11.000000, 11.000000, 11.000000)
+    32     %30 = load_const (0x00000001)
+    32x4   %31 = load_const (0x41400000, 0x41400000, 0x41400000, 0x41400000) = (12.000000, 12.000000, 12.000000, 12.000000)
+    32     %32 = load_const (0x00000001)
+    32x4   %33 = load_const (0x41500000, 0x41500000, 0x41500000, 0x41500000) = (13.000000, 13.000000, 13.000000, 13.000000)
+    32     %34 = load_const (0x00000001)
+    32x4   %35 = load_const (0x41600000, 0x41600000, 0x41600000, 0x41600000) = (14.000000, 14.000000, 14.000000, 14.000000)
+    32     %36 = load_const (0x00000001)
+    32x4   %37 = load_const (0x41700000, 0x41700000, 0x41700000, 0x41700000) = (15.000000, 15.000000, 15.000000, 15.000000)
+    32     %38 = load_const (0x00000001)
+    32x4   %39 = load_const (0x41800000, 0x41800000, 0x41800000, 0x41800000) = (16.000000, 16.000000, 16.000000, 16.000000)
+    32     %40 = load_const (0x00000001)
+    32x4   %41 = load_const (0x41880000, 0x41880000, 0x41880000, 0x41880000) = (17.000000, 17.000000, 17.000000, 17.000000)
+    32     %42 = load_const (0x00000001)
+    32x4   %43 = load_const (0x41900000, 0x41900000, 0x41900000, 0x41900000) = (18.000000, 18.000000, 18.000000, 18.000000)
+    32     %44 = load_const (0x00000001)
+    32x4   %45 = load_const (0x41980000, 0x41980000, 0x41980000, 0x41980000) = (19.000000, 19.000000, 19.000000, 19.000000)
+    32     %46 = load_const (0x00000001)
+    32x4   %47 = load_const (0x41a00000, 0x41a00000, 0x41a00000, 0x41a00000) = (20.000000, 20.000000, 20.000000, 20.000000)
+    32     %48 = load_const (0x00000001)
+    32x4   %49 = load_const (0x41a80000, 0x41a80000, 0x41a80000, 0x41a80000) = (21.000000, 21.000000, 21.000000, 21.000000)
+    32     %50 = load_const (0x00000001)
+    32x4   %51 = load_const (0x41b00000, 0x41b00000, 0x41b00000, 0x41b00000) = (22.000000, 22.000000, 22.000000, 22.000000)
+    32     %52 = load_const (0x00000001)
+    32x4   %53 = load_const (0x41b80000, 0x41b80000, 0x41b80000, 0x41b80000) = (23.000000, 23.000000, 23.000000, 23.000000)
+    32     %54 = load_const (0x00000001)
+    32x4   %55 = load_const (0x41c00000, 0x41c00000, 0x41c00000, 0x41c00000) = (24.000000, 24.000000, 24.000000, 24.000000)
+    32     %56 = load_const (0x00000001)
+    32x4   %57 = load_const (0x41c80000, 0x41c80000, 0x41c80000, 0x41c80000) = (25.000000, 25.000000, 25.000000, 25.000000)
+    32     %58 = load_const (0x00000001)
+    32x4   %59 = load_const (0x41d00000, 0x41d00000, 0x41d00000, 0x41d00000) = (26.000000, 26.000000, 26.000000, 26.000000)
+    32     %60 = load_const (0x00000001)
+    32x4   %61 = load_const (0x41d80000, 0x41d80000, 0x41d80000, 0x41d80000) = (27.000000, 27.000000, 27.000000, 27.000000)
+    32     %62 = load_const (0x00000001)
+    32x4   %63 = load_const (0x41e00000, 0x41e00000, 0x41e00000, 0x41e00000) = (28.000000, 28.000000, 28.000000, 28.000000)
+    32     %64 = load_const (0x00000001)
+    32x4   %65 = load_const (0x41e80000, 0x41e80000, 0x41e80000, 0x41e80000) = (29.000000, 29.000000, 29.000000, 29.000000)
+    32     %66 = load_const (0x00000001)
+    32x4   %67 = load_const (0x41f00000, 0x41f00000, 0x41f00000, 0x41f00000) = (30.000000, 30.000000, 30.000000, 30.000000)
+    32     %68 = load_const (0x00000001)
+    32x4   %69 = load_const (0x41f80000, 0x41f80000, 0x41f80000, 0x41f80000) = (31.000000, 31.000000, 31.000000, 31.000000)
+    32     %70 = load_const (0x00000001)
+    32x4   %71 = load_const (0x42000000, 0x42000000, 0x42000000, 0x42000000) = (32.000000, 32.000000, 32.000000, 32.000000)
+    32     %72 = load_const (0x00000001)
+    32x4   %73 = load_const (0x42040000, 0x42040000, 0x42040000, 0x42040000) = (33.000000, 33.000000, 33.000000, 33.000000)
+    32     %74 = load_const (0x00000001)
+    32x4   %75 = load_const (0x42080000, 0x42080000, 0x42080000, 0x42080000) = (34.000000, 34.000000, 34.000000, 34.000000)
+    32     %76 = load_const (0x00000001)
+    32x4   %77 = load_const (0x420c0000, 0x420c0000, 0x420c0000, 0x420c0000) = (35.000000, 35.000000, 35.000000, 35.000000)
+    32     %78 = load_const (0x00000001)
+    32x4   %79 = load_const (0x42100000, 0x42100000, 0x42100000, 0x42100000) = (36.000000, 36.000000, 36.000000, 36.000000)
+    32     %80 = load_const (0x00000001)
+    32x4   %81 = load_const (0x42140000, 0x42140000, 0x42140000, 0x42140000) = (37.000000, 37.000000, 37.000000, 37.000000)
+    32     %82 = load_const (0x00000001)
+    32x4   %83 = load_const (0x42180000, 0x42180000, 0x42180000, 0x42180000) = (38.000000, 38.000000, 38.000000, 38.000000)
+    32     %84 = load_const (0x00000001)
+    32x4   %85 = load_const (0x421c0000, 0x421c0000, 0x421c0000, 0x421c0000) = (39.000000, 39.000000, 39.000000, 39.000000)
+    32x4   %86 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32     %87 = mov %2 (0x0)
+    32     %88 = deref_var &arr (function_temp mediump f16vec4[40])
+    32     %89 = deref_array &(*%88)[%87] (function_temp mediump f16vec4)  // &arr[%87]
+    32x4   %90 = mov %3 (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000)
+    16x4   %91 = f2fmp %90
+                 @store_deref (%89, %91) (wrmask=xyzw, access=none)
+    32     %92 = mov %4 (0x1)
+    32     %93 = deref_var &arr (function_temp mediump f16vec4[40])
+    32     %94 = deref_array &(*%93)[%92] (function_temp mediump f16vec4)  // &arr[%92]
+    32x4   %95 = mov %5 (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000)
+    32     %96 = mov %6 (0x3f000000)
+    32x4   %97 = fmul %95, %96.xxxx
+    16x4   %98 = f2fmp %97
+                 @store_deref (%94, %98) (wrmask=xyzw, access=none)
+    32     %99 = mov %7 (0x2)
+    32    %100 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %101 = deref_array &(*%100)[%99] (function_temp mediump f16vec4)  // &arr[%99]
+    32x4  %102 = mov %8 (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000)
+    32    %103 = mov %9 (0x3e800000)
+    32x4  %104 = fmul %102, %103.xxxx
+    16x4  %105 = f2fmp %104
+                 @store_deref (%101, %105) (wrmask=xyzw, access=none)
+    32    %106 = mov %10 (0x3)
+    32    %107 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %108 = deref_array &(*%107)[%106] (function_temp mediump f16vec4)  // &arr[%106]
+    32x4  %109 = mov %11 (0x3e000000, 0x3e800000, 0x3f000000, 0x3f800000)
+    32    %110 = mov %12 (0x3e000000)
+    32x4  %111 = fmul %109, %110.xxxx
+    16x4  %112 = f2fmp %111
+                 @store_deref (%108, %112) (wrmask=xyzw, access=none)
+    32    %113 = mov %13 (0x4)
+    32    %114 = mov %113
+    32    %115 = mov %113
+    32    %116 = mov %14 (0x1)
+    32    %117 = iadd %115, %116
+    32    %118 = mov %114
+    32    %119 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %120 = deref_array &(*%119)[%118] (function_temp mediump f16vec4)  // &arr[%118]
+    32x4  %121 = mov %15 (0x40800000, 0x40800000, 0x40800000, 0x40800000)
+    16x4  %122 = f2fmp %121
+                 @store_deref (%120, %122) (wrmask=xyzw, access=none)
+    32    %123 = mov %117
+    32    %124 = mov %117
+    32    %125 = mov %16 (0x1)
+    32    %126 = iadd %124, %125
+    32    %127 = mov %123
+    32    %128 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %129 = deref_array &(*%128)[%127] (function_temp mediump f16vec4)  // &arr[%127]
+    32x4  %130 = mov %17 (0x40a00000, 0x40a00000, 0x40a00000, 0x40a00000)
+    16x4  %131 = f2fmp %130
+                 @store_deref (%129, %131) (wrmask=xyzw, access=none)
+    32    %132 = mov %126
+    32    %133 = mov %126
+    32    %134 = mov %18 (0x1)
+    32    %135 = iadd %133, %134
+    32    %136 = mov %132
+    32    %137 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %138 = deref_array &(*%137)[%136] (function_temp mediump f16vec4)  // &arr[%136]
+    32x4  %139 = mov %19 (0x40c00000, 0x40c00000, 0x40c00000, 0x40c00000)
+    16x4  %140 = f2fmp %139
+                 @store_deref (%138, %140) (wrmask=xyzw, access=none)
+    32    %141 = mov %135
+    32    %142 = mov %135
+    32    %143 = mov %20 (0x1)
+    32    %144 = iadd %142, %143
+    32    %145 = mov %141
+    32    %146 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %147 = deref_array &(*%146)[%145] (function_temp mediump f16vec4)  // &arr[%145]
+    32x4  %148 = mov %21 (0x40e00000, 0x40e00000, 0x40e00000, 0x40e00000)
+    16x4  %149 = f2fmp %148
+                 @store_deref (%147, %149) (wrmask=xyzw, access=none)
+    32    %150 = mov %144
+    32    %151 = mov %144
+    32    %152 = mov %22 (0x1)
+    32    %153 = iadd %151, %152
+    32    %154 = mov %150
+    32    %155 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %156 = deref_array &(*%155)[%154] (function_temp mediump f16vec4)  // &arr[%154]
+    32x4  %157 = mov %23 (0x41000000, 0x41000000, 0x41000000, 0x41000000)
+    16x4  %158 = f2fmp %157
+                 @store_deref (%156, %158) (wrmask=xyzw, access=none)
+    32    %159 = mov %153
+    32    %160 = mov %153
+    32    %161 = mov %24 (0x1)
+    32    %162 = iadd %160, %161
+    32    %163 = mov %159
+    32    %164 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %165 = deref_array &(*%164)[%163] (function_temp mediump f16vec4)  // &arr[%163]
+    32x4  %166 = mov %25 (0x41100000, 0x41100000, 0x41100000, 0x41100000)
+    16x4  %167 = f2fmp %166
+                 @store_deref (%165, %167) (wrmask=xyzw, access=none)
+    32    %168 = mov %162
+    32    %169 = mov %162
+    32    %170 = mov %26 (0x1)
+    32    %171 = iadd %169, %170
+    32    %172 = mov %168
+    32    %173 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %174 = deref_array &(*%173)[%172] (function_temp mediump f16vec4)  // &arr[%172]
+    32x4  %175 = mov %27 (0x41200000, 0x41200000, 0x41200000, 0x41200000)
+    16x4  %176 = f2fmp %175
+                 @store_deref (%174, %176) (wrmask=xyzw, access=none)
+    32    %177 = mov %171
+    32    %178 = mov %171
+    32    %179 = mov %28 (0x1)
+    32    %180 = iadd %178, %179
+    32    %181 = mov %177
+    32    %182 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %183 = deref_array &(*%182)[%181] (function_temp mediump f16vec4)  // &arr[%181]
+    32x4  %184 = mov %29 (0x41300000, 0x41300000, 0x41300000, 0x41300000)
+    16x4  %185 = f2fmp %184
+                 @store_deref (%183, %185) (wrmask=xyzw, access=none)
+    32    %186 = mov %180
+    32    %187 = mov %180
+    32    %188 = mov %30 (0x1)
+    32    %189 = iadd %187, %188
+    32    %190 = mov %186
+    32    %191 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %192 = deref_array &(*%191)[%190] (function_temp mediump f16vec4)  // &arr[%190]
+    32x4  %193 = mov %31 (0x41400000, 0x41400000, 0x41400000, 0x41400000)
+    16x4  %194 = f2fmp %193
+                 @store_deref (%192, %194) (wrmask=xyzw, access=none)
+    32    %195 = mov %189
+    32    %196 = mov %189
+    32    %197 = mov %32 (0x1)
+    32    %198 = iadd %196, %197
+    32    %199 = mov %195
+    32    %200 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %201 = deref_array &(*%200)[%199] (function_temp mediump f16vec4)  // &arr[%199]
+    32x4  %202 = mov %33 (0x41500000, 0x41500000, 0x41500000, 0x41500000)
+    16x4  %203 = f2fmp %202
+                 @store_deref (%201, %203) (wrmask=xyzw, access=none)
+    32    %204 = mov %198
+    32    %205 = mov %198
+    32    %206 = mov %34 (0x1)
+    32    %207 = iadd %205, %206
+    32    %208 = mov %204
+    32    %209 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %210 = deref_array &(*%209)[%208] (function_temp mediump f16vec4)  // &arr[%208]
+    32x4  %211 = mov %35 (0x41600000, 0x41600000, 0x41600000, 0x41600000)
+    16x4  %212 = f2fmp %211
+                 @store_deref (%210, %212) (wrmask=xyzw, access=none)
+    32    %213 = mov %207
+    32    %214 = mov %207
+    32    %215 = mov %36 (0x1)
+    32    %216 = iadd %214, %215
+    32    %217 = mov %213
+    32    %218 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %219 = deref_array &(*%218)[%217] (function_temp mediump f16vec4)  // &arr[%217]
+    32x4  %220 = mov %37 (0x41700000, 0x41700000, 0x41700000, 0x41700000)
+    16x4  %221 = f2fmp %220
+                 @store_deref (%219, %221) (wrmask=xyzw, access=none)
+    32    %222 = mov %216
+    32    %223 = mov %216
+    32    %224 = mov %38 (0x1)
+    32    %225 = iadd %223, %224
+    32    %226 = mov %222
+    32    %227 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %228 = deref_array &(*%227)[%226] (function_temp mediump f16vec4)  // &arr[%226]
+    32x4  %229 = mov %39 (0x41800000, 0x41800000, 0x41800000, 0x41800000)
+    16x4  %230 = f2fmp %229
+                 @store_deref (%228, %230) (wrmask=xyzw, access=none)
+    32    %231 = mov %225
+    32    %232 = mov %225
+    32    %233 = mov %40 (0x1)
+    32    %234 = iadd %232, %233
+    32    %235 = mov %231
+    32    %236 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %237 = deref_array &(*%236)[%235] (function_temp mediump f16vec4)  // &arr[%235]
+    32x4  %238 = mov %41 (0x41880000, 0x41880000, 0x41880000, 0x41880000)
+    16x4  %239 = f2fmp %238
+                 @store_deref (%237, %239) (wrmask=xyzw, access=none)
+    32    %240 = mov %234
+    32    %241 = mov %234
+    32    %242 = mov %42 (0x1)
+    32    %243 = iadd %241, %242
+    32    %244 = mov %240
+    32    %245 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %246 = deref_array &(*%245)[%244] (function_temp mediump f16vec4)  // &arr[%244]
+    32x4  %247 = mov %43 (0x41900000, 0x41900000, 0x41900000, 0x41900000)
+    16x4  %248 = f2fmp %247
+                 @store_deref (%246, %248) (wrmask=xyzw, access=none)
+    32    %249 = mov %243
+    32    %250 = mov %243
+    32    %251 = mov %44 (0x1)
+    32    %252 = iadd %250, %251
+    32    %253 = mov %249
+    32    %254 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %255 = deref_array &(*%254)[%253] (function_temp mediump f16vec4)  // &arr[%253]
+    32x4  %256 = mov %45 (0x41980000, 0x41980000, 0x41980000, 0x41980000)
+    16x4  %257 = f2fmp %256
+                 @store_deref (%255, %257) (wrmask=xyzw, access=none)
+    32    %258 = mov %252
+    32    %259 = mov %252
+    32    %260 = mov %46 (0x1)
+    32    %261 = iadd %259, %260
+    32    %262 = mov %258
+    32    %263 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %264 = deref_array &(*%263)[%262] (function_temp mediump f16vec4)  // &arr[%262]
+    32x4  %265 = mov %47 (0x41a00000, 0x41a00000, 0x41a00000, 0x41a00000)
+    16x4  %266 = f2fmp %265
+                 @store_deref (%264, %266) (wrmask=xyzw, access=none)
+    32    %267 = mov %261
+    32    %268 = mov %261
+    32    %269 = mov %48 (0x1)
+    32    %270 = iadd %268, %269
+    32    %271 = mov %267
+    32    %272 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %273 = deref_array &(*%272)[%271] (function_temp mediump f16vec4)  // &arr[%271]
+    32x4  %274 = mov %49 (0x41a80000, 0x41a80000, 0x41a80000, 0x41a80000)
+    16x4  %275 = f2fmp %274
+                 @store_deref (%273, %275) (wrmask=xyzw, access=none)
+    32    %276 = mov %270
+    32    %277 = mov %270
+    32    %278 = mov %50 (0x1)
+    32    %279 = iadd %277, %278
+    32    %280 = mov %276
+    32    %281 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %282 = deref_array &(*%281)[%280] (function_temp mediump f16vec4)  // &arr[%280]
+    32x4  %283 = mov %51 (0x41b00000, 0x41b00000, 0x41b00000, 0x41b00000)
+    16x4  %284 = f2fmp %283
+                 @store_deref (%282, %284) (wrmask=xyzw, access=none)
+    32    %285 = mov %279
+    32    %286 = mov %279
+    32    %287 = mov %52 (0x1)
+    32    %288 = iadd %286, %287
+    32    %289 = mov %285
+    32    %290 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %291 = deref_array &(*%290)[%289] (function_temp mediump f16vec4)  // &arr[%289]
+    32x4  %292 = mov %53 (0x41b80000, 0x41b80000, 0x41b80000, 0x41b80000)
+    16x4  %293 = f2fmp %292
+                 @store_deref (%291, %293) (wrmask=xyzw, access=none)
+    32    %294 = mov %288
+    32    %295 = mov %288
+    32    %296 = mov %54 (0x1)
+    32    %297 = iadd %295, %296
+    32    %298 = mov %294
+    32    %299 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %300 = deref_array &(*%299)[%298] (function_temp mediump f16vec4)  // &arr[%298]
+    32x4  %301 = mov %55 (0x41c00000, 0x41c00000, 0x41c00000, 0x41c00000)
+    16x4  %302 = f2fmp %301
+                 @store_deref (%300, %302) (wrmask=xyzw, access=none)
+    32    %303 = mov %297
+    32    %304 = mov %297
+    32    %305 = mov %56 (0x1)
+    32    %306 = iadd %304, %305
+    32    %307 = mov %303
+    32    %308 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %309 = deref_array &(*%308)[%307] (function_temp mediump f16vec4)  // &arr[%307]
+    32x4  %310 = mov %57 (0x41c80000, 0x41c80000, 0x41c80000, 0x41c80000)
+    16x4  %311 = f2fmp %310
+                 @store_deref (%309, %311) (wrmask=xyzw, access=none)
+    32    %312 = mov %306
+    32    %313 = mov %306
+    32    %314 = mov %58 (0x1)
+    32    %315 = iadd %313, %314
+    32    %316 = mov %312
+    32    %317 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %318 = deref_array &(*%317)[%316] (function_temp mediump f16vec4)  // &arr[%316]
+    32x4  %319 = mov %59 (0x41d00000, 0x41d00000, 0x41d00000, 0x41d00000)
+    16x4  %320 = f2fmp %319
+                 @store_deref (%318, %320) (wrmask=xyzw, access=none)
+    32    %321 = mov %315
+    32    %322 = mov %315
+    32    %323 = mov %60 (0x1)
+    32    %324 = iadd %322, %323
+    32    %325 = mov %321
+    32    %326 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %327 = deref_array &(*%326)[%325] (function_temp mediump f16vec4)  // &arr[%325]
+    32x4  %328 = mov %61 (0x41d80000, 0x41d80000, 0x41d80000, 0x41d80000)
+    16x4  %329 = f2fmp %328
+                 @store_deref (%327, %329) (wrmask=xyzw, access=none)
+    32    %330 = mov %324
+    32    %331 = mov %324
+    32    %332 = mov %62 (0x1)
+    32    %333 = iadd %331, %332
+    32    %334 = mov %330
+    32    %335 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %336 = deref_array &(*%335)[%334] (function_temp mediump f16vec4)  // &arr[%334]
+    32x4  %337 = mov %63 (0x41e00000, 0x41e00000, 0x41e00000, 0x41e00000)
+    16x4  %338 = f2fmp %337
+                 @store_deref (%336, %338) (wrmask=xyzw, access=none)
+    32    %339 = mov %333
+    32    %340 = mov %333
+    32    %341 = mov %64 (0x1)
+    32    %342 = iadd %340, %341
+    32    %343 = mov %339
+    32    %344 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %345 = deref_array &(*%344)[%343] (function_temp mediump f16vec4)  // &arr[%343]
+    32x4  %346 = mov %65 (0x41e80000, 0x41e80000, 0x41e80000, 0x41e80000)
+    16x4  %347 = f2fmp %346
+                 @store_deref (%345, %347) (wrmask=xyzw, access=none)
+    32    %348 = mov %342
+    32    %349 = mov %342
+    32    %350 = mov %66 (0x1)
+    32    %351 = iadd %349, %350
+    32    %352 = mov %348
+    32    %353 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %354 = deref_array &(*%353)[%352] (function_temp mediump f16vec4)  // &arr[%352]
+    32x4  %355 = mov %67 (0x41f00000, 0x41f00000, 0x41f00000, 0x41f00000)
+    16x4  %356 = f2fmp %355
+                 @store_deref (%354, %356) (wrmask=xyzw, access=none)
+    32    %357 = mov %351
+    32    %358 = mov %351
+    32    %359 = mov %68 (0x1)
+    32    %360 = iadd %358, %359
+    32    %361 = mov %357
+    32    %362 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %363 = deref_array &(*%362)[%361] (function_temp mediump f16vec4)  // &arr[%361]
+    32x4  %364 = mov %69 (0x41f80000, 0x41f80000, 0x41f80000, 0x41f80000)
+    16x4  %365 = f2fmp %364
+                 @store_deref (%363, %365) (wrmask=xyzw, access=none)
+    32    %366 = mov %360
+    32    %367 = mov %360
+    32    %368 = mov %70 (0x1)
+    32    %369 = iadd %367, %368
+    32    %370 = mov %366
+    32    %371 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %372 = deref_array &(*%371)[%370] (function_temp mediump f16vec4)  // &arr[%370]
+    32x4  %373 = mov %71 (0x42000000, 0x42000000, 0x42000000, 0x42000000)
+    16x4  %374 = f2fmp %373
+                 @store_deref (%372, %374) (wrmask=xyzw, access=none)
+    32    %375 = mov %369
+    32    %376 = mov %369
+    32    %377 = mov %72 (0x1)
+    32    %378 = iadd %376, %377
+    32    %379 = mov %375
+    32    %380 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %381 = deref_array &(*%380)[%379] (function_temp mediump f16vec4)  // &arr[%379]
+    32x4  %382 = mov %73 (0x42040000, 0x42040000, 0x42040000, 0x42040000)
+    16x4  %383 = f2fmp %382
+                 @store_deref (%381, %383) (wrmask=xyzw, access=none)
+    32    %384 = mov %378
+    32    %385 = mov %378
+    32    %386 = mov %74 (0x1)
+    32    %387 = iadd %385, %386
+    32    %388 = mov %384
+    32    %389 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %390 = deref_array &(*%389)[%388] (function_temp mediump f16vec4)  // &arr[%388]
+    32x4  %391 = mov %75 (0x42080000, 0x42080000, 0x42080000, 0x42080000)
+    16x4  %392 = f2fmp %391
+                 @store_deref (%390, %392) (wrmask=xyzw, access=none)
+    32    %393 = mov %387
+    32    %394 = mov %387
+    32    %395 = mov %76 (0x1)
+    32    %396 = iadd %394, %395
+    32    %397 = mov %393
+    32    %398 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %399 = deref_array &(*%398)[%397] (function_temp mediump f16vec4)  // &arr[%397]
+    32x4  %400 = mov %77 (0x420c0000, 0x420c0000, 0x420c0000, 0x420c0000)
+    16x4  %401 = f2fmp %400
+                 @store_deref (%399, %401) (wrmask=xyzw, access=none)
+    32    %402 = mov %396
+    32    %403 = mov %396
+    32    %404 = mov %78 (0x1)
+    32    %405 = iadd %403, %404
+    32    %406 = mov %402
+    32    %407 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %408 = deref_array &(*%407)[%406] (function_temp mediump f16vec4)  // &arr[%406]
+    32x4  %409 = mov %79 (0x42100000, 0x42100000, 0x42100000, 0x42100000)
+    16x4  %410 = f2fmp %409
+                 @store_deref (%408, %410) (wrmask=xyzw, access=none)
+    32    %411 = mov %405
+    32    %412 = mov %405
+    32    %413 = mov %80 (0x1)
+    32    %414 = iadd %412, %413
+    32    %415 = mov %411
+    32    %416 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %417 = deref_array &(*%416)[%415] (function_temp mediump f16vec4)  // &arr[%415]
+    32x4  %418 = mov %81 (0x42140000, 0x42140000, 0x42140000, 0x42140000)
+    16x4  %419 = f2fmp %418
+                 @store_deref (%417, %419) (wrmask=xyzw, access=none)
+    32    %420 = mov %414
+    32    %421 = mov %414
+    32    %422 = mov %82 (0x1)
+    32    %423 = iadd %421, %422
+    32    %424 = mov %420
+    32    %425 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %426 = deref_array &(*%425)[%424] (function_temp mediump f16vec4)  // &arr[%424]
+    32x4  %427 = mov %83 (0x42180000, 0x42180000, 0x42180000, 0x42180000)
+    16x4  %428 = f2fmp %427
+                 @store_deref (%426, %428) (wrmask=xyzw, access=none)
+    32    %429 = mov %423
+    32    %430 = mov %423
+    32    %431 = mov %84 (0x1)
+    32    %432 = iadd %430, %431
+    32    %433 = mov %429
+    32    %434 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %435 = deref_array &(*%434)[%433] (function_temp mediump f16vec4)  // &arr[%433]
+    32x4  %436 = mov %85 (0x421c0000, 0x421c0000, 0x421c0000, 0x421c0000)
+    16x4  %437 = f2fmp %436
+                 @store_deref (%435, %437) (wrmask=xyzw, access=none)
+    32x4  %438 = mov %86 (0x0, 0x0, 0x0, 0x0)
+    16x4  %439 = f2fmp %438
+    16x4  %440 = mov %439
+    32    %441 = deref_var &ui_zero (uniform mediump int)
+    32    %442 = @load_deref (%441) (access=none)
+    32    %443 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %444 = deref_array &(*%443)[%442] (function_temp mediump f16vec4)  // &arr[%442]
+    16x4  %445 = @load_deref (%444) (access=none)
+    16x4  %446 = fadd %440, %445
+    16x4  %447 = mov %446
+    32    %448 = deref_var &ui_one (uniform mediump int)
+    32    %449 = @load_deref (%448) (access=none)
+    32    %450 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %451 = deref_array &(*%450)[%449] (function_temp mediump f16vec4)  // &arr[%449]
+    16x4  %452 = @load_deref (%451) (access=none)
+    16x4  %453 = fadd %447, %452
+    16x4  %454 = mov %453
+    32    %455 = deref_var &ui_two (uniform mediump int)
+    32    %456 = @load_deref (%455) (access=none)
+    32    %457 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %458 = deref_array &(*%457)[%456] (function_temp mediump f16vec4)  // &arr[%456]
+    16x4  %459 = @load_deref (%458) (access=none)
+    16x4  %460 = fadd %454, %459
+    16x4  %461 = mov %460
+    32    %462 = deref_var &ui_three (uniform mediump int)
+    32    %463 = @load_deref (%462) (access=none)
+    32    %464 = deref_var &arr (function_temp mediump f16vec4[40])
+    32    %465 = deref_array &(*%464)[%463] (function_temp mediump f16vec4)  // &arr[%463]
+    16x4  %466 = @load_deref (%465) (access=none)
+    16x4  %467 = fadd %461, %466
+    32    %468 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %469 = mov %467
+    32x4  %470 = f2f32 %469
+                 @store_deref (%468, %470) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+

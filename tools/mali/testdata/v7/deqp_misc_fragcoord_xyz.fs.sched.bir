@@ -1,0 +1,40 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = U16_TO_F32 r59.h11
+	* NOP
+	+         _.h00 = FADD.f32 t1, fau.y
+	*         r0 = FMA.f32 t1, fau.x, fau.y
+	+         _.h00 = U16_TO_F32 r59.h00
+	* NOP
+	+         _.h00 = FADD.f32 t1, fau.y
+	*         _.h00 = V2F32_TO_V2F16 r0, r0
+	+         _.h00 = V2F32_TO_V2F16 t1, t1
+	*         r0 = MKVEC.v2i16 t1.h00, t0.h00
+	+         _.h00 = MOV.i32 fau.x.h00
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+3f00000000003c00 
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r1 = LD_VAR_SPECIAL.frag_z.clobber.f32.center fau.y
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         _.h00 = V2F32_TO_V2F16 r1, r1
+	*         r1 = FMA.v2f16 t1.h00, fau.y.h00, t.neg
+	+ NOP
+	*         r0 = FMA.v2f16 r0, fau.x, t.neg
+	+ NOP
+	* NOP
+	+         r1 = MKVEC.v2i16 r1.h00, fau.y.h00
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+3c0000000000 
+
+}
+slot 0 reads: r0 r1
+
+

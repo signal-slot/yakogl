@@ -1,0 +1,41 @@
+
+block0 {
+id(0) nbb
+	*         r3 = CUBEFACE1 r0, r1, r2
+	+         r4 = CUBEFACE2 t
+	* NOP
+	+ NOP
+
+id(0) nbb
+	* NOP
+	+         r0 = CUBE_SSEL r2, r0, r4
+	* NOP
+	+         r1 = CUBE_TSEL r1, r2, r4
+	* NOP
+	+         _.h00 = FRCP.f32 r3
+	*         r2 = FMA.f32 fau.y, t1, t.neg
+	+ NOP
+	*         r0 = FMA.f32.clamp_0_1 r0, t0, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32.clamp_0_1 r1, r2, fau.y
+	+ NOP
+	* NOP
+	+         r0:r1 = TEXS_CUBE.f16.skip r0, t0, r4, sampler_index:0, texture_index:0
+3f00000000000000 
+
+id(0) wait(0 6 ) nbb td
+	*         r1 = FMA.v2f16 r1, fau.x, fau.y
+	+ NOP
+	* NOP
+	+         r60 = ATEST r60, t0.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         r0 = FMA.v2f16 r0, fau.x, fau.y
+	+ NOP
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

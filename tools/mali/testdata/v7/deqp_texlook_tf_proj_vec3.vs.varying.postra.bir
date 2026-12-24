@@ -1,0 +1,6 @@
+block0 {
+        r0:r1:r2 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+        r3:r4:r5 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:1
+        ST_CVT.f32.v3 r3:r4:r5, r0, r1, r2
+}
+

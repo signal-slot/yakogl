@@ -1,0 +1,12 @@
+block0 {
+        r2 = FMA.f32.clamp_m1_1 r2, #0x3d800000, #0x0.neg
+        r2 = FMA.f32 r2, #0x45800000, #0x0.neg
+        r2 = F32_TO_S32.rtz r2
+        r2 = U16_TO_U32 r2.h00
+        r2:r3 = TEXC.skip r2, r0, r1, #0xf0587800, sr_count:1, sr_count_2:0
+        r60 = ATEST r60, r3.h11, atest-param
+        r0 = MOV.i32 r2
+        r1 = MOV.i32 r3
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

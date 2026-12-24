@@ -1,0 +1,43 @@
+block0 {
+32      %105 = MOV.i32 r4
+32      %106 = MOV.i32 r5
+32      %103 = MOV.i32 r0
+32      %104 = MOV.i32 r1
+32      %95 = MOV.i32 r60
+32      %5 = FADD.v2f16 %105, %103^
+32      %6 = FADD.v2f16 %106, %104^
+32x2    %8 = LD_VAR_IMM.v4.store.f16.center fau.y, index:2
+32      %76, %77 = SPLIT.i32 %8^
+32      %9 = FADD.v2f16 %5, %76^
+32      %10 = FADD.v2f16 %6, %77^
+32x2    %12 = LD_VAR_IMM.v4.store.f16.center fau.y, index:3
+32      %79, %80 = SPLIT.i32 %12^
+32      %13 = FADD.v2f16 %9, %79^
+32      %14 = FADD.v2f16 %10, %80^
+32      %17 = ICMP.s32.m1.lt #0x4, u2
+32      %83 = SWZ.v2i16 %17^.h00
+32      %22 = MUX.v2i16.int_zero %13^, #0x7e007e00, %83
+32      %26 = MUX.v2i16.int_zero %14^, #0x7e007e00, %83^
+32      %27 = ICMP.s32.m1.lt #0x3, u2
+32      %86 = SWZ.v2i16 %27^.h00
+32      %31 = MUX.v2i16.int_zero %9^, %22^, %86
+32      %35 = MUX.v2i16.int_zero %10^, %26^, %86^
+32      %36 = ICMP.s32.m1.lt #0x2, u2
+32      %88 = SWZ.v2i16 %36^.h00
+32      %40 = MUX.v2i16.int_zero %5^, %31^, %88
+32      %44 = MUX.v2i16.int_zero %6^, %35^, %88^
+32      %45 = ICMP.s32.m1.lt #0x1, u2
+32      %90 = SWZ.v2i16 %45^.h00
+32      %49 = MUX.v2i16.int_zero %105^, %40^, %90
+32      %53 = MUX.v2i16.int_zero %106^, %44^, %90^
+32      %54 = ICMP.s32.m1.lt #0x0, u2
+32      %92 = SWZ.v2i16 %54^.h00
+32      %59 = MUX.v2i16.int_zero #0x0, %49^, %92
+32      %63 = MUX.v2i16.int_zero #0x0, %53^, %92^
+32      %66 = ATEST %95^, %63.h11, atest-param
+32      %100 = MOV.i32 %59^
+32      %101 = MOV.i32 %63^
+32x2    %99 = COLLECT.i32 %100^, %101^ 
+32      %102 = BLEND.f16 %99^, %66^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

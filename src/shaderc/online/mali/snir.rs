@@ -14,6 +14,10 @@
 
 pub use crate::shaderc::online::nir::*;
 
+#[cfg(feature = "host-test")]
+pub mod compile_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod compile_bifrost_tests;
 #[cfg(test)]
 mod deqp_measure_tests;
 #[cfg(test)]
@@ -35,6 +39,8 @@ mod search_tests;
 pub mod select;
 #[cfg(test)]
 mod select_alu_tests;
+#[cfg(feature = "host-test")]
+pub mod select_bifrost;
 #[cfg(test)]
 mod select_tests;
 #[cfg(test)]
