@@ -1,0 +1,94 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xc98b5a4d, 0x84a15869, 0x1a9bbf7e, 0x07d175e8, 0xd43c5b3e, 0x7cabfe61, 0xa315de8a, 0x630d7f63}
+prev_stage: MESA_SHADER_VERTEX
+num_textures: 1
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+uses_resource_info_query: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+known_interpolation_qualifiers: true
+needs_coarse_quad_helper_invocations: true
+decl_var uniform INTERP_MODE_NONE none highp sampler3D vol (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float zz (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 v_xy (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32x3   %1 = undefined
+    32x3   %2 = undefined
+    1      %3 = load_const (false)
+    32     %4 = load_const (0x3f000000 = 0.500000)
+    32     %5 = load_const (0x3f000000 = 0.500000)
+    32     %6 = load_const (0x00000000)
+    32x2   %7 = load_const (0x00000000, 0x00000000)
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32     %9 = load_const (0x00000000)
+    32    %10 = load_const (0x437f0000 = 255.000000)
+    32    %11 = deref_var &v_xy (shader_in highp vec2)
+    32x2  %12 = @load_deref (%11) (access=none)
+    32    %13 = mov %4 (0x3f000000)
+    32x2  %14 = fmul %12, %13.xx
+    32    %15 = mov %5 (0x3f000000)
+    32x2  %16 = fadd %14, %15.xx
+    32x3  %17 = mov %16.xyx
+    32x3  %18 = vec3 %17.x, %17.y, %2.z
+    32    %19 = deref_var &zz (uniform highp float)
+    32    %20 = @load_deref (%19) (access=none)
+    32x3  %21 = mov %20.xxx
+    32x3  %22 = vec3 %18.x, %18.y, %21.z
+    32x3  %23 = mov %22
+    32    %24 = deref_var &vol (uniform highp sampler3D)
+    32    %25 = mov %6 (0x0)
+    32x3  %26 = (int32)txs %24 (texture_deref), %24 (sampler_deref), %25 (lod), 3D
+    32x2  %27 = mov %7 (0x0, 0x0)
+    32x3  %28 = mov %27.xyx
+    32x3  %29 = vec3 %28.x, %28.y, %1.z
+    32    %30 = deref_var &zz (uniform highp float)
+    32    %31 = @load_deref (%30) (access=none)
+    32x3  %32 = mov %26
+    32    %33 = mov %32.z
+    32    %34 = i2f32 %33
+    32    %35 = fmul %31, %34
+    32    %36 = f2i32 %35
+    32x3  %37 = mov %36.xxx
+    32x3  %38 = vec3 %29.x, %29.y, %37.z
+    32    %39 = deref_var &vol (uniform highp sampler3D)
+    32x3  %40 = mov %23
+    32x4  %41 = (float32)tex %39 (texture_deref), %39 (sampler_deref), %40 (coord), 3D
+    32    %42 = mov %41.x
+    32x4  %43 = mov %42.xxxx
+    32x4  %44 = vec4 %43.x, %0.y, %0.z, %0.w
+    32    %45 = deref_var &vol (uniform highp sampler3D)
+    32x3  %46 = mov %23
+    32    %47 = mov %8 (0x0)
+    32x4  %48 = (float32)txl %45 (texture_deref), %45 (sampler_deref), %46 (coord), %47 (lod), 3D
+    32    %49 = mov %48.x
+    32x4  %50 = mov %49.xxxx
+    32x4  %51 = vec4 %44.x, %50.y, %44.z, %44.w
+    32    %52 = deref_var &vol (uniform highp sampler3D)
+    32x3  %53 = mov %38
+    32    %54 = mov %9 (0x0)
+    32x4  %55 = (float32)txf %52 (texture_deref), %52 (sampler_deref), %53 (coord), %54 (lod), 3D
+    32    %56 = mov %55.z
+    32x4  %57 = mov %56.xxxx
+    32x4  %58 = vec4 %51.x, %51.y, %57.z, %51.w
+    32x3  %59 = mov %26
+    32    %60 = mov %59.z
+    32    %61 = i2f32 %60
+    32    %62 = mov %10 (0x437f0000)
+    32    %63 = fdiv %61, %62
+    32x4  %64 = mov %63.xxxx
+    32x4  %65 = vec4 %58.x, %58.y, %58.z, %64.w
+    32    %66 = deref_var &fragColor (shader_out highp vec4)
+    32x4  %67 = mov %65
+                @store_deref (%66, %67) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

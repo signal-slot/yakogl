@@ -49,7 +49,9 @@ fn io_intrinsic(sh: &Shader, i: InstrId, modes: u32) -> Option<bool> {
 /// bit is not in `varying_mask` is left alone. `gl_FragDepth` is lowered
 /// only when its store is mediump.
 ///
-/// Refused: an integer value (`nir_i2imp`, `i2i32`, `u2u32` are not
+/// A 32-bit integer output store that is neither mediump nor an `i2i32`
+/// (`u2u32`) result is left alone, as Mesa's. Refused: an integer value
+/// the pass would convert (`nir_i2imp`, `i2i32`, `u2u32` are not
 /// reachable opcodes), a stage other than a fragment shader (the only
 /// stage panfrost calls it on).
 pub fn lower_mediump_io(sh: &mut Shader, modes: u32, varying_mask: u64) -> R<bool> {
@@ -66,16 +68,20 @@ pub fn lower_mediump_io(sh: &mut Shader, modes: u32, varying_mask: u64) -> R<boo
         }
         if !is_load {
             let ty = sh.index(i, NirIndex::SrcType).unwrap_or(0);
-            match AluType(ty as u8) {
-                AluType::FLOAT32 => {}
-                t if t.size() == 32 => return Err(PassError::Refused { pass: PASS, shape: "an integer output" }),
+            let upconvert_op = match AluType(ty as u8) {
+                AluType::FLOAT32 => NirOp::F2f32,
+                AluType::INT32 => NirOp::I2i32,
+                AluType::UINT32 => NirOp::U2u32,
                 _ => return Ok(false),
-            }
+            };
             let val = sh.src_def(sh.instr_src(i, 0));
             let is_fragdepth = sem.location == FRAG_RESULT_DEPTH;
-            let upconverted = matches!(sh.instr(sh.def_instr(val)).kind, Kind::Alu { op: NirOp::F2f32, .. });
+            let upconverted = matches!(sh.instr(sh.def_instr(val)).kind, Kind::Alu { op, .. } if op == upconvert_op);
             if !sem.medium_precision && (is_varying || is_fragdepth || !upconverted) {
                 return Ok(false);
+            }
+            if upconvert_op != NirOp::F2f32 {
+                return Err(PassError::Refused { pass: PASS, shape: "an integer output" });
             }
             let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
             let narrow = b.alu(NirOp::F2fmp, &[val.into()])?;

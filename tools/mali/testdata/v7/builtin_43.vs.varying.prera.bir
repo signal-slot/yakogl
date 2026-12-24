@@ -1,0 +1,21 @@
+block0 {
+32      %31 = MOV.i32 r62
+32      %24 = MOV.i32 r61
+32      %4 = IADD.s32 %24, u3
+32      %6 = LSHIFT_AND.i32 %4^, #0x3, #0x0.b0
+32      %7 = ICMP.i32.m1.eq %6, #0x0
+32      %8 = ICMP.i32.m1.eq %6, #0x3
+32      %9 = MUX.i32.int_zero %8, %7^, %7
+32      %11 = MUX.i32.int_zero #0x0, #0x3f800000, %9^
+32      %12 = ICMP.i32.m1.eq %6, #0x1
+32      %13 = MUX.i32.int_zero %8, %12^, %12
+32      %14 = MUX.i32.int_zero #0x0, #0x3f800000, %13^
+32      %16 = ICMP.i32.m1.eq %6^, #0x2
+32      %17 = MUX.i32.int_zero %8^, %16^, %16
+32      %18 = MUX.i32.int_zero #0x0, #0x3f800000, %17^
+32x3    %20 = LEA_ATTR_IMM.f32 %24^, %31^, attribute_index:1
+32      %32, %33, %34 = SPLIT.i32 %20^
+32x3    %23 = COLLECT.i32 %11^, %14^, %18^ 
+        ST_CVT.f32.v3 %23^, %32^, %33^, %34^
+}
+

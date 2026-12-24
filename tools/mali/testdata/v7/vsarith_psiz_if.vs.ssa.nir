@@ -1,0 +1,61 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x3daf812c, 0x61e81b17, 0xec2ab3e9, 0x9e19a6db, 0x21d7b2f9, 0x48718504, 0x2621f5f4, 0x1c544537}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15-16
+outputs_written: 0,12
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_color (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = load_const (0x40a00000 = 5.000000)
+    32     %3 = deref_var &gl_Position (shader_out highp vec4)
+    32     %4 = deref_var &a_position (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &v_color (shader_out mediump vec4)
+    32     %7 = deref_var &a_color (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = mov %0 (0x0)
+    32    %10 = deref_var &a_position (shader_in highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32    %12 = mov %11.x
+    1     %13 = flt %9, %12 // preserve:inf
+                // succs: b1 b2
+    if %13 {
+        block b1:   // preds: b0
+        32    %14 = deref_var &gl_PointSize (shader_out mediump float)
+        32    %15 = mov %1 (0x40000000)
+        32    %16 = deref_var &a_color (shader_in highp vec4)
+        32x4  %17 = @load_deref (%16) (access=none)
+        32    %18 = mov %17.x
+        32    %19 = fadd %15, %18
+                    @store_deref (%14, %19) (wrmask=x, access=none)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %20 = deref_var &gl_PointSize (shader_out mediump float)
+        32    %21 = mov %2 (0x40a00000)
+        32    %22 = deref_var &a_color (shader_in highp vec4)
+        32x4  %23 = @load_deref (%22) (access=none)
+        32    %24 = mov %23.y
+        32    %25 = fmul %21, %24
+                    @store_deref (%20, %25) (wrmask=x, access=none)
+                    // succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+

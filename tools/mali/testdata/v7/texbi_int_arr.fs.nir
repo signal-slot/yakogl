@@ -1,0 +1,51 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x3f000000 = 0.500000)
+32 %2 = load_const (0x00000000)
+32x2 %3 = @load_var_pan (%2 (0x0), %0) (dest_type=float32, io location=32 slots=1)
+32 %4 = ffma %3.x, %1 (0.500000), %1 (0.500000)
+32 %5 = ffma %3.y, %1 (0.500000), %1 (0.500000)
+32 %6 = load_const (0x41800000 = 16.000000)
+32 %7 = fmul %4, %6 (16.000000)
+32 %8 = fmul %5, %6 (16.000000)
+32 %9 = f2i32 %7
+32 %10 = f2i32 %8
+32 %11 = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %12 = f2i32 %11
+32 %13 = load_const (0xffffffff = -1 = 4294967295)
+32 %14 = imax %9, %13 (0xffffffff)
+32 %15 = imax %10, %13 (0xffffffff)
+32 %16 = load_const (0x00000001)
+32 %17 = imin %14, %16 (0x1)
+32 %18 = imin %15, %16 (0x1)
+32 %19 = iabs %9
+32 %20 = iabs %10
+32 %21 = ushr %19, %16 (0x1)
+32 %22 = ushr %20, %16 (0x1)
+32 %23 = imul %17, %21
+32 %24 = imul %18, %22
+32 %25 = load_const (0x3e1a6800 = 0.150787 = 1041917952)
+32x2 %26 = vec2 %2 (0x0), %12
+32x4 %27 = @texc1_pan (%9, %10, %25 (0x3e1a6800), %26) (dest_type=uint32, flags=2)
+32 %28 = u2f32 %27.x
+32 %29 = u2f32 %27.y
+32 %30 = load_const (0x3b808081 = 0.003922)
+32 %31 = fmul %28, %30 (0.003922)
+32 %32 = fmul %29, %30 (0.003922)
+32 %33 = load_const (0xce1a6800 = -6.476268e+08 = -837130240 = 3457837056)
+32x2 %34 = load_const (0x00000100, 0x00000001) = (0.000000, 0.000000) = (256, 1)
+32x4 %35 = @texc1_pan (%23, %24, %33 (0xce1a6800), %34 (0x100, 0x1)) (dest_type=uint32, flags=2)
+32 %36 = u2f32 %35.z
+32 %37 = u2f32 %35.w
+32 %38 = fmul %36, %30 (0.003922)
+32 %39 = fmul %37, %30 (0.003922)
+32 %40 = @load_cumulative_coverage_pan
+32 %41 = @atest_pan (%40, %39)
+64 %42 = @load_blend_descriptor_pan (base=0)
+32x4 %43 = vec4 %31, %32, %38, %39
+@blend_pan (%41, %42, %43) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+// succs: b1
+block b1:
+}

@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: 2020-2025 Collabora Ltd.
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c
 //    (bi_compile_variant_nir :4345-4657 for arch <= 8, bi_pack_clauses
-//    :4244-4265, the IDVS variant fields of bi_compile_variant :4665-4725)
+//    :4244-4265, the IDVS variant fields and the preload of
+//    bi_compile_variant :4665-4725)
 // Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
@@ -93,6 +94,39 @@ pub struct Compiled {
     /// The variant is an IDVS varying shader with a program
     /// (`info->vs.secondary_enable`, :4708); false for the other variants.
     pub secondary_enable: bool,
+    /// The registers the hardware preloads (`info->preload`, or
+    /// `info->vs.secondary_preload` of a varying variant, :4686-4714): bit
+    /// r is set when register r is live into the program's first block,
+    /// [`preload`].
+    pub preload: u64,
+    /// `info.bifrost->blend[rt].type`: the `nir_alu_type` each render
+    /// target's `BLEND` takes (bifrost_compile.c:1703), 0 for a target the
+    /// program does not blend to.
+    pub blend_types: [u8; 8],
+}
+
+/// `first_block->reg_live_in` as `bi_compile_variant` reads it (:4686-4687):
+/// the registers live into the first block by `bi_postra_liveness`. Mesa's
+/// last `bi_postra_liveness` is the one `bi_opt_dce_post_ra` runs inside
+/// `bi_schedule`, on the scheduled program (bifrost/bi_schedule.c:
+/// 2189-2201, bi_opt_dce.c:137-139); nothing after it computes the
+/// liveness again. This one runs on the finished program instead, which
+/// reads and writes the same registers: `bi_opt_dce_post_ra` nulls only a
+/// destination that is not live after its instruction (whose write
+/// therefore killed nothing that was live), `bi_add_nop_for_atest`, the
+/// scoreboard and the helper-termination marks touch no register operand.
+/// The one exception is `DTSEL_IMM`, whose destination the DCE nulls even
+/// when it is live (bi_opt_dce.c:144-145): a program with one is refused
+/// here rather than given a preload set that may differ.
+fn preload(s: &bi::Shader) -> Result<u64, CompileError> {
+    let dtsel = s.blocks.iter().any(|b| bi::liveness::block_instrs(b).iter().any(|i| i.op == bi::opc::DTSEL_IMM));
+    if dtsel {
+        return Err(CompileError::Pack(String::from(
+            "the preload of a program with a DTSEL_IMM (its destination is nulled while live)",
+        )));
+    }
+    let (live_in, _) = bi::liveness::postra_liveness(s);
+    Ok(live_in.first().copied().unwrap_or(0))
 }
 
 /// One variant from the shader NIR as the arch-7 pipeline leaves it
@@ -125,6 +159,7 @@ pub fn compile_bifrost(
     print(&s);
     bi::schedule::schedule(&mut s).map_err(CompileError::Schedule)?;
     print(&s);
+    let preload = preload(&s)?;
     let packed = bi::to_clause::pack(&s).map_err(CompileError::Pack)?;
     Ok(Compiled {
         secondary_enable: opts.idvs == Idvs::Varying && !packed.code.is_empty(),
@@ -135,5 +170,7 @@ pub fn compile_bifrost(
         messages: ctx.messages,
         wait_6: packed.wait_6,
         wait_7: packed.wait_7,
+        preload,
+        blend_types: ctx.blend_types,
     })
 }
