@@ -53,6 +53,7 @@
 #   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
 #   tools/cts/ok3572-deqp-images.sh --merge <out.tsv> <records-dir>...
 #   MALI_SHADER_NIR=1 tools/cts/ok3572-deqp-images.sh ...   (the shader NIR image, below)
+#   DEQP_MS4=1 tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-ms4-tree.txt ...   (the multisample image, below)
 #   tools/cts/ok3572-deqp-images.sh --help
 #
 # The slice of a run: tools/cts/ok3572-tree-slice.py (its header). No board,
@@ -80,6 +81,20 @@
 # tools/cts/ok3572-tree-slice.py reads that file and gives the slice
 # variant=snir (tools/cts/log/README.md: a variant is never mixed into the
 # default state); name such a slice ...-<part>-<sha8>-snir.
+# The multisample image (opt-in): dEQP-GLES2.functional.multisample.* needs the
+# 4x multisampled EGL config (dEQP's --deqp-gl-config-name=rgba8888d24s8ms4);
+# on the default config its cases report NotSupported ("No multisample
+# buffers"). The config is a build-time Kconfig (CONFIG_DEQP_GL_CONFIG_NAME),
+# so it is an image of its own: DEQP_MS4=1 in the environment of the build
+# builds the base image with driver/samples/zephyr/deqp/ms4.conf, for the
+# table tools/cts/ok3572-ms4-tree.txt (one row, MS4). Unset or 0: the default
+# images, whose config name is empty; any other value: exit 2. The base
+# image's resolved .config decides what it is: it must say
+# CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4" exactly when the switch is 1,
+# else the base counts as not built (rc=wrong_ms4); an <img-dir> whose base
+# is of the other kind is refused, exit 2. The Mali back end draws a 4x
+# window surface with depth and stencil (src/mali/frame.rs, hooks.rs
+# window_msaa), so no further switch is needed.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 case "${MALI_SHADER_NIR:-0}" in
@@ -477,6 +492,10 @@ ok_row_classify() {
 }
 
 # ok_row_state OUT LABEL IMAGE: done | incomplete <dir> | left
+case "${DEQP_MS4:-0}" in
+0 | 1) ;;
+*) echo "ok3572-deqp-images: DEQP_MS4='$DEQP_MS4': 1 (the multisample image, ms4.conf) or 0/unset (the default images)" >&2; exit 2 ;;
+esac
 ok_row_state() {
 	local out=$1 lab=$2 im=$3 sha8='[0-9a-f]{8}' d st=left
 	[ -f "$im" ] && sha8=$(sha256sum "$im" | cut -c1-8)
@@ -601,12 +620,14 @@ ok_fits() {
 ok_base_filter() { [ "${DEQP_MODULE:-gles2}" = gles3 ] && echo 'dEQP-GLES3.info.*' || echo 'dEQP-GLES2.info.*'; }
 # ok_base_table FILE: the one-row table of the base image
 ok_base_table() {
-	printf '# image base: the one image of the tree; each row writes its case list into a copy'"'"'s slot\n%s\n' "$(ok_base_filter)" > "$1"
+	local mark=
+	[ "${DEQP_MS4:-0}" != 1 ] || mark=' (with ms4.conf)'
+	printf '# image base: the one image of the tree; each row writes its case list into a copy'"'"'s slot%s\n%s\n' "$mark" "$(ok_base_filter)" > "$1"
 }
 
 # ok_build ARGS: [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 ok_build() {
-	local a pos=() dry=0 keep=0 img table want have rows head bt brc bsha bbuild bline bs l f rc sha line stop= failed=() n=0 size long
+	local have_ms4 a pos=() dry=0 keep=0 img table want have rows head bt brc bsha bbuild bline bs l f rc sha line stop= failed=() n=0 size long
 	for a in "$@"; do
 		case "$a" in
 		--dry-run) dry=1 ;;
@@ -623,6 +644,13 @@ ok_build() {
 	unknown | "$want") ;;
 	*) ok_die "the images of $img have CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asks for $want: use a fresh directory, the images of one directory are all of one kind" ;;
 	esac
+	# the base of another config (multisample or not) is not reused
+	if [ -f "$img/base/zephyr/.config" ]; then
+		have_ms4=n
+		grep -qx 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' "$img/base/zephyr/.config" && have_ms4=y
+		[ "$have_ms4" = "$([ "${DEQP_MS4:-0}" = 1 ] && echo y || echo n)" ] ||
+			ok_die "the base image of $img has the multisample config: $have_ms4, DEQP_MS4 asks for the other: use a fresh directory, the images of one directory are all of one kind"
+	fi
 	# images of two commits never mix
 	head=$(git -C "$HERE/../.." rev-parse -q --verify HEAD 2>/dev/null)
 	if [ -n "$head" ] && [ -s "$img/COMMIT" ] && [ "$(head -n1 "$img/COMMIT")" != "$head" ]; then
@@ -642,6 +670,7 @@ ok_build() {
 		else
 			"$BUILDER" ok3572_c --dry-run "$bt" "$img" || { rm -f "$bt"; return 2; }
 			echo "  build: $BUILDER ok3572_c <the base row> $img: cmake -GNinja -B $img/base -DBOARD=ok3572_c, ninja (the tree's only image build)"
+			[ "${DEQP_MS4:-0}" != 1 ] || echo "  the multisample image (DEQP_MS4=1): ms4.conf, its .config must say CONFIG_DEQP_GL_CONFIG_NAME=\"rgba8888d24s8ms4\""
 			[ "$want" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
 		fi
 		rm -f "$bt"
@@ -684,6 +713,11 @@ ok_build() {
 			if [ "$have" != "$want" ]; then
 				echo "ok3572-deqp-images: $img/base/zephyr/.config has CONFIG_YAKOGL_MALI_SHADER_NIR=$have, MALI_SHADER_NIR asked for $want: the image is not the one asked for, counted as not built" | tee -a "$img/base.log" >&2
 				printf '%s\n' "${bline/ rc=0 / rc=wrong_nir }" > "$img/base.built"
+				brc=1
+			elif have_ms4=n; grep -qx 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' "$img/base/zephyr/.config" 2>/dev/null && have_ms4=y
+				[ "$have_ms4" != "$([ "${DEQP_MS4:-0}" = 1 ] && echo y || echo n)" ]; then
+				echo "ok3572-deqp-images: $img/base/zephyr/.config has the multisample config: $have_ms4, DEQP_MS4 asked for the other: the image is not the one asked for, counted as not built" | tee -a "$img/base.log" >&2
+				printf '%s\n' "${bline/ rc=0 / rc=wrong_ms4 }" > "$img/base.built"
 				brc=1
 			elif [ -n "$head" ]; then
 				# the build string is the commit's (git describe at cmake time),

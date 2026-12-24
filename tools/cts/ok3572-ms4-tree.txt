@@ -1,0 +1,13 @@
+# The OK3572-C's multisample image: dEQP-GLES2.functional.multisample.* on
+# YakoGL's 4x multisampled EGL config (rgba8888d24s8ms4). mali-gles2-tree.txt's
+# images run on dEQP's default single-sampled config, where these cases are
+# NotSupported ("No multisample buffers"). A second table, as
+# am62p-ms4-tree.txt is the AM62P's: the config is a build-time Kconfig, so the
+# image is built with DEQP_MS4=1 (ok3572-deqp-images.sh, its header) into a
+# directory of its own.
+#
+#   DEQP_MS4=1 tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-ms4-tree.txt <img-dir>
+#   tools/cts/ok3572-deqp-images.sh --run tools/cts/ok3572-ms4-tree.txt <img-dir> <out-dir>
+#
+# image MS4: multisample.*
+dEQP-GLES2.functional.multisample.*
