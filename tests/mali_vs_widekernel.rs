@@ -36,7 +36,10 @@ mod mali_ref;
 
 const LOWERED: [&str; 3] = ["deqp_vswidek_tv23", "deqp_vswidek_tv14", "deqp_vswidek_tv59"];
 
-/// Each refused reference and a part of its refusal's message.
+/// Each refused reference and a part of its refusal's message, on the old
+/// walks: the shader NIR path (feature `mali-shader-nir`) compiles `av87`
+/// to Mesa's words, pinned by tests/mali_snir_vswidek_av87.rs.
+#[cfg(not(feature = "mali-shader-nir"))]
 const PINS: [(&str, &str); 1] = [
     /* the vertex `asin` of a value Mesa knows is not negative
      * (`MaliError::FusedMultiplyAdd`) */
@@ -63,7 +66,9 @@ fn vs_widekernel_tv59() {
 }
 
 /// The refused references stay refused at their pinned step: past the
-/// kernel checks, never compiled to words that are not Mesa's.
+/// kernel checks, never compiled to words that are not Mesa's (the old
+/// walks only).
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn vs_widekernel_pins() {
     let mut broken = Vec::new();
