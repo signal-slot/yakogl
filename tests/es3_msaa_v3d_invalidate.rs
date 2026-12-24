@@ -989,8 +989,8 @@ fn invalidate_absent_attachments_no_error() {
     let mut max: GLint = 0;
     // SAFETY: one integer.
     unsafe { glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &mut max) };
-    /* 3 on the V3D today, below ES 3.0's 4 (src/gl/context.rs
-     * `max_draw_buffers`, not this file's subject): the points it names */
+    /* 4 on the V3D (src/core/backend.rs `DRAW_TARGETS`, not this file's
+     * subject): the points it names */
     assert!(max >= 1, "{max}");
     let mut a = vec![GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT, GL_DEPTH_STENCIL_ATTACHMENT];
     a.extend((1..max as GLenum).map(|m| GL_COLOR_ATTACHMENT0 + m));

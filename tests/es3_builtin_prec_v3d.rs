@@ -13,16 +13,16 @@
 //! check, `link error: fragment output at location 3 ends at 4, beyond the 3
 //! draw buffers` (src/gl/program.rs). The shader executor writes a result
 //! with four columns as four `uvecN` outputs at locations 0..3, and V3D
-//! answers three draw targets (`DRAW_TARGETS`, src/core/backend.rs). That limit is
-//! plan #368's (the mrt4 work, docs/notes/v3d-refusals.md section G); this
-//! file holds the compiler's side of the same 54 programs so that, once V3D
-//! answers four targets, nothing else stands between them and a Pass:
+//! answered three draw targets (`DRAW_TARGETS`, src/core/backend.rs). That
+//! limit was plan #368's (the mrt4 work, docs/notes/v3d-refusals.md section
+//! G); V3D answers four since plan #505 (docs/notes/mrt4-v3d-pvr.md section
+//! 6.2). This file holds the compiler's side of the same 54 programs, so
+//! that nothing else stands between them and a Pass:
 //!
 //! - `all_54_programs_link_exactly_when_four_draw_targets_are_answered`:
 //!   the verdict of the build's own count, through glCompileShader and
-//!   glLinkProgram, for each of the 54: today (3) the board's link error;
-//!   once plan #368 makes V3D answer 4, a link (the test follows
-//!   `backend::draw_targets()`, so it needs no edit then).
+//!   glLinkProgram, for each of the 54: at 4 (the V3D's count) a link, at 3
+//!   the board's old link error (the test follows `backend::draw_targets()`).
 //! - `all_54_programs_link_with_four_draw_targets` (`test-knobs` only): the
 //!   same programs with the count `v3d_debug_set_draw_targets(4)` answers
 //!   (the board's `CONFIG_V3D_DEQP_MRT4` image calls the same knob).

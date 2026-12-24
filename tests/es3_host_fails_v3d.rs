@@ -12,9 +12,11 @@
 //! * A1 `implementation_limits.max_draw_buffers` and
 //!   `implementation_limits.max_color_attachments`: dEQP reads the limit
 //!   with `glGetIntegerv` and wants at least 4 (ES 3.0 table 6.33). The V3D
-//!   build answers 3 (`DRAW_TARGETS` in src/core/backend.rs, read by
-//!   `max_draw_buffers` and `max_color_attachments` in src/core/gl_limits.rs).
-//!   One cause, one test: `four_draw_buffers_are_not_offered`.
+//!   build answered 3 (`DRAW_TARGETS` in src/core/backend.rs, read by
+//!   `max_draw_buffers` and `max_color_attachments` in src/core/gl_limits.rs)
+//!   until the reTerminal's four-target runs moved it to 4
+//!   (docs/notes/mrt4-v3d-pvr.md section 6.2). One cause, one test, now
+//!   pinning the fixed answer: `four_draw_buffers_are_offered`.
 //! * M1 `negative_api.buffer.blit_framebuffer_multisample` and
 //!   `negative_api.buffer.read_pixels_fbo_format_mismatch`: both first make
 //!   a 4-sample RGBA8 renderbuffer with `glRenderbufferStorageMultisample`
@@ -172,21 +174,18 @@ fn geti(pname: GLenum) -> i32 {
 
 /// A1: implementation_limits.max_draw_buffers and .max_color_attachments.
 /// dEQP's check is `glGetIntegerv(pname) >= 4` (ES 3.0 table 6.33). The V3D
-/// build answers 3, and the limit is enforced where an application would use
-/// a fourth point: a fourth `glDrawBuffers` entry is GL_INVALID_VALUE, an
-/// attachment 3 is GL_INVALID_ENUM (src/gl/framebuffer.rs reads
-/// `context::max_color_attachments`). The cause is `DRAW_TARGETS` (3 for
-/// `gpu-v3d`) in src/core/backend.rs, which `context::max_draw_buffers` returns.
-///
-/// A fix (the TLB takes four, the compiler writes four: plan #376 and
-/// docs/notes/v3d-mrt-clear.md) flips the two `3`s and the two refusals, and
-/// the ignored `four_draw_buffers_and_colour_attachments` of
-/// tests/es3_limits_v3d.rs.
+/// build answered 3 (`DRAW_TARGETS` for `gpu-v3d` in src/core/backend.rs,
+/// which `context::max_draw_buffers` returns); the TLB takes four and the
+/// compiler writes four, and the reTerminal drew four (plan #505,
+/// docs/notes/mrt4-v3d-pvr.md section 6.2), so it answers 4. The limit is
+/// still enforced past the fourth point: a fifth `glDrawBuffers` entry is
+/// GL_INVALID_VALUE, an attachment 4 is GL_INVALID_ENUM
+/// (src/gl/framebuffer.rs reads `context::max_color_attachments`).
 #[test]
-fn four_draw_buffers_are_not_offered() {
+fn four_draw_buffers_are_offered() {
     let _lib = context();
-    assert_eq!(geti(GL_MAX_DRAW_BUFFERS), 3, "flip to 4 when the V3D draws four targets");
-    assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), 3, "flip to 4 when the V3D draws four targets");
+    assert_eq!(geti(GL_MAX_DRAW_BUFFERS), 4);
+    assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), 4);
     assert_eq!(error(), GL_NO_ERROR);
 
     // SAFETY: plain GL calls on objects of this test.
@@ -200,19 +199,25 @@ fn four_draw_buffers_are_not_offered() {
         glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 4, 4);
         clear_errors();
 
-        // the control: the third point (index 2) is accepted
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + 2, GL_RENDERBUFFER, rbo);
-        assert_eq!(error(), GL_NO_ERROR, "attachment 2 is within the limit");
-
-        // dEQP's limit is 4, so attachment 3 must be accepted; it is not
+        // dEQP's limit is 4, so attachment 3 is accepted
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + 3, GL_RENDERBUFFER, rbo);
-        assert_eq!(error(), GL_INVALID_ENUM, "attachment 3 is past MAX_COLOR_ATTACHMENTS (3)");
+        assert_eq!(error(), GL_NO_ERROR, "attachment 3 is within MAX_COLOR_ATTACHMENTS (4)");
 
-        let four = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT0 + 1, GL_COLOR_ATTACHMENT0 + 2, GL_COLOR_ATTACHMENT0 + 3];
-        glDrawBuffers(4, four.as_ptr());
-        assert_eq!(error(), GL_INVALID_VALUE, "four draw buffers are past MAX_DRAW_BUFFERS (3)");
-        glDrawBuffers(3, four.as_ptr());
-        assert_eq!(error(), GL_NO_ERROR, "three are accepted");
+        // attachment 4 is past it
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + 4, GL_RENDERBUFFER, rbo);
+        assert_eq!(error(), GL_INVALID_ENUM, "attachment 4 is past MAX_COLOR_ATTACHMENTS (4)");
+
+        let five = [
+            GL_COLOR_ATTACHMENT0,
+            GL_COLOR_ATTACHMENT0 + 1,
+            GL_COLOR_ATTACHMENT0 + 2,
+            GL_COLOR_ATTACHMENT0 + 3,
+            GL_COLOR_ATTACHMENT0 + 4,
+        ];
+        glDrawBuffers(5, five.as_ptr());
+        assert_eq!(error(), GL_INVALID_VALUE, "five draw buffers are past MAX_DRAW_BUFFERS (4)");
+        glDrawBuffers(4, five.as_ptr());
+        assert_eq!(error(), GL_NO_ERROR, "four are accepted");
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 }

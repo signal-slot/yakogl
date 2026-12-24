@@ -6,17 +6,16 @@
 //!
 //! The dEQP shader executor writes a mat4 result as four `vec4` fragment
 //! outputs (one per column, GLSL ES 3.00 has no matrix output), at locations
-//! 0 to 3, so it reaches location 3. V3D answers three draw targets (`DRAW_TARGETS`,
-//! src/core/backend.rs), and `check_fragment_output_locations` (src/gl/program.rs)
-//! refuses the link: "fragment output at location 3 ends at 4, beyond the 3
-//! draw buffers".
+//! 0 to 3, so it reaches location 3. V3D answered three draw targets
+//! (`DRAW_TARGETS`, src/core/backend.rs), and `check_fragment_output_locations`
+//! (src/gl/program.rs) refused the link: "fragment output at location 3 ends
+//! at 4, beyond the 3 draw buffers". Since the reTerminal's four-target runs
+//! (docs/notes/mrt4-v3d-pvr.md section 6.2, issue #1261) V3D answers four.
 //!
-//! - `mat4_output_refused_with_three_draw_targets` pins today's refusal.
-//! - `mat4_output_links_with_four_draw_targets` is `#[ignore]`d: it holds once
-//!   V3D has four draw targets (the mrt4 work, docs/notes/mrt4-v3d-pvr.md,
-//!   issue #1261). `backend::HOST_DRAW_TARGETS` (the stand-in of
-//!   testutil::backend_draws_targets) shows it on the host today. Run it with
-//!   `-- --ignored`; drop the `#[ignore]` when V3D answers four.
+//! - `mat4_output_refused_with_three_draw_targets` pins the refusal at three
+//!   (the knob, `v3d_debug_set_draw_targets(3)`).
+//! - `mat4_output_links_with_four_draw_targets`: the build's own count, four,
+//!   links it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_s03a_output_locations_v3d
@@ -131,8 +130,8 @@ static BACKEND: YakoglBackend = YakoglBackend {
 };
 
 /// One context for the whole file; the tests take turns on it. `targets` is
-/// the draw-target count the back end answers (`HOST_DRAW_TARGETS`; 0 leaves
-/// the build's own, V3D's three).
+/// the draw-target count the back end answers (the knob; 0 leaves the
+/// build's own, V3D's four).
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
@@ -212,24 +211,22 @@ fn link() -> (GLint, String) {
 
 #[test]
 fn mat4_output_refused_with_three_draw_targets() {
-    let _g = context(0);
+    let _g = context(3);
     let (ok, log) = link();
-    assert_eq!(ok, 0, "V3D answers 3 draw targets; a mat4 output must not link: {log:?}");
+    assert_eq!(ok, 0, "at 3 draw targets a mat4 output must not link: {log:?}");
     assert!(log.contains("fragment output"), "{log:?}");
     assert!(log.contains("location 3"), "the fourth column is at location 3: {log:?}");
     assert!(log.contains("ends at 4"), "{log:?}");
     assert!(log.contains("3 draw buffers"), "{log:?}");
 }
 
-/// #1261: the 54 S03a mat4 link Fails. This runs with the host stand-in
-/// `HOST_DRAW_TARGETS = 4` (`context(4)`), so it passes on the host today. It
-/// shows that 4 draw targets remove the link refusal. The `#[ignore]` is
-/// dropped once V3D's real `DRAW_TARGETS` (`src/core/backend.rs`) is 4
-/// (docs/notes/mrt4-v3d-pvr.md).
+/// #1261: the 54 S03a mat4 link Fails. This runs with the build's own
+/// count (`context(0)`): V3D's `DRAW_TARGETS` (`src/core/backend.rs`) is 4,
+/// and 4 draw targets remove the link refusal (docs/notes/mrt4-v3d-pvr.md).
 #[test]
-#[ignore = "runs with the host stand-in HOST_DRAW_TARGETS = 4 and passes on the host today; drop the ignore once V3D's real DRAW_TARGETS (src/core/backend.rs) is 4 (#1261)"]
 fn mat4_output_links_with_four_draw_targets() {
-    let _g = context(4);
+    let _g = context(0);
+    assert_eq!(yakogl::backend::DRAW_TARGETS, 4);
     let (ok, log) = link();
     assert_eq!(ok, 1, "with 4 draw targets the mat4 output links: {log:?}");
 }

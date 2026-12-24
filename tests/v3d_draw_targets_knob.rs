@@ -4,7 +4,8 @@
 //! gl_test image calls under CONFIG_V3D_GL_TEST_MRT4 and the deqp image under
 //! CONFIG_V3D_DEQP_MRT4 (docs/notes/mrt4-v3d-pvr.md section 3), the V3D twin
 //! of tests/pvr_draw_targets_knob.rs: the default is the build's own count
-//! (`backend::DRAW_TARGETS`: 3 on the V3D, ES 3.0 and ES 2.0 report alike),
+//! (`backend::DRAW_TARGETS`: 4 on the V3D in the ES 3.0 report, 3 in the ES
+//! 2.0 report),
 //! a set count is answered by GL_MAX_DRAW_BUFFERS and
 //! GL_MAX_COLOR_ATTACHMENTS, the previous count is returned, 0 restores, out
 //! of range is refused.
@@ -127,16 +128,16 @@ fn the_knob_sets_a_count_and_restores_the_builds() {
         assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
     }
     use yakogl::v3d::debug::v3d_debug_set_draw_targets as set;
-    /* the build's own count: three on the V3D in either report
-     * (`backend::DRAW_TARGETS`) */
+    /* the build's own count: four on the V3D in the ES 3.0 report, three
+     * in the ES 2.0 report (`backend::DRAW_TARGETS`) */
     let own = backend::DRAW_TARGETS as i32;
-    assert_eq!(own, 3);
+    assert_eq!(own, if cfg!(feature = "report-es2") { 3 } else { 4 });
     assert_eq!(backend::draw_targets() as i32, own);
     assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), own);
 
     /* each count is answered, and the call returns the one before it */
     let mut was = own;
-    for n in [4, 1, 4] {
+    for n in [3, 1, 4] {
         assert_eq!(set(n), was, "returns the previous count");
         assert_eq!(backend::draw_targets() as i32, n);
         assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), n);

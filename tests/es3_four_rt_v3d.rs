@@ -5,9 +5,10 @@
 //! stood in for (the harness of tests/es3_int_rt_v3d.rs `gl_api`) and the
 //! tile rule taken from the real driver/src/v3d/v3d_frame.c.
 //!
-//! `backend::DRAW_TARGETS` is 3 for the V3D (src/core/backend.rs, RC14), so the
-//! GL core reports GL_MAX_DRAW_BUFFERS = GL_MAX_COLOR_ATTACHMENTS = 3 and
-//! refuses a fourth attachment before the back end sees it. The V3D side
+//! `backend::DRAW_TARGETS` is 4 for the V3D in the ES 3.0 report
+//! (src/core/backend.rs, RC14; drawn on the reTerminal,
+//! docs/notes/mrt4-v3d-pvr.md section 6.2), so the GL core reports
+//! GL_MAX_DRAW_BUFFERS = GL_MAX_COLOR_ATTACHMENTS = 4. The V3D side
 //! walks up to `GLES_MAX_TARGETS` = 4 (`extra_targets`, `Target::rts`,
 //! `V3dJobTarget::rt[3]`, the compiler's `MAX_RTS`). Design piece 4 of
 //! docs/notes/v3d-fragment-out.md lists the refusals a four-target draw
@@ -24,15 +25,12 @@
 //! - "colour attachments of different sizes": reached only by attachments of
 //!   different sizes (docs/notes/v3d-mrt-sizes.md), not by their count.
 //!
-//! So nothing in `src/v3d` refuses a four-target draw. What blocks
-//! DRAW_TARGETS = 4 for the V3D is the constant itself (src/core/backend.rs, 3 in
-//! its V3D arm, "no board has drawn four").
-//! The tests pin the GL core's three-target limit (the build as it is), the
-//! job a draw of three attachments makes (rts, the fragment program's
-//! rt_mask, the tile size), and the job a four-attachment draw makes when a
-//! stand-in reports four (`backend::HOST_DRAW_TARGETS`: what the constant at
-//! 4 would do). The build's own four-target result is the `#[ignore]`d
-//! expected test.
+//! So nothing in `src/v3d` refuses a four-target draw, and the constant is
+//! 4. The tests pin the GL core's four-target limit (the build as it is),
+//! the refusal of a fourth attachment when the knob sets three, the job a
+//! draw of three attachments makes (rts, the fragment program's rt_mask,
+//! the tile size), the job a four-attachment draw makes through the knob,
+//! and the same four-target job with no knob set.
 //!
 //! Tile size, Mesa `v3d_choose_tile_size` (third_party/mesa-26.2.1/src/
 //! broadcom/common/v3d_util.c, the V3D 4.x branch): 64x64, one table step
@@ -678,26 +676,27 @@ mod gl_api {
     /* ---- the limits, as the build is ---- */
 
     /// GL_MAX_DRAW_BUFFERS and GL_MAX_COLOR_ATTACHMENTS are
-    /// `backend::DRAW_TARGETS`: 3 for the V3D (RC14).
+    /// `backend::DRAW_TARGETS`: 4 for the V3D in the ES 3.0 report (RC14).
     #[test]
-    fn the_limits_are_three_today() {
+    fn the_limits_are_four() {
         let _g = rig();
         as_built();
-        assert_eq!(yakogl::backend::DRAW_TARGETS, 3);
-        assert_eq!((get(GL_MAX_DRAW_BUFFERS), get(GL_MAX_COLOR_ATTACHMENTS)), (3, 3));
+        assert_eq!(yakogl::backend::DRAW_TARGETS, 4);
+        assert_eq!((get(GL_MAX_DRAW_BUFFERS), get(GL_MAX_COLOR_ATTACHMENTS)), (4, 4));
         assert_eq!(err(), GL_NO_ERROR);
     }
 
-    /// A fourth attachment never reaches the back end: the GL core refuses
-    /// GL_COLOR_ATTACHMENT3 (framebuffer.rs `is_color_point`), glDrawBuffers
-    /// of four names is past GL_MAX_DRAW_BUFFERS, and the framebuffer stays
-    /// three-attachment. dEQP fragment_out.random's four-target seeds stop at
-    /// this (GL_INVALID_ENUM at "After framebuffer setup", docs/notes/
-    /// v3d-fragment-out.md G5).
+    /// With the count set to three (the knob; the V3D's count before the
+    /// flip), a fourth attachment never reaches the back end: the GL core
+    /// refuses GL_COLOR_ATTACHMENT3 (framebuffer.rs `is_color_point`),
+    /// glDrawBuffers of four names is past GL_MAX_DRAW_BUFFERS, and the
+    /// framebuffer stays three-attachment. dEQP fragment_out.random's
+    /// four-target seeds stopped at this (GL_INVALID_ENUM at "After
+    /// framebuffer setup", docs/notes/v3d-fragment-out.md G5).
     #[test]
-    fn a_fourth_attachment_is_refused_by_the_gl_core_today() {
+    fn a_fourth_attachment_is_refused_by_the_gl_core_at_three() {
         let _g = rig();
-        as_built();
+        stand_in(3);
         let fbo = Fbo::new(&[RGBA8, RGBA8, RGBA8]);
         let rb = attach(GL_COLOR_ATTACHMENT0 + 3, RGBA8);
         assert_eq!(err(), GL_INVALID_ENUM, "glFramebufferRenderbuffer(GL_COLOR_ATTACHMENT3)");
@@ -856,11 +855,10 @@ mod gl_api {
 
     /* ---- the build's own four: the expected result ---- */
 
-    /// What DRAW_TARGETS = 4 for the V3D must give with no stand-in: the
+    /// What DRAW_TARGETS = 4 for the V3D gives with no stand-in: the
     /// limits 4, a fourth attachment accepted, and the draw of the job above
     /// (rts 4, rt_mask 0b1111, the 4-RT tile 32x32).
     #[test]
-    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/core/backend.rs, RC14); plan item for src/core/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
     fn four_attachments_in_the_build() {
         let _g = rig();
         as_built();
@@ -871,7 +869,6 @@ mod gl_api {
 
     /// The same with mixed classes and a 128-bpp target: the 16x16 tile.
     #[test]
-    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/core/backend.rs, RC14); plan item for src/core/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
     fn four_mixed_attachments_in_the_build() {
         let _g = rig();
         as_built();
