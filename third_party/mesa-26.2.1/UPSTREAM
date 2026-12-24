@@ -12,7 +12,8 @@ added: 2026-10-18, from the same tarball: src/panfrost/genxml/{v10.xml,gen_pack.
        src/panfrost/compiler/kraid/isa-v9-v14.xml, src/panfrost/compiler/bifrost/valhall/{ISA.xml,valhall.py,disasm.py,disassemble.h,test/assembler-cases.txt};
        2026-12-24, from the same tarball, for the Mali-G31 (Bifrost, arch 7, job manager): src/panfrost/genxml/v7.xml,
        src/panfrost/compiler/bifrost/{bifrost.h,bifrost_isa.py,gen_disasm.py,bi_print_common.[ch],bifrost/{ISA.xml,disassemble.[ch],bi_disasm.h}},
-       include/drm-uapi/panfrost_drm.h
+       include/drm-uapi/panfrost_drm.h;
+       2026-12-24, from the same tarball, for the Bifrost compiler tables: src/panfrost/compiler/bifrost/{IR_pseudo.xml,bi_opcodes.c.py,bi_opcodes.h.py,bi_printer.c.py,bi_packer.c.py,bi_builder.h.py,bi_swizzles.c.py}
 licence: MIT (licenses/MIT; docs/license.rst; each file's own header names its holders)
 copyright: per file header (Broadcom; Intel Corporation; VMware, Inc.; Rob Clark; Collabora Ltd.; Arm Ltd.; and others)
 licence-files: docs/license.rst, licenses/MIT
@@ -145,6 +146,13 @@ Used by (our adapters, outside third_party/):
   include/drm-uapi/panfrost_drm.h
                              the Panfrost kernel interface of the Mali-G31
                              (includes drm.h, vendored above)
+  src/panfrost/compiler/bifrost/IR_pseudo.xml,
+  src/panfrost/compiler/bifrost/bi_{opcodes.c,opcodes.h,printer.c,packer.c,builder.h,swizzles.c}.py
+                             Mesa's generators of the Bifrost IR tables
+                             (bifrost/meson.build; they import bifrost_isa.py
+                             and need mako) and their input: generator input
+                             and cross-check only, nothing in a product build;
+                             the consumers add their own `generated:` lines
   src/util/*, include/*      the headers the above include
 
 files: (every vendored file, relative to this directory, with its sha256; sha256sum -c form)
@@ -240,8 +248,15 @@ bab3f56529235091509db4b00a221ed4e043209afa544dcd8add186b4223f7f7  src/imaginatio
 ec127fdc17d922eb69240815302d95f11dd02cb1fccd11abefd470c373995662  src/imagination/vulkan/pds/pvr_rogue_pds_defs.h
 07eff47801df4cca50556092e3de67ed02ab94e9d4758d6e299bc2e4a8a926a6  src/imagination/vulkan/pds/pvr_rogue_pds_disasm.h
 9559113eb4894220462153e23366b7c4a661fc9c0e52486914465790db032bd2  src/imagination/vulkan/pds/pvr_rogue_pds_encode.h
+06f9964f4ba01e13d0761226fd4963e6bd642ea87219867bfd3a9c0d508f105a  src/panfrost/compiler/bifrost/IR_pseudo.xml
+3ff101979100556c596c2a153fe0dc620a15ed8a3b93033e9efe5fd3ae9fb46e  src/panfrost/compiler/bifrost/bi_builder.h.py
+0eddb70120e0a320124cb3bd0d8cb371fbcd34b55116c8e5baa9013dffc6053a  src/panfrost/compiler/bifrost/bi_opcodes.c.py
+d7c503b760e9d3183a8988e13c1a8c91a4581122989e459c1519c6d825e28dcb  src/panfrost/compiler/bifrost/bi_opcodes.h.py
+9d6b294b589e730ba2d7dc329130784a0198ad43967e8c7060674694fac68f5f  src/panfrost/compiler/bifrost/bi_packer.c.py
 1814ca11c8b8825901cc9be0e1d6d34cad666bcc99e0984963a34f96c97013e0  src/panfrost/compiler/bifrost/bi_print_common.c
 7e5542f411c1a178670a034f28f65cba623b46a5b77b8f6dbadae53bf9fae349  src/panfrost/compiler/bifrost/bi_print_common.h
+36946b41649c8d5bbf1109d3b254d843c14e4f9305230cb79389a216161406fc  src/panfrost/compiler/bifrost/bi_printer.c.py
+51541fc0ee2a5f40edade8f25b13d313c5ca18fbd2fb0d14e5dd77e22398828b  src/panfrost/compiler/bifrost/bi_swizzles.c.py
 0d35e698e8d60b1d83dc3df55a5066ca6456b3ea0ad9cc0d45207a8c835e5d3c  src/panfrost/compiler/bifrost/bifrost.h
 aaf343120bb3b65d92fa9c090409afe8b252344e82313d1231fcb6f36822afeb  src/panfrost/compiler/bifrost/bifrost/ISA.xml
 de7000c00b3967891daab9a97358bf0d2ff9af810e018760baf405170b31ef57  src/panfrost/compiler/bifrost/bifrost/bi_disasm.h
