@@ -56,100 +56,89 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
-    "deqp_snir_swzswz_f995428d1ddfacf5",           /* random.all_features.fragment.9 */
-    "deqp_snir_swzswz_200eb258afe1cf26",           /* random.all_features.vertex.36 (flat varying) */
-    "deqp_snir_explog_5dec10211fab342e",           /* random.all_features.fragment.81 */
-    "deqp_vs_oldeq_random_all_features_vertex_4",  /* random.all_features.vertex.4 */
-    "deqp_arith_random_bany_vs_none",              /* random.all_features.vertex.30 */
-    "deqp_snir_swzswz_9021f25b418432c7",           /* random.all_features.vertex.37 */
-    "deqp_vs_oldeq_random_all_features_vertex_41", /* random.all_features.vertex.41 */
-    "deqp_sncf2_af_vertex_45",                     /* random.all_features.vertex.45 */
-    "deqp_snir_swzswz_f471feb5c4e0fd59",           /* random.all_features.vertex.64 */
-    "deqp_snir_swzswz_a19c3e8999f25624",           /* random.all_features.vertex.80 */
-    "deqp_sncf2_af_vertex_88",                     /* random.all_features.vertex.88 */
-    "deqp_cfrand_r3_all_features_vertex_94",       /* random.all_features.vertex.94 */
-    "deqp_constrnd_atan_const_vs",                 /* random.all_features.vertex.95 */
-    "deqp_snir_swzswz_16960b68e403682f",           /* random.conditionals.combined.7 */
-    "deqp_linkvs_cond37",                          /* random.conditionals.combined.37 */
-    "deqp_fsopform_tw_rnd_cond42_combined",        /* random.conditionals.combined.42 */
-    "deqp_snso_cond_v46",                          /* random.conditionals.combined.46 */
-    "deqp_snir_swzswz_c8aa770c99377f70",           /* random.conditionals.combined.68 */
-    "deqp_snir_swzswz_9082dc4c3d786d55",           /* random.conditionals.combined.70 */
-    "deqp_snir_swzswz_3d1319dfa3f5fc7b",           /* random.conditionals.combined.77 */
-    "deqp_snir_swzswz_40a677677700782a",           /* random.conditionals.combined.83 */
-    "deqp_snso_cond_v97",                          /* random.conditionals.combined.97 */
-    "deqp_fr6u_cond_frag70",                       /* random.conditionals.fragment.70 */
-    "deqp_snir_swzswz_f4492e98a75feef5",           /* random.conditionals.vertex.66 */
-    "deqp_snir_swzswz_55fb7b73fe2ba805",           /* random.conditionals.vertex.70 */
-    "deqp_ctrlres_vs_peep_cond_96",                /* random.conditionals.vertex.96 */
-    "deqp_fsopform_mafma_rnd_exp9",                /* random.exponential.fragment.9 */
-    "deqp_fcfp16_rnd_exp15",                       /* random.exponential.fragment.15 */
-    "deqp_snir_swzswz_7398a6c59fda2ea9",           /* random.exponential.fragment.45 */
-    "deqp_snso_exp_f58",                           /* random.exponential.fragment.58 */
-    "deqp_snir_swzswz_2869035dfcc1c424",           /* random.exponential.vertex.11 */
-    "deqp_snir_swzswz_1253f6e5feea76c5",           /* random.exponential.vertex.38 */
-    "deqp_snir_swzswz_a3849fc2064cebba",           /* random.exponential.vertex.58 */
-    "deqp_snir_swzswz_553f9d6a7cf79f54",           /* random.swizzle.vertex.24 */
-    "deqp_texcoord_rnd_2d_const_sub",              /* random.texture.fragment.43 */
-    "deqp_fs16const_texture_fragment_88",          /* random.texture.fragment.88 */
-    "deqp_snir_swzswz_069255560d370acf",           /* random.texture.fragment.146 */
-    "deqp_snso_trig_f12",                          /* random.trigonometric.fragment.12 */
-    "deqp_cfrand_r2_trigonometric_fragment_30",    /* random.trigonometric.fragment.30 */
-    "deqp_snso_trig_f58",                          /* random.trigonometric.fragment.58 */
-    "deqp_snir_swzswz_16f2498f46a15104",           /* random.trigonometric.vertex.12 */
-    "deqp_cfrand_r2_trigonometric_vertex_30",      /* random.trigonometric.vertex.30 */
-    "deqp_snir_swzswz_014205b79f9e6999",           /* random.trigonometric.vertex.58 */
-    "deqp_snsc_allf40",                            /* random.all_features.fragment.40 */
-    "deqp_snir_swzswz_5dc343b44c57297b",           /* random.all_features.vertex.15 */
-    "deqp_snir_swzswz_a4fed2b783a57de5",           /* random.all_features.vertex.47 */
-    "deqp_vs_oldeq_random_all_features_vertex_85", /* random.all_features.vertex.85 */
-    "deqp_snso_allf_f61",                          /* random.all_features.fragment.61 */
-    "deqp_snir_swzswz_b4bdb4e9356e169b",           /* random.all_features.fragment.47 */
-    "deqp_snir_swzswz_5d4d7aabae8db564",           /* random.all_features.vertex.62 */
-    "deqp_snir_swzswz_817a48dfe1eecce6",           /* random.all_features.vertex.71 */
-    "deqp_sncf_af_fragment_10",                    /* random.all_features.fragment.10 */
-    "deqp_snir_swzswz_3a936506c5d4c532",           /* random.all_features.fragment.32 */
-    "deqp_sncf_af_fragment_64",                    /* random.all_features.fragment.64 */
-    "deqp_snso_allf_f72",                          /* random.all_features.fragment.72 */
-    "deqp_fmaloc_tc_2d_scalar",                    /* random.texture.fragment.12 */
-    "deqp_snir_swzswz_2c56f6da0165841e",           /* random.texture.fragment.28 */
-    "deqp_tc5_rnd_58",                             /* random.texture.fragment.58 */
-    "deqp_varyload_tex110",                        /* random.texture.fragment.110 */
-    "deqp_snir_swzswz_cea298566704879f",           /* random.texture.vertex.43 */
+    "deqp_snir_swzswz_f995428d1ddfacf5",              /* random.all_features.fragment.9 */
+    "deqp_snir_swzswz_200eb258afe1cf26",              /* random.all_features.vertex.36 (flat varying) */
+    "deqp_snir_explog_5dec10211fab342e",              /* random.all_features.fragment.81 */
+    "deqp_vs_oldeq_random_all_features_vertex_4",     /* random.all_features.vertex.4 */
+    "deqp_arith_random_bany_vs_none",                 /* random.all_features.vertex.30 */
+    "deqp_snir_swzswz_9021f25b418432c7",              /* random.all_features.vertex.37 */
+    "deqp_vs_oldeq_random_all_features_vertex_41",    /* random.all_features.vertex.41 */
+    "deqp_sncf2_af_vertex_45",                        /* random.all_features.vertex.45 */
+    "deqp_snir_swzswz_f471feb5c4e0fd59",              /* random.all_features.vertex.64 */
+    "deqp_snir_swzswz_a19c3e8999f25624",              /* random.all_features.vertex.80 */
+    "deqp_sncf2_af_vertex_88",                        /* random.all_features.vertex.88 */
+    "deqp_cfrand_r3_all_features_vertex_94",          /* random.all_features.vertex.94 */
+    "deqp_constrnd_atan_const_vs",                    /* random.all_features.vertex.95 */
+    "deqp_snir_swzswz_16960b68e403682f",              /* random.conditionals.combined.7 */
+    "deqp_linkvs_cond37",                             /* random.conditionals.combined.37 */
+    "deqp_fsopform_tw_rnd_cond42_combined",           /* random.conditionals.combined.42 */
+    "deqp_snso_cond_v46",                             /* random.conditionals.combined.46 */
+    "deqp_snir_swzswz_c8aa770c99377f70",              /* random.conditionals.combined.68 */
+    "deqp_snir_swzswz_9082dc4c3d786d55",              /* random.conditionals.combined.70 */
+    "deqp_snir_swzswz_3d1319dfa3f5fc7b",              /* random.conditionals.combined.77 */
+    "deqp_snir_swzswz_40a677677700782a",              /* random.conditionals.combined.83 */
+    "deqp_snso_cond_v97",                             /* random.conditionals.combined.97 */
+    "deqp_fr6u_cond_frag70",                          /* random.conditionals.fragment.70 */
+    "deqp_snir_swzswz_f4492e98a75feef5",              /* random.conditionals.vertex.66 */
+    "deqp_snir_swzswz_55fb7b73fe2ba805",              /* random.conditionals.vertex.70 */
+    "deqp_ctrlres_vs_peep_cond_96",                   /* random.conditionals.vertex.96 */
+    "deqp_fsopform_mafma_rnd_exp9",                   /* random.exponential.fragment.9 */
+    "deqp_fcfp16_rnd_exp15",                          /* random.exponential.fragment.15 */
+    "deqp_snir_swzswz_7398a6c59fda2ea9",              /* random.exponential.fragment.45 */
+    "deqp_snso_exp_f58",                              /* random.exponential.fragment.58 */
+    "deqp_snir_swzswz_2869035dfcc1c424",              /* random.exponential.vertex.11 */
+    "deqp_snir_swzswz_1253f6e5feea76c5",              /* random.exponential.vertex.38 */
+    "deqp_snir_swzswz_a3849fc2064cebba",              /* random.exponential.vertex.58 */
+    "deqp_snir_swzswz_553f9d6a7cf79f54",              /* random.swizzle.vertex.24 */
+    "deqp_texcoord_rnd_2d_const_sub",                 /* random.texture.fragment.43 */
+    "deqp_fs16const_texture_fragment_88",             /* random.texture.fragment.88 */
+    "deqp_snir_swzswz_069255560d370acf",              /* random.texture.fragment.146 */
+    "deqp_snso_trig_f12",                             /* random.trigonometric.fragment.12 */
+    "deqp_cfrand_r2_trigonometric_fragment_30",       /* random.trigonometric.fragment.30 */
+    "deqp_snso_trig_f58",                             /* random.trigonometric.fragment.58 */
+    "deqp_snir_swzswz_16f2498f46a15104",              /* random.trigonometric.vertex.12 */
+    "deqp_cfrand_r2_trigonometric_vertex_30",         /* random.trigonometric.vertex.30 */
+    "deqp_snir_swzswz_014205b79f9e6999",              /* random.trigonometric.vertex.58 */
+    "deqp_snsc_allf40",                               /* random.all_features.fragment.40 */
+    "deqp_snir_swzswz_5dc343b44c57297b",              /* random.all_features.vertex.15 */
+    "deqp_snir_swzswz_a4fed2b783a57de5",              /* random.all_features.vertex.47 */
+    "deqp_vs_oldeq_random_all_features_vertex_85",    /* random.all_features.vertex.85 */
+    "deqp_snso_allf_f61",                             /* random.all_features.fragment.61 */
+    "deqp_snir_swzswz_b4bdb4e9356e169b",              /* random.all_features.fragment.47 */
+    "deqp_snir_swzswz_5d4d7aabae8db564",              /* random.all_features.vertex.62 */
+    "deqp_snir_swzswz_817a48dfe1eecce6",              /* random.all_features.vertex.71 */
+    "deqp_sncf_af_fragment_10",                       /* random.all_features.fragment.10 */
+    "deqp_snir_swzswz_3a936506c5d4c532",              /* random.all_features.fragment.32 */
+    "deqp_sncf_af_fragment_64",                       /* random.all_features.fragment.64 */
+    "deqp_snso_allf_f72",                             /* random.all_features.fragment.72 */
+    "deqp_fmaloc_tc_2d_scalar",                       /* random.texture.fragment.12 */
+    "deqp_snir_swzswz_2c56f6da0165841e",              /* random.texture.fragment.28 */
+    "deqp_tc5_rnd_58",                                /* random.texture.fragment.58 */
+    "deqp_varyload_tex110",                           /* random.texture.fragment.110 */
+    "deqp_snir_swzswz_cea298566704879f",              /* random.texture.vertex.43 */
+    "deqp_sncf2_af_fragment_49",                      /* random.all_features.fragment.49 */
+    "deqp_snir_swzswz_f24278bdd93d2a45",              /* random.all_features.vertex.5 */
+    "deqp_snso_tex_f15",                              /* random.texture.fragment.15 */
+    "deqp_snso_cond_v88",                             /* random.conditionals.combined.88 */
+    "deqp_fsconstb_all_features_62",                  /* random.all_features.fragment.62 */
+    "deqp_c1_vredchain_rnd_conditionals_combined_34", /* random.conditionals.combined.34 */
+    "deqp_fs_reduce_cond_combined_64",                /* random.conditionals.combined.64 */
+    "deqp_fs_reduce_cond_fragment_64",                /* random.conditionals.fragment.64 */
+    "deqp_arith_random_fsqrt_fs_mediump",             /* random.all_features.fragment.0 */
+    "deqp_snir_swzswz_1edd611ba9b7c39e",              /* random.all_features.fragment.86 */
+    "deqp_snso_allf_f88",                             /* random.all_features.fragment.88 */
+    "deqp_snir_swzswz_2c185c367687e2c8",              /* random.texture.vertex.12 */
 ];
 
-/// The path's stops of the programs still refused, each another class's.
-/// The sampler order of a look-up beside a uniform of the block (#25284).
-const TEX_UBLOCK: &str = "a look-up and a uniform of the block";
-/// A built-in's call inside an if's condition whose body is built.
-const COND_CALL: &str = "a built-in's call inside an if's condition whose body is built";
-/// GLSL's reassociate_constant on an integer tree.
-const INT_REASSOC: &str = "an integer sum or product GLSL's reassociate_constant reorders";
-/// A swizzle of a constant in a 16-bit tree (item J2).
-const KONST16: &str = "a swizzle of a constant in a 16-bit tree";
-/// A grafted local read by a matrix product.
-const GRAFT_MAT: &str = "a grafted local read by a matrix product";
 /// A look-up's argument of constants other than a literal.
 const TEX_KARG: &str = "a look-up's argument of constants other than a literal";
 
 /// The programs the path refuses at another class's step, with that step.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_sncf2_af_fragment_49", COND_CALL), /* random.all_features.fragment.49 */
-    ("deqp_snir_swzswz_f24278bdd93d2a45", COND_CALL), /* random.all_features.vertex.5 */
-    ("deqp_snso_tex_f15", GRAFT_MAT),         /* random.texture.fragment.15 */
-    ("deqp_snso_cond_v88", INT_REASSOC),      /* random.conditionals.combined.88 */
-    ("deqp_fsconstb_all_features_62", KONST16), /* random.all_features.fragment.62 */
-    ("deqp_c1_vredchain_rnd_conditionals_combined_34", KONST16), /* random.conditionals.combined.34 */
-    ("deqp_fs_reduce_cond_combined_64", KONST16), /* random.conditionals.combined.64 */
-    ("deqp_fs_reduce_cond_fragment_64", KONST16), /* random.conditionals.fragment.64 */
     ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
-    ("deqp_arith_random_fsqrt_fs_mediump", TEX_UBLOCK), /* random.all_features.fragment.0 */
-    /* random.all_features.fragment.5 (deqp_constres_nzb_allfeat_fragment_5)
-     * goes past its later stop, `bi_emit_alu: inot`, to other words than
-     * Mesa's: held in tests/mali_snir_sel_misc.rs */
-    ("deqp_snir_swzswz_1edd611ba9b7c39e", TEX_UBLOCK), /* random.all_features.fragment.86 */
-    ("deqp_snso_allf_f88", TEX_UBLOCK),                /* random.all_features.fragment.88 */
-    ("deqp_snir_swzswz_2c185c367687e2c8", TEX_UBLOCK), /* random.texture.vertex.12 */
+                                                  /* random.all_features.fragment.5 (deqp_constres_nzb_allfeat_fragment_5)
+                                                   * goes past its later stop, `bi_emit_alu: inot`, to other words than
+                                                   * Mesa's: held in tests/mali_snir_sel_misc.rs */
 ];
 
 /// This file's refusals: no program stops at either any more.
