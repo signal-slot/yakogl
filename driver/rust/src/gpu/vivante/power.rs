@@ -33,6 +33,12 @@
 //! only read it back for the log, so a missing acknowledge is logged as a
 //! warning and the bring-up goes on to the identity read, which then decides
 //! (a GPU that does not answer is -ENODEV there). The board run says which.
+//!
+//! The i.MX 8M Nano's sequence (one GPUMIX domain with two bridges, gate
+//! CCGR79, a 600 MHz core limit, an optional GPU reset) is
+//! `soc::imx8mn::gpu_power`; [`power_on_selected_marked`] runs it in a build
+//! with the `imx8mn` feature and [`power_on_marked`] otherwise. The
+//! functions above are the i.MX 8M Plus's in every build.
 
 use crate::env::Env;
 use crate::mmio::Mmio;
@@ -160,4 +166,41 @@ pub fn power_on_marked(
     mark(step::SETTLE);
     env.busy_wait_us(SETTLE_US);
     Ok(rep)
+}
+
+/// The SoC whose GPU power-up [`power_on_selected_marked`] runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Soc {
+    /// The i.MX 8M Plus: [`power_on_marked`].
+    Imx8mp,
+    /// The i.MX 8M Nano: `soc::imx8mn::gpu_power::power_on_marked`.
+    Imx8mn,
+}
+
+/// The build's choice: the `imx8mn` feature selects the i.MX 8M Nano,
+/// anything else the i.MX 8M Plus (what every image before it ran).
+pub const SOC: Soc = if cfg!(feature = "imx8mn") { Soc::Imx8mn } else { Soc::Imx8mp };
+
+/// The GPU power-up of the SoC the build selected ([`SOC`]), with the
+/// mark callback of [`power_on_marked`]. `src_base` is the mapped SRC block
+/// for the i.MX 8M Nano's optional `SRC_GPU_RCR` pulse (`None`: no pulse);
+/// the i.MX 8M Plus path does not use it. The step numbers `mark` sees are
+/// the selected SoC's ([`step`], or `soc::imx8mn::gpu_power::step`).
+pub fn power_on_selected_marked(
+    m: &impl Mmio,
+    ccm_base: usize,
+    gpc_base: usize,
+    src_base: Option<usize>,
+    env: &impl Env,
+    mark: &mut impl FnMut(u32),
+) -> Result<PowerReport, i32> {
+    #[cfg(feature = "imx8mn")]
+    {
+        crate::soc::imx8mn::gpu_power::power_on_marked(m, ccm_base, gpc_base, src_base, env, mark)
+    }
+    #[cfg(not(feature = "imx8mn"))]
+    {
+        let _ = src_base;
+        power_on_marked(m, ccm_base, gpc_base, env, mark)
+    }
 }
