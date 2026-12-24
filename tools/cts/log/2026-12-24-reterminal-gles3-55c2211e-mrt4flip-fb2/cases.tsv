@@ -1,0 +1,645 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-55c2211e-mrt4flip-fb2: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb10_a2	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb565	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb5_a1	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba4	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_srgb8_alpha8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb10_a2	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb565	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb5_a1	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba4	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_srgb8_alpha8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb10_a2	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb565	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb5_a1	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba4	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_srgb8_alpha8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb10_a2	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb565	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb5_a1	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba16f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba4	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_srgb8_alpha8	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_r16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_r32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_r8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_depth_only	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_stencil_only	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_depth_only	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_stencil_only	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_basic	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_depth_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_scale	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_stencil_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_basic	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_depth_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_scale	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_stencil_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_basic	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_depth_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_scale	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_stencil_only	NotSupported	-	Separate depth and stencil buffers not supported
+dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_basic	Pass	-	
+dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_scale	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.basic_reverse_src_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_src_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_src_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_src_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_mag_reverse_src_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_src_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_src_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_src_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_min_reverse_src_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_src_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_src_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_src_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_mag_reverse_src_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_src_dst_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_src_dst_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_src_x	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.nearest_consistency_out_of_bounds_min_reverse_src_y	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.out_of_bounds_reverse_src_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_dst_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_dst_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_dst_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_dst_y_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_x_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_x_nearest	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_y_linear	Pass	-	
+dEQP-GLES3.functional.fbo.blit.rect.scale_reverse_src_y_nearest	Pass	-	
