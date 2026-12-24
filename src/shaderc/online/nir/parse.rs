@@ -38,7 +38,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub const INTRINSICS: [NirIntrinsic; 59] = [
+pub const INTRINSICS: [NirIntrinsic; 60] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
@@ -98,6 +98,7 @@ pub const INTRINSICS: [NirIntrinsic; 59] = [
     NirIntrinsic::Texc2Pan,
     NirIntrinsic::Texs2dPan,
     NirIntrinsic::TexsCubePan,
+    NirIntrinsic::ZsEmitPan,
 ];
 
 /// `gl_system_value` in its order (shader_enums.h:613-977), the names

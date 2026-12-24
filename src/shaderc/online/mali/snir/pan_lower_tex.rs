@@ -597,6 +597,35 @@ fn build_bi_texc(
     })
 }
 
+/// The `texc0_pan` look-up `bi_lower_tex` and `build_bi_texc` make of a
+/// `txl` at the constant LOD 0 of a 2D texture `texture` through sampler
+/// `sampler` (both immediate), whose result is `dest_type` and of which
+/// the channels `mask` are read: its descriptor word and its
+/// `pan_bi_tex_flags`. What the arch-7 frame shaders sample a `uint`
+/// plane with (pan_fb_preload.c:375-575: such a look-up is not a TEXS,
+/// `bi_lower_texs` takes floats only), built here so the word is the one
+/// this pass packs.
+pub fn texc_txl_zero_2d(dest_type: AluType, texture: u32, sampler: u32, mask: u32) -> (u32, i32) {
+    let mut desc = BiTexOp {
+        op: BIFROST_TEX_OP_TEX,
+        lod_or_fetch: BIFROST_LOD_MODE_ZERO,
+        immediate_indices: true,
+        sampler_index_or_mode: sampler,
+        index: texture,
+        mask,
+        ..BiTexOp::default()
+    };
+    desc.dimension = bifrost_tex_format(SamplerDim::D2);
+    desc.format = bi_texture_format(dest_type);
+    (desc.packed(), bi_tex_flags(true, 0, 0))
+}
+
+/// The `texs_2d_pan` flags `bi_lower_texs` gives a `txl` (an explicit LOD)
+/// of texture `texture` through sampler `sampler`.
+pub fn texs_txl_flags(texture: u32, sampler: u32) -> i32 {
+    bi_tex_flags(true, sampler, texture)
+}
+
 /// `build_bi_gradient_desc` (:422-447): the gradient descriptor of the
 /// derivatives `ddx` and `ddy`, by a `GRDESC_DER` look-up.
 fn build_bi_gradient_desc(

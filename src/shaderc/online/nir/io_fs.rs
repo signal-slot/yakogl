@@ -446,8 +446,8 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_outputs";
     /* a shader without store_output that has the Panfrost output
      * intrinsics already (a blend shader), or is a blit shader, is left as
-     * it is (:96-101). Of the four Mesa checks (:23-27), zs_emit_pan and
-     * blend2_pan are not in snir's intrinsic table, so no shader has them. */
+     * it is (:96-101). Of the four Mesa checks (:23-27), blend2_pan is not
+     * in snir's intrinsic table, so no shader has it. */
     let any = |sh: &Shader, ops: &[NirIntrinsic]| {
         let mut b: BlockId = sh.start_block();
         while !b.is_none() {
@@ -459,7 +459,7 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
         false
     };
     if !any(sh, &[NirIntrinsic::StoreOutput])
-        && (skip_atest || any(sh, &[NirIntrinsic::AtestPan, NirIntrinsic::BlendPan]))
+        && (skip_atest || any(sh, &[NirIntrinsic::AtestPan, NirIntrinsic::ZsEmitPan, NirIntrinsic::BlendPan]))
     {
         return Ok(false);
     }
@@ -471,7 +471,7 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     let mut has_pan_ops = false;
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
         match intrinsic_op(sh, i) {
-            Some(NirIntrinsic::AtestPan | NirIntrinsic::BlendPan) => {
+            Some(NirIntrinsic::AtestPan | NirIntrinsic::ZsEmitPan | NirIntrinsic::BlendPan) => {
                 has_pan_ops = true;
                 return Ok(false);
             }

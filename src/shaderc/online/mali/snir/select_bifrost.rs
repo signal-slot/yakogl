@@ -124,7 +124,10 @@ mod preload {
     pub const POSITION_XY: u32 = 59;
 }
 
-/// `FRAG_RESULT_DATA0` (shader_enums.h).
+/// `FRAG_RESULT_DEPTH`, `FRAG_RESULT_STENCIL`, `FRAG_RESULT_DATA0`
+/// (shader_enums.h).
+const FRAG_RESULT_DEPTH: u32 = 0;
+const FRAG_RESULT_STENCIL: u32 = 1;
 const FRAG_RESULT_DATA0: u8 = 4;
 
 /// The opcode of Mesa's mnemonic.
@@ -776,6 +779,22 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
                 alpha = half(alpha, false);
             }
             b.emit(op("ATEST"), &[def_index(sh, dst_def)], &[coverage, alpha, Index::fau(fau::ATEST_PARAM, false)]);
+            Ok(())
+        }
+        NirIntrinsic::ZsEmitPan => {
+            /* :1647-1656: the planes the flags name (bit FRAG_RESULT_DEPTH,
+             * bit FRAG_RESULT_STENCIL), a don't-care for the other */
+            let coverage = srci(0);
+            let flags = index(NirIndex::Flags) as u32;
+            let has_z = flags & (1 << FRAG_RESULT_DEPTH) != 0;
+            let has_s = flags & (1 << FRAG_RESULT_STENCIL) != 0;
+            let z = if has_z { srci(1) } else { b.dontcare() };
+            let s = if has_s { srci(2) } else { b.dontcare() };
+            /* bi_zs_emit_to(b, dst, z, s, coverage, has_s, has_z) */
+            let mut ins = new(op("ZS_EMIT"), &[def_index(sh, dst_def)], &[z, s, coverage]);
+            set_md(&mut ins, modifier::STENCIL, has_s as u8);
+            set_md(&mut ins, modifier::Z, has_z as u8);
+            b.push(ins);
             Ok(())
         }
         NirIntrinsic::BlendPan => {
