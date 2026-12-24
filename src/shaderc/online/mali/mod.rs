@@ -459,7 +459,7 @@ fn finish_passes(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, false)?;
     /* bifrost_compile.c `bi_compile_variant_nir`, in its order */
     opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
@@ -481,12 +481,11 @@ fn finish_passes_nir(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    /* a load past the FAU stays refused on this path (snir/product.rs
-     * keeps no block for it) */
-    if early_passes_nir(p, fau_layout, fragment, ubo, scratch)? {
-        return Err(MaliError::UboFallback);
-    }
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    /* a load past the FAU: the record keeps the block (snir/product.rs
+     * `keep_ubo`) */
+    let ubo_loaded = early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    let c = finish_tail(p, fau_layout, fragment, scratch, out, marks)?;
+    Ok(Compiled { ubo_loaded, ..c })
 }
 
 /// The passes Mesa runs between selection and the modifier propagation,
@@ -505,7 +504,7 @@ fn early_passes_nir(
     scratch: &Arena<'_>,
 ) -> Result<bool, MaliError> {
     opt::lower_swizzle(p, scratch)?;
-    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, true)?;
     opt::copy_prop(p, scratch, true)?;
     while opt::constant_fold(p)? {
         opt::copy_prop(p, scratch, false)?;
