@@ -26,7 +26,10 @@
 #            the Zephyr board (the arms below)
 # <table>    tools/cts/pi4-full-tree.txt's form: each CONFIG_DEQP_CASE line is
 #            preceded by "# image <LABEL>: ..."; a marker saying
-#            "(with texture-2048.conf)" adds -DEXTRA_CONF_FILE=texture-2048.conf.
+#            "(with texture-2048.conf)" adds -DEXTRA_CONF_FILE=texture-2048.conf;
+#            "(with ms4.conf)" adds ms4.conf, the 4x multisampled render
+#            config rgba8888d24s8ms4 (the image is then checked as a
+#            multisample image: check-deqp-images.py --ms4).
 #            A marker "(with CONFIG_V3D_DEQP_MRT4=y)" (rpi_4b only, as the
 #            AM62P tables' "(with CONFIG_PVR_DEQP_MRT4=y)" in
 #            am62p-deqp-images.sh) builds that image with
@@ -173,7 +176,7 @@ case "$DEQP_MODULE" in
 esac
 # "<LABEL>\t<conf or ->\t<filter>" per image, in file order.
 images() {
-	awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ($0 ~ /\(with texture-2048\.conf\)/) ? "texture-2048.conf" : "-"
+	awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ($0 ~ /\(with texture-2048\.conf\)/) ? "texture-2048.conf" : ($0 ~ /\(with ms4\.conf\)/) ? "ms4.conf" : "-"
 	       m = ($0 ~ /\(with CONFIG_V3D_DEQP_MRT4=y\)/) ? "y" : "-"; next }
 	     /^[[:space:]]*(#|$)/ { next }
 	     { if (l == "") { print "filter line without a label: " $0 > "/dev/stderr"; exit 1 }
@@ -302,7 +305,7 @@ cmd_build() {
 			# the resolved Kconfig must still be a conformance image (compiler, the
 			# module's REPORT_ES2 answer, no table)
 			if [ "$rc" = 0 ]; then
-				python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" "${chk[@]}" >> "$B.log" 2>&1 || rc=not-conformance
+				python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" "${chk[@]}" $([ "$c" = ms4.conf ] && echo --ms4) >> "$B.log" 2>&1 || rc=not-conformance
 			fi
 			if [ -s "$B/zephyr/zephyr.bin" ]; then
 				sha=$(sha256sum "$B/zephyr/zephyr.bin" | cut -d' ' -f1)

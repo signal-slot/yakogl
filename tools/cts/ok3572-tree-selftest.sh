@@ -44,6 +44,10 @@
 # reuse, a filter longer than the slot's room refused before building, the
 # refusals, an image without a slot, a build string that is not the commit's,
 # and the dry run over the repository's tree for both kinds of image.
+# The multisample image (DEQP_MS4=1, tools/cts/ok3572-ms4-tree.txt): the
+# dry run over the repository's tables names ms4.conf for the base image
+# only with the switch, the switch's other values and a base of the other
+# kind are refused.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
 #
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
@@ -495,6 +499,24 @@ chk "--dry-run with MALI_SHADER_NIR=1: the base image gets mali-shader-nir.conf"
 printf '# image A1: x\ndEQP-GLES2.a.*\n# image T5: y (with texture-2048.conf)\ndEQP-GLES2.t.*\n' > "$W/treemark.txt"
 e=$(env -u OK3572_DEQP_BUILDER bash "$S" --dry-run "$W/treemark.txt" "$W/imgM" 2>&1); rc=$?
 chk "a row with cmake arguments of its own: exit 2 (one image serves every row)" '[ $rc = 2 ] && grep -q "row T5 has cmake arguments of its own" <<<"$e"'
+
+# the multisample image: ms4.conf on the base image with DEQP_MS4=1 only
+MS=$HERE/ok3572-ms4-tree.txt
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK DEQP_MS4=1 bash "$S" --dry-run "$MS" "$W/imgms1" 2>&1); rc=$?
+chk "--dry-run of ok3572-ms4-tree.txt with DEQP_MS4=1: the base image gets ms4.conf, one slot write for the MS4 row, nothing written" \
+	'[ $rc = 0 ] && grep -q "^base dEQP-GLES2.info.\* \[-DEXTRA_CONF_FILE=ms4.conf\]" <<<"$d" && grep -q "^MS4 dEQP-GLES2.functional.multisample.\*$" <<<"$d" && [ ! -e "$W/imgms1" ]'
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK -u DEQP_MS4 bash "$S" --dry-run "$MS" "$W/imgms0" 2>&1); rc=$?
+chk "--dry-run without DEQP_MS4: the base image has no ms4.conf" '[ $rc = 0 ] && ! grep -q "ms4.conf" <<<"$d"'
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK DEQP_MS4=1 MALI_SHADER_NIR=1 bash "$S" --dry-run "$MS" "$W/imgms2" 2>&1); rc=$?
+chk "--dry-run with DEQP_MS4=1 and MALI_SHADER_NIR=1: both confs on the base image" '[ $rc = 0 ] && grep -q "^base dEQP-GLES2.info.\* \[-DEXTRA_CONF_FILE=ms4.conf;mali-shader-nir.conf\]" <<<"$d"'
+e=$(DEQP_MS4=2 bash "$S" --dry-run "$MS" "$W/imgms3" 2>&1); rc=$?
+chk "DEQP_MS4=2: exit 2" '[ $rc = 2 ] && grep -q "DEQP_MS4=" <<<"$e"'
+mkdir -p "$W/imgms4/base/zephyr" && echo CONFIG_FOO=y > "$W/imgms4/base/zephyr/.config"
+e=$(DEQP_MS4=1 bash "$S" --dry-run "$MS" "$W/imgms4" 2>&1); rc=$?
+chk "DEQP_MS4=1 into a directory whose base is a default image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+mkdir -p "$W/imgms5/base/zephyr" && echo 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' > "$W/imgms5/base/zephyr/.config"
+e=$(bash "$S" --dry-run "$MS" "$W/imgms5" 2>&1); rc=$?
+chk "no switch into a directory whose base is the multisample image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
