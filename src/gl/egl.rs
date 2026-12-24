@@ -2745,6 +2745,14 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     {
         return None;
     }
+    /* a texture whose layout the back end owns (hooks::owned_layout) is
+     * tiled; the image's siblings read rows at a pitch, so it is no image
+     * source until the image carries the layout
+     * (docs/notes/gc-tiled-storage.md section 2 row 16) */
+    if super::texture::owned_layout_of(t).is_some() {
+        glog_once!("yakogl: an EGLImage of a texture with a back-end-owned tiled layout: refused");
+        return None;
+    }
     let mut mem = t.mem;
     let mut alloc = OsalGpuMem::ZERO;
     if let Some(f) = face {
