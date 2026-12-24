@@ -1026,7 +1026,7 @@ tilt_h (mipmapped: W11b), not shadow's depth texture (with `gc_tiled_rt` on, the
 surface) and not refract's depth
 and mipmapped colour (W12, W11b).
 
-| a frame, predicted, against `gc_tiled_rt` on | terrain | shadow | refract |
+| a frame, **predicted** (history), against `gc_tiled_rt` on | terrain | shadow | refract |
 |---|---:|---:|---:|
 | kicks | 11, 0 change | 2, 0 | 3, 0 |
 | RS jobs, linear to tiled | 3 to **1** (the two maps' RS copies go) | 0 | 0 |
@@ -1035,6 +1035,19 @@ and mipmapped colour (W12, W11b).
 | RS bytes | -0.52 MB (2 x 0.26) | 0 | 0 |
 | CPU untile or copy bytes | **0 change**, 0 today | 0 | 0 |
 | draws taking a tiled shadow | 2 to 4 (the two maps' passes join) | 1 (the no-colour arm), 0 change | 1 (W12a), 0 change |
+
+**Measured, and the terrain column above did not happen.** The terrain
+cells above (tile-in 3 to 1, RS jobs 14 to 12, -0.52 MB, 2 to 4 draws) are
+predictions only. The pins show that `gc_tiled_sample` changes none of
+terrain's counts. In `tests/gc_scene_kicks_tiled.rs`, line 266 pins terrain
+with `gc_tiled_rt` on and line 267 pins it with `gc_tiled_sample` also on.
+Both lines hold the same words: 11 kicks, 3 tile-in, 2 copy-backs, 9 other,
+51 draws, 2 tiled shadows. Terrain's frame is still 14 RS jobs, not 12. The
+test checks the `on_sample` column of every scene (the loop at line 230).
+The table of measured counts below says the same (terrain rows `gc_tiled_rt`
+and `+ gc_tiled_sample`). Shadow and refract also keep their counts, as
+predicted. The ms estimate below is therefore a prediction that did not
+come true for terrain.
 
 Estimated ms a frame, **host-derived**:
 
