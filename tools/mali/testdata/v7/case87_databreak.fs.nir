@@ -1,0 +1,53 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x40000000 = 2.000000 = 1073741824)
+32 %2 = load_const (0x00000000 = 0.000000)
+32x2 %3 = @load_var_pan (%2 (0x0), %0) (dest_type=float32, io location=32 slots=1)
+32 %4 = load_const (0x40400000 = 3.000000 = 1077936128)
+32 %5 = load_const (0x3f000000 = 0.500000)
+32 %6 = flt_pan %5 (0.500000), %3.x // preserve:inf
+32 %7 = bcsel_pan %6, %1 (0x40000000), %4 (0x40400000)
+32 %8 = load_const (0x40800000 = 4.000000 = 1082130432)
+32 %9 = bcsel_pan %6, %4 (0x40400000), %8 (0x40800000)
+32 %10 = load_const (0x40a00000 = 5.000000 = 1084227584)
+32 %11 = bcsel_pan %6, %8 (0x40800000), %10 (0x40a00000)
+32 %12 = load_const (0x40c00000 = 6.000000 = 1086324736)
+32 %13 = bcsel_pan %6, %10 (0x40a00000), %12 (0x40c00000)
+32 %14 = load_const (0x40e00000 = 7.000000 = 1088421888)
+32 %15 = bcsel_pan %6, %12 (0x40c00000), %14 (0x40e00000)
+32 %16 = load_const (0x41000000 = 1090519040)
+32 %17 = bcsel_pan %6, %14 (0x40e00000), %16 (0x41000000)
+32 %18 = fge_pan %14 (7.000000), %3.y // preserve:inf
+32 %19 = bcsel_pan %18, %15, %17
+32 %20 = fge_pan %12 (6.000000), %3.y // preserve:inf
+32 %21 = bcsel_pan %20, %13, %19
+32 %22 = flt_pan %10 (5.000000), %3.y // preserve:inf
+32 %23 = bcsel_pan %22, %21, %11
+32 %24 = flt_pan %8 (4.000000), %3.y // preserve:inf
+32 %25 = bcsel_pan %24, %23, %9
+32 %26 = flt_pan %4 (3.000000), %3.y // preserve:inf
+32 %27 = bcsel_pan %26, %25, %7
+32 %28 = flt_pan %1 (2.000000), %3.y // preserve:inf
+32 %29 = bcsel_pan %28, %27, %1 (0x40000000)
+32 %30 = load_const (0x3f800000 = 1.000000 = 1065353216)
+32 %31 = flt_pan %30 (1.000000), %3.y // preserve:inf
+32 %32 = bcsel_pan %31, %29, %30 (0x3f800000)
+32 %33 = flt_pan %2 (0.000000), %3.y // preserve:inf
+32 %34 = bcsel_pan %33, %32, %2 (0x0)
+32 %35 = load_const (0x3e000000 = 0.125000)
+32 %36 = fmul %34, %35 (0.125000)
+16 %37 = f2f16 %36
+16 %38 = i2i16 %6
+16 %39 = load_const (0x3c00 = 1.000000 = 15360)
+16 %40 = load_const (0x0000 = 0.000000)
+16 %41 = bcsel_pan %38, %39 (0x3c00), %40 (0x0)
+32 %42 = @load_cumulative_coverage_pan
+32 %43 = @atest_pan (%42, %39 (0x3c00))
+64 %44 = @load_blend_descriptor_pan (base=0)
+16x4 %45 = vec4 %37, %40 (0x0), %41, %39 (0x3c00)
+@blend_pan (%43, %44, %45) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

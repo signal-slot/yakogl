@@ -1,0 +1,39 @@
+block0 {
+32      %73 = MOV.i32 r4
+32      %74 = MOV.i32 r5
+32      %75 = MOV.i32 r6
+32      %76 = MOV.i32 r7
+32      %69 = MOV.i32 r0
+32      %70 = MOV.i32 r1
+32      %71 = MOV.i32 r2
+32      %72 = MOV.i32 r3
+32      %61 = MOV.i32 r60
+32      %3 = FRCP.f32 u2
+32      %4 = FRCP.f32 u2[1]
+32      %5 = FRCP.f32 u3
+32      %6 = FRCP.f32 u3[1]
+32      %9 = FRCP.f32 u4
+32      %10 = FRCP.f32 u4[1]
+32      %12 = FMA.f32 %72^, %6^, #0x0.neg
+32      %15 = FMA.f32 %73^, %9^, #0x0.neg
+32      %16 = FMA.f32 %74^, %10^, #0x0.neg
+32      %17 = FRCP.f32 u5
+32      %18 = FRCP.f32 u5[1]
+32      %21 = FRCP.f32 u6
+32      %22 = FMA.f32 %69^, %3^, %12^
+32      %23 = FMA.f32 %70^, %4^, %15^
+32      %24 = FMA.f32 %71^, %5^, %16^
+32      %25 = FMA.f32 %75^, %17^, %22^
+32      %26 = FMA.f32 %76^, %18^, %23^
+32      %28 = LD_VAR_IMM.store.f32.center fau.y, index:2
+32      %29 = FMA.f32 %28^, %21^, %24^
+32      %30 = V2F32_TO_V2F16 %25^, %25
+32      %31 = V2F32_TO_V2F16 %26^, %26
+32      %32 = V2F32_TO_V2F16 %29^, %29
+32      %35 = ATEST %61^, #0x3c00.h00, atest-param
+32      %66 = MKVEC.v2i16 %30^.h00, %31^.h00
+32      %67 = MKVEC.v2i16 %32^.h00, #0x3c00.h00
+32x2    %65 = COLLECT.i32 %66^, %67^ 
+32      %68 = BLEND.f16 %65^, %35^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

@@ -1,0 +1,599 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+16 %0 = load_const (0x3800 = 0.500000)
+32 %1 = load_const (0x00000000)
+16x4 %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+16x2 %3 = flt_pan %0 (0.500000).xx, %2.xy // preserve:inf
+16 %4 = mov %3.x
+// succs: b1 b2
+if %4 {
+block b1: // preds: b0
+32 %5 = load_const (0x3f000000 = 0.500000 = 1056964608)
+16x4 %6 = @texs_2d_pan (%5 (0x3f000000), %5 (0x3f000000)) (dest_type=float16, flags=0)
+16 %7 = mov %6.x
+// succs: b3
+} else {
+block b2: // preds: b0
+32 %8 = load_const (0x3f000000 = 0.500000 = 1056964608)
+16x4 %9 = @texs_2d_pan (%8 (0x3f000000), %8 (0x3f000000)) (dest_type=float16, flags=16842752)
+16 %10 = mov %9.x
+// succs: b3
+}
+block b3: // preds: b1 b2
+16 %11 = phi b1: %7, b2: %10
+16 %12 = mov %3.y
+16 %13 = load_const (0x0000 = 0.000000)
+// succs: b4 b5
+if %12 {
+block b4: // preds: b3
+32 %14 = load_const (0x3f000000 = 0.500000 = 1056964608)
+16x4 %15 = @texs_2d_pan (%14 (0x3f000000), %14 (0x3f000000)) (dest_type=float16, flags=0)
+16 %16 = mov %15.y
+// succs: b6
+} else {
+block b5: // preds: b3, succs: b6
+}
+block b6: // preds: b4 b5
+16 %17 = phi b4: %16, b5: %13 (0.000000)
+16x2 %18 = load_const (0x3c00, 0x4000) = (1.000000, 2.000000)
+16x2 %19 = flt_pan %18 (1.000000, 2.000000), %2.zz // preserve:inf
+16 %20 = mov %19.x
+// succs: b7 b77
+if %20 {
+block b7: // preds: b6
+16 %21 = fneg %2.w
+16x2 %22 = fadd %0 (0.500000).xx, %21.xx
+32 %23 = f2f32 %22.x
+32 %24 = f2f32 %22.y
+16x4 %25 = @texs_2d_pan (%23, %24) (dest_type=float16, flags=16842752)
+16x2 %26 = fadd %0 (0.500000).xx, %2.ww
+32 %27 = f2f32 %26.x
+32 %28 = f2f32 %26.y
+16x4 %29 = @texs_2d_pan (%27, %28) (dest_type=float16, flags=16842752)
+16 %30 = fadd %25.z, %29.z
+16 %31 = mov %19.y
+// succs: b8 b75
+if %31 {
+block b8: // preds: b7
+16x2 %32 = load_const (0xc000, 0xc000) = (-2.000000, -2.000000)
+16x2 %33 = ffma %32 (-2.000000, -2.000000), %2.ww, %0 (0.500000).xx
+32 %34 = f2f32 %33.x
+32 %35 = f2f32 %33.y
+16x4 %36 = @texs_2d_pan (%34, %35) (dest_type=float16, flags=16842752)
+16 %37 = fadd %30, %36.z
+16 %38 = load_const (0x4000 = 2.000000)
+16x2 %39 = ffma %38 (2.000000).xx, %2.ww, %0 (0.500000).xx
+32 %40 = f2f32 %39.x
+32 %41 = f2f32 %39.y
+16x4 %42 = @texs_2d_pan (%40, %41) (dest_type=float16, flags=16842752)
+16 %43 = fadd %37, %42.z
+16x2 %44 = load_const (0x4200, 0x4400) = (3.000000, 4.000000)
+16x2 %45 = flt_pan %44 (3.000000, 4.000000), %2.zz // preserve:inf
+16 %46 = mov %45.x
+// succs: b9 b73
+if %46 {
+block b9: // preds: b8
+16x2 %47 = load_const (0xc200, 0xc200) = (-3.000000, -3.000000)
+16x2 %48 = ffma %47 (-3.000000, -3.000000), %2.ww, %0 (0.500000).xx
+32 %49 = f2f32 %48.x
+32 %50 = f2f32 %48.y
+16x4 %51 = @texs_2d_pan (%49, %50) (dest_type=float16, flags=16842752)
+16 %52 = fadd %43, %51.z
+16 %53 = load_const (0x4200 = 3.000000)
+16x2 %54 = ffma %53 (3.000000).xx, %2.ww, %0 (0.500000).xx
+32 %55 = f2f32 %54.x
+32 %56 = f2f32 %54.y
+16x4 %57 = @texs_2d_pan (%55, %56) (dest_type=float16, flags=16842752)
+16 %58 = fadd %52, %57.z
+16 %59 = mov %45.y
+// succs: b10 b71
+if %59 {
+block b10: // preds: b9
+16x2 %60 = load_const (0xc400, 0xc400) = (-4.000000, -4.000000)
+16x2 %61 = ffma %60 (-4.000000, -4.000000), %2.ww, %0 (0.500000).xx
+32 %62 = f2f32 %61.x
+32 %63 = f2f32 %61.y
+16x4 %64 = @texs_2d_pan (%62, %63) (dest_type=float16, flags=16842752)
+16 %65 = fadd %58, %64.z
+16 %66 = load_const (0x4400 = 4.000000)
+16x2 %67 = ffma %66 (4.000000).xx, %2.ww, %0 (0.500000).xx
+32 %68 = f2f32 %67.x
+32 %69 = f2f32 %67.y
+16x4 %70 = @texs_2d_pan (%68, %69) (dest_type=float16, flags=16842752)
+16 %71 = fadd %65, %70.z
+16x2 %72 = load_const (0x4500, 0x4600) = (5.000000, 6.000000)
+16x2 %73 = flt_pan %72 (5.000000, 6.000000), %2.zz // preserve:inf
+16 %74 = mov %73.x
+// succs: b11 b69
+if %74 {
+block b11: // preds: b10
+16x2 %75 = load_const (0xc500, 0xc500) = (-5.000000, -5.000000)
+16x2 %76 = ffma %75 (-5.000000, -5.000000), %2.ww, %0 (0.500000).xx
+32 %77 = f2f32 %76.x
+32 %78 = f2f32 %76.y
+16x4 %79 = @texs_2d_pan (%77, %78) (dest_type=float16, flags=16842752)
+16 %80 = fadd %71, %79.z
+16 %81 = load_const (0x4500 = 5.000000)
+16x2 %82 = ffma %81 (5.000000).xx, %2.ww, %0 (0.500000).xx
+32 %83 = f2f32 %82.x
+32 %84 = f2f32 %82.y
+16x4 %85 = @texs_2d_pan (%83, %84) (dest_type=float16, flags=16842752)
+16 %86 = fadd %80, %85.z
+16 %87 = mov %73.y
+// succs: b12 b67
+if %87 {
+block b12: // preds: b11
+16x2 %88 = load_const (0xc600, 0xc600) = (-6.000000, -6.000000)
+16x2 %89 = ffma %88 (-6.000000, -6.000000), %2.ww, %0 (0.500000).xx
+32 %90 = f2f32 %89.x
+32 %91 = f2f32 %89.y
+16x4 %92 = @texs_2d_pan (%90, %91) (dest_type=float16, flags=16842752)
+16 %93 = fadd %86, %92.z
+16 %94 = load_const (0x4600 = 6.000000)
+16x2 %95 = ffma %94 (6.000000).xx, %2.ww, %0 (0.500000).xx
+32 %96 = f2f32 %95.x
+32 %97 = f2f32 %95.y
+16x4 %98 = @texs_2d_pan (%96, %97) (dest_type=float16, flags=16842752)
+16 %99 = fadd %93, %98.z
+16x2 %100 = load_const (0x4700, 0x4800) = (7.000000, 8.000000)
+16x2 %101 = flt_pan %100 (7.000000, 8.000000), %2.zz // preserve:inf
+16 %102 = mov %101.x
+// succs: b13 b65
+if %102 {
+block b13: // preds: b12
+16x2 %103 = load_const (0xc700, 0xc700) = (-7.000000, -7.000000)
+16x2 %104 = ffma %103 (-7.000000, -7.000000), %2.ww, %0 (0.500000).xx
+32 %105 = f2f32 %104.x
+32 %106 = f2f32 %104.y
+16x4 %107 = @texs_2d_pan (%105, %106) (dest_type=float16, flags=16842752)
+16 %108 = fadd %99, %107.z
+16 %109 = load_const (0x4700 = 7.000000)
+16x2 %110 = ffma %109 (7.000000).xx, %2.ww, %0 (0.500000).xx
+32 %111 = f2f32 %110.x
+32 %112 = f2f32 %110.y
+16x4 %113 = @texs_2d_pan (%111, %112) (dest_type=float16, flags=16842752)
+16 %114 = fadd %108, %113.z
+16 %115 = mov %101.y
+// succs: b14 b63
+if %115 {
+block b14: // preds: b13
+16x2 %116 = load_const (0xc800, 0xc800) = (-8.000000, -8.000000)
+16x2 %117 = ffma %116 (-8.000000, -8.000000), %2.ww, %0 (0.500000).xx
+32 %118 = f2f32 %117.x
+32 %119 = f2f32 %117.y
+16x4 %120 = @texs_2d_pan (%118, %119) (dest_type=float16, flags=16842752)
+16 %121 = fadd %114, %120.z
+16 %122 = load_const (0x4800 = 8.000000)
+16x2 %123 = ffma %122 (8.000000).xx, %2.ww, %0 (0.500000).xx
+32 %124 = f2f32 %123.x
+32 %125 = f2f32 %123.y
+16x4 %126 = @texs_2d_pan (%124, %125) (dest_type=float16, flags=16842752)
+16 %127 = fadd %121, %126.z
+16x2 %128 = load_const (0x4880, 0x4900) = (9.000000, 10.000000)
+16x2 %129 = flt_pan %128 (9.000000, 10.000000), %2.zz // preserve:inf
+16 %130 = mov %129.x
+// succs: b15 b61
+if %130 {
+block b15: // preds: b14
+16x2 %131 = load_const (0xc880, 0xc880) = (-9.000000, -9.000000)
+16x2 %132 = ffma %131 (-9.000000, -9.000000), %2.ww, %0 (0.500000).xx
+32 %133 = f2f32 %132.x
+32 %134 = f2f32 %132.y
+16x4 %135 = @texs_2d_pan (%133, %134) (dest_type=float16, flags=16842752)
+16 %136 = fadd %127, %135.z
+16 %137 = load_const (0x4880 = 9.000000)
+16x2 %138 = ffma %137 (9.000000).xx, %2.ww, %0 (0.500000).xx
+32 %139 = f2f32 %138.x
+32 %140 = f2f32 %138.y
+16x4 %141 = @texs_2d_pan (%139, %140) (dest_type=float16, flags=16842752)
+16 %142 = fadd %136, %141.z
+16 %143 = mov %129.y
+// succs: b16 b59
+if %143 {
+block b16: // preds: b15
+16x2 %144 = load_const (0xc900, 0xc900) = (-10.000000, -10.000000)
+16x2 %145 = ffma %144 (-10.000000, -10.000000), %2.ww, %0 (0.500000).xx
+32 %146 = f2f32 %145.x
+32 %147 = f2f32 %145.y
+16x4 %148 = @texs_2d_pan (%146, %147) (dest_type=float16, flags=16842752)
+16 %149 = fadd %142, %148.z
+16 %150 = load_const (0x4900 = 10.000000)
+16x2 %151 = ffma %150 (10.000000).xx, %2.ww, %0 (0.500000).xx
+32 %152 = f2f32 %151.x
+32 %153 = f2f32 %151.y
+16x4 %154 = @texs_2d_pan (%152, %153) (dest_type=float16, flags=16842752)
+16 %155 = fadd %149, %154.z
+16x2 %156 = load_const (0x4980, 0x4a00) = (11.000000, 12.000000)
+16x2 %157 = flt_pan %156 (11.000000, 12.000000), %2.zz // preserve:inf
+16 %158 = mov %157.x
+// succs: b17 b57
+if %158 {
+block b17: // preds: b16
+16x2 %159 = load_const (0xc980, 0xc980) = (-11.000000, -11.000000)
+16x2 %160 = ffma %159 (-11.000000, -11.000000), %2.ww, %0 (0.500000).xx
+32 %161 = f2f32 %160.x
+32 %162 = f2f32 %160.y
+16x4 %163 = @texs_2d_pan (%161, %162) (dest_type=float16, flags=16842752)
+16 %164 = fadd %155, %163.z
+16 %165 = load_const (0x4980 = 11.000000)
+16x2 %166 = ffma %165 (11.000000).xx, %2.ww, %0 (0.500000).xx
+32 %167 = f2f32 %166.x
+32 %168 = f2f32 %166.y
+16x4 %169 = @texs_2d_pan (%167, %168) (dest_type=float16, flags=16842752)
+16 %170 = fadd %164, %169.z
+16 %171 = mov %157.y
+// succs: b18 b55
+if %171 {
+block b18: // preds: b17
+16x2 %172 = load_const (0xca00, 0xca00) = (-12.000000, -12.000000)
+16x2 %173 = ffma %172 (-12.000000, -12.000000), %2.ww, %0 (0.500000).xx
+32 %174 = f2f32 %173.x
+32 %175 = f2f32 %173.y
+16x4 %176 = @texs_2d_pan (%174, %175) (dest_type=float16, flags=16842752)
+16 %177 = fadd %170, %176.z
+16 %178 = load_const (0x4a00 = 12.000000)
+16x2 %179 = ffma %178 (12.000000).xx, %2.ww, %0 (0.500000).xx
+32 %180 = f2f32 %179.x
+32 %181 = f2f32 %179.y
+16x4 %182 = @texs_2d_pan (%180, %181) (dest_type=float16, flags=16842752)
+16 %183 = fadd %177, %182.z
+16x2 %184 = load_const (0x4a80, 0x4b00) = (13.000000, 14.000000)
+16x2 %185 = flt_pan %184 (13.000000, 14.000000), %2.zz // preserve:inf
+16 %186 = mov %185.x
+// succs: b19 b53
+if %186 {
+block b19: // preds: b18
+16x2 %187 = load_const (0xca80, 0xca80) = (-13.000000, -13.000000)
+16x2 %188 = ffma %187 (-13.000000, -13.000000), %2.ww, %0 (0.500000).xx
+32 %189 = f2f32 %188.x
+32 %190 = f2f32 %188.y
+16x4 %191 = @texs_2d_pan (%189, %190) (dest_type=float16, flags=16842752)
+16 %192 = fadd %183, %191.z
+16 %193 = load_const (0x4a80 = 13.000000)
+16x2 %194 = ffma %193 (13.000000).xx, %2.ww, %0 (0.500000).xx
+32 %195 = f2f32 %194.x
+32 %196 = f2f32 %194.y
+16x4 %197 = @texs_2d_pan (%195, %196) (dest_type=float16, flags=16842752)
+16 %198 = fadd %192, %197.z
+16 %199 = mov %185.y
+// succs: b20 b51
+if %199 {
+block b20: // preds: b19
+16x2 %200 = load_const (0xcb00, 0xcb00) = (-14.000000, -14.000000)
+16x2 %201 = ffma %200 (-14.000000, -14.000000), %2.ww, %0 (0.500000).xx
+32 %202 = f2f32 %201.x
+32 %203 = f2f32 %201.y
+16x4 %204 = @texs_2d_pan (%202, %203) (dest_type=float16, flags=16842752)
+16 %205 = fadd %198, %204.z
+16 %206 = load_const (0x4b00 = 14.000000)
+16x2 %207 = ffma %206 (14.000000).xx, %2.ww, %0 (0.500000).xx
+32 %208 = f2f32 %207.x
+32 %209 = f2f32 %207.y
+16x4 %210 = @texs_2d_pan (%208, %209) (dest_type=float16, flags=16842752)
+16 %211 = fadd %205, %210.z
+16x2 %212 = load_const (0x4b80, 0x4c00) = (15.000000, 16.000000)
+16x2 %213 = flt_pan %212 (15.000000, 16.000000), %2.zz // preserve:inf
+16 %214 = mov %213.x
+// succs: b21 b49
+if %214 {
+block b21: // preds: b20
+16x2 %215 = load_const (0xcb80, 0xcb80) = (-15.000000, -15.000000)
+16x2 %216 = ffma %215 (-15.000000, -15.000000), %2.ww, %0 (0.500000).xx
+32 %217 = f2f32 %216.x
+32 %218 = f2f32 %216.y
+16x4 %219 = @texs_2d_pan (%217, %218) (dest_type=float16, flags=16842752)
+16 %220 = fadd %211, %219.z
+16 %221 = load_const (0x4b80 = 15.000000)
+16x2 %222 = ffma %221 (15.000000).xx, %2.ww, %0 (0.500000).xx
+32 %223 = f2f32 %222.x
+32 %224 = f2f32 %222.y
+16x4 %225 = @texs_2d_pan (%223, %224) (dest_type=float16, flags=16842752)
+16 %226 = fadd %220, %225.z
+16 %227 = mov %213.y
+// succs: b22 b47
+if %227 {
+block b22: // preds: b21
+16x2 %228 = load_const (0xcc00, 0xcc00) = (-16.000000, -16.000000)
+16x2 %229 = ffma %228 (-16.000000, -16.000000), %2.ww, %0 (0.500000).xx
+32 %230 = f2f32 %229.x
+32 %231 = f2f32 %229.y
+16x4 %232 = @texs_2d_pan (%230, %231) (dest_type=float16, flags=16842752)
+16 %233 = fadd %226, %232.z
+16 %234 = load_const (0x4c00 = 16.000000)
+16x2 %235 = ffma %234 (16.000000).xx, %2.ww, %0 (0.500000).xx
+32 %236 = f2f32 %235.x
+32 %237 = f2f32 %235.y
+16x4 %238 = @texs_2d_pan (%236, %237) (dest_type=float16, flags=16842752)
+16 %239 = fadd %233, %238.z
+16x2 %240 = load_const (0x4c40, 0x4c80) = (17.000000, 18.000000)
+16x2 %241 = flt_pan %240 (17.000000, 18.000000), %2.zz // preserve:inf
+16 %242 = mov %241.x
+// succs: b23 b45
+if %242 {
+block b23: // preds: b22
+16x2 %243 = load_const (0xcc40, 0xcc40) = (-17.000000, -17.000000)
+16x2 %244 = ffma %243 (-17.000000, -17.000000), %2.ww, %0 (0.500000).xx
+32 %245 = f2f32 %244.x
+32 %246 = f2f32 %244.y
+16x4 %247 = @texs_2d_pan (%245, %246) (dest_type=float16, flags=16842752)
+16 %248 = fadd %239, %247.z
+16 %249 = load_const (0x4c40 = 17.000000)
+16x2 %250 = ffma %249 (17.000000).xx, %2.ww, %0 (0.500000).xx
+32 %251 = f2f32 %250.x
+32 %252 = f2f32 %250.y
+16x4 %253 = @texs_2d_pan (%251, %252) (dest_type=float16, flags=16842752)
+16 %254 = fadd %248, %253.z
+16 %255 = mov %241.y
+// succs: b24 b43
+if %255 {
+block b24: // preds: b23
+16x2 %256 = load_const (0xcc80, 0xcc80) = (-18.000000, -18.000000)
+16x2 %257 = ffma %256 (-18.000000, -18.000000), %2.ww, %0 (0.500000).xx
+32 %258 = f2f32 %257.x
+32 %259 = f2f32 %257.y
+16x4 %260 = @texs_2d_pan (%258, %259) (dest_type=float16, flags=16842752)
+16 %261 = fadd %254, %260.z
+16 %262 = load_const (0x4c80 = 18.000000)
+16x2 %263 = ffma %262 (18.000000).xx, %2.ww, %0 (0.500000).xx
+32 %264 = f2f32 %263.x
+32 %265 = f2f32 %263.y
+16x4 %266 = @texs_2d_pan (%264, %265) (dest_type=float16, flags=16842752)
+16 %267 = fadd %261, %266.z
+16x2 %268 = load_const (0x4cc0, 0x4d00) = (19.000000, 20.000000)
+16x2 %269 = flt_pan %268 (19.000000, 20.000000), %2.zz // preserve:inf
+16 %270 = mov %269.x
+// succs: b25 b41
+if %270 {
+block b25: // preds: b24
+16x2 %271 = load_const (0xccc0, 0xccc0) = (-19.000000, -19.000000)
+16x2 %272 = ffma %271 (-19.000000, -19.000000), %2.ww, %0 (0.500000).xx
+32 %273 = f2f32 %272.x
+32 %274 = f2f32 %272.y
+16x4 %275 = @texs_2d_pan (%273, %274) (dest_type=float16, flags=16842752)
+16 %276 = fadd %267, %275.z
+16 %277 = load_const (0x4cc0 = 19.000000)
+16x2 %278 = ffma %277 (19.000000).xx, %2.ww, %0 (0.500000).xx
+32 %279 = f2f32 %278.x
+32 %280 = f2f32 %278.y
+16x4 %281 = @texs_2d_pan (%279, %280) (dest_type=float16, flags=16842752)
+16 %282 = fadd %276, %281.z
+16 %283 = mov %269.y
+// succs: b26 b39
+if %283 {
+block b26: // preds: b25
+16x2 %284 = load_const (0xcd00, 0xcd00) = (-20.000000, -20.000000)
+16x2 %285 = ffma %284 (-20.000000, -20.000000), %2.ww, %0 (0.500000).xx
+32 %286 = f2f32 %285.x
+32 %287 = f2f32 %285.y
+16x4 %288 = @texs_2d_pan (%286, %287) (dest_type=float16, flags=16842752)
+16 %289 = fadd %282, %288.z
+16 %290 = load_const (0x4d00 = 20.000000)
+16x2 %291 = ffma %290 (20.000000).xx, %2.ww, %0 (0.500000).xx
+32 %292 = f2f32 %291.x
+32 %293 = f2f32 %291.y
+16x4 %294 = @texs_2d_pan (%292, %293) (dest_type=float16, flags=16842752)
+16 %295 = fadd %289, %294.z
+16x2 %296 = load_const (0x4d40, 0x4d80) = (21.000000, 22.000000)
+16x2 %297 = flt_pan %296 (21.000000, 22.000000), %2.zz // preserve:inf
+16 %298 = mov %297.x
+// succs: b27 b37
+if %298 {
+block b27: // preds: b26
+16x2 %299 = load_const (0xcd40, 0xcd40) = (-21.000000, -21.000000)
+16x2 %300 = ffma %299 (-21.000000, -21.000000), %2.ww, %0 (0.500000).xx
+32 %301 = f2f32 %300.x
+32 %302 = f2f32 %300.y
+16x4 %303 = @texs_2d_pan (%301, %302) (dest_type=float16, flags=16842752)
+16 %304 = fadd %295, %303.z
+16 %305 = load_const (0x4d40 = 21.000000)
+16x2 %306 = ffma %305 (21.000000).xx, %2.ww, %0 (0.500000).xx
+32 %307 = f2f32 %306.x
+32 %308 = f2f32 %306.y
+16x4 %309 = @texs_2d_pan (%307, %308) (dest_type=float16, flags=16842752)
+16 %310 = fadd %304, %309.z
+16 %311 = mov %297.y
+// succs: b28 b35
+if %311 {
+block b28: // preds: b27
+16x2 %312 = load_const (0xcd80, 0xcd80) = (-22.000000, -22.000000)
+16x2 %313 = ffma %312 (-22.000000, -22.000000), %2.ww, %0 (0.500000).xx
+32 %314 = f2f32 %313.x
+32 %315 = f2f32 %313.y
+16x4 %316 = @texs_2d_pan (%314, %315) (dest_type=float16, flags=16842752)
+16 %317 = fadd %310, %316.z
+16 %318 = load_const (0x4d80 = 22.000000)
+16x2 %319 = ffma %318 (22.000000).xx, %2.ww, %0 (0.500000).xx
+32 %320 = f2f32 %319.x
+32 %321 = f2f32 %319.y
+16x4 %322 = @texs_2d_pan (%320, %321) (dest_type=float16, flags=16842752)
+16 %323 = fadd %317, %322.z
+16x2 %324 = load_const (0x4dc0, 0x4e00) = (23.000000, 24.000000)
+16x2 %325 = flt_pan %324 (23.000000, 24.000000), %2.zz // preserve:inf
+16 %326 = mov %325.x
+// succs: b29 b33
+if %326 {
+block b29: // preds: b28
+16x2 %327 = load_const (0xcdc0, 0xcdc0) = (-23.000000, -23.000000)
+16x2 %328 = ffma %327 (-23.000000, -23.000000), %2.ww, %0 (0.500000).xx
+32 %329 = f2f32 %328.x
+32 %330 = f2f32 %328.y
+16x4 %331 = @texs_2d_pan (%329, %330) (dest_type=float16, flags=16842752)
+16 %332 = fadd %323, %331.z
+16 %333 = load_const (0x4dc0 = 23.000000)
+16x2 %334 = ffma %333 (23.000000).xx, %2.ww, %0 (0.500000).xx
+32 %335 = f2f32 %334.x
+32 %336 = f2f32 %334.y
+16x4 %337 = @texs_2d_pan (%335, %336) (dest_type=float16, flags=16842752)
+16 %338 = fadd %332, %337.z
+16 %339 = mov %325.y
+// succs: b30 b31
+if %339 {
+block b30: // preds: b29
+16x2 %340 = load_const (0xce00, 0xce00) = (-24.000000, -24.000000)
+16x2 %341 = ffma %340 (-24.000000, -24.000000), %2.ww, %0 (0.500000).xx
+32 %342 = f2f32 %341.x
+32 %343 = f2f32 %341.y
+16x4 %344 = @texs_2d_pan (%342, %343) (dest_type=float16, flags=16842752)
+16 %345 = fadd %338, %344.z
+16 %346 = load_const (0x4e00 = 24.000000)
+16x2 %347 = ffma %346 (24.000000).xx, %2.ww, %0 (0.500000).xx
+32 %348 = f2f32 %347.x
+32 %349 = f2f32 %347.y
+16x4 %350 = @texs_2d_pan (%348, %349) (dest_type=float16, flags=16842752)
+16 %351 = fadd %345, %350.z
+// succs: b32
+} else {
+block b31: // preds: b29, succs: b32
+}
+block b32: // preds: b30 b31
+16 %352 = phi b30: %351, b31: %338
+// succs: b34
+} else {
+block b33: // preds: b28, succs: b34
+}
+block b34: // preds: b32 b33
+16 %353 = phi b32: %352, b33: %323
+// succs: b36
+} else {
+block b35: // preds: b27, succs: b36
+}
+block b36: // preds: b34 b35
+16 %354 = phi b34: %353, b35: %310
+// succs: b38
+} else {
+block b37: // preds: b26, succs: b38
+}
+block b38: // preds: b36 b37
+16 %355 = phi b36: %354, b37: %295
+// succs: b40
+} else {
+block b39: // preds: b25, succs: b40
+}
+block b40: // preds: b38 b39
+16 %356 = phi b38: %355, b39: %282
+// succs: b42
+} else {
+block b41: // preds: b24, succs: b42
+}
+block b42: // preds: b40 b41
+16 %357 = phi b40: %356, b41: %267
+// succs: b44
+} else {
+block b43: // preds: b23, succs: b44
+}
+block b44: // preds: b42 b43
+16 %358 = phi b42: %357, b43: %254
+// succs: b46
+} else {
+block b45: // preds: b22, succs: b46
+}
+block b46: // preds: b44 b45
+16 %359 = phi b44: %358, b45: %239
+// succs: b48
+} else {
+block b47: // preds: b21, succs: b48
+}
+block b48: // preds: b46 b47
+16 %360 = phi b46: %359, b47: %226
+// succs: b50
+} else {
+block b49: // preds: b20, succs: b50
+}
+block b50: // preds: b48 b49
+16 %361 = phi b48: %360, b49: %211
+// succs: b52
+} else {
+block b51: // preds: b19, succs: b52
+}
+block b52: // preds: b50 b51
+16 %362 = phi b50: %361, b51: %198
+// succs: b54
+} else {
+block b53: // preds: b18, succs: b54
+}
+block b54: // preds: b52 b53
+16 %363 = phi b52: %362, b53: %183
+// succs: b56
+} else {
+block b55: // preds: b17, succs: b56
+}
+block b56: // preds: b54 b55
+16 %364 = phi b54: %363, b55: %170
+// succs: b58
+} else {
+block b57: // preds: b16, succs: b58
+}
+block b58: // preds: b56 b57
+16 %365 = phi b56: %364, b57: %155
+// succs: b60
+} else {
+block b59: // preds: b15, succs: b60
+}
+block b60: // preds: b58 b59
+16 %366 = phi b58: %365, b59: %142
+// succs: b62
+} else {
+block b61: // preds: b14, succs: b62
+}
+block b62: // preds: b60 b61
+16 %367 = phi b60: %366, b61: %127
+// succs: b64
+} else {
+block b63: // preds: b13, succs: b64
+}
+block b64: // preds: b62 b63
+16 %368 = phi b62: %367, b63: %114
+// succs: b66
+} else {
+block b65: // preds: b12, succs: b66
+}
+block b66: // preds: b64 b65
+16 %369 = phi b64: %368, b65: %99
+// succs: b68
+} else {
+block b67: // preds: b11, succs: b68
+}
+block b68: // preds: b66 b67
+16 %370 = phi b66: %369, b67: %86
+// succs: b70
+} else {
+block b69: // preds: b10, succs: b70
+}
+block b70: // preds: b68 b69
+16 %371 = phi b68: %370, b69: %71
+// succs: b72
+} else {
+block b71: // preds: b9, succs: b72
+}
+block b72: // preds: b70 b71
+16 %372 = phi b70: %371, b71: %58
+// succs: b74
+} else {
+block b73: // preds: b8, succs: b74
+}
+block b74: // preds: b72 b73
+16 %373 = phi b72: %372, b73: %43
+// succs: b76
+} else {
+block b75: // preds: b7, succs: b76
+}
+block b76: // preds: b74 b75
+16 %374 = phi b74: %373, b75: %30
+// succs: b78
+} else {
+block b77: // preds: b6, succs: b78
+}
+block b78: // preds: b76 b77
+16 %375 = phi b76: %374, b77: %13 (0.000000)
+16 %376 = load_const (0x2555 = 0.020828)
+16 %377 = fmul %375, %376 (0.020828)
+32 %378 = @load_cumulative_coverage_pan
+16 %379 = load_const (0x3c00 = 1.000000)
+32 %380 = @atest_pan (%378, %379 (1.000000))
+64 %381 = @load_blend_descriptor_pan (base=0)
+16x4 %382 = vec4 %11, %17, %377, %379 (0x3c00)
+@blend_pan (%380, %381, %382) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b79
+block b79:
+}
