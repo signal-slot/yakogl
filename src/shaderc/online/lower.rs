@@ -4719,7 +4719,7 @@ impl<'a> Lower<'_, 'a> {
             let m = self.matrix_value(arg, n, out)?;
             let start = self.instrs.len() as u32;
             let d = self.determinant(&m, n, out)?;
-            self.builtin_origin(name, d, &m[..usize::from(n)], n, start)?;
+            self.builtin_origin(name, d, &m[..usize::from(n)], n, start, 0)?;
             return Ok(d);
         }
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
@@ -4730,7 +4730,7 @@ impl<'a> Lower<'_, 'a> {
             /* the arguments are lowered inside: none recorded */
             let start = self.instrs.len() as u32;
             let f = self.modf(name, ids[0], ids[1], out)?;
-            self.builtin_origin(name, f, &[], 0, start)?;
+            self.builtin_origin(name, f, &[], 0, start, 0)?;
             return Ok(f);
         }
         /* A matrix argument arrives as its N COLUMNS, one operand each, with
@@ -4750,6 +4750,8 @@ impl<'a> Lower<'_, 'a> {
             ty: crate::shaderc::online::ast::SamplerType::new(SamplerDim::D2, SamplerRet::Float, false),
         }; MAX_BUILTIN_OPERANDS];
         let mut n = 0usize;
+        /* the operands the source wrote as a swizzle of a vector, by index */
+        let mut swizzled_ops = 0u32;
         /* where this call's arguments begin: a constant before it is shared */
         let start = self.instrs.len();
         for &e in ids {
@@ -4767,6 +4769,9 @@ impl<'a> Lower<'_, 'a> {
             }
             if n == MAX_BUILTIN_OPERANDS {
                 return Err(self.err(name, "this function call is not lowered yet"));
+            }
+            if self.origins && self.vector_swizzle(e) {
+                swizzled_ops |= 1 << n;
             }
             ops[n] = self.operand(e, want, out)?;
             n += 1;
@@ -4829,16 +4834,20 @@ impl<'a> Lower<'_, 'a> {
             let mut vals = [Src::id(ValueId(0)); MAX_BUILTIN_OPERANDS];
             let mut k = 0;
             let mut width = 0;
-            for o in ops {
+            let mut swizzled = 0u8;
+            for (j, o) in ops.iter().enumerate() {
                 if let Operand::Value { src, comps, .. } = *o {
                     if k == 0 {
                         width = comps;
+                    }
+                    if swizzled_ops >> j & 1 != 0 && k < 8 {
+                        swizzled |= 1 << k;
                     }
                     vals[k] = src;
                     k += 1;
                 }
             }
-            self.builtin_origin(name, r, &vals[..k], width, start)?;
+            self.builtin_origin(name, r, &vals[..k], width, start, swizzled)?;
             self.degrees_product(name, r, start)?;
         }
         match lowered {
@@ -10470,6 +10479,15 @@ impl<'a> Lower<'_, 'a> {
         };
     }
 
+    /// `e` is a swizzle of a vector (`v.xyz`, `v.yzx`): an `ir_swizzle` in
+    /// Mesa's GLSL IR (ast_to_hir.cpp `_mesa_ast_field_selection_to_hir`),
+    /// whatever lanes it names ([`ir::Origin::Builtin`]'s `swizzled`).
+    fn vector_swizzle(&self, e: ExprId) -> bool {
+        let Expr::Field(b, _) = *self.ast.expr(e) else { return false };
+        let t = self.types.of(b);
+        matches!(t.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_)) && !t.is_array()
+    }
+
     /// Record that `v` is read through a swizzle of `base`, which the
     /// lowering read as `inner`, when GLSL has a `mov` for `base` already
     /// ([`ir::Splat::Chain`]): `base` is an `ir_swizzle` that is not all
@@ -10562,7 +10580,9 @@ impl<'a> Lower<'_, 'a> {
     /// other values, from `start` on, are its steps ([`ir::Origin::Step`];
     /// a constant is no step: a later reader may share it). `width`: the
     /// first argument's components, by the type checker (0 with none).
-    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], width: u8, start: u32) -> R<'a, ()> {
+    /// `swizzled`: the arguments the source wrote as a swizzle
+    /// ([`ir::Origin::Builtin`]).
+    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], width: u8, start: u32, swizzled: u8) -> R<'a, ()> {
         if !self.origins || r.val.0 < start {
             return Ok(());
         }
@@ -10573,7 +10593,7 @@ impl<'a> Lower<'_, 'a> {
                 self.set_origin(ValueId(v), ir::Origin::Step);
             }
         }
-        self.set_origin(r.val, ir::Origin::Builtin { id, args, width });
+        self.set_origin(r.val, ir::Origin::Builtin { id, args, width, swizzled });
         Ok(())
     }
 
@@ -10608,7 +10628,7 @@ impl<'a> Lower<'_, 'a> {
         let args = self.origin_args(args)?;
         for c in &cols[..usize::from(n.min(4))] {
             if c.val.0 >= start {
-                self.set_origin(c.val, ir::Origin::Builtin { id, args, width });
+                self.set_origin(c.val, ir::Origin::Builtin { id, args, width, swizzled: 0 });
             }
         }
         Ok(cols)

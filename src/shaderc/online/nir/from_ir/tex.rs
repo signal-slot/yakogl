@@ -158,7 +158,7 @@ pub(super) fn look_ups<'a>(
         if shadow || ret != ScalarType::F32 || offset.is_some() || !matches!(dim, TexDim::D2 | TexDim::Cube) {
             return Err(shape("a look-up of another form than a float sampler2D's or samplerCube's"));
         }
-        let Some(Origin::Builtin { id, args, width: p_width }) = m.origin_of(v) else {
+        let Some(Origin::Builtin { id, args, width: p_width, .. }) = m.origin_of(v) else {
             return Err(shape("a look-up the origin table does not name"));
         };
         let name = builtin_call::builtin_name(id).unwrap_or("");

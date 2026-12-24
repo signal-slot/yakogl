@@ -922,7 +922,11 @@ pub enum Origin {
     /// keep where a swizzle repeats a lane: a projective look-up's vec3
     /// `P` is read as `P.xyzz` (builtin_call.rs `texture`), the same
     /// read as a vec4 `P.xyzz`. 0 where the call records no argument.
-    Builtin { id: BuiltinId, args: (u32, u8), width: u8 },
+    /// Bit `k` of `swizzled`: the source wrote value argument `k` as a
+    /// swizzle of a vector (`v.xyz`), an `ir_swizzle` in Mesa's GLSL IR
+    /// even where it reads every lane in order, which the IR's read of `v`
+    /// does not show.
+    Builtin { id: BuiltinId, args: (u32, u8), width: u8, swizzled: u8 },
     /// A value of a built-in's expansion short of its result (the values
     /// between the arguments and the [`Origin::Builtin`] one): the front
     /// end's own step, no operation of GLSL's. GLSL inlines the built-in's

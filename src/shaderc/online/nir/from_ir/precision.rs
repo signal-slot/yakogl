@@ -728,12 +728,29 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// 16-bit variable read bare) is read as it is. A call kept at 32 bits
     /// takes a lowered tree's root through `f2f32` alone.
     pub(super) fn param_src(&mut self, call: ValueId, a: Src, width: u8, s: AluSrc) -> Result<AluSrc, PassError> {
+        self.param_src_of(call, a, width, s, false)
+    }
+
+    /// [`Tx::param_src`] of an argument the source may have written as a
+    /// swizzle (`swizzled`, `Origin::Builtin`): an `ir_swizzle` is a tree
+    /// of its own even where it reads every lane of a 16-bit variable in
+    /// order (`step(x0.yzx, x0.xyz)`), so its root's `f2f32`, unlike the
+    /// variable's bare dereference, which `handle_rvalue` leaves
+    /// (lower_precision.cpp:835-843).
+    pub(super) fn param_src_of(
+        &mut self,
+        call: ValueId,
+        a: Src,
+        width: u8,
+        s: AluSrc,
+        swizzled: bool,
+    ) -> Result<AluSrc, PassError> {
         let x = a.val;
         if !self.medium(call) {
             return self.widen_src(call, x, s);
         }
         let have = bits(self, s.def);
-        let root = have == 16 && self.lowered_root(a, width);
+        let root = have == 16 && (swizzled || self.lowered_root(a, width));
         if have == 16 && !root {
             return Ok(s);
         }

@@ -93,6 +93,8 @@ pub(super) struct Call {
     pub(super) width: u8,
     pub(super) args: (u32, u8),
     pub(super) widths: [u8; 4],
+    /// The arguments the source wrote as a swizzle (`Origin::Builtin`).
+    pub(super) swizzled: u8,
 }
 
 /// The value `v` and what it is made of is constants alone.
@@ -119,7 +121,7 @@ pub(super) fn calls<'a>(
 ) -> Result<(), PassError> {
     let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
     for i in 0..m.instrs.len() {
-        let Some(Origin::Builtin { id, args, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let Some(Origin::Builtin { id, args, swizzled, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a call nothing reads is dropped (statements.rs) */
         if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
@@ -252,7 +254,7 @@ pub(super) fn calls<'a>(
             uses[a.val.0 as usize] = 1;
             mark_arg(m, uses, chain, out.as_slice(), a.val, i as u32, k as u8)?;
         }
-        out.push(arena, Call { r: i as u32, body, width, args, widths })
+        out.push(arena, Call { r: i as u32, body, width, args, widths, swizzled })
             .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     }
     Ok(())
@@ -611,7 +613,8 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             t.remake(a.val)?;
         }
         let src = t.src(a, width)?;
-        let src = t.param_src(ValueId(self.c.r), a, width, src)?;
+        let swizzled = self.c.swizzled >> k & 1 != 0;
+        let src = t.param_src_of(ValueId(self.c.r), a, width, src, swizzled)?;
         Ok(builtins::Val { src, width })
     }
 
