@@ -173,6 +173,21 @@ the slices; this is what they show, in words.
   `ab-ts` slice): the knob cannot show there. At 3 screen buffers with W12a
   (the `abw12a` slice), refract is faster with a matching picture and shadow
   is slightly faster.
+- **chain_open_kick** (`gc_debug_set_chain_open_kick`, the mipmap chain stays
+  in the open kick) is its own knob and was run off and on in one boot, at
+  3 screen buffers with `gc_tiled_rt` left off in both arms
+  (`tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`, read its
+  `README.md` and `cases.tsv`). Terrain: the kick waits leave the frame, out
+  of the GL calls and into the swap, and the frame is then held by GPU time:
+  the whole frame barely moves and the GPU time is about the same in both
+  arms. Shadow and refract do not change beyond noise (refract's GL time
+  moves to the swap). The pictures match in all three scenes. The verdict
+  line, as the slice README states it: `board.sh x2 gm-abchain rc=5
+  verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none
+  resets=unread record=absent back_after=?s (kexec-dev: a development run,
+  never a row)`. Both arms are console-green by the README's reading (the
+  `not_back` is the lease key lost in the board's tmpfs after the reset). The
+  W6 decision stays open: it is ordered after plan #351.
 - **Tile status with the MMU off** is answered: the set-up is MMUv2 with the
   carve-out identity-mapped, and the colour TS works (`gc-ts-probe.md`). The
   PE updating the TS (W8) and the depth TS (W9) were drawn in those two
