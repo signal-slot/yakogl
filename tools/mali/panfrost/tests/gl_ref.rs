@@ -43,15 +43,7 @@ fn dir() -> PathBuf {
 
 /// The scenes the GL path refuses, with the refusal (whole).
 const REFUSED: &[(&str, &str)] = &[
-    ("zs", ZS),
-    ("zs_stencil", ZS),
-    ("cull_front_cw", ZS),
-    ("color_mask_off", ZS),
-    ("rgb565_blend", ZS),
-    ("clear_zs", ZS),
-    ("preload_zs", ZS),
-    ("indexed16", INDEXED),
-    ("indexed32", INDEXED),
+    ("preload_zs", PRELOAD),
     ("psiz", PSIZ),
     ("pair_tri", PSIZ),
     (
@@ -67,8 +59,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("preload", PRELOAD),
     ("preload_rgb565", PRELOAD),
 ];
-const ZS: &str = "mali jm: depth and stencil buffers are not built yet";
-const INDEXED: &str = "mali jm: indexed draws are not built yet";
 const PSIZ: &str = "an IDVS variant of a vertex shader without IDVS (gl_PointSize below arch 9: Variant::None)";
 const TEXTURE: &str = "a texture look-up (the arch-7 frame builds no texture yet)";
 const PRELOAD: &str =

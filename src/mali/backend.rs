@@ -3788,31 +3788,36 @@ fn submit_open(g: &mut MaliState) -> i32 {
             s.mark_stored();
         }
     }
-    /* what each plane holds after the frame: drawn into, live; otherwise
-     * what it started from (a clear's value, or nothing GL keeps) */
     if let Some(z) = o.zs {
-        for aspect in 0..2 {
-            let (id, gen) = o.key.objects[aspect];
-            let plane = match (z.written[aspect], z.start[aspect]) {
-                (_, Start::Absent) | (false, Start::Elsewhere) => continue,
-                (true, _) | (false, Start::Unloaded) => Plane::LIVE,
-                (false, Start::Value(v)) => Plane::cleared(v),
-                (false, Start::Undefined) => Plane::UNDEFINED,
-            };
-            if set_plane(g, id, gen, aspect, plane, o.key.ds_id, (o.key.ds_w, o.key.ds_h)).is_err() {
-                /* the table is full of planes GL keeps: this one's contents
-                 * are in its buffer, but which frame may read them is no
-                 * longer known */
-                glog_once!(
-                    "yakogl/mali: {} for object 0x{:x}: all {} plane entries hold contents GL keeps",
-                    ds_retention::REFUSED,
-                    id,
-                    PLANES
-                );
-            }
-        }
+        note_planes(g, &o.key, &z);
     }
     0
+}
+
+/// What each plane of a submitted frame's attachment `z` holds after it:
+/// drawn into, live; otherwise what it started from (a clear's value, or
+/// nothing GL keeps).
+fn note_planes(g: &mut MaliState, key: &TargetKey, z: &OpenZs) {
+    for aspect in 0..2 {
+        let (id, gen) = key.objects[aspect];
+        let plane = match (z.written[aspect], z.start[aspect]) {
+            (_, Start::Absent) | (false, Start::Elsewhere) => continue,
+            (true, _) | (false, Start::Unloaded) => Plane::LIVE,
+            (false, Start::Value(v)) => Plane::cleared(v),
+            (false, Start::Undefined) => Plane::UNDEFINED,
+        };
+        if set_plane(g, id, gen, aspect, plane, key.ds_id, (key.ds_w, key.ds_h)).is_err() {
+            /* the table is full of planes GL keeps: this one's contents are
+             * in its buffer, but which frame may read them is no longer
+             * known */
+            glog_once!(
+                "yakogl/mali: {} for object 0x{:x}: all {} plane entries hold contents GL keeps",
+                ds_retention::REFUSED,
+                id,
+                PLANES
+            );
+        }
+    }
 }
 
 /// Run `f` over the open frame's arenas and stream; a refusal or an error

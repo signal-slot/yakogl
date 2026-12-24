@@ -28,9 +28,12 @@
 //!
 //! What this path does not build is refused by name: a frame that does not
 //! start from a whole colour clear ([`NOT_BUILT_JM_PRELOAD`]), a colour
-//! clear that is not one ([`NOT_BUILT_JM_CLEAR`]), a draw that tests or
-//! writes depth or stencil ([`NOT_BUILT_JM_ZS`]), an indexed draw
-//! ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
+//! clear that is not one ([`NOT_BUILT_JM_CLEAR`]), a draw that uses a
+//! depth or stencil plane a past frame drew ([`NOT_BUILT_JM_ZS`]; the
+//! attachment itself is the GL object's buffer of arch 10, cleared or
+//! undefined at the frame's start, and its planes are recorded after the
+//! frame as there), an indexed draw whose
+//! indices the GL core did not read ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
 //! uniforms' and the sysvals' ([`NOT_BUILT_JM_UNIFORMS`]), and, from
 //! src/mali/jm/ and [`Jm`], several targets, multisampling, textures and
 //! the rest. The user uniforms are the stage's pushed words and its block
@@ -48,10 +51,19 @@ pub const NOT_BUILT_JM_PRELOAD: &str =
 /// A scissored or masked colour clear, or one after a draw (a clear quad).
 pub const NOT_BUILT_JM_CLEAR: &str =
     "mali jm: a colour clear that is not a whole clear before any draw is not built yet";
-/// A draw or clear that uses a depth or stencil buffer.
-pub const NOT_BUILT_JM_ZS: &str = "mali jm: depth and stencil buffers are not built yet";
-/// An indexed draw (jm's vertex job needs the index bounds).
-pub const NOT_BUILT_JM_INDEXED: &str = "mali jm: indexed draws are not built yet";
+/// A draw that uses a depth or stencil plane a past frame drew (the Z/S
+/// preload, `pan_preload_get_shader`'s depth/stencil variants).
+pub const NOT_BUILT_JM_ZS: &str =
+    "mali jm: a depth or stencil plane a past frame drew (a depth/stencil preload) is not built yet";
+/// An indexed draw whose indices the GL core read in place from an
+/// element buffer: jm's vertex job shades the vertices between the
+/// smallest and the largest index, which only a CPU read of the indices
+/// gives (Mesa: `panfrost_get_index_buffer_bounded`, its per-resource
+/// min/max cache, pan_helpers.c:110-146), and the core reads them only when
+/// it stages them (client arrays, a conversion, primitive restart).
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_INDEXED: &str =
+    "mali jm: an indexed draw from an element buffer read in place (its index bounds unread) is not built yet";
 /// A program that names a uniform buffer past UBO 0 (the uniforms) and
 /// the sysvals': ES 2.0 has no uniform blocks.
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
@@ -84,6 +96,11 @@ struct JmFrame {
     key: TargetKey,
     target: frame::Target,
     clear: [f32; 4],
+    /// The depth/stencil attachment, as on arch 10 (`OpenZs`).
+    zs: Option<OpenZs>,
+    /// A draw of the frame tested or wrote depth or stencil: the frame
+    /// writes its attachment back (arch 10's `OpenFrame::uses_zs`).
+    uses_zs: bool,
 }
 
 /// The bring-up on an arch-7 GPU whose `OSAL_QUERY_MALI_GPU` answer is
@@ -197,12 +214,10 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     if key.more[0].is_some() || key.empty != 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS).into());
     }
-    let zs_used = d.do_clear_depth || d.do_clear_stencil || depth_stencil_state(d).uses_attachment();
-    if zs_used && key.has_zs() {
-        return Err(FrameError::NotBuilt(NOT_BUILT_JM_ZS).into());
-    }
-    if d.index_count != 0 && (d.index_buf_gpu != 0 || !d.index_cpu.is_null()) {
-        return Err(FrameError::NotBuilt(NOT_BUILT_JM_INDEXED).into());
+    /* a depth or stencil clear drawn as a quad (scissored, masked) is the
+     * clear quad, not built here */
+    if (d.do_clear_depth || d.do_clear_stencil) && d.clear_quad && key.has_zs() {
+        return Err(FrameError::NotBuilt(NOT_BUILT_JM_CLEAR).into());
     }
     if open_of(g).is_some_and(|o| o.key != key) {
         let rc = end_open(g);
@@ -228,6 +243,37 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
                 }
             }
             _ => return Err(FrameError::NotBuilt(NOT_BUILT_JM_CLEAR).into()),
+        }
+    }
+    /* a whole depth or stencil clear: the plane's start value while no
+     * draw of the frame used the attachment (as on arch 10); with no frame
+     * open, the plane's value for the next frame */
+    let ds_whole = [d.do_clear_depth, d.do_clear_stencil];
+    let values = [d.clear_depth.to_bits(), u32::from(d.clear_stencil)];
+    if ds_whole.contains(&true) {
+        match open_mut(g) {
+            Some(o) if o.uses_zs => return Err(FrameError::NotBuilt(NOT_BUILT_JM_CLEAR).into()),
+            Some(o) => {
+                if let Some(z) = o.zs.as_mut() {
+                    for aspect in 0..2 {
+                        if ds_whole[aspect] && o.key.objects[aspect].0 != 0 {
+                            z.start[aspect] = Start::Value(values[aspect]);
+                        }
+                    }
+                }
+            }
+            None => {
+                for aspect in 0..2 {
+                    let (id, gen) = key.objects[aspect];
+                    let size = (key.ds_w, key.ds_h);
+                    if ds_whole[aspect]
+                        && id != 0
+                        && set_plane(g, id, gen, aspect, Plane::cleared(values[aspect]), 0, size).is_err()
+                    {
+                        return Err(Fail::Errno(ds_retention::refuse("mali", id, PLANES)));
+                    }
+                }
+            }
         }
     }
     if d.index_count == 0 {
@@ -257,7 +303,13 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, rgba: [f
     // SAFETY: the slot is free of the GPU since the wait above.
     let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, 0) }?;
     let frame = Jm::begin_frame_slots(&mut a.desc, &mut vary, &target, Some(rgba), &[], 0)?;
-    let open = JmFrame { slot: i, tops: a.tops(), vary: vary.top(), frame, key, target, clear: rgba };
+    let zs = key.has_zs().then(|| OpenZs {
+        buf: usize::MAX,
+        start: [start_of(g, &key, 0), start_of(g, &key, 1)],
+        written: [false; 2],
+    });
+    let open =
+        JmFrame { slot: i, tops: a.tops(), vary: vary.top(), frame, key, target, clear: rgba, zs, uses_zs: false };
     if let Some(j) = g.jm.as_mut() {
         j.open = Some(open);
     }
@@ -267,6 +319,23 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, rgba: [f
 
 /// One GL draw into the open frame; a refusal leaves the frame as it was.
 fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
+    /* the depth/stencil attachment the draw uses: its pair's buffer, made
+     * at the frame's first use; a plane a past frame drew would be
+     * preloaded, which is not built */
+    let zs = depth_stencil_state(d);
+    if zs.uses_attachment() {
+        let o = open_of(g).ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+        let (key, mut z) = (o.key, o.zs.ok_or(FrameError::Invalid(frame::INVALID_NO_ZS))?);
+        if z.start.iter().any(|s| matches!(s, Start::Unloaded | Start::Elsewhere)) {
+            return Err(FrameError::NotBuilt(NOT_BUILT_JM_ZS).into());
+        }
+        if z.buf == usize::MAX {
+            z.buf = zs_buffer(g, &key)?;
+            if let Some(o) = open_mut(g) {
+                o.zs = Some(z);
+            }
+        }
+    }
     let j = g.jm.as_ref().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     let (ctx, gpu_id, mut o) = (j.ctx, j.gpu_id, j.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?);
     let slot = g.slots[o.slot];
@@ -276,6 +345,13 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     match programs::draw(d, gpu_id, &ctx, &mut o, &mut a, &mut vary) {
         Ok(()) => {
             (o.tops, o.vary) = (a.tops(), vary.top());
+            if zs.uses_attachment() {
+                o.uses_zs = true;
+                if let Some(z) = o.zs.as_mut() {
+                    let w = writes(&zs);
+                    z.written = [z.written[0] || w[0], z.written[1] || w[1]];
+                }
+            }
             if let Some(j) = g.jm.as_mut() {
                 j.open = Some(o);
             }
@@ -331,8 +407,24 @@ fn submit_open(g: &mut MaliState) -> i32 {
     let slot = g.slots[o.slot];
     // SAFETY: the open frame's slot, which the GPU does not read until the
     // submit below.
+    /* the attachment the frame writes back, when a draw used it: its
+     * buffer and the values its planes start from (a clear's, else the
+     * D24S8 defaults, as arch 10's `end_open`) */
+    let zs = match o.zs {
+        Some(z) if o.uses_zs => {
+            let buf = &g.zsbufs[z.buf];
+            let value = |s: Start, default: u32| if let Start::Value(v) = s { v } else { default };
+            Some(frame::ZsAttachment {
+                gpu: buf.mem.gpu,
+                row_stride: 4 * buf.w,
+                clear_depth: f32::from_bits(value(z.start[0], 1.0f32.to_bits())),
+                clear_stencil: value(z.start[1], 0) as u8,
+            })
+        }
+        _ => None,
+    };
     let built = unsafe { jm_arenas(&slot, o.tops, o.vary) }.and_then(|(mut a, mut vary)| {
-        let end = Jm::end_frame(&mut o.frame, &mut a.desc, &mut vary, &ctx, &o.target, o.clear, None)?;
+        let end = Jm::end_frame(&mut o.frame, &mut a.desc, &mut vary, &ctx, &o.target, o.clear, zs)?;
         Ok((end, a.tops()))
     });
     let (end, tops) = match built {
@@ -373,6 +465,9 @@ fn submit_open(g: &mut MaliState) -> i32 {
     g.kicks += 1;
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
+    if let Some(z) = o.zs {
+        note_planes(g, &o.key, &z);
+    }
     0
 }
 
@@ -707,6 +802,10 @@ mod programs {
             instance_divisor: 0,
         }; 16];
         let n = vertex_attributes(d, &c.attributes, &mut a.data, &mut attributes)?;
+        /* the data arena's order as on arch 10: the attributes, then the
+         * indices (`super::indices`) */
+        let bounds = index_bounds(d)?;
+        let indices = super::indices(d, &mut a.data)?;
         let target = o.target;
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
@@ -715,7 +814,7 @@ mod programs {
             first_vertex: 0,
             vertex_count: d.index_count,
             instance_count: d.instance_count,
-            indices: None,
+            indices,
             attributes: &attributes[..n],
             viewport: frame::Viewport {
                 x: d.viewport[0],
@@ -744,7 +843,34 @@ mod programs {
             blend_shader: None,
             alpha_to_coverage: d.alpha_to_coverage,
         };
-        Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, None)
+        Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds)
+    }
+
+    /// An indexed draw's smallest and largest index, read from the GL
+    /// core's staged copy (`index_cpu`); `None` for a draw without indices.
+    fn index_bounds(d: &GlesDraw) -> Result<Option<[u32; 2]>, FrameError> {
+        if d.index_buf_gpu == 0 && d.index_cpu.is_null() {
+            return Ok(None);
+        }
+        if d.index_cpu.is_null() {
+            return Err(FrameError::NotBuilt(NOT_BUILT_JM_INDEXED));
+        }
+        let size = usize::from(d.index_size);
+        if !matches!(size, 2 | 4) || u64::from(d.index_bytes) != size as u64 * u64::from(d.index_count) {
+            return Err(FrameError::Invalid(INVALID_INDEX_SIZE));
+        }
+        // SAFETY: the GL core's contract for `index_cpu`: `index_bytes`
+        // readable bytes that live until the draw returns.
+        let bytes = unsafe { core::slice::from_raw_parts(d.index_cpu.cast::<u8>(), d.index_bytes as usize) };
+        let mut b = [u32::MAX, 0];
+        for i in bytes.chunks_exact(size) {
+            let v = match size {
+                2 => u32::from(u16::from_ne_bytes([i[0], i[1]])),
+                _ => u32::from_ne_bytes([i[0], i[1], i[2], i[3]]),
+            };
+            b = [b[0].min(v), b[1].max(v)];
+        }
+        Ok((b[0] <= b[1]).then_some(b))
     }
 }
 
