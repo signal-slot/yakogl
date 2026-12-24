@@ -7357,13 +7357,9 @@ fn case_19_s_program_through_the_entry_points_is_byte_equal_to_mesa_26_2_1() {
     };
     /* Tint at 0, TexCoord's two lanes at 16; Unused (vertex location 2)
      * has no slot */
-    /* the old path names a vertex slot by the vertex shader's own location
-     * (Tint 1, TexCoord 0); a program of the shader NIR path numbers both
-     * records in its one layout, which the link pairs as it is (link.rs
-     * `pair`; `check_linked`) */
-    let one_layout = vst.info.program != 0 && vst.info.program == fst.info.program;
-    let vertex =
-        if one_layout { [(Some(0), 0, 0xf), (Some(1), 16, 0x3)] } else { [(Some(1), 0, 0xf), (Some(0), 16, 0x3)] };
+    /* both paths label a vertex slot by the vertex shader's own location
+     * (Tint 1, TexCoord 0); the slots and lanes are Mesa's (check_vs_stage) */
+    let vertex = [(Some(1), 0, 0xf), (Some(0), 16, 0x3)];
     assert_eq!(generic(&vst), vertex, "the vertex layout");
     assert_eq!(generic(&fst), [(Some(0), 0, 0xf), (Some(1), 16, 0x3)], "the fragment layout");
 }
