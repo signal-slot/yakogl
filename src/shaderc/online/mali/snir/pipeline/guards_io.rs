@@ -86,13 +86,21 @@ pub(super) fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `nir_lower_wrmasks` splits a store whose write mask has a hole.
+/// `nir_lower_wrmasks` (nir_lower_wrmasks.c:17-111) splits a
+/// `store_ssbo`, `store_shared`, `store_global` or `store_scratch` whose
+/// write mask is not all of its components (:20-33); it leaves every
+/// other store, `store_deref` and `store_output` among them, as it is.
+/// Of the four, snir has `store_global` and `store_scratch`.
 pub(super) fn contiguous_write_masks(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| {
+        let Kind::Intrinsic { op: NirIntrinsic::StoreGlobal | NirIntrinsic::StoreScratch, num_components, .. } =
+            sh.instr(i).kind
+        else {
+            return Ok(());
+        };
         let Some(m) = sh.index(i, NirIndex::WriteMask) else { return Ok(()) };
-        let m = m as u32;
-        if m != 0 && (m >> m.trailing_zeros()).count_ones() != 32 - (m >> m.trailing_zeros()).leading_zeros() {
-            return refuse(pass, "a store with a hole in its write mask");
+        if m as u32 != (1u32 << num_components) - 1 {
+            return refuse(pass, "a store_global or store_scratch of part of its value");
         }
         Ok(())
     })

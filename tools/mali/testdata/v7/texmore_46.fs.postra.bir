@@ -1,0 +1,13 @@
+block0 {
+        r0 = S32_TO_F32 u2
+        r0 = FMA.f32 r0, #0x3b808081, #0x0.neg
+        r1 = S32_TO_F32 u2[1]
+        r1 = FMA.f32 r1, #0x3b808081, #0x0.neg
+        r2 = S32_TO_F32 u3[1]
+        r2 = FMA.f32 r2, #0x3b808081, #0x0.neg
+        r3 = S32_TO_F32 u4
+        r3 = FMA.f32 r3, #0x3b808081, #0x0.neg
+        r60 = ATEST r60, r3, atest-param
+        r48 = BLEND.f32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

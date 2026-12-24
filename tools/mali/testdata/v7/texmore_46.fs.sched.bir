@@ -1,0 +1,32 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.x
+	*         r3 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         r60 = ATEST r60, t0, fau.x
+3b80808100000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.x
+	*         r0 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.y
+	*         r1 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.y
+	*         r2 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+3b80808100000000 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

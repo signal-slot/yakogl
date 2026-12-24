@@ -1,0 +1,41 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xbe78b0ee, 0x34f37004, 0x9649d956, 0x9d63f29b, 0x01ebe009, 0xbc71e82c, 0x4387a794, 0xc2e0caaf}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x30
+known_interpolation_qualifiers: true
+decl_var shader_in INTERP_MODE_FLAT none mediump vec4 v_flat (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_FLAT none mediump uint v_idx (VARYING_SLOT_VAR1.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    1      %1 = load_const (false)
+    32     %2 = load_const (0x40800000 = 4.000000)
+    32     %3 = deref_var &v_flat (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    16x3   %6 = mov %5.xyz
+    32x3   %7 = f2f32 %6
+    32x4   %8 = mov %7.xyzx
+    32x4   %9 = vec4 %8.x, %8.y, %8.z, %0.w
+    32    %10 = deref_var &v_idx (shader_in mediump uint)
+    32    %11 = @load_deref (%10) (access=none)
+    32    %12 = u2f32 %11
+    32    %13 = mov %2 (0x40800000)
+    32    %14 = fdiv %12, %13
+    32x4  %15 = mov %14.xxxx
+    32x4  %16 = vec4 %9.x, %9.y, %9.z, %15.w
+    32    %17 = deref_var &fragColor (shader_out mediump vec4)
+    32x4  %18 = mov %16
+                @store_deref (%17, %18) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

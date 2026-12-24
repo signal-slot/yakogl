@@ -100,14 +100,26 @@ pub use vs::{vertex, vertex_and_samplers};
 
 type R<T> = Result<T, PassError>;
 
-/// The IDVS variant of a vertex shader (`BI_IDVS_POSITION`,
-/// `BI_IDVS_VARYING`, bifrost_compile.c): each is compiled from its own
-/// copy of the shader.
+/// The variant of a vertex shader: with IDVS, its position and varying
+/// programs (`BI_IDVS_POSITION`, `BI_IDVS_VARYING`, bifrost_compile.c),
+/// each compiled from its own copy of the shader; without
+/// (`bi_should_idvs`, bifrost_nir.c:1170-1187: gl_PointSize written below
+/// arch 9), its one program (`BI_IDVS_NONE`). A shader refuses the
+/// variants of the other kind with [`NO_IDVS`] or [`IDVS`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Variant {
     Position,
     Varying,
+    None,
 }
+
+/// The refusal (pass `bi_should_idvs`) of an IDVS variant of a vertex
+/// shader without IDVS: its one program is [`Variant::None`].
+pub const NO_IDVS: &str = "an IDVS variant of a vertex shader without IDVS (gl_PointSize below arch 9: Variant::None)";
+
+/// The refusal (pass `bi_should_idvs`) of [`Variant::None`] of a vertex
+/// shader with IDVS.
+pub const IDVS: &str = "the program without IDVS of a vertex shader with IDVS";
 
 /// What the caller knows of the program and the GPU.
 #[derive(Clone, Copy, Debug)]

@@ -1,0 +1,29 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1 = LD_ATTR_IMM.f32.v2 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb r_uncond
+	*         _.h00 = FADD.f32 r0, r0
+	+         _.h00 = FRCP.f32 fau.y
+	*         r0 = FMA.f32 t0, t1, fau.y
+	+ NOP
+	*         _.h00 = FADD.f32 r1, r1
+	+         _.h00 = FRCP.f32 fau.x
+	*         r1 = FMA.f32 t0.neg, t1, fau.x
+	+         r2 = MOV.i32 fau.x
+	*         _.h00 = FMA.f32 r0, fau.x, fau.y
+	+         r3 = MOV.i32 t
+	*         _.h00 = FMA.f32 r1, fau.x, fau.y
+	+         r4 = MOV.i32 t
+	*         r5 = MOV.i32 fau.x
+	+         r6 = MOV.i32 r2
+	* NOP
+	+         ST_CVT.f32.v4 r3:r4:r5:r6, r58, r59, fau.y
+bf8000003f800000 105e00000000000 
+
+}
+slot 0 reads: r3 r4 r5 r6
+
+

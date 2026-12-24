@@ -1104,7 +1104,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "f2u16", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2u16_sat", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 62, reachable: false },
     NirOpInfo { name: "f2u32", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
-    NirOpInfo { name: "f2u32_rtne", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
+    NirOpInfo { name: "f2u32_rtne", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2u32_sat", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 62, reachable: false },
     NirOpInfo { name: "f2u64", num_inputs: 1, output_size: 0, output_type: 68, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2u8", num_inputs: 1, output_size: 0, output_type: 12, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
@@ -1422,7 +1422,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 146] = [
+pub static REACHABLE: [NirOp; 147] = [
     NirOp::B2b1,
     NirOp::B2f16,
     NirOp::B2f32,
@@ -1460,6 +1460,7 @@ pub static REACHABLE: [NirOp; 146] = [
     NirOp::F2i8,
     NirOp::F2u16,
     NirOp::F2u32,
+    NirOp::F2u32Rtne,
     NirOp::F2u64,
     NirOp::F2u8,
     NirOp::Fabs,

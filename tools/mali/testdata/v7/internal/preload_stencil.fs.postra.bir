@@ -1,0 +1,7 @@
+block0 {
+        r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r0, r1, #0x2e687800, sr_count:0, sr_count_2:0
+        r0 = MOV.i32 #0x3f800000
+        r60 = ATEST r60, r0, atest-param
+        r60 = ZS_EMIT.stencil fau.y, r1, r60
+}
+
