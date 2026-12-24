@@ -8,3 +8,4 @@ date=2026-12-23
 result=cases
 listed=all
 scope=measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP: a 7-entry table of the cases of tools/cts/x2-gles3-families/gc-units-3d.txt, gc-units-cube-residual.txt, gc-units-cube-mixed.txt and gc-spec-base-level-mip.txt (entry 0: gc-units-3d, gc-spec-base-level-mip and 2_units.only_cube.3; entries 1-6: one all_units case each, only_cube.4 left out), commit 820b658fc2718fea3d379c7ed1541fe142afde16
+variant=rerun-820b658f
