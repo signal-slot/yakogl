@@ -1,0 +1,524 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-94fd2446-mrt4flip-fr2: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.r8_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rg8_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb565_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb5_a1_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb8_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba4_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgba8_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r16f_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg16f_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_highp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_highp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_highp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_highp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_lowp_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_lowp_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_lowp_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_mediump_float	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_mediump_vec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_mediump_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba16f_mediump_vec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_float	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec2	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec3	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec4	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r16i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r32i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.r8i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg16i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg32i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rg8i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba16i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba32i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_lowp_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_mediump_int	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r16ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r32ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.r8ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg16ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg32ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rg8ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgb10_a2ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba16ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_lowp_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_mediump_uint	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.0	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.1	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.10	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.11	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.12	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.13	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.14	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.15	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.16	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.17	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.18	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.19	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.2	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.20	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.21	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.22	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.23	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.24	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.25	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.26	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.27	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.28	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.29	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.3	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.30	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.31	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.32	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.33	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.34	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.35	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.36	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.37	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.38	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.39	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.4	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.40	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.41	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.42	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.43	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.44	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.45	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.46	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.47	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.48	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.49	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.5	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.50	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.51	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.52	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.53	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.54	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.55	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.56	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.57	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.58	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.59	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.6	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.60	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.61	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.62	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.63	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.64	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.65	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.66	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.67	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.68	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.69	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.7	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.70	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.71	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.72	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.73	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.74	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.75	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.76	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.77	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.78	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.79	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.8	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.80	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.81	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.82	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.83	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.84	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.85	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.86	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.87	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.88	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.89	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.9	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.90	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.91	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.92	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.93	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.94	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.95	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.96	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.97	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.98	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.99	Pass	-	

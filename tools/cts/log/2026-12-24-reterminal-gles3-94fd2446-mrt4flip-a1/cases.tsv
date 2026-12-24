@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-94fd2446-mrt4flip-a1: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.color_clear.complex_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.complex_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.long_masked_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.long_masked_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.long_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.long_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.masked_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.masked_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.masked_scissored_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.masked_scissored_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.multiple_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.multiple_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.scissored_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.scissored_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.short_scissored_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.single_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.single_rgba	Pass	-	
+dEQP-GLES3.functional.color_clear.subclears_rgb	Pass	-	
+dEQP-GLES3.functional.color_clear.subclears_rgba	Pass	-	
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_separate_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_color_mask_buffer_color_mask	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_disable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_enable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_disable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_enable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_separate_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_color_mask_buffer_color_mask	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_disable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_enable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_disable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_enable	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_advanced_blend_eq	NotSupported	-	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_separate_blend_eq	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_separate_blend_func	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.0	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.1	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.10	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.11	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.12	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.13	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.14	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.15	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.16	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.17	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.18	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.19	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.2	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.3	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.5	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.6	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.7	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.8	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.9	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.0	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.1	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.10	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.11	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.12	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.13	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.14	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.15	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.16	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.17	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.18	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.19	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.2	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.3	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.4	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.5	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.6	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.7	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.8	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9	NotSupported	-	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+dEQP-GLES3.functional.implementation_limits.aliased_line_width_range	Pass	-	
+dEQP-GLES3.functional.implementation_limits.aliased_point_size_range	Pass	-	
+dEQP-GLES3.functional.implementation_limits.compressed_texture_formats	Pass	-	
+dEQP-GLES3.functional.implementation_limits.extensions	Pass	-	
+dEQP-GLES3.functional.implementation_limits.major_version	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_3d_texture_size	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_array_texture_layers	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_color_attachments	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_combined_fragment_uniform_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_combined_texture_image_units	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_combined_uniform_blocks	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_combined_vertex_uniform_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_cube_map_texture_size	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_draw_buffers	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_element_index	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_elements_indices	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_elements_vertices	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_fragment_input_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_blocks	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_vectors	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_program_texel_offset	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_renderbuffer_size	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_server_wait_timeout	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_texture_image_units	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_texture_lod_bias	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_texture_size	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_transform_feedback_interleaved_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_attribs	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_uniform_block_size	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_uniform_buffer_bindings	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_varying_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_varying_vectors	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_attribs	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_output_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_texture_image_units	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_blocks	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_components	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_vectors	Pass	-	
+dEQP-GLES3.functional.implementation_limits.min_program_texel_offset	Pass	-	
+dEQP-GLES3.functional.implementation_limits.minor_version	Pass	-	
+dEQP-GLES3.functional.implementation_limits.num_compressed_texture_formats	Pass	-	
+dEQP-GLES3.functional.implementation_limits.num_extensions	Pass	-	
+dEQP-GLES3.functional.implementation_limits.num_program_binary_formats	Pass	-	
+dEQP-GLES3.functional.implementation_limits.num_shader_binary_formats	Pass	-	
+dEQP-GLES3.functional.implementation_limits.shader_compiler	Pass	-	
+dEQP-GLES3.functional.implementation_limits.subpixel_bits	Pass	-	
+dEQP-GLES3.functional.implementation_limits.uniform_buffer_offset_alignment	Pass	-	
