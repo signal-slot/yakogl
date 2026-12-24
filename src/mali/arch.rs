@@ -34,7 +34,7 @@
 //! rest by name ([`NOT_BUILT_JM_QUEUE`], [`NOT_BUILT_JM_DEPTH_ONLY`],
 //! [`NOT_BUILT_JM_TARGETS`], [`NOT_BUILT_JM_RESOLVE`]).
 
-use super::arena::Arena;
+use super::arena::{Arena, Pool};
 use super::cs::Stream;
 use super::draw::{DrawCall, GpuThreads, Target, ThreadStorage, ZsAttachment};
 use super::frame::{self, FrameError, FrameShader, SampleStore, ShaderMeta, TileBudget, MAX_COLOUR_TARGETS};
@@ -334,7 +334,7 @@ impl Arch for Jm {
     type Meta<'a> = jm::program::ProgramInfo<'a>;
     type Program<'a> = jm::program::Program<'a>;
     type Kick = jm::frame::FrameEnd;
-    type Record<'r, 'm: 'r> = Arena<'m>;
+    type Record<'r, 'm: 'r> = Pool<'m>;
 
     /// The heap as one growable buffer, and the sample position tables in
     /// `arena` ([`frame::sample_positions`], Mesa's per-device buffer,
@@ -365,13 +365,13 @@ impl Arch for Jm {
         None
     }
 
-    fn queue_init(_rec: &mut Arena<'_>, _heap_ctx: u64) -> Result<(), FrameError> {
+    fn queue_init(_rec: &mut Pool<'_>, _heap_ctx: u64) -> Result<(), FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_QUEUE))
     }
 
     fn begin_frame_slots(
         _desc: &mut Arena,
-        _rec: &mut Arena<'_>,
+        _rec: &mut Pool<'_>,
         target: &Target,
         clear: Option<[f32; 4]>,
         more: &[Target],
@@ -387,7 +387,7 @@ impl Arch for Jm {
         Ok(JmOpen { frame, storage: None, draws: 0 })
     }
 
-    fn begin_frame_depth_only(_desc: &mut Arena, _rec: &mut Arena<'_>) -> Result<JmOpen, FrameError> {
+    fn begin_frame_depth_only(_desc: &mut Arena, _rec: &mut Pool<'_>) -> Result<JmOpen, FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_DEPTH_ONLY))
     }
 
@@ -396,7 +396,7 @@ impl Arch for Jm {
     fn add_draw<'a>(
         open: &mut JmOpen,
         desc: &mut Arena,
-        rec: &mut Arena<'_>,
+        rec: &mut Pool<'_>,
         ctx: &jm::frame::Context,
         _t: &Target,
         _has_zs: bool,
@@ -412,7 +412,7 @@ impl Arch for Jm {
     fn add_draw_to_targets<'a>(
         _open: &mut JmOpen,
         _desc: &mut Arena,
-        _rec: &mut Arena<'_>,
+        _rec: &mut Pool<'_>,
         _ctx: &jm::frame::Context,
         _t: &Target,
         _has_zs: bool,
@@ -453,7 +453,7 @@ impl Arch for Jm {
     fn end_frame(
         open: &mut JmOpen,
         desc: &mut Arena,
-        _rec: &mut Arena<'_>,
+        _rec: &mut Pool<'_>,
         ctx: &jm::frame::Context,
         _t: &Target,
         clear: [f32; 4],
@@ -468,7 +468,7 @@ impl Arch for Jm {
 
     fn resolve_frame(
         _desc: &mut Arena,
-        _rec: &mut Arena<'_>,
+        _rec: &mut Pool<'_>,
         _ctx: &jm::frame::Context,
         _t: &Target,
         _store: SampleStore,
@@ -519,7 +519,7 @@ mod tests {
         let mut mem = [0u8; 4096];
         let mut a = Arena::new("desc", 0x1_0000, &mut mem).unwrap();
         let mut vmem = [0u8; 256];
-        let mut v = Arena::new("varyings", 0x2_0000, &mut vmem).unwrap();
+        let mut v = Pool::new("varyings", 0x2_0000, &mut vmem).unwrap();
         let t = Target {
             gpu: 0x3_0000,
             width: 16,

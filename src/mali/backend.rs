@@ -454,6 +454,10 @@ struct Slot {
     /// slot's later frames; given back at shutdown, or when one that holds
     /// nothing of the open frame is too small for a block.
     data_chunks: [OsalGpuMem; POOL_CHUNKS - 1],
+    /// The varying chunks grown after `mem[4]` on an arch-7 GPU, whose
+    /// frames keep their varying buffers there (src/mali/backend_jm.rs
+    /// `grow_varyings`); as `data_chunks`. Unused on arch 10.
+    vary_chunks: [OsalGpuMem; POOL_CHUNKS - 1],
     /// The thread-local storage of the slot's frames
     /// ([`thread_storage`]): made when a frame's program first uses it,
     /// grown when one needs more, kept for the slot's later frames and
@@ -1009,6 +1013,7 @@ struct MaliState {
 const NO_SLOT: Slot = Slot {
     mem: [OsalGpuMem::ZERO; 5],
     data_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
+    vary_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
     tls: OsalGpuMem::ZERO,
     in_flight: None,
 };
@@ -1500,7 +1505,9 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
 /// Give every buffer back (nothing may be in flight).
 fn release(g: &mut MaliState) {
     for s in &mut g.slots {
-        for m in s.mem.iter_mut().chain(&mut s.data_chunks).chain(core::iter::once(&mut s.tls)) {
+        for m in
+            s.mem.iter_mut().chain(&mut s.data_chunks).chain(&mut s.vary_chunks).chain(core::iter::once(&mut s.tls))
+        {
             osal::gpu_free(m);
         }
         s.in_flight = None;
@@ -3984,13 +3991,29 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
 /// (its line is logged by [`alloc`]).
 fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
     let Some(o) = g.open else { return false };
+    grow_chunks(&mut g.slots[o.slot].data_chunks, o.tops.data.chunk, "data", DATA_BYTES, need, align)
+}
+
+/// Grow a pool whose first chunk is its slot's region and whose later ones
+/// are `chunks` (`chunks[k]` is the pool's chunk `k + 1`) by a chunk that
+/// holds a block of `need` bytes aligned to `align`, the pool bumping chunk
+/// `cur`: `ALIGN_POT(MAX2(slab, sz), 4096)` bytes ([`grow_data`]'s rule,
+/// the pool's own slab), in the first place after `cur` that has no chunk
+/// or one smaller than that. False when every place holds one at least
+/// that big or the OSAL gave no memory.
+fn grow_chunks(
+    chunks: &mut [OsalGpuMem; POOL_CHUNKS - 1],
+    cur: usize,
+    label: &str,
+    slab: usize,
+    need: usize,
+    align: u64,
+) -> bool {
     let len = usize::try_from(align)
         .ok()
         .and_then(|a| need.checked_add(a - 1))
-        .and_then(|n| n.max(DATA_BYTES).checked_next_multiple_of(4096));
+        .and_then(|n| n.max(slab).checked_next_multiple_of(4096));
     let Some(len) = len else { return false };
-    let cur = o.tops.data.chunk;
-    let chunks = &mut g.slots[o.slot].data_chunks;
     let Some(m) = chunks.iter_mut().skip(cur).find(|m| m.cpu.is_null() || m.size < len) else {
         return false;
     };
@@ -3999,7 +4022,7 @@ fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
         osal::gpu_free(m);
         return false;
     }
-    glog!("mali arena 'data': a chunk of {} bytes for a block of {}", m.size, need);
+    glog!("mali arena '{}': a chunk of {} bytes for a block of {}", label, m.size, need);
     true
 }
 

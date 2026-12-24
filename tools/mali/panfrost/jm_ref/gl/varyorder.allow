@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# narrow: as highp_varying.allow's rule, for the one vec2 input (a_uv,
+# attribute 2): Mesa fetches gl_ref.py's four-float client array as given
+# (RGBA32F, stride 16), the GL core converts it to packed RG32F at stride
+# 8, whose 48 bytes leave the next array (a_b's) in the same 64-byte line.
+narrow - ^c0/j1/vertex_draw/attributes/2/format: 782336$
+narrow + ^c0/j1/vertex_draw/attributes/2/format: 716816$
+narrow - ^c0/j1/vertex_draw/attributes/buffers/2/stride: 16$
+narrow + ^c0/j1/vertex_draw/attributes/buffers/2/stride: 8$
+narrow - ^c0/j1/vertex_draw/attributes/3/offset: 32$
+narrow + ^c0/j1/vertex_draw/attributes/3/offset: 48$
+narrow - ^c0/j1/vertex_draw/attributes/buffers/3/pointer: @c0/j1/vertex_draw/attributes/buffers/3/pointer$
+narrow + ^c0/j1/vertex_draw/attributes/buffers/3/pointer: @c0/j1/vertex_draw/attributes/buffers/2/pointer$

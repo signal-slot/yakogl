@@ -21,7 +21,7 @@
 //! `cargo test -p yakogl-mali-panfrost --test gl_tri`
 
 use yakogl::mali::arch::{Arch, Heap, Jm};
-use yakogl::mali::arena::Arena;
+use yakogl::mali::arena::{Arena, Pool};
 use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, Target, TargetFormat, Topology, VertexAttribute, VertexBuffer, Viewport,
 };
@@ -76,7 +76,7 @@ fn pf_gl_draws_jm_tri_s_frame_through_gl() {
     let mut spds_copy = vec![0u8; 4096];
     let mut spds = Arena::new("spds", 0, &mut spds_copy).unwrap();
     let mut vary_copy = vec![0u8; 8 * 48 * 1024];
-    let mut vary = Arena::new("varyings", vary_gpu, &mut vary_copy).unwrap();
+    let mut vary = Pool::new("varyings", vary_gpu, &mut vary_copy).unwrap();
     let target = Target {
         gpu: 0,
         width: tri::WIDTH,

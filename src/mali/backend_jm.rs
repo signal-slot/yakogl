@@ -119,8 +119,8 @@ pub(super) struct JmState {
 struct JmFrame {
     slot: usize,
     tops: Tops,
-    /// The varying arena's top.
-    vary: usize,
+    /// The varying pool's top.
+    vary: PoolTop,
     frame: JmOpen,
     key: TargetKey,
     target: frame::Target,
@@ -200,12 +200,13 @@ fn query_jm_threads() -> Option<frame::GpuThreads> {
         .then(|| jm::gpu_threads(t.max_threads, t.tls_alloc, t.shader_present))
 }
 
-/// The arenas of slot `slot` resumed at `tops`, and its varying arena at
-/// `vary`.
+/// The arenas of slot `slot` resumed at `tops`, and its varying pool at
+/// `vary`: the slot's `mem[4]` (arch 10's command stream region) and the
+/// chunks grown after it ([`grow_varyings`]).
 ///
 /// # Safety
 /// As [`slot_arenas`].
-unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: usize) -> Result<(Arenas<'m>, Arena<'m>), FrameError> {
+unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: PoolTop) -> Result<(Arenas<'m>, Pool<'m>), FrameError> {
     let mk = |r: usize, top: usize| {
         let m = &slot.mem[r];
         // SAFETY: the caller's contract.
@@ -222,7 +223,36 @@ unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: usize) -> Result<(Arenas<
         code: mk(2, tops.code)?,
         spds: mk(3, tops.spds)?,
     };
-    Ok((a, Arena::resume("varyings", slot.mem[4].gpu, unsafe { bytes_of(&slot.mem[4]) }, vary)?))
+    let vchunks = core::array::from_fn(|k| {
+        let m = if k == 0 { &slot.mem[4] } else { &slot.vary_chunks[k - 1] };
+        // SAFETY: the caller's contract; a chunk not grown has no memory.
+        (!m.cpu.is_null()).then(|| (m.gpu, unsafe { bytes_of(m) }))
+    });
+    Ok((a, Pool::resume(VARYINGS, vchunks, vary)?))
+}
+
+/// The varying pool's label.
+const VARYINGS: &str = "varyings";
+/// The slab of a varying chunk grown after the first: Mesa's
+/// `invisible_pool`, which holds the varying buffers, takes BOs of
+/// `MAX2(65536, sz)` (G/pan_job.c:84-86, pan_mempool.c:162-164).
+const VARY_SLAB: usize = 65536;
+
+/// Grow the open frame's pool `label` (its data or its varyings) by a
+/// chunk for a block of `need` bytes aligned to `align`, as arch 10's
+/// `grow_data`: a frame's varying buffers grow with its vertices (one
+/// draw of 6144 vertices takes 96 KiB of positions alone), where Mesa's
+/// pool takes another BO. False when the pool cannot grow.
+fn grow_pool(g: &mut MaliState, label: &str, need: usize, align: u64) -> bool {
+    let Some(o) = open_of(g).copied() else { return false };
+    let slot = &mut g.slots[o.slot];
+    if label == VARYINGS {
+        grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, VARY_SLAB, need, align)
+    } else if label == REGIONS[1].0 {
+        grow_chunks(&mut slot.data_chunks, o.tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align)
+    } else {
+        false
+    }
 }
 
 /// Record one draw's or clear's part of the open frame on an arch-7 GPU
@@ -333,7 +363,7 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, rgba: [f
         return Err(Fail::Errno(rc));
     }
     // SAFETY: the slot is free of the GPU since the wait above.
-    let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, 0) }?;
+    let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, PoolTop::ZERO) }?;
     let frame = Jm::begin_frame_slots(&mut a.desc, &mut vary, &target, Some(rgba), &[], 0)?;
     let zs = key.has_zs().then(|| OpenZs {
         buf: usize::MAX,
@@ -376,12 +406,19 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     let j = g.jm.as_ref().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     let (ctx, gpu_id, mut o) = (j.ctx, j.gpu_id, j.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?);
     let slot = g.slots[o.slot];
-    // SAFETY: the open frame's slot: the GPU does not read it until it is
-    // submitted.
-    let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary) }?;
-    match programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary) {
+    /* the arenas live in this block only: they are done with the slot's
+     * memory before a retry makes its own; a refused draw leaves the open
+     * frame's tops as they were */
+    let (drawn, tops) = {
+        // SAFETY: the open frame's slot: the GPU does not read it until it
+        // is submitted.
+        let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary) }?;
+        let drawn = programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary);
+        (drawn, (a.tops(), vary.top()))
+    };
+    match drawn {
         Ok(()) => {
-            (o.tops, o.vary) = (a.tops(), vary.top());
+            (o.tops, o.vary) = tops;
             if zs.uses_attachment() {
                 o.uses_zs = true;
                 if let Some(z) = o.zs.as_mut() {
@@ -394,10 +431,13 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
             }
             Ok(())
         }
-        Err(e) => {
-            a.rewind(o.tops);
-            Err(e.into())
+        /* a block that does not fit the frame's data or varyings: the
+         * pool grows by a chunk that holds it and the draw is made again
+         * (every block of the frame stays where it is) */
+        Err(FrameError::Arena(ArenaError::Full { label, need, align, .. })) if grow_pool(g, label, need, align) => {
+            add_draw(g, d)
         }
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -834,7 +874,7 @@ mod programs {
         views: &DepthViews,
         o: &mut JmFrame,
         a: &mut Arenas,
-        vary: &mut Arena,
+        vary: &mut Pool,
     ) -> Result<(), FrameError> {
         let k = of(d, gpu_id)?;
         // SAFETY: the back end's single-threaded contract; `of` holds no
@@ -959,7 +999,7 @@ mod programs {
         _views: &DepthViews,
         _o: &mut JmFrame,
         _a: &mut Arenas,
-        _vary: &mut Arena,
+        _vary: &mut Pool,
     ) -> Result<(), FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_COMPILE))
     }

@@ -22,7 +22,7 @@
 //! so (Mesa's pool aligns each to the descriptor's own alignment, at most
 //! 64): only addresses differ from Mesa's order, never a field.
 
-use super::super::arena::{Arena, Block};
+use super::super::arena::{Arena, Block, Pool};
 use super::super::blend;
 use super::super::draw::{
     draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, TargetFormat, Topology,
@@ -470,7 +470,12 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
 /// G/pan_cmdstream.c:2740-2826, and `panfrost_bi_emit_varying`, :2705-2738):
 /// gl_Position and gl_PointSize their special buffers, a generic varying
 /// the other stage has too the general buffer at the vertex shader's
-/// offset in the vertex shader's format, any other a constant.
+/// offset in this stage's own format, any other a constant. The two
+/// formats differ when the vertex shader stores a highp varying as uint32
+/// and the fragment shader interpolates it as fp32 (:2795-2801: the
+/// fragment record takes its own base type with the vertex shader's size
+/// and count, which the program's record already holds); a fragment record
+/// in the vertex shader's format would read the stored bits as integers.
 fn varying_records(
     desc: &mut Arena,
     this: &ProgramInfo,
@@ -498,7 +503,7 @@ fn varying_records(
                 let src = vs.varyings.iter().find(|o| o.slot == v.slot);
                 match (linked, src) {
                     (true, Some(s)) => {
-                        Attribute { buffer_index: 0, offset_enable: false, format: s.format, offset: s.offset as i32 }
+                        Attribute { buffer_index: 0, offset_enable: false, format: v.format, offset: s.offset as i32 }
                     }
                     _ => {
                         Attribute { buffer_index: 0, offset_enable: false, format: Format::CONSTANT.0 << 12, offset: 0 }
@@ -541,14 +546,15 @@ fn ubo_table(
 }
 
 /// Adds draw `d` to the frame: its descriptors in `desc`, its varying
-/// buffers in `varyings` (GPU-only memory, Mesa's `invisible_pool`), its
+/// buffers in `varyings` (GPU-only memory, Mesa's `invisible_pool`, a pool
+/// its owner grows as Mesa's grows by BOs, G/pan_job.c:84-86), its
 /// job or jobs on the frame's vertex/tiler chain. `bounds` are the index
 /// bounds of an indexed draw. A draw whose box is empty (the viewport and
 /// scissor leave no pixel) is not drawn (`scissor_culls_everything`,
 /// G/pan_cmdstream.c:819-820): `Ok(None)`.
 pub fn add_draw(
     desc: &mut Arena,
-    varyings: &mut Arena,
+    varyings: &mut Pool,
     ctx: &Context,
     open: &mut OpenFrame,
     d: &DrawCall<'_, Program<'_>>,
@@ -591,7 +597,7 @@ pub fn add_draw(
      * zeroed one ("Suppress prefetch on Bifrost") */
     let present = 1 << VARY_GENERAL | 1 << VARY_POSITION | u32::from(writes_psiz) << VARY_PSIZ;
     let stride = vs.info.varying_bytes;
-    let vary_buf = |a: &mut Arena, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
+    let vary_buf = |a: &mut Pool, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
         let size = stride * count;
         let b = a.alloc(size as usize, 64)?;
         Ok((b, AttributeBuffer { type_: AttributeType::_1D, pointer: b.gpu, stride, size, ..Default::default() }))

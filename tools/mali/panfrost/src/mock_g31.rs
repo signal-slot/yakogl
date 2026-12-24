@@ -5,7 +5,8 @@
 //! 2W's panfrost does (GPU_ID 0x70930000, TILER_FEATURES 0x209, one core,
 //! 512 threads, no THREAD_TLS_ALLOC; src/osal.rs) and keeps every buffer
 //! and every kick, and logs as the panfrost OSAL does. No GPU runs the
-//! kicks: a read-back reads what the CPU wrote. Freed buffers are kept
+//! kicks: a read-back reads what the CPU wrote. A `map_phys` window is the
+//! buffer that holds it, as the panfrost OSAL's. Freed buffers are kept
 //! (their bytes are walked after a run), so a process's memory only grows.
 
 use std::ffi::c_void;
@@ -66,6 +67,24 @@ unsafe extern "C" fn m_alloc(_heap: u64, size: usize, flags: u32, out: *mut Osal
      * `attachment_storage`): the CPU address stands for it */
     // SAFETY: the caller's out-parameter.
     unsafe { *out = OsalGpuMem { cpu: cpu.cast(), gpu, phys: gpu, size: len, impl_: cpu.cast() } };
+    0
+}
+
+/// A window onto a buffer the caller allocated (`phys` is its GPU address,
+/// as `m_alloc` gives it), as the panfrost OSAL's `map_phys`: the same GPU
+/// address and the buffer's own memory; no buffer of its own. A range no
+/// buffer holds is refused.
+unsafe extern "C" fn m_map_phys(_heap: u64, phys: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
+    let found = with(|m| {
+        m.bufs.iter_mut().find_map(|(gpu, mem, _)| {
+            let at = crate::osal::window_in(*gpu, mem.len() as u64, phys, size as u64)?;
+            Some(mem[at as usize..].as_mut_ptr())
+        })
+    });
+    let Some(cpu) = found else { return -22 };
+    // SAFETY: the caller's out-parameter; the buffer is leaked, so the
+    // window's memory outlives it.
+    unsafe { *out = OsalGpuMem { cpu: cpu.cast(), gpu: phys, phys, size, impl_: cpu.cast() } };
     0
 }
 
@@ -131,7 +150,7 @@ pub static OPS: OsalOps = OsalOps {
     gpu_alloc: Some(m_alloc),
     gpu_free: Some(m_free),
     mmu_map: None,
-    map_phys: None,
+    map_phys: Some(m_map_phys),
     gpu_write: None,
     gpu_read: None,
     cache_flush: Some(m_cache),

@@ -18,7 +18,7 @@
 //!
 //! `cargo test -p yakogl-mali-panfrost --test jm_tri`
 
-use yakogl::mali::arena::Arena;
+use yakogl::mali::arena::{Arena, Pool};
 use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, Target, TargetFormat, Topology, VertexAttribute, VertexBuffer, Viewport,
 };
@@ -66,7 +66,7 @@ fn jm_builds_pf_tri_s_frame() {
     let samples = desc.upload(&single_sample_positions(), 64).unwrap();
     assert_eq!(samples.gpu, region("sample positions").0);
     let mut vary_mem = vec![0u8; hole.len];
-    let mut vary = Arena::new("varyings", hole.gpu, &mut vary_mem).unwrap();
+    let mut vary = Pool::new("varyings", hole.gpu, &mut vary_mem).unwrap();
 
     let ctx = Context {
         heap: HeapRange { base: a.heap.base, size: a.heap.size },

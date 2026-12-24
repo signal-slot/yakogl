@@ -27,7 +27,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use yakogl::mali::arena::Arena;
+use yakogl::mali::arena::{Arena, Pool};
 use yakogl::mali::blend::{self, Base, Blending, Channel, Factor};
 use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, ThreadStorage, Topology,
@@ -645,7 +645,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         let mut desc_mem = vec![0u8; 4 << 20];
         let mut desc = Arena::new("desc", DESC, &mut desc_mem).unwrap();
         let mut vary_mem = vec![0u8; 1 << 20];
-        let mut vary = Arena::new("varyings", VARY, &mut vary_mem).unwrap();
+        let mut vary = Pool::new("varyings", VARY, &mut vary_mem).unwrap();
         let samples = desc.upload(&single_sample_positions(), 64).unwrap();
         let ctx = Context {
             heap: HeapRange { base: HEAP, size: 128 << 20 },

@@ -17,7 +17,9 @@
 //! | op | panfrost |
 //! | --- | --- |
 //! | `gpu_alloc` | a BO (CREATE_BO, then MMAP_BO), at the address the kernel chose; `OSAL_MEM_GPU_EXEC` without NOEXEC, else NOEXEC (`to_panfrost_bo_flags`, Mesa 26.2.1 src/panfrost/lib/kmod/panfrost_kmod.c:291-313) |
-//! | `gpu_free` | held until the kick being recorded has completed (the OSAL contract, include/gles_osal.h), then unmapped and closed |
+//! | `gpu_alloc` (`phys`) | the BO's own GPU address: a development OSAL has no physical addresses, so the address the OSAL's own buffers go by is this identity, as the panthor OSAL's. Only this OSAL gives it meaning, and only `map_phys` reads it |
+//! | `map_phys` | a window onto pool memory the caller owns (a gles_native_window's `phys`, which a caller takes from its own `gpu_alloc`): the live BO that holds `[phys, phys + size)`, at `phys` itself and the BO's CPU mapping plus the offset. panfrost gives a buffer one GPU address per open file and no second mapping (README.md, "Addresses are the kernel's"), so a window is not a mapping of its own, as the panthor OSAL's is: it holds its BO instead, which stays open (and listed in every SUBMIT) until its last window is gone, whatever happens to the caller's free. A `phys` no live BO holds is refused |
+//! | `gpu_free` | held until the kick being recorded has completed (the OSAL contract, include/gles_osal.h), then unmapped and closed; a BO a window still holds stays until that window is freed |
 //! | `submit` | an [`OsalMaliJobKick`]: SUBMIT of the vertex/tiler chain, then SUBMIT of the fragment job with `PANFROST_JD_REQ_FS`, both while this OSAL's lock is held, each listing every live buffer and the heap (`GENX(jm_submit_batch)` and `jm_submit_jc`, src/gallium/drivers/panfrost/pan_jm.c:66-230); the fence is a counter |
 //! | `wait` | the last chain's syncobj |
 //! | `completed` | the highest fence whose syncobj and every earlier one signalled (a zero-timeout wait) |
@@ -123,6 +125,12 @@ struct State {
     bos: BTreeMap<usize, Bo<'static>>,
     /// Buffers freed while a kick that may read them has not completed.
     pending: Vec<(Bo<'static>, i64)>,
+    /// The `map_phys` windows, by their own ids (from `next_bo`): the id of
+    /// the BO each holds.
+    windows: BTreeMap<usize, usize>,
+    /// BOs freed by their owner while a window still holds them, by their
+    /// ids: listed in every SUBMIT, until their last window is freed.
+    windowed: BTreeMap<usize, Bo<'static>>,
     next_bo: usize,
     fences: BTreeMap<i64, Fence>,
     submitted: i64,
@@ -183,6 +191,8 @@ unsafe extern "C" fn o_init(_arg: *mut c_void) -> i32 {
             heap,
             bos: BTreeMap::new(),
             pending: Vec::new(),
+            windows: BTreeMap::new(),
+            windowed: BTreeMap::new(),
             next_bo: 1,
             fences: BTreeMap::new(),
             submitted: 0,
@@ -285,8 +295,23 @@ unsafe extern "C" fn o_free(mem: *mut OsalGpuMem) -> i32 {
     /* held until the kick being recorded now (the newest that may read it)
      * has completed, as the panthor OSAL holds it */
     let freed = with(|s| {
+        if let Some(owner) = s.windows.remove(&id) {
+            /* a window: its BO goes once its owner freed it and no other
+             * window holds it, held as a freed BO is */
+            if !s.windows.values().any(|&o| o == owner) {
+                if let Some(bo) = s.windowed.remove(&owner) {
+                    s.pending.push((bo, s.submitted + 1));
+                }
+            }
+            drain_pending(s);
+            return Some(());
+        }
         s.bos.remove(&id).map(|bo| {
-            s.pending.push((bo, s.submitted + 1));
+            if s.windows.values().any(|&o| o == id) {
+                s.windowed.insert(id, bo);
+            } else {
+                s.pending.push((bo, s.submitted + 1));
+            }
             drain_pending(s);
         })
     });
@@ -294,6 +319,55 @@ unsafe extern "C" fn o_free(mem: *mut OsalGpuMem) -> i32 {
     match freed {
         Some(Some(())) => 0,
         _ => -EINVAL,
+    }
+}
+
+/// The part of a buffer at `[gpu, gpu + len)` that holds `[phys, phys +
+/// size)`: `phys`'s offset in it. None when the buffer does not hold the
+/// whole range.
+pub fn window_in(gpu: u64, len: u64, phys: u64, size: u64) -> Option<u64> {
+    let end = phys.checked_add(size)?;
+    (size != 0 && phys >= gpu && end <= gpu.checked_add(len)?).then(|| phys - gpu)
+}
+
+unsafe extern "C" fn o_map_phys(_heap: u64, phys: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
+    if out.is_null() || size == 0 {
+        return -EINVAL;
+    }
+    let r = with(|s| {
+        /* `phys` is a `gpu_alloc`'s own GPU address (the module's table) */
+        let Some((&owner, at, cpu)) = s
+            .bos
+            .iter()
+            .find_map(|(id, b)| Some((id, window_in(b.gpu().get(), b.size, phys, size as u64)?, b.cpu_ptr())))
+        else {
+            return Err(Error::Refused(format!(
+                "no live buffer holds [{phys:#x}, +{size:#x}) (a phys here is a gpu_alloc's own address)"
+            )));
+        };
+        let id = s.next_bo;
+        s.next_bo += 1;
+        s.windows.insert(id, owner);
+        Ok(OsalGpuMem {
+            // SAFETY: `at` is inside the BO's mapping (window_in).
+            cpu: unsafe { cpu.add(at as usize) }.cast(),
+            gpu: phys,
+            phys,
+            size,
+            impl_: id as *mut c_void,
+        })
+    });
+    match r {
+        Some(Ok(m)) => {
+            // SAFETY: the caller's out-parameter.
+            unsafe { *out = m };
+            0
+        }
+        Some(Err(e)) => {
+            say(&format!("map_phys of [{phys:#x}, +{size:#x})"), &e);
+            -EINVAL
+        }
+        None => -ENODEV,
     }
 }
 
@@ -332,7 +406,9 @@ fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
         let mut at = head;
         for _ in 0..4096 {
             let inside = |b: &&Bo<'static>| at >= b.gpu().get() && at - b.gpu().get() + 32 <= b.size;
-            let Some(b) = s.bos.values().chain(s.pending.iter().map(|(b, _)| b)).find(inside) else {
+            let Some(b) =
+                s.bos.values().chain(s.windowed.values()).chain(s.pending.iter().map(|(b, _)| b)).find(inside)
+            else {
                 break;
             };
             let Ok(h) = b.read(at - b.gpu().get(), 32) else { break };
@@ -403,7 +479,7 @@ unsafe extern "C" fn o_submit(kick: *const c_void, len: usize) -> i64 {
     let r = with(|s| {
         /* every live buffer (Mesa lists the batch's), the ones held for
          * this kick and the heap (`jm_submit_jc`, pan_jm.c:107-147) */
-        let mut list: Vec<&Bo<'static>> = s.bos.values().collect();
+        let mut list: Vec<&Bo<'static>> = s.bos.values().chain(s.windowed.values()).collect();
         list.extend(s.pending.iter().map(|(b, _)| b));
         list.push(&s.heap);
         let mut prev: Option<Syncobj<'static>> = None;
@@ -555,7 +631,7 @@ pub static OPS: OsalOps = OsalOps {
     gpu_alloc: Some(o_alloc),
     gpu_free: Some(o_free),
     mmu_map: None,
-    map_phys: None,
+    map_phys: Some(o_map_phys),
     gpu_write: None,
     gpu_read: None,
     cache_flush: Some(o_cache),
@@ -602,7 +678,7 @@ pub fn counts() -> Option<(i64, usize, usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chains, Props, ARCH7_MAX_THREADS};
+    use super::{chains, window_in, Props, ARCH7_MAX_THREADS};
     use crate::uapi::PANFROST_JD_REQ_FS;
     use yakogl::osal::mali::{OsalMaliJobKick, OsalMaliThreads};
 
@@ -619,6 +695,18 @@ mod tests {
         );
         assert_eq!(chains(&OsalMaliJobKick { vertex_tiler: 0x1000, fragment: 0 }), [(0x1000, 0, false)]);
         assert!(chains(&OsalMaliJobKick::default()).is_empty());
+    }
+
+    /// A window is the part of the buffer that holds the whole range, at
+    /// the range's own offset; a range that leaves the buffer is in none.
+    #[test]
+    fn a_window_is_the_range_inside_the_buffer_that_holds_it() {
+        assert_eq!(window_in(0x10_0000, 0x4000, 0x10_0000, 0x4000), Some(0));
+        assert_eq!(window_in(0x10_0000, 0x4000, 0x10_1040, 0x100), Some(0x1040));
+        assert_eq!(window_in(0x10_0000, 0x4000, 0x10_3f00, 0x101), None);
+        assert_eq!(window_in(0x10_0000, 0x4000, 0xf_ff00, 0x200), None);
+        assert_eq!(window_in(0x10_0000, 0x4000, 0x10_0000, 0), None);
+        assert_eq!(window_in(0x10_0000, 0x4000, u64::MAX, 2), None);
     }
 
     /// The board's answers (issue #31625's identity read: GPU_PROD_ID

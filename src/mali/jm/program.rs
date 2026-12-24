@@ -46,9 +46,12 @@ pub enum VaryingSlot {
 /// format word (`pan_varying_format` of its type and components, as the
 /// v7 `MALI_PACK_FMT`) and its byte offset in a vertex's part of the
 /// general buffer (a vertex shader's layout; 0 for a fragment shader's).
-/// A fragment shader's generic record takes the format and offset of the
-/// vertex shader's record of the same location (the link,
-/// pan_cmdstream.c:2780-2801); one the vertex shader does not write is a
+/// A fragment shader's generic record takes the offset of the vertex
+/// shader's record of the same location and its format is
+/// `pan_varying_format` of the fragment's own base type with the vertex
+/// shader's size and count (the link, pan_cmdstream.c:2780-2801): the
+/// caller gives that format here, and the builder takes the offset from
+/// the vertex shader's record. One the vertex shader does not write is a
 /// constant (`MALI_CONSTANT`, :2729-2730).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Varying {

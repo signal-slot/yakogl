@@ -121,7 +121,10 @@ replay relocates every pointer instead; and the OSAL's `map_phys`, which
 binds a window of a buffer a second time at a fresh address
 (`tools/mali/panthor/src/osal.rs:20`, `tools/mali/panthor/src/dev.rs:596-620`).
 Under panfrost a buffer has one address per open file, so a window is the
-owning buffer's address plus the offset, with no second mapping.
+owning buffer's address plus the offset, with no second mapping: the
+panfrost OSAL's `map_phys` (`src/osal.rs`) gives that address and the
+buffer's own CPU mapping, and keeps the buffer open until its last window
+is freed (an EGL window surface or an EGLImage of a native buffer).
 
 ## The uAPI version
 
