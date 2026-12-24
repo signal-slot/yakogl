@@ -44,7 +44,12 @@
 //! and a constructor's constant lane joined into the `mov` of an earlier
 //! constant lane of the same register, both read from one constant-file
 //! register (`select.rs` `join_constant_lane`, item gc-noise-fix-6, rank K:
-//! `permute`'s `vec4(0.0, a, b, 1.0)`, noise 436 to 424; v1 3 to 2).
+//! `permute`'s `vec4(0.0, a, b, 1.0)`, noise 436 to 424; v1 3 to 2) and a
+//! copy `mov t, |c * x|` of a product by a positive immediate read as `c * |x|`
+//! (`peephole.rs` `fold_abs_into_products`, item gc-noise-fix-7, A2) and, in a
+//! program without branches, a producer retargeted past an earlier write of
+//! its value (`peephole.rs` `retarget_producers`, the same item, O): noise
+//! 424 to 422.
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -158,8 +163,12 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// terrain.vert's 9. 436 before `join_constant_lane`: `permute`'s
 /// `vec4(0.0, i1.c, i2.c, 1.0)` wrote its 0.0 and 1.0 lanes with two `mov`s
 /// of immediates in each of its three uses per call; etnaviv's one `mov
-/// t.x__w, u.xxxy`.
-const NOISE: (u32, u32) = (424, 12);
+/// t.x__w, u.xxxy`. 424 before item gc-noise-fix-7: the first call's
+/// `1.0 * abs(42.0 * dot(..))` left a `mov t, |p|` (A2, `fold_abs_into_products`)
+/// and the last `mad` of `n` wrote `.x` and a `mov` spread it to `.xyz`, the
+/// slot `n` being written before (O, `retarget_producers`); etnaviv has
+/// neither.
+const NOISE: (u32, u32) = (422, 12);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -270,6 +279,25 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = vec4(a.x * 0.11, a.y * 0.13, a.z * 0.17, 1.79 - 0.85 * b.x);"),
             2,
+        ),
+        // a2, noise rank A2: surface3's first `n += 1.0 * abs(42.0 * dot(..))`; the `abs` of the
+        // product by the positive 42.0 moves onto its other factor and the copy of the product
+        // becomes plain, read through (`peephole.rs` `fold_abs_into_products`, item
+        // gc-noise-fix-7): 4 before it
+        (
+            "a2",
+            SHC_STAGE_FRAGMENT,
+            fs("", "float n = 0.0; n += 1.0 * abs(42.0 * dot(a, b)); gl_FragColor = vec4(n, a.yzw);"),
+            3,
+        ),
+        // o, noise rank O: surface3's sum written twice, then spread to `.xyz` of the output; in a
+        // program without branches the last `mad` writes the output's `.xyz` itself, as etnaviv's
+        // `mad t1.xyz_` (`peephole.rs` `retarget_producers`, item gc-noise-fix-7): 4 before it
+        (
+            "o",
+            SHC_STAGE_FRAGMENT,
+            fs("", "float n = 0.0; n += 1.0 * abs(a.x); n += 0.5 * abs(b.x); gl_FragColor = vec4(vec3(n, n, n), 1.0);"),
+            3,
         ),
     ]
 }

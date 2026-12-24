@@ -444,10 +444,18 @@ pub fn retarget_producers(sel: &mut [SelInstr], targets: &[u64]) -> usize {
         /* An instruction emptied by [`merge_scalar_lanes`] (or an earlier
          * retarget) is deleted after this pass: its reads are not reads
          * (plan #370 item gc-lum-fix, L2). */
+        /* In a program without branches `s` may have other writers and
+         * earlier readers: what matters is that nothing after P but the
+         * copy reads what P wrote (plan #370 item gc-noise-fix-7, O). */
+        let straight = sel.iter().all(|x| x.target.is_none());
         let only = sel.iter().enumerate().all(|(i, x)| {
             let reads_s =
                 !emptied(x) && x.srcs.iter().flatten().any(|r| matches!(*r, SelSrc::Virtual { v, .. } if v == s));
-            (i == k || writes_virtual(x, s) == 0) && (i == j || !reads_s)
+            if straight {
+                i <= k || i == j || !reads_s
+            } else {
+                (i == k || writes_virtual(x, s) == 0) && (i == j || !reads_s)
+            }
         });
         if !only {
             continue;
@@ -700,6 +708,53 @@ pub fn fold_step_complements(sel: &mut [SelInstr], targets: &[u64]) -> usize {
     folded
 }
 
+/// `mov t, |p|` of a product `p = c * x`, with `c` a finite positive
+/// immediate and the `mov` the only reader of `p`, as `p = c * |x|` and a
+/// plain `mov t, p` (`|c * x| = c * |x|` exactly: rounding is symmetric in
+/// sign), which [`fold_copies`] can then read through. Straight-line only:
+/// no branch leaves or arrives between the two. In noise's `snoise` the
+/// `abs(42.0 * dot(..))` of the first call (plan #370 item gc-noise-fix-7, A2).
+pub fn fold_abs_into_products(sel: &mut [SelInstr], targets: &[u64]) -> usize {
+    let positive_imm = |x: Option<SelSrc>| match x {
+        Some(SelSrc::Physical(p)) if p.is_immediate() => p.imm_payload_bits().is_some_and(|b| {
+            let f = f32::from_bits(b << 12);
+            Src::imm_f32(f).ok() == Some(p) && f.is_finite() && f > 0.0
+        }),
+        _ => false,
+    };
+    let mut moved = 0usize;
+    for i in 0..sel.len() {
+        let m = sel[i];
+        if !m.op.is_mov() || m.ty != OpType::F32 || m.cond.is_some() || m.saturate || m.rtz || m.target.is_some() {
+            continue;
+        }
+        let Some(SelSrc::Virtual { v: p, swizzle, neg: false, abs: true }) = m.srcs[2] else { continue };
+        let Some(k) = sole_writer(sel, p).filter(|&k| k < i) else { continue };
+        if reads_of(sel, p) != 1 || (k + 1..=i).any(|j| is_target(targets, j) || sel[j].target.is_some()) {
+            continue;
+        }
+        let q = sel[k];
+        if q.op.op().name != "mul" || q.ty != OpType::F32 || q.cond.is_some() || q.saturate || q.rtz || q.tex.is_some()
+        {
+            continue;
+        }
+        let other = match (positive_imm(q.srcs[0]), positive_imm(q.srcs[1])) {
+            (true, false) => 1,
+            (false, true) => 0,
+            _ => continue,
+        };
+        let x = match q.srcs[other] {
+            Some(SelSrc::Virtual { v, swizzle, .. }) => SelSrc::Virtual { v, swizzle, neg: false, abs: true },
+            Some(SelSrc::Input { reg, swizzle, .. }) => SelSrc::Input { reg, swizzle, neg: false, abs: true },
+            _ => continue,
+        };
+        sel[k].srcs[other] = Some(x);
+        sel[i].srcs[2] = Some(SelSrc::Virtual { v: p, swizzle, neg: false, abs: false });
+        moved += 1;
+    }
+    moved
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::alloc::OpType;
@@ -870,19 +925,21 @@ mod tests {
         );
     }
 
-    /// What [`retarget_producers`] leaves: a value read twice, written twice,
-    /// a destination read in between, a branch arriving in between, a
+    /// What [`retarget_producers`] leaves: a value read twice, written twice
+    /// in a program with a branch, a destination read in between, a branch arriving in between, a
     /// texture fetch, a lane-pair writer, a lane the producer did not write,
     /// a negated copy.
     #[test]
     fn a_producer_is_not_retargeted_where_the_copy_is_not_its_only_use() {
         let (mov, dp3, add, sin) =
             (op_id("mov").unwrap(), op_id("dp3").unwrap(), op_id("add").unwrap(), op_id("sin").unwrap());
+        let br = op_id("branch").unwrap();
         let dot = SelInstr::new(dp3, OpType::F32)
             .dst(d(1, 0x1))
             .operand(0, v(0, [0, 1, 2, 3], false))
             .operand(1, v(0, [0, 1, 2, 3], false));
         let copy = SelInstr::new(mov, OpType::F32).dst(d(2, 0x2)).operand(0, v(1, [0; 4], false));
+        let jump = SelInstr::new(br, OpType::F32).target(4);
         let reads = |s: u32| {
             SelInstr::new(add, OpType::F32)
                 .dst(d(7, 0xf))
@@ -891,7 +948,7 @@ mod tests {
         };
         let cases: [(&str, Vec<SelInstr>, Vec<u64>); 6] = [
             ("read twice", vec![dot, copy, reads(1)], vec![0]),
-            ("written twice", vec![dot, dot, copy], vec![0]),
+            ("written twice, a branch in the program", vec![dot, dot, copy, jump], vec![0]),
             ("the destination read in between", vec![dot, reads(2), copy], vec![0]),
             ("a branch arrives in between", vec![dot, reads(9), copy], vec![1 << 1]),
             (
@@ -919,6 +976,75 @@ mod tests {
             SelInstr::new(mov, OpType::F32).dst(d(2, 0x2)).operand(0, v(1, [0; 4], false)),
         ];
         assert_eq!(retarget_producers(&mut sel, &[0]), 0, "a texture fetch");
+    }
+
+    /// In a program without branches a value written twice is retargeted
+    /// from its last writer: nothing after that writer but the copy reads
+    /// it (plan #370 item gc-noise-fix-7, O). An earlier reader of the first
+    /// write does not stop it either.
+    #[test]
+    fn a_producer_is_retargeted_past_an_earlier_write_in_straight_code() {
+        let (mov, dp3, add) = (op_id("mov").unwrap(), op_id("dp3").unwrap(), op_id("add").unwrap());
+        let dot = SelInstr::new(dp3, OpType::F32)
+            .dst(d(1, 0x1))
+            .operand(0, v(0, [0, 1, 2, 3], false))
+            .operand(1, v(0, [0, 1, 2, 3], false));
+        let copy = SelInstr::new(mov, OpType::F32).dst(d(2, 0x2)).operand(0, v(1, [0; 4], false));
+        let reads1 = SelInstr::new(add, OpType::F32)
+            .dst(d(7, 0xf))
+            .operand(0, v(1, [0; 4], false))
+            .operand(1, v(1, [0; 4], false));
+        let mut sel = [dot, reads1, dot, copy];
+        assert_eq!(retarget_producers(&mut sel, &[0]), 1);
+        assert!(matches!(sel[0].dst, Some(SelDst::Virtual { v: VReg(1), write_mask: 0x1 })), "{:?}", sel[0]);
+        assert!(matches!(sel[2].dst, Some(SelDst::Virtual { v: VReg(2), write_mask: 0x2 })), "{:?}", sel[2]);
+        assert!(matches!(sel[3].dst, Some(SelDst::Virtual { v: VReg(2), write_mask: 0 })), "{:?}", sel[3]);
+        let mut sel = [dot, dot, copy, reads1];
+        assert_eq!(retarget_producers(&mut sel, &[0]), 0, "read after the copy");
+    }
+
+    /// `mov t, |c * x|` with `c` a positive immediate becomes `p = c * |x|`
+    /// and a plain copy; a negative or a non-immediate factor, a second
+    /// reader of the product, or a negated `abs` stays (item gc-noise-fix-7, A2).
+    #[test]
+    fn an_abs_of_a_product_by_a_positive_constant_moves_onto_its_factor() {
+        let (mov, mul, add) = (op_id("mov").unwrap(), op_id("mul").unwrap(), op_id("add").unwrap());
+        let c = |f: f32| SelSrc::Physical(Src::imm_f32(f).unwrap());
+        let prod =
+            |k: SelSrc| SelInstr::new(mul, OpType::F32).dst(d(1, 0x1)).operand(0, k).operand(1, v(0, [2; 4], true));
+        let abs_copy = SelInstr::new(mov, OpType::F32)
+            .dst(d(2, 0x1))
+            .operand(0, SelSrc::Virtual { v: VReg(1), swizzle: [0; 4], neg: false, abs: true });
+        let mut sel = [prod(c(42.0)), abs_copy];
+        assert_eq!(fold_abs_into_products(&mut sel, &[0]), 1);
+        assert!(
+            matches!(
+                sel[0].srcs[1],
+                Some(SelSrc::Virtual { v: VReg(0), swizzle: [2, 2, 2, 2], neg: false, abs: true })
+            ),
+            "{:?}",
+            sel[0]
+        );
+        assert!(
+            matches!(sel[1].srcs[2], Some(SelSrc::Virtual { v: VReg(1), neg: false, abs: false, .. })),
+            "{:?}",
+            sel[1]
+        );
+        let mut sel = [prod(c(-42.0)), abs_copy];
+        assert_eq!(fold_abs_into_products(&mut sel, &[0]), 0, "a negative factor");
+        let mut sel = [prod(v(3, [0; 4], false)), abs_copy];
+        assert_eq!(fold_abs_into_products(&mut sel, &[0]), 0, "no immediate");
+        let again = SelInstr::new(add, OpType::F32)
+            .dst(d(7, 0x1))
+            .operand(0, v(1, [0; 4], false))
+            .operand(1, v(1, [0; 4], false));
+        let mut sel = [prod(c(42.0)), abs_copy, again];
+        assert_eq!(fold_abs_into_products(&mut sel, &[0]), 0, "the product read again");
+        let neg_abs = SelInstr::new(mov, OpType::F32)
+            .dst(d(2, 0x1))
+            .operand(0, SelSrc::Virtual { v: VReg(1), swizzle: [0; 4], neg: true, abs: true });
+        let mut sel = [prod(c(42.0)), neg_abs];
+        assert_eq!(fold_abs_into_products(&mut sel, &[0]), 0, "a negated abs");
     }
 
     /// `step`'s `cmp`/`not`/`and` becomes `cmp` writing 1.0 and `add 1.0,
