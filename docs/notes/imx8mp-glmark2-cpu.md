@@ -352,8 +352,18 @@ This section does not say which texture `tiled_copy::tile` copies in terrain.
 
 ## What would settle the open points
 
-- A per-scene board number (fps, or ms a frame) for terrain, refract and
-  shadow, from the `imx8mp-gm-record` item or the frame-breakdown record
-  in `imx8mp-frame-floor.md`: it gives the real board/host factor and checks
-  the "at 4 times" estimates above.
+- The per-scene board number for terrain, refract and shadow is settled:
+  the Armadillo-X2 (same SoC and GPU) measured all three. The slices are the
+  before commit, `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (and
+  `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/`), the
+  `gc_tiled_rt` A/B with the W7+W8 tile status,
+  `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`, the W12a A/B,
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`, and the
+  `chain_open_kick` A/B,
+  `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. They give the
+  real board/host factor and check the "at 4 times" estimates above; the
+  figures stay in the slices, not here, and `x2-glmark2-slow-scenes.md`
+  names the causes. Still open: W6 (`gc_tiled_rt` on by default) is not
+  decided, terrain's picture is wrong with the knob on, and W9's depth tile
+  status has no board check yet.
 - Which texture `tiled_copy::tile` copies in terrain.
