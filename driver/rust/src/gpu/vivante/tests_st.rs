@@ -332,10 +332,24 @@ struct Run {
     bytes: Vec<u64>,
 }
 
+/// What IDLE_STATE reads while the front end spins in the ring's WAIT/LINK
+/// loop with nothing else to do: FE busy, every other module idle, AXI_LP
+/// clear -- the DK console's `fe: not idle after 100 ms (IDLE_STATE
+/// 0x7ffffffe)` after the flop-reset job (dk-deqp-rerun's driver-option
+/// arm). The MMU's PTA-config stream ends in END, so the FE is idle (the
+/// model's default answer) until the ring starts.
+const FE_IN_WAIT: u32 = 0x7fff_fffe;
+
 /// A bring-up as `gc_render_init_dev` does it, on the ST identity or the
 /// GC7000UL's, with `opts`. `ring_init_with` stands in for `yd_gc_ring_init`
 /// when `with` is true, the old `ring_init` otherwise (the "before").
+/// IDLE_STATE reads [`FE_IN_WAIT`] from the ring init on.
 fn bring_up_opts(phys: u64, st: bool, opts: hw::HwOptions, with: bool, dma: Option<u32>) -> Run {
+    bring_up_idle(phys, st, opts, with, dma, FE_IN_WAIT)
+}
+
+/// [`bring_up_opts`] with IDLE_STATE reading `idle` from the ring init on.
+fn bring_up_idle(phys: u64, st: bool, opts: hw::HwOptions, with: bool, dma: Option<u32>, idle: u32) -> Run {
     let m = Model::new();
     let e = TestEnv::default();
     if st {
@@ -361,6 +375,7 @@ fn bring_up_opts(phys: u64, st: bool, opts: hw::HwOptions, with: bool, dma: Opti
     c.id = &*id;
     mmu::init(&mut c, &e).unwrap();
     mmu::enable(&mut c, &m, &e).unwrap();
+    m.set_gc_idle_state(Some(idle));
     let before = m.accesses().len();
     let rc = if with {
         cmdbuf::ring_init_with(&mut c, &m, &e, CLOCK_HZ, opts)
@@ -424,6 +439,11 @@ fn flop_reset_off_or_on_the_gc7000_leaves_mmio_and_memory_byte_equal() {
             assert_eq!(flop_lines(&now.b.e), 0, "{what}");
             let walk = FrontEnd { c: &now.b.c, states: Default::default() }.run();
             assert!(walk.idle && walk.cl_kicks == 0, "{what}: {walk:?}");
+            // the ring is the one idle loop, and the ring init waits on nothing
+            let ring_gpu = (phys + OFF_RING as u64) as u32;
+            let wait = VIV_FE_WAIT_HEADER_OP_WAIT | cmdbuf::wait_cycles(CLOCK_HZ);
+            assert_eq!(ring_words(&now.b.c, 0, 6), [wait, 0, 0x4000_0002, ring_gpu, 0, 0], "{what}");
+            assert!(!now.ring.iter().any(|a| matches!(a, Access::R(_, VIVS_HI_IDLE_STATE, _))), "{what}");
         }
     }
 }
@@ -521,9 +541,13 @@ fn flop_reset_runs_once_at_init_resume_and_recover() {
             let regs = b.c.regs;
             // the core reset clears the MMU's enable (the model keeps it)
             b.m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
+            // the reset stops the ring and the FE goes idle; it runs the
+            // END-terminated PTA-config stream, then spins in the new ring
+            b.m.set_gc_idle_state(None);
             hw::reset_with(&b.m, regs, &b.e, &b.id, ON).unwrap();
             hw::init_with(&b.m, regs, &b.e, ON);
             mmu::enable(&mut b.c, &b.m, &b.e).unwrap();
+            b.m.set_gc_idle_state(Some(FE_IN_WAIT));
             assert_eq!(cmdbuf::ring_init_with(&mut b.c, &b.m, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
         }
         assert_eq!(ring_words(&b.c, JOB_AT, flop_reset::COMMAND_WORDS as u32), job.commands, "{what}");
@@ -543,6 +567,48 @@ fn flop_reset_that_does_not_finish_times_out() {
     let lines = run.b.e.lines.borrow();
     assert!(lines.iter().any(|l| l.1.starts_with("flop reset: the front end did not reach the idle loop")));
     assert!(lines.iter().any(|l| l.1.starts_with("ring: ")), "the stall dump");
+}
+
+/// The wait after the job is galcore's idle test for a WAIT/LINK front end:
+/// the FE back in the idle loop, and every module but the FE idle. The FE
+/// spinning there (IDLE_STATE 0x7ffffffe, what the DK read) and AXI_LP in
+/// either state end the wait at its first IDLE_STATE read; the old wait
+/// (every module but AXI_LP, FE included) timed out on the same values.
+#[test]
+fn flop_reset_wait_leaves_out_the_front_end_in_its_idle_loop() {
+    assert_eq!(cmdbuf::WAITLINK_IDLE_MASK, 0x7fff_fffe);
+    for idle in [FE_IN_WAIT, FE_IN_WAIT | VIVS_HI_IDLE_STATE_AXI_LP, 0x7fff_ffff, 0xffff_ffff] {
+        let phys = BASE_STM32MP257F;
+        let run = bring_up_idle(phys, true, ON, true, Some(job_done_at(phys)), idle);
+        assert_eq!(run.rc, Ok(()), "IDLE_STATE {idle:#x}");
+        let idle_reads: Vec<u32> = run
+            .ring
+            .iter()
+            .filter_map(|a| match a {
+                Access::R(_, VIVS_HI_IDLE_STATE, v) => Some(*v),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(idle_reads, [idle], "one IDLE_STATE read, after the FE reached the idle loop");
+        let lines = run.b.e.lines.borrow();
+        assert!(!lines.iter().any(|l| l.1.contains("not idle")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.1.starts_with("flop reset: PPU job ran")), "{lines:?}");
+    }
+}
+
+/// The FE back in its idle loop with another module still busy (SH here):
+/// the bounded wait, the line naming IDLE_STATE, the stall dump, -ETIMEDOUT.
+#[test]
+fn flop_reset_with_a_busy_pipe_times_out() {
+    let phys = BASE_STM32MP257F;
+    let busy = FE_IN_WAIT & !VIVS_HI_IDLE_STATE_SH;
+    let run = bring_up_idle(phys, true, ON, true, Some(job_done_at(phys)), busy);
+    assert_eq!(run.rc, Err(-ETIMEDOUT));
+    let lines = run.b.e.lines.borrow();
+    let want = format!("flop reset: pipe: not idle after {} ms (IDLE_STATE 0x7ffffff6)", cmdbuf::FLOP_RESET_TIMEOUT_MS);
+    assert!(lines.iter().any(|l| l.1 == want), "{lines:?}");
+    assert!(lines.iter().any(|l| l.1.starts_with("ring: ")), "the stall dump");
+    assert!(!lines.iter().any(|l| l.1.starts_with("flop reset: PPU job ran")));
 }
 
 /* ---- SH_EU module clock gating off (hw::HwOptions::sh_eu_cg_off) ---- */
