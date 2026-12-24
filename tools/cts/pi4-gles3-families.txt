@@ -25,6 +25,7 @@
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
 RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*
+RC8-msaa4-invalid-op	dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_*,dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_*	glDrawArrays\(GL_TRIANGLES, 0, 3\): glGetError\(\) returned GL_INVALID_OPERATION
 RC8-ns-gap-max-samples	dEQP-GLES3.functional.multisample.fbo_4_samples.*,dEQP-GLES3.functional.multisample.fbo_8_samples.*,dEQP-GLES3.functional.fbo.completeness.samples.*,dEQP-GLES3.functional.fbo.msaa.2_samples.*,dEQP-GLES3.functional.fbo.msaa.4_samples.*	Maximum sample count|Unsupported number of samples|Sample count not supported
 ns-allowed-samples-above-4	dEQP-GLES3.functional.fbo.msaa.8_samples.*	Sample count not supported
 RC8-ns-gap-rasterization-4x-rbo	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo
