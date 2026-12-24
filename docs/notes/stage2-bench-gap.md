@@ -317,33 +317,33 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
   picture is right is not known (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP notes).
 - Speed: terrain, shadow and refract on the AM62P (CPU GL-call time; slices
-  under `tools/cts/log/`). Terrain on the Pi 4 is no longer slow: a Pi 4 slice (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
-  shadow and refract on the i.MX8MP (slow; the GPU mipmap chain is not
-  reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
-  of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
-  the RS in the same stream, and early depth into them) behind the test knob
-  `gc_tiled_rt`, default off (commit `9cdeff6d`). Also on main behind knobs,
-  all default off: W10, a single-level shadow sampled directly
-  (`gc_tiled_sample`, `524344221`); W12a's depth-only arm, a super-tiled
-  depth surface and early depth for a pass with no colour target
-  (`44d81e41f`, under `gc_tiled_rt`); and C5, the mipmap chain staying in the
-  open kick (`gc_chain_open_kick`, `b83a1add8`, `a9653e46b`). The host
-  prediction (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") is
-  that terrain is the only scene the knob changes, by about -14 to +3 ms of
-  about 250, and shadow and refract by 0 ms. Their cause is the CPU depth
-  resolve of the 1600x1200 depth texture, which W4 and W5 do not touch
-  (`gc-shadow-refract-cause.md`). Session A on the Armadillo-X2 (same SoC and
-  GPU, not the stage-2 board), both arms at `origin/main` `5ebda616`:
-  `gc_tiled_rt` on differs from off by a negligible amount in every scene
-  (slices under `tools/cts/log/`), the pictures match and the knob-on HDMI pictures look right.
-  It is not green for W6: no run ends `verdict=done` and gl_test 3, 44 and
-  169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
-  knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
-  W7-W9 (tile status and fast clear, which wait for the tile-status probe with
-  the MMU off), and W11 (a tiled mipmap chain: landed in `8ba73f258` behind the
-  knob `gc_tiled_chain`, default off, which needs `gc_tiled_rt` and
-  `gc_tiled_sample`; its pure pieces are `71f861def`; no X2 figure yet). The X2 figures are development
-  measurements, not stage-2 results.
+  under `tools/cts/log/`). Terrain on the Pi 4 is no longer slow: a Pi 4 slice (`pi4-slow-terrain.md`, "Current state"; #1209).
+  Terrain, shadow and refract on the i.MX8MP (GC7000UL) are measured on the
+  Armadillo-X2 (same SoC and GPU, not the stage-2 board; development
+  measurements, not stage-2 results; words and slice paths only here, #1204,
+  #1106, #15). The measured causes differ per scene:
+  - Terrain is held by the CPU waiting on GPU kicks (host pins in
+    `tests/gc_chain_open_kick.rs`; the knob `gc_chain_open_kick`, default off,
+    keeps the mipmap chain in the open kick). An X2 A/B of that knob is in
+    progress and has no slice yet.
+  - Shadow and refract are held by the display at one screen buffer, not by
+    the depth resolve or by fragment work
+    (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`: `gc_tiled_rt` on
+    differs from off by a negligible amount, the pictures match).
+  - At 3 screen buffers with W12a on, refract and shadow gain and terrain does
+    not; terrain's knob-on picture is wrong
+    (`ls -d tools/cts/log/*-x2-glmark2-*-abw12a`, currently
+    `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`).
+  - Before commit `72972ba4`:
+    `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`.
+
+  Landed on main behind knobs, all default off: `gc_tiled_rt` (W1 to W5, W7 to
+  W9, and W12a's tiled depth for shadow draws and for a pass with no colour
+  target), `gc_tiled_sample` (W10), `gc_tiled_chain` (W11, needs `gc_tiled_rt`
+  and `gc_tiled_sample`) and `gc_chain_open_kick` (C5). W6, `gc_tiled_rt` on by
+  default, waits for plan #351's i.MX8MP dEQP-GLES2 board run. Host counts per
+  scene: `gc-slow-host-counts.md`; per-scene notes: `gc-slow-terrain.md`,
+  `gc-slow-shadow-refract.md`, `x2-glmark2-slow-scenes.md`.
 - AM62P display: a camera look at the panel for torn frames in a light
   scene, the line-buffer read-ahead question, and whether to wire
   `am62p_dss_wait_vsync` as `wait_vblank` (`docs/notes/am62p-flip-latch.md`).
