@@ -154,8 +154,18 @@ if command -v flock > /dev/null; then
     queued &
     pids="$pids $!"
   done
-  sleep 0.8
-  waiting=$(ps -eo args= | grep -F -- "$abs/hold.sh 1 1 --crate-name" | grep -v grep)
+  # Look until the two that wait behind the head of the queue are in
+  # flock(1), not once after a fixed sleep: on a busy runner the wrappers
+  # take longer than any fixed sleep to start and exec flock. The state
+  # lasts while the first compiler runs; the deadline only bounds a broken
+  # wrapper (one that never execs flock).
+  deadline=$((SECONDS + 60))
+  while :; do
+    waiting=$(ps -eo args= | grep -F -- "$abs/hold.sh 1 1 --crate-name" | grep -v grep)
+    [ "$(grep -c '^flock ' <<<"$waiting")" -ge 2 ] && break
+    [ "$SECONDS" -ge "$deadline" ] && break
+    sleep 0.05
+  done
   check "waiting: the compilers that wait for the queue are flock(1): $(grep -c '^flock ' <<<"$waiting") of them" \
     test "$(grep -c '^flock ' <<<"$waiting")" -ge 2
   check "waiting: at most the running compiler's and the head of the queue are this program: $(grep -c 'python.*check_rustc_slot.py' <<<"$(grep -v '^flock ' <<<"$waiting")")" \
