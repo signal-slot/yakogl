@@ -47,9 +47,10 @@
 //! - [`MESA_ON_THE_PATH`]: the path's words are Mesa's (all but the FAU
 //!   words, which the record fills), but the product's stage runs out of
 //!   the compiler's scratch arena (each needs more than the store's
-//!   scratch; the old walks then take the program as before). `.48`'s
-//!   shows as the vertex link's "the fragment shader is not known";
-//!   `.8`'s product stops at its own front end run.
+//!   scratch; the old walks then take the program as before). `.48`
+//!   and `.8` showed it as the vertex link's "the fragment shader is not
+//!   known" and the product's own front end run, until the path's runs
+//!   were given the whole scratch (item route-gap).
 //! - [`STILL_REFUSED`]: the group-E programs the path still refuses, with
 //!   the place each stops now.
 //!
@@ -80,34 +81,27 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_rnd94",
     "deqp_snir_lstruct_rnd70",
     "deqp_snir_lstruct_rnd80",
+    /* out of the store's scratch while the path's runs were given it
+     * less a reserve for the record (plan #435, item route-gap;
+     * tests/mali_snir_routegap.rs) */
+    "deqp_snir_suni_rnd9",
+    "deqp_snir_suni_rnd13",
+    "deqp_snir_suni_rnd20",
+    "deqp_snir_suni_rnd27",
+    "deqp_snir_suni_rnd48",
+    "deqp_snir_suni_rnd75",
+    "deqp_snir_suni_rnd81",
+    "deqp_snir_suni_rnd8",
 ];
 
 /// The product's stage's refusal of a program larger than the store's
 /// scratch arena.
 const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
 
-/// The same, where the fragment shader's translation ran out of it: the
-/// vertex shader's link goes on without it (snir/pipeline/vs.rs).
-const FS_NOT_KNOWN: &str = "nir_opt_varyings: the fragment shader is not known";
-
-/// The product's stage refusal of `.8`, whose path's words are Mesa's: the
-/// product's own front end run refuses its fragment shader.
-const FS_FRONT_END: &str = "the front end refuses the fragment shader";
-
 /// Mesa's words on the path; the product's stage runs out of scratch
 /// (each program's peak is above the store's 4 MiB), or stops otherwise,
 /// with this refusal.
-const MESA_ON_THE_PATH: &[(&str, &str)] = &[
-    ("deqp_snir_suni_rnd9", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd13", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd20", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd27", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd48", FS_NOT_KNOWN),
-    ("deqp_snir_suni_rnd25", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd75", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd81", OUT_OF_SCRATCH),
-    ("deqp_snir_suni_rnd8", FS_FRONT_END),
-];
+const MESA_ON_THE_PATH: &[(&str, &str)] = &[("deqp_snir_suni_rnd25", OUT_OF_SCRATCH)];
 
 /// The stops of the programs the path still refuses.
 const FAU_PAST_128: &str =

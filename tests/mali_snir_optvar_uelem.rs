@@ -31,7 +31,8 @@
 //! [`LOWERED`] are Mesa's words on the path and in the product.
 //! [`PATH_ONLY`] is Mesa's words on the path, and the product still
 //! declines it with the old walks' refusal (gles2-triage O15,
-//! C-PRODUCT-ROUTE, item product-route-find).
+//! C-PRODUCT-ROUTE, item product-route-find); empty since the path's
+//! runs have the product's whole scratch (plan #435, item route-gap).
 //! [`LATER`] pass the code motion now and stop at a later site, another
 //! item's (gles2-triage O13 uniform kinds); their references are here for
 //! the test that lowers them. A program of [`LATER`] that compiles is
@@ -61,14 +62,16 @@ const LOWERED: &[&str] = &[
     "deqp_snir_optvu_rnd37",
     "deqp_snir_optvu_rnd74",
     "deqp_snir_optvu_rnd78",
+    "deqp_snir_optvu_rnd8",
 ];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["deqp_snir_optvu_rnd37"];
 
 /// Mesa's words on the path; the product's refusal (the old walks').
-const PATH_ONLY: &[(&str, &str)] =
-    &[("deqp_snir_optvu_rnd8", "a gl_FragColor lane other than the varying's own lane or a constant")];
+/// None now: rnd8's waited for the product's scratch
+/// (tests/mali_snir_routegap.rs).
+const PATH_ONLY: &[(&str, &str)] = &[];
 
 /// Past the code motion, stopped at a later site (the text of the stop).
 const LATER: &[(&str, &str)] = &[
