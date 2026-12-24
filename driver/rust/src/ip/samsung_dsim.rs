@@ -147,6 +147,42 @@ impl Pms {
     }
 }
 
+/// Every PLL setting [`pll_pms`] weighs for `want` Hz from `fin` Hz: for each
+/// p with fin / p inside Fin_pll and each s, the m nearest want x p x 2^s /
+/// fin and its neighbour, kept when m, the VCO (the NOTE's range) and Fout are
+/// inside their Table 13-27 windows. In the order p, then s, then m. An m that
+/// makes `want` exactly (fin x m == want x p x 2^s) is always among them.
+/// `fin` is the reference (the i.MX 8M Plus's or another SoC's); a `fin`
+/// outside 6-300 MHz is the caller's to refuse.
+pub fn pll_candidates(fin: u32, want: u32) -> impl Iterator<Item = Pms> {
+    let (fin64, want64) = (u64::from(fin), u64::from(want));
+    // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly (so fin > 0 below)
+    (1..=P_MAX)
+        .filter(move |&p| {
+            (u64::from(FIN_PLL_MIN) * u64::from(p)..=u64::from(FIN_PLL_MAX) * u64::from(p)).contains(&fin64)
+        })
+        .flat_map(move |p| {
+            (0..=S_MAX).flat_map(move |s| {
+                // the m nearest want x p x 2^s / fin, and its neighbour
+                let lo = ((want64 * u64::from(p)) << s) / fin64;
+                [lo, lo + 1].into_iter().filter_map(move |m| {
+                    if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
+                        return None;
+                    }
+                    let vco = fin64 * m / u64::from(p);
+                    if !(VCO_MIN..=VCO_MAX).contains(&vco) {
+                        return None;
+                    }
+                    let fout = (fin64 * m) / (u64::from(p) << s);
+                    if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
+                        return None;
+                    }
+                    Some(Pms { p, m: m as u32, s, fout_hz: fout as u32 })
+                })
+            })
+        })
+}
+
 /// The PLL setting nearest `want` Hz from `fin` Hz inside every Table 13-27
 /// window (VCO: the NOTE's). Ties go to the smaller p, then the smaller s.
 pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
@@ -154,33 +190,10 @@ pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
         return Err(-EINVAL);
     }
     let mut best: Option<(u64, Pms)> = None;
-    for p in 1..=P_MAX {
-        // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly
-        let (lo, hi) = (u64::from(FIN_PLL_MIN) * u64::from(p), u64::from(FIN_PLL_MAX) * u64::from(p));
-        if !(lo..=hi).contains(&u64::from(fin)) {
-            continue;
-        }
-        for s in 0..=S_MAX {
-            // the m nearest want x p x 2^s / fin, and its neighbour
-            let num = (u64::from(want) * u64::from(p)) << s;
-            let lo = num / u64::from(fin);
-            for m in [lo, lo + 1] {
-                if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
-                    continue;
-                }
-                let vco = u64::from(fin) * m / u64::from(p);
-                if !(VCO_MIN..=VCO_MAX).contains(&vco) {
-                    continue;
-                }
-                let fout = (u64::from(fin) * m) / (u64::from(p) << s);
-                if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
-                    continue;
-                }
-                let err = fout.abs_diff(u64::from(want));
-                if best.is_none_or(|(e, _)| err < e) {
-                    best = Some((err, Pms { p, m: m as u32, s, fout_hz: fout as u32 }));
-                }
-            }
+    for pms in pll_candidates(fin, want) {
+        let err = u64::from(pms.fout_hz).abs_diff(u64::from(want));
+        if best.is_none_or(|(e, _)| err < e) {
+            best = Some((err, pms));
         }
     }
     best.map(|(_, pms)| pms).ok_or(-EINVAL)
@@ -566,5 +579,7 @@ pub fn programmed_pms(m: &impl Mmio, base: usize, fin: u32) -> Option<Pms> {
     Some(p)
 }
 
+#[cfg(test)]
+pub mod mode_fit;
 #[cfg(test)]
 mod tests;
