@@ -191,6 +191,14 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (Apache-2.0), so Apache-2.0 AND MIT. tools/mali/isa-ref/:
       Mesa 25.0.7's pandecode output on the board (the shader blocks,
       unchanged) and Mesa 26.2.1's disassembly of the same words.
+      The Bifrost ISA (src/panfrost/compiler/bifrost/bifrost/ISA.xml,
+      Copyright (C) 2020 Collabora Ltd.):
+      src/shaderc/online/mali/bifrost_isa/table.rs: generated from ISA.xml
+      (through Mesa's bifrost_isa.py) by our
+      tools/mali/gen_bifrost_isa_rs.py (Apache-2.0), so Apache-2.0 AND MIT.
+      tools/mali/isa-ref/bifrost-cases.mesa-26.2.1.txt: Mesa 26.2.1's
+      Bifrost disassembly (gen_disasm.py's output on ISA.xml, with
+      bifrost/disassemble.c) of the words our encoder packs.
 
    e4. Panfrost Bifrost/Valhall compiler and the shader NIR
       (src/shaderc/online/mali/, src/shaderc/online/nir/)
