@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-mp2-gles2-b4282dbb-flopdefault: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=b4282dbb525ad17f9286eada7e2006aeb416f104
+date=2026-12-24
+result=cases
+scope=dEQP-GLES2 rerun at b4282dbb with the default DK image (no option or knob on the build line; CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y from its Kconfig default since 63cd4bafb, the ring-init flop reset with the fix d19a6da49; CONFIG_DEQP_MP2_LANE_Z_MODE=0) of the shards that hold the remaining lane-z Fail cases of the 7d917455 slices (families lanez-fs-dynamic-indexing, lanez-vs-arithmetic, lanez-fs-arithmetic): shards 34, 46..48, 58..60, 62, 79, 80 and 82 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), each on two boots (boot1/, boot2/); console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
