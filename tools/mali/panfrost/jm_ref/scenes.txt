@@ -37,3 +37,9 @@ xrgb8888 ../tri/pf_tri.vert ../tri/pf_tri.frag --target xrgb8888 --blend-func ON
 clear ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only
 clear_zs ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only --depth-stencil
 interleaved ../tri/pf_tri.vert ../tri/pf_tri.frag --interleaved
+tex2d ../tri/pf_tri.vert tex2d.frag
+tex2d_mip ../tri/pf_tri.vert tex2d.frag --tex2d 8x8,4,LINEAR_MIPMAP_LINEAR,LINEAR,REPEAT,MIRRORED_REPEAT
+tex2d_mip_nearest ../tri/pf_tri.vert tex2d.frag --tex2d 16x4,5,NEAREST_MIPMAP_LINEAR,NEAREST,MIRRORED_REPEAT,REPEAT
+tex2d_npot ../tri/pf_tri.vert tex2d.frag --tex2d 6x5,1,LINEAR,LINEAR,CLAMP_TO_EDGE,CLAMP_TO_EDGE
+texcube ../tri/pf_tri.vert texcube.frag
+tex2d_vs tex2d_vs.vert ../tri/pf_tri.frag

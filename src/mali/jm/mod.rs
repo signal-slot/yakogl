@@ -16,5 +16,6 @@ pub mod draw;
 pub mod frame;
 pub mod job;
 pub mod program;
+pub mod texture;
 
 pub use frame::gpu_threads;

@@ -193,6 +193,35 @@ pub fn tls(code: u64) -> (Program<'static>, Program<'static>) {
     (vs, fs)
 }
 
+/// A fragment program sampling one texture with an implicit LOD (its quads
+/// need their helper threads), its coordinate the LD_VAR message's
+/// `components` fp32 components of v_col; it does not wait on dependency
+/// slot 6 (jm_ref/tex2d.frag: four, texcube.frag: three).
+fn sampling_fs(mut fs: Program<'static>, components: u32) -> Program<'static> {
+    fs.info.texture_count = 1;
+    fs.info.sampler_count = 1;
+    fs.info.info.samples_texture = true;
+    fs.info.info.requires_helper_threads = true;
+    fs.info.wait_6 = false;
+    fs.info.messages[0] = MessagePreload {
+        enabled: true,
+        fp16: false,
+        varying_index: 0,
+        num_components: components,
+        ..MessagePreload::default()
+    };
+    fs
+}
+
+/// v_col linked as the vec3 jm_ref/texcube.frag reads of it: RGB32F, 12
+/// bytes a vertex (Mesa's link trims the components no stage reads).
+const RGB32F: u32 = Format::RGB32F.0 << 12 | RgbComponentOrder::RGB1.0;
+const CUBE_VS_VARYINGS: [Varying; 2] = [
+    Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
+    Varying { slot: VaryingSlot::Generic(0), format: RGB32F, offset: 0 },
+];
+const CUBE_FS_VARYINGS: [Varying; 1] = [Varying { slot: VaryingSlot::Generic(0), format: RGB32F, offset: 0 }];
+
 /// The two programs of a scene's shader pair (paths as scenes.txt names
 /// them) at `code`, and the two stages' GL uniform storage the scene sets
 /// (gl_ref.py `--uniform-values`, or zeros); `None` for a pair without a
@@ -210,6 +239,27 @@ pub fn for_scene(vs: &str, fs: &str, code: u64) -> Option<(Program<'static>, Pro
         ("uniforms.vert", "uniforms.frag") => Some(uniforms(code)),
         ("../tri/pf_tri.vert", "tls.frag") => {
             let (v, f) = tls(code);
+            Some((v, f, (Vec::new(), Vec::new())))
+        }
+        ("../tri/pf_tri.vert", "tex2d.frag") => {
+            let (v, f) = pf_tri(code);
+            Some((v, sampling_fs(f, 4), (Vec::new(), Vec::new())))
+        }
+        ("../tri/pf_tri.vert", "texcube.frag") => {
+            let (mut v, f) = pf_tri(code);
+            v.info.varyings = &CUBE_VS_VARYINGS;
+            v.info.info.varying_bytes = 12;
+            let mut f = sampling_fs(f, 3);
+            f.info.varyings = &CUBE_FS_VARYINGS;
+            Some((v, f, (Vec::new(), Vec::new())))
+        }
+        /* jm_ref/tex2d_vs.vert: pf_tri.vert adding a texel it reads at
+         * LOD 0 to the position */
+        ("tex2d_vs.vert", "../tri/pf_tri.frag") => {
+            let (mut v, f) = pf_tri(code);
+            v.info.texture_count = 1;
+            v.info.sampler_count = 1;
+            v.info.info.samples_texture = true;
             Some((v, f, (Vec::new(), Vec::new())))
         }
         _ => None,

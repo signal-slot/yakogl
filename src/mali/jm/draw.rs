@@ -34,15 +34,15 @@ use super::super::genxml::v7::{
     BlendOperandA, BlendOperandB, BlendOperandC, ComputeJob, ComputeJobParameters, DepthSource, Draw, DrawMode, Format,
     IndexType, IndexedVertexJob, InternalBlend, InternalConversion, Invocation, JobType, LdVarPreload, MessagePreload,
     MessagePreloadRegisterFormat, MessageType, OcclusionMode, PixelKill, PointSizeArrayFormat, Preload, Primitive,
-    PrimitiveSize, RendererState, RgbComponentOrder, Sampler, ShaderRegisterAllocation, Stencil, TilerJob,
-    TilerPointer, UniformBuffer, VarTexPreload, Viewport,
+    PrimitiveSize, RendererState, RgbComponentOrder, ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer,
+    UniformBuffer, VarTexPreload, Viewport,
 };
 use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
 use super::program::{MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
+use super::texture;
 
 /// A draw the builder does not build yet.
 pub const NOT_BUILT_INSTANCED: &str = "mali jm draw: instanced draws are not built yet";
-pub const NOT_BUILT_TEXTURES: &str = "mali jm draw: sampled textures are not built yet";
 pub const NOT_BUILT_BLEND_SHADER: &str = "mali jm draw: blend shaders are not built yet";
 pub const NOT_BUILT_ALPHA_TO_COVERAGE: &str =
     "mali jm draw: alpha to coverage is not built (single-sampled targets only)";
@@ -211,6 +211,9 @@ pub struct DrawBlocks {
     pub fragment_push_uniforms: Option<Block>,
     pub vertex_sampler: Option<Block>,
     pub fragment_sampler: Option<Block>,
+    /// The stages' texture descriptor tables (`None` without a texture).
+    pub vertex_textures: Option<Block>,
+    pub fragment_textures: Option<Block>,
     pub viewport: Option<Block>,
     pub vertex_renderer_state: Option<Block>,
     pub fragment_renderer_state: Option<Block>,
@@ -540,7 +543,6 @@ pub fn add_draw(
     }
     let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
     not_built(d.instance_count > 1, NOT_BUILT_INSTANCED)?;
-    not_built(!d.textures.is_empty() || !d.vs_textures.is_empty(), NOT_BUILT_TEXTURES)?;
     not_built(d.blend_shader.is_some(), NOT_BUILT_BLEND_SHADER)?;
     not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
     not_built(d.attributes.iter().any(|a| a.instance_divisor != 0), NOT_BUILT_ATTRIBUTE_DIVISOR)?;
@@ -713,12 +715,15 @@ pub fn add_draw(
     }
     out.vertex_push_uniforms = push[0];
     out.fragment_push_uniforms = push[1];
-    /* "We always need at least 1 sampler for txf to work"
-     * (`panfrost_emit_sampler_descriptors`, :2022-2043, and
-     * `panfrost_upload_wa_sampler`, :2013-2020): one at its defaults a
-     * stage, no texture being built */
-    out.vertex_sampler = Some(desc.upload(&Sampler::default().pack()?, 32)?);
-    out.fragment_sampler = Some(desc.upload(&Sampler::default().pack()?, 32)?);
+    /* each stage's textures and samplers (texture.rs): "We always need
+     * at least 1 sampler for txf to work" (`panfrost_emit_sampler_descriptors`,
+     * :2022-2043), so a stage without textures has the workaround one */
+    let (vs_tex, vs_samplers) = texture::stage_tables(desc, d.vs_textures)?;
+    let (fs_tex, fs_samplers) = texture::stage_tables(desc, d.textures)?;
+    out.vertex_sampler = Some(vs_samplers);
+    out.fragment_sampler = Some(fs_samplers);
+    out.vertex_textures = vs_tex;
+    out.fragment_textures = fs_tex;
 
     /* the frame's local storage, at its first draw; its contents at the
      * frame's end (`emit_tls`, :2960-2972) */
@@ -817,6 +822,7 @@ pub fn add_draw(
         uniform_buffers: tables[1].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[1]),
         samplers: out.fragment_sampler.map_or(0, |b| b.gpu),
+        textures: varyings_or_0(out.fragment_textures),
         ..Draw::default()
     }
     .pack()?;
@@ -832,6 +838,7 @@ pub fn add_draw(
         uniform_buffers: tables[0].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[0]),
         samplers: out.vertex_sampler.map_or(0, |b| b.gpu),
+        textures: varyings_or_0(out.vertex_textures),
         ..Draw::default()
     }
     .pack()?;

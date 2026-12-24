@@ -17,6 +17,7 @@ tools/mali/drm_shim_ref.sh).
         [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
         [--indices u16|u32:I,I,...] [--occlusion] [--target rgb565|xrgb8888]
         [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
+        [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -115,6 +116,12 @@ framebuffer. Neither with `--mrt`, `--samples 4`; xrgb8888 not with
 `--constant-attrib NAME=X,Y,Z,W` leaves attribute NAME's array disabled
 and sets its current value with glVertexAttrib4f (ES 2.0 path, not with
 `--interleaved`): the driver reads it as a constant.
+
+`--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T` (ES 2.0 path) replaces every
+plain sampler2D's 2x2 texture: a WxH RGBA8 texture of LEVELS levels, each
+given with glTexImage2D (level l `max(W >> l, 1)` x `max(H >> l, 1)`),
+the GL filter and wrap names without `GL_` (e.g.
+`8x8,4,LINEAR_MIPMAP_NEAREST,LINEAR,REPEAT,MIRRORED_REPEAT`).
 
 `--clear-only` clears (as every run does) and flushes without drawing: the
 frame is the clear alone. With `--second-frame` the second frame draws as
@@ -479,6 +486,21 @@ def uniform_settings(vs_text, fs_text, struct_samplers=True):
     return out
 
 
+GL_FILTERS = {"NEAREST": 0x2600, "LINEAR": 0x2601, "NEAREST_MIPMAP_NEAREST": 0x2700,
+              "LINEAR_MIPMAP_NEAREST": 0x2701, "NEAREST_MIPMAP_LINEAR": 0x2702, "LINEAR_MIPMAP_LINEAR": 0x2703}
+GL_WRAPS = {"REPEAT": 0x2901, "CLAMP_TO_EDGE": 0x812F, "MIRRORED_REPEAT": 0x8370}
+
+
+def parse_tex2d(text):
+    """`WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T` -> ((W, H), LEVELS, min, mag, (wrap s, wrap t))."""
+    size, levels, mn, mg, ws, wt = text.split(",")
+    w, h = (int(x) for x in size.split("x"))
+    levels = int(levels)
+    if w < 1 or h < 1 or not 1 <= levels <= 1 + max(w, h).bit_length() - 1 or GL_FILTERS[mg] > 0x2601:
+        raise ValueError(text)
+    return (w, h), levels, GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
+
+
 def parse_constant_attrib(text):
     """`NAME=X,Y,Z,W` -> (NAME, (X, Y, Z, W))."""
     name, values = text.split("=")
@@ -582,6 +604,7 @@ def main():
         color_mask = option(args, "--color-mask", None, lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         line_width = option(args, "--line-width", None, float)
         indices = option(args, "--indices", None, parse_indices)
+        tex2d = option(args, "--tex2d", None, parse_tex2d)
         colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
         constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
@@ -859,6 +882,15 @@ def main():
             mag_filter = min_filter
             what = "a 4x4 DEPTH_COMPONENT32F texture compared with %s, %s" % (
                 ("GL_LESS", "nearest") if first else ("GL_GEQUAL", "linear"))
+        elif tex2d is not None and not es3:
+            target = GL_TEXTURE_2D
+            gl.glBindTexture(target, t)
+            (tw, th), tlevels, min_filter, mag_filter, wrap = tex2d
+            for level in range(tlevels):
+                lw, lh = max(tw >> level, 1), max(th >> level, 1)
+                texels = (C.c_ubyte * (4 * lw * lh))(*([255, 0, 0, 255] * (lw * lh)))
+                gl.glTexImage2D(target, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels)
+            what = "a %dx%d RGBA8 texture of %d level%s" % (tw, th, tlevels, "" if tlevels == 1 else "s")
         else:
             target = GL_TEXTURE_2D
             gl.glBindTexture(target, t)
@@ -866,10 +898,13 @@ def main():
             gl.glTexImage2D(target, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels)
             min_filter = GL_NEAREST
             what = "a 2x2 RGBA8 texture"
-        if ty not in ("sampler3D", "sampler2DArray", "sampler2DShadow"):
+        tex_wrap = (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE)
+        if tex2d is not None and not es3 and ty == "sampler2D":
+            tex_wrap = tex2d[4]
+        elif ty not in ("sampler3D", "sampler2DArray", "sampler2DShadow"):
             mag_filter = GL_NEAREST
         for pname, value in ((GL_TEXTURE_MIN_FILTER, min_filter), (GL_TEXTURE_MAG_FILTER, mag_filter),
-                             (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)):
+                             (GL_TEXTURE_WRAP_S, tex_wrap[0]), (GL_TEXTURE_WRAP_T, tex_wrap[1])):
             gl.glTexParameteri(target, pname, value)
         gl.glUniform1i(gl.glGetUniformLocation(prog, name.encode()), unit)
         print("gl_ref: %s %s at unit %d: %s" % (ty, name, unit, what))

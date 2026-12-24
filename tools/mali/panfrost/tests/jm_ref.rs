@@ -34,8 +34,10 @@ use yakogl_mali::mali::draw::{
     Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, ThreadStorage, Topology,
     VertexAttribute, VertexBuffer, Viewport, ZsAttachment,
 };
+use yakogl_mali::mali::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGBA};
 use yakogl_mali::mali::frame::FrameError;
-use yakogl_mali::mali::genxml::shared::{Func, StencilOp};
+use yakogl_mali::mali::genxml::shared::{Func, MipmapMode, StencilOp, WrapMode};
+use yakogl_mali::mali::genxml::v7::{Format, RgbComponentOrder};
 use yakogl_mali::mali::jm::draw::add_draw;
 use yakogl_mali::mali::jm::frame::{begin_frame, end_frame, Clear, Context, HeapRange, G31_TILE_BUDGET};
 use yakogl_mali_panfrost::frame::single_sample_positions;
@@ -180,6 +182,9 @@ struct Gl {
     /// `--interleaved`: every attribute in one array buffer of six
     /// vertices, stride the vertex, each at its place in it.
     interleaved: bool,
+    /// `--tex2d`: each sampler2D's texture: size, levels, the GL min and
+    /// mag filters and wrap modes by name.
+    tex2d: Option<((u32, u32), u32, String, String, String, String)>,
 }
 
 impl Gl {
@@ -216,6 +221,7 @@ impl Gl {
             constant: None,
             clear_only: false,
             interleaved: false,
+            tex2d: None,
         };
         let mut viewport_given = false;
         let mut back_given = false;
@@ -294,6 +300,18 @@ impl Gl {
                 "--occlusion" => {
                     g.occlusion = true;
                     i -= 1;
+                }
+                "--tex2d" => {
+                    let w: Vec<&str> = v.split(',').collect();
+                    let (x, y) = w[0].split_once('x').expect("--tex2d WxH,...");
+                    g.tex2d = Some((
+                        (x.parse().unwrap(), y.parse().unwrap()),
+                        w[1].parse().unwrap(),
+                        w[2].into(),
+                        w[3].into(),
+                        w[4].into(),
+                        w[5].into(),
+                    ));
                 }
                 "--interleaved" => {
                     g.interleaved = true;
@@ -376,6 +394,8 @@ const UPLOAD: u64 = 0x6000_0000;
 const UPLOAD_BYTES: u32 = 1 << 20;
 const OCCLUSION: u64 = 0x7000_0000;
 const SCRATCH: u64 = 0x7800_0000;
+/// The textures' storage, 1 MiB each.
+const TEXTURES: u64 = 0x5800_0000;
 /// The array buffer object of `--interleaved`.
 const VBO: u64 = 0x6800_0000;
 
@@ -413,6 +433,86 @@ fn attribute_names(vs: &str) -> Vec<String> {
         .filter_map(|l| l.trim().strip_prefix("attribute "))
         .map(|l| l.trim_end_matches(';').split_whitespace().last().unwrap().to_string())
         .collect()
+}
+
+/// The sampler uniforms of a GLSL ES 1.00 shader in declaration order:
+/// true for a samplerCube.
+fn samplers(path: &str) -> Vec<bool> {
+    let text = std::fs::read_to_string(dir().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("uniform "))
+        .filter_map(|l| match l.split_whitespace().next() {
+            Some("sampler2D") => Some(false),
+            Some("samplerCube") => Some(true),
+            _ => None,
+        })
+        .collect()
+}
+
+/// gl_ref.py's texture of a sampler, as the GL core would hand it:
+/// RGBA8 levels in Mesa's linear layout (each level's rows on 64 bytes,
+/// `pan_image_layout`'s linear row alignment; the trace's strides), a
+/// cube's faces stacked on a level's pitch. A cube is gl_test case 113's
+/// (16x16, five levels, NEAREST_MIPMAP_NEAREST, clamped), a sampler2D
+/// `--tex2d`'s or the 2x2 one (nearest, clamped).
+fn texture_of(cube: bool, g: &Gl, at: u64) -> SampledTexture {
+    let ((w, h), levels, min, mag, ws, wt) = match (&g.tex2d, cube) {
+        (Some(t), false) => t.clone(),
+        (_, true) => (
+            (16, 16),
+            5,
+            "NEAREST_MIPMAP_NEAREST".into(),
+            "NEAREST".into(),
+            "CLAMP_TO_EDGE".into(),
+            "CLAMP_TO_EDGE".into(),
+        ),
+        (None, false) => {
+            ((2, 2), 1, "NEAREST".into(), "NEAREST".into(), "CLAMP_TO_EDGE".into(), "CLAMP_TO_EDGE".into())
+        }
+    };
+    let wrap = |n: &str| match n {
+        "REPEAT" => WrapMode::REPEAT,
+        "CLAMP_TO_EDGE" => WrapMode::CLAMP_TO_EDGE,
+        "MIRRORED_REPEAT" => WrapMode::MIRRORED_REPEAT,
+        _ => panic!("wrap {n}"),
+    };
+    let faces = if cube { 6 } else { 1 };
+    let mut level = [TextureLevel::default(); MAX_TEXTURE_LEVELS];
+    let mut off = 0u64;
+    for (l, lv) in level.iter_mut().enumerate().take(levels as usize) {
+        let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
+        let row_stride = (4 * lw).next_multiple_of(64);
+        *lv = TextureLevel { gpu: at + off, row_stride };
+        off += u64::from(row_stride * lh * faces).next_multiple_of(64);
+    }
+    SampledTexture {
+        width: w,
+        height: h,
+        level,
+        levels,
+        faces,
+        array: false,
+        volume: false,
+        format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
+        layout: TexelLayout::Texel32,
+        block_bytes: 0,
+        swizzle: SWIZZLE_RGBA,
+        min_nearest: min.starts_with("NEAREST"),
+        mag_nearest: mag == "NEAREST",
+        /* `pan_pipe_to_mipmode` (G/pan_cmdstream.c:152-168) of the
+         * minification filter's mipmap part */
+        mipmap: if min.ends_with("MIPMAP_NEAREST") {
+            MipmapMode::NEAREST
+        } else if min.ends_with("MIPMAP_LINEAR") {
+            MipmapMode::TRILINEAR
+        } else {
+            MipmapMode::NONE
+        },
+        wrap_s: wrap(&ws),
+        wrap_t: wrap(&wt),
+        wrap_r: WrapMode::REPEAT,
+        compare: None,
+    }
 }
 
 fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
@@ -475,6 +575,16 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         }
         None => (None, None, 6),
     };
+    /* the units in declaration order, the vertex shader's first */
+    let vs_cubes = samplers(&scene.vs);
+    let fs_cubes = samplers(&scene.fs);
+    let mut unit = 0u64;
+    let mut tex = |cube: bool| {
+        unit += 1;
+        texture_of(cube, &g, TEXTURES + (unit << 20))
+    };
+    let vs_textures: Vec<SampledTexture> = vs_cubes.iter().map(|&c| tex(c)).collect();
+    let fs_textures: Vec<SampledTexture> = fs_cubes.iter().map(|&c| tex(c)).collect();
     let d = DrawCall {
         vs: &vsp,
         fs: &fsp,
@@ -508,8 +618,8 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         colour_mask: g.target.draw_mask(g.colour_mask, if g.target == TargetFormat::Rgba8888 { 8 } else { 0 }),
         front_cw: g.front_cw,
         cull: g.cull(),
-        textures: &[],
-        vs_textures: &[],
+        textures: &fs_textures,
+        vs_textures: &vs_textures,
         occlusion_query: g.occlusion.then_some(OCCLUSION),
         alpha_to_coverage: false,
     };
