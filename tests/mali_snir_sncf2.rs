@@ -20,16 +20,17 @@
 //! a temporary's tree as it drops an r-value's (`builtin_tree`). A named
 //! local of the source assigned a call stays refused.
 //!
-//! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
-//!   product (the GL core's compile and link, `mali_ref::outcome`) is
-//!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product refuses the program at the gap it names
-//!   (`mali_ref::refusal_change`: a gap that closes or moves is printed,
-//!   not a failure); the path refuses it at a later step of its own (named
-//!   in the comment, when the test was written), never at the swizzled
-//!   read, or, when it compiles the program, gives Mesa's words.
+//! The three that stopped at a later step of the path when sncf-lower
+//! wrote this test (two built-ins' calls inside one if's condition; an
+//! integer sum or product GLSL's reassociate_constant reorders; a swizzle
+//! of a constant in a 16-bit tree) compile to Mesa's words at 8437cd6fc:
+//! the steps were lowered by later items, and no program is refused.
 //!
-//! Every `deqp_sncf2_*` reference on disk is in one of the two lists.
+//! [`LOWERED`]: the path compiles the program to Mesa's words, and the
+//! product (the GL core's compile and link, `mali_ref::outcome`) is
+//! byte-equal to the reference in every region, the FAU words included.
+//!
+//! Every `deqp_sncf2_*` reference on disk is in the list.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -56,27 +57,13 @@ const LOWERED: &[&str] = &[
     "deqp_sncf2_af_fragment_89",
     "deqp_sncf2_af_vertex_58",
     "deqp_sncf2_af_vertex_7",
+    /* refused at a later step of the path when the test was written
+     * (cf.rs's condition; reassociate_constant; a 16-bit tree's swizzle
+     * of a constant), Mesa's words since those steps were lowered */
+    "deqp_sncf2_af_fragment_49",
+    "deqp_sncf2_af_fragment_71",
+    "deqp_sncf2_af_fragment_95",
 ];
-
-/// The product's gaps of the programs still refused.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const UNIFORM16: &str = "a mediump fragment shader uniform other than a float";
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: two built-ins' calls inside one if's condition (cf.rs) */
-    ("deqp_sncf2_af_fragment_49", UNIFORM16),
-    /* the path: an integer sum or product GLSL's reassociate_constant
-     * reorders (past the unread temporary of asin's call) */
-    ("deqp_sncf2_af_fragment_71", ARITH),
-    /* the path: a swizzle of a constant in a 16-bit tree (item J2; past
-     * the unread temporary of log's call) */
-    ("deqp_sncf2_af_fragment_95", ARITH),
-];
-
-/// The refusal the references were drawn for: no program stops there.
-const SITE: &str = "a folded constant read through a swizzle";
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -125,10 +112,9 @@ fn every_reference_has_an_outcome_here() {
         .filter_map(|n| n.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> =
-        LOWERED.iter().map(|n| n.to_string()).chain(REFUSED.iter().map(|(n, _)| n.to_string())).collect();
+    let mut listed: Vec<String> = LOWERED.iter().map(|n| n.to_string()).collect();
     listed.sort();
-    assert_eq!(on_disk, listed, "a deqp_sncf2_* reference is in no list, or a listed one is not on disk");
+    assert_eq!(on_disk, listed, "a deqp_sncf2_* reference is not listed, or a listed one is not on disk");
 }
 
 #[test]
@@ -145,24 +131,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_goes_past_the_swizzled_read_and_stays_at_a_gap() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        if let Some(m) = mali_ref::refusal_change(name, gap) {
-            bad.push(m);
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(SITE) => bad.push(format!("{name}: the path still refuses the swizzled read: {e}")),
-            Err(e) => println!("{name}: the path refuses: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
