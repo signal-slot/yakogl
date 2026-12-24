@@ -354,8 +354,9 @@ const PROG_MAX_W128_VARIANTS: usize = 2;
 
 /// One 128-bit plane variant: each stage whose plane key is not empty
 /// compiled again under it and the draw's sampler-state key
-/// (`shaderc::wide128_variant`; a fragment stage with a render-target key
-/// `shaderc::rt_planes_variant`), its USC uploaded once; a fragment variant
+/// (the vertex stage `shaderc::wide128_variant`, the fragment stage
+/// `shaderc::wide128_rt_variant` with its sampler and render-target keys
+/// together), its USC uploaded once; a fragment variant
 /// linked to the draw's vertex shader. A stage whose keys are empty is not
 /// held here (the draw keeps the shader it had).
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
@@ -2855,8 +2856,7 @@ pub fn rt_planes_draw_state(program: GLuint) -> Option<RtPlanesDrawState> {
 /// takes (the variant's, or `base_vs`). Err when it cannot be had: a compile
 /// the split refuses (an offset or gradient look-up, a companion the shader
 /// samples itself, a stored output of a 128-bit target while its second
-/// plane has no register), a fragment stage keyed by both a sampler plane
-/// key and a render-target key (no compiler entry joins the two), a link
+/// plane has no register), a link
 /// that compiled the fragment shader again (and so without the split: the
 /// link does not know the key), or an upload that failed. A failure is remembered in the slot, except a compile refused for
 /// want of room ([`VARIANT_NO_ROOM`]) and out of memory, which free it.
@@ -2915,25 +2915,18 @@ fn w128_variant_for(
     };
     /* the fragment stage is keyed by its sampler planes or its targets */
     let keyed = [!planes[0].is_empty(), !planes[1].is_empty() || !rt.is_empty()];
-    if !planes[1].is_empty() && !rt.is_empty() {
-        /* rt_planes_variant compiles the plain shader only */
-        return fail(
-            v,
-            "no compiler entry joins its 128-bit plane key and its 128-bit render-target key",
-            &[0],
-            -util::ENOTSUP,
-        );
-    }
     for stage in 0..2 {
         if !keyed[stage] {
             continue;
         }
         let (src, out) = if stage == 0 { (rvs, &mut v.vs) } else { (rfs, &mut v.fs) };
         let key = lod[stage];
-        let rc = if stage == 1 && !rt.is_empty() {
-            shaderc::rt_planes_variant(src, rt, key, out, &mut log)
+        /* the fragment stage takes both its keys in one compile: either
+         * empty is the single entry's variant exactly */
+        let rc = if stage == 1 {
+            shaderc::wide128_rt_variant(src, planes[1], rt, key, out, &mut log)
         } else {
-            shaderc::wide128_variant(src, planes[stage], key, out, &mut log)
+            shaderc::wide128_variant(src, planes[0], key, out, &mut log)
         };
         if rc != 0 {
             let why =

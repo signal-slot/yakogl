@@ -3704,6 +3704,50 @@ pub fn wide128_planes_swizzled(
     p
 }
 
+/// `sha` chained with `extra` as [`record_key`] chains its facts.
+#[cfg(feature = "gpu-vivante")]
+fn chain_key(sha: [u8; 32], extra: &[u8]) -> [u8; 32] {
+    let mut both = [0u8; 64];
+    both[..32].copy_from_slice(&sha);
+    both[32..].copy_from_slice(&sha256(extra));
+    sha256(&both)
+}
+
+/// [`wide128_variant`]'s record key: `sha` chained with `"wide128-planes"`
+/// and the plane key (only the units in the mask and their companions), then,
+/// when a keyed unit is not the identity, `"wide128-swizzle"` and the lane
+/// sources of the keyed units. A key with every unit the identity is the one
+/// it always was.
+#[cfg(feature = "gpu-vivante")]
+fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
+    let mut key = [0u8; 8 + wide128::UNITS];
+    key[..4].copy_from_slice(&planes.mask.to_le_bytes());
+    key[4..8].copy_from_slice(&(planes.mask & planes.no_alpha).to_le_bytes());
+    for (u, k) in key[8..].iter_mut().enumerate() {
+        *k = planes.companion_of(u as u8).unwrap_or(0);
+    }
+    let mut sha = chain_key(chain_key(sha, b"wide128-planes"), &key);
+    let mut sw = [0u8; 4 * wide128::UNITS];
+    let mut swizzled = false;
+    for u in 0..wide128::UNITS {
+        if planes.mask & 1 << u != 0 && planes.swizzle_of(u as u8) != wide128::IDENTITY {
+            sw[4 * u..4 * u + 4].copy_from_slice(&planes.swizzle_of(u as u8));
+            swizzled = true;
+        }
+    }
+    if swizzled {
+        sha = chain_key(chain_key(sha, b"wide128-swizzle"), &sw);
+    }
+    sha
+}
+
+/// [`rt_planes_variant`]'s record key: `sha` chained with `"wide128-rt"` and
+/// the target mask.
+#[cfg(feature = "gpu-vivante")]
+fn rt_record_key(sha: [u8; 32], rt: super::vivante::wide128_rt::RtPlanes) -> [u8; 32] {
+    chain_key(chain_key(sha, b"wide128-rt"), &[rt.mask])
+}
+
 /// Step 4 of [`wide128_sensitivity`]'s call contract: `sh` compiled again
 /// with its look-ups on the units of `planes` split into their two plane
 /// look-ups (`wide128::split_planes`) and for the sampler-state key `lod`
@@ -3747,39 +3791,7 @@ pub fn wide128_variant(
         return -EINVAL; /* a variant of the plain shader only; blending comes after */
     }
     let facts = Facts { lod_key: lod, ..Facts::of(&base) };
-    /* the plane key, chained into the record key as `record_key` chains
-     * its facts: only the units in the mask and their companions */
-    let mut key = [0u8; 8 + wide128::UNITS];
-    key[..4].copy_from_slice(&planes.mask.to_le_bytes());
-    key[4..8].copy_from_slice(&(planes.mask & planes.no_alpha).to_le_bytes());
-    for (u, k) in key[8..].iter_mut().enumerate() {
-        *k = planes.companion_of(u as u8).unwrap_or(0);
-    }
-    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
-    for extra in [&b"wide128-planes"[..], &key[..]] {
-        let mut both = [0u8; 64];
-        both[..32].copy_from_slice(&sha);
-        both[32..].copy_from_slice(&sha256(extra));
-        sha = sha256(&both);
-    }
-    /* the lane sources, only for keyed units that are not the identity: a
-     * key with every unit the identity is the one it always was */
-    let mut sw = [0u8; 4 * wide128::UNITS];
-    let mut swizzled = false;
-    for u in 0..wide128::UNITS {
-        if planes.mask & 1 << u != 0 && planes.swizzle_of(u as u8) != wide128::IDENTITY {
-            sw[4 * u..4 * u + 4].copy_from_slice(&planes.swizzle_of(u as u8));
-            swizzled = true;
-        }
-    }
-    if swizzled {
-        for extra in [&b"wide128-swizzle"[..], &sw[..]] {
-            let mut both = [0u8; 64];
-            both[..32].copy_from_slice(&sha);
-            both[32..].copy_from_slice(&sha256(extra));
-            sha = sha256(&both);
-        }
-    }
+    let sha = planes_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), planes);
     struct Restore(wide128::Planes);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -3807,7 +3819,8 @@ pub fn wide128_variant(
 /// or not. The record key is [`record_key`] chained with `"wide128-rt"` and
 /// the mask, so a plain compile of the same source never finds the keyed
 /// record, nor this one the plain, and two masks keep two records. A fragment
-/// variant of the plain shader only. Nothing in the GL core calls it yet. The
+/// variant of the plain shader only. The GL core reaches it through
+/// [`wide128_rt_variant`]. The
 /// code generator reads the key (`wide128_rt::split_outputs`): a keyed output
 /// that the shader stores is refused (-ENOTSUP) until its second plane has a
 /// register.
@@ -3838,13 +3851,7 @@ pub fn rt_planes_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, ..Facts::of(&base) };
-    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
-    for extra in [&b"wide128-rt"[..], &[rt.mask][..]] {
-        let mut both = [0u8; 64];
-        both[..32].copy_from_slice(&sha);
-        both[32..].copy_from_slice(&sha256(extra));
-        sha = sha256(&both);
-    }
+    let sha = rt_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), rt);
     struct Restore(rtp::RtPlanes);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -3852,6 +3859,67 @@ pub fn rt_planes_variant(
         }
     }
     let _restore = Restore(rtp::set_compile_rt_planes(rt));
+    match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
+        Ok(v) => {
+            *out = v;
+            0
+        }
+        Err(rc) => rc,
+    }
+}
+
+/// A fragment shader keyed by both a sampler plane key `planes` (its look-ups
+/// on 128-bit textures split, as [`wide128_variant`]) and a render-target key
+/// `rt` (its colour outputs on 128-bit targets split, as
+/// [`rt_planes_variant`]), compiled with both keys set around one compile
+/// (docs/notes/gc-128bit-render-targets.md, "One variant for both keys").
+/// Results as [`wide128_variant`]. An empty `rt` is `wide128_variant(sh,
+/// planes, lod)` exactly and an empty `planes` is `rt_planes_variant(sh, rt,
+/// lod)` exactly, record keys and bytes, so no existing entry moves. With both
+/// keys the record key is [`record_key`] chained with the plane key (as
+/// [`wide128_variant`] chains it, swizzle included), then with `"wide128-rt"`
+/// and the mask: a record of neither single entry. A fragment variant of the
+/// plain shader only.
+#[cfg(feature = "gpu-vivante")]
+pub fn wide128_rt_variant(
+    sh: &ShcShader,
+    planes: wide128::Planes,
+    rt: super::vivante::wide128_rt::RtPlanes,
+    lod: LodKey,
+    out: &mut ShcShader,
+    log: &mut [c_char],
+) -> i32 {
+    use super::vivante::wide128_rt as rtp;
+    if rt.is_empty() {
+        return wide128_variant(sh, planes, lod, out, log);
+    }
+    if planes.is_empty() {
+        return rt_planes_variant(sh, rt, lod, out, log);
+    }
+    // SAFETY: a log valid for its length.
+    let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    let Some(base) = base_of(sh) else {
+        let _ = log
+            .write_str("online shaderc: a 128-bit plane and target variant of a shader this back end did not compile");
+        return -EINVAL;
+    };
+    if base.blend_key != 0 || base.stage != SHC_STAGE_FRAGMENT {
+        let _ = log.write_str("online shaderc: a 128-bit plane and target variant of a non-fragment or blend variant");
+        return -EINVAL;
+    }
+    let facts = Facts { lod_key: lod, ..Facts::of(&base) };
+    let sha =
+        rt_record_key(planes_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), planes), rt);
+    struct Restore(wide128::Planes, rtp::RtPlanes);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            wide128::set_compile_planes(self.0);
+            rtp::set_compile_rt_planes(self.1);
+        }
+    }
+    let _restore = Restore(wide128::set_compile_planes(planes), rtp::set_compile_rt_planes(rt));
     match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
@@ -4487,5 +4555,60 @@ mod wide128_tests {
         let slots: Vec<_> = rows.iter().map(|o| o.slot).collect();
         assert!(slots.contains(&(4 + 4)), "the B,A plane's row: slots {slots:?}");
         assert_eq!(compile_rt_planes(), RtPlanes::NONE, "key put back");
+    }
+
+    /// The entry of both keys: either key empty is the single entry's record,
+    /// both keys chain the plane key and then the target key into a record
+    /// of neither single entry, and the code generator reads both.
+    #[test]
+    fn wide128_rt_variant_chains_both_keys_and_an_empty_key_is_the_single_entry() {
+        use super::super::vivante::wide128_rt::{compile_rt_planes, RtPlanes};
+        let _serial = store::test_lock();
+        let src = fs("uniform highp sampler2D s;", "o = texture(s, v_uv);");
+        let sh = compiled(SHC_STAGE_FRAGMENT, &src);
+        let mut log = [0 as c_char; 256];
+        let planes = wide128::Planes::NONE.with(0, 1);
+        let rt = RtPlanes::NONE.with(0);
+        let mut run = |f: &mut dyn FnMut(&mut ShcShader, &mut [c_char]) -> i32| {
+            let mut out = ShcShader::ZERO;
+            let rc = f(&mut out, &mut log);
+            // SAFETY: the entry point ends the log it wrote with a NUL.
+            let text = String::from_utf8_lossy(unsafe { cstr_bytes(log.as_ptr()) }).into_owned();
+            assert_eq!(rc, 0, "{text}");
+            out
+        };
+        let lod = LodKey::NONE;
+        let w = run(&mut |o, l| wide128_variant(&sh, planes, lod, o, l));
+        let r = run(&mut |o, l| rt_planes_variant(&sh, rt, lod, o, l));
+        let wn = run(&mut |o, l| wide128_rt_variant(&sh, planes, RtPlanes::NONE, lod, o, l));
+        let rn = run(&mut |o, l| wide128_rt_variant(&sh, wide128::Planes::NONE, rt, lod, o, l));
+        let plain = run(&mut |o, l| wide128_rt_variant(&sh, wide128::Planes::NONE, RtPlanes::NONE, lod, o, l));
+        assert_eq!(wn.priv_, w.priv_, "an empty target key is wide128_variant's record");
+        assert_eq!(rn.priv_, r.priv_, "an empty plane key is rt_planes_variant's record");
+        assert_eq!(plain.priv_, sh.priv_, "both empty: the plain record");
+        let both = run(&mut |o, l| wide128_rt_variant(&sh, planes, rt, lod, o, l));
+        let bs = base_of(&sh).unwrap();
+        let facts = Facts { lod_key: lod, ..Facts::of(&bs) };
+        let chained =
+            rt_record_key(planes_record_key(record_key(bs.glsl(), &ZeroList::EMPTY, bs.attrib_map, facts), planes), rt);
+        let bb = base_of(&both).unwrap();
+        assert_eq!(bb.sha, chained, "the plane key, then the target key");
+        for (single, what) in [(&w, "wide128_variant"), (&r, "rt_planes_variant"), (&sh, "the plain")] {
+            assert_ne!(bb.sha, base_of(single).unwrap().sha, "not {what}'s record key");
+            assert_ne!(both.priv_, single.priv_, "not {what}'s record");
+        }
+        let other = run(&mut |o, l| wide128_rt_variant(&sh, planes, RtPlanes::NONE.with(1), lod, o, l));
+        assert_ne!(other.priv_, both.priv_, "two target masks, two records");
+        assert_eq!(run(&mut |o, l| wide128_rt_variant(&sh, planes, rt, lod, o, l)).priv_, both.priv_, "found again");
+        /* both splits are in the code: the target's B,A store on output 4, and
+         * the companion unit sampled beside unit 0 */
+        let rows = &both.viv.out[..both.viv.num_out as usize];
+        let slots: Vec<_> = rows.iter().map(|o| o.slot).collect();
+        assert!(slots.contains(&(4 + 4)), "the B,A plane's row: slots {slots:?}");
+        let w_rows = &w.viv.out[..w.viv.num_out as usize];
+        assert!(!w_rows.iter().any(|o| o.slot == 4 + 4), "the plane key alone stores no B,A plane");
+        assert_ne!(both.usc_words(), r.usc_words(), "the look-up is split too");
+        assert_eq!(compile_rt_planes(), RtPlanes::NONE, "target key put back");
+        assert_eq!(wide128::compile_planes(), wide128::Planes::NONE, "plane key put back");
     }
 }

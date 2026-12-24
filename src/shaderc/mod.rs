@@ -1257,7 +1257,8 @@ pub fn wide128_variant(
 
 /// `sh` compiled with the colour outputs on the targets of `rt` split into
 /// their two plane stores ([`online::backend::rt_planes_variant`]). An empty
-/// key is `sampler_variant(sh, lod)` exactly. Nothing calls it yet.
+/// key is `sampler_variant(sh, lod)` exactly. The GL core reaches it through
+/// [`wide128_rt_variant`].
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 pub fn rt_planes_variant(
     sh: &ShcShader,
@@ -1267,6 +1268,22 @@ pub fn rt_planes_variant(
     log: &mut [c_char],
 ) -> i32 {
     online::backend::rt_planes_variant(sh, rt, lod, out, log)
+}
+
+/// A fragment shader compiled with both its 128-bit sampler plane key
+/// `planes` and its render-target plane key `rt` set
+/// ([`online::backend::wide128_rt_variant`]). An empty `rt` is
+/// [`wide128_variant`] exactly, an empty `planes` [`rt_planes_variant`].
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+pub fn wide128_rt_variant(
+    sh: &ShcShader,
+    planes: Wide128Planes,
+    rt: online::vivante::wide128_rt::RtPlanes,
+    lod: LodKey,
+    out: &mut ShcShader,
+    log: &mut [c_char],
+) -> i32 {
+    online::backend::wide128_rt_variant(sh, planes, rt, lod, out, log)
 }
 
 /* ---- the offline table's row types (blobs.rs is generated) ---------------- */
