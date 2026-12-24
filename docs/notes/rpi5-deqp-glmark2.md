@@ -327,13 +327,13 @@ link (69 of 93) link at 7.1 (`docs/notes/v3d71-backend.md:987,992-998`).
 | Scene (entries) | Features | Needs of the 7.1 table (after P9/P10) | Lacks |
 |---|---|---|---|
 | build (2): client arrays and VBOs | attribute arrays, VBO, indexed draw, depth test | `attr71`, `prim71`, `draw71`, `zskeep71` | the general uniform fill (matrices); the indexed comparison is on the host (`gl_indexed`, `tests/v3d71_glue_prims.rs`, `ed36498d`), its u8/u32-widening gap (`gap_index_widen`) named |
-| texture (3): nearest, linear, mipmap | 2D texture, filters, `glGenerateMipmap` of an uploaded texture | `texture71`/`sampler71` and the TFU chain | the wiring of `mip71`, of `texuni71` and of the OSAL's 7.1 TFU entry (both merged as code) |
-| shading (4), bump (3), pulsar (1), jellyfish (1), ideas (1) | per-pixel lighting, normal/height maps, blending, many draws | compiler (matrices, `normalize`, loops of the `shading` scenes), blend, textures | the GL table (`feat71`); textures (the blend compose check is on the host: `compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`, its `BLEND_CCOLOR` packet-spec gap named) |
-| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | the sampled render target path (P10) |
+| texture (3): nearest, linear, mipmap | 2D texture, filters, `glGenerateMipmap` of an uploaded texture | `texture71`/`sampler71` and the TFU chain | none named: `mip71`, `texuni71` and the OSAL's 7.1 TFU entry are wired in every `gpu-v3d71` build (`0198ce921`, `355651ffe`; history: until then they were merged as code only) |
+| shading (4), bump (3), pulsar (1), jellyfish (1), ideas (1) | per-pixel lighting, normal/height maps, blending, many draws | compiler (matrices, `normalize`, loops of the `shading` scenes), blend, textures | none named (the GL table, `feat71`, and the textures are on main); the blend compose check is on the host: `compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`, its `BLEND_CCOLOR` packet-spec gap named) |
+| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | none named: the sampled render target path is wired with P10 (`0198ce921`); the `desktop` scene's remaining failure is texture-copy memory (section 7 item 13) |
 | buffer (3): map, subdata, interleave | `GL_OES_mapbuffer` (two of three) | shared; buffers as in SMALL | none expected |
-| terrain (1) | **vertex texture fetch**, a multi-pass render-to-texture chain, NPOT mip chains by TFU | `sampler71`, `texture71`, TFU | vertex-stage texture words wired and the textured shaders (`shaders71tex`, not on main); 24 MiB of tiled copies, carve-out over 30.5 MB (`glmark2/boards/rpi_4b.conf:6-11`) |
-| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the 7.1 answer is **open**); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
-| conditionals (3), function (2), loop (3) | branches, calls and loops in the fragment shader | the compiler's branched programs (`branches_are_structured71`, `v3d71-backend.md:324`) | the GL table (`feat71`); a larger loop may still exceed a 7.1 limit and refuse by name |
+| terrain (1) | **vertex texture fetch**, a multi-pass render-to-texture chain, NPOT mip chains by TFU | `sampler71`, `texture71`, TFU | the vertex-stage texture words and `shaders71tex` (no such file on main) are not shown wired by this note; 24 MiB of tiled copies, carve-out over 30.5 MB (`glmark2/boards/rpi_4b.conf:6-11`) |
+| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the compare code 0x18 for a `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture is what `texglue71` refuses today, section 7 item 13); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
+| conditionals (3), function (2), loop (3) | branches, calls and loops in the fragment shader | the compiler's branched programs (`branches_are_structured71`, `v3d71-backend.md:324`) | none named: the table and the `gl_FragCoord` y words (`3fd63d1ef`) are on main; a larger loop may still exceed a 7.1 limit and refuse by name |
 
 Other things glmark2 needs that are not scenes:
 
@@ -409,10 +409,10 @@ each whether it is merged at `30273bfb3` (re-checked with `git log` and the
 files on 2026-12-05). Of the P13 items below, **1, 2, 3, 4, 6 and 7 are
 done** (1 as `35c98f25`, 2 as `7f0258a7b` and `38f29e958`, 3 as `95eb8c3b`,
 4 as `e4001734`, 6 as `6ff559e9a`, 7 as `cf5b732e1`: 6 of 6 gl_test cases
-pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`) but its
-run is blocked (below the table). Items 10 to 13 are run on the board as far as
-the table reaches ("Board state" below); item 14 waits for the whole tree from
-one commit.
+pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`); its run was
+blocked until the texture wiring (`0198ce921`) and `3fd63d1ef`, and is done now (below the table). Items 10 to 13 are run on the board as far as
+the table reaches ("Board state" below); item 14 is the whole tree from
+one commit (below the table).
 
 At the tip `30273bfb3`, **merged** (the earlier list kept as it was at
 `d2dbaa7e`): `backend71` (`f1df7fe7`, `7f791cde`), `fill71` (`90776db5`),
@@ -444,10 +444,10 @@ the glmark2 board files with the board layer's BCM2712 arm (`a6bb122f`,
   texture; the texture wiring has since landed on main (`0198ce921`).
 - The P10 wiring in the table: `mip71`, `texuni71`, `table71tex` and the
   texture state, `f7cc337bf` (the table samples textures and makes TFU mip
-  chains), with `mod` lines `5f4f51eff`. `mip71`, `table71tex` and
-  `texglue71` are `#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]`
-  in `src/v3d/mod.rs`; `texuni71` is in a product build. So textures are
-  merged on the host, **not in a product image**.
+  chains), with `mod` lines `5f4f51eff`. Until `0198ce921` those modules were
+  `host-test`-gated in `src/v3d/mod.rs`; now `mip71`, `table71tex`,
+  `texglue71` and `texuni71` all carry only `#[cfg(feature = "gpu-v3d71")]`,
+  so a product image has the texture path.
 - The `board.sh pi5` GM dry run (item 6): `6ff559e9a`.
 - glmark2 `rpi_5` image (item 5): `c9cd9fdd2` (builds `-Werror`, run
   blocked).
@@ -458,10 +458,10 @@ the glmark2 board files with the board layer's BCM2712 arm (`a6bb122f`,
 finds no commit by that name), `board71-tex` (no board run of the texture
 path), `texverdict71` (the `v3d_tex` and `v3d_cube` verdict lines;
 `pi5-gltest-verdicts.sh`, `6fc39a31b`, reads the six gl_test lines only),
-`gate71plan` as `check.sh` rows (only the design above is merged), and the
-texture path in a product build (the `host-test` gate above). The
-`--off-screen` depth fix, a `gpu-v3d71` arm of the host harness and a
-`GL_RENDERER` naming V3D 7.1 are not on main either (below the table).
+and `gate71plan` as `check.sh` rows (only the design above is merged). The
+`--off-screen` depth fix, the `gpu-v3d71` arm of the host harness and a
+`GL_RENDERER` naming V3D 7.1 were not on main at `30273bfb3`; they are now
+(below the table).
 
 | # | Item | Size | Depends on | Files (new unless said) | Done when |
 |---|---|---|---|---|---|
@@ -495,7 +495,7 @@ this build (the texture path is host-test only)`**: 2-4 `texture`, 10-11
 `bump:normals|height`, 12-13 `effect2d`, 15-16 `desktop`, 21 `jellyfish`, 22
 `terrain`, 23 `shadow`, 24 `refract` (P10, plan #384). **8 are refused by
 `uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x10000) is not
-given on 7.1 yet`**: 25-27 `conditionals`, 28-29 `function`, 30-32 `loop`.
+given on 7.1 yet` (until `3fd63d1ef`)**: 25-27 `conditionals`, 28-29 `function`, 30-32 `loop`.
 No other refusal. One finding outside the list, in all 33 entries: canvas
 init's first `glClear` into the off-screen FBO raises `GL error 0x506`
 (`GL_INVALID_FRAMEBUFFER_OPERATION`). That error leaves one GL error line at
@@ -506,7 +506,7 @@ texture-refused entries; since on main, `0198ce921`, `355651ffe`) and the 7.1 `g
 entries; a Rust fix in `uniform71.rs`, `fill71.rs` and `backend71.rs`, handed
 to plan #384). The host harness's item 5 bar is met.*
 
-*2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still reads V3D 4.2 (`src/gl/state.rs:1113`), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The table still refused textures at that tip; the wiring landed later.*
+*2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still read V3D 4.2 (`src/gl/state.rs:1113`; it names V3D 7.1 now), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The table still refused textures at that tip; the wiring landed later.*
 
 - **Build.** `west build -b rpi_5 driver/samples/zephyr/glmark2 --
   -DGLMARK2_SRC=<glmark2 22c527cb> -DYAKOGL_WERROR=ON` links from origin/main
@@ -520,7 +520,7 @@ to plan #384). The host harness's item 5 bar is met.*
 - **Counters line**: settled. `main.cpp` prints `glmark2-counters: <scene>:
   absent` under `CONFIG_YAKOGL_GPU_V3D71` (`main.cpp:1462-1471`); the 4.2
   exports are not linked.
-- **`--off-screen`: blocked, every scene.** glmark2's off-screen canvas picks
+- **`--off-screen`: blocked, every scene (until the offscreen-depth fix, below).** glmark2's off-screen canvas picks
   the FBO's depth renderbuffer from the chosen EGL config. Both configs the
   GL core offers have 24-bit depth (`0x1` RGBA8888 and `0x3` RGB565). glmark2
   takes `GL_DEPTH_COMPONENT24` only when `GL_OES_depth24` is listed
@@ -542,7 +542,7 @@ to plan #384). The host harness's item 5 bar is met.*
   `ALL_EXTENSION_NAMES`, says how each does); `tests/gl_offscreen_depth24.rs`
   builds glmark2's canvas. The 7.1 table's texture refusal (P10) is what
   still stops the scenes.*
-- **Host harness: no `gpu-v3d71` arm.** `tools/hostharness/glmark2/run.sh`
+- **Host harness: no `gpu-v3d71` arm (until the harness71 work; the arm exists now).** `tools/hostharness/glmark2/run.sh`
   builds the top-level CMake, which takes `powervr|vivante|v3d` only. A
   `v3d` build with the extra feature `gpu-v3d71` does not link
   (`v3d_job71_begin`, `_draw`, `_end`, `_alloc_sizes` are not in the host
@@ -560,7 +560,7 @@ to plan #384). The host harness's item 5 bar is met.*
   `V3D 7.1: the table samples no texture in this build (the texture path is
   host-test only)`. These are `texture` (3), `bump:normals`, `bump:height`,
   `effect2d` (2), `desktop` (2), `jellyfish`, `terrain`, `shadow` and
-  `refract` (P10's wiring, item 8, plan #384). **8 are refused by a
+  `refract` (P10's wiring, on main since `0198ce921`). **8 are refused by a
   fragment uniform**: `uniform71: gl_FragCoord/gl_PointCoord y transform
   (contents 0x10000) is not given on 7.1 yet` (history: since `3fd63d1ef` the
   product path always gives the input, and `uniform71::Refusal::FragCoordY`
@@ -570,8 +570,8 @@ to plan #384). The host harness's item 5 bar is met.*
   an XRGB8888 surface (B,G,R in memory) needs the R/B swap fill71 does not
   write yet`. That is a host-window shape; the board's stand-in buffer is
   RGBA8888 (`main.cpp:1671-1690`).
-- `GL_RENDERER` of a `gpu-v3d71` build reads `Broadcom V3D 4.2 (YakoGL)`
-  (`src/gl/state.rs:1113`: `gpu-v3d71` implies `gpu-v3d`).
+- `GL_RENDERER` of a `gpu-v3d71` build read `Broadcom V3D 4.2 (YakoGL)` at
+  that tip; it reads `Broadcom V3D 7.1 (YakoGL)` now (`src/gl/state.rs:864`).
 
 **Board state (items 10-13).** The results are the slices under
 `tools/cts/log/`; read them with `python3 -I tools/cts/slices.py state
