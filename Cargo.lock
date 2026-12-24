@@ -587,6 +587,7 @@ name = "yakogl-shaderc-mali"
 version = "0.1.0"
 dependencies = [
  "yakogl-core",
+ "yakogl-mali-bi-ir",
  "yakogl-mali-isa",
  "yakogl-shaderc",
  "yakogl-shaderc-nir",

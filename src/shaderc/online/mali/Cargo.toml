@@ -30,7 +30,7 @@ path = "lib.rs"
 # forwarded to yakogl-shaderc-nir where the build takes it.
 #
 # Host tests: std, the shader NIR and its tools, the compiler's test lock.
-host-test = ["yakogl-shaderc/host-test", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/host-test"]
+host-test = ["yakogl-shaderc/host-test", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/host-test", "dep:yakogl-mali-bi-ir"]
 # The ES 2.0 report: what an ES 2.0 context's shaders may be compiled as.
 report-es2 = ["yakogl-shaderc/report-es2", "yakogl-shaderc-nir?/report-es2"]
 # The shader NIR compile path in the link.
@@ -53,6 +53,9 @@ yakogl-shaderc = { path = "../.." }
 yakogl-shaderc-nir = { path = "../nir", optional = true }
 # The instruction set, `shaderc::online::mali::isa`.
 yakogl-mali-isa = { path = "isa" }
+# Mesa's BIR, which the Bifrost selection (snir/select_bifrost.rs) writes:
+# host tests only, until the Bifrost back end is a product path.
+yakogl-mali-bi-ir = { path = "bi_ir", optional = true }
 
 # The tests hold a record's pushed words to the frame builder's two
 # conversions, which are yakogl-core's (`gpu::mali`).

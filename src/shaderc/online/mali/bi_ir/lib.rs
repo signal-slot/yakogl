@@ -85,6 +85,7 @@ use alloc::vec::Vec;
 
 pub use yakogl_mali_bifrost_isa::clause::{Flow, MessageType};
 
+pub mod early;
 pub mod ops;
 pub mod parse;
 pub mod print;
@@ -741,6 +742,8 @@ pub struct Block {
     /// The scoreboard state at entry and exit (scheduled blocks).
     pub scoreboard_in: Scoreboard,
     pub scoreboard_out: Scoreboard,
+    /// `loop_header`: the first block of a loop's body (not printed).
+    pub loop_header: bool,
 }
 
 /// The shader stage (the part of `bi_context` the scheduler reads).
