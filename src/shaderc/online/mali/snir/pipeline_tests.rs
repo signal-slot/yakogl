@@ -361,7 +361,20 @@ fn vertex_verdicts(
             }
         }
     };
-    [one(Variant::Position, position), one(Variant::Varying, varying)]
+    let no_idvs = Verdict::Refused(std::format!("bi_should_idvs: {}", pipeline::NO_IDVS));
+    let pos = match one(Variant::Position, position) {
+        /* no IDVS (gl_PointSize below arch 9): Mesa's one program is the
+         * first, printed where the position one is */
+        v if v == no_idvs => one(Variant::None, position),
+        v => v,
+    };
+    let var = match (one(Variant::Varying, varying), varying.is_empty()) {
+        /* Mesa made no varying program, and neither do we */
+        (v, true) if v == no_idvs => Verdict::Equal,
+        (_, true) => Verdict::Differ("Mesa made no varying program (no IDVS), ours does".to_string()),
+        (v, false) => v,
+    };
+    [pos, var]
 }
 
 pub(super) fn leak(s: String) -> &'static str {
@@ -1011,7 +1024,8 @@ fn the_pipeline_on_the_arch_7_references() {
             read("vs.ssa.nir"),
             &read("fs.ssa.nir"),
             &read("vs.position.nir"),
-            &read("vs.varying.nir"),
+            /* none: Mesa made no varying program (no IDVS) */
+            &std::fs::read_to_string(format!("{}/{n}.vs.varying.nir", arch7_dir())).unwrap_or_default(),
         );
         std::eprintln!("{n}: {:?} {:?}", v[0], v[1]);
         results.push((n.clone(), v));
