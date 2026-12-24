@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-x2-glmark2-d540dd94-abchain: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=glmark2
+commit=d540dd9471b2d2d18ce2d14e7eb423b1b719a068
+date=2026-12-24
+result=cases
+value=ms
+variant=chainkickab
