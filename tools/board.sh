@@ -24,8 +24,8 @@
 #   BOARD_BOOT=uboot-mmc|uboot-tftp tools/board.sh [--dry-run] stm32mp257f-dk run <image> <logdir> [name] | probe <logdir> | disarm | uboot-status
 #      (the DK's typed U-Boot one-shot: tools/board-stm32mp2-uboot.sh;
 #       uboot-status is that runner's status, probe is the same read)
-#      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk | ok3572-c
-#      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev | uboot-sd | sd-default
+#      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk | ok3572-c | imx8mn
+#      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev | uboot-sd | sd-default | uboot-loady
 #
 # Only the boot backend differs between the boards; everything else is one
 # sequence. The backends: tryboot (pi4, pi5; the firmware boots the image once
@@ -408,6 +408,8 @@ usage() {
         "and RUN_BOUND as usual; the record notes the farm's console connection)" >&2
     echo "   reterminal (alias cm4; the reTerminal, a CM4: the pi4 tryboot path, records under records/reterminal):" \
         "RETERMINAL_HOST, RETERMINAL_UART or RETERMINAL_CONSOLE_LOG (docs/notes/reterminal-cm4.md)" >&2
+    echo "   imx8mn (the i.MX 8M Nano EVK, console only: status, probe <logdir>, run <image> <logdir> [name], tally;" \
+        "BOARD_UART, IMX8MN_FROM=power after a power cycle; tools/board/imx8mn.sh)" >&2
     exit 2
 }
 [ $# -ge 2 ] || usage
