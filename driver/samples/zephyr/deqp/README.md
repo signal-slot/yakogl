@@ -169,10 +169,10 @@ the case filter line it prints
 The ST row splits fragment mul/mad z and w by default, which hides the
 fault, so the level program is compiled with the lane-z knob in mode 2 (no
 split) around that one compile and the previous mode is restored right after
-it; the cases keep the default compile. That needs
-`-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y` in the build (a test knob, default
-n, set by no board conf, so `tools/cts/check-deqp-images.py` keeps it out of
-every conformance image). Without it nothing is drawn and the first line is
+it; the cases keep the default compile. That is
+`CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT`, on by default with the level line
+(set by no board conf; `-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=n` turns it off).
+Without it nothing is drawn and the first line is
 `deqp: lane-z level=n/a step=unsplit-off rc=0`: the level cannot be read
 (never a wrong `exact`).
 
