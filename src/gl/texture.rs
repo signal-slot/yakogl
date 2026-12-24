@@ -5334,6 +5334,126 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
     }
 }
 
+/// glGenerateMipmap of a cube, a 2D array or a 64-bit-texel 2D texture whose
+/// storage the back end owns: each level's layers untiled into a scratch
+/// (`read_texels`), box-filtered there from the level before it as the
+/// linear chain's filter does, and tiled back (`write_texels`;
+/// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture or a
+/// format the filter here does not take (the caller's linear filter runs),
+/// 0 when the chain is made, -1 when the scratch could not be had.
+fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
+    let t = &c.objs_ref().textures[ti];
+    let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
+    let known = matches!(
+        t.texfmt,
+        GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F
+    ) || narrow;
+    if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || !known || t.mem.cpu.is_null() {
+        return 1;
+    }
+    if !settle_texture(c, ti) {
+        return -1;
+    }
+    let t = &c.objs_ref().textures[ti];
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
+        4usize
+    } else if narrow {
+        bpp
+    } else {
+        1
+    };
+    let csize = bpp / comps;
+    let layers = t.layers.max(1) as usize;
+    let levels = (t.chain_levels as usize).min(CAP_MIP_LEVELS);
+    let (w0, h0) = level_size(t, 0);
+    let (w1, h1) = level_size(t, 1.min(levels as u32 - 1));
+    let (src_bytes, dst_bytes) = (layers * (w0 * h0) as usize * bpp, layers * (w1 * h1) as usize * bpp);
+    // SAFETY: freed below.
+    let buf = unsafe { util::malloc(src_bytes + dst_bytes) } as *mut u8;
+    if buf.is_null() {
+        return -1;
+    }
+    for l in 1..levels {
+        let ((pw, ph), (dw, dh)) = (level_size(t, l as u32 - 1), level_size(t, l as u32));
+        let (pw, ph, dw, dh) = (pw as usize, ph as usize, dw as usize, dh as usize);
+        // SAFETY: `buf` holds level 0's layers (the largest source) and level
+        // 1's (the largest destination); this level's are no larger.
+        let (src, dst) = unsafe {
+            (
+                core::slice::from_raw_parts_mut(buf, layers * pw * ph * bpp),
+                core::slice::from_raw_parts_mut(buf.add(src_bytes), layers * dw * dh * bpp),
+            )
+        };
+        // SAFETY: `src` holds `layers * ph` rows of `pw * bpp` bytes.
+        unsafe { owned_level_out(t, l as u32 - 1, layers * ph, pw * bpp, src.as_mut_ptr()) };
+        let (sx, sy) = (if pw > 1 { 2usize } else { 1 }, if ph > 1 { 2usize } else { 1 });
+        let n = sx * sy;
+        for k in 0..layers {
+            for y in 0..dh {
+                for x in 0..dw {
+                    for ch in 0..comps {
+                        let at =
+                            |j: usize, i: usize| (k * ph + y * sy + j) * pw * bpp + (x * sx + i) * bpp + ch * csize;
+                        let d = (k * dh + y) * dw * bpp + x * bpp + ch * csize;
+                        if csize == 1 {
+                            if srgb && ch < 3 {
+                                let mut sum = 0.0f32;
+                                for j in 0..sy {
+                                    for i in 0..sx {
+                                        sum += super::srgb::decode(src[at(j, i)]);
+                                    }
+                                }
+                                dst[d] = super::srgb::encode(sum / n as f32);
+                            } else {
+                                let mut sum = 0usize;
+                                for j in 0..sy {
+                                    for i in 0..sx {
+                                        sum += usize::from(src[at(j, i)]);
+                                    }
+                                }
+                                dst[d] = ((sum + n / 2) / n) as u8;
+                            }
+                            continue;
+                        }
+                        let mut sum = 0.0f32;
+                        for j in 0..sy {
+                            for i in 0..sx {
+                                let p = at(j, i);
+                                sum += if csize == 2 {
+                                    draw::half_to_float(u16::from_le_bytes([src[p], src[p + 1]]))
+                                } else {
+                                    f32::from_le_bytes([src[p], src[p + 1], src[p + 2], src[p + 3]])
+                                };
+                            }
+                        }
+                        sum /= n as f32;
+                        if csize == 2 {
+                            dst[d..d + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
+                        } else {
+                            dst[d..d + 4].copy_from_slice(&sum.to_le_bytes());
+                        }
+                    }
+                }
+            }
+        }
+        // SAFETY: `dst` holds `layers * dh` rows of `dw * bpp` bytes.
+        unsafe { owned_level_in(t, l as u32, layers * dh, dw * bpp, dst.as_ptr()) };
+    }
+    // SAFETY: from util::malloc above.
+    unsafe { util::free(buf as *mut c_void) };
+    let t = &mut c.objs().textures[ti];
+    // SAFETY: the whole CPU mapping of the allocation.
+    unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+    stamp_texels(t);
+    t.levels = t.chain_levels;
+    t.levels_written = t.chain_levels;
+    t.level_defined = ((1u32 << u32::from(super::context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
+    t.level_bad = 0;
+    t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    0
+}
+
 /// Box-filter the chain down from level 0 (CPU; the chain is CPU-visible).
 #[no_mangle]
 pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
@@ -5501,6 +5621,14 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
              * chain_in_backend, and the CPU path below finds no kick */
             backend::MipChain::Prefix(n) => first = n as usize + 1,
             backend::MipChain::None => {}
+        }
+    }
+    match owned_generate_mipmap(c, ti) {
+        0 => return,
+        1 => {}
+        _ => {
+            c.set_error(GL_OUT_OF_MEMORY, FUNC);
+            return;
         }
     }
     /* the chain is rewritten in place: no kick may still read or write it */
