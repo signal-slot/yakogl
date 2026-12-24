@@ -41,6 +41,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_texsize_base_level
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
 
 use core::ffi::{c_char, c_void};
