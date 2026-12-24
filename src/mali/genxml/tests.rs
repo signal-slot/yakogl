@@ -296,9 +296,21 @@ type XmlStruct = (String, bool, Vec<(String, String, bool)>);
 /// packer's list of fields it refuses at zero: the list is not typed.
 #[test]
 fn the_unset_enum_leaves_are_the_ones_v10_xml_has() {
+    unset_enum_leaves_against_the_xml("v10", UNSET_ENUM_LEAVES, 100, "Shader Program.Stage");
+}
+
+/// The same for v7.xml and the v7 module's list.
+#[test]
+fn the_unset_enum_leaves_are_the_ones_v7_xml_has() {
+    unset_enum_leaves_against_the_xml("v7", super::v7::UNSET_ENUM_LEAVES, 55, "Write Value Job Payload.Type");
+}
+
+/// The scan of `module`.xml against the module's list; `packable` structs and
+/// one leaf known to be among them pin the scan's own population.
+fn unset_enum_leaves_against_the_xml(module: &str, list: &[&str], packable_structs: usize, known: &str) {
     let root = super::repo_root();
-    let xml = std::fs::read_to_string(root.join("third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml"))
-        .expect("the vendored v10.xml");
+    let xml = std::fs::read_to_string(root.join(format!("third_party/mesa-26.2.1/src/panfrost/genxml/{module}.xml")))
+        .expect("the vendored XML");
     let attr = |tag: &str, name: &str| -> Option<String> {
         let key = format!(" {name}=\"");
         let at = tag.find(&key)? + key.len();
@@ -359,12 +371,15 @@ fn the_unset_enum_leaves_are_the_ones_v10_xml_has() {
         walk(&enums, &structs, fields, "", &mut leaves);
         from_xml.extend(leaves.into_iter().map(|l| format!("{name}.{l}")));
     }
-    let listed: BTreeSet<String> = UNSET_ENUM_LEAVES.iter().map(|s| s.to_string()).collect();
-    assert_eq!(listed.len(), UNSET_ENUM_LEAVES.len(), "a leaf listed twice");
-    assert_eq!(listed, from_xml, "the packer's list against the scan of v10.xml");
+    let listed: BTreeSet<String> = list.iter().map(|s| s.to_string()).collect();
+    assert_eq!(listed.len(), list.len(), "a leaf listed twice");
+    assert_eq!(listed, from_xml, "the packer's list against the scan of {module}.xml");
     /* the scan saw the population it should: the packable structs, and a
      * known positive among the leaves */
-    assert_eq!(packable, 100, "structs the scan took as packable");
-    assert!(from_xml.contains("Shader Program.Stage"));
-    eprintln!("mali: {} packable enum fields refused at an unnamed zero, in {packable} structs", from_xml.len());
+    assert_eq!(packable, packable_structs, "structs the scan took as packable");
+    assert!(from_xml.contains(known));
+    eprintln!(
+        "mali {module}: {} packable enum fields refused at an unnamed zero, in {packable} structs",
+        from_xml.len()
+    );
 }
