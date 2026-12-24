@@ -177,6 +177,20 @@ config GL_TEST_PVR_TQ
 	  pvr_debug_tq_* symbols the case links (docs/notes/pvr-tq-mipmap.md,
 	  "Case 252"). Never in a product.
 
+config GL_TEST_PVR_TQ_FILL
+	bool "Case 252: the TQ_3D job fills with one colour instead of blitting (a bring-up stage)"
+	depends on GL_TEST_PVR_TQ
+	default n
+	help
+	  The TQ_3D command body of case 252 (driver/tools/pvrlab/
+	  gl_test_pvr_tq.c) is Mesa's fill: no background object and no
+	  fragment program, one colour in the clear registers. The
+	  "tq-body: level 1 ..." line then checks the destination against
+	  that colour, and the verdict line is FAIL by design (the render
+	  half still downsamples). It tells a fault of the command body, the
+	  PBE words or the end of tile from a fault of the shader side. Off:
+	  the blit.
+
 config GL_TEST_PVR_HWR
 	bool "Case 254 (pbrecover): one GPU recovery on purpose after the freelists grew (an experiment)"
 	depends on GL_TEST_KNOBS

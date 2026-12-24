@@ -73,6 +73,11 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       pco_const_imms.c, pco_group_instrs.c, pco_legalize.c),
       src/shaderc/online/powervr/isa_tables.rs (generated from pco_isa.py /
       pco_map.py by tools/pco-isa).
+      driver/tools/pvrlab/gl_test_pvr_tq.c (an experiment's transfer job:
+      which register and state word gets which value after
+      pvr_arch_job_transfer.c, pvr_arch_job_common.c, pvr_arch_tex_state.c
+      and pvr_transfer_frag_store.c, and the machine code Mesa's pco
+      compiles from pvr_usc.c's pvr_uscgen_tq).
       Our own code over the vendored Mesa (Apache-2.0):
       driver/src/pvr_pds_pixel_event_gen.[ch], pvr_render_regs.[ch],
       driver/compat/pvr_mesa.h, pvr_mesa_pds.c, pvr_mesa.cmake,

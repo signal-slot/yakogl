@@ -21650,11 +21650,17 @@ static int case_tearbars(void)
  * PASS: the TQ's 128x128 result is the render's read-back within 1 a channel
  * at every pixel (both checksums are logged beside it).
  *
- * The TQ_3D body is a DDK capture's layout, which the tree does not have
- * (transfer.rs, "What is NOT here"). gl_test_pvr_tq_body is a weak symbol
- * whose default writes nothing: until a capture's replay defines it, the case
- * logs the render half, prints tq_us=none and verdict=FAIL, and submits no
- * TQ job (a guessed body can hang the 3D data master).
+ * The TQ_3D body is gl_test_pvr_tq_body's: gl_test_pvr_tq.c, which the
+ * sample builds with the knob, writes it from Mesa's transfer job code and
+ * prints every word ("tq-body: ..." lines). Here it is a weak symbol whose
+ * default writes nothing: a build without that file logs the render half,
+ * prints tq_us=none and verdict=FAIL, and submits no TQ job. No board has
+ * run the body yet, so after the first job the case also checks the
+ * destination against the box average of the source, computed here
+ * ("tq-body: level 1 ..."): that line is about the body alone, the verdict
+ * about the body against the render. With CONFIG_GL_TEST_PVR_TQ_FILL the
+ * body is a fill with one colour instead (no fragment program): the check
+ * is against that colour and the verdict is FAIL by design.
  *
  * The knob: CONFIG_GL_TEST_PVR_TQ (driver/samples/zephyr/gl_test/Kconfig) on
  * a PowerVR image with the test knobs; the library must be built with the
@@ -21714,20 +21720,13 @@ extern int pvr_debug_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq
 			     uint32_t timeout_us);
 extern int pvr_debug_tq_destroy(struct yd_pvr_km *km, struct pvr_debug_tq *tq);
 
-/* One blit for gl_test_pvr_tq_body: linear RGBA8 surfaces, pitch w * 4,
- * rows in memory order (row 0 is the texture's t = 0 row, as glTexImage2D
- * takes it). All three are in the transfer context's parameter block. */
-struct gl_test_tq_blit {
-	uint64_t src_gpu, dst_gpu, isp_gpu;
-	uint8_t *src_cpu, *dst_cpu, *isp_cpu;
-	uint32_t src_w, src_h, dst_w, dst_h;
-	uint32_t isp_bytes;
-};
+/* struct gl_test_tq_blit, gl_test_pvr_tq_body and the two helpers below */
+#include "gl_test_pvr_tq.h"
 
 /* Write the TQ_3D command body of `b` (a 2x box-downsample, src to dst) into
  * `cmd` (at most `max_bytes`), and the job's ISP input into b->isp_cpu,
  * cleaned to memory (the case cleans the source and destination). Returns
- * the body's bytes, 0 for none. The default has no layout to write (see the case's header). */
+ * the body's bytes, 0 for none. The default writes nothing (see the case's header). */
 __attribute__((weak)) uint32_t gl_test_pvr_tq_body(const struct gl_test_tq_blit *b, uint32_t *cmd,
 						   uint32_t max_bytes)
 {
@@ -21761,6 +21760,23 @@ static void tqprobe_clean(void *p, size_t n) { (void)sys_cache_data_flush_range(
 static void tqprobe_invalidate(void *p, size_t n) { (void)sys_cache_data_invd_range(p, n); }
 #endif
 
+/* For the body's file (gl_test_pvr_tq.h), which cannot include Zephyr's
+ * headers beside Mesa's. */
+void gl_test_tq_clean(void *p, size_t n)
+{
+	tqprobe_clean(p, n);
+}
+
+void gl_test_tq_words(const char *name, const uint32_t *w, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i += 8u) {
+		pr_info("tq-body: %s: %u:", name, (unsigned)i);
+		for (uint32_t j = i; j < n && j < i + 8u; j++)
+			pr_info(" %08x", (unsigned)w[j]);
+		pr_info("\n");
+	}
+}
+
 /* the median of `n` samples (sorts them) */
 static uint32_t tqprobe_median(uint32_t *v, int n)
 {
@@ -21791,6 +21807,65 @@ static uint32_t tqprobe_texel(uint32_t x, uint32_t y)
 {
 	return rgba_u32((uint8_t)(x * 7u + y * 3u), (uint8_t)(y * 5u + (x >> 2)), (uint8_t)((x ^ y) * 9u),
 			(uint8_t)(255u - ((x + y) & 0x3fu)));
+}
+
+/* The destination after one TQ job against what the body was asked for,
+ * with no render in between: the box average of the source's four texels
+ * (the colour GL_TEST_TQ_FILL_RGBA in the fill stage), within 1 a channel.
+ * One line, and the four corner pixels as the job left them. */
+static void tqprobe_level1(const struct gl_test_tq_blit *b)
+{
+	uint32_t ok = 0, zero = 0, first = UINT32_MAX, first_want = 0, corner[4];
+	const uint32_t n = b->dst_w * b->dst_h;
+
+	tqprobe_invalidate(b->dst_cpu, (size_t)n * 4u);
+	for (uint32_t i = 0; i < n; i++) {
+		const uint8_t *d = b->dst_cpu + (size_t)i * 4u;
+		uint8_t want[4];
+		uint32_t got, want_px;
+		bool hit = true;
+
+		for (uint32_t c = 0; c < 4u; c++) {
+#ifdef CONFIG_GL_TEST_PVR_TQ_FILL
+			want[c] = (uint8_t)(GL_TEST_TQ_FILL_RGBA >> (8u * c));
+#else
+			/* the texels (2x, 2y), (2x + 1, 2y) and the two a row on */
+			const uint8_t *s0 = b->src_cpu +
+					    ((size_t)(2u * (i / b->dst_w)) * b->src_w + 2u * (i % b->dst_w)) * 4u + c;
+			const uint8_t *s1 = s0 + (size_t)b->src_w * 4u;
+
+			want[c] = (uint8_t)(((uint32_t)s0[0] + s0[4] + s1[0] + s1[4] + 2u) / 4u);
+#endif
+			hit &= (d[c] > want[c] ? d[c] - want[c] : want[c] - d[c]) <= 1;
+		}
+		memcpy(&got, d, 4);
+		memcpy(&want_px, want, 4);
+		ok += hit;
+		zero += got == 0u;
+		if (!hit && first == UINT32_MAX) {
+			first = i;
+			first_want = want_px;
+		}
+	}
+	memcpy(&corner[0], b->dst_cpu, 4);
+	memcpy(&corner[1], b->dst_cpu + (size_t)(b->dst_w - 1u) * 4u, 4);
+	memcpy(&corner[2], b->dst_cpu + (size_t)(n - b->dst_w) * 4u, 4);
+	memcpy(&corner[3], b->dst_cpu + (size_t)(n - 1u) * 4u, 4);
+	if (first == UINT32_MAX) {
+		pr_info("tq-body: level 1 after one job: %u of %u pixels as asked, %u still zero\n", (unsigned)ok,
+			(unsigned)n, (unsigned)zero);
+	} else {
+		uint32_t got;
+
+		memcpy(&got, b->dst_cpu + (size_t)first * 4u, 4);
+		pr_info("tq-body: level 1 after one job: %u of %u pixels as asked, %u still zero; first off at "
+			"(%u, %u): 0x%08x, asked 0x%08x\n",
+			(unsigned)ok, (unsigned)n, (unsigned)zero, (unsigned)(first % b->dst_w),
+			(unsigned)(first / b->dst_w), (unsigned)got, (unsigned)first_want);
+	}
+	pr_info("tq-body: level 1 corners (0,0) 0x%08x (%u,0) 0x%08x (0,%u) 0x%08x (%u,%u) 0x%08x\n",
+		(unsigned)corner[0], (unsigned)(b->dst_w - 1u), (unsigned)corner[1], (unsigned)(b->dst_h - 1u),
+		(unsigned)corner[2], (unsigned)(b->dst_w - 1u), (unsigned)(b->dst_h - 1u), (unsigned)corner[3]);
 }
 #endif /* GL_TEST_TQ */
 
@@ -21891,12 +21966,19 @@ static int case_tqprobe(void)
 	tqprobe_clean(b.src_cpu, TQPROBE_SRC_BYTES + TQPROBE_DST_BYTES);
 	cmd_bytes = gl_test_pvr_tq_body(&b, cmd, TQPROBE_CMD_MAX_BYTES);
 	if (cmd_bytes == 0 || cmd_bytes > TQPROBE_CMD_MAX_BYTES) {
-		pr_info("gl_test: tqprobe: no TQ_3D body (gl_test_pvr_tq_body gave %u bytes; the layout needs a DDK "
-			"capture, docs/notes/pvr-tq-mipmap.md \"Case 252\"); no TQ job submitted\n",
+		pr_info("gl_test: tqprobe: no TQ_3D body (gl_test_pvr_tq_body gave %u bytes: the image has no "
+			"gl_test_pvr_tq.c, or it could not build the body, docs/notes/pvr-tq-mipmap.md \"Case 252\"); "
+			"no TQ job submitted\n",
 			(unsigned)cmd_bytes);
 		ok = false;
 		goto destroy;
 	}
+	/* The body took blocks from the render pool. The render service tells
+	 * the firmware of new mappings before a kick of its own (MMUCACHE,
+	 * gpu::pvr::render) and the transfer context only of its parameter
+	 * block, so one more render kick goes first; it is not timed. */
+	dst_sample(prog, src);
+	glFinish();
 	/* one untimed job, then the timed ones */
 	for (int i = -1; i < TQPROBE_N; i++) {
 		const uint64_t t0 = tqprobe_us();
@@ -21911,6 +21993,8 @@ static int case_tqprobe(void)
 		}
 		if (i >= 0)
 			tq_us[i] = (uint32_t)(tqprobe_us() - t0);
+		else
+			tqprobe_level1(&b);
 	}
 	tq_ran = true;
 	/* the rounds as they were timed (tqprobe_median sorts in place, so print first) */
