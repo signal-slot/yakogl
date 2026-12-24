@@ -347,6 +347,23 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
     knob off, which still matches earlier slices), so its time is the time of a wrong
     picture. The cause is open (a new defect, in the knob-on terrain path since
     `722a5b08`).
+- `chain_open_kick` off against on (gc-kick-continue.md C5: the mipmap chain stays in
+  the open kick), measured on the Armadillo-X2, commit `d540dd94`, `gc_tiled_rt` left
+  off in both arms, 3 screen buffers:
+  `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. Both arms are console-green;
+  board.sh printed, verbatim, from the slice README:
+  `board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  (the ssh key was gone after the watchdog reset; the console shows the board back at its
+  login). With the knob on:
+  - **terrain:** the CPU's waits leave the GL calls (the gl time of a frame falls to a
+    small part of what it was) and reappear in the swap, so the frame as a whole barely
+    moves. The GPU time of a frame is the same in both arms. This confirms the host pins
+    in `tests/gc_chain_open_kick.rs` (11 kicks to 1): the CPU was waiting on GPU kicks,
+    and removing those waits is not enough, because the frame is then held by GPU time.
+    The next lever for terrain is GPU work per frame, not CPU waits. Its picture matches
+    knob off.
+  - **shadow and refract:** no change beyond noise; the pictures match. Refract's GL
+    time drops but the time moves to the swap.
 - gl_test cases 3 and 44 with `gc_tiled_rt` off and on, one boot, both passing: `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/` (it replaces the written stop above).
 
 ## Results
