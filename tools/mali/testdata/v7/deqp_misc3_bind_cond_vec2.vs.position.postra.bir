@@ -1,0 +1,34 @@
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+        r0 = V2F32_TO_V2F16 r0, r1
+        r1 = FCMP.v2f16.ne.m1 u3.h00, #0x0.h00
+        r1 = SWZ.v2i16 r1.h00
+        r4 = MUX.v2i16.int_zero #0x0, r0, r1
+        r1 = MUX.v2i16.int_zero #0x0, r0.h10, r1
+        r2 = V2F32_TO_V2F16 r2, r3
+        r0 = FADD.v2f16 r4, r0
+        r2 = FADD.v2f16 r1, r2
+        r3 = FCMP.v2f16.eq.m1 u3.h00, #0x0.h00
+        r3 = SWZ.v2i16 r3.h00
+        r0 = MUX.v2i16.int_zero r4, r0, r3
+        r1 = MUX.v2i16.int_zero r1, r2, r3
+        r2 = F16_TO_F32 r0.h00
+        r0 = F16_TO_F32 r0.h11
+        r3 = F16_TO_F32 r1.h00
+        r1 = F16_TO_F32 r1.h11
+        r1 = FRCP.f32 r1
+        r1 = FMAX.f32.nan_suppress r1, #0xc7000000
+        r1 = FMIN.f32.nan_suppress r1, #0x47000000
+        r2 = FMA.f32 r2, r1, #0x0.neg
+        r0 = FMA.f32 r0, r1, #0x0.neg
+        r3 = FMA.f32 r3, r1, #0x0.neg
+        r2 = FMA.f32 r2, u0, u0[1]
+        r0 = FMA.f32 r0, u1, u1[1]
+        r3 = FMA.f32 r3, u2, u2[1]
+        r4 = MOV.i32 r2
+        r5 = MOV.i32 r0
+        r6 = MOV.i32 r3
+        r7 = MOV.i32 r1
+        ST_CVT.f32.v4 r4:r5:r6:r7, r58, r59, #0x105e000
+}
+
