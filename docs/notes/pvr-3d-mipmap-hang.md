@@ -669,6 +669,63 @@ What follows:
 - Once native 3D is the default, the 13 isolated `lml` images can go back
   into the two prefix images.
 
+## 10. Board outcome at ff166d68 (#1285)
+
+The whole-tree run of plan #349 ran rows 22-38 of
+`tools/cts/am62p-gles3-tree.txt` (the old images 20 and 21: the
+`texture.filtering.3d` `formats` and `sizes` cases) on the Verdin AM62P from
+images built from `ff166d68`. Settings: `uboot-mmc`, the GLES3 mustpass list,
+`RUN_BOUND=900`, `RETURN_BOUND=240`, console-file mode. No
+`DEQP_PVR_NATIVE_3D` was set: every console prints `deqp: pvr_native_3d=1
+(CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)`, so this is the
+default path of the tip, not an A/B arm. Verdicts and resets come from the
+slices' `README.md` verdict lines (`tools/board.sh`) and `cases.tsv`
+(`python3 -I tools/cts/slices.py check` accepts all four; `cases` and `state`
+read them).
+
+Slices: `tools/cts/log/2026-12-24-am62p-gles3-ff166d68-rows22-26/`,
+`.../2026-12-24-am62p-gles3-ff166d68-rows27-30/`,
+`.../2026-12-24-am62p-gles3-ff166d68-rows31-34/`,
+`.../2026-12-24-am62p-gles3-ff166d68-rows35-38/`.
+
+`lml` stands for `*_linear_mipmap_linear`. Every row ended `verdict=done`
+with `resets=0`, every case has a result (`deqp: summary` reports no case
+without one), and no GPU recovery or watchdog line was printed.
+
+| row | image | content | result | verdict | resets |
+|---:|---|---|---|---|---:|
+| 22 | img23 | `3d.formats`, all but `lml` | Pass, except `srgb_r8`/`srgb_rg8` NotSupported | done | 0 |
+| 23 | img24 | `r11f_g11f_b10f_lml` | Pass | done | 0 |
+| 24 | img25 | `rgb10_a2_lml` | Pass | done | 0 |
+| 25 | img26 | `rgb565_lml` | Pass | done | 0 |
+| 26 | img27 | `rgb5_a1_lml` | Pass | done | 0 |
+| 27 | img28 | `rgb9_e5_lml` | Pass | done | 0 |
+| 28 | img29 | `rgba4_lml` | Pass | done | 0 |
+| 29 | img30 | `rgba8_lml` | Pass | done | 0 |
+| 30 | img31 | `rgba8_snorm_lml` | Pass | done | 0 |
+| 31 | img32 | `srgb8_alpha8_lml` | Pass | done | 0 |
+| 32 | img33 | `srgb_r8_lml` | NotSupported | done | 0 |
+| 33 | img34 | `srgb_rg8_lml` | NotSupported | done | 0 |
+| 34 | img35 | `3d.sizes`, all but `lml` | Pass | done | 0 |
+| 35 | img36 | `128x32x64_lml` | Pass | done | 0 |
+| 36 | img37 | `32x64x16_lml` | Pass | done | 0 |
+| 37 | img38 | `3x7x5_lml` | Pass | done | 0 |
+| 38 | img39 | `4x8x8_lml` | Pass | done | 0 |
+
+- **#1285 is closed by this result.** Images 20 and 21 end cleanly: no hang,
+  no reset, no overrun, on the tip's default native 3D path. The old "GPU
+  hang" was dEQP's slow check of a wrong picture (sections 3 to 6); with
+  native 3D (section 8, fix (a)) the picture is right and each case ends in
+  seconds to minutes, well inside the 600 s watchdog. This matches the host
+  recheck of section 9 and the native-3D arm of the 472630df outcome above.
+- **No new defect** was found in rows 22-38. The NotSupported cases are
+  `srgb_r8` and `srgb_rg8`: `GL_EXT_texture_sRGB_R8` and
+  `GL_EXT_texture_sRGB_RG8` are not claimed, which ES 3.0 allows.
+- **Not shown by these slices:** the `texture.mipmap.3d.projected` fails of
+  the 472630df native-3D arm (rows beyond 38) are other rows' business.
+- Console-file timing: `back_after` in these slices includes the time the
+  session took to relay the console, so no run time is claimed here.
+
 ## Appendix: scratch sources (not committed)
 
 ### `tests/zz_pvr3d_scratch.rs` (the host repro of section 2)
