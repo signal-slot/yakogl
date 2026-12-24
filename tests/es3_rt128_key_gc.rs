@@ -29,7 +29,7 @@
 //!
 //! A fragment stage with a sampler plane key and a render-target key at once
 //! (an RGBA32UI texture sampled into a 128-bit target) is one slot holding
-//! both keys, refused by name: no compiler entry joins them yet.
+//! both keys, compiled with both (`shaderc::wide128_rt_variant`) and drawn.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_rt128_key_gc
@@ -631,32 +631,25 @@ fn bind_uint_texture(internal: GLenum) {
 }
 
 /// Sampling a 128-bit texture into a 128-bit target: one slot holding both
-/// keys, refused by name (no compiler entry joins them), remembered. The
+/// keys, compiled with both (`shaderc::wide128_rt_variant`) and drawn. The
 /// same program reading the texture into plain targets draws its plane-joined
 /// variant from a slot of its own, and an RGBA8UI texture with the target key
 /// has the empty sampler key.
 #[test]
 fn a_sampler_key_and_a_target_key_are_one_slot() {
-    if !in_child("a_sampler_key_and_a_target_key_are_one_slot") {
-        return;
-    }
     on_gc(|| {
         let p = program(VS, FS_FETCH);
         set_rt_planes_test_targets(1);
         bind_uint_texture(GL_RGBA32UI);
         let d = draw(p);
-        refused("a plane key and a target key", &d);
-        assert_eq!(
-            first_refusal_text(),
-            "no compiler entry joins its 128-bit plane key and its 128-bit render-target key"
-        );
+        drew("a plane key and a target key", &d);
         let s = state(p);
         assert_eq!(s.last, [RtPlanes::NONE, rt(1)]);
         let slots = used(&s);
         assert_eq!(slots.len(), 1, "one slot for the pair");
         assert_eq!((slots[0].planes, slots[0].rt), ([Wide128Planes::NONE, Wide128Planes::NONE.with(0, 1)], rt(1)));
-        assert!(slots[0].missing, "remembered");
-        refused("the pair again", &draw(p));
+        assert!(!slots[0].missing && names_usc(&d, slots[0].fs_usc_gpu), "the variant of both keys is drawn");
+        drew("the pair again", &draw(p));
         assert_eq!(used(&state(p)), slots, "found, not compiled again");
 
         set_rt_planes_test_targets(0);
