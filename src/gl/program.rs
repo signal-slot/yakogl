@@ -1962,6 +1962,54 @@ fn layout_differs(p: &GlProgram, layout: &Layout<'_>) -> bool {
     active.clone().all(|k| base(k).is_some()) && active.any(|k| base(k).is_some_and(|b| b != map.b[k].location))
 }
 
+/// The map of a link whose bindings reorder the active attributes, for the
+/// Mali; None when nothing moved out of order (or the layout cannot be
+/// told without a compile).
+///
+/// The Mali numbers the vertex inputs it loads (`LD_ATTR_IMM`) by their
+/// rank among the locations read, as Mesa's `st_nir_assign_vs_in_locations`
+/// does: a move that keeps the order keeps the numbers (the draw finds the
+/// buffers through `attrib_app_index`), a reorder does not. The map places
+/// each active attribute where the GL places it without a compile
+/// ([`build_attrib_indices`]): a bound one at its binding, an unbound one
+/// at the compile's location. Then every location the GL reports stays as
+/// it was, and only the numbering of the loads follows the locations. None
+/// as well when that placement overlaps (an unbound attribute on a bound
+/// one's location: aliasing the draw already serves) or an attribute has
+/// no row of the compile ([`layout_differs`]' reason). At most 16 x 16
+/// comparisons of the rows the link already walked; no compile.
+fn reorder_map(
+    p: &GlProgram,
+    longs: &[HeapName],
+    explicit: &ExplicitAttribs,
+    layout: &Layout<'_>,
+) -> Option<ShcAttribMap> {
+    let n = (p.rvs.num_attribs as usize).min(p.rvs.attribs.len());
+    let base = |name: &[u8]| {
+        (0..n).filter(|&i| shaderc::attrib_name(&p.rvs, i) == name).map(|i| p.rvs.attribs[i].location).min()
+    };
+    let mut map = layout.map;
+    const LOCS: usize = context::MAX_VERTEX_ATTRIBS;
+    let mut taken = [false; LOCS];
+    let mut placed = [(0u8, 0u8); SHC_MAX_DECLARED_ATTRIBS];
+    let mut m = 0;
+    let count = (map.count as usize).min(map.b.len());
+    for (d, name) in map.b[..count].iter_mut().zip(layout.names).filter(|(d, _)| attrib_is_active(d)) {
+        let b = base(name)?;
+        let at = explicit.get(name).or(bound_index(p, longs, name)).unwrap_or(b);
+        let end = at as usize + d.columns.max(1) as usize;
+        if end > LOCS || taken[at as usize..end].iter().any(|t| *t) {
+            return None;
+        }
+        taken[at as usize..end].iter_mut().for_each(|t| *t = true);
+        d.location = at;
+        placed[m] = (b, at);
+        m += 1;
+    }
+    let placed = &placed[..m];
+    placed.iter().any(|&(b1, l1)| placed.iter().any(|&(b2, l2)| b1 < b2 && l1 > l2)).then_some(map)
+}
+
 /// The link's attribute layout ([`attrib_layout`]): the map, each entry's
 /// whole name (`names[k]` names `map.b[k]`: the vertex shader's own, through
 /// `shaderc::declared_name` / `attrib_name`), and whether two entries alias.
@@ -2153,10 +2201,12 @@ fn attrib_is_active(d: &ShcAttribBinding) -> bool {
 }
 
 /// The link-time attribute layout (SHADERC_NOTES.md): when the vertex
-/// shader's compile left its inputs to the link (`layout_at_link`) or the
-/// bindings alias, compile it again with the layout and make that the
-/// program's vertex shader. Ok(Some(its active attributes)) when it did; Err after writing the link
-/// error (the compiler's own log included).
+/// shader's compile left its inputs to the link (`layout_at_link`), the
+/// bindings alias, or (the Mali) they reorder the attributes, compile it
+/// again with the layout and make that the program's vertex shader.
+/// Ok(Some(its active attributes)) when it did; Err after writing the link
+/// error (the compiler's own log included). A reorder alone is never a link
+/// error: when that compile fails the compile's own shader stays.
 fn link_attrib_layout(
     group: usize,
     program: GLuint,
@@ -2171,14 +2221,24 @@ fn link_attrib_layout(
         return Err(LinkFailure::Refused(-util::ENOMEM));
     }
     let longs = bind_longs(group, program);
-    let layout = attrib_layout(p, longs, &p.rvs, explicit, log).map_err(|()| LinkFailure::Error)?;
+    let mut layout = attrib_layout(p, longs, &p.rvs, explicit, log).map_err(|()| LinkFailure::Error)?;
     /* A shader with layout(location) qualifiers has its unqualified inputs
      * counted on from the qualified ones by the compiler, which may land on a
      * location a later qualifier or a binding takes: the layout is decided
      * here whenever it differs from what the compile placed. */
     let moved = !explicit.is_empty() && layout_differs(p, &layout);
-    if !deferred && !layout.aliases && !moved {
-        return Ok(None);
+    /* the Mali numbers its attribute loads by location order
+     * ([`reorder_map`]); Mesa's link compiles with the bound locations, so
+     * a binding that reorders the attributes compiles the vertex shader
+     * again, at the locations the GL already reports. A binding that keeps
+     * the order costs only the comparison. The other back ends answer the
+     * draw through `attrib_app_index` and keep the compile's shader. */
+    let must = deferred || layout.aliases || moved;
+    if !must {
+        match cfg!(feature = "gpu-mali").then(|| reorder_map(p, longs, explicit, &layout)).flatten() {
+            Some(map) => layout.map = map,
+            None => return Ok(None),
+        }
     }
     /* the active attributes with their whole names, kept before the relink
      * replaces the shader the names are read from */
@@ -2198,6 +2258,9 @@ fn link_attrib_layout(
         return Ok(None); /* aliasing handled as before */
     };
     if vs_src.is_null() {
+        if !must {
+            return Ok(None);
+        }
         write_log(log, format_args!("link error: the vertex shader's source is gone"));
         return Err(LinkFailure::Error);
     }
@@ -2210,6 +2273,13 @@ fn link_attrib_layout(
         relink(vs_src, &map, &p.rfs, &mut out, clog.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE)
     });
     note.done(super::compile_note::Kind::App, "glLinkProgram attributes", shaderc::SHC_STAGE_VERTEX, rc);
+    if rc != 0 && !must {
+        /* a reorder alone: the compile's shader draws right with its own
+         * numbering, so a map the back end does not take (it lists only
+         * the read attributes, and the source declares more:
+         * dEQP bind_aliasing.max_inactive_*) keeps it, as before */
+        return Ok(None);
+    }
     if rc != 0 {
         write_log(
             log,
