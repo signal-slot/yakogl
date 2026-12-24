@@ -217,6 +217,12 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Ltd. (IR_pseudo.xml, bifrost/ISA.xml, valhall/ISA.xml, bifrost_isa.py,
       bi_opcodes.c.py, bi_opcodes.h.py, bi_printer.c.py); Copyright (C) 2026
       Arm Ltd. (valhall/ISA.xml, bi_printer.c.py); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/bi_ir/early/swizzles.rs: generated from
+      src/panfrost/compiler/bifrost/IR_pseudo.xml and bifrost/ISA.xml,
+      read through bifrost_isa.py as bi_swizzles.c.py reads them, by our
+      tools/mali/gen_bi_swizzles_rs.py. Copyright (C) 2020-2025 Collabora,
+      Ltd. (IR_pseudo.xml, bifrost/ISA.xml, bifrost_isa.py,
+      bi_swizzles.c.py); Apache-2.0 AND MIT.
       src/shaderc/online/nir/opcodes.rs and
       src/shaderc/online/nir/intrinsics.rs: generated from
       src/compiler/nir/nir_opcodes.py, nir_intrinsics.py and the constants of
