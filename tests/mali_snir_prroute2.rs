@@ -134,8 +134,8 @@ impl main {
 }
 ";
 
-/// The fragment shader's refusal, which the program must give.
-const FS_REFUSAL: PassError = PassError::Refused {
+/// The refusal of [`FS_HAND_REFUSED`], which the program must give.
+const FS_HAND_REFUSAL: PassError = PassError::Refused {
     pass: "nir_opt_algebraic",
     shape: "an operation outside REACHABLE (its transforms are not in the tables)",
 };
@@ -377,7 +377,7 @@ fn a_hand_fragment_refusal_before_the_link_is_the_program_s() {
         let mut fsh = fs.map(|t| parse::shader(&farena, Stage::Fragment, t));
         vertex(&mut vs, fsh.as_mut(), Variant::Position, &opts, None)
     };
-    assert_eq!(run(Some(FS_HAND_REFUSED)), Err(FS_REFUSAL), "the fragment shader's refusal is not the program's");
+    assert_eq!(run(Some(FS_HAND_REFUSED)), Err(FS_HAND_REFUSAL), "the fragment shader's refusal is not the program's");
     assert_eq!(
         run(None),
         Err(PassError::Refused { pass: "nir_opt_varyings", shape: NOT_KNOWN }),
