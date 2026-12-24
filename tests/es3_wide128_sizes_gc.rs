@@ -6,13 +6,13 @@
 //! (docs/notes/gc-128bit-texture-sampling.md, docs/notes/gc-npot-repeat.md,
 //! docs/notes/gc-tiled-targets.md; Mesa 26.2.1 etnaviv).
 //!
-//! A level's plane is `align4(w) * align4(h) * 8` bytes (4x4 tiles of 8-byte
+//! A level's plane is `align16(w) * align4(h) * 8` bytes (4x4 tiles of 8-byte
 //! G32R32 texels), plane 1 starts one plane into the level, a level starts on
-//! 64 bytes, and the descriptor's stride is `align4(w) * 8`. The padding of a
+//! 64 bytes, and the descriptor's stride is `align16(w) * 8`. The padding of a
 //! tile a level does not fill is not specified; only real texels are read.
 //!
 //! - The tests that always run read the layout out of the public API
-//!   (`tiled_layout`, `second_plane_offset`, `copy_bpp`) for every size,
+//!   (`owned::layout_of`, `Layout::second_plane_offset`, `copy_bpp`) for every size,
 //!   including GL_MAX_TEXTURE_SIZE (read from `glGetIntegerv`): there only
 //!   the address arithmetic is checked, in u64 against the u32 the
 //!   descriptor holds, with no allocation (a 4096x4096 RGBA32F level 0 is
@@ -53,8 +53,9 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::{copy_bpp, second_plane_offset, tiled_layout};
+use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::wide128_sampled;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
@@ -80,15 +81,11 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
-}
-
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -265,6 +262,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -274,6 +273,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -395,42 +395,40 @@ const SIZES: [(u32, u32); 17] = [
     (64, 1),
 ];
 
-/// The padded plane layout of `w`x`h`, in u64 so that no step wraps: per level
-/// `(offset of plane 0, size of one plane)`, and the end of the copy.
-fn layout64(w: u32, h: u32, levels: u32) -> (Vec<(u64, u64)>, u64) {
-    let mut at = 0u64;
-    let mut out = Vec::new();
-    for l in 0..levels {
-        at = (at + 63) & !63;
-        let (lw, lh) = level_dims(w, h, l);
-        let plane = u64::from(align4(lw)) * u64::from(align4(lh)) * 8;
-        out.push((at, plane));
-        at += 2 * plane;
-    }
-    (out, at)
+/// The owned layout of a 128-bit 2D texture `w`x`h` with `levels` levels.
+fn owned_of(w: u32, h: u32, levels: u32) -> Layout {
+    owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA32F, w, h, 1, levels as u8).expect("an owned 128-bit layout")
+}
+
+fn align16(v: u32) -> u32 {
+    (v + 15) & !15
 }
 
 fn the_layout_of(w: u32, h: u32, levels: u32, class: &(&str, u8, u32, &str)) {
     let t = bind(class.1, w, h, levels);
     let what = format!("{} {w}x{h}", class.0);
     assert_eq!(copy_bpp(&t), 8, "{what}: a plane's texel");
-    let (off, total) = tiled_layout(w, h, 1, levels, 16);
-    let (want, end64) = layout64(w, h, levels);
-    assert!(end64 <= u64::from(u32::MAX), "{what}: the copy ({end64} bytes) fits the 32-bit addresses");
-    assert_eq!(total as u64, end64, "{what}: the copy ends after the last level's two planes");
+    let lay = owned_of(w, h, levels);
+    assert_eq!(lay.plane_bpp(), 8, "{what}: a plane's texel");
+    let total = u64::from(lay.bytes);
     for l in 0..levels {
         let (lw, lh) = level_dims(w, h, l);
-        let (at, plane) = want[l as usize];
-        assert_eq!(off[l as usize] as u64, at, "{what} level {l}: offset");
-        assert_eq!(off[l as usize] % GC_TEXDESC_LOD_ALIGN, 0, "{what} level {l}: 64-byte level");
-        assert_eq!(second_plane_offset(&t, l) as u64, plane, "{what} level {l}: plane 1 is one plane in");
+        let lv = lay.level[l as usize];
+        let plane = u64::from(lv.layer_stride);
+        assert_eq!(lv.pitch, align16(lw) * 8, "{what} level {l}: a row, 16 texels padded");
+        assert_eq!(lv.off as usize % GC_TEXDESC_LOD_ALIGN, 0, "{what} level {l}: 64-byte level");
+        assert_eq!(
+            lay.second_plane_offset(l as u8),
+            Some(lv.layer_stride),
+            "{what} level {l}: plane 1 is one plane in"
+        );
         assert_eq!(plane % 128, 0, "{what} level {l}: a plane is whole 4x4 tiles of 8-byte texels");
         assert!(plane >= u64::from(lw) * u64::from(lh) * 8, "{what} level {l}: the plane holds the texels");
         /* plane 1 and the end of the level are inside the allocation */
-        let p1 = at + plane;
-        assert!(p1 < total as u64 && p1 + plane <= total as u64, "{what} level {l}: plane 1 is inside the copy");
+        let p1 = u64::from(lv.off) + plane;
+        assert!(p1 < total && p1 + plane <= total, "{what} level {l}: plane 1 is inside the storage");
         if l + 1 < levels {
-            assert!(off[l as usize + 1] as u64 >= p1 + plane, "{what} level {l}: before the next level");
+            assert!(u64::from(lay.level[l as usize + 1].off) >= p1 + plane, "{what} level {l}: before the next level");
         }
     }
 }
@@ -452,20 +450,18 @@ fn the_planes_of_odd_and_padded_sizes_sit_one_plane_apart() {
 /// down are all 128 bytes.
 #[test]
 fn the_levels_below_a_tile_pad_to_one_tile_per_plane() {
-    let t = bind(GLES_TEXFMT_RGBA32F, 17, 9, levels_of(17, 9));
-    let planes: Vec<usize> = (0..levels_of(17, 9)).map(|l| second_plane_offset(&t, l)).collect();
-    /* 17x9 -> 20x12; 8x4 -> 8x4; 4x2, 2x1 and 1x1 -> 4x4 */
-    assert_eq!(planes, [20 * 12 * 8, 8 * 4 * 8, 128, 128, 128]);
+    let lay = owned_of(17, 9, levels_of(17, 9));
+    let planes: Vec<u32> = (0..levels_of(17, 9)).map(|l| lay.second_plane_offset(l as u8).unwrap()).collect();
+    /* 17x9 -> 32x12; 8x4 -> 16x4; 4x2, 2x1 and 1x1 -> 16x4 (a 16-texel row, one tile row) */
+    assert_eq!(planes, [32 * 12 * 8, 16 * 4 * 8, 16 * 4 * 8, 16 * 4 * 8, 16 * 4 * 8]);
 }
 
-/// The tiled stride the descriptor takes, per width: the row is `align4(w)`
-/// texels of 8 bytes.
+/// The tiled stride the descriptor takes, per width: the row is `align16(w)`
+/// texels of 8 bytes (the owned layout's horizontal padding).
 #[test]
 fn the_stride_is_the_padded_width_in_plane_texels() {
-    for (w, want) in
-        [(1u32, 32u32), (2, 32), (3, 32), (4, 32), (5, 64), (6, 64), (7, 64), (9, 96), (17, 160), (33, 288)]
-    {
-        assert_eq!(align4(w) * 8, want, "width {w}");
+    for (w, want) in [(1u32, 128u32), (2, 128), (4, 128), (5, 128), (9, 128), (16, 128), (17, 256), (33, 384)] {
+        assert_eq!(owned_of(w, 4, 1).level[0].pitch, want, "width {w}");
     }
 }
 
@@ -482,26 +478,21 @@ fn the_largest_size_does_not_overflow_the_plane_arithmetic() {
     for class in &WIDE {
         for (w, h) in [(m, m), (m, 1), (1, m), (m, m - 1), (m - 1, m)] {
             let levels = levels_of(w, h);
-            let t = bind(class.1, w, h, levels);
-            let (want, end64) = layout64(w, h, levels);
-            let (off, total) = tiled_layout(w, h, 1, levels, 16);
+            let lay = owned_of(w, h, levels);
             let what = format!("{} {w}x{h}", class.0);
-            assert_eq!(total as u64, end64, "{what}: the copy's size");
-            assert!(end64 <= u64::from(u32::MAX), "{what}: {end64} bytes fit a 32-bit address");
+            let end64 = u64::from(lay.bytes);
             for l in 0..levels {
-                let (at, plane) = want[l as usize];
-                assert_eq!(off[l as usize] as u64, at, "{what} level {l}");
-                let p1 = second_plane_offset(&t, l) as u64;
-                assert_eq!(p1, plane, "{what} level {l}");
-                assert!(at + p1 + plane <= end64, "{what} level {l}: plane 1 ends inside the copy");
-                assert!(at + p1 <= u64::from(u32::MAX), "{what} level {l}: plane 1's address");
+                let lv = lay.level[l as usize];
+                let plane = u64::from(lv.layer_stride);
+                assert_eq!(lay.second_plane_offset(l as u8), Some(lv.layer_stride), "{what} level {l}");
+                assert!(u64::from(lv.off) + 2 * plane <= end64, "{what} level {l}: plane 1 ends inside the storage");
             }
         }
-        /* the square one: level 0 alone is two planes of align4(max)^2 * 8 */
-        let plane = u64::from(align4(m)) * u64::from(align4(m)) * 8;
-        let t = bind(class.1, m, m, 1);
-        assert_eq!(second_plane_offset(&t, 0) as u64, plane, "{}: the square plane", class.0);
-        assert_eq!(tiled_layout(m, m, 1, 1, 16).1 as u64, 2 * plane, "{}: the square copy", class.0);
+        /* the square one: level 0 alone is two planes of align16(max) * align4(max) * 8 */
+        let plane = u64::from(align16(m)) * u64::from(m.div_ceil(4) * 4) * 8;
+        let lay = owned_of(m, m, 1);
+        assert_eq!(u64::from(lay.second_plane_offset(0).unwrap()), plane, "{}: the square plane", class.0);
+        assert_eq!(u64::from(lay.bytes), 2 * plane, "{}: the square storage", class.0);
     }
 }
 
@@ -612,6 +603,7 @@ fn check(class: &(&str, u8, u32, &str), (w, h): (u32, u32), levels: u32, stream:
     let float = class.1 == GLES_TEXFMT_RGBA32F;
     let d0 = descriptor(stream, 0).unwrap_or_else(|| panic!("{what}: no descriptor in slot 0"));
     let d1 = descriptor(stream, 1).unwrap_or_else(|| panic!("{what}: no companion descriptor in slot 1"));
+    let lay = owned_of(w, h, levels);
     for (p, d) in [&d0, &d1].into_iter().enumerate() {
         assert_eq!(
             d[GC_TEXDESC_CONFIG0 as usize / 4] & (0x7 | (3 << 20)),
@@ -624,8 +616,8 @@ fn check(class: &(&str, u8, u32, &str), (w, h): (u32, u32), levels: u32, stream:
             texdesc_size_width(w) | texdesc_size_height(h),
             "{what}: plane {p}: the real size, not the padded one"
         );
-        assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], align4(w) * 8, "{what}: plane {p}: stride");
-        assert_eq!(d[GC_TEXDESC_SLICE as usize / 4], align4(w) * align4(h) * 8, "{what}: plane {p}: slice");
+        assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: plane {p}: stride");
+        assert_eq!(d[GC_TEXDESC_SLICE as usize / 4], lay.level[0].layer_stride, "{what}: plane {p}: slice");
         assert_eq!(
             d[GC_TEXDESC_BASELOD as usize / 4],
             texdesc_baselod_base(0) | texdesc_baselod_max(levels - 1),
@@ -664,7 +656,10 @@ fn check(class: &(&str, u8, u32, &str), (w, h): (u32, u32), levels: u32, stream:
             continue;
         }
         let (lw, lh) = level_dims(w, h, l);
-        let plane = align4(lw) * align4(lh) * 8;
+        let lv = lay.level[l as usize];
+        let plane = lv.layer_stride;
+        assert_eq!(a0, d0[0] + lv.off, "{what}: level {l}: inside the owned storage");
+        assert_eq!(Some(a1 - a0), lay.second_plane_offset(l as u8), "{what}: level {l}: Layout::second_plane_offset");
         assert_eq!(a0 as usize % GC_TEXDESC_LOD_ALIGN, 0, "{what}: level {l}: 64-byte level");
         assert_eq!(a1, a0 + plane, "{what}: level {l}: plane 1 one padded plane into the level");
         if l + 1 < levels {
@@ -674,7 +669,7 @@ fn check(class: &(&str, u8, u32, &str), (w, h): (u32, u32), levels: u32, stream:
         let (p0, p1) = (words_at(u64::from(a0), plane as usize / 4), words_at(u64::from(a1), plane as usize / 4));
         for y in 0..lh {
             for x in 0..lw {
-                let tile = (y / 4) * (align4(lw) / 4) + x / 4;
+                let tile = (y / 4) * (lv.padded_width / 4) + x / 4;
                 let at = (tile * 16 + (y % 4) * 4 + x % 4) as usize * 2;
                 let want = texel(float, l, x, y);
                 assert_eq!([p0[at], p0[at + 1]], want[..2], "{what}: level {l}: R,G of ({x}, {y}) in plane 0");

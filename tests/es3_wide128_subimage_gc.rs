@@ -89,15 +89,22 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
+/// The owned layout of `t`, as the back end lays it out.
+fn owned_of(t: &Tex) -> yakogl::vivante::owned::Layout {
+    let ty = match t.kind {
+        Kind::D2 => GLES_TEXTYPE_2D,
+        Kind::Array => GLES_TEXTYPE_2D_ARRAY,
+        Kind::Volume => GLES_TEXTYPE_3D,
+    };
+    yakogl::vivante::owned::layout_of(ty, t.class.1, t.w, t.h, t.layers, t.levels as u8)
+        .expect("an owned 128-bit layout")
 }
 
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -274,6 +281,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -283,6 +292,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -647,13 +657,17 @@ fn check(what: &str, t: &Tex, stream: &[(u32, u32)]) {
         assert_eq!(d[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f, rnndb(t.class.3), "{what}: plane {p}: {}", t.class.3);
         assert_eq!((d[GC_TEXDESC_CONFIG0 as usize / 4] >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: plane {p}: TILED");
     }
+    let lay = owned_of(t);
     for l in 0..t.levels {
         let (lw, lh) = level_dims(t.w, t.h, l);
+        let lv = lay.level[l as usize];
         /* plane 1 follows the level's own layers: an array's every level,
          * a volume's `max(depth >> l, 1)` slices (Mesa's `lvl->depth`) */
         let layers = layers_at(t, l);
-        let plane = align4(lw) * align4(lh) * 8;
+        let plane = lv.layer_stride;
         let (a0, a1) = (d0[texdesc_lod_addr(l) as usize / 4], d1[texdesc_lod_addr(l) as usize / 4]);
+        assert_eq!(a0 - d0[texdesc_lod_addr(0) as usize / 4], lv.off, "{what}: level {l}: inside the owned storage");
+        assert_eq!(Some(a1 - a0), lay.second_plane_offset(l as u8), "{what}: level {l}: Layout::second_plane_offset");
         assert_eq!(a1, a0 + plane * layers, "{what}: level {l}: plane 1 after every layer of plane 0");
         for k in 0..layers_at(t, l) {
             let at = u64::from(plane) * u64::from(k);
@@ -661,7 +675,7 @@ fn check(what: &str, t: &Tex, stream: &[(u32, u32)]) {
                 (words_at(u64::from(a0) + at, plane as usize / 4), words_at(u64::from(a1) + at, plane as usize / 4));
             for y in 0..lh {
                 for x in 0..lw {
-                    let tile = (y / 4) * (align4(lw) / 4) + x / 4;
+                    let tile = (y / 4) * (lv.padded_width / 4) + x / 4;
                     let i = (tile * 16 + (y % 4) * 4 + x % 4) as usize * 2;
                     let want = t.model[l as usize][k as usize][(y * lw + x) as usize];
                     assert_eq!([p0[i], p0[i + 1]], want[..2], "{what}: level {l} layer {k} ({x}, {y}): R,G in plane 0");
