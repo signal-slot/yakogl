@@ -158,7 +158,9 @@ pub const GLES_WRAP_CLAMP_TO_EDGE: u8 = 2;
 pub const WRAP_CLAMP_TO_BORDER: u8 = 3;
 pub const WRAP_MIRROR_CLAMP_TO_EDGE: u8 = 4;
 
-/// `GlesTextureBind::compare_op`'s bit 4: no compare (GL_NONE).
+/// `GlesTextureBind::compare_op`'s bit 4: no compare (GL_NONE). Bit 3
+/// (a fixed-point depth texture) may be set with it (0x18): the compare is
+/// off all the same.
 pub const COMPARE_OFF: u8 = 16;
 
 /// GL internal formats and types the storage classes stand for (the
@@ -296,8 +298,9 @@ pub struct GlSampler71 {
     pub min_lod: f32,
     pub max_lod: f32,
     pub lod_bias: f32,
-    /// `GlesTextureBind::compare_op`: [`COMPARE_OFF`] or the function in
-    /// bits 0..2 (bit 3, a fixed-point depth, is the shader's)
+    /// `GlesTextureBind::compare_op`: bit 4 ([`COMPARE_OFF`]) for no compare,
+    /// else the function in bits 0..2; bit 3 (a fixed-point depth) may be
+    /// set with either and is the shader's, not the sampler's
     pub compare_op: u8,
     /// GL_TEXTURE_MAX_ANISOTROPY_EXT as Gallium keeps it (0 off)
     pub max_anisotropy: u32,
@@ -367,7 +370,8 @@ pub enum Refusal {
     WrapCode { value: u8 },
     /// a mip filter code other than 0, 1, 2
     MipFilterCode { value: u8 },
-    /// a compare function code with bits outside 0..3 and [`COMPARE_OFF`]
+    /// a compare code with bits outside 0..4, or [`COMPARE_OFF`] together
+    /// with function bits (0..2)
     CompareCode { value: u8 },
     /// CLAMP_TO_BORDER with a border colour of the other class (float on
     /// an integer format or integer on a float one)
@@ -615,12 +619,14 @@ pub fn sampler_input(s: &GlSampler71, target: Target, texfmt: u8) -> Result<Inpu
         value => return Err(Refusal::MipFilterCode { value }),
     };
     let (mut wrap_s, mut wrap_t, mut wrap_r) = (wrap_of(s.wrap_s)?, wrap_of(s.wrap_t)?, wrap_of(s.wrap_r)?);
-    // COMPARE_OFF, or a function in bits 0..2 with bit 3 (fixed point)
-    if s.compare_op != COMPARE_OFF && s.compare_op > 0xf {
+    // bit 4: compare off; bits 0..2: the function; bit 3: fixed-point depth
+    // (the shader's clamp, no sampler71 field). Off takes no function bits.
+    let off = s.compare_op & COMPARE_OFF != 0;
+    if s.compare_op > 0x1f || (off && s.compare_op & 7 != 0) {
         return Err(Refusal::CompareCode { value: s.compare_op });
     }
     // the compare applies to the depth class only (ES 3.0.6 3.8.15)
-    let compare_enabled = s.compare_op != COMPARE_OFF && texfmt == GLES_TEXFMT_R32F;
+    let compare_enabled = !off && texfmt == GLES_TEXFMT_R32F;
     let cube = target == Target::Cube;
     if cube && s.seamless {
         wrap_s = Wrap::ClampToEdge;
