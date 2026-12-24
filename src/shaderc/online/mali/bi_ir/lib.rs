@@ -449,6 +449,10 @@ pub struct Instr {
     pub branch_target: Option<u32>,
     /// `BLEND`'s render target (not printed).
     pub blend_target: u32,
+    /// Mesa's `register_format` field for an op without that modifier
+    /// (TEXC, TEXC_DUAL: their write count, `bi_count_write_registers`);
+    /// not printed, [`parse`] takes it from the destination's registers.
+    pub register_format: u8,
 }
 
 impl Instr {
@@ -465,6 +469,7 @@ impl Instr {
             flow: 0,
             branch_target: None,
             blend_target: 0,
+            register_format: 0,
         }
     }
 
@@ -511,10 +516,12 @@ impl Instr {
     /// bir.c `bi_is_regfmt_16` of the instruction's register format (a
     /// format that is not 16- or 32-bit, which Mesa refuses, reads as 32).
     fn regfmt_16(&self) -> bool {
+        let v = match self.info().mod_slot(modifier::REGISTER_FORMAT, None) {
+            Some(_) => self.mod_value(modifier::REGISTER_FORMAT, None),
+            None => self.register_format,
+        };
         matches!(
-            MODIFIERS[modifier::REGISTER_FORMAT as usize]
-                .opts
-                .get(self.mod_value(modifier::REGISTER_FORMAT, None) as usize),
+            MODIFIERS[modifier::REGISTER_FORMAT as usize].opts.get(v as usize),
             Some(&"f16") | Some(&"s16") | Some(&"u16")
         )
     }

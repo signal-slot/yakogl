@@ -20,7 +20,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use super::liveness::block_instrs;
-use super::mod_name;
+use super::{mod_name, note};
 use crate::{modifier, opc, Instr, Shader, Stage};
 
 /// `bi_instr_uses_helpers`.
@@ -75,18 +75,17 @@ pub fn mark_clauses_td(s: &mut Shader, flags: &[bool]) {
     }
     for b in 0..s.blocks.len() {
         // bi_block_terminates_helpers
-        let needed = s.blocks[b]
-            .successors
-            .iter()
-            .map_while(|x| *x)
-            .filter_map(|x| s.block_position(x))
-            .any(|p| flags[p]);
+        let needed =
+            s.blocks[b].successors.iter().map_while(|x| *x).filter_map(|x| s.block_position(x)).any(|p| flags[p]);
         let mut helpers = needed;
         for c in s.blocks[b].clauses.iter_mut().rev() {
             for i in c.tuples.iter().rev().flat_map(|t| [&t.add, &t.fma]).flatten() {
                 helpers |= instr_uses_helpers(i);
             }
             c.td = !helpers;
+            if helpers {
+                note("clause keeps helpers (no td)");
+            }
         }
     }
 }

@@ -19,7 +19,7 @@
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use super::{mod_name, num_successors};
+use super::{mod_name, note, num_successors};
 use crate::{modifier, Shader, MODIFIERS};
 
 fn pos(s: &Shader, index: u32) -> usize {
@@ -106,12 +106,18 @@ fn try_remove(s: &mut Shader, prev: Option<u32>, block: Option<u32>, next: u32, 
             }
         }
         if take {
+            note(if target == Some(block) {
+                "simple block removed (branched to)"
+            } else {
+                "simple block removed (branch inverted)"
+            });
             s.blocks[pp].instrs[li].branch_target = Some(succ);
             remove_simple_block(s, block);
             return true;
         }
     }
     if !last_is_branch && Some(pred) == prev && succ == next {
+        note("simple block removed (fallen through)");
         remove_simple_block(s, block);
         return true;
     }
@@ -149,6 +155,7 @@ fn remove_branch_to_next_block(s: &mut Shader) {
         let n = num_successors(b);
         if let Some(last) = b.instrs.last() {
             if n == 1 && last.info().branch && last.branch_target == Some(next) {
+                note("branch to the next block dropped");
                 b.instrs.pop();
             }
         }

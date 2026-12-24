@@ -24,7 +24,9 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::{fau, opc, pass, Block, Clause, Flow, Index, IndexType, Instr, Scoreboard, Shader, Swizzle, Tuple};
+use crate::{
+    fau, modifier, opc, pass, Block, Clause, Flow, Index, IndexType, Instr, Scoreboard, Shader, Swizzle, Tuple,
+};
 use crate::{MODIFIERS, NUM_SLOTS, OPS};
 
 /// Why a text does not read: the line (from 1) and what is wrong.
@@ -219,10 +221,12 @@ pub fn instr(line: &str) -> R<Instr> {
         None => (None, body),
     };
     let mut dest = Vec::new();
+    let mut dest_regs = Vec::new();
     if let Some(d) = dests {
         for item in d.split(", ") {
             let r = read_operand(item, &[])?;
             dest.push(r[0].0);
+            dest_regs.push(r[0].1);
         }
     }
     // the branch target is last
@@ -245,7 +249,17 @@ pub fn instr(line: &str) -> R<Instr> {
     cands.sort_by(|a, b| OPS[*b as usize].name.len().cmp(&OPS[*a as usize].name.len()));
     for op in cands {
         match instr_as(op, &head[OPS[op as usize].name.len()..], tail, &dest, target) {
-            Ok(i) => return Ok(i),
+            Ok(mut i) => {
+                // TEXC's register format is no modifier of it: four
+                // registers written are a 32-bit format (lib.rs)
+                if matches!(i.op, opc::TEXC | opc::TEXC_DUAL)
+                    && i.imm("sr_count_2") == 0
+                    && dest_regs.first() == Some(&4)
+                {
+                    i.register_format = modifier_value(modifier::REGISTER_FORMAT, "f32");
+                }
+                return Ok(i);
+            }
             Err(e) => errors.push(format!("{}: {e}", OPS[op as usize].name)),
         }
     }
@@ -582,4 +596,8 @@ pub fn shader(text: &str) -> Result<Shader, ParseError> {
         }
     }
     Ok(s)
+}
+
+fn modifier_value(m: u8, opt: &str) -> u8 {
+    MODIFIERS[m as usize].value(opt).unwrap_or(0)
 }

@@ -38,12 +38,10 @@ use alloc::vec::Vec;
 
 use super::liveness::{dce_post_ra, liveness_ins, postra_liveness};
 use super::{
-    bit64, build, can_replace_with_csel, csel_from_mux, float_controls, is_equiv, is_staging_src, is_word_equiv, mask64,
-    reconverge_branches, replace_src, set_opcode, Options, MESA_NULL,
+    bit64, build, can_replace_with_csel, csel_from_mux, float_controls, is_equiv, is_staging_src, is_word_equiv,
+    mask64, note, reconverge_branches, replace_src, set_opcode, Options, MESA_NULL,
 };
-use crate::{
-    modifier, opc, pass, Clause, Flow, Index, IndexType, Instr, MessageType, Shader, Size, Swizzle, Tuple,
-};
+use crate::{modifier, opc, pass, Clause, Flow, Index, IndexType, Instr, MessageType, Shader, Size, Swizzle, Tuple};
 
 /// `BIFROST_SLOT_ELDEST_DEPTH`, `BIFROST_SLOT_ELDEST_COLOUR` (bifrost.h).
 const SLOT_ELDEST_DEPTH: u8 = 6;
@@ -333,6 +331,9 @@ fn update_fau(c: &ClauseState, t: &mut TupleState, ins: &Instr, fma: bool, destr
         } else if src.ty == IndexType::Constant {
             // no need to reserve space for a fast zero
             if src.value == 0 && fma && reads_zero(ins) {
+                if destructive {
+                    note("fast #0 on the FMA");
+                }
                 continue;
             }
             // #0 of a branch is the PC-relative offset to its target
@@ -345,6 +346,7 @@ fn update_fau(c: &ClauseState, t: &mut TupleState, ins: &Instr, fma: bool, destr
             if destructive {
                 debug_assert!(mergable);
                 if pcrel {
+                    note("PC-relative constant");
                     t.pcrel_idx = count as u32;
                 }
             } else if !mergable {
@@ -494,6 +496,7 @@ fn merge_pairs(consts: &mut [ConstState; 8], merged: &mut [u64; 8], pcrel_pair: 
         let mut idx = None;
         for (s, m) in merged.iter().enumerate().take(merge_count) {
             if *m == val && *pcrel_pair != s as u32 {
+                note("constant pair shared");
                 idx = Some(s);
                 break;
             }
@@ -513,7 +516,12 @@ fn merge_pairs(consts: &mut [ConstState; 8], merged: &mut [u64; 8], pcrel_pair: 
 }
 
 /// `bi_merge_singles`.
-fn merge_singles(consts: &mut [ConstState; 8], pairs: &mut [u64; 8], mut pair_count: usize, pcrel_pair: &mut u32) -> usize {
+fn merge_singles(
+    consts: &mut [ConstState; 8],
+    pairs: &mut [u64; 8],
+    mut pair_count: usize,
+    pcrel_pair: &mut u32,
+) -> usize {
     let mut pending = false;
     let mut pending_pcrel = false;
     let mut pending_single = 0u32;
@@ -528,6 +536,7 @@ fn merge_singles(consts: &mut [ConstState; 8], pairs: &mut [u64; 8], mut pair_co
             let hi = (p >> 32) as u32 == val;
             let m = (lo || hi) && *pcrel_pair != i as u32;
             if m && !c.pcrel {
+                note("single constant in a pair");
                 idx = Some(i);
                 break;
             }
@@ -537,6 +546,7 @@ fn merge_singles(consts: &mut [ConstState; 8], pairs: &mut [u64; 8], mut pair_co
             None => {
                 let i = pair_count;
                 if pending && pending_single != val {
+                    note("two single constants paired");
                     let pcrel = pending_pcrel || c.pcrel;
                     if pcrel {
                         *pcrel_pair = i as u32;
@@ -556,6 +566,7 @@ fn merge_singles(consts: &mut [ConstState; 8], pairs: &mut [u64; 8], mut pair_co
         c.word_idx = idx as u32;
     }
     if pending {
+        note("single constant alone");
         if pending_pcrel {
             *pcrel_pair = pair_count as u32;
         }
@@ -589,6 +600,7 @@ fn apply_constant_modifiers(
     if *pcrel_idx == 0 && (tuple_count == 5 || tuple_count == 8) {
         constant_count = constant_count.max(2);
         *pcrel_idx = 1;
+        note("PC-relative constant out of EC0 (5 or 8 tuples)");
         swap_constants(consts, pairs, 0);
     }
     let mut i = start;
@@ -607,11 +619,13 @@ fn apply_constant_modifiers(
             let m1 = (16 + a1 - b1) & 0xf;
             swap = m1 != 0 && m1 < 8;
             if last && swap {
+                note("constant M1 forced to 0 by the word after");
                 pairs[i + 1] |= pairs[i] & (0xf << 60);
                 swap = false;
             }
         }
         if swap {
+            note("constant pair swapped for M1");
             swap_constants(consts, pairs, i);
         }
         i += 2;
@@ -702,6 +716,15 @@ impl Sched<'_> {
         let mut prev_msg: Option<usize> = None;
         for i in (0..n).rev() {
             let ins = &self.arena[i];
+            if ins.op == opc::TEXC_DUAL {
+                note("TEXC_DUAL");
+            }
+            if ins.op == opc::TEXC && ins.count_write(0) == 4 {
+                note("TEXC writing four registers");
+            }
+            if ins.op == opc::DISCARD_F32 {
+                note("DISCARD.f32");
+            }
             for (s, src) in ins.src.iter().enumerate() {
                 if src.ty != IndexType::Register {
                     continue;
@@ -829,11 +852,11 @@ impl Sched<'_> {
             return false;
         }
         if self.numerically_incompatible(c, ins) {
+            note("flush-to-zero mode conflict");
             return false;
         }
-        let hits = |reg: u32, nr: u32| {
-            c.accesses.iter().any(|idx| (0..nr).any(|d| is_equiv(&Index::reg(reg + d), idx)))
-        };
+        let hits =
+            |reg: u32, nr: u32| c.accesses.iter().any(|idx| (0..nr).any(|d| is_equiv(&Index::reg(reg + d), idx)));
         if info.sr_write {
             for d in 0..ins.dest.len() {
                 let nr = ins.count_write(d);
@@ -853,11 +876,13 @@ impl Sched<'_> {
         }
         if let Some(a) = t.add {
             if !ins.dest.is_empty() && has_staging_passthrough_hazard(&ins.dest[0], &self.arena[a]) {
+                note("staging passthrough hazard");
                 return false;
             }
         }
         if let Some(p) = t.prev {
             if self.has_cross_passthrough_hazard(&tuples[p], ins) {
+                note("cross-tuple passthrough hazard");
                 return false;
             }
         }
@@ -872,6 +897,9 @@ impl Sched<'_> {
         if total_srcs > if can_spill_to_moves { 4 } else { 3 } {
             return false;
         }
+        if total_srcs == 4 {
+            note("a fourth read allowed (to be spilled)");
+        }
         let mut succ_reads = 0;
         if !ins.dest.is_empty() {
             let t1 = match t.add {
@@ -880,10 +908,8 @@ impl Sched<'_> {
             };
             succ_reads = count_succ_reads(&ins.dest[0], &t1, &t.prev_reads[..t.nr_prev_reads]);
         }
-        if total_writes as i32 > 4 - succ_reads as i32 {
-            return false;
-        }
-        true
+        // the successor must satisfy R + W <= 4
+        total_writes as i32 <= 4 - succ_reads as i32
     }
 
     /// `bi_instr_cost`.
@@ -950,6 +976,7 @@ impl Sched<'_> {
 
     /// `bi_lower_cubeface`.
     fn lower_cubeface(&mut self, t: &mut TupleState) -> usize {
+        note("lower CUBEFACE");
         let a = t.add.unwrap();
         let p = self.arena[a].clone();
         let cube1 = build(opc::CUBEFACE1, &[p.dest[0]], &[p.src[0], p.src[1], p.src[2]]);
@@ -966,6 +993,7 @@ impl Sched<'_> {
     /// `bi_lower_atom_c`, `bi_lower_atom_c1`, `bi_lower_atom_c_64`,
     /// `bi_lower_atom_c1_64`.
     fn lower_atom(&mut self, t: &mut TupleState, one: bool, wide: bool) -> usize {
+        note("lower ATOM_RETURN");
         let a = t.add.unwrap();
         let p = self.arena[a].clone();
         let (ret, plain) = match (one, wide) {
@@ -998,6 +1026,7 @@ impl Sched<'_> {
 
     /// `bi_lower_seg_add`.
     fn lower_seg_add(&mut self, t: &mut TupleState) -> usize {
+        note("lower SEG_ADD.i64");
         let a = t.add.unwrap();
         let p = self.arena[a].clone();
         let mut fma = build(opc::SEG_ADD, &[p.dest[0]], &[p.src[0]]);
@@ -1014,6 +1043,7 @@ impl Sched<'_> {
 
     /// `bi_lower_dtsel`.
     fn lower_dtsel(&mut self, t: &mut TupleState) -> usize {
+        note("lower DTSEL_IMM");
         let a = t.add.unwrap();
         let tmp = Index::ssa(*self.next_ssa);
         *self.next_ssa += 1;
@@ -1048,6 +1078,7 @@ impl Sched<'_> {
         }
         if !fma && t.nr_prev_reads > 3 {
             debug_assert_eq!(t.nr_prev_reads, 4);
+            note("spill a fourth read to a move");
             let src = t.prev_reads[0];
             let mov = build(opc::MOV_I32, &[src], &[src]);
             self.pop_instr(c, t, &mov, live_after_temp, fma);
@@ -1059,9 +1090,11 @@ impl Sched<'_> {
         let ins = self.arena[idx].clone();
         self.pop_instr(c, t, &ins, live_after_temp, fma);
         if ins.op == opc::IADD_U32 && fma {
+            note("+IADD.u32 as *IADDC.i32");
             let iaddc = build(opc::IADDC_I32, &[ins.dest[0]], &[ins.src[0], ins.src[1], Index::imm(0)]);
             return Some(self.push(iaddc));
         } else if fma && can_replace_with_csel(&ins) {
+            note("+MUX as *CSEL");
             let csel = csel_from_mux(&ins, false);
             return Some(self.push(csel));
         }
@@ -1126,15 +1159,22 @@ impl Sched<'_> {
                     cl.message = Some(a);
                     if !self.is_blend {
                         match self.arena[a].op {
-                            opc::ATEST => cl.dependencies |= 1 << SLOT_ELDEST_DEPTH,
+                            opc::ATEST => {
+                                note("ATEST waits for depth");
+                                cl.dependencies |= 1 << SLOT_ELDEST_DEPTH
+                            }
                             opc::LD_TILE => {
+                                note("LD_TILE waits");
                                 if cl.message_type == MessageType::ZStencil {
                                     cl.dependencies |= 1 << SLOT_ELDEST_DEPTH;
                                 } else {
                                     cl.dependencies |= 1 << SLOT_ELDEST_COLOUR;
                                 }
                             }
-                            opc::ST_TILE => cl.dependencies |= 1 << SLOT_ELDEST_COLOUR,
+                            opc::ST_TILE => {
+                                note("ST_TILE waits");
+                                cl.dependencies |= 1 << SLOT_ELDEST_COLOUR
+                            }
                             opc::BLEND => {
                                 cl.dependencies |= 1 << SLOT_ELDEST_DEPTH;
                                 cl.dependencies |= 1 << SLOT_ELDEST_COLOUR;
@@ -1165,17 +1205,22 @@ impl Sched<'_> {
             let some = (0..self.count).find(|&i| self.worklist[i]);
             let not_last = some.is_some_and(|i| must_not_last(&self.arena[i]));
             let insert_empty = ts.last && not_last;
+            if insert_empty && f.is_none() && ts.add.is_none() {
+                note("empty last tuple");
+            }
             if !(f.is_some() || ts.add.is_some() || insert_empty) {
                 break;
             }
             cl.tuple_count += 1;
             if !space_for_more_constants(&cs) {
+                note("clause ends for its constants");
                 break;
             }
             prev_reads = ts.reg.reads;
             nr_prev_reads = ts.reg.nr_reads;
             cs.tuple_count += 1;
             if cl.tuple_count >= 8 {
+                note("8-tuple clause");
                 break;
             }
         }
@@ -1191,6 +1236,7 @@ impl Sched<'_> {
             for k in cl.tuples[i].instrs() {
                 rewrite_zero(&mut self.arena[k], false);
             }
+            note("tuple reading only #0 through the FAU");
             st.constant_count = 0;
         }
         let mut pairs = [0u64; 8];
@@ -1212,6 +1258,12 @@ impl Sched<'_> {
         let last = cl.tuples[MAX - 1].add;
         let next_clause_prefetch = last.is_none_or(|l| self.arena[l].op != opc::JUMP);
         let ftz = cs.ftz == Ftz::Enable;
+        if ftz {
+            note("flush-to-zero clause");
+        }
+        if !next_clause_prefetch {
+            note("no prefetch after JUMP");
+        }
         // move to the front, then the passthroughs between tuples, forwards
         let slots: Vec<Slot> = cl.tuples[MAX - tc..].to_vec();
         for t in 1..tc {
@@ -1263,6 +1315,7 @@ fn add_nop_for_atest(s: &mut Shader) {
     if deps & ((1 << SLOT_ELDEST_DEPTH) | (1 << SLOT_ELDEST_COLOUR)) == 0 {
         return;
     }
+    note("NOP clause for ATEST");
     let mut c = Clause::new();
     c.flow_control = Flow::Nbtb;
     c.next_clause_prefetch = true;
@@ -1273,6 +1326,9 @@ fn add_nop_for_atest(s: &mut Shader) {
 /// `bi_schedule`: every block, then `bi_opt_dce_post_ra` and
 /// `bi_add_nop_for_atest`.
 pub fn schedule(s: &mut Shader, opts: Options) -> Result<(), String> {
+    if s.blocks.len() > 1 {
+        note("several blocks");
+    }
     let (_, live_out) = postra_liveness(s);
     let is_blend = s.is_blend;
     // no SSA value is left after register allocation: the DTSEL
@@ -1317,6 +1373,7 @@ pub fn schedule(s: &mut Shader, opts: Options) -> Result<(), String> {
         blk.scheduled = true;
         if reconverge_branches(s, &s.blocks[b]) {
             if let Some(c) = s.blocks[b].clauses.last_mut() {
+                note("reconverging last clause");
                 c.flow_control = Flow::NbtbUnconditional;
             }
         }

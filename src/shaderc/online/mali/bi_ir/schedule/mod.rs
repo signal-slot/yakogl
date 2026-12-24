@@ -95,6 +95,17 @@ pub fn schedule_with(s: &mut Shader, opts: Options) -> Result<(), String> {
     Ok(())
 }
 
+/// Records which scheduler paths a program takes (the tests' coverage
+/// list of the reference programs); nothing outside the tests.
+#[cfg(test)]
+pub(crate) fn note(feature: &'static str) {
+    tests::note(feature);
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+pub(crate) fn note(_feature: &'static str) {}
+
 /// `bi_null()`: zero-initialised, so its swizzle is `H00` (printed
 /// `_.h00`), unlike [`Index::NULL`].
 pub(crate) const MESA_NULL: Index = Index { swizzle: Swizzle::H00, ..Index::NULL };

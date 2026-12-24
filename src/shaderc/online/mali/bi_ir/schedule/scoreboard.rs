@@ -16,8 +16,8 @@ use alloc::collections::VecDeque;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::mask64;
 use super::sched::must_message;
+use super::{mask64, note};
 use crate::{opc, Block, Clause, IndexType, Instr, MessageType, Scoreboard, Shader, NUM_SLOTS};
 
 const NUM_GENERAL_SLOTS: u32 = 6;
@@ -109,12 +109,14 @@ fn set_dependencies(c: &mut Clause, st: &mut Scoreboard) {
             st.write[slot] = 0;
             st.read[slot] = 0;
             deps |= 1 << slot;
+            note("scoreboard dependency");
         }
-        for slot in 0..NUM_SLOTS {
-            if st.read[slot] & written == 0 {
+        for read in st.read.iter_mut() {
+            if *read & written == 0 {
                 continue;
             }
-            st.read[slot] = 0;
+            *read = 0;
+            note("staging barrier");
             barrier = true;
         }
     }
@@ -123,6 +125,7 @@ fn set_dependencies(c: &mut Clause, st: &mut Scoreboard) {
             deps |= 1 << SLOT_SERIAL;
         }
         if m.op == opc::BARRIER {
+            note("BARRIER waits for all");
             deps |= ((1u32 << NUM_GENERAL_SLOTS) - 1) as u8;
         }
     }
@@ -141,6 +144,9 @@ fn block_update(blocks: &mut [Block], preds: &[Vec<usize>], b: usize) -> bool {
     }
     let blk = &mut blocks[b];
     let mut state = blk.scoreboard_in;
+    if state != Scoreboard::default() {
+        note("scoreboard state from a predecessor");
+    }
     for c in &mut blk.clauses {
         set_dependencies(c, &mut state);
         push_clause(&mut state, c);

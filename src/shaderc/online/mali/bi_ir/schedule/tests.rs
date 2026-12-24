@@ -22,6 +22,16 @@ use yakogl_mali_bifrost_isa::clause::{pack_program, Target};
 
 use crate::*;
 
+std::thread_local! {
+    static COVER: core::cell::RefCell<BTreeMap<&'static str, Vec<String>>> = Default::default();
+    static NOTES: core::cell::RefCell<std::collections::BTreeSet<&'static str>> = Default::default();
+}
+
+/// The scheduler paths a program takes (super::note).
+pub(super) fn note(feature: &'static str) {
+    NOTES.with(|n| n.borrow_mut().insert(feature));
+}
+
 /// The Mali-G31's GPU_ID (tools/mali/drm_shim_ref.sh --gpu g31).
 const G31: u32 = 0x7093_0000;
 
@@ -67,6 +77,12 @@ fn check(stem: &str, postra: &str, sched: &str, code: &[u8]) -> Result<(), Strin
     s.stage = if stem.ends_with(".fs") { Stage::Fragment } else { Stage::Vertex };
     s.is_blend = false;
     schedule::schedule(&mut s).map_err(|e| format!("schedule: {e}"))?;
+    let notes: Vec<&'static str> = NOTES.with(|n| core::mem::take(&mut *n.borrow_mut())).into_iter().collect();
+    COVER.with(|c| {
+        for f in notes {
+            c.borrow_mut().entry(f).or_insert_with(Vec::new).push(stem.to_string());
+        }
+    });
     let printed = print::shader(&s);
     if printed != sched {
         return Err(format!("print: {}", first_diff(sched, &printed)));
@@ -90,6 +106,7 @@ fn check(stem: &str, postra: &str, sched: &str, code: &[u8]) -> Result<(), Strin
 
 /// Every non-empty program of a directory: (programs checked, failures).
 fn run(dir: &Path) -> (usize, Vec<(String, String)>) {
+    COVER.with(|c| c.borrow_mut().clear());
     let codes: BTreeMap<String, String> = refs(dir, ".code").into_iter().collect();
     let scheds: BTreeMap<String, String> = refs(dir, ".sched.bir").into_iter().collect();
     let mut fails = Vec::new();
@@ -115,6 +132,7 @@ fn run(dir: &Path) -> (usize, Vec<(String, String)>) {
 #[test]
 fn mesa_postra_prints_schedule_to_mesa() {
     let (n, fails) = run(&v7_dir());
+    print_cover();
     let list: Vec<String> = fails.iter().map(|(s, e)| format!("{s}: {e}")).collect();
     assert!(fails.is_empty(), "{} of {n} programs:\n{}", fails.len(), list.join("\n"));
     assert!(n >= 63, "{n} programs");
@@ -127,6 +145,7 @@ fn mesa_postra_sweep_schedules_to_mesa() {
         return;
     };
     let (n, fails) = run(Path::new(&dir));
+    print_cover();
     // the count of each first failure, by its kind and text without the
     // program's own numbers
     let mut kinds: BTreeMap<String, (usize, String)> = BTreeMap::new();
@@ -141,4 +160,13 @@ fn mesa_postra_sweep_schedules_to_mesa() {
     let list: Vec<String> = fails.iter().map(|(s, e)| format!("{s}: {e}")).collect();
     assert!(fails.is_empty(), "{} of {n} programs:\n{}", fails.len(), list.join("\n"));
     println!("{n} programs");
+}
+
+/// Per scheduler path: how many programs take it, and the first few.
+fn print_cover() {
+    COVER.with(|c| {
+        for (f, stems) in c.borrow().iter() {
+            println!("cover {:5}  {f}  ({})", stems.len(), stems.iter().take(3).cloned().collect::<Vec<_>>().join(" "));
+        }
+    });
 }
