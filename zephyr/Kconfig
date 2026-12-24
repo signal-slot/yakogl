@@ -234,6 +234,18 @@ config YAKOGL_VIVANTE_ST
 	  a line width clamped to [1, 1]. Off by default; the DK images'
 	  board files select it, every other board's image leaves it off.
 
+config YAKOGL_VIVANTE_IMX8MN
+	bool "Vivante: the i.MX 8M Nano's GC7000UL profile (the crate's vivante-imx8mn feature)"
+	depends on YAKOGL_GPU_VIVANTE && !YAKOGL_VIVANTE_ST
+	default n
+	help
+	  The Vivante back end's active profile is the i.MX 8M Nano's
+	  GC7000UL (model 0x7000, revision 0x6203, NXP's gc7000ULN_v122; the
+	  8M Nano EVK, issue #7) instead of the i.MX8MP's revision 0x6204:
+	  its ids and its backend name; every limit and bit the back end
+	  reads is the i.MX8MP's (docs/notes/imx8mn-gc-differences.md). Off
+	  by default; the 8M Nano EVK's images select it.
+
 config YAKOGL_GC_POOL_NO_REUSE
 	bool "GC7000: never reuse freed GPU memory (a measurement; leaks)"
 	depends on YAKOGL_GPU_VIVANTE

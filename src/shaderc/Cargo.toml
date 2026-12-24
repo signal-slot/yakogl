@@ -47,6 +47,8 @@ gpu-mali = ["yakogl-core/gpu-mali"]
 mali-shader-nir = ["gpu-mali"]
 # The STM32MP257F's part: the selector's literal options follow its profile.
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st"]
+# The i.MX 8M Nano's part: the selector's literal options follow its profile.
+vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn"]
 # Host tests: std, the Mesa reference table unless `no-shader-table`
 # (build.rs), the compiler's test lock and its test hooks.
 host-test = ["yakogl-core/host-test"]

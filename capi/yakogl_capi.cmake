@@ -261,6 +261,11 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_VIVANTE_ST)
     list(APPEND _features "vivante-st")
   endif()
+  # The Vivante back end's i.MX 8M Nano profile (the crate's
+  # `vivante-imx8mn`), a global too (Kconfig YAKOGL_VIVANTE_IMX8MN).
+  if(YAKOGL_VIVANTE_IMX8MN)
+    list(APPEND _features "vivante-imx8mn")
+  endif()
   # Any other crate feature, comma or semicolon separated (a global, empty by
   # default): tools/cts/host-deqp-run.sh's EXTRA_FEATURES for an opt-in feature
   # that has no option of its own yet.

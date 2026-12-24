@@ -218,6 +218,13 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_VIVANTE_ST OFF)
   endif()
+  # The Vivante back end's i.MX 8M Nano profile (the crate's
+  # `vivante-imx8mn` feature), off unless the image selects it.
+  if(CONFIG_YAKOGL_VIVANTE_IMX8MN)
+    set(YAKOGL_VIVANTE_IMX8MN ON)
+  else()
+    set(YAKOGL_VIVANTE_IMX8MN OFF)
+  endif()
 
   # ---- the C part: the Zephyr OSAL + the ABI/FFI layout pins ---------------------
   # The in-process compiler is lent its working region by a static this file
