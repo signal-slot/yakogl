@@ -37,6 +37,9 @@ report-es2 = ["yakogl-shaderc/report-es2", "yakogl-shaderc-nir?/report-es2"]
 mali-shader-nir = ["yakogl-shaderc/mali-shader-nir", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/mali-shader-nir"]
 # The old walks alone (the library's feature of that name; mali_snir_cfg.rs).
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-nir?/mali-old-walks"]
+# The arch-7 (Bifrost) compile in the product (snir/product_bifrost.rs): the
+# shader NIR's translation and passes, the Bifrost selection and BIR.
+mali-bifrost = ["mali-shader-nir", "dep:yakogl-mali-bi-ir"]
 # What yakogl-shaderc needs of a Mali build, so that a build of this
 # package alone names its features as the library's does (`cargo test -p
 # yakogl-shaderc-mali --no-default-features --features
@@ -57,7 +60,7 @@ yakogl-shaderc-nir = { path = "../nir", optional = true }
 yakogl-mali-isa = { path = "isa" }
 # Mesa's BIR, which the Bifrost selection (snir/select_bifrost.rs) writes and
 # the Bifrost compile (snir/compile_bifrost.rs) takes to the clause bytes:
-# host tests only, until the Bifrost back end is a product path.
+# host tests, and the product's arch-7 compile (`mali-bifrost`).
 yakogl-mali-bi-ir = { path = "bi_ir", optional = true }
 
 # The tests hold a record's pushed words to the frame builder's two

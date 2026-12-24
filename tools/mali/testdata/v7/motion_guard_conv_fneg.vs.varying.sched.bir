@@ -1,0 +1,16 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r1:r2:r3 = LEA_ATTR_IMM.u32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	*         r0 = FMA.f32 fau.x.neg, t, fau.x.neg
+	+ NOP
+	* NOP
+	+         ST_CVT.u32 r0, r1, r2, r3
+
+}
+slot 0 reads: r0
+
+

@@ -1,0 +1,77 @@
+
+block0 {
+id(0) nbb td
+	*         _.h00 = FMA.f32 r1, fau.x, fau.x
+	+ NOP
+	*         _.h00 = FMA.f32 t0, fau.y, t.neg
+	+         r1 = F32_TO_S32.rtz t
+	* NOP
+	+         _.h00 = IABS.s32 t1
+	*         r2 = RSHIFT_OR.i32 t1, t, fau.x.b0
+	+ NOP
+	*         _.h00 = CSEL.s32.gt r1, fau.y, r1, fau.y
+	+ NOP
+	*         r3 = CSEL.s32.lt t0, fau.x, t0, fau.x
+	+ NOP
+	*         r0 = FMA.f32 r0, fau.x, fau.x
+	+ NOP
+ffffffff00000001 418000003f000000 
+
+id(0) nbb td
+	*         _.h00 = FMA.f32 r0, fau.x, t.neg
+	+         r0 = F32_TO_S32.rtz t
+	*         r2 = IMUL.i32 r3, r2
+	+         _.h00 = IABS.s32 t1
+	*         r3 = RSHIFT_OR.i32 t1, t, fau.x.b0
+	+ NOP
+	*         _.h00 = CSEL.s32.gt r0, fau.y, r0, fau.y
+	+ NOP
+	*         _.h00 = CSEL.s32.lt t0, fau.x, t0, fau.x
+	+ NOP
+	*         r3 = IMUL.i32 t0, r3
+	+ NOP
+	*         r4 = MOV.i32 fau.y
+	+         r5 = MOV.i32 fau.x
+	* NOP
+	+         r4:r5:r6:r7 = TEXC.skip.lod_mode r4:r5, r3, r2, fau.y, sr_count:2, sr_count_2:0
+10000000001 ce1a680000000000 ffffffff41800000 
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         _.h00 = F32_TO_S32.rtz fau.x
+	*         _.h00 = MOV.i32 t
+	+         _.h00 = MOV.i32 t1
+	*         r2 = MOV.i32 t0
+	+         r3 = MOV.i32 t1
+	* NOP
+	+         r2:r3:r4:r5 = TEXC.skip.lod_mode r2:r3, r0, r1, fau.y, sr_count:2, sr_count_2:0
+3e1a680000000000 
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         _.h00 = U32_TO_F32 r7
+	*         r4 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         r60 = ATEST r60, t0, fau.x
+3b80808100000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         _.h00 = U32_TO_F32 r6
+	*         r5 = FMA.f32 t1, fau.y, t.neg
+	+         _.h00 = U32_TO_F32 r2
+	*         r0 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	*         r2 = MOV.i32 r5
+	+         _.h00 = U32_TO_F32 r3
+	*         r1 = FMA.f32 t1, fau.y, t.neg
+	+         r3 = MOV.i32 r4
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+3b80808100000000 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+
