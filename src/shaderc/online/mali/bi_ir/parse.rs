@@ -597,6 +597,18 @@ fn block(ls: &mut Lines) -> R<Block> {
 
 /// A whole print (`bi_print_shader`'s text) as a program; the shader-level
 /// fields ([`Shader::gpu_id`], ...) are the caller's.
+///
+/// What the selection knows and the print does not hold is guessed:
+/// - [`Shader::ssa_alloc`]: one past the largest SSA value of the program.
+///   Mesa's may be larger (values a pass removed); new values are numbered
+///   from it, and register allocation renumbers them all by first
+///   appearance (`bi_squeeze_index`) before it allocates. What reads its
+///   size is the dependency set of `bi_analyze_helper_requirements`, whose
+///   reach a branch's constant operand can exceed.
+/// - [`Block::loop_header`] (set on a loop's continue block,
+///   bifrost_compile.c:3751): a block with a predecessor at or after it in
+///   layout order, which is that block in Mesa's structured emission.
+/// - [`Instr::scheduling_barrier`]: no NOP of a print is taken as one.
 pub fn shader(text: &str) -> Result<Shader, ParseError> {
     let body = text.strip_suffix('\n').unwrap_or(text);
     let mut ls = Lines { lines: body.split('\n').collect(), at: 0 };
@@ -607,6 +619,23 @@ pub fn shader(text: &str) -> Result<Shader, ParseError> {
             Ok(b) => s.blocks.push(b),
             Err(what) => return Err(ParseError { line: ls.at.max(start + 1), what }),
         }
+    }
+    for b in &s.blocks {
+        for i in b
+            .instrs
+            .iter()
+            .chain(b.clauses.iter().flat_map(|c| c.tuples.iter()).flat_map(|t| [&t.fma, &t.add]).flatten())
+        {
+            for x in i.dest.iter().chain(i.src.iter()) {
+                if x.is_ssa() {
+                    s.ssa_alloc = s.ssa_alloc.max(x.value + 1);
+                }
+            }
+        }
+    }
+    for p in 0..s.blocks.len() {
+        let header = s.blocks[p].predecessors.iter().filter_map(|&i| s.block_position(i)).any(|q| q >= p);
+        s.blocks[p].loop_header = header;
     }
     Ok(s)
 }

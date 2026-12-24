@@ -14,31 +14,10 @@
 //! reads the source with its modifiers, and the instruction reads the copy
 //! with the same modifiers, as `bi_replace_src` keeps them).
 
-use super::{is_staging_src, replace_src, Ctx};
+use super::Ctx;
+use crate::bir::{is_staging_src, replace_src};
+use crate::schedule::sched::reads_zero;
 use crate::{opc, Index, IndexType, Instr};
-
-/// :636-655 `bi_fma_atomic`.
-fn fma_atomic(op: u16) -> bool {
-    matches!(
-        op,
-        opc::ATOM_C_I32
-            | opc::ATOM_C_I64
-            | opc::ATOM_C1_I32
-            | opc::ATOM_C1_I64
-            | opc::ATOM_C1_RETURN_I32
-            | opc::ATOM_C1_RETURN_I64
-            | opc::ATOM_C_RETURN_I32
-            | opc::ATOM_C_RETURN_I64
-            | opc::ATOM_POST_I32
-            | opc::ATOM_POST_I64
-            | opc::ATOM_PRE_I64
-    )
-}
-
-/// :657-661 `bi_reads_zero`.
-fn reads_zero(i: &Instr) -> bool {
-    !(fma_atomic(i.op) || i.op == opc::IMULD)
-}
 
 /// :2057-2107 `bi_check_fau_src`.
 fn check_fau_src(i: &Instr, s: usize, constants: &mut [u32; 2], cwords: &mut usize, fau: &mut Index) -> bool {
