@@ -576,9 +576,9 @@ fn mark_interference(
         }
         if !is_blend && ins.op == opc::BLEND {
             let clobber = mask64(16, 0) | (1u64 << preload::BLEND_LINK);
-            for i in 0..node_count {
-                if live[i] != 0 {
-                    l.affinity[i] &= !clobber;
+            for (aff, lv) in l.affinity.iter_mut().zip(live.iter()).take(node_count) {
+                if *lv != 0 {
+                    *aff &= !clobber;
                 }
             }
         }
