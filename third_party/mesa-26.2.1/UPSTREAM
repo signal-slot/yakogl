@@ -20,6 +20,7 @@ licence-files: docs/license.rst, licenses/MIT
 generated: driver/src/v3d/generated/v3d_packet_v42_pack.h and driver/src/v3d/generated/util/format/u_format_gen.h, by the two commands under "Used by" below;
            driver/src/pvr/generated/csbgen/rogue/{cr,ipf,pbestate,pds,ppp,texstate,vdm}.h, by the csbgen command under "Used by" below;
            src/mali/genxml/v10.rs and v10_cases.rs, by our tools/mali/gen_pack_rs.py on src/panfrost/genxml/v10.xml (under "Used by" below);
+           src/mali/genxml/v7.rs, v7_cases.rs and shared.rs, by our tools/mali/gen_pack_rs.py on src/panfrost/genxml/v7.xml and v10.xml (under "Used by" below);
            Mesa's v10_pack.h, by Mesa's gen_pack.py, in the build directory of src/mali/genxml/mesa_tests.rs only;
            src/shaderc/online/mali/isa/v10.rs, by our tools/mali/gen_isa_rs.py on src/panfrost/compiler/kraid/isa-v9-v14.xml and src/panfrost/compiler/bifrost/valhall/ISA.xml (under "Used by" below)
 patches: none
@@ -95,8 +96,10 @@ Used by (our adapters, outside third_party/):
                              generator input only: our generated
                              src/mali/genxml/v10.rs (the Mali-G610's
                              descriptor and command-stream packers) and
-                             v10_cases.rs (their cross-check cases):
-                               python3 tools/mali/gen_pack_rs.py rust  src/panfrost/genxml/v10.xml
+                             v10_cases.rs (their cross-check cases), made
+                             with v7.xml beside it (what both state
+                             identically is in shared.rs, see v7.xml below):
+                               python3 tools/mali/gen_pack_rs.py rust  src/panfrost/genxml/v10.xml src/panfrost/genxml/v7.xml
                                python3 tools/mali/gen_pack_rs.py cases src/panfrost/genxml/v10.xml
                              (tools/check.sh regenerates both and requires
                              the committed bytes)
@@ -130,10 +133,19 @@ Used by (our adapters, outside third_party/):
                              test data of src/shaderc/online/mali/isa/tests.rs
   src/panfrost/genxml/v7.xml
                              generator input only, for the Mali-G31 (Bifrost,
-                             arch 7, job manager): read by the same
-                             gen_pack.py as v10.xml; the generators that
-                             consume it land separately and add their own
-                             `generated:` lines
+                             arch 7, job manager): our generated
+                             src/mali/genxml/v7.rs (the Mali-G31's descriptor
+                             and job packers), v7_cases.rs (their cross-check
+                             cases) and shared.rs (the enums and structs
+                             v7.xml and v10.xml state identically, which
+                             v7.rs and v10.rs re-export):
+                               python3 tools/mali/gen_pack_rs.py rust   src/panfrost/genxml/v7.xml src/panfrost/genxml/v10.xml
+                               python3 tools/mali/gen_pack_rs.py shared src/panfrost/genxml/v7.xml src/panfrost/genxml/v10.xml
+                               python3 tools/mali/gen_pack_rs.py cases  src/panfrost/genxml/v7.xml
+                             (tools/gate/rows/mali-genxml.sh regenerates them
+                             and requires the committed bytes); Mesa's
+                             gen_pack.py reads it for the cross-check as it
+                             reads v10.xml
   src/panfrost/compiler/bifrost/{bifrost_isa.py,gen_disasm.py,bifrost/ISA.xml},
   src/panfrost/compiler/bifrost/{bifrost.h,bi_print_common.[ch],bifrost/{disassemble.[ch],bi_disasm.h}}
                              the Bifrost ISA and Mesa's disassembler

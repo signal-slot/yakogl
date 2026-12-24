@@ -98,6 +98,34 @@ const V10: Arch = Arch {
     unset_enum_leaves: super::v10::UNSET_ENUM_LEAVES,
 };
 
+const V7: Arch = Arch {
+    module: "v7",
+    packable: 55,
+    refused_union_defaults: 1,
+    required: &[
+        "JobHeader",
+        "RendererState",
+        "Blend",
+        "Attribute",
+        "AttributeBuffer",
+        "Viewport",
+        "UniformBuffer",
+        "Texture",
+        "Sampler",
+        "SurfaceWithStride",
+        "FramebufferParameters",
+        "RenderTarget",
+        "TilerContext",
+        "TilerHeap",
+        "LocalStorage",
+        "Draw",
+        "Primitive",
+        "Invocation",
+        "FragmentJobPayload",
+    ],
+    unset_enum_leaves: super::v7::UNSET_ENUM_LEAVES,
+};
+
 fn run(cmd: &mut Command, what: &str) -> Vec<u8> {
     let out = cmd.output().unwrap_or_else(|e| panic!("{what}: cannot run: {e}"));
     assert!(
@@ -165,6 +193,11 @@ fn mesa_bytes(arch: &Arch, root: &Path, dir: &Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn every_struct_packs_to_the_bytes_of_mesa_s_own_packer() {
     check(&V10, run_cases!(super::v10_cases::cases));
+}
+
+#[test]
+fn every_v7_struct_packs_to_the_bytes_of_mesa_s_own_packer() {
+    check(&V7, run_cases!(super::v7_cases::cases));
 }
 
 fn check(arch: &Arch, ours: Vec<(&'static str, Out)>) {
