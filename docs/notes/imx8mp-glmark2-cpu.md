@@ -304,22 +304,30 @@ Where terrain's time goes: [gc-slow-terrain.md](gc-slow-terrain.md).
 ## Slow scenes on the board (plan #328)
 
 Host breakdowns: [gc-slow-terrain.md](gc-slow-terrain.md) and
-[gc-slow-shadow-refract.md](gc-slow-shadow-refract.md); their ranked tables
-hold the numbers and the confirming records, estimates until the X2 measures.
+[gc-slow-shadow-refract.md](gc-slow-shadow-refract.md). The ranked tables
+there were estimates made before plan #328's fixes; the causes below are what
+the Armadillo-X2 measurements showed (the same i.MX8MP / GC7000UL; the Verdin
+is away). They are development measurements, not stage-2 results.
 
-- terrain: GPU-bound. Ranked: GPU shading of the 9 passes (early depth and tiled targets, noise-shader length), then the 52 kicks, 48 of them `glGenerateMipmap`'s one-level kicks ([gc-slow-host-counts.md](gc-slow-host-counts.md); fix: one kick per mipmap chain), the mid-frame `finish()` with the CPU tiled copies, the 1 ms fence poll (fence-irq). The CPU mipmap fallback is ruled out.
-- shadow: the CPU D24S8 to R32F depth resolve over the non-cacheable carve-out, three `ldrb` loads a texel (fix: no CPU resolve, the TPU samples the depth surface, `gc-depth-sample.md`), then cache maintenance on the two 7.7 MB ranges, the CPU waits outside the swap, the GPU work.
-- refract: the same depth resolve first, then as shadow; its mipmap chains are on the GPU. The shared cause comes first for both scenes.
+- terrain: held by the CPU waiting on GPU kicks, not by fragment shading. The
+  waits per frame are pinned on the host in `tests/gc_chain_open_kick.rs`
+  (and the kick counts in `tests/gc_scene_kicks.rs`). The CPU mipmap fallback
+  is ruled out.
+- shadow and refract: held by the display at one screen buffer. With the
+  swap waiting for the panel, neither scene is limited by the depth resolve
+  or the GPU work; the before-and-after slice is
+  `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
+- With 3 screen buffers and W12a (depth textures SuperTiled, `gc_tiled_rt`
+  on), refract is faster, shadow slightly faster and terrain barely moves
+  (and its knob-on picture is wrong): slice
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`.
+- The before slice, from the commit before plan #328's fixes, is
+  `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`.
 
-The board measurements of these scenes were made on the Armadillo-X2 (the same
-i.MX8MP / GC7000UL), because the Verdin is away; they are development
-measurements, not stage-2 results. Results are slice directories under
-`tools/cts/log/` (`<date>-x2-<set>-<sha8>`); no run figure is quoted here. The
-causes ranked above were estimates made before plan #328's fixes; the slices
-and [x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md) (method and causes)
-say what the board showed. This section does not say which texture
-`tiled_copy::tile` copies in terrain, nor how the remaining frame splits among
-the ranked causes.
+Results are slice directories under `tools/cts/log/`
+(`<date>-x2-<set>-<sha8>`); no run figure is quoted here. See
+[x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md) for method and causes.
+This section does not say which texture `tiled_copy::tile` copies in terrain.
 
 ### Further notes
 
