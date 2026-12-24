@@ -334,6 +334,7 @@ config DEQP_MP2_LANE_Z_LEVEL
 
 config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 	bool "Compile the level draw with the fragment z/w split off (test knob)"
+	default y if DEQP_MP2_LANE_Z_LEVEL
 	default n
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
 	help
@@ -343,12 +344,14 @@ config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 	  "exact" on every boot. This calls the library's test knob
 	  gc_debug_set_lane_z_literals(2) (constant-file literals, no split)
 	  around the level program's compile only and restores the previous
-	  mode after it; the cases keep the default compile. Without it the
-	  level line is "level=n/a step=unsplit-off rc=0": the level cannot be
-	  read. A level-reading session passes
-	  -DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y; no board conf sets it
-	  (a probe symbol for tools/cts/check-deqp-images.py: default n,
-	  depends on DEQP_TEST_KNOBS).
+	  mode after it; the cases keep the default compile and the selected
+	  lane-z mode. On by default wherever the level line is printed
+	  (DEQP_MP2_LANE_Z_LEVEL, the DK's board conf), so every shard's
+	  console names its boot's level whatever DEQP_MP2_LANE_Z says. With
+	  -DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=n the level line is
+	  "level=n/a step=unsplit-off rc=0": the level cannot be read. No
+	  board conf sets it (a probe symbol for tools/cts/check-deqp-images.py:
+	  a "default n" line, depends on DEQP_TEST_KNOBS).
 
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
