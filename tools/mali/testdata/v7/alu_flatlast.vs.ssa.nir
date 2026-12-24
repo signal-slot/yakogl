@@ -1,0 +1,43 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x7357270a, 0x92febad5, 0x5ce1bda5, 0xe0fd88bd, 0xdded0061, 0x3a95d42e, 0xd209bc7a, 0xeda954b7}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 16
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+decl_var shader_in INTERP_MODE_NONE none highp vec4 pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 col (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_FLAT none highp vec4 v_flat (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_FLAT none highp uint v_idx (VARYING_SLOT_VAR1.x, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x40800000 = 4.000000)
+    32     %1 = load_const (0x3f000000 = 0.500000)
+    32     %2 = deref_var &v_flat (shader_out highp vec4)
+    32     %3 = deref_var &col (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &v_idx (shader_out highp uint)
+    32     %6 = deref_var &col (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.w
+    32     %9 = mov %0 (0x40800000)
+    32    %10 = fmul %8, %9
+    32    %11 = mov %1 (0x3f000000)
+    32    %12 = fadd %10, %11
+    32    %13 = f2u32 %12
+                @store_deref (%5, %13) (wrmask=x, access=none)
+    32    %14 = deref_var &gl_Position (shader_out highp vec4)
+    32    %15 = deref_var &pos (shader_in highp vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+                @store_deref (%14, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

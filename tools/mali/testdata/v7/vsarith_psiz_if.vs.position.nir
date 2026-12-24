@@ -1,0 +1,48 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x40000000 = 2.000000)
+32 %1 = load_const (0x00000000 = 0.000000)
+32x4 %2 = @load_input (%1 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)
+32 %3 = fadd %0 (2.000000), %2.x
+32 %4 = load_const (0x40a00000 = 5.000000)
+32 %5 = fmul %4 (5.000000), %2.y
+32x4 %6 = @load_input (%1 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %7 = flt_pan %1 (0.000000), %6.x // preserve:inf
+32 %8 = bcsel_pan %7, %3, %5
+32 %9 = frcp %6.w
+32 %10 = load_const (0xc7000000 = -32768.000000)
+32 %11 = fmax %9, %10 (-32768.000000)
+32 %12 = load_const (0x47000000 = 32768.000000)
+32 %13 = fmin %11, %12 (32768.000000)
+32 %14 = fmul %6.x, %13
+32 %15 = fmul %6.y, %13
+32 %16 = fmul %6.z, %13
+32 %17 = load_const (0x00000001 = 0.000000)
+32x3 %18 = @load_ubo (%17 (0x1), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %19 = load_const (0x00000010 = 16)
+32x3 %20 = @load_ubo (%17 (0x1), %19 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+32 %21 = ffma %14, %18.x, %20.x
+32 %22 = ffma %15, %18.y, %20.y
+32 %23 = ffma %16, %18.z, %20.z
+32 %24 = load_const (0x3f800000 = 1.000000)
+32 %25 = fmax %8, %24 (1.000000)
+32 %26 = @load_raw_vertex_id_pan
+32 %27 = @load_instance_id
+32x3 %28 = @lea_attr_pan (%1 (0x0), %26, %27) (src_type=float32, desc_set=0)
+64 %29 = pack_64_2x32 %28.xy
+32 %30 = mov %28.z
+32x4 %31 = vec4 %21, %22, %23, %13
+@store_global_cvt_pan (%31, %29, %30) (src_type=float32, access=none)
+32x3 %32 = @lea_attr_pan (%17 (0x1), %26, %27) (src_type=float32, desc_set=0)
+64 %33 = pack_64_2x32 %32.xy
+32 %34 = mov %32.z
+@store_global_cvt_pan (%25, %33, %34) (src_type=float32, access=none)
+32 %35 = load_const (0x00000002 = 0.000000)
+32x3 %36 = @lea_attr_pan (%35 (0x2), %26, %27) (src_type=float32, desc_set=0)
+64 %37 = pack_64_2x32 %36.xy
+32 %38 = mov %36.z
+@store_global_cvt_pan (%2, %37, %38) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}
