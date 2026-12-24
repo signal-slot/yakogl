@@ -3,7 +3,7 @@
 # gc-narrow-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: R8, RG8, RGB8, RGB565 target after a clear, a blend or sharing (board) (cause id gc-narrow-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
-# Fixed: the r8 and rg8 patterns are fixed by 1d1ac5387 and e81fa4a89 on origin/main (an R8/RG8 colour target keeps 0 in the green and blue it lacks; GL_R8/GL_RG8 textures held in 1 and 2 bytes a texel; host test gc_narrow_target); the rgb8 and rgb565 patterns are not fixed (no commit reaches RGB565; the host test only pins the RGB8 word); awaits an X2 rerun
+# Fixed: the rgb8 and rgb565 blit cases by e52410070; the r8 and rg8 colour target and texture storage by 4ebad75c0 (an R8/RG8 colour target keeps 0 in the green and blue it lacks) and 1c86ffb04 (GL_R8/GL_RG8 textures held in 1 and 2 bytes a texel); the r8 and rg8 repeated_clear.blit.tex2d remainder by 93215abe2 (glBlitFramebuffer took its colour images before the pending clear went out, so a texture the resolve engine had just filled B,G,R,A was read R,G,B,A); host tests gc_narrow_target and gc_narrow_blit; all on origin/main. Measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP): the r8, rg8, rgb8 and rgb565 repeated_clear.blit.tex2d cases pass in tools/cts/log/2026-12-24-x2-gles3-6c6782bd-narrow/
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 @commit 5b091df8
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8
