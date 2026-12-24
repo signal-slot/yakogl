@@ -13,11 +13,14 @@ holds causes and evidence only; the run records are the slice directories.
 
 ## 1. The hypothesis and what landed for it
 
+The hypothesis below was refuted on the board (section 2); this section
+keeps its history.
+
 `stm32mp257f-dk-p9.md` ("Cause of the DK-only failures") proposed: an f20
 immediate in an instruction source (`build::Src::imm_f32`) is read with bits
 8-10 set in lane z by about half the threads (0.5 reads 0.9375, 1.0 reads
-1.875, 8.0 reads 15.0), which reproduces gl_test case 189 to the byte. In
-response (plan #375):
+1.875, 8.0 reads 15.0), which reproduces gl_test case 189 to the byte. What
+was built for it (plan #375):
 
 - `ChipProfile::reads_lane_z_literals` (`src/vivante/profile.rs`): true on the
   i.MX8MP row, false on the ST row; when false the compiler puts a float
