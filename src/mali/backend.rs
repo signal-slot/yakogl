@@ -82,11 +82,12 @@
 //! needs a limit that is the hardware's, the value is Mesa's for this GPU,
 //! cited.
 
+use super::arch::{Arch, ArchKind, Heap, V10};
 use super::arena::{Arena, ArenaError, Pool, PoolTop, POOL_CHUNKS};
 use super::blend;
 use super::cs::Stream;
-use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace};
-use super::genxml::v10::{ClumpFormat, Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
+use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace, TexelLayout};
+use super::genxml::v10::{Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
 use super::program::{self, StageMeta};
 use crate::backend::{self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32};
 use crate::ds_retention::{self, Plane};
@@ -97,7 +98,7 @@ use crate::osal::mali::{
     OSAL_QUERY_MALI_THREADS, OSAL_QUERY_MALI_TILER_HEAP,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_MEM_GPU_EXEC};
-use crate::shaderc::online::mali::{MaliShader, Table};
+use crate::shaderc::online::mali::{Arch7Program, MaliShader, Table};
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOTSUP};
 use core::ffi::c_void;
@@ -453,6 +454,10 @@ struct Slot {
     /// slot's later frames; given back at shutdown, or when one that holds
     /// nothing of the open frame is too small for a block.
     data_chunks: [OsalGpuMem; POOL_CHUNKS - 1],
+    /// The varying chunks grown after `mem[4]` on an arch-7 GPU, whose
+    /// frames keep their varying buffers there (src/mali/backend_jm.rs
+    /// `grow_varyings`); as `data_chunks`. Unused on arch 10.
+    vary_chunks: [OsalGpuMem; POOL_CHUNKS - 1],
     /// The thread-local storage of the slot's frames
     /// ([`thread_storage`]): made when a frame's program first uses it,
     /// grown when one needs more, kept for the slot's later frames and
@@ -562,11 +567,18 @@ struct OpenFrame {
 /// a frame in flight may still write it back, and the queue runs frames in
 /// order, so a buffer given to another pair is written by its later frames
 /// after the earlier frame's write-back.
+///
+/// The layout is linear D24S8, one 32-bit word a pixel, the depth in the
+/// low 24 bits, row 0 at GL's y 0, `pitch` words a row ([`zs_pitch`]): the
+/// one row pitch the frames' write-back and preloads, the depth views and
+/// every CPU read and write of the buffer use.
 #[derive(Clone, Copy)]
 struct ZsBuf {
     ds_id: u32,
     w: u32,
     h: u32,
+    /// Words a row, `w` or more ([`zs_pitch`]).
+    pitch: u32,
     /// 0: one D24S8 image. Otherwise the buffer of a 4x pair that keeps its
     /// samples ([`zs_sample_planes`]): four images this many bytes apart,
     /// sample k at image k; the CPU reads image 0 (sample 0, what a 4x
@@ -574,6 +586,40 @@ struct ZsBuf {
     /// ([`spread_samples`]).
     planes: u32,
     mem: OsalGpuMem,
+}
+
+impl ZsBuf {
+    /// The row stride in bytes.
+    fn row_stride(&self) -> u32 {
+        4 * self.pitch
+    }
+
+    /// The words the buffer's `h` rows take.
+    fn words(&self) -> usize {
+        (self.pitch as usize).saturating_mul(self.h as usize)
+    }
+}
+
+/// The row pitch in words of a depth/stencil buffer `w` pixels wide on this
+/// GPU. On arch 7 its rows are a multiple of 64 bytes, as Mesa lays out
+/// every linear and tiled surface from arch 7 on
+/// (`pan_linear_or_tiled_row_align_req` is 64 for Z24_UNORM_S8_UINT and
+/// S8_UINT, Mesa 26.2.1 src/panfrost/lib/pan_layout.h:164-230; a pitch
+/// that is not is refused, src/panfrost/lib/pan_mod.c:741-750), and the
+/// G31's depth/stencil preload reads the buffer as a texture. A frame that
+/// preloaded the stencil of a 600-wide buffer at 2400 bytes a row never
+/// finished on the board (gl_test case 168, issue #31625); the row stride
+/// was its only difference from Mesa's frame (tools/mali/panfrost/jm_ref/gl
+/// `preload_stencil_600`). On arch 10 the rows stay `4 * w` bytes, the
+/// G610's byte-pinned frames' layout: Mesa asks 64 bytes there too, and
+/// the G610 passes case 168 at 2400 (a change of its own, with its frames
+/// re-pinned, if it is to follow).
+fn zs_pitch(g: &MaliState, w: u32) -> u32 {
+    if g.jm.is_some() {
+        w.next_multiple_of(TEXTURE_ROW_ALIGN / 4)
+    } else {
+        w
+    }
 }
 
 /// One GL object's plane: (object, its storage generation, depth 0 or
@@ -603,7 +649,7 @@ const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane
 const DS_WRITE_PAIR: u32 = 0x8000;
 /// The planes kept: a depth and a stencil for each depth/stencil buffer.
 const PLANES: usize = 2 * ds_retention::DS_SLOTS;
-const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, planes: 0, mem: OsalGpuMem::ZERO };
+const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, pitch: 0, planes: 0, mem: OsalGpuMem::ZERO };
 
 /// Where the four samples of a 4x target are kept between frames, one plane
 /// a sample ([`frame::SampleStore`]), as Mesa keeps a multisampled surface
@@ -1011,11 +1057,15 @@ struct MaliState {
     row_copies: u32,
     /// The count last printed.
     row_copies_noted: u32,
+    /// The state on an arch-7 GPU (src/mali/backend_jm.rs); `None` on
+    /// arch 10, whose state is the fields above.
+    jm: Option<jm_path::JmState>,
 }
 
 const NO_SLOT: Slot = Slot {
     mem: [OsalGpuMem::ZERO; 5],
     data_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
+    vary_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
     tls: OsalGpuMem::ZERO,
     in_flight: None,
 };
@@ -1051,6 +1101,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     table_high_water: [0; Table::ALL.len()],
     row_copies: 0,
     row_copies_noted: 0,
+    jm: None,
 });
 
 fn note_high_water(slot: &mut usize, label: &str, now: usize, capacity: usize) {
@@ -1097,6 +1148,12 @@ impl FirstRefusal {
         }
     }
 
+    /// Keep `why` in place of any reason kept.
+    pub fn replace(&self, why: &'static str) {
+        self.ptr.store(core::ptr::null_mut(), Ordering::Release);
+        self.note(why);
+    }
+
     pub fn get(&self) -> Option<&'static str> {
         let p = self.ptr.load(Ordering::Acquire);
         if p.is_null() {
@@ -1122,8 +1179,17 @@ pub fn first_refusal() -> Option<&'static str> {
     FIRST_REFUSAL.get()
 }
 
+/// The reason of the latest draw this backend refused in the process
+/// (a host test that runs several scenes in one process reads each one's).
+pub fn latest_refusal() -> Option<&'static str> {
+    LATEST_REFUSAL.get()
+}
+
+static LATEST_REFUSAL: FirstRefusal = FirstRefusal::new();
+
 fn refuse(why: &'static str) -> i32 {
     FIRST_REFUSAL.note(why);
+    LATEST_REFUSAL.replace(why);
     backend::note_draw_refused(why, 0);
     refusal_line(why.as_ptr() as usize, -ENOTSUP, format_args!("{}", why));
     -ENOTSUP
@@ -1375,9 +1441,15 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     }
     let mut gpu = OsalMaliGpu::default();
     query(OSAL_QUERY_MALI_GPU, &mut gpu)?;
+    /* the arch (`pan_arch`, GPU_ID bits 31:28): an arch-7 GPU is the job
+     * manager's (src/mali/backend_jm.rs); every other is brought up as
+     * arch 10, whose model lookup refuses what it has no row for */
+    if ArchKind::of(gpu.gpu_id) == Some(ArchKind::Jm) {
+        return jm_path::bring_up(g, &gpu);
+    }
     let mut heap = OsalMaliHeap::default();
     query(OSAL_QUERY_MALI_TILER_HEAP, &mut heap)?;
-    let Some(user_regs) = frame::user_regs(gpu.cs_reg_count, gpu.unpreserved_cs_reg_count) else {
+    let Some(user_regs) = V10::user_regs(gpu.cs_reg_count, gpu.unpreserved_cs_reg_count) else {
         glog!(
             "{} (cs_reg_count {}, unpreserved {})",
             INVALID_OSAL_ANSWER,
@@ -1434,12 +1506,11 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
         glog!("{}", e);
         -EINVAL
     })?;
-    let ctx = frame::build_context(
+    let ctx = V10::build_context(
         &mut ctx_arena,
-        heap.first_chunk_gpu,
-        heap.chunk_size,
+        Heap { gpu: heap.first_chunk_gpu, chunk_size: heap.chunk_size, size: 0 },
         g.geometry.gpu,
-        frame::tiler_max_levels(gpu.tiler_features),
+        V10::tiler_max_levels(gpu.tiler_features),
         model.tile_budget(),
     )
     .map_err(frame_error)?;
@@ -1448,7 +1519,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     /* the queue-init stream: HEAP_SET of the OSAL's heap context */
     // SAFETY: as above.
     let mut init = Stream::new(unsafe { words_of(&g.init) }, user_regs);
-    frame::queue_init(&mut init, heap.ctx_gpu).map_err(frame_error)?;
+    V10::queue_init(&mut init, heap.ctx_gpu).map_err(frame_error)?;
     let n = init.words().len();
     // SAFETY: both buffers are this backend's, written above.
     unsafe {
@@ -1498,7 +1569,9 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
 /// Give every buffer back (nothing may be in flight).
 fn release(g: &mut MaliState) {
     for s in &mut g.slots {
-        for m in s.mem.iter_mut().chain(&mut s.data_chunks).chain(core::iter::once(&mut s.tls)) {
+        for m in
+            s.mem.iter_mut().chain(&mut s.data_chunks).chain(&mut s.vary_chunks).chain(core::iter::once(&mut s.tls))
+        {
             osal::gpu_free(m);
         }
         s.in_flight = None;
@@ -1526,6 +1599,7 @@ fn release(g: &mut MaliState) {
     }
     g.open = None;
     g.ctx = None;
+    g.jm = None;
     g.next = 0;
     g.model = None;
     g.threads = None;
@@ -1634,8 +1708,11 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
         give_back(&vs, &fs);
         return Err("u_color is not the fragment stage's dwords 0..3");
     }
-    let location = match MaliShader::of(&vs).map(|r| r.attributes) {
-        Some(&[(loc, 0)]) => loc,
+    /* an arch-7 program's attribute records are its own */
+    let arch7 = MaliShader::of(&fs).and_then(|r| r.arch7).map(|p| (p.attribute_count(), p.attribute_location(0)));
+    let location = match (arch7, MaliShader::of(&vs).map(|r| r.attributes)) {
+        (Some((1, Some(loc))), _) => loc,
+        (None, Some(&[(loc, 0)])) => loc,
         _ => {
             give_back(&vs, &fs);
             return Err("the vertex shader does not read one attribute as its record 0");
@@ -1698,6 +1775,8 @@ fn clear_quad_draw(
     (q.ds_w, q.ds_h) = (d.ds_w, d.ds_h);
     q.prim = backend::GLES_PRIM_TRIANGLES;
     q.index_count = 6;
+    /* one instance: the arch-10 draw reads 0 as 1, jm's draws nothing */
+    q.instance_count = 1;
     (q.vs, q.fs) = (&p.vs, &p.fs);
     q.attribs[0] = GlesAttrib {
         vi_reg: p.location,
@@ -2170,11 +2249,11 @@ fn add_gl_draw(
     let programs = (
         frame::Program {
             tls_size: vs.tls_size,
-            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, vs.code, vs.meta)?
+            ..V10::upload_program_cached(open, &mut a.code, &mut a.spds, vs.code, vs.meta)?
         },
         frame::Program {
             tls_size: fs.tls_size,
-            ..frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, fs.code, fs.meta)?
+            ..V10::upload_program_cached(open, &mut a.code, &mut a.spds, fs.code, fs.meta)?
         },
     );
     /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
@@ -2244,9 +2323,9 @@ fn add_gl_draw(
             let format = if j == 0 { target.format } else { surface_format(d.targets[i].format)? };
             masks[j] = format.draw_mask(d.target_color_mask[i], d.target_alpha_bits_rt[i]);
         }
-        return frame::add_draw_to_targets(open, &mut a.desc, cs, ctx, target, has_zs, &draw, &masks);
+        return V10::add_draw_to_targets(open, &mut a.desc, cs, ctx, target, has_zs, &draw, &masks);
     }
-    frame::add_draw(open, &mut a.desc, cs, ctx, target, has_zs, &draw)
+    V10::add_draw(open, &mut a.desc, cs, ctx, target, has_zs, &draw, None)
 }
 
 /// The sampler bindings the draw's fragment shader (or, `vertex`, its
@@ -2256,6 +2335,11 @@ fn add_gl_draw(
 /// list, its one [`MaliShader::sampler`]); empty for a shader that samples
 /// nothing.
 fn sampler_bindings(d: &GlesDraw, vertex: bool) -> &[u8] {
+    /* an arch-7 program keeps both stages' in its fragment shader's
+     * record */
+    if let Some(p) = arch7_program(d) {
+        return p.samplers(vertex).0;
+    }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: the draw's records are null or live past the draw
     // (`programs`).
@@ -2265,6 +2349,15 @@ fn sampler_bindings(d: &GlesDraw, vertex: bool) -> &[u8] {
     } else {
         r.samplers
     }
+}
+
+/// The program compiled for an arch-7 Mali at the draw's link: the one
+/// its fragment shader's record holds (`MaliShader::arch7`); None on
+/// arch 10, whose records hold their own code.
+pub(super) fn arch7_program(d: &GlesDraw) -> Option<&Arch7Program<'_>> {
+    // SAFETY: the draw's records are null or live past the draw
+    // (`programs`).
+    unsafe { d.fs.as_ref() }.and_then(MaliShader::of).and_then(|r| r.arch7)
 }
 
 /// The GL core's binding of sampler binding `binding` of the draw's
@@ -2295,14 +2388,13 @@ struct TexelFormat {
     /// The texture descriptor's format word (`MALI_PACK_FMT`: the format,
     /// the RGB component order, sRGB at bit 20).
     format: u32,
-    clump: ClumpFormat,
+    /// How the texels are stored ([`frame::TexelLayout`]).
+    layout: TexelLayout,
     /// The swizzle of the view (`pan_translate_swizzle_4` of the format's).
     swizzle: u32,
-    /// 4x4 blocks of this many bytes; 0: texels of `texel_bytes`.
+    /// 4x4 blocks of this many bytes; 0: texels of the layout's bytes
+    /// (`backend::gles_texfmt_bytes`).
     block_bytes: u32,
-    /// The bytes of a texel (`backend::gles_texfmt_bytes`); 0 for a block
-    /// format.
-    texel_bytes: u32,
 }
 
 /// The formats this backend samples (Mesa 26.2.1 pan_format.c:231-241, 443,
@@ -2313,10 +2405,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
     let rgba8 = |order: RgbComponentOrder| Format::RGBA8_UNORM.0 << 12 | order.0;
     let raw = |srgb: u32| TexelFormat {
         format: rgba8(RgbComponentOrder::RGBA) | srgb,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         swizzle: frame::SWIZZLE_RGBA,
         block_bytes: 0,
-        texel_bytes: 4,
     };
     Some(match texfmt {
         GLES_TEXFMT_RGBA8 => raw(0),
@@ -2329,10 +2420,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * swizzle, or (d, d, d, 1) through [`frame::SWIZZLE_RRR1`] */
         backend::GLES_TEXFMT_R32F => TexelFormat {
             format: Format::R32F.0 << 12 | RgbComponentOrder::RGB1.0,
-            clump: ClumpFormat::RAW32,
+            layout: TexelLayout::Texel32,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 4,
         },
         /* ES 3.0's GL_RGBA16F (and GL_RGB16F, GL_RG16F, GL_RGBA32F, which
          * the GL core stores as RGBA16F with the missing channels filled,
@@ -2341,10 +2431,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * docs/notes/mali-float-textures.md section 2) */
         backend::GLES_TEXFMT_RGBA16F => TexelFormat {
             format: Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW64,
+            layout: TexelLayout::Texel64,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 8,
         },
         /* ES 3.0's GL_RGBA32I / GL_RGBA32UI (and GL_R32I, GL_RG32I,
          * GL_R32UI, GL_RG32UI, which the GL core stores in them with the
@@ -2356,50 +2445,44 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * 3.8.13) by an `isampler2D` / `usampler2D` */
         backend::GLES_TEXFMT_RGBA32I => TexelFormat {
             format: Format::RGBA32I.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW128,
+            layout: TexelLayout::Texel128,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 16,
         },
         backend::GLES_TEXFMT_RGBA32UI => TexelFormat {
             format: Format::RGBA32UI.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW128,
+            layout: TexelLayout::Texel128,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 16,
         },
         /* GL_R16F: Mesa's R16_FLOAT, `R16F` in the R001 order (RGB1 on
          * v9+), RAW16, read through Mesa's R001 swizzle (0xB20,
          * pan_format.c:538; the note's section 2) */
         backend::GLES_TEXFMT_R16F => TexelFormat {
             format: Format::R16F.0 << 12 | RgbComponentOrder::RGB1.0,
-            clump: ClumpFormat::RAW16,
+            layout: TexelLayout::Texel16,
             swizzle: frame::swizzle4(0, 4, 4, 5),
             block_bytes: 0,
-            texel_bytes: 2,
         },
         /* ETC1 is ETC2 RGB8's subset: the GL core keeps its blocks
          * (`etc1_decoded_at_upload` false) */
         GLES_TEXFMT_ETC2_RGB => TexelFormat {
             format: rgba8(RgbComponentOrder::RGB1),
-            clump: ClumpFormat::ETC2_RGB8,
+            layout: TexelLayout::Etc2Rgb8,
             swizzle: frame::SWIZZLE_RGB1,
             block_bytes: 8,
-            texel_bytes: 0,
         },
         GLES_TEXFMT_ETC2_RGBA => TexelFormat {
             format: rgba8(RgbComponentOrder::RGBA),
-            clump: ClumpFormat::ETC2_RGBA8,
+            layout: TexelLayout::Etc2Rgba8,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 16,
-            texel_bytes: 0,
         },
         GLES_TEXFMT_ETC2_RGB_PT => TexelFormat {
             format: rgba8(RgbComponentOrder::RGBA),
-            clump: ClumpFormat::ETC2_RGB8A1,
+            layout: TexelLayout::Etc2Rgb8A1,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 8,
-            texel_bytes: 0,
         },
         _ => return None,
     })
@@ -2441,7 +2524,7 @@ fn level_at(t: &backend::GlesTextureBind, f: &TexelFormat, l: u32) -> Option<Lev
         let at = if f.block_bytes == 0 {
             /* `stride_texels` is in texels of the storage format
              * (docs/notes/mali-float-textures.md section 4 step 3) */
-            let texel = f.texel_bytes as usize;
+            let texel = f.layout.texel_bytes() as usize;
             let pitch = (t.stride_texels as usize).checked_mul(texel)?;
             LevelAt { off, pitch, rows: h, row_bytes: w.checked_mul(texel)? }
         } else {
@@ -2501,7 +2584,7 @@ fn is_volume(t: &backend::GlesTextureBind) -> bool {
 /// another format is refused as a type, [`NOT_BUILT_TEXTURE_TYPE`];
 /// docs/notes/mali-float-textures.md section 3 step 3).
 fn is_volume_texel(f: &TexelFormat) -> bool {
-    f.block_bytes == 0 && f.texel_bytes == 4
+    f.block_bytes == 0 && f.layout.texel_bytes() == 4
 }
 
 /// The levels a binding's descriptor names.
@@ -2661,8 +2744,11 @@ fn stage_texture(
     }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: as in `sampler_bindings`.
-    let (cubes, layered) =
-        unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers));
+    let (cubes, layered) = match arch7_program(d) {
+        /* an arch-7 look-up reads a cube as a cube */
+        Some(p) => (p.samplers(vertex).1, 0),
+        None => unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers)),
+    };
     let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
     let tex = if bit(cubes) && bind.is_none_or(|t| t.incomplete != 0) {
         black_texture(bind, true, data)?
@@ -2730,7 +2816,7 @@ fn black_texture(
         array: false,
         volume: false,
         format: f.format,
-        clump: f.clump,
+        layout: f.layout,
         block_bytes: 0,
         swizzle: f.swizzle,
         min_nearest: bind.is_none_or(|t| t.min_linear == 0),
@@ -2890,7 +2976,7 @@ fn sampled(
         array: t.type_ == backend::GLES_TEXTYPE_2D_ARRAY,
         volume: false,
         format: f.format,
-        clump: f.clump,
+        layout: f.layout,
         block_bytes: f.block_bytes,
         swizzle,
         min_nearest: t.min_linear == 0,
@@ -3203,7 +3289,7 @@ fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
 
 /// The bytes between the sample images of the depth/stencil buffer of a
 /// 4x frame of `key` that keeps its depth and stencil samples: one image,
-/// `4 * ds_w` bytes a row, rounded up to 64 bytes (the frame's
+/// [`zs_pitch`] words a row, rounded up to 64 bytes (the frame's
 /// [`frame::OpenFrame::zs_sample_planes`]). Every 4x frame with an
 /// attachment does, as Mesa's multisampled depth/stencil of a 4x surface
 /// keeps them, so that a frame after a flush starts from each sample's own
@@ -3215,7 +3301,7 @@ fn zs_sample_planes(g: &MaliState, key: &TargetKey) -> Option<u32> {
     if key.samples != 4 || g.zs_sample_preload.iter().any(|p| p.n == 0) {
         return None;
     }
-    let image = 4u32.checked_mul(key.ds_w)?.checked_mul(key.ds_h)?;
+    let image = 4u32.checked_mul(zs_pitch(g, key.ds_w))?.checked_mul(key.ds_h)?;
     let stride = image.checked_next_multiple_of(64)?;
     stride.checked_mul(4)?;
     Some(stride)
@@ -3227,7 +3313,7 @@ fn zs_sample_planes(g: &MaliState, key: &TargetKey) -> Option<u32> {
 /// pixels is preloaded into all four samples. Nothing for a buffer of one
 /// image. The caller waited for every frame (none writes the buffer).
 fn spread_samples(z: &ZsBuf) {
-    let image = 4 * z.w as usize * z.h as usize;
+    let image = z.words().saturating_mul(4);
     let stride = z.planes as usize;
     if stride == 0 || z.mem.cpu.is_null() || image > stride || 4 * stride > z.mem.size {
         return;
@@ -3252,7 +3338,8 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), images:
     {
         return Ok(i);
     }
-    let bytes = if images == 0 { 4 * ds_w as usize * ds_h as usize } else { 4 * images as usize };
+    let pitch = zs_pitch(g, ds_w);
+    let bytes = if images == 0 { 4 * pitch as usize * ds_h as usize } else { 4 * images as usize };
     /* a free entry whose memory holds it, else one with none. An entry is
      * free when it holds nothing GL keeps (ds_retention): no live plane is
      * in its pair's buffer and the open frame does not use it, so a pair
@@ -3279,7 +3366,7 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), images:
     for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == ds_id) {
         z.ds_id = 0;
     }
-    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, planes: images, mem: g.zsbufs[i].mem };
+    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, pitch, planes: images, mem: g.zsbufs[i].mem };
     let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == ds_id).count();
     if held > g.zs_high_water {
         g.zs_high_water = held;
@@ -3297,14 +3384,14 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), images:
 /// it).
 ///
 /// The layout is the one `mali_depth_resolve` reads, written the other
-/// way: linear D24S8 at `4 * w` bytes a row, depth in the low 24 bits
+/// way: linear D24S8 at `ZsBuf::pitch` words a row, depth in the low 24 bits
 /// ([`ds_retention::depth_unorm24`]), each word's stencil byte kept, row 0
 /// at GL's y 0. Every submitted frame is waited for first: the pair may be
 /// given a buffer whose earlier pair's frame is still writing it back
 /// (`ZsBuf`: memory moves between pairs while frames are in flight).
 ///
 /// `Err` is the draw's errno: the buffer's (`zs_buffer`), a wait that
-/// failed, `-EINVAL` for a buffer shorter than `4 * w * h` bytes or with no
+/// failed, `-EINVAL` for a buffer shorter than `4 * pitch * h` bytes or with no
 /// CPU view, or every plane entry holding a plane GL keeps.
 fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) -> Result<(), Fail> {
     let (id, gen) = key.objects[ds_retention::DEPTH];
@@ -3314,8 +3401,7 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     }
     let buf = zs_buffer(g, key)?;
     let z = g.zsbufs[buf];
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let bytes = z.words().saturating_mul(4);
     if z.mem.cpu.is_null() || bytes == 0 || bytes > z.mem.size {
         return Err(Fail::Errno(-EINVAL));
     }
@@ -3323,10 +3409,10 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     // above), which no frame writes (every one was waited for, none open).
     let words = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, zw * zh)
+        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, z.words())
     };
-    let cols = zw.min(t.w as usize);
-    for (y, row) in words.chunks_exact_mut(zw).take(t.h as usize).enumerate() {
+    let cols = (z.w as usize).min(t.w as usize);
+    for (y, row) in words.chunks_exact_mut(z.pitch as usize).take(t.h as usize).enumerate() {
         for (x, w) in row[..cols].iter_mut().enumerate() {
             *w = (*w & 0xff00_0000) | t.unorm24(x as u32, y as u32);
         }
@@ -3355,13 +3441,13 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
 /// this pair's buffer back, as [`seed_depth`] does), then the plane's bits
 /// of each word are copied, the depth's low 24 or the stencil's high 8,
 /// each word's other plane kept, over the rows and columns both buffers
-/// have (the same linear D24S8 at `4 * w` bytes a row). The other pair's
+/// have (the same linear D24S8 at `ZsBuf::pitch` words a row). The other pair's
 /// buffer is left as it is: its entry no longer names the plane, so a later
 /// frame of that pair takes the plane back the same way.
 ///
 /// `Err`: [`NOT_BUILT_ZS_ELSEWHERE`] when no buffer holds the plane any more
 /// (its pair's entry was given up), a wait's errno, `-EINVAL` for a buffer
-/// shorter than its `4 * w * h` bytes or with no CPU view, or every plane
+/// shorter than its `4 * pitch * h` bytes or with no CPU view, or every plane
 /// entry holding a plane GL keeps.
 fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> Result<(), Fail> {
     let (id, gen) = key.objects[aspect];
@@ -3377,14 +3463,14 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
         return Err(Fail::Errno(rc));
     }
     let (s, d) = (g.zsbufs[src], g.zsbufs[buf]);
-    let words = |z: &ZsBuf| (z.w as usize).saturating_mul(z.h as usize);
+    let words = |z: &ZsBuf| z.words();
     for z in [&s, &d] {
         if z.mem.cpu.is_null() || words(z) == 0 || words(z).saturating_mul(4) > z.mem.size {
             return Err(Fail::Errno(-EINVAL));
         }
     }
     // SAFETY: two live, CPU-mapped allocations of different entries (`src`
-    // is not `buf`), each of at least `4 * w * h` bytes (checked above),
+    // is not `buf`), each of at least `4 * pitch * h` bytes (checked above),
     // which no frame writes: every submitted one was waited for, and the
     // open frame's write-back runs only after its submit.
     let (from, to) = unsafe {
@@ -3396,9 +3482,8 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
         )
     };
     let mask = if aspect == ds_retention::DEPTH { 0x00ff_ffff } else { 0xff00_0000 };
-    let (sw, dw) = (s.w as usize, d.w as usize);
-    let cols = sw.min(dw);
-    for (src_row, dst_row) in from.chunks_exact(sw).zip(to.chunks_exact_mut(dw)) {
+    let cols = (s.w as usize).min(d.w as usize);
+    for (src_row, dst_row) in from.chunks_exact(s.pitch as usize).zip(to.chunks_exact_mut(d.pitch as usize)) {
         for (w, &v) in dst_row[..cols].iter_mut().zip(&src_row[..cols]) {
             *w = (*w & !mask) | (v & mask);
         }
@@ -3611,9 +3696,9 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     // SAFETY: the slot is free of the GPU since the wait above.
     let (mut a, mut cs) = unsafe { slot_arenas(&g.slots[i], g.user_regs, Tops::ZERO, 0) }?;
     let mut f = if depth_only {
-        frame::begin_frame_depth_only(&mut a.desc, &mut cs)?
+        V10::begin_frame_depth_only(&mut a.desc, &mut cs)?
     } else {
-        frame::begin_frame_slots(&mut a.desc, &mut cs, &more[..n], empty_slots(&key))?
+        V10::begin_frame_slots(&mut a.desc, &mut cs, &target, clear, &more[..n], empty_slots(&key))?
     };
     f.alpha_bits = key.alpha_bits;
     let store = if target.samples == 4 && !depth_only {
@@ -3724,6 +3809,9 @@ fn start_clear(g: &mut MaliState, reached: u8, rgba: [f32; 4]) -> Result<(), Fai
 /// End the open frame, if any, and submit it. A frame that cannot be ended
 /// or submitted loses its draws (counted, [`FRAME_LOST`]).
 fn end_open(g: &mut MaliState) -> i32 {
+    if g.jm.is_some() {
+        return jm_path::end_open(g);
+    }
     if g.open.is_none() {
         return 0;
     }
@@ -3761,7 +3849,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
             o.frame.zs_sample_planes = (buf.planes != 0).then_some(buf.planes);
             Some(frame::ZsAttachment {
                 gpu: buf.mem.gpu,
-                row_stride: 4 * buf.w,
+                row_stride: buf.row_stride(),
                 clear_depth: f32::from_bits(value(z.start[0], 1.0f32.to_bits())),
                 clear_stencil: value(z.start[1], 0) as u8,
             })
@@ -3780,18 +3868,18 @@ fn submit_open(g: &mut MaliState) -> i32 {
     // SAFETY: the open frame's slot, which the GPU does not read until the
     // submit below.
     let built = unsafe { slot_arenas(&slot, g.user_regs, o.tops, o.cs_len) }.and_then(|(mut a, mut cs)| {
-        frame::end_frame(&o.frame, &mut a.desc, &mut cs, &ctx, &o.target, o.clear, zs)?;
+        V10::end_frame(&mut o.frame, &mut a.desc, &mut cs, &ctx, &o.target, o.clear, zs)?;
         /* the kept samples averaged into the target, in the same kick: the
          * GL core reads the target once the kick completed */
         if let (Some(store), Some(p)) = (o.frame.sample_store, o.kept) {
-            frame::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
+            V10::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
         }
         /* and those of each of targets 1.. that keeps them, one resolve
          * frame a target, each averaging its own store into its memory */
         let (more, _) = colour_targets(&o.key);
         for (store, t) in o.frame.more_stores.iter().zip(&more) {
             if let (Some(store), Some(p)) = (*store, o.kept) {
-                frame::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
+                V10::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
             }
         }
         Ok((a.tops(), cs.words().len()))
@@ -3842,31 +3930,36 @@ fn submit_open(g: &mut MaliState) -> i32 {
             s.mark_stored();
         }
     }
-    /* what each plane holds after the frame: drawn into, live; otherwise
-     * what it started from (a clear's value, or nothing GL keeps) */
     if let Some(z) = o.zs {
-        for aspect in 0..2 {
-            let (id, gen) = o.key.objects[aspect];
-            let plane = match (z.written[aspect], z.start[aspect]) {
-                (_, Start::Absent) | (false, Start::Elsewhere) => continue,
-                (true, _) | (false, Start::Unloaded) => Plane::LIVE,
-                (false, Start::Value(v)) => Plane::cleared(v),
-                (false, Start::Undefined) => Plane::UNDEFINED,
-            };
-            if set_plane(g, id, gen, aspect, plane, o.key.ds_id, (o.key.ds_w, o.key.ds_h)).is_err() {
-                /* the table is full of planes GL keeps: this one's contents
-                 * are in its buffer, but which frame may read them is no
-                 * longer known */
-                glog_once!(
-                    "yakogl/mali: {} for object 0x{:x}: all {} plane entries hold contents GL keeps",
-                    ds_retention::REFUSED,
-                    id,
-                    PLANES
-                );
-            }
-        }
+        note_planes(g, &o.key, &z);
     }
     0
+}
+
+/// What each plane of a submitted frame's attachment `z` holds after it:
+/// drawn into, live; otherwise what it started from (a clear's value, or
+/// nothing GL keeps).
+fn note_planes(g: &mut MaliState, key: &TargetKey, z: &OpenZs) {
+    for aspect in 0..2 {
+        let (id, gen) = key.objects[aspect];
+        let plane = match (z.written[aspect], z.start[aspect]) {
+            (_, Start::Absent) | (false, Start::Elsewhere) => continue,
+            (true, _) | (false, Start::Unloaded) => Plane::LIVE,
+            (false, Start::Value(v)) => Plane::cleared(v),
+            (false, Start::Undefined) => Plane::UNDEFINED,
+        };
+        if set_plane(g, id, gen, aspect, plane, key.ds_id, (key.ds_w, key.ds_h)).is_err() {
+            /* the table is full of planes GL keeps: this one's contents are
+             * in its buffer, but which frame may read them is no longer
+             * known */
+            glog_once!(
+                "yakogl/mali: {} for object 0x{:x}: all {} plane entries hold contents GL keeps",
+                ds_retention::REFUSED,
+                id,
+                PLANES
+            );
+        }
+    }
 }
 
 /// Run `f` over the open frame's arenas and stream; a refusal or an error
@@ -4035,13 +4128,29 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
 /// (its line is logged by [`alloc`]).
 fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
     let Some(o) = g.open else { return false };
+    grow_chunks(&mut g.slots[o.slot].data_chunks, o.tops.data.chunk, "data", DATA_BYTES, need, align)
+}
+
+/// Grow a pool whose first chunk is its slot's region and whose later ones
+/// are `chunks` (`chunks[k]` is the pool's chunk `k + 1`) by a chunk that
+/// holds a block of `need` bytes aligned to `align`, the pool bumping chunk
+/// `cur`: `ALIGN_POT(MAX2(slab, sz), 4096)` bytes ([`grow_data`]'s rule,
+/// the pool's own slab), in the first place after `cur` that has no chunk
+/// or one smaller than that. False when every place holds one at least
+/// that big or the OSAL gave no memory.
+fn grow_chunks(
+    chunks: &mut [OsalGpuMem; POOL_CHUNKS - 1],
+    cur: usize,
+    label: &str,
+    slab: usize,
+    need: usize,
+    align: u64,
+) -> bool {
     let len = usize::try_from(align)
         .ok()
         .and_then(|a| need.checked_add(a - 1))
-        .and_then(|n| n.max(DATA_BYTES).checked_next_multiple_of(4096));
+        .and_then(|n| n.max(slab).checked_next_multiple_of(4096));
     let Some(len) = len else { return false };
-    let cur = o.tops.data.chunk;
-    let chunks = &mut g.slots[o.slot].data_chunks;
     let Some(m) = chunks.iter_mut().skip(cur).find(|m| m.cpu.is_null() || m.size < len) else {
         return false;
     };
@@ -4050,7 +4159,7 @@ fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
         osal::gpu_free(m);
         return false;
     }
-    glog!("mali arena 'data': a chunk of {} bytes for a block of {}", m.size, need);
+    glog!("mali arena '{}': a chunk of {} bytes for a block of {}", label, m.size, need);
     true
 }
 
@@ -4069,7 +4178,7 @@ fn thread_storage(g: &mut MaliState, o: &mut OpenFrame) -> Result<(), FrameError
         return Ok(());
     }
     let threads = g.threads.ok_or(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS))?;
-    let bytes = frame::tls_total_bytes(need, threads)
+    let bytes = V10::tls_total_bytes(need, threads)
         .and_then(|b| b.checked_add(4096))
         .ok_or(FrameError::NotBuilt(frame::NOT_BUILT_TLS_SIZE))?;
     let m = &mut g.slots[o.slot].tls;
@@ -4083,7 +4192,7 @@ fn thread_storage(g: &mut MaliState, o: &mut OpenFrame) -> Result<(), FrameError
     }
     // SAFETY: the slot's own buffer, which the GPU does not read (above).
     let mut arena = Arena::new("tls", m.gpu, unsafe { bytes_of(m) })?;
-    frame::alloc_thread_storage(&mut o.frame, &mut arena, threads)
+    V10::alloc_thread_storage(&mut o.frame, &mut arena, threads)
 }
 
 /// Whether a draw failed only for the open frame's room: an arena or the
@@ -4280,7 +4389,9 @@ pub unsafe extern "C" fn mali_draw(draw: *const GlesDraw) -> i32 {
         return -EINVAL;
     };
     // SAFETY: as in `mali_init`.
-    match record_in(unsafe { STATE.get() }, d) {
+    let g = unsafe { STATE.get() };
+    let recorded = if g.jm.is_some() { jm_path::record_in(g, d) } else { record_in(g, d) };
+    match recorded {
         Ok(()) => {
             LAST_REFUSAL.store(0, Ordering::Relaxed);
             0
@@ -4456,7 +4567,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
 ///
 /// The plane is in the buffer of the attachment pair whose frame last drew
 /// it (`PlaneEntry::ds_id`, its `ZsBuf`): the frame's Z/S write-back,
-/// linear D24S8 at `4 * w` bytes a row, the depth in the low 24 bits of
+/// linear D24S8 at `ZsBuf::pitch` words a row, the depth in the low 24 bits of
 /// each word and the stencil in the high byte (`frame::ZsAttachment`;
 /// Mesa's buffer for case 169 has the same layout, `ZS Write Format: D24S8`,
 /// `Row Stride: 256` for 64 wide, row 0 holding GL's bottom row,
@@ -4471,7 +4582,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
 /// buffer since given to another pair: the texels stay as they were);
 /// -EBUSY when the open frame still draws into it (the GL core submits and
 /// waits first, so this is a defect check); -EINVAL for a buffer shorter
-/// than its pair's `4 * w * h` bytes. No sample count is involved: a depth
+/// than its pair's `4 * pitch * h` bytes. No sample count is involved: a depth
 /// texture is a single-sampled attachment, and the 4x frame's Z/S is
 /// written back averaged into the same single-sampled layout.
 ///
@@ -4500,8 +4611,8 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
     let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
         return 1;
     };
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let (zw, zh, zp) = (z.w as usize, z.h as usize, z.pitch as usize);
+    let bytes = z.words().saturating_mul(4);
     if bytes == 0 || bytes > z.mem.size {
         return -EINVAL;
     }
@@ -4509,13 +4620,13 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
     // above), which no pending kick writes (the GL core waited).
     let words = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh)
+        core::slice::from_raw_parts(z.mem.cpu as *const u32, z.words())
     };
     // SAFETY: the caller's contract.
     unsafe {
         ds_retention::write_depth_texels(dst, w, h, pitch, |x, y| {
             ((x as usize) < zw && (y as usize) < zh)
-                .then(|| ds_retention::unorm24_depth(words[y as usize * zw + x as usize]))
+                .then(|| ds_retention::unorm24_depth(words[y as usize * zp + x as usize]))
         })
     };
     0
@@ -4564,8 +4675,7 @@ pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: 
     let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
         return 1;
     };
-    let (zw, zh) = (z.w as usize, z.h as usize);
-    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    let bytes = z.words().saturating_mul(4);
     if bytes == 0 || bytes > z.mem.size {
         return -EINVAL;
     }
@@ -4574,9 +4684,9 @@ pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: 
     // the caller's.
     let (words, out) = unsafe {
         osal::cache_invd(z.mem.cpu, bytes);
-        (core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh), core::slice::from_raw_parts_mut(dst, len))
+        (core::slice::from_raw_parts(z.mem.cpu as *const u32, z.words()), core::slice::from_raw_parts_mut(dst, len))
     };
-    ds_retention::d24s8_stencil_rows(words, zw, 1, 1, z.w, z.h, out, w, h, pitch);
+    ds_retention::d24s8_stencil_rows(words, z.pitch as usize, 1, 1, z.w, z.h, out, w, h, pitch);
     0
 }
 
@@ -4697,7 +4807,7 @@ pub unsafe extern "C" fn mali_ds_write(
                 Err(f) => return fail_errno(f),
             };
             let z = g.zsbufs[b];
-            let n = (pw as usize).saturating_mul(ph as usize);
+            let n = z.words();
             if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
                 return -EINVAL;
             }
@@ -4716,8 +4826,8 @@ pub unsafe extern "C" fn mali_ds_write(
         }
     };
     let z = g.zsbufs[buf];
-    let zw = z.w as usize;
-    let n = zw.saturating_mul(z.h as usize);
+    let zw = z.pitch as usize;
+    let n = z.words();
     if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
         return -EINVAL;
     }
@@ -4753,7 +4863,7 @@ pub unsafe extern "C" fn mali_ds_write(
 
 /// Where a depth texture's rendered depth is read in place: the linear
 /// D24S8 buffer of the attachment pair whose frame stored it (`ZsBuf`,
-/// `4 * w` bytes a row, the depth in the low 24 bits, row 0 at GL's y 0:
+/// `ZsBuf::pitch` words a row, the depth in the low 24 bits, row 0 at GL's y 0:
 /// the layout [`mali_depth_resolve`] reads).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DepthView {
@@ -4794,7 +4904,7 @@ fn depth_view(g: &MaliState, id: u32, w: u32, h: u32, frame: Option<&TargetKey>)
         return None;
     }
     let z = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null() && z.mem.gpu != 0)?;
-    let row_stride = w.checked_mul(4)?;
+    let row_stride = z.row_stride();
     let bytes = (row_stride as usize).checked_mul(h as usize)?;
     let fits = (z.w, z.h) == (w, h) && bytes != 0 && bytes <= z.mem.size;
     let aligned = row_stride % TEXTURE_ROW_ALIGN == 0 && z.mem.gpu % u64::from(TEXTURE_ROW_ALIGN) == 0;
@@ -4865,10 +4975,9 @@ fn depth_views(g: &MaliState, d: &GlesDraw, key: &TargetKey) -> Result<DepthView
 fn depth_texture(t: &backend::GlesTextureBind, v: &DepthView) -> frame::SampledTexture {
     let f = TexelFormat {
         format: Format::Z24X8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         swizzle: frame::SWIZZLE_RGBA,
         block_bytes: 0,
-        texel_bytes: 4,
     };
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
     level[0] = frame::TextureLevel { gpu: v.gpu, row_stride: v.row_stride };
@@ -4934,6 +5043,9 @@ pub extern "C" fn mali_query_begin(handle: u32) -> i32 {
     if !g.up {
         return -ENODEV;
     }
+    if g.jm.is_some() {
+        return refuse(jm_path::NOT_BUILT_JM_QUERY);
+    }
     if query_counter(g, handle).is_none() {
         return -EINVAL;
     }
@@ -4958,6 +5070,9 @@ pub unsafe extern "C" fn mali_query_result(handle: u32, samples: *mut u64) -> i3
     let g = unsafe { STATE.get() };
     if !g.up {
         return -ENODEV;
+    }
+    if g.jm.is_some() {
+        return refuse(jm_path::NOT_BUILT_JM_QUERY);
     }
     if query_counter(g, handle).is_none() {
         return -EINVAL;
@@ -5048,6 +5163,10 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
      * BOARD-UNVERIFIED: no u32 draw has run on a Mali board yet */
     max_index_size: 4,
 };
+
+/// The back end on an arch-7 GPU.
+#[path = "backend_jm.rs"]
+mod jm_path;
 
 #[cfg(test)]
 #[path = "backend_tests.rs"]

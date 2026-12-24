@@ -554,8 +554,11 @@ pub struct SecondaryProgram {
     pub register_allocation: ShaderRegisterAllocation,
 }
 
-/// What a shader binary needs from the descriptors and the frame: the
-/// compiler's output beside the code (Mesa's `pan_shader_info`).
+/// What a shader binary needs from the descriptors and the frame on arch 10:
+/// the compiler's output beside the code (Mesa's `pan_shader_info`), its
+/// Valhall registers here and the arch-free rest in [`ShaderMeta::info`]
+/// (src/mali/draw.rs [`StageInfo`]; Mesa keeps the arch's part in the
+/// `bifrost`/`valhall` unions of `pan_shader_info`).
 #[derive(Clone, Copy, Debug)]
 pub struct ShaderMeta<'a> {
     pub stage: ShaderStage,
@@ -564,54 +567,10 @@ pub struct ShaderMeta<'a> {
     pub register_allocation: ShaderRegisterAllocation,
     /// Registers r48-r63 the hardware preloads (`info.preload >> 48`).
     pub preload: u32,
-    /// The sysval block the shader's resource table names as its last UBO
-    /// (UBO 0 without a [`ShaderMeta::ubo`] block, else UBO 1).
-    pub sysvals: &'a [Sysval],
-    /// The push constants, in FAU order.
-    pub push: &'a [PushWord],
-    /// The uniform block the shader loads from memory (UBO 0 of its
-    /// resource table), in Mesa's packed layout; empty when every uniform
-    /// read is pushed (Mesa's `ubo_mask` bit 0 clear: no block uploaded).
-    pub ubo: &'a [UboRow],
-    /// Vertex: the varyings written; fragment: read.
-    pub varyings: u32,
-    /// Vertex: the bytes of one vertex's generic varyings
-    /// (`varyings.formats.generic_size_B`, the IDVS VARY_SIZE register;
-    /// pan_nir_collect_varyings.c:415-444).
-    pub varying_bytes: u32,
     /// Vertex: the varying program, when the shader has one.
     pub secondary: Option<SecondaryProgram>,
-    /// Vertex, when the shader writes gl_PointSize (Mesa's
-    /// `vs.writes_point_size`): the byte offset of the position program
-    /// without the point size store (`vs.no_psiz_offset`), which a draw
-    /// that is not of points runs. The program at offset 0 stores the
-    /// point size.
-    pub no_psiz_offset: Option<u32>,
-    /// Fragment: the colour outputs written, bit n for target n.
-    pub colour_outputs: u32,
-    /// The shader samples one texture or more, texture i at index i of its
-    /// stage's texture and sampler tables ([`DrawCall::textures`],
-    /// [`DrawCall::vs_textures`]).
-    pub samples_texture: bool,
-    /// Mesa's `contains_barrier`: a barrier, or a fragment shader whose quads
-    /// need their helper invocations (NIR's
-    /// `needs_coarse_quad_helper_invocations`, an implicit-LOD look-up;
-    /// `pan_shader_update_info`, Mesa 26.2.1 pan_compiler.c:217-218, 276):
-    /// the SPD's "Requires helper threads" (pan_cmdstream.c:4518-4519).
-    pub requires_helper_threads: bool,
-    /// Fragment: anything that changes the depth/stencil pass or has a side
-    /// effect. Only none is built.
-    pub can_discard: bool,
-    /// Fragment: the program loads a varying flat (Mesa's
-    /// `info.bifrost.uses_flat_shading`): the draw allows no rotating
-    /// primitives (`allow_rotating_primitives`, Mesa 26.2.1
-    /// pan_cmdstream.h:311-317), so a flat value comes from the provoking
-    /// vertex GL names.
-    pub uses_flat_shading: bool,
-    pub writes_depth: bool,
-    pub writes_stencil: bool,
-    pub writes_coverage: bool,
-    pub writes_global: bool,
+    /// What the stage reads and writes, no arch's register.
+    pub info: StageInfo<'a>,
 }
 
 /// A shader binary in GPU memory, its descriptor and its meta.
@@ -646,7 +605,7 @@ impl GpuThreads {
     /// pan_props.c:58-61); the core id range is the highest present core's
     /// id plus one (`pan_query_core_id_range`, pan_props.c:48-55).
     pub fn of(max_threads: u32, shader_present: u64) -> GpuThreads {
-        GpuThreads { per_core: max_threads, core_id_range: 64 - shader_present.leading_zeros() }
+        GpuThreads::from_props(max_threads, 0, shader_present)
     }
 }
 
@@ -740,7 +699,7 @@ fn padded_len(binary: &[u8], meta: &ShaderMeta) -> Result<usize, FrameError> {
             return Err(FrameError::Invalid(INVALID_SECONDARY));
         }
     }
-    if let Some(o) = meta.no_psiz_offset {
+    if let Some(o) = meta.info.no_psiz_offset {
         let at = o as usize;
         let end = meta.secondary.map_or(binary.len(), |s| s.offset as usize);
         if meta.stage != ShaderStage::VERTEX || at == 0 || at >= end || !at.is_multiple_of(128) {
@@ -779,13 +738,13 @@ fn program_descriptors(meta: &ShaderMeta, bin: u64) -> Result<Descriptors, Frame
      * coverage bitmask type (pan_cmdstream.c:4007-4010, 4028) */
     if meta.stage == ShaderStage::FRAGMENT {
         desc.fragment_coverage_bitmask_type = CoverageBitmaskType::GL;
-        desc.requires_helper_threads = meta.requires_helper_threads;
+        desc.requires_helper_threads = meta.info.requires_helper_threads;
     } else {
         desc.vertex_warp_limit = WarpLimit::HALF;
     }
     let points = desc.pack()?;
     /* the triangle variant: the same descriptor at the no_psiz copy */
-    let triangles = match meta.no_psiz_offset {
+    let triangles = match meta.info.no_psiz_offset {
         None => None,
         Some(o) => Some(ShaderProgram { binary: bin + u64::from(o), ..desc }.pack()?),
     };
@@ -1015,14 +974,20 @@ const SAMPLER_MAX_LOD: f32 = 8191.0 / 256.0;
 
 /// The arch-10 sampler, texture and plane descriptors of a texture.
 impl SampledTexture {
-    /// The bytes of a texel of a format that is not a block format, from
-    /// its clump format (`pan_clump_format` by block size, Mesa 26.2.1
-    /// pan_texture.c:303-316).
-    pub fn texel_bytes(&self) -> u32 {
-        match self.clump {
-            ClumpFormat::RAW16 => 2,
-            ClumpFormat::RAW64 => 8,
-            _ => 4,
+    /// The planes' clump format: RAW16, RAW32, RAW64 or RAW128 for texels
+    /// of 2, 4, 8 or 16 bytes (`pan_clump_format` by block size, Mesa
+    /// 26.2.1 pan_texture.c:303-323), a block format's own (ETC2: on
+    /// Valhall the texture descriptor names the interchange format and the
+    /// plane the compression, pan_format.c:162-180, pan_texture.c:191-245).
+    pub fn clump_format(&self) -> ClumpFormat {
+        match self.layout {
+            TexelLayout::Texel16 => ClumpFormat::RAW16,
+            TexelLayout::Texel32 => ClumpFormat::RAW32,
+            TexelLayout::Texel64 => ClumpFormat::RAW64,
+            TexelLayout::Texel128 => ClumpFormat::RAW128,
+            TexelLayout::Etc2Rgb8 => ClumpFormat::ETC2_RGB8,
+            TexelLayout::Etc2Rgba8 => ClumpFormat::ETC2_RGBA8,
+            TexelLayout::Etc2Rgb8A1 => ClumpFormat::ETC2_RGB8A1,
         }
     }
 
@@ -1083,7 +1048,7 @@ impl SampledTexture {
         let slice = lv.row_stride * self.rows(l);
         GenericPlane {
             clump_ordering: ClumpOrdering::LINEAR,
-            clump_format: self.clump,
+            clump_format: self.clump_format(),
             size: if self.volume { slice * self.slices(l) } else { slice },
             pointer: self.face_gpu(face, l),
             row_stride: lv.row_stride,
@@ -1528,70 +1493,6 @@ fn require(ok: bool, why: &'static str) -> Result<(), FrameError> {
     }
 }
 
-/// Mesa's `float_to_fixed(f, 8, 0, false)` for an RGBA8 tile buffer
-/// (src/panfrost/lib/pan_clear.c:61-73).
-fn unorm8(f: f32) -> u32 {
-    unorm(f, 8)
-}
-
-/// Mesa's `float_to_fixed(f, bits, 0, false)` (pan_clear.c:61-73), before
-/// the shift by the fraction bits: saturate, scale by 2^bits - 1, round
-/// half to even.
-fn unorm(f: f32, bits: u32) -> u32 {
-    /* SATURATE; NaN is not > 0, so it saturates to 0 */
-    let f = if f > 0.0 {
-        if f < 1.0 {
-            f
-        } else {
-            1.0
-        }
-    } else {
-        0.0
-    };
-    let v = f * ((1u32 << bits) - 1) as f32;
-    let t = v as u32;
-    let frac = v - t as f32;
-    if frac > 0.5 || (frac == 0.5 && t & 1 == 1) {
-        t + 1
-    } else {
-        t
-    }
-}
-
-/// `pan_pack_color`, undithered (a clear, `panfrost_batch_clear`,
-/// pan_job.c:815-816): each channel in the tile buffer's layout
-/// (`tib_layouts`, pan_clear.c:68-75: R8G8B8A8 8.0 bits a channel,
-/// R5G6B5A0 R 5.5, G 6.4, B 5.5, A 0.2), R lowest, the integer bits above
-/// the fraction, alpha 1.0 for a layout without it, the 32-bit pattern in
-/// all four words (pan_clear.c:49-54, 104-160). A float layout is raw
-/// (`pan_pack_raw`, pan_clear.c:61-113): the four halves, R lowest, in 8
-/// bytes, written twice (the board's 16F blue: 0, 0x3C003C00, 0,
-/// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
-/// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
-/// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
-/// packs a pure integer format from the union's integers).
-fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
-    if format.is_integer() {
-        let w = rgba.map(f32::to_bits);
-        return RtClear { color_0: w[0], color_1: w[1], color_2: w[2], color_3: w[3] };
-    }
-    if format == TargetFormat::Rgba16f {
-        let h = |c: usize| u32::from(f32_to_f16(rgba[c].to_bits()));
-        let (lo, hi) = (h(0) | h(1) << 16, h(2) | h(3) << 16);
-        return RtClear { color_0: lo, color_1: hi, color_2: lo, color_3: hi };
-    }
-    let alpha = if format.has_alpha() { rgba[3] } else { 1.0 };
-    let v = match format.formats().0 {
-        ColorBufferInternalFormat::R5G6B5A0 => {
-            /* float_to_fixed undithered: the integer bits above the
-             * fraction; alpha has no integer bit (0.2), so it is 0 */
-            unorm(rgba[0], 5) << 5 | unorm(rgba[1], 6) << 4 << 10 | unorm(rgba[2], 5) << 5 << 20
-        }
-        _ => unorm8(rgba[0]) | unorm8(rgba[1]) << 8 | unorm8(rgba[2]) << 16 | unorm8(alpha) << 24,
-    };
-    RtClear { color_0: v, color_1: v, color_2: v, color_3: v }
-}
-
 /// `Divisor R`, `E` and `D` of a divisor `k` that is not a power of two
 /// (`pan_compute_npot_divisor`, Mesa 26.2.1 pan_encoder.h:97-113): with `r`
 /// the floor of log2(k), `D` is 2^(32 + r) / k rounded to the nearest
@@ -1665,37 +1566,6 @@ fn tile_size_of<'a>(
     let z = budget.z >> log2_ceil(4 * samples);
     let tile = colour.min(z).min(MAX_EFFECTIVE_TILE);
     (tile, (bpp * tile).div_ceil(1024) * 1024)
-}
-
-/// The scissor of one draw as Mesa derives it (`panfrost_emit_viewport`,
-/// pan_cmdstream.c:709-775): the viewport's rectangle clamped to the
-/// target, cut by the GL scissor; `[min, max)`, or `None` when empty
-/// (Mesa then draws nothing, `scissor_culls_everything`).
-fn draw_box(d: &DrawCall, t: &Target) -> Option<[u32; 4]> {
-    let v = &d.viewport;
-    let clamp = |a: i64, hi: u32| a.clamp(0, i64::from(hi)) as u32;
-    let (vx, vy) = (i64::from(v.x), i64::from(v.y));
-    let mut minx = clamp(vx, t.width);
-    let mut maxx = clamp(vx + i64::from(v.width), t.width);
-    let mut miny = clamp(vy, t.height);
-    let mut maxy = clamp(vy + i64::from(v.height), t.height);
-    if let Some([x, y, w, h]) = d.scissor {
-        let (x, y) = (i64::from(x), i64::from(y));
-        minx = minx.max(clamp(x, t.width));
-        miny = miny.max(clamp(y, t.height));
-        maxx = maxx.min(clamp(x + i64::from(w), t.width));
-        maxy = maxy.min(clamp(y + i64::from(h), t.height));
-    }
-    if minx >= maxx || miny >= maxy {
-        return None;
-    }
-    /* a top-down target's rows: Mesa clamps the mirrored viewport and the
-     * mirrored scissor; mirroring maps [0, height] onto itself, so it may
-     * as well come after the clamp and the cut */
-    if d.flip_y {
-        (miny, maxy) = (t.height - maxy, t.height - miny);
-    }
-    Some([minx, miny, maxx, maxy])
 }
 
 /// A 64-byte-aligned address with a small tag in its low 6 bits (an SRT or
@@ -2353,23 +2223,29 @@ fn check_draw(
         d.attributes.len() <= MAX_ATTRIBUTES && d.attributes.iter().all(|a| (1..=4).contains(&a.components)),
         NOT_BUILT_ATTRIBUTES,
     )?;
-    if (vs.varyings != 0 || fs.varyings != 0) && d.vs.varying_spd.is_none() {
+    if (vs.info.varyings != 0 || fs.info.varyings != 0) && d.vs.varying_spd.is_none() {
         return Err(FrameError::Invalid(INVALID_VARYINGS));
     }
     /* a discarding shader is built (`emit_draw`: the draw runs it whatever
      * its colour mask, forward pixel kill off, the coverage marked modified,
      * the depth/stencil update late when written; docs/notes/
      * mali-discard.md); the other side effects are not */
-    require(!(fs.writes_depth || fs.writes_stencil || fs.writes_coverage || fs.writes_global), NOT_BUILT_FS_EFFECTS)?;
+    require(
+        !(fs.info.writes_depth || fs.info.writes_stencil || fs.info.writes_coverage || fs.info.writes_global),
+        NOT_BUILT_FS_EFFECTS,
+    )?;
     /* output 0 written (its alpha is the one ATEST reads,
      * docs/notes/mali-fragment-outputs.md), none past the render targets
      * there can be; one past the frame's slots goes nowhere (`emit_draw`),
      * as Mesa's outputs past `nr_cbufs` (`outputs_written & fb_rt_mask`,
      * pan_csf.c:1641-1648) */
-    require(fs.colour_outputs & 1 == 1 && fs.colour_outputs >> MAX_COLOUR_TARGETS == 0, NOT_BUILT_FS_OUTPUTS)?;
+    require(
+        fs.info.colour_outputs & 1 == 1 && fs.info.colour_outputs >> MAX_COLOUR_TARGETS == 0,
+        NOT_BUILT_FS_OUTPUTS,
+    )?;
     /* a blend shader is slot 0's descriptor only */
     require(slots == 1 || d.blend_shader.is_none(), NOT_BUILT_MRT)?;
-    if fs.samples_texture == d.textures.is_empty() || vs.samples_texture == d.vs_textures.is_empty() {
+    if fs.info.samples_texture == d.textures.is_empty() || vs.info.samples_texture == d.vs_textures.is_empty() {
         return Err(FrameError::Invalid(INVALID_TEXTURE));
     }
     require(d.textures.len().max(d.vs_textures.len()) <= MAX_STAGE_TEXTURES, NOT_BUILT_TEXTURE_SIZE)?;
@@ -2426,23 +2302,23 @@ fn check_draw(
     }
     for (m, uniforms) in [(vs, d.vs_uniforms), (fs, d.fs_uniforms)] {
         let named = |w: &PushWord| match *w {
-            PushWord::Sysval { sysval, component } => sysval < m.sysvals.len() && component < 4,
+            PushWord::Sysval { sysval, component } => sysval < m.info.sysvals.len() && component < 4,
             PushWord::FbWposYTransform { component } => component < 4,
             _ => true,
         };
-        require(m.push.iter().all(named), NOT_BUILT_PUSH)?;
+        require(m.info.push.iter().all(named), NOT_BUILT_PUSH)?;
         let held = |w: &PushWord| match *w {
             PushWord::Uniform { dword } => dword < uniforms.len(),
             PushWord::UniformHalves { lo, hi } => lo < uniforms.len() && hi.is_none_or(|h| h < uniforms.len()),
             _ => true,
         };
-        require(m.push.iter().all(held), NOT_BUILT_PUSH_UNIFORM)?;
-        require(m.push.len() <= 4 * 32 * 2, NOT_BUILT_PUSH_COUNT)?;
-        require(m.sysvals.len() <= MAX_SYSVALS, NOT_BUILT_SYSVALS)?;
+        require(m.info.push.iter().all(held), NOT_BUILT_PUSH_UNIFORM)?;
+        require(m.info.push.len() <= 4 * 32 * 2, NOT_BUILT_PUSH_COUNT)?;
+        require(m.info.sysvals.len() <= MAX_SYSVALS, NOT_BUILT_SYSVALS)?;
         /* the block the shader loads: its rows inside the storage, one
          * block from word 0 up (`emit_stage_uniforms` writes it so) */
         let mut next = 0;
-        for r in m.ubo {
+        for r in m.info.ubo {
             require(r.comps > 0 && r.dword() + r.comps() <= uniforms.len() && r.word() == next, NOT_BUILT_UBO_BLOCK)?;
             next += r.words();
         }
@@ -2945,27 +2821,6 @@ fn zs_preload_dcd(
     })
 }
 
-/// The value of one sysval component for this draw. `flip_height` is the
-/// target's height when it is top-down ([`DrawCall::flip_y`]).
-fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32>, blend_color: &[f32; 4]) -> f32 {
-    /* _mesa_get_viewport_xform (Mesa 26.2.1, src/mesa/main/viewport.c:535-561): GL's
-     * lower-left origin, depth -1..1 */
-    let mut half = [0.5 * v.width as f32, 0.5 * v.height as f32, 0.5 * (v.far - v.near)];
-    let mut centre = [half[0] + v.x as f32, half[1] + v.y as f32, 0.5 * (v.near + v.far)];
-    /* st_update_viewport for Y_0_TOP (st_atom_viewport.c:63-68) */
-    if let Some(h) = flip_height {
-        half[1] = -half[1];
-        centre[1] = h as f32 - centre[1];
-    }
-    match (s, component) {
-        (Sysval::ViewportScale, c @ 0..=2) => half[c],
-        (Sysval::ViewportOffset, c @ 0..=2) => centre[c],
-        (Sysval::BlendConstants, c @ 0..=3) => blend_color[c],
-        /* the fourth lane, which Mesa leaves as its stack had it */
-        _ => 0.0,
-    }
-}
-
 /// One stage's samplers, sysval block, uniform block, UBO table and push
 /// constants, in Mesa's order (`panfrost_update_shader_state`,
 /// pan_cmdstream.c:2809-2871; `panfrost_emit_const_buf`, :1386-1470).
@@ -3005,40 +2860,33 @@ fn emit_stage_uniforms(
     }
     /* the sysval block, 16 bytes a slot, then the UBO table: user UBOs
      * (none) plus the sysval block as the last (pan_cmdstream.c:1397-1432) */
-    let sysvals = desc.alloc(16 * m.sysvals.len(), 16)?;
-    for (i, s) in m.sysvals.iter().enumerate() {
+    let sysvals = desc.alloc(16 * m.info.sysvals.len(), 16)?;
+    for (i, s) in m.info.sysvals.iter().enumerate() {
         for c in 0..4 {
             desc.write(sysvals, 16 * i + 4 * c, &sysval(*s, c, v, flip, blend).to_le_bytes())?;
         }
     }
     /* the uniform block the shader loads (`check_draw` checked its rows) */
-    let block_bytes = ubo_block_bytes(m.ubo);
+    let block_bytes = ubo_block_bytes(m.info.ubo);
     let block = if block_bytes > 0 {
         let b = desc.alloc(block_bytes, 16)?;
-        for r in m.ubo {
+        for r in m.info.ubo {
             for k in 0..r.words() {
-                let value = if r.halves {
-                    /* a half past the row (a float, a vec3's last word) is zero */
-                    let h = |c: usize| if c < r.comps() { f32_to_f16(uniforms[r.dword() + c]) as u32 } else { 0 };
-                    h(2 * k) | h(2 * k + 1) << 16
-                } else {
-                    uniforms[r.dword() + k]
-                };
-                desc.write(b, 4 * (r.word() + k), &value.to_le_bytes())?;
+                desc.write(b, 4 * (r.word() + k), &r.value(k, uniforms).to_le_bytes())?;
             }
         }
         Some(b)
     } else {
         None
     };
-    let entries = usize::from(block.is_some()) + usize::from(!m.sysvals.is_empty());
+    let entries = usize::from(block.is_some()) + usize::from(!m.info.sysvals.is_empty());
     let ubos = desc.alloc(Buffer::LENGTH * entries.max(1), 32)?;
     let mut ubo_count = 0u32;
     if let Some(b) = block {
         desc.write(ubos, 0, &Buffer { size: block_bytes as u32, address: b.gpu, ..Default::default() }.pack()?)?;
         ubo_count += 1;
     }
-    if !m.sysvals.is_empty() {
+    if !m.info.sysvals.is_empty() {
         /* at most 16 * MAX_SYSVALS bytes (`check_draw`) */
         let size = sysvals.len as u32;
         let at = ubo_count as usize * Buffer::LENGTH;
@@ -3052,27 +2900,16 @@ fn emit_stage_uniforms(
      * 64-bit slots, so an odd count is padded with a zero word here; Mesa
      * allocates only the words and the hardware reads the slot's second
      * half from whatever follows */
-    let push = if m.push.is_empty() {
+    let push = if m.info.push.is_empty() {
         None
     } else {
-        let b = desc.alloc(4 * m.push.len().div_ceil(2) * 2, 16)?;
+        let b = desc.alloc(4 * m.info.push.len().div_ceil(2) * 2, 16)?;
         if b.gpu >> 56 != 0 {
             return Err(FrameError::Invalid(INVALID_FAU_ADDRESS));
         }
-        for (i, w) in m.push.iter().enumerate() {
-            let value = match *w {
-                PushWord::Sysval { sysval: s, component } => sysval(m.sysvals[s], component, v, flip, blend).to_bits(),
-                PushWord::Constant(c) => c,
-                /* `check_draw` checked the dwords */
-                PushWord::Uniform { dword } => uniforms[dword],
-                PushWord::UniformHalves { lo, hi } => {
-                    let h = |k: Option<usize>| k.map_or(0, |k| f32_to_f16(uniforms[k]) as u32);
-                    h(Some(lo)) | h(hi) << 16
-                }
-                PushWord::FbWposYTransform { component } => {
-                    fb_wpos_y_transform(d.flip_y, target_height, component).to_bits()
-                }
-            };
+        for (i, w) in m.info.push.iter().enumerate() {
+            /* `check_draw` checked the dwords */
+            let value = push_word(*w, m.info.sysvals, d, target_height, uniforms);
             desc.write(b, 4 * i, &value.to_le_bytes())?;
         }
         Some(b)
@@ -3202,7 +3039,7 @@ fn emit_draw(
      * slots (a draw-buffer list shorter than the program's outputs) has a
      * descriptor too, off, so that every BLEND the program runs reads one
      * that writes nothing; it is out of the render target mask (below) */
-    let blends = rt_count.max(32 - fs.meta.colour_outputs.leading_zeros());
+    let blends = rt_count.max(32 - fs.meta.info.colour_outputs.leading_zeros());
     let blend = desc.alloc(Blend::LENGTH * blends as usize, 64)?;
     /* each target's mask (`masks[k]`, target k), each slot's alike; the
      * draw writes colour when it writes a channel of any target */
@@ -3230,7 +3067,7 @@ fn emit_draw(
     /* a stored target the draw leaves alone (`rt_mask & ~rt_written`,
      * pan_cmdstream.h:98-112): only a draw of a mask a target has one */
     let leaves_target = writes_colour && target_masks.contains(&0);
-    let fs_required = writes_colour || d.alpha_to_coverage || fs.meta.can_discard;
+    let fs_required = writes_colour || d.alpha_to_coverage || fs.meta.info.can_discard;
     let blending = d.blend.filter(|_| writes_colour);
     /* the destination loaded for a written target of a partial mask, or for
      * an equation that reads it (`load_dest_mask & rt_mask`) */
@@ -3522,7 +3359,7 @@ fn emit_draw(
         }))?;
     }
     cs.move64(reg::SRT_VERTEX, srt(vs_res)?)?;
-    cs.move64(reg::FAU_VERTEX, fau(vs_push, vs.meta.push.len()))?;
+    cs.move64(reg::FAU_VERTEX, fau(vs_push, vs.meta.info.push.len()))?;
     /* `panfrost_get_position_shader` (pan_cmdstream.h:239-250) */
     let points = d.primitive == Topology::Points;
     cs.move64(reg::SPD_VERTEX, if points { vs.points_spd } else { vs.spd })?;
@@ -3531,7 +3368,7 @@ fn emit_draw(
     match (fs_res, fs_state) {
         (Some(res), Some(st)) => {
             cs.move64(reg::SRT_FRAGMENT, srt(res)?)?;
-            cs.move64(reg::FAU_FRAGMENT, fau(st.4, fs.meta.push.len()))?;
+            cs.move64(reg::FAU_FRAGMENT, fau(st.4, fs.meta.info.push.len()))?;
             cs.move64(reg::SPD_FRAGMENT, fs.spd)?;
         }
         _ => {
@@ -3576,7 +3413,7 @@ fn emit_draw(
     }
     /* the bytes of one vertex's generic varyings (Mesa 26.2.1
      * pan_csf.c:1506-1507, `generic_size_B`) */
-    cs.move32(reg::VARY_SIZE, vs.meta.varying_bytes)?;
+    cs.move32(reg::VARY_SIZE, vs.meta.info.varying_bytes)?;
     /* `batch->blend | MAX2(nr_cbufs, 1)` (pan_csf.c:1508-1509) */
     cs.move64(reg::BLEND_DESC, tagged(blend.gpu, u64::from(blends), INVALID_BLEND_ALIGN)?)?;
     cs.move64(reg::ZSD, ds.gpu)?;
@@ -3594,9 +3431,9 @@ fn emit_draw(
      * fp16 per vertex in the extended position FIFO (pan_csf.c:1520-1535;
      * the board's Mesa writes r56 0x839000, d60 0,
      * 0dce654a8:tools/mali/board-ref/2026-10-19-points) */
-    let psiz = points && vs.meta.no_psiz_offset.is_some();
+    let psiz = points && vs.meta.info.no_psiz_offset.is_some();
     let flags = PrimitiveFlags {
-        allow_rotating_primitives: !d.primitive.lines() && !fs.meta.uses_flat_shading,
+        allow_rotating_primitives: !d.primitive.lines() && !fs.meta.info.uses_flat_shading,
         point_size_array_format: if psiz { PointSizeArrayFormat::FP16 } else { PointSizeArrayFormat::NONE },
         position_fifo_format: if psiz { FifoFormat::EXTENDED } else { FifoFormat::BASIC },
         low_depth_cull: true,
@@ -3638,7 +3475,7 @@ fn emit_draw(
      * mali-discard.md section 2.2, pinned to the board's Mesa in
      * 0dce654a8:tools/mali/board-ref/2026-10-23-s6-discard (frame_discard_tests.rs). */
     let a2c = d.alpha_to_coverage;
-    let discard = fs.meta.can_discard;
+    let discard = fs.meta.info.can_discard;
     let late_coverage = a2c || discard;
     let late_update = a2c || (late_coverage && (d.zs.writes_zs() || d.occlusion_query.is_some()));
     let early = if fs_required && d.zs.always_passes() { PixelKill::WEAK_EARLY } else { PixelKill::FORCE_EARLY };
@@ -3701,7 +3538,7 @@ fn emit_draw(
     /* the slots that hold a target: an empty slot's bit is clear, as is
      * that of an output past the slots */
     let fb_rt_mask = if open.no_colour { 0 } else { u32::from(open.slot_mask(0xff)) };
-    let rt_mask = if fs_required { fs.meta.colour_outputs & fb_rt_mask } else { 0 };
+    let rt_mask = if fs_required { fs.meta.info.colour_outputs & fb_rt_mask } else { 0 };
     /* `rast->multisample ? ctx->sample_mask : 0xFFFF` (pan_csf.c:1639).
      * st/mesa's mask is all ones cut by glSampleCoverage, its invert over
      * all 16 bits (the board's Mesa: coverage off 0xFFFF, 0.5 0x0003, 0.5

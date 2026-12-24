@@ -3,11 +3,9 @@
 //! The product's arch-7 compile ([`compile_pair`]) of the jm_ref scenes'
 //! programs (tools/mali/panfrost/jm_ref/), held to what Mesa 26.2.1's
 //! compiler says of the same programs on the G31: the push words, the
-//! uniform block's rows and `ubo_count`, as read off the Renderer States
-//! and uniform buffers of Mesa's frames. Those frames (`jm_ref/<scene>.mem`)
-//! and the tests that hold the driver's to them (tools/mali/panfrost/tests/
-//! jm_programs.rs, tests/gl_ref.rs) are not in this tree: they come with the
-//! driver half. The sources of the programs are here.
+//! uniform block's rows and `ubo_count` of tools/mali/panfrost/tests/
+//! jm_programs.rs (each read off the Renderer States and uniform buffers of
+//! Mesa's frames, jm_ref/<scene>.mem).
 //!
 //! `cargo test -p yakogl-shaderc-mali --no-default-features --features
 //! host-test,gpu-mali,shaderc-online,no-shader-table --lib product_bifrost`
@@ -41,7 +39,7 @@ pub(super) fn compile(vs: &str, fs: &str) -> Result<BifrostProgram, String> {
 
 /// The sysval words, component by component, slot after slot within a
 /// component: the viewport's (scale and offset, x y z: Mesa's VS_PUSH of
-/// the driver half's jm_programs.rs, scale x, offset x, scale y, ...) and the blend
+/// jm_programs.rs, scale x, offset x, scale y, ...) and the blend
 /// constants' (a fragment shader's first slot, r g b a).
 fn sysval_words(slots: u16, words: u16) -> Vec<BiPush> {
     (0..words).flat_map(|c| (0..slots).map(move |s| BiPush::Sysval { offset: 16 * s + 4 * c })).collect()
@@ -49,16 +47,15 @@ fn sysval_words(slots: u16, words: u16) -> Vec<BiPush> {
 
 /// jm_ref/uniforms.vert reads a column of mvp at a run-time index, which
 /// the shared front end does not translate yet: refused by name (the
-/// scene is `REFUSED` in the driver half's tests/gl_ref.rs).
+/// scene is gl_ref.rs's `REFUSED`).
 #[test]
 fn a_matrix_column_at_a_run_time_index_is_refused() {
     let e = compile(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")).expect_err("refused");
     assert!(e.contains("a select of a run-time index"), "{e}");
 }
 
-/// jm_ref/gl/uniform_array.{vert,frag}, whose frame the driver half's
-/// tests/gl_ref.rs holds to Mesa's (jm_ref/gl/uniform_array.mem, which comes
-/// with it): the vertex shader pushes the
+/// jm_ref/gl/uniform_array.{vert,frag}, whose frame tests/gl_ref.rs holds
+/// to Mesa's (jm_ref/gl/uniform_array.mem): the vertex shader pushes the
 /// viewport's words, mvp's 16 dwords and offs[0], idx and scale (front-end
 /// dwords 16, 20, 22-23; Mesa pushes the run-time-indexed array's first
 /// word and repeats the push of the variant's second run) and reads offs at
@@ -100,7 +97,7 @@ fn pf_tri_has_no_uniform_block() {
     assert_eq!((p.vs.stage.ubo_count, p.fs.stage.ubo_count), (2, 2));
 }
 
-/// jm_ref's sampling programs (the driver half's jm_programs.rs `sampling_fs`, the
+/// jm_ref's sampling programs (jm_programs.rs `sampling_fs`, the
 /// tex2d_vs record): one texture at descriptor index 0 in the stage that
 /// samples, none in the other; an implicit-LOD fragment look-up needs the
 /// quads' helper invocations, the vertex shader's level-0 one none.

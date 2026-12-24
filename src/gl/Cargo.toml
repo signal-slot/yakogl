@@ -49,6 +49,7 @@ gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-shade
 # them, and so do this package's rows.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
+mali-bifrost = ["mali-shader-nir", "yakogl-shaderc-mali?/mali-bifrost"]
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
 vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn", "yakogl-shaderc/vivante-imx8mn"]
 # The test knobs: the GC7000's kick-diff target, the draw's test state.

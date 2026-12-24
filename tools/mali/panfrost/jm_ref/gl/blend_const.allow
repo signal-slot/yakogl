@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# constant: the blend constant as the board's Mesa 25.0.7 packs it, as
+# jm_ref/blend_const.allow explains (src/mali/blend.rs `pack_constant`).
+constant - /blend/0/blend_constant: 32640$
+constant + /blend/0/blend_constant: 32512$

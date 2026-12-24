@@ -45,6 +45,7 @@ shaderc-online = ["yakogl-gl/shaderc-online"]
 no-shader-table = ["yakogl-gl/no-shader-table"]
 mali-shader-nir = ["gpu-mali", "yakogl-gl/mali-shader-nir"]
 mali-old-walks = ["yakogl-gl/mali-old-walks"]
+mali-bifrost = ["mali-shader-nir", "yakogl-gl/mali-bifrost"]
 
 [dependencies]
 yakogl-core = { path = "../core" }
