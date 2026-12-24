@@ -760,6 +760,8 @@ def gen_opcodes(mesa):
     out.append('}')
     out.append('')
     out.append('impl SearchConv {')
+    out.append('    pub const COUNT: usize = %d;' % len(mesa.search_convs))
+    out.append('')
     out.append('    /// `nir_op_for_search_op`: the sized opcode, or None for a bit size it lacks.')
     out.append('    pub fn sized(self, bit_size: u8) -> Option<NirOp> {')
     out.append('        Some(match (self, bit_size) {')
@@ -1274,16 +1276,47 @@ def gen_rule_types(mesa):
         '/// One algebraic pass. `item_rules[id]` are the rules whose search root',
         '/// is item `id`, in Mesa\'s order; the rules a state tries are those of',
         '/// its items, sorted (nir_algebraic.py `process_new_states`).',
+        '///',
+        '/// `key_items[key_start[k]..key_start[k + 1]]` are the indices in',
+        '/// `items` of the items whose operation has search key `k` (the opcode',
+        '/// `NirOp as usize`, a conversion `NirOp::COUNT + SearchConv as usize`;',
+        '/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), in',
+        '/// the order of `items`: the index the automaton looks an instruction\'s',
+        '/// items up in, made with the table, as Mesa\'s tables are.',
         'pub struct Pass {',
         '    pub name: &\'static str,',
         '    pub n_items: usize,',
         '    pub items: &\'static [Item],',
+        '    pub key_start: &\'static [u16],',
+        '    pub key_items: &\'static [u16],',
         '    pub item_rules: &\'static [&\'static [u16]],',
         '    pub rules: &\'static [Rule],',
         '    pub nodes: &\'static [Node],',
         '}',
     ])
     return out
+
+
+def _item_index(mesa, keys):
+    """A pass's items by search key (rules.rs `Pass::key_start`,
+    `key_items`): a key is the opcode's place in opcodes.rs's `NirOp`
+    (sorted by name), or a conversion's after every opcode, in `SearchConv`'s
+    order; each key's items in the order of `items`."""
+    ops = sorted(mesa.opcodes)
+    op_key = {n: k for k, n in enumerate(ops)}
+    conv_key = {c: len(ops) + k for k, (c, _) in enumerate(mesa.search_convs)}
+    n_keys = len(ops) + len(mesa.search_convs)
+    of_key = [[] for _ in range(n_keys)]
+    for n, (op, _, _) in enumerate(keys):
+        kind, name = op
+        of_key[op_key[name] if kind == 'op' else conv_key[name]].append(n)
+    key_start, key_items = [0], []
+    for items in of_key:
+        key_items.extend(items)
+        key_start.append(len(key_items))
+    if len(key_items) > 0xffff:
+        raise GenError('%d items do not fit the u16 index' % len(key_items))
+    return key_start, key_items
 
 
 def gen_rule_pass(mesa, k):
@@ -1318,6 +1351,13 @@ def gen_rule_pass(mesa, k):
     for op, ch, i in t.keys:
         out.append('        Item { op: %s, n: %d, children: [%s], id: %d },' % (
             _search_op_rust(op), len(ch), ', '.join(str(c) for c in ch + [0] * (4 - len(ch))), i))
+    out.append('    ],')
+    key_start, key_items = _item_index(mesa, t.keys)
+    out.append('    key_start: &[')
+    out.extend('        %s,' % ', '.join(str(v) for v in key_start[n:n + 16]) for n in range(0, len(key_start), 16))
+    out.append('    ],')
+    out.append('    key_items: &[')
+    out.extend('        %s,' % ', '.join(str(v) for v in key_items[n:n + 16]) for n in range(0, len(key_items), 16))
     out.append('    ],')
     out.append('    item_rules: &[')
     out.extend('        &[%s],' % ', '.join(str(r) for r in rs) for rs in t.item_rules)
