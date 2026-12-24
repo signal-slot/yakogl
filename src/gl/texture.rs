@@ -1751,6 +1751,24 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
 /// [`texture_alloc_storage_ex`] ([`grow_npot_chain`] lays a level 0 that
 /// is specified out again this way).
 fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt: u8, npot_chain: NpotChain) -> bool {
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
+    /* a level the old chain holds at its size in the new chain: GL keeps it */
+    let fits = |t: &GlTexture, l: u32| {
+        let bit = 1u16 << l;
+        t.level_defined & bit != 0 && t.level_bad & bit == 0 && level_size(t, l) == ((w >> l).max(1), (h >> l).max(1))
+    };
+    /* A kept level above 0 under a non-power-of-two level 0, whose own
+     * layout is one level until a level above it comes (grow_npot_chain):
+     * the chain is laid out whole, so the level has its place. A cube with
+     * a 2x2 level 1 (a 4x4 chain) and then a 5x5 level 0 kept level 1 in a
+     * one-level layout: the linear chain wrote it at level_off[1] and told
+     * the back end two levels, an owned layout had no level 1 to tile it
+     * into, and the next level's grow dropped it on both (issue #24,
+     * tests/gc_tiled_storage_relayout_outchain.rs). */
+    let gl_levels = u32::from(context::gl_mip_levels(w, h)).min(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32);
+    let npot_chain =
+        if keep && (1..gl_levels).any(|l| fits(t, l)) { NpotChain::from(true, npot_chain.stacked) } else { npot_chain };
     /* the new storage before the texture changes at all: with the old one
      * released first, a refused glGenerateMipmap left the texture without
      * level 0 and every later frame reported
@@ -1767,22 +1785,18 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
         }
         storage = NewStorage::Given(next);
     }
-    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
     /* (level, offset, pitch bytes, row bytes, rows) of each level that fits */
     let mut kept: [(u32, usize, usize, usize, usize); CAP_MIP_LEVELS] = [(0, 0, 0, 0, 0); CAP_MIP_LEVELS];
     let mut n = 0;
     let mut total = 0usize;
     if keep {
-        for l in 0..(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32) {
-            let bit = 1u16 << l;
-            if t.level_defined & bit == 0 || t.level_bad & bit != 0 {
+        /* only the levels the new layout holds (a back end without
+         * non-power-of-two chains lays one out): one past it has no place */
+        for l in 0..(t.chain_levels as u32).min(levels as u32).min(CAP_MIP_LEVELS as u32) {
+            if !fits(t, l) {
                 continue;
             }
             let (ow, oh) = level_size(t, l);
-            if (ow, oh) != ((w >> l).max(1), (h >> l).max(1)) {
-                continue;
-            }
             let pitch = t.level_pitch_at(l) as usize * bpp;
             let rows = oh as usize * layers as usize;
             kept[n] = (l, t.level_off[l as usize] as usize, pitch, ow as usize * bpp, rows);
