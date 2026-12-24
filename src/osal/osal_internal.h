@@ -163,6 +163,20 @@ struct osal_v3d_cpu_of {
  * -ENOTSUP where it runs no TFU jobs. A queued job that fails is the OSAL's
  * to log and recover from; the job's fence keeps the render's result. */
 #define OSAL_QUERY_V3D_TFU_QUEUE 17u
+/* in/out = struct pvr_tq_mip_chain (driver/src/pvr_tq_mip.h): make a
+ * glGenerateMipmap chain's levels with transfer-queue blits behind render
+ * kick `after`, without the caller waiting; `fence` is then the transfer
+ * fence OSAL_QUERY_PVR_TQ_WAIT takes. The caller submits no render kick
+ * until that fence is reached. Any error: nothing was queued. Answered by
+ * the PowerVR Zephyr OSAL built with CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+ * (default n); -ENOTSUP elsewhere, and the library asks only with its
+ * feature pvr-tq-mipmap. The Rust side is OsalPvrTqChain in
+ * src/core/osal/mod.rs. */
+#define OSAL_QUERY_PVR_TQ_CHAIN 24u
+/* in/out = struct pvr_tq_mip_wait (driver/src/pvr_tq_mip.h): wait for a
+ * transfer fence for `timeout_us` (0: look once). 0: reached; -EAGAIN: not
+ * yet (one look); -ETIMEDOUT. As above otherwise. */
+#define OSAL_QUERY_PVR_TQ_WAIT 25u
 /* out = two uint32_t (8 bytes): the V3D 7.1 hub's HUB_IDENT1, then
  * HUB_IDENT3, as read at init. Only the 7.1 OSAL answers; -ENOTSUP elsewhere.
  * The Rust side is OSAL_QUERY_V3D_HUB_IDENT in src/core/osal/mod.rs. */

@@ -250,6 +250,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_PVR_INSTANCE_DIVISOR)
     list(APPEND _features "pvr-instance-divisor")
   endif()
+  # The PowerVR back end's mipmap chain on the transfer queue (the crate's
+  # `pvr-tq-mipmap`), a global too: off unless the image asks for it (the
+  # driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP).
+  if(YAKOGL_PVR_TQ_MIPMAP)
+    list(APPEND _features "pvr-tq-mipmap")
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`), a
   # global too: off unless the image asks for it (Kconfig
   # YAKOGL_MALI_SHADER_NIR).
