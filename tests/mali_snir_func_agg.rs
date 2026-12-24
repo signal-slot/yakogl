@@ -32,7 +32,11 @@
 //!   b;`): each branch stores `return_tmp` and sets nir_lower_returns' flag
 //!   (lower.rs no longer refuses it);
 //! - a matrix argument `u[0]` of a uniform array of one element: the
-//!   variable's copy (from_ir/matrix_params.rs).
+//!   variable's copy (from_ir/matrix_params.rs);
+//! - an argument that reads an assignment's value (`f(float(g = a),
+//!   modG(2), --g > 0, g)`): its `assignment_tmp`, read where the argument
+//!   is stored, past the later stores to the variable (from_ir/glsl_ir.rs
+//!   `defer_rhs`).
 //!
 //! The programs of [`EQUAL`] are Mesa's words in both stages, on the path
 //! and in the product (the GL core's compile and link under
@@ -44,7 +48,6 @@
 //!
 //! | reference | case | stop |
 //! |---|---|---|
-//! | evalorder2_fs | functions.misc.argument_eval_order_2_fragment | glsl_to_nir: a right-hand side the IR computes ahead of a store to a local it reads |
 //! | uapi_random_54 | uniform_api.random.54 | glsl_to_nir: a structure holding a sampler and a value of the uniform block (gles2-triage O4) |
 //!
 //! The contract's return half:
@@ -84,7 +87,7 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The programs that are Mesa's words in both stages, on the path and in
 /// the product: `shaders.functions.array_arguments.copy_{global,local}_
 /// {in,inout}_on_call_{fragment,vertex}` and
-/// `shaders.functions.misc.argument_eval_order_1_fragment`,
+/// `shaders.functions.misc.argument_eval_order_{1,2}_fragment`,
 /// `uniform_api.random.81`, and of the return half `shaders.functions.datatypes.{mat3_fragment, mat3_vertex,
 /// mat4_vertex}` and `shaders.return.return_in_static_loop_dynamic_
 /// {fragment,vertex}`.
@@ -98,6 +101,7 @@ const EQUAL: &[&str] = &[
     "arr_local_inout_fs",
     "arr_local_inout_vs",
     "evalorder1_fs",
+    "evalorder2_fs",
     "mat3_fs",
     "mat3_vs",
     "mat4_vs",
@@ -112,7 +116,7 @@ const EQUAL: &[&str] = &[
 const PATH_ONLY: &[&str] = &[];
 
 /// The programs that pass the sites and stop later (this file's head).
-const REST: &[&str] = &["evalorder2_fs", "uapi_random_54"];
+const REST: &[&str] = &["uapi_random_54"];
 
 /// Mesa's words but for a kept loop's pass counter, through the back
 /// end's entry points (this file's head):
