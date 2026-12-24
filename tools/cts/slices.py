@@ -113,7 +113,8 @@ LOG = os.path.join(HERE, "log")
 
 # The boards a slice can name (tools/board.sh's names, and the boards run by
 # ssh or by hand); `host` is the host harness, not a board.
-BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "host")
+# imx8mn: the NXP i.MX 8M Nano EVK (issue #7).
+BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "imx8mn", "host")
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarning",
             "ResourceError", "InternalError", "Crash", "Timeout", "NoResult")
 REQUIRED = ("board", "set", "commit", "date", "result")
