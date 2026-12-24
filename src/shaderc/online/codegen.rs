@@ -626,7 +626,14 @@ pub fn assemble_from_ir_named<'s>(
         room[..kept * 4].copy_from_slice(&words[..kept * 4]);
         let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
         let place = |r: u8| placed.get(r as usize).copied().filter(|p| *p != alloc::NOT_PLACED).unwrap_or(r);
-        let outputs = super::vivante::vs_split::Outputs::of(abi_outputs(&sel).map(place));
+        /* The lane-z knob's mode 13 (`vs-out-split`, a test mode): the
+         * output registers count as temporaries too, so no `mul` or `mad`
+         * writes lane z or w of an output either (vs-fsat-study). */
+        let outputs = if crate::vivante::knobs_lane_z::vs_out_split() {
+            super::vivante::vs_split::Outputs::default()
+        } else {
+            super::vivante::vs_split::Outputs::of(abi_outputs(&sel).map(place))
+        };
         let added = super::vivante::vs_split::split_vs_encoded(scratch, room, kept, tmp, outputs, back_edges)?;
         if added != 0 && out.temps >= alloc::MAX_TEMPS {
             return Err(alloc::AllocError::OutOfRegisters(out.temps + 1).into());
