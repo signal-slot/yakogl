@@ -66,7 +66,10 @@ const EQUAL: &[&str] = &[
 ];
 
 /// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: none.
+/// the region that differs first: none. all_features.fragment.20 (the
+/// halves of one V2F32_TO_V2F16 in the other order) is Mesa's since
+/// f8e9ebbdc, which makes a condition's built-in call ahead of its later
+/// constructor statements (tests/mali_snir_frag20.rs).
 const DIFFERS: &[(&str, &str)] = &[];
 
 /// The programs the path still refuses, each with its stop: none.
