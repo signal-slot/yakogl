@@ -1218,6 +1218,27 @@ __attribute__((constructor)) static void depth_tpu_init(void)
 	fprintf(stderr, "gm2: gc_depth_tpu %s\n", e);
 }
 
+/* GM2_REATTACH=1: the gl re-attach guard (src/gl/framebuffer.rs,
+ * gl_set_reattach_same_keeps) is turned on before the first GL call, as the
+ * glmark2 board sample does behind CONFIG_GLMARK2_REATTACH_SAME_KEEPS. The
+ * switch is a process-wide flag, not the context's, so a constructor sets it
+ * as for the knobs above. Weak, and refused when absent. */
+extern void gl_set_reattach_same_keeps(int on) __attribute__((weak));
+
+__attribute__((constructor)) static void reattach_init(void)
+{
+	const char *e = getenv("GM2_REATTACH");
+
+	if (!e || strcmp(e, "1") != 0)
+		return;
+	if (!gl_set_reattach_same_keeps) {
+		fprintf(stderr, "gm2: GM2_REATTACH=1 but the library has no gl_set_reattach_same_keeps\n");
+		exit(3);
+	}
+	gl_set_reattach_same_keeps(1);
+	fprintf(stderr, "gm2: reattach guard on\n");
+}
+
 #if defined(GM2_MALI)
 #include <signal.h>
 
