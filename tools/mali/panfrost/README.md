@@ -49,6 +49,9 @@ bifrost_tri_tests.rs` writes them).
 | `src/jm_walk.rs`, `src/bin/jm_ref_cut.rs` | the v7 job-chain walker that prints a frame as `path: value` lines, and the tool that cuts Mesa's dumped memory into an excerpt |
 | `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
 | `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs` | the GL triangle through the library (below), and its host test over a G31 mock OSAL |
+| `src/mock_g31.rs` | the G31 mock OSAL: answers as the board's panfrost does and keeps every buffer and kick (the host tests' and `pf_gltest --mock`'s) |
+| `src/gl_scene.rs`, `tests/gl_ref.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
+| `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
 
 ## Addresses are the kernel's
@@ -171,8 +174,11 @@ links with the Rust tool chain's own `rust-lld`; no cross gcc is needed:
 ```
 rustup target add aarch64-unknown-linux-musl
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-  cargo build -p yakogl-mali-panfrost --release --target aarch64-unknown-linux-musl
+  cargo build -p yakogl-mali-panfrost --release --target aarch64-unknown-linux-musl \
+  --bin pf_probe --bin pf_tri --bin pf_gl
 ```
+
+(`pf_gltest` links gl_test.c and is built with the cross gcc, below.)
 
 The binaries are `target/aarch64-unknown-linux-musl/release/pf_probe` and
 `pf_tri` under the cargo target directory.
@@ -347,7 +353,75 @@ It is built as `pf_probe` is (above). `cargo test --test gl_tri` runs
 both programs over a mock OSAL that answers as the G31 does and holds the
 frame of `pf_tri`'s scene to the frame `jm/` builds from Mesa's programs
 (`tests/jm_programs.rs`), byte for byte: the descriptors, the kick and
-the program bytes.
+the program bytes. `cargo test --test gl_ref` draws every scene of
+`jm_ref/scenes.txt` and `jm_ref/gl/scenes.txt` through GL the same way
+(`src/gl_scene.rs`, gl_ref.py's calls) and walks the frame against
+Mesa's excerpt, with the scene's allow rules; a scene the path refuses
+is listed in the test with its whole reason.
+
+## pf_gltest
+
+```
+pf_gltest [--mock] [--set | --sweep | <case>...] [--timeout S] [--max-wedged N]
+pf_gltest [--mock] --one <case>
+```
+
+gl_test (`driver/tools/pvrlab/gl_test.c`, the GL suite every board
+runs) on the G31 through the library and this crate's OSAL:
+tools/mali/panthor's `panthor-gltest` for the job manager, with its
+arguments, verdicts (`PASS`, `FAIL`, `REFUSED`, `SKIP`, `NO-CASE`,
+`FAULT`, `HANG`, `NOT-STARTED`), lines, closing table and refusal
+histogram. Each case runs in a `--one` child of its own; a case's
+`result` line reads
+
+```
+pf_gltest: result case C run_rc R case_rc X draws_refused N work_lost L job_faults F first_bad B got 0x.. want 0x..
+```
+
+`job_faults` replaces panthor's group and VM states: panfrost reports a
+faulted job only in the kernel log and signals its syncobj all the same,
+so the OSAL reads the Job Header of every job of each completed kick and
+counts the ones whose exception status is not DONE (as Mesa's
+`PAN_MESA_DEBUG=sync` does, `pandecode_abort_on_fault`); the first one is
+printed as `pf_gltest: job fault: ...`, and a case with any is a FAULT.
+The node is `YAKOGL_MALI_DEV`, else `/dev/dri/renderD128`.
+
+`--mock` runs every child on the G31 mock OSAL instead, on any host: no
+GPU runs the kicks, so a case's pixel checks read what the CPU wrote and
+its PASS or FAIL means nothing. What it tells is which cases the GL path
+builds (neither REFUSED nor FAULT) and the refusals grouped by reason,
+which the board's run is then expected to repeat.
+`cargo test --test gltest_mock` holds a few of those verdicts.
+
+### Build for the board
+
+gl_test.c is C, so `pf_gltest` needs the aarch64 cross gcc (Debian's
+`aarch64-linux-gnu-gcc`, or `MALI_DEQP_TOOLCHAIN` of `tools/cts/deps.toml`:
+`tools/cts/deps-env.sh --build --board nanopc_t6 MALI_DEQP_TOOLCHAIN`),
+and is linked static against its glibc, as `panthor-gltest` is:
+
+```
+CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-feature=+crt-static" \
+  cargo build -p yakogl-mali-panfrost --release --target aarch64-unknown-linux-gnu --bin pf_gltest
+```
+
+The musl build of the other binaries (above, `rust-lld`) does not compile
+gl_test.c; name them (`--bin pf_probe --bin pf_tri --bin pf_gl`), since
+`pf_gltest` does not link without it.
+
+### Run on the board
+
+```
+scp <target dir>/aarch64-unknown-linux-gnu/release/pf_gltest <user>@<board>:/tmp/
+ssh <user>@<board> /tmp/pf_gltest --set
+```
+
+`--set` (the default) is gl_test.c's regression list; `--sweep` every
+case number. The exit status is 1 when a case reads FAIL, FAULT or HANG
+or the sweep stopped, 2 on a usage error, else 0 (a REFUSED case is not a
+failure: it is the histogram's).
+A faulted job also shows in `dmesg`.
 
 ## Host checks
 

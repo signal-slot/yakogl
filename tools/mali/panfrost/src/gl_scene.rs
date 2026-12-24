@@ -183,9 +183,11 @@ struct Args {
     clear_only: bool,
     second: bool,
     interleaved: bool,
-    /// `--tex2d`: size, levels, min and mag filters, S and T wraps.
-    tex2d: Option<((i32, i32), u32, GLenum, GLenum, GLenum, GLenum)>,
+    tex2d: Option<Tex2d>,
 }
+
+/// `--tex2d`: size, levels, min and mag filters, S and T wraps.
+type Tex2d = ((i32, i32), u32, GLenum, GLenum, GLenum, GLenum);
 
 /// A scene this driver does not draw: the reason.
 pub const NOT_DRIVEN: &str = "gl_scene: not driven here";

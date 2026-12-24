@@ -111,6 +111,9 @@ impl Props {
 struct Fence {
     _vtc: Option<Syncobj<'static>>,
     done: Syncobj<'static>,
+    /// The first job of each chain, read back when the kick has completed
+    /// ([`job_faults`]).
+    heads: Vec<u64>,
 }
 
 struct State {
@@ -124,6 +127,10 @@ struct State {
     fences: BTreeMap<i64, Fence>,
     submitted: i64,
     completed: i64,
+    /// Jobs of completed kicks whose header did not read DONE, and the
+    /// first one's description.
+    faults: u32,
+    first_fault: Option<String>,
 }
 
 /// `State` holds raw CPU mappings; it is only ever touched under the mutex
@@ -180,6 +187,8 @@ unsafe extern "C" fn o_init(_arg: *mut c_void) -> i32 {
             fences: BTreeMap::new(),
             submitted: 0,
             completed: 0,
+            faults: 0,
+            first_fault: None,
         })
     })();
     /* the in-process compiler's two regions, lent once as a Zephyr OSAL
@@ -297,7 +306,9 @@ fn completed_now(s: &mut State) -> i64 {
         };
         match f.done.wait(Duration::ZERO) {
             Ok(Waited::Done(_)) => {
-                s.fences.remove(&id);
+                if let Some(f) = s.fences.remove(&id) {
+                    job_faults(s, id, &f.heads);
+                }
             }
             _ => {
                 s.completed = id - 1;
@@ -306,6 +317,43 @@ fn completed_now(s: &mut State) -> i64 {
         }
     }
     s.completed
+}
+
+/// The job chains of completed kick `id` from `heads`, header by header
+/// (each job's `next`): a job whose exception status is not DONE (0x01,
+/// the Job Header's first word; the kernel reports a faulted job in dmesg
+/// only, and its syncobj signals all the same) is counted, as Mesa's
+/// `PAN_MESA_DEBUG=sync` reads it back (pan_jm.c:179,
+/// `pandecode_abort_on_fault`, src/panfrost/genxml/decode_jm.c:677). A job
+/// whose header lies in no live or held buffer ends the walk.
+fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
+    const DONE: u32 = 0x01;
+    for &head in heads {
+        let mut at = head;
+        for _ in 0..4096 {
+            let inside = |b: &&Bo<'static>| at >= b.gpu().get() && at - b.gpu().get() + 32 <= b.size;
+            let Some(b) = s.bos.values().chain(s.pending.iter().map(|(b, _)| b)).find(inside) else {
+                break;
+            };
+            let Ok(h) = b.read(at - b.gpu().get(), 32) else { break };
+            let word = |o: usize| u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]);
+            let status = word(0);
+            if status != DONE {
+                s.faults += 1;
+                s.first_fault.get_or_insert_with(|| {
+                    format!(
+                        "kick {id}: job at {at:#x} exception status {status:#x}, fault pointer {:#x}",
+                        u64::from(word(8)) | u64::from(word(12)) << 32
+                    )
+                });
+            }
+            let next = u64::from(word(24)) | u64::from(word(28)) << 32;
+            if next == 0 {
+                break;
+            }
+            at = next;
+        }
+    }
 }
 
 /// Give back every held buffer whose fence has completed.
@@ -371,7 +419,8 @@ unsafe extern "C" fn o_submit(kick: *const c_void, len: usize) -> i64 {
         }
         let done = prev.ok_or_else(|| Error::Refused("no chain".into()))?;
         s.submitted += 1;
-        s.fences.insert(s.submitted, Fence { _vtc: vtc, done });
+        let heads = chains(&k).iter().map(|c| c.0).collect();
+        s.fences.insert(s.submitted, Fence { _vtc: vtc, done, heads });
         Ok::<_, Error>(s.submitted)
     });
     match r {
@@ -393,7 +442,9 @@ unsafe extern "C" fn o_wait(id: i64, timeout_us: i64) -> i32 {
         let t = Duration::from_micros(timeout_us.max(0) as u64);
         match f.done.wait(t)? {
             Waited::Done(_) => {
-                s.fences.remove(&id);
+                if let Some(f) = s.fences.remove(&id) {
+                    job_faults(s, id, &f.heads);
+                }
                 drain_pending(s);
                 Ok(0)
             }
@@ -491,10 +542,11 @@ extern "C" {
     fn yakogl_panfrost_log(fmt: *const c_char, ...);
 }
 
+/// The log hook (the mock OSAL's too, src/mock_g31.rs).
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
-const LOG: Option<unsafe extern "C" fn(*const c_char, ...)> = Some(yakogl_panfrost_log);
+pub(crate) const LOG: Option<unsafe extern "C" fn(*const c_char, ...)> = Some(yakogl_panfrost_log);
 #[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
-const LOG: Option<unsafe extern "C" fn(*const c_char, ...)> = None;
+pub(crate) const LOG: Option<unsafe extern "C" fn(*const c_char, ...)> = None;
 
 /// The table.
 pub static OPS: OsalOps = OsalOps {
@@ -528,6 +580,15 @@ pub static OPS: OsalOps = OsalOps {
 pub fn install() {
     // SAFETY: OPS is a static that outlives every use.
     unsafe { yakogl::osal::osal_set_ops(&OPS) };
+}
+
+/// The jobs of completed kicks that did not finish DONE, and the first
+/// one's description; None before `init`.
+pub fn faults() -> Option<(u32, Option<String>)> {
+    with(|s| {
+        drain_pending(s);
+        (s.faults, s.first_fault.clone())
+    })
 }
 
 /// The OSAL's counts so far: (submits, fences still unwaited, live BOs,

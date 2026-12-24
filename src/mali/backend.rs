@@ -4883,6 +4883,9 @@ pub extern "C" fn mali_query_begin(handle: u32) -> i32 {
     if !g.up {
         return -ENODEV;
     }
+    if g.jm.is_some() {
+        return refuse(jm_path::NOT_BUILT_JM_QUERY);
+    }
     if query_counter(g, handle).is_none() {
         return -EINVAL;
     }
@@ -4907,6 +4910,9 @@ pub unsafe extern "C" fn mali_query_result(handle: u32, samples: *mut u64) -> i3
     let g = unsafe { STATE.get() };
     if !g.up {
         return -ENODEV;
+    }
+    if g.jm.is_some() {
+        return refuse(jm_path::NOT_BUILT_JM_QUERY);
     }
     if query_counter(g, handle).is_none() {
         return -EINVAL;

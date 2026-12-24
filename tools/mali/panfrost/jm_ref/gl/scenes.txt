@@ -9,3 +9,4 @@
 #
 # name  vertex shader  fragment shader  gl_ref.py arguments
 uniform_array uniform_array.vert uniform_array.frag --uniform-values
+uniform_varying uniform_varying.vert uniform_varying.frag --uniform-values

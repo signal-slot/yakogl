@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The G31 mock OSAL of the GL-path host tests (gl_tri.rs, gl_ref.rs): it
-//! answers as the Orange Pi Zero 2W's panfrost does (GPU_ID 0x70930000,
-//! TILER_FEATURES 0x209, one core, 512 threads, no THREAD_TLS_ALLOC;
-//! src/osal.rs) and keeps every buffer and every kick.
-
-#![allow(dead_code)]
+//! The G31 mock OSAL of the GL path's host runs (tests/gl_tri.rs,
+//! tests/gl_ref.rs, `pf_gltest --mock`): it answers as the Orange Pi Zero
+//! 2W's panfrost does (GPU_ID 0x70930000, TILER_FEATURES 0x209, one core,
+//! 512 threads, no THREAD_TLS_ALLOC; src/osal.rs) and keeps every buffer
+//! and every kick, and logs as the panfrost OSAL does. No GPU runs the
+//! kicks: a read-back reads what the CPU wrote. Freed buffers are kept
+//! (their bytes are walked after a run), so a process's memory only grows.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+use crate::tri::HEAP_BYTES;
 use yakogl::osal::mali::{
     OsalMaliGpu, OsalMaliJmHeap, OsalMaliJobKick, OsalMaliThreads, OSAL_QUERY_MALI_GPU, OSAL_QUERY_MALI_JM_HEAP,
     OSAL_QUERY_MALI_THREADS,
 };
 use yakogl::osal::{OsalGpuMem, OsalOps};
-use yakogl_mali_panfrost::tri::HEAP_BYTES;
 
 pub const GPU_ID: u32 = 0x7093_0000;
 pub const TILER_FEATURES: u32 = 0x209;
@@ -141,7 +142,7 @@ pub static OPS: OsalOps = OsalOps {
     reg_read: None,
     reg_write: None,
     query: Some(m_query),
-    log: None,
+    log: crate::osal::LOG,
     wait_vblank: None,
     present: None,
     lock: None,

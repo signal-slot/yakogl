@@ -6,7 +6,7 @@
 //! EGL and GL calls (src/gl_scene.rs, gl_ref.py's calls), the back end's
 //! arch-7 path (src/mali/backend_jm.rs), the frame of src/mali/jm/ and the
 //! programs our Bifrost compile made, over the G31 mock OSAL
-//! (mock_g31.rs). The frame the mock was given (every chain of the
+//! (src/mock_g31.rs). The frame the mock was given (every chain of the
 //! scene's kicks, over every buffer the mock holds) is walked with
 //! src/jm_walk.rs and compared with Mesa's excerpt of the scene
 //! (jm_ref/<scene>.mem, which tests/jm_ref.rs holds jm's own frame to;
@@ -31,8 +31,8 @@ use std::path::{Path, PathBuf};
 
 use yakogl_mali_panfrost::gl_scene;
 use yakogl_mali_panfrost::jm_walk::{walk, Excerpt, Memory};
+use yakogl_mali_panfrost::mock_g31;
 
-mod mock_g31;
 mod walk_compare;
 
 use walk_compare::{differences, rules};

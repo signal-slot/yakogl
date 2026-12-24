@@ -549,6 +549,7 @@ dependencies = [
  "libc",
  "regex",
  "yakogl",
+ "yakogl-gltest-runner",
  "yakogl-mali-genxml",
 ]
 

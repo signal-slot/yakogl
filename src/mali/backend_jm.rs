@@ -76,12 +76,34 @@ pub const NOT_BUILT_JM_UNIFORMS: &str =
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
 pub const NOT_BUILT_JM_SAMPLERS: &str =
     "mali jm: a stage whose texture look-ups do not read its link record's sampler bindings is not built";
+/// An occlusion query (ES 3.0's, and EXT_occlusion_query_boolean's): the
+/// arch-7 counters (Mesa's `panfrost_begin_query` buffer, named by the
+/// draw's DCD, pan_context.c:753-758) are not built; the arch-10 path's
+/// counter block is not allocated on the job manager.
+pub const NOT_BUILT_JM_QUERY: &str = "mali jm: an occlusion query is not built yet";
 /// A build without the arch-7 compile.
 #[cfg_attr(feature = "mali-bifrost", allow(dead_code))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
 /// A program's stage the arch-7 compile refused, or one with no source.
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
 pub const NOT_BUILT_JM_PROGRAM: &str = "mali jm: the arch-7 compile refused the program";
+/// A compiled stage that reads a sysval the job manager's draw does not
+/// fill (it fills the viewport's and the blend constants).
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_SYSVAL: &str =
+    "mali jm: a program reading a sysval other than the viewport's and the blend constants is not built";
+/// A compiled stage's pushed word of a kind the draw does not fill.
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_PUSH: &str =
+    "mali jm: a program pushing a word other than a uniform's or a sysval's is not built";
+/// A varying that is not a 16- or 32-bit vector at a generic location
+/// (a built-in slot).
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_VARYING: &str =
+    "mali jm: a varying other than a 16- or 32-bit vector at a generic location is not built";
+/// A vertex input at a non-generic slot.
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_ATTRIBUTE: &str = "mali jm: a vertex input other than a generic attribute is not built";
 
 /// The back end's state on an arch-7 GPU.
 #[derive(Clone, Copy)]
@@ -210,6 +232,9 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     if !g.up || g.jm.is_none() {
         glog_once!("{}", NO_MALI_OSAL);
         return Err(Fail::Errno(-ENODEV));
+    }
+    if d.occlusion_query != 0 {
+        return Err(FrameError::NotBuilt(NOT_BUILT_JM_QUERY).into());
     }
     if depth_only(d) {
         return Err(FrameError::NotBuilt(NOT_BUILT_JM_DEPTH_ONLY).into());
@@ -568,9 +593,12 @@ mod programs {
             io_vs::PAN_SYSVAL_VIEWPORT_SCALE => Ok(Sysval::ViewportScale),
             io_vs::PAN_SYSVAL_VIEWPORT_OFFSET => Ok(Sysval::ViewportOffset),
             io_vs::PAN_SYSVAL_BLEND_CONSTANTS => Ok(Sysval::BlendConstants),
-            _ => Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+            _ => Err(FrameError::NotBuilt(NOT_BUILT_JM_SYSVAL)),
         }
     }
+
+    /// A stage's sysvals, push words and uniform block rows.
+    type StageTables = (Vec<Sysval>, Vec<PushWord>, Vec<UboRow>);
 
     /// The stage's sysvals, push words and uniform block: a word of the
     /// sysval buffer (UBO 1, `PAN_UBO_SYSVALS`) is a component of its
@@ -580,7 +608,7 @@ mod programs {
     /// (pan_cmdstream.c:1590-1651); the block's rows when the stage reads
     /// it from memory. A stage naming a uniform buffer past those two is
     /// refused ([`NOT_BUILT_JM_UNIFORMS`]: ES 2.0 has no uniform blocks).
-    fn stage_tables(s: &BifrostStage) -> Result<(Vec<Sysval>, Vec<PushWord>, Vec<UboRow>), FrameError> {
+    fn stage_tables(s: &BifrostStage) -> Result<StageTables, FrameError> {
         let sysvals = s.sysvals.iter().map(|&v| sysval(v)).collect::<Result<Vec<_>, _>>()?;
         let mut push = Vec::new();
         for p in &s.push {
@@ -595,7 +623,7 @@ mod programs {
                 BiPush::Uniform(FauWord::FbWposYTransform(c)) => {
                     PushWord::FbWposYTransform { component: usize::from(c) }
                 }
-                BiPush::Uniform(_) => return Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+                BiPush::Uniform(_) => return Err(FrameError::NotBuilt(NOT_BUILT_JM_PUSH)),
             });
         }
         if s.ubo_count > 2 {
@@ -607,23 +635,28 @@ mod programs {
     }
 
     /// `pan_varying_format` (src/panfrost/compiler/pan_nir_collect_varyings.c:
-    /// 15-55) and the format table's entry for it (src/panfrost/lib/
-    /// pan_format.c; on arch 7 R001 and RG01 are RGB1, pan_format.h:305-306),
-    /// as tools/mali/panfrost/src/tri.rs `varying_format`: 16- and 32-bit
-    /// floats.
+    /// 15-55: 32- and 16-bit floats, uints and ints) and the format table's
+    /// entry for it (src/panfrost/lib/pan_format.c:434-547; on arch 7 R001
+    /// and RG01 are RGB1, pan_format.h:305-306), as
+    /// tools/mali/panfrost/src/tri.rs `varying_format` does for floats. A
+    /// vertex shader's highp generic store is a uint (Mesa types every
+    /// untrusted 32-bit flat access so, pan_nir_collect_varyings.c:155-173),
+    /// and the fragment reads it at its own base type.
     fn varying_format(ty: AluType, ncomps: u8) -> Result<u32, FrameError> {
         use RgbComponentOrder as O;
-        let float = ty.base() == AluType::FLOAT;
-        let (f, o) = match (float, ty.size(), ncomps) {
-            (true, 32, 1) => (Format::R32F, O::RGB1),
-            (true, 32, 2) => (Format::RG32F, O::RGB1),
-            (true, 32, 3) => (Format::RGB32F, O::RGB1),
-            (true, 32, 4) => (Format::RGBA32F, O::RGBA),
-            (true, 16, 1) => (Format::R16F, O::RGB1),
-            (true, 16, 2) => (Format::RG16F, O::RGB1),
-            (true, 16, 3) => (Format::RGB16F, O::RGB1),
-            (true, 16, 4) => (Format::RGBA16F, O::RGBA),
-            _ => return Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+        let row: [Format; 4] = match (ty.base(), ty.size()) {
+            (AluType::FLOAT, 32) => [Format::R32F, Format::RG32F, Format::RGB32F, Format::RGBA32F],
+            (AluType::UINT, 32) => [Format::R32UI, Format::RG32UI, Format::RGB32UI, Format::RGBA32UI],
+            (AluType::INT, 32) => [Format::R32I, Format::RG32I, Format::RGB32I, Format::RGBA32I],
+            (AluType::FLOAT, 16) => [Format::R16F, Format::RG16F, Format::RGB16F, Format::RGBA16F],
+            (AluType::UINT, 16) => [Format::R16UI, Format::RG16UI, Format::RGB16UI, Format::RGBA16UI],
+            (AluType::INT, 16) => [Format::R16I, Format::RG16I, Format::RGB16I, Format::RGBA16I],
+            _ => return Err(FrameError::NotBuilt(NOT_BUILT_JM_VARYING)),
+        };
+        let (f, o) = match ncomps {
+            1..=3 => (row[usize::from(ncomps) - 1], O::RGB1),
+            4 => (row[3], O::RGBA),
+            _ => return Err(FrameError::NotBuilt(NOT_BUILT_JM_VARYING)),
         };
         Ok(f.0 << 12 | o.0)
     }
@@ -632,7 +665,7 @@ mod programs {
         location
             .checked_sub(VARYING_SLOT_VAR0)
             .map(VaryingSlot::Generic)
-            .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))
+            .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_VARYING))
     }
 
     /// `pan_blend_type_from_nir` (src/panfrost/lib/pan_blend.c:646-667); a
@@ -683,7 +716,7 @@ mod programs {
         }
         let mut attributes = Vec::new();
         for (r, &slot) in p.vs.attributes.iter().enumerate() {
-            let loc = slot.checked_sub(VERT_ATTRIB_GENERIC0).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))?;
+            let loc = slot.checked_sub(VERT_ATTRIB_GENERIC0).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_ATTRIBUTE))?;
             attributes.push((loc, r as u8));
         }
         Ok(Compiled {

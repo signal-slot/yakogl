@@ -50,7 +50,7 @@ fn sysval_words(slots: u16, words: u16) -> Vec<BiPush> {
 /// scene is gl_ref.rs's `REFUSED`).
 #[test]
 fn a_matrix_column_at_a_run_time_index_is_refused() {
-    let e = compile(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")).err().expect("refused");
+    let e = compile(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")).expect_err("refused");
     assert!(e.contains("a select of a run-time index"), "{e}");
 }
 

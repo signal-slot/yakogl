@@ -29,11 +29,10 @@ use yakogl::mali::jm::frame::G31_TILE_BUDGET;
 use yakogl::mali::jm::program::Program;
 use yakogl_mali_panfrost::bundle::Bundle;
 use yakogl_mali_panfrost::gl_tri::{self, GlScene};
+use yakogl_mali_panfrost::mock_g31;
 use yakogl_mali_panfrost::tri::{self, COLOURS, HEAP_BYTES, POSITIONS};
 
 mod jm_programs;
-
-mod mock_g31;
 
 use mock_g31::{with, HEAP_GPU, TILER_FEATURES};
 
