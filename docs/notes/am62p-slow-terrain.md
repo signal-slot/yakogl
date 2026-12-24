@@ -164,7 +164,7 @@ two.
 | CPU waits on the GPU, from kick to kick | about 57 to 59 | 52 to 52.7 kicks at about 1.1 ms (`ce3354ac`: "kicks completing 1.11 ms apart and every wait about 1 ms"; after it, "the frame is still waits of about 1 ms a kick") |
 | the once-a-frame 20 ms fence | about 20 | `ce3354ac`: "every frame now has one frame fence that does not move for 20 ms until the render service re-posts the kick" |
 | **sum** | **about 80 to 83** | the board: 83.06 ms (`6a7021ec`), 83.08 ms (`ce3354ac`) |
-| GPU time (TA or 3D busy) | about 10, under the waits | case 216: 7.75 ms a frame for 40 kicks, 0.19 ms a kick; 52 kicks x 0.19 |
+| GPU time (TA or 3D busy) | taken from the board record `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`, not the host estimate (the host estimate, from gl_test case 216 at 0.19 ms a kick, was a different quantity) | HWPerf drain of terrain's frames on the board; read the value from the slice's console log |
 
 The GPU time is not added: it runs while the CPU waits. The kicks are the
 waits: the CPU is never more than four kicks ahead of the GPU, so the kick
