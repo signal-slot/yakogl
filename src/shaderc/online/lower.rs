@@ -4719,7 +4719,7 @@ impl<'a> Lower<'_, 'a> {
             let m = self.matrix_value(arg, n, out)?;
             let start = self.instrs.len() as u32;
             let d = self.determinant(&m, n, out)?;
-            self.builtin_origin(name, d, &m[..usize::from(n)], start)?;
+            self.builtin_origin(name, d, &m[..usize::from(n)], n, start)?;
             return Ok(d);
         }
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
@@ -4730,7 +4730,7 @@ impl<'a> Lower<'_, 'a> {
             /* the arguments are lowered inside: none recorded */
             let start = self.instrs.len() as u32;
             let f = self.modf(name, ids[0], ids[1], out)?;
-            self.builtin_origin(name, f, &[], start)?;
+            self.builtin_origin(name, f, &[], 0, start)?;
             return Ok(f);
         }
         /* A matrix argument arrives as its N COLUMNS, one operand each, with
@@ -4828,13 +4828,17 @@ impl<'a> Lower<'_, 'a> {
         if let Some(&Ok(r)) = lowered.as_ref() {
             let mut vals = [Src::id(ValueId(0)); MAX_BUILTIN_OPERANDS];
             let mut k = 0;
+            let mut width = 0;
             for o in ops {
-                if let Operand::Value { src, .. } = *o {
+                if let Operand::Value { src, comps, .. } = *o {
+                    if k == 0 {
+                        width = comps;
+                    }
                     vals[k] = src;
                     k += 1;
                 }
             }
-            self.builtin_origin(name, r, &vals[..k], start)?;
+            self.builtin_origin(name, r, &vals[..k], width, start)?;
             self.degrees_product(name, r, start)?;
         }
         match lowered {
@@ -7845,12 +7849,12 @@ impl<'a> Lower<'_, 'a> {
                     let ac = r;
                     let m_cols = self.matrix_value(ids[0], ac, out)?;
                     let cols = self.transpose_columns(&m_cols, ac, n, out)?;
-                    return self.builtin_columns(name, cols, n, &m_cols[..usize::from(ac)], start);
+                    return self.builtin_columns(name, cols, n, &m_cols[..usize::from(ac)], n, start);
                 }
                 /* the argument is lowered inside: none recorded */
                 ("inverse", 1) => {
                     let cols = self.matrix_inverse(ids[0], n, out)?;
-                    return self.builtin_columns(name, cols, n, &[], start);
+                    return self.builtin_columns(name, cols, n, &[], 0, start);
                 }
                 /* outerProduct(c, rv): column j is c scaled by rv[j]; c has
                  * the rows, rv the columns. */
@@ -7862,7 +7866,7 @@ impl<'a> Lower<'_, 'a> {
                         let k = lane_of(rv, j as u8);
                         *col = self.alu_w(ir::AluOp::Fmul, [c, k, k], r, out)?;
                     }
-                    return self.builtin_columns(name, cols, n, &[c, rv], start);
+                    return self.builtin_columns(name, cols, n, &[c, rv], r, start);
                 }
                 _ => {}
             }
@@ -7876,7 +7880,7 @@ impl<'a> Lower<'_, 'a> {
                 let mut args = [Src::id(ValueId(0)); 8];
                 args[..n as usize].copy_from_slice(&a[..n as usize]);
                 args[n as usize..2 * n as usize].copy_from_slice(&b[..n as usize]);
-                return self.builtin_columns(name, cols, n, &args[..2 * n as usize], start);
+                return self.builtin_columns(name, cols, n, &args[..2 * n as usize], r, start);
             }
             return Err(self.err(name, "this matrix expression is not lowered yet"));
         }
@@ -10556,8 +10560,9 @@ impl<'a> Lower<'_, 'a> {
     /// `args`, when its expansion made it: an instruction at or past
     /// `start`, where the call's own instructions begin. The expansion's
     /// other values, from `start` on, are its steps ([`ir::Origin::Step`];
-    /// a constant is no step: a later reader may share it).
-    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], start: u32) -> R<'a, ()> {
+    /// a constant is no step: a later reader may share it). `width`: the
+    /// first argument's components, by the type checker (0 with none).
+    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], width: u8, start: u32) -> R<'a, ()> {
         if !self.origins || r.val.0 < start {
             return Ok(());
         }
@@ -10568,7 +10573,7 @@ impl<'a> Lower<'_, 'a> {
                 self.set_origin(ValueId(v), ir::Origin::Step);
             }
         }
-        self.set_origin(r.val, ir::Origin::Builtin { id, args });
+        self.set_origin(r.val, ir::Origin::Builtin { id, args, width });
         Ok(())
     }
 
@@ -10587,13 +10592,23 @@ impl<'a> Lower<'_, 'a> {
     }
 
     /// The columns `cols` (`n` of them) of a call to the matrix built-in
-    /// `name`, each recorded as its result ([`Lower::builtin_origin`]).
-    fn builtin_columns(&mut self, name: &str, cols: [Src; 4], n: u8, args: &[Src], start: u32) -> R<'a, [Src; 4]> {
+    /// `name`, each recorded as its result ([`Lower::builtin_origin`]);
+    /// `width`: the components of the first argument's column (0 with no
+    /// argument recorded).
+    fn builtin_columns(
+        &mut self,
+        name: &str,
+        cols: [Src; 4],
+        n: u8,
+        args: &[Src],
+        width: u8,
+        start: u32,
+    ) -> R<'a, [Src; 4]> {
         let Some(id) = builtin_call::builtin_id(name).filter(|_| self.origins) else { return Ok(cols) };
         let args = self.origin_args(args)?;
         for c in &cols[..usize::from(n.min(4))] {
             if c.val.0 >= start {
-                self.set_origin(c.val, ir::Origin::Builtin { id, args });
+                self.set_origin(c.val, ir::Origin::Builtin { id, args, width });
             }
         }
         Ok(cols)
@@ -18687,7 +18702,7 @@ mod origin_tests {
             let got = marked(m);
             assert!(!got.is_empty(), "{body}");
             for (v, o) in &got {
-                let ir::Origin::Builtin { id, args: a } = *o else { panic!("{body}: {o:?}") };
+                let ir::Origin::Builtin { id, args: a, .. } = *o else { panic!("{body}: {o:?}") };
                 assert_eq!(builtin_call::builtin_name(id), Some(name), "{body}");
                 let a = m.origin_args_of(a);
                 assert_eq!(a.len(), args, "{body}");
