@@ -5,5 +5,14 @@
 # Fixed: the color0.r32i/r32ui/rg32i/rg32ui rows are fixed by b5e04b14 and 6c5b004f on origin/main and the color0.rgb32i/rgb32ui, texture.depth.* and texture.stencil.* rows with them and by 8f019dae and c558647b (the site above named by 751041e7a); confirmed on the Armadillo-X2 (standing in for the Verdin i.MX8MP) by tools/cts/log/2026-12-21-x2-gles3-5fc70100-rerunb/, whose not-pass list holds none of them; color0.rgba32i and color0.rgba32ui are not fixed (cause above: plan #432's rgba32-int-target) and stay listed
 # issue: #24
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32ui
 dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32i
 dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.*
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.*

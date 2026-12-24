@@ -6,4 +6,5 @@
 # issue: none yet
 # Status: fixed on the host by the commit that adds this line (glVertexAttribIPointer byte/short arrays take GLES_ATTRIBF_I* formats; the GC fetches them as BYTE_I/SHORT_I, SIGN_EXTEND for signed, NFE_GENERIC_ATTRIB_SCALE the integer 1; tests/es3_int_attrib_gc.rs; docs/notes/es3-draw-random.md section 5); awaits an X2 rerun of the draw.* images.
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.draw.*

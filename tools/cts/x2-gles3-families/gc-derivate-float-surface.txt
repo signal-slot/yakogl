@@ -4,5 +4,6 @@
 # Cause: shaders.derivate 'float' surface cases (fbo_float, texture.float_fastest/float_nicest) Fail with no message. Hypothesis from tools/cts/imx8mp-gles3-causes.tsv: dEQP's 'float' surface is an RGBA32UI renderbuffer (es3fShaderDerivateTests.cpp:92, :732) and the draw is refused (GL_INVALID_OPERATION, :861), i.e. RC1 integer colour render targets. Not confirmed on the X2: the slices carry no message. Fix (fix-gc-rgba32-int-target, with gc-derivate-float-surface's 89148efc0): the GC7000UL now draws RGBA32I/UI colour targets as two G32R32F planes in a tiled shadow (GC_INT_RT_PLANES, src/core/gpu/vivante.rs; rt_format_drawable lets them through), cleared and read back exactly on the host (tests/es3_rgba32_int_rt_gc.rs); the rule stays until an X2 rerun shows these cases pass.
 # issue: #24
 # Fixed: fixed by 9e2e67805, d9ac4ea29 on origin/main (RGBA32I/UI colour targets as two G32R32F planes; host test es3_rgba32_int_rt_gc); awaits an X2 rerun
+@commit 5b091df8
 dEQP-GLES3.functional.shaders.derivate.*.fbo_float.*
 dEQP-GLES3.functional.shaders.derivate.*.texture.float_*
