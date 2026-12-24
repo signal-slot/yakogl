@@ -693,6 +693,23 @@ watchdog reset (the board was not hung); board.sh printed, verbatim:
 
 `board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
 
+### chain_open_kick on the X2: shadow and refract off against on (slice path)
+
+Slice `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/` (one boot, both
+arms, commit d540dd94; measured on the Armadillo-X2, console-green for both
+arms, 3 screen buffers). `chain_open_kick` keeps the mipmap chain in the open
+kick. **It moved neither shadow nor refract** beyond noise, and the pictures
+match in both. That is expected: both scenes are held by the display and by GPU
+work, and neither takes a kick wait the knob could remove. In refract the CPU
+time inside the GL call falls, but the frame does not, because that time moves
+into the swap. The figures are in the slice's `cases.tsv` and are not repeated
+here.
+
+The run ended `not_back` because the lease's ssh key was lost at the board's
+reset; board.sh printed, verbatim:
+
+`board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
 `gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
