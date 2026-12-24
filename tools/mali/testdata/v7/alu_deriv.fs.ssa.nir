@@ -1,0 +1,85 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x91d551d8, 0x2c7fc1c6, 0xfea32dfe, 0xaeadfd81, 0xd3aa9a5b, 0x739c0255, 0x263cd8b6, 0x9d56cdce}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x10
+known_interpolation_qualifiers: true
+needs_coarse_quad_helper_invocations: true
+decl_var system INTERP_MODE_NONE none mediump vec4 gl_FragCoord (SYSTEM_VALUE_FRAG_COORD)
+decl_var shader_in INTERP_MODE_NONE none mediump vec2 v (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    16     %2 = load_const (0x3800 = 0.500000)
+    16     %3 = load_const (0x4800 = 8.000000)
+    16     %4 = load_const (0x3800 = 0.500000)
+    16     %5 = load_const (0x4800 = 8.000000)
+    16     %6 = load_const (0x3800 = 0.500000)
+    16     %7 = load_const (0x3000 = 0.125000)
+    32     %8 = mov %1 (0x3f800000)
+    16     %9 = f2fmp %8
+    16x4  %10 = mov %9.xxxx
+    16x4  %11 = vec4 %0.x, %0.y, %0.z, %10.w
+    16    %12 = mov %2 (0x3800)
+    16    %13 = mov %3 (0x4800)
+    32    %14 = deref_var &v (shader_in mediump vec2)
+    32x2  %15 = @load_deref (%14) (access=none)
+    16x2  %16 = f2fmp %15
+    16    %17 = mov %16.x
+    32    %18 = f2f32 %17
+    16    %19 = f2fmp %18
+    16    %20 = @ddx (%19) (fp-fast-math)
+    16    %21 = fmul %13, %20
+    16    %22 = fadd %12, %21
+    16x4  %23 = mov %22.xxxx
+    16x4  %24 = vec4 %23.x, %11.y, %11.z, %11.w
+    16    %25 = mov %4 (0x3800)
+    16    %26 = mov %5 (0x4800)
+    32    %27 = deref_var &v (shader_in mediump vec2)
+    32x2  %28 = @load_deref (%27) (access=none)
+    16x2  %29 = f2fmp %28
+    16    %30 = mov %29.y
+    32    %31 = f2f32 %30
+    16    %32 = f2fmp %31
+    16    %33 = @ddy (%32) (fp-fast-math)
+    16    %34 = fmul %26, %33
+    16    %35 = fadd %25, %34
+    16x4  %36 = mov %35.xxxx
+    16x4  %37 = vec4 %24.x, %36.y, %24.z, %24.w
+    16    %38 = mov %6 (0x3800)
+    16    %39 = mov %7 (0x3000)
+    32    %40 = deref_var &gl_FragCoord (system mediump vec4)
+    32x4  %41 = @load_deref (%40) (access=none)
+    16x4  %42 = f2fmp %41
+    16    %43 = mov %42.x
+    32    %44 = f2f32 %43
+    16    %45 = f2fmp %44
+    16    %46 = @ddx (%45) (fp-fast-math)
+    32    %47 = deref_var &gl_FragCoord (system mediump vec4)
+    32x4  %48 = @load_deref (%47) (access=none)
+    16x4  %49 = f2fmp %48
+    16    %50 = mov %49.y
+    32    %51 = f2f32 %50
+    16    %52 = f2fmp %51
+    16    %53 = @ddy (%52) (fp-fast-math)
+    16    %54 = fadd %46, %53
+    16    %55 = fmul %39, %54
+    16    %56 = fadd %38, %55
+    16x4  %57 = mov %56.xxxx
+    16x4  %58 = vec4 %37.x, %37.y, %57.z, %37.w
+    32    %59 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %60 = mov %58
+    32x4  %61 = f2f32 %60
+                @store_deref (%59, %61) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

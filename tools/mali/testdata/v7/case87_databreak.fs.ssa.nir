@@ -1,0 +1,136 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xc499eacf, 0x1a58602b, 0xe1053c89, 0x843c6fc8, 0x7fae91d0, 0x0265cdf7, 0x3fe67d3b, 0x60fa8af1}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+known_interpolation_qualifiers: true
+decl_var shader_in INTERP_MODE_NONE none highp vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x00000000)
+    1      %5 = load_const (true)
+    32     %6 = load_const (0x00000008)
+    32     %7 = load_const (0x41000000 = 8.000000)
+    32     %8 = load_const (0x3f000000 = 0.500000)
+    32     %9 = load_const (0x00000002)
+    1     %10 = load_const (false)
+    32    %11 = load_const (0x3f800000 = 1.000000)
+    32    %12 = load_const (0x00000001)
+    32    %13 = load_const (0x3f000000 = 0.500000)
+    32    %14 = load_const (0x3f800000 = 1.000000)
+    32    %15 = load_const (0x00000000 = 0.000000)
+    32x2  %16 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32    %17 = load_const (0x41000000 = 8.000000)
+    32    %18 = deref_var &v_color (shader_in highp vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+    32    %20 = mov %19.w
+    32    %21 = deref_var &v_color (shader_in highp vec4)
+    32x4  %22 = @load_deref (%21) (access=none)
+    32    %23 = mov %22.y
+    32    %24 = mov %3 (0x0)
+    32    %25 = mov %4 (0x0)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b10
+        32    %26 = phi b0: %24, b10: %50
+        32    %27 = phi b0: %25, b10: %53
+        1     %28 = mov %5 (true)
+        32    %29 = mov %27
+        32    %30 = mov %6 (0x8)
+        1     %31 = ilt %29, %30
+        1     %32 = inot %31
+                    // succs: b2 b3
+        if %32 {
+            block b2:// preds: b1
+            break
+            // succs: b11
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %33 = mov %27
+        32    %34 = i2f32 %33
+        32    %35 = mov %20
+        32    %36 = mov %7 (0x41000000)
+        32    %37 = fmul %35, %36
+        1     %38 = fge %34, %37 // preserve:inf
+                    // succs: b5 b6
+        if %38 {
+            block b5:// preds: b4
+            break
+            // succs: b11
+        } else {
+            block b6:  // preds: b4, succs: b7
+        }
+        block b7:   // preds: b6
+        32    %39 = mov %8 (0x3f000000)
+        32    %40 = mov %23
+        1     %41 = flt %39, %40 // preserve:inf
+        32    %42 = mov %27
+        32    %43 = mov %9 (0x2)
+        1     %44 = ieq %42, %43
+        1     %45 = iand %41, %44
+                    // succs: b8 b9
+        if %45 {
+            block b8:   // preds: b7
+            1     %46 = mov %10 (false)
+                        // succs: b10
+        } else {
+            block b9:   // preds: b7
+            32    %47 = mov %26
+            32    %48 = mov %11 (0x3f800000)
+            32    %49 = fadd %47, %48
+                        // succs: b10
+        }
+        block b10:  // preds: b8 b9
+        32    %50 = phi b8: %26, b9: %49
+        32    %51 = mov %27
+        32    %52 = mov %12 (0x1)
+        32    %53 = iadd %51, %52
+                    // succs: b1
+    }
+    block b11:  // preds: b2 b5
+    32    %54 = mov %13 (0x3f000000)
+    32    %55 = mov %23
+    1     %56 = flt %54, %55 // preserve:inf
+                // succs: b12 b13
+    if %56 {
+        block b12:  // preds: b11
+        32    %57 = mov %14 (0x3f800000)
+                    // succs: b14
+    } else {
+        block b13:  // preds: b11
+        32    %58 = mov %15 (0x0)
+                    // succs: b14
+    }
+    block b14:  // preds: b12 b13
+    32    %59 = phi b12: %57, b13: %58
+    32x2  %60 = mov %16 (0x0, 0x3f800000)
+    32x4  %61 = mov %60.xxxy
+    32x4  %62 = vec4 %0.x, %61.y, %0.z, %61.w
+    32    %63 = mov %26
+    32    %64 = mov %17 (0x41000000)
+    32    %65 = fdiv %63, %64
+    32x4  %66 = mov %65.xxxx
+    32x4  %67 = vec4 %66.x, %62.y, %62.z, %62.w
+    32    %68 = mov %59
+    32x4  %69 = mov %68.xxxx
+    32x4  %70 = vec4 %67.x, %67.y, %69.z, %67.w
+    32    %71 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %72 = mov %70
+                @store_deref (%71, %72) (wrmask=xyzw, access=none)
+                // succs: b15
+    block b15:
+}
+

@@ -1,0 +1,250 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1, r2:r3 = TEXC_DUAL.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:2, sr_count_2:2
+f1e021443f000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = F16_TO_F32 r3.h11
+	*         _.h00 = FMA.f32 fau.y, t1, t.neg
+	+         _.h00 = F16_TO_F32 r1.h11
+	*         r4 = FMA.f32 fau.x, t1, t0
+	+         _.h00 = F16_TO_F32 r3.h00
+	*         _.h00 = FMA.f32 fau.y, t1, t.neg
+	+         _.h00 = F16_TO_F32 r1.h00
+	*         r1 = FMA.f32 fau.x, t1, t0
+	+         _.h00 = F16_TO_F32 r2.h11
+	*         _.h00 = FMA.f32 fau.y, t1, t.neg
+	+         _.h00 = F16_TO_F32 r0.h11
+	*         r3 = FMA.f32 fau.x, t1, t0
+	+ NOP
+	* NOP
+	+         r5:r6, r7:r8 = TEXC_DUAL.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:2, sr_count_2:2
+f1e073e63f000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = F16_TO_F32 r2.h00
+	*         _.h00 = FMA.f32 fau.y, t1, t.neg
+	+         _.h00 = F16_TO_F32 r0.h00
+	*         r0 = FMA.f32 fau.x, t1, t0
+	+         _.h00 = F16_TO_F32 r6.h11
+	*         r2 = FMA.f32 fau.x, t1, r4
+	+ NOP
+	* NOP
+	+         r4 = F16_TO_F32 r6.h00
+
+id(0) nbb
+	*         r1 = FMA.f32 fau.x, r4, r1
+	+         _.h00 = F16_TO_F32 r5.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+         _.h00 = F16_TO_F32 r8.h11
+	*         r2 = FMA.f32 fau.y, t1, r2
+	+         _.h00 = F16_TO_F32 r8.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r7.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r7.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXS_2D.f16.lod_mode fau.y, fau.y, sampler_index:4, texture_index:4
+3f00000000000000 
+
+id(0) wait(0 ) nbb
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXS_2D.f16.lod_mode fau.y, fau.y, sampler_index:5, texture_index:5
+3f00000000000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.x, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXS_2D.f16.lod_mode fau.y, fau.y, sampler_index:6, texture_index:6
+3f00000000000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.y, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878773f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.x, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878883f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.y, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878993f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.x, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878aa3f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.y, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878bb3f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.x, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878cc3f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.y, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878dd3f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.x, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878ee3f000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 fau.y, r6, r2
+	+ NOP
+	*         r6 = F16_TO_F32 r5.h11
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.x, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.x, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.x, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5 = TEXC.lod_mode _.h00, fau.x, fau.x, fau.y, sr_count:0, sr_count_2:0
+f06878ff3f000000 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.f32 fau.x, r6, r2
+	+         _.h00 = F16_TO_F32 r5.h11
+	*         r2 = FMA.f32 fau.y, t1, t0
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r1 = FMA.f32 fau.y, t1, r1
+	+         _.h00 = F16_TO_F32 r4.h11
+	*         r3 = FMA.f32 fau.y, t1, r3
+	+         _.h00 = F16_TO_F32 r4.h00
+	*         r0 = FMA.f32 fau.y, t1, r0
+	+ NOP
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	*         _.h00 = FMA.f32 r0, t, r0
+	+         r7 = MOV.i32 t
+	*         _.h00 = FMA.f32 r3, t, r3
+	+         r8 = MOV.i32 t
+	*         _.h00 = FMA.f32 r1, t, r1
+	+         r9 = MOV.i32 t
+	*         _.h00 = FMA.f32 r2, t, r2
+	+         r10 = MOV.i32 t
+	* NOP
+	+         ST_CVT.f32.v4 r7:r8:r9:r10, r4, r5, r6
+
+}
+slot 0 reads: r7 r8 r9 r10
+
+
