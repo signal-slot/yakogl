@@ -11,6 +11,12 @@ at `964f50f0`; glmark2 at the pinned `22c527cb` (`$GLMARK2_SRC`).
 question; this note replaces its terrain half with counts taken from the
 running code.
 
+**Status at `76e6d7b54` (plan #370, after A2 and O).** The noise shader is
+422 instructions / 12 temporaries (etnaviv 414 / 12); the ten other shaders
+are 222 (etnaviv 279) and the eleven together 644. The counts are in "Plan
+#370: the counts at `76e6d7b54`" (after "Plan #370: the counts at
+`951c68635`"). The status below is the earlier state, kept as written.
+
 **Status at `951c68635` (plan #370, after constant layout K).** The noise
 shader is 424 instructions / 12 temporaries (etnaviv 414 / 12); the ten other
 shaders are 222 (etnaviv 279) and the eleven together 646. The counts are in
@@ -549,7 +555,8 @@ temporaries now equal etnaviv's or are below it in every terrain shader
 (terrain.vert 8 against 9); no terrain shader is above etnaviv in temporaries
 or in instructions except the noise shader's 22.
 
-**Open.** The noise shader's 22 instructions: of the value-neutral steps named
+**Open (now 8 instructions, see "Plan #370: the counts at `76e6d7b54`").**
+The noise shader's 22 instructions: of the value-neutral steps named
 by the noise ranking, the first (the `mad` literals) landed; one instruction
 each remain in the first `|s|` copy (`fold_copies`) and the final splat
 (`retarget_producers`). The larger remaining parts (about 4 each) change
@@ -598,6 +605,27 @@ steps remain, one instruction each (A2, `fold_abs_into_products`; O,
 be 422. The 8 after those (X3 and NS) change values and are for the owner.
 K's 12 instructions in the noise pass are not measured on the board.
 
+### Plan #370: the counts at `76e6d7b54`
+
+One commit since `951c68635` changes a count: `76e6d7b54` (`gc-noise-fix-7`),
+ranks A2 (`peephole.rs` `fold_abs_into_products`, called from `alloc.rs`
+`eliminate_dead`) and O (the straight-line rule of `retarget_producers`),
+value-neutral, pinned in `tests/gc_terrain_shader_count.rs`:
+
+| shader | `951c68635` | `76e6d7b54` | etna |
+|---|---:|---:|---:|
+| terrain-noise.frag | 424 / 12 | **422 / 12** | 414 / 12 |
+| the ten (without noise) | 222 | 222 | 279 |
+| the eleven | 646 | **644** | 693 |
+
+The ten are unchanged. What is left against etna_shc's 414 is 8 instructions:
+X3 and NS, both reassociations in `select.rs` `fold_constants`, 4 each. X3
+changes the noise shader's interpreter output; NS is exact only for this
+shader's range of inputs. Landing either needs a decision of the planner or
+the owner, so 422 is the floor for changes that keep values the same. The
+last two instructions (A2, O) are not measured on the board, nor is K's 12;
+they are far below the board's noise level.
+
 ### Rows the X2 sessions fill
 
 Both rows were measured on the Armadillo-X2 (targets x2, x2-console), standing
@@ -610,8 +638,8 @@ time is the console's `FrameTime` of the scene's 10 s.
 | `a11abb6f` (after) | every commit of the table at `f56aadc8a` but the last (terrain.vert's 40th instruction) | 115.813 ms | 9 | the X2 |
 
 The saving is 46.9 ms a frame, 29 %, from the before to the after. Neither
-image holds K (`951c68635`), so the noise pass's 12 further instructions are on
-no image. As-found check after the runs (read-only): the container
+image holds K (`951c68635`) or A2 and O (`76e6d7b54`), so the noise pass's 14
+further instructions are on no image. As-found check after the runs (read-only): the container
 `slint-launcher` was Exited, 0 `yako_*` variables were set, and nothing was
 staged but the tmpfs `snvs_lpgpr`; the board was as found.
 

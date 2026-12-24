@@ -26,7 +26,7 @@ the differences with that model.
   / 3 (3), overlay 2 (2) / 2 (2). Every shader but terrain.vert, luminance
   and overlay is shorter than etnaviv's, and those three are equal; the
   temporaries are equal or below etnaviv's everywhere. What is left against
-  etnaviv on GC7000 is the noise shader (424 / 12 at `951c68635` after constant layout K, 436 / 12 at `f56aadc8a`, against 414 / 12,
+  etnaviv on GC7000 is the noise shader (422 / 12 at `76e6d7b54` after A2 and O, 424 / 12 at `951c68635` after constant layout K, 436 / 12 at `f56aadc8a`, against 414 / 12,
   `gc-terrain-shaders.md`).
 - The model's GPU time of the drawn ones is **47.2 ms** (101.5 at
   `723a75c8`, 70.1 at `85afd0cf`, 50.2 at `3df3adfc9`, 48.2 at `ec44588d6`,
@@ -373,6 +373,7 @@ etnaviv in brackets:
 | `f1ceb3a06` | a vector born lane by lane takes a register its first write reads last | 40 / 8 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | 222 | 436 / 12 |
 | `f56aadc8a` | an output shares the register of the input it copies | **39 / 8** | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | **222** | 436 / 12 |
 | `951c68635` | constant-file layout K (noise only; the ten and the eleven: 222 and 646) | 39 / 8 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | 222 | **424 / 12** |
+| `76e6d7b54` | A2 (`fold_abs_into_products`) and O (`retarget_producers` on straight-line code), noise only; the eleven: 644 | 39 / 8 | 68 / 11 | 29 / 5 | 16 / 5 | 17 / 4 | 222 | **422 / 12** |
 | etnaviv | | [39 / 9] | [72 / 11] | [46 / 5] | [24 / 5] | [21 / 4] | [279] | [414 / 12] |
 
 - **Rank 3, `Sel::fuse_mul_add`** (`select.rs`, after `propagate_copies`):
