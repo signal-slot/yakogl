@@ -161,11 +161,18 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       bifrost/bi_disasm.h); Copyright (C) 2019-2020 Collabora, Ltd.
       (bi_print_common.c); Copyright (C) 2020 Collabora Ltd.
       (bi_print_common.h); Copyright © 2014-2018 Broadcom, Copyright ©
-      2019 Collabora ltd. (panfrost_drm.h)
+      2019 Collabora ltd. (panfrost_drm.h); Copyright (C) 2024 Collabora
+      Ltd. (IR_pseudo.xml); Copyright (C) 2020 Collabora, Ltd.
+      (bi_opcodes.c.py, bi_opcodes.h.py, bi_packer.c.py, bi_builder.h.py,
+      bi_printer.c.py); Copyright (C) 2026 Arm Ltd. (bi_printer.c.py);
+      Copyright © 2025 Collabora Ltd. (bi_swizzles.c.py)
       third_party/mesa-26.2.1/ (MIT): the Mali-G31's descriptor
       description v7.xml, the Bifrost instruction set ISA.xml with Mesa's
       generators bifrost_isa.py and gen_disasm.py, Mesa's Bifrost
-      disassembler and the panfrost DRM interface header, unmodified, as
+      disassembler and the panfrost DRM interface header, and Mesa's
+      Bifrost IR pseudo-instruction description IR_pseudo.xml with its
+      generators bi_opcodes.c.py, bi_opcodes.h.py, bi_printer.c.py,
+      bi_packer.c.py, bi_builder.h.py and bi_swizzles.c.py, unmodified, as
       generator input and reference only.
 
    e3. Panfrost Valhall ISA (src/panfrost/compiler/kraid/,
