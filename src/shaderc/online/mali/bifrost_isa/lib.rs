@@ -55,8 +55,11 @@ pub mod table;
 
 #[cfg(test)]
 mod clause_tests;
-#[cfg(test)]
-mod clause_unpack;
+/// Test support: a program's bytes back into clauses. Its own tests use it,
+/// and so, through the `unpack` feature, do yakogl-mali-bi-ir's (the two
+/// fields Mesa's BIR print leaves out).
+#[cfg(any(test, feature = "unpack"))]
+pub mod clause_unpack;
 #[cfg(test)]
 mod tests;
 

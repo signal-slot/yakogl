@@ -1,0 +1,23 @@
+block0 {
+32      %49 = MOV.i32 r0
+32      %50 = MOV.i32 r1
+32      %51 = MOV.i32 r2
+32      %41 = MOV.i32 r60
+32,32   %32, %33 = CUBEFACE %49, %50, %51
+32      %8 = CUBE_SSEL %51, %49^, %33
+32      %9 = CUBE_TSEL %50^, %51^, %33
+32      %10 = FRCP.f32 %32^
+32      %12 = FMA.f32 #0x3f000000, %10^, #0x0.neg
+32      %14 = FMA.f32.clamp_0_1 %8^, %12, #0x3f000000
+32      %16 = FMA.f32.clamp_0_1 %9^, %12^, #0x3f000000
+32x2    %17 = TEXS_CUBE.f16 %14^, %16^, %33^, sampler_index:0, texture_index:0
+32      %35, %36 = SPLIT.i32 %17^
+32      %21 = FMA.v2f16 %35^, u2, u2[1]
+32      %22 = FMA.v2f16 %36^, u3, u3[1]
+32      %25 = ATEST %41^, %22.h11, atest-param
+32      %46 = MOV.i32 %21^
+32      %47 = MOV.i32 %22^
+32x2    %45 = COLLECT.i32 %46^, %47^ 
+32      %48 = BLEND.f16 %45^, %25^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

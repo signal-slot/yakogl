@@ -1,0 +1,40 @@
+block0 {
+32      %51 = MOV.i32 r0
+32      %52 = MOV.i32 r1
+32      %53 = MOV.i32 r2
+32      %54 = MOV.i32 r3
+32      %41 = MOV.i32 r60
+32      %3 = V2F32_TO_V2F16 %51, %51
+32      %5 = FCMP.v2f16.lt.m1 #0x3800.h00, %3^.h00
+        BRANCHZ.i16.eq %5^.h00, #0x0 -> block2
+} -> block2 block1 
+
+block1 {
+32x2    %8 = TEXS_2D.f16 %51^, %52^, sampler_index:0, texture_index:0
+32      %35, %36 = SPLIT.i32 %8^
+32x2    %11 = TEXS_2D.f16 %53^, %54^, sampler_index:0, texture_index:0
+32      %37, %38 = SPLIT.i32 %11^
+32      %12 = FADD.v2f16 %35^, %37^
+32      %13 = FADD.v2f16 %36^, %38^
+        JUMP #0x0 -> block3
+} -> block3  from block0
+
+block2 {
+} -> block3  from block0
+
+block3 {
+32      %16 = PHI #0xffffffff, #0x0 
+32      %17 = PHI %12, #0x0 
+32      %18 = PHI %13, #0x0 
+32      %19 = FADD.v2f16 %17, %17
+32      %20 = FADD.v2f16 %18, %18
+32      %49 = SWZ.v2i16 %16^.h00
+32      %22 = MUX.v2i16.int_zero %17^, %19^, %49
+32      %23 = MUX.v2i16.int_zero %18^, %20^, %49^
+32      %26 = ATEST %41^, %23.h11, atest-param
+32      %46 = MOV.i32 %22^
+32      %47 = MOV.i32 %23^
+32x2    %45 = COLLECT.i32 %46^, %47^ 
+32      %48 = BLEND.f16 %45^, %26^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+} from block1 block2
+
