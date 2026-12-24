@@ -39,7 +39,8 @@ use yakogl_mali::mali::frame::FrameError;
 use yakogl_mali::mali::genxml::shared::{Func, MipmapMode, StencilOp, WrapMode};
 use yakogl_mali::mali::genxml::v7::{Format, RgbComponentOrder};
 use yakogl_mali::mali::jm::draw::add_draw;
-use yakogl_mali::mali::jm::frame::{begin_frame, end_frame, Clear, Context, HeapRange, G31_TILE_BUDGET};
+use yakogl_mali::mali::jm::frame::{begin_frame, end_frame_preloaded, Clear, Context, HeapRange, G31_TILE_BUDGET};
+use yakogl_mali::mali::jm::preload::Preload;
 use yakogl_mali_panfrost::frame::single_sample_positions;
 use yakogl_mali_panfrost::jm_walk::{walk, Excerpt, Memory, UNDEFINED};
 
@@ -179,6 +180,9 @@ struct Gl {
     constant: Option<(String, [f32; 4])>,
     /// `--clear-only`: the frame is the clear, no draw.
     clear_only: bool,
+    /// `--second-frame`: the draw again in a second frame that keeps the
+    /// first one's target (and depth/stencil buffer).
+    second_frame: bool,
     /// `--interleaved`: every attribute in one array buffer of six
     /// vertices, stride the vertex, each at its place in it.
     interleaved: bool,
@@ -220,6 +224,7 @@ impl Gl {
             target: TargetFormat::Rgba8888,
             constant: None,
             clear_only: false,
+            second_frame: false,
             interleaved: false,
             tex2d: None,
         };
@@ -321,6 +326,10 @@ impl Gl {
                     g.clear_only = true;
                     i -= 1;
                 }
+                "--second-frame" => {
+                    g.second_frame = true;
+                    i -= 1;
+                }
                 /* the values jm_programs.rs gives the scene's uniforms */
                 "--uniform-values" => i -= 1,
                 "--target" => {
@@ -410,10 +419,12 @@ const VBO: u64 = 0x6800_0000;
 /// each) one after the other, none below `lo`'s own offset
 /// (`u_vbuf_upload_buffers`: `u_upload_data` with the start as the least
 /// offset, the buffer offset moved back by it, u_vbuf.c:1229-1239).
-fn upload_offsets(count: u32, constant: Option<u32>, lo: u32, hi: u32) -> Vec<u32> {
+/// Also the bytes the draw took of the buffer: the next draw's uploads
+/// follow them.
+fn upload_offsets(count: u32, constant: Option<u32>, lo: u32, hi: u32) -> (Vec<u32>, u32) {
     let (start, size) = (16 * lo, 16 * (hi - lo + 1));
     let mut cursor = if constant.is_some() { 16 } else { 0 };
-    (0..count)
+    let offsets = (0..count)
         .map(|k| {
             if Some(k) == constant {
                 return 0;
@@ -422,7 +433,8 @@ fn upload_offsets(count: u32, constant: Option<u32>, lo: u32, hi: u32) -> Vec<u3
             cursor = at + size;
             at - start
         })
-        .collect()
+        .collect();
+    (offsets, cursor)
 }
 
 /// The attribute names of a GLSL ES 1.00 vertex shader in declaration
@@ -519,22 +531,10 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
     let g = Gl::parse(&scene.args);
     let (vsp, fsp, uniforms) = jm_programs::for_scene(&scene.vs, &scene.fs, CODE)
         .unwrap_or_else(|| panic!("no program record for {}", scene.name));
-    let mut desc_mem = vec![0u8; 4 << 20];
-    let mut desc = Arena::new("desc", DESC, &mut desc_mem).unwrap();
-    let mut vary_mem = vec![0u8; 1 << 20];
-    let mut vary = Arena::new("varyings", VARY, &mut vary_mem).unwrap();
-    let samples = desc.upload(&single_sample_positions(), 64).unwrap();
-    let ctx = Context {
-        heap: HeapRange { base: HEAP, size: 128 << 20 },
-        sample_positions: samples.gpu,
-        tiler_max_levels: 2,
-        tile_budget: G31_TILE_BUDGET,
-    };
     let (w, h) = g.size;
     let target =
         Target { gpu: TARGET, width: w, height: h, row_stride: g.target.bytes() * w, format: g.target, samples: 1 };
     let zs = g.depth_stencil.then_some(ZsAttachment { gpu: ZS, row_stride: 4 * w, clear_depth: 1.0, clear_stencil: 0 });
-    let mut open = begin_frame(target, zs, Clear { colour: Some([0.0, 0.0, 1.0, 1.0]) }).unwrap();
     let (lo, hi) = g.indices.as_ref().map_or((0, 5), |(_, l)| (*l.iter().min().unwrap(), *l.iter().max().unwrap()));
     let constant = g.constant.as_ref().map(|(n, _)| {
         attribute_names(&scene.vs).iter().position(|a| a == n).unwrap_or_else(|| panic!("no attribute {n}")) as u32
@@ -547,14 +547,19 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         components: 4,
         instance_divisor: 0,
     });
-    let attributes: Vec<VertexAttribute> = if g.interleaved {
-        interleaved.collect()
-    } else {
-        upload_offsets(vsp.info.attribute_count, constant, lo, hi)
-            .into_iter()
+    let (offsets, uploaded) = upload_offsets(vsp.info.attribute_count, constant, lo, hi);
+    /* the arrays of a frame's draw, whose uploads start `at` bytes into
+     * the upload buffer (the second frame's after the first's) */
+    let attributes_at = |at: u32| -> Vec<VertexAttribute> {
+        if g.interleaved {
+            return interleaved.clone().collect();
+        }
+        offsets
+            .iter()
+            .copied()
             .enumerate()
             .map(|(k, offset)| VertexAttribute {
-                buffer: VertexBuffer { gpu: UPLOAD, size: UPLOAD_BYTES },
+                buffer: VertexBuffer { gpu: UPLOAD + u64::from(at), size: UPLOAD_BYTES - at },
                 offset,
                 stride: if Some(k as u32) == constant { 0 } else { 16 },
                 components: 4,
@@ -562,16 +567,16 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
             })
             .collect()
     };
+    let attributes = attributes_at(0);
     let (indices, bounds, count) = match &g.indices {
         Some((size, list)) => {
             let bytes: Vec<u8> = list
                 .iter()
                 .flat_map(|&i| if *size == 4 { i.to_le_bytes().to_vec() } else { (i as u16).to_le_bytes().to_vec() })
                 .collect();
-            let b = desc.upload(&bytes, 64).unwrap();
             let lo = *list.iter().min().unwrap();
             let hi = *list.iter().max().unwrap();
-            (Some(Indices { gpu: b.gpu, size: *size }), Some([lo, hi]), list.len() as u32)
+            (Some((bytes, *size)), Some([lo, hi]), list.len() as u32)
         }
         None => (None, None, 6),
     };
@@ -592,7 +597,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         first_vertex: 0,
         vertex_count: count,
         instance_count: 1,
-        indices,
+        indices: None,
         attributes: &attributes,
         viewport: Viewport {
             x: g.viewport[0],
@@ -623,20 +628,58 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         occlusion_query: g.occlusion.then_some(OCCLUSION),
         alpha_to_coverage: false,
     };
-    if !g.clear_only {
-        add_draw(&mut desc, &mut vary, &ctx, &mut open, &d, bounds)?;
+    /* the preload programs (`--second-frame`), Mesa's, at their own place */
+    let preload_colour = jm_programs::preload_colour(CODE + (1 << 20));
+    let preload_zs = jm_programs::preload_zs(CODE + (2 << 20));
+    let mut chains = Vec::new();
+    for second in [false, true].into_iter().take(1 + usize::from(g.second_frame)) {
+        /* each frame's descriptors from the same place: Mesa's transient
+         * pool hands the second frame the first one's memory again, after
+         * the first frame's submit (`panfrost_batch_cleanup`) */
+        let mut desc_mem = vec![0u8; 4 << 20];
+        let mut desc = Arena::new("desc", DESC, &mut desc_mem).unwrap();
+        let mut vary_mem = vec![0u8; 1 << 20];
+        let mut vary = Arena::new("varyings", VARY, &mut vary_mem).unwrap();
+        let samples = desc.upload(&single_sample_positions(), 64).unwrap();
+        let ctx = Context {
+            heap: HeapRange { base: HEAP, size: 128 << 20 },
+            sample_positions: samples.gpu,
+            tiler_max_levels: 2,
+            tile_budget: G31_TILE_BUDGET,
+        };
+        /* the index buffer, uploaded with the draw (`panfrost_get_index_buffer`) */
+        let attributes = attributes_at(if second { uploaded } else { 0 });
+        let d = DrawCall {
+            attributes: &attributes,
+            indices: indices
+                .as_ref()
+                .map(|(bytes, size)| Indices { gpu: desc.upload(bytes, 64).unwrap().gpu, size: *size }),
+            ..d
+        };
+        let colour = (!second).then_some([0.0, 0.0, 1.0, 1.0]);
+        let mut open = begin_frame(target, zs, Clear { colour }).unwrap();
+        if !g.clear_only {
+            add_draw(&mut desc, &mut vary, &ctx, &mut open, &d, bounds)?;
+        }
+        /* the scratch memory of a program with thread storage (Mesa's
+         * `panfrost_batch_get_scratchpad`, at the batch's submit) */
+        let storage = Some(ThreadStorage { gpu: SCRATCH, tls_size: 1 << 16 });
+        let preload = Preload {
+            colour: second.then_some(&preload_colour),
+            zs: (second && zs.is_some()).then_some(&preload_zs),
+            /* the G31 of PAN_GPU_ID 0x7093 is arch 7.0 */
+            early_zs_always: false,
+        };
+        let end = end_frame_preloaded(&mut desc, &ctx, &mut open, storage, &preload)?;
+        let bytes = desc.used().to_vec();
+        let mem = || {
+            let mut m = Memory::new();
+            m.add(DESC, bytes.clone());
+            m
+        };
+        chains.extend([end.kick.vertex_tiler, end.kick.fragment].into_iter().filter(|&h| h != 0).map(|h| (h, mem())));
     }
-    /* the scratch memory of a program with thread storage (Mesa's
-     * `panfrost_batch_get_scratchpad`, at the batch's submit) */
-    let storage = Some(ThreadStorage { gpu: SCRATCH, tls_size: 1 << 16 });
-    let end = end_frame(&mut desc, &ctx, &mut open, storage)?;
-    let bytes = desc.used().to_vec();
-    let mem = || {
-        let mut m = Memory::new();
-        m.add(DESC, bytes.clone());
-        m
-    };
-    Ok([end.kick.vertex_tiler, end.kick.fragment].into_iter().filter(|&h| h != 0).map(|h| (h, mem())).collect())
+    Ok(chains)
 }
 
 /// One allow rule.
@@ -760,4 +803,32 @@ fn a_constant_of_differing_channels_is_refused() {
             .to_vec(),
     };
     assert!(matches!(build(&scene), Err(FrameError::NotBuilt(_))));
+}
+
+/// A frame that keeps its target needs the colour preload program, and a
+/// depth/stencil preload needs a depth/stencil buffer: without them the
+/// frame is refused rather than built with a clear of 0.
+#[test]
+fn a_kept_target_without_its_preload_is_refused() {
+    let mut mem = vec![0u8; 1 << 16];
+    let mut desc = Arena::new("desc", DESC, &mut mem).unwrap();
+    let ctx = Context {
+        heap: HeapRange { base: HEAP, size: 128 << 20 },
+        sample_positions: DESC,
+        tiler_max_levels: 2,
+        tile_budget: G31_TILE_BUDGET,
+    };
+    let target =
+        Target { gpu: TARGET, width: 64, height: 64, row_stride: 256, format: TargetFormat::Rgba8888, samples: 1 };
+    let colour = jm_programs::preload_colour(CODE);
+    let zs = jm_programs::preload_zs(CODE);
+    let invalid = |e| matches!(e, Err(FrameError::Invalid(_)));
+    let mut open = begin_frame(target, None, Clear { colour: None }).unwrap();
+    assert!(invalid(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &Preload::default())));
+    let mut open = begin_frame(target, None, Clear { colour: Some([0.0; 4]) }).unwrap();
+    let p = Preload { colour: None, zs: Some(&zs), early_zs_always: false };
+    assert!(invalid(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p)));
+    let mut open = begin_frame(target, None, Clear { colour: None }).unwrap();
+    let p = Preload { colour: Some(&colour), zs: None, early_zs_always: false };
+    assert!(end_frame_preloaded(&mut desc, &ctx, &mut open, None, &p).is_ok());
 }

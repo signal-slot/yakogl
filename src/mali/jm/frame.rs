@@ -23,6 +23,7 @@ use super::super::genxml::v7::{
     STarget, SamplePattern, TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
 };
 use super::job::Chain;
+use super::preload::{self, Preload, INVALID_PRELOAD};
 
 /// A frame the builder does not build yet.
 pub const NOT_BUILT_TARGET: &str =
@@ -153,7 +154,7 @@ pub struct Context {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clear {
     /// The colour, as GL gives it; `None` keeps the target's contents
-    /// (a preload, not built yet).
+    /// (the colour preload of [`end_frame_preloaded`]).
     pub colour: Option<[f32; 4]>,
 }
 
@@ -294,11 +295,45 @@ pub fn end_frame(
     open: &mut OpenFrame,
     storage: Option<ThreadStorage>,
 ) -> Result<FrameEnd, FrameError> {
+    end_frame_preloaded(arena, ctx, open, storage, &Preload::default())
+}
+
+/// [`end_frame`] of a frame that keeps its target (`Clear::colour` `None`)
+/// or its depth/stencil buffer (`preload.zs`), each loaded into the tile
+/// buffers by its pre-frame shader ([`preload`]): the target's clean tiles
+/// are then not written (`GENX(pan_get_clean_tile_info)`,
+/// L/pan_desc.c:1270-1290: only a cleared buffer's are) and a kept depth's
+/// clear value is 0 (`fb->zs.clear_value`, unset). A kept target without
+/// the colour program, or a depth/stencil program without a buffer, is
+/// refused.
+pub fn end_frame_preloaded(
+    arena: &mut Arena,
+    ctx: &Context,
+    open: &mut OpenFrame,
+    storage: Option<ThreadStorage>,
+    preload: &Preload,
+) -> Result<FrameEnd, FrameError> {
+    let keep_colour = open.clear.colour.is_none();
+    let keep_zs = preload.zs.is_some();
+    if keep_colour != preload.colour.is_some() || (keep_zs && open.zs.is_none()) {
+        return Err(FrameError::Invalid(INVALID_PRELOAD));
+    }
+    for p in [preload.colour, preload.zs].into_iter().flatten() {
+        open.tls_size = open.tls_size.max(p.info.tls_size);
+    }
     /* a frame with no draw (a clear alone) has no tiler context: Mesa
      * makes it at the first tiling job (`jm_emit_tiler_desc`,
      * G/pan_jm.c:412-456), so the framebuffer's stays 0 (:276) and the
      * kick has no vertex/tiler chain */
     let tiler = open.tiler_context.unwrap_or(0);
+    /* the pre-frame shaders use the frame's local storage (`tsd`, G/pan_fb_preload.c:1029),
+     * so it is made before its contents are written */
+    let dcds = if keep_colour || keep_zs {
+        let tsd = local_storage_block(arena, open)?;
+        preload::frame_shader_dcds(arena, open, preload, tsd)?
+    } else {
+        None
+    };
     let t = open.target;
     if let Some(ls) = open.local_storage {
         let tls = if open.tls_size == 0 {
@@ -318,10 +353,12 @@ pub fn end_frame(
     let (rt_internal, rt_writeback, swizzle) = rt_formats(t.format);
     let (tile, cbuf) = tile_size(ctx.tile_budget, t.format.tib_bytes(), 1);
     let zs = open.zs;
+    let (pre_frame_0, pre_frame_1) = preload::modes(preload);
     let params = FramebufferParameters {
         sample_locations: ctx.sample_positions,
-        pre_frame_0: PrePostFrameShaderMode::NEVER,
-        pre_frame_1: PrePostFrameShaderMode::NEVER,
+        pre_frame_0,
+        pre_frame_1,
+        frame_shader_dcds: dcds.map_or(0, |b| b.gpu),
         post_frame: PrePostFrameShaderMode::NEVER,
         tiler,
         width: t.width,
@@ -336,8 +373,8 @@ pub fn end_frame(
         /* `pan_get_z_internal_format` of Z24_UNORM_S8_UINT is D24, as the
          * default without a buffer */
         z_internal_format: ZInternalFormat::D24,
-        z_clear: zs.map_or(0.0, |z| z.clear_depth),
-        s_clear: zs.map_or(0, |z| u32::from(z.clear_stencil)),
+        z_clear: zs.filter(|_| !keep_zs).map_or(0.0, |z| z.clear_depth),
+        s_clear: zs.filter(|_| !keep_zs).map_or(0, |z| u32::from(z.clear_stencil)),
         z_write_enable: zs.is_some(),
         color_buffer_allocation: cbuf,
         sample_count: 1,
@@ -348,7 +385,7 @@ pub fn end_frame(
     let clear = open.clear.colour.map_or_else(Default::default, |c| clear_colour(c, t.format));
     let rt = RgbRenderTarget {
         internal_buffer_offset: 0,
-        clean_tile_write_enable: true,
+        clean_tile_write_enable: !keep_colour,
         dithering_enable: true,
         internal_format: rt_internal,
         write_enable: true,
@@ -373,7 +410,7 @@ pub fn end_frame(
                 /* `pan_clean_tile_write_zs_enabled`: the frame clears the
                  * buffer's depth (and its stencil, D24S8 having one),
                  * `GENX(pan_get_clean_tile_info)`, L/pan_desc.c:1281-1290 */
-                clean_tile_write_enable: true,
+                clean_tile_write_enable: !keep_zs,
                 base: z.gpu,
                 row_stride: z.row_stride,
                 surface_stride: z.row_stride * t.height,

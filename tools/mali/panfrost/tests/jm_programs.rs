@@ -265,3 +265,55 @@ pub fn for_scene(vs: &str, fs: &str, code: u64) -> Option<(Program<'static>, Pro
         _ => None,
     }
 }
+
+/// The coordinate varying of Mesa's preload programs: RGB32F
+/// (`pan_preload_emit_varying`, src/gallium/drivers/panfrost/
+/// pan_fb_preload.c:761-784).
+const PRELOAD_VARYINGS: [Varying; 1] =
+    [Varying { slot: VaryingSlot::Generic(0), format: Format::RGB32F.0 << 12 | RgbComponentOrder::RGB1.0, offset: 0 }];
+
+/// Mesa's colour preload program of a float target (`pan_preload_get_shader`,
+/// pan_fb_preload.c:375-575, built with `is_blit` and no IDVS), as the
+/// Renderer State of its G31 frames shows it (jm_ref/preload.mem, pre-frame
+/// DCD 0): one texture and sampler, the coordinate's two fp32 components
+/// by an LD_VAR message, at most 32 registers, no wait on dependency slot
+/// 6, an fp32 output.
+pub fn preload_colour(code: u64) -> Program<'static> {
+    let mut info = ProgramInfo {
+        stage: Stage::Fragment,
+        info: stage_info(&[], &[], 1, 1),
+        work_reg_count: 32,
+        preload: 0,
+        attribute_count: 0,
+        varyings: &PRELOAD_VARYINGS,
+        ubo_count: 0,
+        texture_count: 1,
+        sampler_count: 1,
+        idvs: false,
+        secondary: None,
+        messages: [MessagePreload::default(); 2],
+        wait_6: false,
+        wait_7: false,
+        blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+        can_fpk: false,
+        early_fragment_tests: false,
+        tls_size: 0,
+    };
+    info.info.samples_texture = true;
+    info.messages[0] =
+        MessagePreload { enabled: true, fp16: false, varying_index: 0, num_components: 2, ..MessagePreload::default() };
+    Program { binary: code, info }
+}
+
+/// Mesa's depth/stencil preload program (pre-frame DCD 1 of
+/// jm_ref/preload_zs.mem): the colour one's coordinate, two textures and
+/// samplers (depth, stencil), writing depth and stencil.
+pub fn preload_zs(code: u64) -> Program<'static> {
+    let mut p = preload_colour(code);
+    p.info.info.colour_outputs = 0;
+    p.info.info.writes_depth = true;
+    p.info.info.writes_stencil = true;
+    p.info.texture_count = 2;
+    p.info.sampler_count = 2;
+    p
+}

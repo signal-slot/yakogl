@@ -132,7 +132,7 @@ fn message_preload(m: &Msg) -> MessagePreload {
 
 /// `pan_shader_prepare_rsd` with `pan_shader_prepare_bifrost_rsd`
 /// (L/pan_shader.h:138-214): the program's part of a Renderer State.
-fn shader_rsd(p: &Program) -> RendererState {
+pub(super) fn shader_rsd(p: &Program) -> RendererState {
     let i = &p.info;
     let mut r = RendererState::default();
     r.shader.shader = p.binary;
@@ -375,10 +375,38 @@ fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -
 /// for the 8-bit layouts, `MALI_BLEND_AU_R5G6B5A0` in RGB1 order for
 /// RGB565). [`super::frame::begin_frame`] refuses the other layouts.
 fn blend_memory_format(f: TargetFormat) -> u32 {
-    match f {
-        TargetFormat::Rgb565 => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
+    blend_memory_format_with(f, true)
+}
+
+/// The same, dithered or not (`GENX(pan_dithered_format_from_pipe_format)`'s
+/// `dithered`: RGB565's AU and PU words; RGBA8's tile buffer format has
+/// one).
+pub(super) fn blend_memory_format_with(f: TargetFormat, dithered: bool) -> u32 {
+    match (f, dithered) {
+        (TargetFormat::Rgb565, true) => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
+        (TargetFormat::Rgb565, false) => Format::R5G6B5_PU.0 << 12 | RgbComponentOrder::RGB1.0,
         _ => Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0,
     }
+}
+
+/// A Blend descriptor that writes nothing: "Disable blending", enable off,
+/// mode Off, the rest zero (`panfrost_emit_blend`, G/pan_cmdstream.c:300-312;
+/// `pan_preload_emit_blend` without a view, G/pan_fb_preload.c:108-114).
+pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
+    let replace =
+        BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
+    /* "Disable blending": enable off, mode Off, the rest zero. The
+     * packer refuses the equation's zero operands, which v7.xml does not
+     * name, so the word is packed as a replace and zeroed after */
+    let off = Blend {
+        enable: false,
+        equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
+        internal: InternalBlend { mode: BlendMode::OFF, ..InternalBlend::default() },
+        ..Blend::default()
+    };
+    let mut b = off.pack()?;
+    b[4..8].fill(0);
+    Ok(b)
 }
 
 /// Render target 0's Blend descriptor (`panfrost_emit_blend`,
@@ -389,18 +417,7 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
     if !bi.enabled {
-        /* "Disable blending": enable off, mode Off, the rest zero. The
-         * packer refuses the equation's zero operands, which v7.xml does not
-         * name, so the word is packed as a replace and zeroed after */
-        let off = Blend {
-            enable: false,
-            equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
-            internal: InternalBlend { mode: BlendMode::OFF, ..InternalBlend::default() },
-            ..Blend::default()
-        };
-        let mut b = off.pack()?;
-        b[4..8].fill(0);
-        return Ok(b);
+        return blend_off();
     }
     /* an equation fixed function cannot do, or a constant whose channels
      * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
