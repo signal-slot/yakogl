@@ -345,7 +345,7 @@ fn textures(units: &[GLenum]) -> Vec<GLuint> {
         .iter()
         .enumerate()
         .map(|(i, u)| {
-            let c = (40 * (i as u8 + 1)).min(255);
+            let c = 40 * (i as u8 + 1);
             texture(*u, &[c, c, c, 255, c, 0, 0, 255, 0, c, 0, 255, 0, 0, c, 255])
         })
         .collect()
