@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A hand-written fragment shader of tests/mali_snir_random_shaders.rs: the shape cut out of a dEQP-GLES2 program.

@@ -736,6 +736,12 @@ enum Chain {
     /// GLSL's dead code removes: its `lowerp` statement alone is made
     /// ([`Tx::dead_lowerp`]).
     DeadLowerp,
+    /// A [`Chain::DeadLowerp`] read that is a grafted local's only read
+    /// (the value id of the local's store): do_dead_code_unlinked leaves
+    /// the `lowerp = f2f32(var)` statement and do_tree_grafting, the next
+    /// pass (glsl_parser_extras.cpp:2601-2602), moves the store's
+    /// right-hand side into it ([`Tx::dead_lowerp_graft`]).
+    DeadLowerpGraft(u32),
     /// The first dot product of a vector times a matrix: the whole
     /// product, made here (vec_mat.rs [`Tx::vec_mat`]).
     VecMat,
