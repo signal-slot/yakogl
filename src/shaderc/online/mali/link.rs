@@ -390,7 +390,7 @@ mod tests {
         let o = MaliShader::of(sh).expect("a Mali record");
         /* the link reads the layout only */
         let r: MaliShader<'static> =
-            MaliShader { fau: &[], attributes: &[], varyings, moved: &[], ubo: &[], samplers: &[], ..*o };
+            MaliShader { fau: &[], attributes: &[], varyings, moved: &[], ubo: &[], samplers: &[], arch7: None, ..*o };
         let kept = store::keep().alloc_copy(core::slice::from_ref(&r)).expect("keep has room");
         ShcShader { priv_: codegen_priv(kept.as_ptr().cast()), ..*sh }
     }

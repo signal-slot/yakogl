@@ -1219,6 +1219,14 @@ pub struct Base {
 }
 
 impl Base {
+    /// The attribute map the record was compiled with (the link's
+    /// glBindAttribLocation map, `compile_vs_mapped_blocks`), if any: what
+    /// another compile of the same program (the arch-7 one,
+    /// src/mali/backend_jm.rs) places the attributes by.
+    pub fn attrib_map(&self) -> Option<&'static crate::shaderc::ShcAttribMap> {
+        self.attrib_map
+    }
+
     /// A precompiled row, read as a record.
     fn of_row(r: crate::shaderc::precompiled::RowView) -> Base {
         Base {
@@ -1609,8 +1617,33 @@ fn cached_or_precompiled(sha: &[u8; 32], stage: u32, blend_key: u32) -> Option<S
 /// else the compile reads (the zeroed varyings, the attribute map, the
 /// constant W, the sampler-state key, an `if` lowering other than the
 /// default, the fragment shader's reads and moved expressions). The blend
-/// key and the stage are the cache's other two keys.
+/// key and the stage are the cache's other two keys. A record for an
+/// arch-7 Mali (`mali_codegen::arch7_gpu`) is chained with that GPU too,
+/// so it is never a Valhall record's (and every Valhall record keeps the
+/// key it had).
 fn record_key(
+    glsl: Glsl<'_>,
+    zero: &ZeroList,
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    facts: Facts<'_>,
+) -> [u8; 32] {
+    let sha = record_key_of_facts(glsl, zero, map, facts);
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
+        let mut sha = sha;
+        for extra in [&b"mali-arch7"[..], &gpu.to_le_bytes()[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        return sha;
+    }
+    sha
+}
+
+/// [`record_key`] of every build's facts.
+fn record_key_of_facts(
     glsl: Glsl<'_>,
     zero: &ZeroList,
     map: Option<&crate::shaderc::ShcAttribMap>,
@@ -2546,6 +2579,15 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         let _ = (affine, consts);
         link_program(vr, fr, &zero, fs, log)
     }
+    /* an arch-7 Mali: the program compiled for the GPU here, from the two
+     * sources (Mesa's link runs nir_opt_varyings on them, which the
+     * Bifrost compile's pipeline does); the zero list's varyings are its
+     * undefs there */
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
+        let _ = (zero, affine, consts);
+        return arch7_program(vs, vr, fr, gpu, fs, log);
+    }
     #[cfg(not(feature = "gpu-v3d"))]
     {
         /* The Mali's link (Mesa's nir_opt_varyings): the vertex shader's
@@ -3160,6 +3202,64 @@ fn snir_program_stage(
     }
 }
 
+/// The program of `vs` and `fs` for the arch-7 GPU `gpu`, compiled at
+/// glLinkProgram by the Bifrost compile (`MaliCodegen::compile_arch7_program`)
+/// as the record of the program's fragment shader, which replaces `*fs`
+/// (the old copy released): the front end's reflection of the fragment
+/// source and the program for the GPU beside it (`MaliShader::arch7`).
+/// Kept in the record cache under the fragment source's key chained with
+/// the vertex record's ([`SnirPartner`], as the shader NIR path keys its
+/// program's fragment shader), so a link of the same pair finds it again,
+/// and freed with the last program that holds it. A refusal of the compile
+/// is the link's, by its name (-ENOTSUP), as a refusal of the Valhall code
+/// generator is on arch 10.
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+#[inline(never)]
+fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
+    let glsl = fr.glsl();
+    let facts = Facts { snir: SnirPartner(Some(vr.sha)), ..Facts::plain() };
+    let sha = record_key(glsl, &ZeroList::EMPTY, None, facts);
+    let rec = match cached_or_precompiled(&sha, SHC_STAGE_FRAGMENT, 0) {
+        Some(hit) => hit,
+        None => {
+            let txn = match open_keep(store::KeepEnd::Low, SHC_STAGE_FRAGMENT, log) {
+                Ok(t) => t,
+                Err(rc) => return rc,
+            };
+            let src = super::mali_codegen::Sources { vs: vr.source, fs: fr.source, map: vr.attrib_map };
+            let mut text_kept = None;
+            let built = store::with_scratch(|scratch| {
+                text_kept = compact_into_keep(scratch, glsl);
+                match (super::mali_codegen::codegen().compile_arch7_program)(src, gpu, scratch, store::keep()) {
+                    /* copied out of the scratch while it is still lent */
+                    Ok((sh, b)) => keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept)).map_err(Err),
+                    Err(why) => Err(Ok(why)),
+                }
+            });
+            let (shader, kept) = match built {
+                Some(Ok(sk)) => sk,
+                Some(Err(Ok(why))) => {
+                    let _ = write!(log, "online shaderc: the arch-7 compile refused the program: {why}");
+                    /* a valid program this back end cannot build */
+                    return -ENOTSUP;
+                }
+                Some(Err(Err(e))) => return report(log, SHC_STAGE_FRAGMENT, e),
+                None => return report(log, SHC_STAGE_FRAGMENT, CompileError::Reentered),
+            };
+            match publish_as(txn, sha, SHC_STAGE_FRAGMENT, 0, glsl, text_kept, None, facts, shader, kept) {
+                Ok(rec) => rec.shader,
+                Err(left) => {
+                    return report(log, SHC_STAGE_FRAGMENT, CompileError::OutOfMemory { which: Which::Keep, left })
+                }
+            }
+        }
+    };
+    let old = *fs;
+    *fs = rec;
+    release(&old);
+    link_checked(vs, fs, &ZeroList::EMPTY, log)
+}
+
 /// The refusal of a stage that waits for its program
 /// (`MaliShader::awaits_program`) when the shader NIR path did not take
 /// the program: the old path's refusal of that stage alone, as its
@@ -3220,6 +3320,14 @@ fn vs_for_fragment(
 ) -> i32 {
     #[cfg(feature = "gpu-powervr")]
     return pvr_vs_for_fragment(text, map, fs, out, log);
+    /* an arch-7 Mali: the shader's own record (the front end's reflection,
+     * at the map's locations when the link decided them) is the program's;
+     * the link compiles the program for the GPU ([`arch7_program`]) */
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if super::mali_codegen::arch7_gpu().is_some() {
+        let _ = (text, map, fs, out, log);
+        return 1;
+    }
     /* the shader NIR path first: the program through it when it takes
      * both stages; else a stage that waits for the program has the old
      * path's refusal, and the old path builds the vertex shader below */

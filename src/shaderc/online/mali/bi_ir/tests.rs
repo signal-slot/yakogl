@@ -120,6 +120,16 @@ fn pack_one(stem: &str, text: &str, code: &[u8]) -> Result<(), String> {
         }
         for (a, b) in c.tuples.iter_mut().zip(&t.tuples) {
             a.fau_idx = b.fau_idx;
+            // a BLEND's render target, which the scheduled print does not
+            // give (its descriptor is `fau.x`): the tuple's FAU index is
+            // the descriptor's entry BIR_FAU_BLEND_0 + target
+            // (bi_schedule.c:849-854, bifrost_compile.c:1626-1631,
+            // 1694-1701)
+            if let Some(add) = a.add.as_mut().filter(|i| i.op == opc::BLEND) {
+                if (fau::BLEND_0..fau::BLEND_0 + 8).contains(&u32::from(b.fau_idx)) {
+                    add.blend_target = u32::from(b.fau_idx) - fau::BLEND_0;
+                }
+            }
         }
         c.ftz = t.ftz;
         // The bytes hold the printed constants (the PC-relative one fixed up
