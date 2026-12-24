@@ -12,14 +12,18 @@ read without a token, from the job's check-run annotations
   ::notice title=gate-scope::<scope line: path count and reason, e.g.
                           5 path(s), every row: tools/check.sh (outside the row
                           definitions: data:ROW_DEF_VOLATILE)>
-  ::notice title=gate-failed-rows::<row names, one space between>
+  ::notice title=gate-failed-rows::<`rows:` and then one row name per line,
+                          or `none`; before 2026-12-24 the names were joined
+                          by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
 
 `none` stands for a run without a scope line (a full run), without a failed
 row, or without row times. The slow rows are the ten longest, longest first.
 A row label may hold spaces (test rows) and commas without a space (feature
-sets): the failed rows are therefore ambiguous when a label has a space, and
-the slow rows are split at ', ' followed by a label and `=<digits>`.
+sets): the failed rows are therefore one per line (a newline cannot occur in
+a label; the line break travels as %0A and comes back as a newline in the
+annotation), and the slow rows are split at ', ' followed by a label and
+`=<digits>`.
 Never fails: a missing log gives three `none`.
 """
 import re
@@ -87,7 +91,7 @@ def notices(text):
     slow = sorted(times.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
     return [
         ("gate-scope", scope or "none"),
-        ("gate-failed-rows", " ".join(failed) or "none"),
+        ("gate-failed-rows", ("rows:\n" + "\n".join(failed)) if failed else "none"),
         ("gate-slow-rows", ", ".join(f"{k}={v}" for k, v in slow) or "none"),
     ]
 

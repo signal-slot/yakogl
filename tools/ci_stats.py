@@ -473,7 +473,9 @@ def parse_log(text):
 # The check job's notices (gate.yml `::notice title=...`), read as check-run
 # annotations. Titles and message formats are fixed by the gate:
 #   gate-scope       the scope line ('5 path(s), scopes: all'), 'none' for a full run
-#   gate-failed-rows failed row names separated by single spaces, or 'none'
+#   gate-failed-rows 'rows:' and one failed row name per line, or 'none'; the
+#                    older form is the names separated by single spaces
+#                    (a row name with a space is split there, unavoidably)
 #   gate-slow-rows   '<row>=<seconds>' joined by ', ', longest first, or 'none'
 NOTICE_TITLES = ("gate-scope", "gate-failed-rows", "gate-slow-rows")
 # '5 path(s), scopes: all' (older gate), or the line change.sh prints today:
@@ -499,7 +501,12 @@ def parse_notices(annotations):
         out["paths"], out["scope"] = int(m.group(1)), m.group(2)
     f = got.get("gate-failed-rows")
     if f is not None:
-        out["failed"] = [] if f == "none" else f.split()
+        if f == "none":
+            out["failed"] = []
+        elif f.startswith("rows:\n") or f == "rows:":
+            out["failed"] = [x.strip() for x in f.split("\n")[1:] if x.strip()]
+        else:
+            out["failed"] = f.split()  # older runs: single spaces between
     sl = got.get("gate-slow-rows")
     if sl is not None:
         rows = {}

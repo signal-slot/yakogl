@@ -31,8 +31,11 @@ expect reads-record "$fx/reads.log" '::notice title=gate-scope::4 path(s), reads
 ::notice title=gate-failed-rows::none
 ::notice title=gate-slow-rows::fmt=3'
 expect failed "$fx/failed.log" '::notice title=gate-scope::2 path(s), scopes: tools tests
-::notice title=gate-failed-rows::tools,check-gles3-failures-doc-selftest test,es3_foo cargo fmt --check
+::notice title=gate-failed-rows::rows:%0Atools,check-gles3-failures-doc-selftest%0Atest,es3_foo%0Acargo fmt --check
 ::notice title=gate-slow-rows::test,es3_foo=77, tools,check-gles3-failures-doc-selftest=5'
+expect failed-spaces "$fx/failed-rows-spaces.log" '::notice title=gate-scope::none
+::notice title=gate-failed-rows::rows:%0Atest es3_msaa_pvr gpu-powervr%0Ahost-test,gpu-powervr shaderc-online
+::notice title=gate-slow-rows::test es3_msaa_pvr gpu-powervr=12'
 expect notimes "$fx/notimes.log" '::notice title=gate-scope::none
 ::notice title=gate-failed-rows::none
 ::notice title=gate-slow-rows::none'
