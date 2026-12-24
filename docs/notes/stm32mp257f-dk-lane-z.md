@@ -617,7 +617,9 @@ on the R1 shards with the level reading
 (`-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y`), several boots. If it clears
 them, make the lowering the ST row's default through a `ChipProfile` field
 (the i.MX8MP's output byte-equal); if not, read the dot product's source lanes
-on the board. See `docs/notes/stm32mp257f-dk-lane-z.md` 6.1 and 6.10.
+on the board. It also takes `geometric.faceforward.highp_vec3_vertex`,
+which fails with the vertex split on (7d917455) and has a dp3 the split does
+not rewrite. on the board. See `docs/notes/stm32mp257f-dk-lane-z.md` 6.1 and 6.10.
 
 **Cause 2: the vertex `mul`/`mad` fault in lanes z and w (refines 6.7's
 class V and takes in 6.2).** Cases, all `*_vertex`: `operator`
@@ -653,18 +655,34 @@ level (`level=n/a`), so a level does not sort them:
   do. Whether the split's rewrite of these programs is wrong or the boot
   differs is not read.
 
-Title: `DK (GC8000): vertex mul/mad lanes z and w are wrong per boot; gl_test 182 and some vertex dEQP cases still fail with the ST vertex split`
+The mode-11 A/B of `vs-split-session` (the vertex z/w split, mode 11,
+against the default image) has no slice in this tree: no directory under
+`tools/cts/log/` and no commit subject names it, and the handoff's records
+were not given to this change. So no outcome of that session is stated here
+and no figure of it is copied. What the tree holds on the same A/B is
+`dk-residual-1011` (6.9: mode 11 against mode 4, class V passes under mode 11)
+and, since the split is the ST default, the default-image slices above
+(f9385cb3, 7d917455). Those say: the vertex split clears the alpha excess
+(gl_test 47 passes) and most of class V, and it does not clear gl_test 182,
+`sequence.side_effects` vec4 vertex, `faceforward.highp_vec3_vertex` and the
+`acos` vec4 vertex cases. Correction to 6.9: it lists `faceforward` among the
+cases that passed under mode 11; the 7d917455 sweep fails
+`faceforward.highp_vec3_vertex` with the split on. When the session's slices
+land, read them against this paragraph; if they show the split fixing one of
+the three groups, move that group out of the draft below.
 
-Body: Without the vertex split (f2538b20 sweep and gl_test set, f1a37b23
-slices) the DK fails the vertex-stage cases above and gl_test 47 and 182,
-in some boots and not in others; gl_test reads blue (lane z) wrong in both
-boots of f1a37b23 and alpha (lane w) in one. With the vertex split as the ST
-default (`326b51bdf`): gl_test 47 passes; 182 still fails checks 2 and 4 with
-values that change between runs (f9385cb3); the 7d917455 sweep still fails
-the side_effects vec4 and faceforward highp vec3 vertex cases, and fails the
-acos vec4 vertex cases, which pass without the split, with no level read.
-Next: list the vertex programs of gl_test 182, of
-`sequence.side_effects.highp_vec4_vertex` and of
+Title: `DK (GC8000): gl_test 182 and the sequence.side_effects, acos vec4 vertex dEQP cases still fail with the ST vertex split (default since 326b51bdf)`
+
+Body: The vertex split (mode 11's rewrite) is the ST default, so it is not a
+candidate fix any more; the alpha excess (lane w) of gl_test 47 is fixed by
+it (f9385cb3), and `mod`, `smoothstep`, `log`, `refract`, `loops`,
+`unary_operator` and `vector_subscript` vertex cases pass in the 7d917455
+sweep. Still failing under it: gl_test 182 (checks 2 and 4, values change
+between runs, f9385cb3), `sequence.side_effects` vec4 vertex, and `acos`
+highp and mediump vec4 vertex, which pass without the split (7d917455 sweep,
+`level=n/a`). `faceforward.highp_vec3_vertex` is moved to Cause 1's draft
+(its dot product is not rewritten). Next: list the vertex programs of gl_test
+182, of `sequence.side_effects.highp_vec4_vertex` and of
 `angle_and_trigonometry.acos.highp_vec4_vertex` under the ST default and look
 for a lane z or w write the split leaves (an output register is left as it
 was, 6.9) or a rewrite that changes a value; run them with the level
