@@ -6,7 +6,7 @@
 //! also shown accepted one step inside the limit, so a refusal that fired
 //! on everything could not pass.
 
-use super::pack::{PackError, Refusal};
+use super::pack::{PackError, Packer, Refusal, Unpacker};
 use super::v10::*;
 use std::collections::BTreeSet;
 
@@ -195,6 +195,34 @@ fn unpack_as_decodes_the_chosen_union_member_and_refuses_the_rest() {
     assert_eq!(e.refusal, Refusal::NotAMember);
 }
 
+/// `type="padded"` (no v10.xml field has it; v7.xml's Attribute Buffer
+/// Continuation NPOT's Divisor and Primitive Size's instance sizes): Mesa's
+/// `__gen_padded` holds (2 * odd + 1) << shift as `shift | odd << 5`, and
+/// asserts on a value it cannot hold in debug builds only; the packer
+/// refuses it. Every byte unpacks to a value that packs back to it.
+#[test]
+fn a_padded_value_that_is_not_an_odd_number_shifted_is_refused() {
+    let pack = |v: u64| {
+        let mut p = Packer::<1, 1>::new("S");
+        p.uint_padded("f", 8, 8, v).and_then(|()| p.finish::<4>()).map(|b| b[1])
+    };
+    /* the encodings of pan_pack_helpers.h's __gen_padded, by hand */
+    assert_eq!(pack(1), Ok(0x00));
+    assert_eq!(pack(3), Ok(0x20));
+    assert_eq!(pack(12), Ok(0x22));
+    assert_eq!(pack(15 << 31), Ok(0xff));
+    for bad in [0, 17, 1 << 32] {
+        let e = refusal(pack(bad));
+        assert_eq!(e.refusal, Refusal::NotPadded { value: bad });
+        assert_eq!(e.to_string(), format!("mali S.f: {bad:#x} is not an odd number up to 15 shifted left (padded)"));
+    }
+    for byte in 0..=255u32 {
+        let bytes = (byte << 8).to_le_bytes();
+        let u = Unpacker::<1>::new("S", &bytes, &[0xff00]).expect("the field owns its bits");
+        assert_eq!(pack(u.uint_padded(8, 8)), Ok(byte as u8), "byte {byte:#x}");
+    }
+}
+
 /// The messages are identifiers (a measurement groups by them): one text
 /// per cause.
 #[test]
@@ -207,6 +235,7 @@ fn every_refusal_has_its_own_message() {
         e(Refusal::NotPowerOfTwo { value: 1 }),
         e(Refusal::BelowMinus { value: 1, minus: 1 }),
         e(Refusal::NotAligned { value: 1, align: 1 }),
+        e(Refusal::NotPadded { value: 1 }),
         e(Refusal::NotInEnum { value: 1, enumeration: "E" }),
         e(Refusal::EnumUnset),
         e(Refusal::NotFixedPoint { value: 1.0, bits: 1, signed: false }),
