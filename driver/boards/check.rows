@@ -24,3 +24,15 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 # says the carried files build against the pin's arch code and drivers.
 row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run
 run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
+
+# The NXP i.MX 8M Nano EVK (nxp/imx8mn_evk, board imx8m_nano_evk; stage 5,
+# issue #7): gl_test with the Vivante GC7000UL driver and back end and the
+# i.MX8M board support (boards/imx8mp.conf of the sample: the same GPU block
+# and the same WDOG1, SNVS and GIC), the console on UART2 instead of the
+# i.MX8MP's panel console, no display node yet. Built, not run on a board:
+# the board's GPU node has no "gpc"/"ccm" ranges, so the driver refuses the
+# power-up until the 8M Nano's own power code is in. Without ZEPHYR_WS (the
+# west workspace) it is a gap.
+row: zephyr  imx8m_nano_evk gl_test image (Vivante, UART2 console), built not run
+run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 gl_test imx8m_nano_evk-gl_test -DEXTRA_CONF_FILE=boards/imx8mp.conf -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
