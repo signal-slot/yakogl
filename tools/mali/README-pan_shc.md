@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# Mali-G610 (Valhall v10) shader references: the shim driver and pan_shc
+# Mali-G610 (Valhall v10) and Mali-G31 (Bifrost v7) shader references: the shim driver and pan_shc
 
 The product path for this GPU is our own compiler (`src/shaderc/online/`, a
 Valhall back end to come). Everything here is an instrument. There are two,
@@ -74,13 +74,15 @@ name.
 
 stdout is the line `pan_shc: build <git describe of this tree> mesa 26.2.1`,
 then one JSON object; stderr has the disassembly of each region
-(`disassemble_valhall`, with each instruction's bytes). The JSON:
+(`pan_disassemble`: `disassemble_valhall` for arch >= 9, `disassemble_bifrost`
+for arch 7, with each instruction's or clause's bytes). The JSON:
 
 - `gpu`: `gpu_id` (default 0xa8670005, the board's GPU_ID), arch, model,
   `gpu_variant` (`assumed` 0 unless given: the compiler reads it only to pick
   the model for its statistics, `bifrost_compile.c:4038-4045`), `prim`.
 - `attributes`: per attribute, its GL location and per slot the attribute
-  record index and its Valhall handle (`table 1 << 24 | index`).
+  record index and, for arch >= 9, its Valhall handle (`table 1 << 24 |
+  index`).
 - `vs` and `fs`: `work_reg_count`, `preload` (bit n = register n is live at
   entry), `code` (the binary as 64-bit words) and `regions` with their offsets:
   - VS: `position` at 0, `position_no_psiz` at `no_psiz_offset` when the VS
@@ -120,16 +122,17 @@ nothing (`st_atom_rasterizer.c:217-223`); `line_smooth` is not GLES state. What
 
 ```sh
 tools/mali/drm_shim_ref.sh build <mesa-X.Y.Z.tar.xz> <work dir>
-tools/mali/drm_shim_ref.sh run <work dir> vs.vert fs.frag <out prefix> [--gpu g610|g310v1..g310v5] [--prim P] [--size WxH] [--viewport X,Y,W,H] [--depth-range N,F]
+tools/mali/drm_shim_ref.sh run <work dir> vs.vert fs.frag <out prefix> [--gpu g610|g310v1..g310v5|g31] [--prim P] [--size WxH] [--viewport X,Y,W,H] [--depth-range N,F]
 tools/mali/pan_ref_diff.py list <out prefix>.trace
 tools/mali/pan_ref_diff.py diff out.json disasm.txt <trace> --draw    # pan_shc vs the trace's draw
 PAN_SHC=<binary> tools/mali/ref_cases.py <work dir> <out dir>         # the control cases
 ```
 
 `build` makes gallium panfrost with EGL (surfaceless), GLES 2 and the drm-shim.
-`--gpu` picks the GPU the shim reports: `g610` (the default, as before) or a
+`--gpu` picks the GPU the shim reports: `g610` (the default), a
 Mali-G310 variant of Mesa's model table, for the i.MX 95 measurement
-(`docs/notes/mali-g310-vs-g610.md`).
+(`docs/notes/mali-g310-vs-g610.md`), or `g31`, the Mali-G31 of the Orange Pi
+Zero 2W (below).
 `run` draws once with the program through `gl_ref.py` (an FBO, 64x64 unless
 `--size` says otherwise, the viewport and depth range of `--viewport` and
 `--depth-range` or the whole FBO and 0,1, attributes bound in declaration
@@ -142,11 +145,11 @@ value; the Valhall back end's uniform references (`testdata/sel_u_*`) are
 drawn so. The shim reports
 GPU_ID 0xa8670000 (revision 0; the board's is 5); pan_shc's output for
 0xa8670000 and 0xa8670005 is identical except for the `gpu` line (measured on
-tri_varying). For Mesa 25.0 the script needs two things 26.2.1 does not:
-`MESA_LOADER_DRIVER_OVERRIDE=panthor` (else 25.0's loader takes the host's own
-render node's PCI id and loads no driver), and `mesa-glibc-once_flag.patch`
-(26.2.1's guard for the glibc that defines once_flag, applied only to a tree
-that lacks it; no compiler or driver code).
+tri_varying). `MESA_LOADER_DRIVER_OVERRIDE` is set on every arm: without it
+the loader, 25.0 and 26.2.1 alike, takes the PCI id of the host's own render
+node and loads that driver. For Mesa 25.0 the script also needs
+`mesa-glibc-once_flag.patch` (26.2.1's guard for the glibc that defines
+once_flag, applied only to a tree that lacks it; no compiler or driver code).
 
 `pan_ref_diff.py diff --draw` pairs pan_shc's regions with the programs that
 the descriptors of the trace's first draw name, and compares the instruction
@@ -155,6 +158,67 @@ words, `work_reg_count`, the preload mask, the FAU constants and
 of two Mesa versions differs (`^r0` / `r0^`, `u1` / `u0.w1`), so only the words
 count. `pan_ref_diff.py diff-ref A B` compares two traces or `expect.json` files
 with each other, for example a board trace with the 25.0.7 shim's.
+
+## Bifrost v7: the Mali-G31
+
+The Mali-G31 of the Allwinner H618 (Orange Pi Zero 2W) is arch 7, Bifrost,
+on the job manager (`docs/notes/pre-study-orange-pi-zero-2w.md`). Its GPU_ID
+on the board is 0x70930000: Mesa's `pan_arch()` is 7 and `pan_prod_id()` is
+`PAN_PROD_ID(7, 0, 3)`, the "G31" row of `src/panfrost/model/pan_model.c:79`
+(the arch revision nibble, 9, is not part of the match).
+
+```sh
+tools/mali/drm_shim_ref.sh run <work dir> vs.vert fs.frag <out prefix> --gpu g31
+PAN_SHC=<binary> tools/mali/glsl2pan.py vs.vert fs.frag --gpu-id 70930000 > out.json 2> disasm.txt
+echo "add src_alpha inv_src_alpha add one zero 15 1" | pan_shc --blend --gpu-id 70930000
+```
+
+- **The shim driver** (`--gpu g31`): `PAN_GPU_ID=7093`. `panfrost_noop.c` is
+  one shim for both kernels and presents panfrost (not panthor) for an id of
+  arch 9 or less (`:303-333`); Mesa picks its kmod back end by that DRM driver
+  name (`src/panfrost/lib/kmod/pan_kmod.c:54-72`), so the draw takes
+  `panfrost_kmod` and gallium's job-manager path. The loader override is
+  `panfrost`. The trace is pandecode's v7 job-manager decoding (an Indexed
+  Vertex job for an IDVS draw, then a Fragment job; the Renderer State,
+  attribute and varying records, the 192-byte Bifrost Tiler Context, the
+  framebuffer descriptor) with the Bifrost clause disassembly of each
+  program; `.stderr` has the compiler's own dump (NIR and clauses,
+  `BIFROST_MESA_DEBUG=shaders,shaderdb`).
+- **`mesa-drm-shim-g31.patch`**: the 26.2.1 shim answers no
+  `DRM_PANFROST_PARAM_L2_FEATURES`, which `panfrost_kmod.c:197-198`
+  requires, so as shipped it makes no screen for any job-manager id. The
+  build form applies this patch to a 26.2.1 tree: for `PAN_GPU_ID=7093` the
+  shim answers the four registers Mesa queries with the board's values
+  (SHADER_PRESENT 0x1, TILER_FEATURES 0x209, MMU_FEATURES 0x2821,
+  L2_FEATURES 0x07100206), so the tile hierarchy and the VA range are the
+  board's. The other registers Mesa reads (MEM_FEATURES, the thread limits,
+  TEXTURE_FEATURES) are the shim's defaults. The panthor path and every
+  other id answer as before, so the g610 and g310vN traces do not change.
+- **`pan_shc`** takes `--gpu-id 70930000`: the driver half is the same as
+  for arch 10 (`pan_shader.c` forks at arch <= 5 and arch >= 9 only, and the
+  screen caps pan_shc fixes are those of arch >= 6), the disassembly is
+  `disassemble_bifrost`, the attribute records carry no handle, and
+  `--blend` builds with `GENX(pan_blend_create_shader)` of v7. Arch 6 and 8
+  are refused (no blend builder linked, no board).
+- **Free tools of the same build tree**: `bifrost_compiler disasm <file>`
+  (`<tree>/build-pan/src/panfrost/bifrost_compiler`, made by `ninja -C
+  <tree>/build-pan src/panfrost/bifrost_compiler`) disassembles a raw Bifrost
+  binary with the same text as pan_shc's non-verbose lines (any id below
+  arch 9 disassembles as Bifrost, `src/panfrost/compiler/bifrost/cmdline.c:
+  50-53`; its default is 0x72120000). pandecode for v7 is
+  `libpandecode-arch-v7`, reached through `PAN_MESA_DEBUG=trace` on the
+  shim.
+
+Known gap on arch 7: pan_shc types a VS varying that only copies an
+attribute as uint32 (`alu_type` 0x24 in `varying_layout`, at arch 10 too),
+where the shim's GLSL path stores it as fp32. On Valhall the store is
+untyped and the words agree; on Bifrost the varying program's
+`LEA_ATTR_IMM` carries the register format (`.u32` against `.f32` in
+`tri_varying`'s varying program).
+
+`pan_ref_diff.py`, `deqp_ref.sh`, `pan_tex_ref.sh` and `pan_zs_ref.sh` read
+CSF traces and Valhall disassembly only (`RUN_IDVS`, `RUN_FRAGMENT`, resource
+tables, the shader program descriptors); they take no `--gpu`.
 
 ## The product route (route.sh)
 
