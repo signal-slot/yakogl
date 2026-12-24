@@ -223,7 +223,7 @@ fn the_store_guards_name_their_triggers() {
         .unwrap();
         assert_eq!(
             contiguous_write_masks(sh, "nir_lower_wrmasks"),
-            refused("nir_lower_wrmasks", "a store with a hole in its write mask")
+            refused("nir_lower_wrmasks", "a store_global or store_scratch of part of its value")
         );
         assert_eq!(
             full_store_masks(sh, "nir_opt_shrink_stores"),
