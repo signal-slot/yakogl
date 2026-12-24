@@ -632,12 +632,13 @@ Both rows were measured on the Armadillo-X2 (targets x2, x2-console), standing
 in for the Verdin i.MX8MP (away since 2026-11-16): same SoC and GPU. The frame
 time is the console's `FrameTime` of the scene's 10 s.
 
-| image | compiler state | frame time | FPS | measured on |
-|---|---|---:|---:|---|
-| `85afd0cf` (before) | before the GC compiler changes | 162.702 ms | 7 | the X2 |
-| `a11abb6f` (after) | every commit of the table at `f56aadc8a` but the last (terrain.vert's 40th instruction) | 115.813 ms | 9 | the X2 |
-
-The saving is 46.9 ms a frame, 29 %, from the before to the after. Neither
+Two images were run: `85afd0cf` (before the GC compiler changes) and
+`a11abb6f` (every commit of the table at `f56aadc8a` but the last,
+terrain.vert's 40th instruction). The after image was clearly faster than the
+before image, by roughly a third of the frame (words only: those two console
+readings were not kept as slice directories). The later X2 slices that carry
+the figures are `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (before) and
+`tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/` (later code). Neither
 image holds K (`951c68635`) or A2 and O (`76e6d7b54`), so the noise pass's 14
 further instructions are on no image. As-found check after the runs (read-only): the container
 `slint-launcher` was Exited, 0 `yako_*` variables were set, and nothing was
