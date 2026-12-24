@@ -1,0 +1,617 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image MS1 at 39c826f5: the console of the run (README.md)
+ 27.92 [sdcard] pieeprom.upd not found
+ 27.94 [sdcard] recover4.elf not found
+ 27.97 [sdcard] recovery.elf not found
+ 27.42 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.45 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.47 0x00c03140 0x00000000 0x00001fff
+ 27.51 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.06 Starting start4.elf @ 0xfec00200 partition 0
+ 27.30 PCI0 reset
+ 27.80 +
+
+MESS:00:00:28.080290:0: arasan: arasan_emmc_open
+MESS:00:00:28.081952:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.202198:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.215069:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.265892:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.267305:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.271683:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.438300:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.441127:0: brfs: File read: 164 bytes
+MESS:00:00:28.526009:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.530517:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.536476:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.541221:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.548185:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.017750:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.023390:0: *** Restart logging
+MESS:00:00:29.026035:0: brfs: File read: 164 bytes
+MESS:00:00:29.096377:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.101401:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.115896:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.123804:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.127615:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.136373:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.141864:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.158878:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.174181:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.177478:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.218443:0: brfs: File read: 56810 bytes
+MESS:00:00:29.235979:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.301373:0: brfs: File read: 5887 bytes
+MESS:00:00:29.304393:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.353609:0: brfs: File read: 164 bytes
+MESS:00:00:29.357359:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.360784:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.366619:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.516329:0: brfs: File read: 195 bytes
+MESS:00:00:32.350704:0: brfs: File read: /mfs/sd/yakogl-MS1.bin
+MESS:00:00:32.353517:0: Loaded 'yakogl-MS1.bin' to 0x200000 size 0x103f3f8
+MESS:00:00:32.360131:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.368908:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.375431:0: uart: Baud rate change done...
+MESS:00:00:32.377454:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 39c826f56
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*,dEQP-GLES3.functional.fbo.completeness.samples.*,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample,dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch,dEQP-GLES3.functional.state_query.integers.max_samples_*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x27e9000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo0_none_none'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo0_none_none
+v3d_deqp: case #0 P 165ms k2/6 c20156/20156 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo0_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo0_rbo0_tex'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo0_rbo0_tex
+v3d_deqp: case #1 P 42ms k2/6 c20172/20172 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo0_rbo0_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo0_tex_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo0_tex_none
+v3d_deqp: case #2 P 24ms k2/6 c20178/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo0_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_none_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo1_none_none
+v3d_deqp: case #3 P 25ms k2/6 c20156/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo1_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo1_rbo1'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo1_rbo1
+v3d_deqp: case #4 P 24ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo1_rbo1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0
+v3d_deqp: case #5 P 25ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4
+v3d_deqp: case #6 P 24ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_tex_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo1_tex_none
+v3d_deqp: case #7 P 24ms k2/6 c20178/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo1_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none
+v3d_deqp: case #8 P 24ms k2/6 c20156/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo1_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo1_none
+v3d_deqp: case #9 P 25ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo1_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_none
+v3d_deqp: case #10 P 24ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_rbo0'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_rbo0
+v3d_deqp: case #11 P 25ms k2/6 c20172/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_rbo0
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo2_tex_none'..
+deqp: Pass dEQP-GLES3.functional.fbo.completeness.samples.rbo2_tex_none
+v3d_deqp: case #12 P 24ms k2/6 c20178/20178 r0 dEQP-GLES3.functional.fbo.completeness.samples.rbo2_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color
+v3d_deqp: case #13 F 105ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth
+v3d_deqp: case #14 F 126ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil'..
+deqp: Pass dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil
+v3d_deqp: case #15 P 61ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil
+v3d_deqp: case #16 F 80ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color
+v3d_deqp: case #17 F 126ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth
+v3d_deqp: case #18 F 193ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil'..
+deqp: Pass dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil
+v3d_deqp: case #19 P 65ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil'..
+deqp: Fail dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil
+v3d_deqp: case #20 F 130ms k2/9 c20141/20801 r0 dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8
+v3d_deqp: case #21 F 231ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8
+v3d_deqp: case #22 F 213ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16
+v3d_deqp: case #23 F 214ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24
+v3d_deqp: case #24 F 215ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f
+v3d_deqp: case #25 F 200ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f
+v3d_deqp: case #26 N 25ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.r16f'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.r16f
+v3d_deqp: case #27 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.r32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.2_samples.r32f
+v3d_deqp: case #28 N 21ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.r32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.r8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.r8
+v3d_deqp: case #29 P 57ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f
+v3d_deqp: case #30 P 57ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f
+v3d_deqp: case #31 N 21ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rg8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rg8
+v3d_deqp: case #32 P 58ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2
+v3d_deqp: case #33 P 57ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565
+v3d_deqp: case #34 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1
+v3d_deqp: case #35 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8
+v3d_deqp: case #36 P 55ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f
+v3d_deqp: case #37 N 22ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f
+v3d_deqp: case #38 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4
+v3d_deqp: case #39 P 61ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8
+v3d_deqp: case #40 P 54ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8
+v3d_deqp: case #41 P 88ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8
+v3d_deqp: case #42 F 174ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8
+v3d_deqp: case #43 F 229ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8
+v3d_deqp: case #44 F 214ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16
+v3d_deqp: case #45 F 214ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24
+v3d_deqp: case #46 F 215ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f
+v3d_deqp: case #47 F 199ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f
+v3d_deqp: case #48 N 26ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.r16f'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.r16f
+v3d_deqp: case #49 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.r32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.4_samples.r32f
+v3d_deqp: case #50 N 20ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.r32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.r8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.r8
+v3d_deqp: case #51 P 57ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f
+v3d_deqp: case #52 P 57ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f
+v3d_deqp: case #53 N 21ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rg8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rg8
+v3d_deqp: case #54 P 58ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2
+v3d_deqp: case #55 P 58ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565
+v3d_deqp: case #56 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1
+v3d_deqp: case #57 P 59ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8
+v3d_deqp: case #58 P 55ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f
+v3d_deqp: case #59 P 58ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f
+v3d_deqp: case #60 N 22ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4
+v3d_deqp: case #61 P 61ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8
+v3d_deqp: case #62 P 54ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8
+v3d_deqp: case #63 P 88ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8'..
+deqp: Fail dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8
+v3d_deqp: case #64 F 174ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8
+v3d_deqp: case #65 N 26ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8
+v3d_deqp: case #66 N 27ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16
+v3d_deqp: case #67 N 27ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24
+v3d_deqp: case #68 N 27ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f
+v3d_deqp: case #69 N 27ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f
+v3d_deqp: case #70 N 26ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.r16f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.r16f
+v3d_deqp: case #71 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.r16f
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.r32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.r32f
+v3d_deqp: case #72 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.r32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.r8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.r8
+v3d_deqp: case #73 N 23ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.r8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f
+v3d_deqp: case #74 N 23ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f
+v3d_deqp: case #75 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rg8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rg8
+v3d_deqp: case #76 N 23ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rg8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2
+v3d_deqp: case #77 N 25ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565
+v3d_deqp: case #78 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1
+v3d_deqp: case #79 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8
+v3d_deqp: case #80 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f
+v3d_deqp: case #81 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f
+v3d_deqp: case #82 N 25ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f
+  NotSupported (Format not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4
+v3d_deqp: case #83 N 23ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8
+v3d_deqp: case #84 N 24ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8
+v3d_deqp: case #85 N 25ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8'..
+deqp: NotSupported dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8
+v3d_deqp: case #86 N 26ms k2/17 c20141/21038 r0 dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8
+  NotSupported (Sample count not supported)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms
+v3d_deqp: case #87 P 27ms k2/17 c20187/21038 r0 dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms
+v3d_deqp: case #88 P 25ms k2/17 c20200/21038 r0 dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms
+v3d_deqp: case #89 P 26ms k2/17 c20246/21038 r0 dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms'..
+deqp: Pass dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms
+v3d_deqp: case #90 P 25ms k2/17 c20259/21038 r0 dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample'..
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+deqp: Pass dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample
+v3d_deqp: case #91 P 37ms k2/17 c20275/21038 r0 dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch'..
+GL error 0x502 in glReadPixels
+GL error 0x502 in glReadPixels
+GL error 0x502 in glReadPixels
+GL error 0x502 in glReadPixels
+deqp: Pass dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+v3d_deqp: case #92 P 38ms k2/17 c20311/21038 r0 dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getboolean'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_samples_getboolean
+v3d_deqp: case #93 P 28ms k2/17 c20259/21038 r0 dEQP-GLES3.functional.state_query.integers.max_samples_getboolean
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_samples_getfloat
+v3d_deqp: case #94 P 25ms k2/17 c20259/21038 r0 dEQP-GLES3.functional.state_query.integers.max_samples_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64
+v3d_deqp: case #95 P 26ms k2/17 c20259/21038 r0 dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        47/96 (49.0%)
+  Failed:        18/96 (18.8%)
+  Not supported: 31/96 (32.3%)
+  Warnings:      0/96 (0.0%)
+  Waived:        0/96 (0.0%)
+deqp: done: 47 passed, 18 failed, 31 not supported, 0 warnings, complete=1
+deqp: summary: 96 cases begun, 96 with a result, 0 without
+v3d_deqp DONE: build 39c826f56, filter 'dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*,dEQP-GLES3.functional.fbo...
+  96 cases in 6244 ms, record at 6 s after boot, reset at ~250 s
+  totals: P 47 F 18 N 31  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 47 passed, 18 failed, 31 not supported, 0 warnings, complete=1
+  summary: 96 cases begun, 96 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 17, before #13 (first not passed) 2; slowest #21 231 ms
+  carve-out (KiB, of 48636): after #0 20156, last 20259, high-water 21038
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 148 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20096256 bytes used now, 21543680 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 4/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 399 calls, 38488 map reads (96 a call, at most 1153 in one); free runs 2, longest 29706496 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 148 jobs ended; emitted 3271, skipped 6002; groups compared 3426, mismatches 42
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPFFPFFFPFFFFFFNPNPPNPPPPPNNPPPFFFFFFNPNPPNPPPPPPNPPPFNNNNNNNNNNNNNNNNNNNNNNPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27e9000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  fbo.invalidate.sub                                          3 F3                      3x Image comparison failed
+  fbo.invalidate.whole                                        3 F3                      3x Image comparison failed
+  fbo.msaa.2_samples                                         11 F6 N5                   6x Image comparison failed
+                                                                                        4x Format not supported
+                                                                                        1x Sample count not supported
+  fbo.msaa.4_samples                                         10 F6 N4                   6x Image comparison failed
+                                                                                        4x Format not supported
+  fbo.msaa.8_samples                                         22 N22                    18x Sample count not supported
+                                                                                        4x Format not supported
+   13 F fbo.invalidate.sub.unbind_blit_msaa_color        105ms k2/9 c20141/20801         Image comparison failed
+   14 F fbo.invalidate.sub.unbind_blit_msaa_depth        126ms k2/9 c20141/20801         Image comparison failed
+   16 F fbo.invalidate.sub.unbind_blit_msaa_stencil      80ms k2/9 c20141/20801          Image comparison failed
+   17 F fbo.invalidate.whole.unbind_blit_msaa_color      126ms k2/9 c20141/20801         Image comparison failed
+  ... 45 more not passed (the UART has every line)
+v3d_deqp: build 39c826f56 DONE: 96 cases, P 47 F 18 R 0 N 31 other 0

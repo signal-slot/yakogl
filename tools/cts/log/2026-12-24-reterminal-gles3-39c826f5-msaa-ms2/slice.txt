@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-39c826f5-msaa-ms2: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=39c826f56bb42917b70a967fae0dd44af3acd1ca
+date=2026-12-24
+result=cases
+listed=all
+scope=msaa-ms2: image MS2 of tools/cts/reterminal-msaa-tree.txt (multisample.fbo_4_samples, fbo_8_samples, fbo_max_samples, rasterization.fbo.rbo_multisample_4 and rbo_multisample_max), built with MSAA_FBO=1 (msaa-fbo on, CONFIG_YAKOGL_MSAA_FBO=y); measured on the reTerminal (CM4), not on the Raspberry Pi 4
