@@ -44,9 +44,10 @@
 //!
 //! [`LEFT`] holds the programs of the contract the product still declines
 //! for another cause, with the path's refusal in the product's scratch:
-//! struct_array_dynamic_index_fragment loads from the uniform block in
-//! memory, whose layout the path's record does not keep.
-//! uniform_api.random.13, refused for scratch before, compiles since the
+//! none now. struct_array_dynamic_index_fragment, which loads from the
+//! uniform block in memory, compiles since the record keeps the block's
+//! layout (tests/mali_snir_struct_uniform.rs checks the same program and
+//! its block). uniform_api.random.13, refused for scratch before, compiles since the
 //! path's runs get the product's whole scratch (tests/mali_snir_routegap.rs,
 //! whose `deqp_fclane4_uapi_random_13` is the same program and reference).
 //!
@@ -96,16 +97,19 @@ const PRR4: &[Prr4] = &[
     },
     /* 772e4fdc67a94d0d */
     Prr4 { cases: "uniform_api.random.13", name: "uapi_random_13", members_set: true, vertex_cube: false },
+    /* 1b27dee266c31ad7 */
+    Prr4 {
+        cases: "shaders.struct.uniform.struct_array_dynamic_index_fragment",
+        name: "sadi_fragment",
+        members_set: true,
+        vertex_cube: false,
+    },
 ];
 
 /// The programs of the contract the product still declines: the program,
 /// the reference's name, and a piece of the path's refusal in the
 /// product's scratch. One that compiles moves to [`PRR4`].
-const LEFT: &[(&str, &str, &str)] = &[/* 1b27dee266c31ad7 */ (
-    "shaders.struct.uniform.struct_array_dynamic_index_fragment",
-    "sadi_fragment",
-    "a uniform load from memory (the record's block layout is not made)",
-)];
+const LEFT: &[(&str, &str, &str)] = &[];
 
 fn reference(name: &str) -> String {
     format!("deqp_snir_prr4_{name}")

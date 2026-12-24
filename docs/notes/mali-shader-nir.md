@@ -1540,8 +1540,10 @@ stages, as the measures make them (`snir/product.rs`).
   look-up in such a build (the old path reads it as six layers,
   `cube_layers`), a descriptor index no look-up reads below one that is
   read (st/mesa binds no texture there, the draw binds one at every
-  index), a flat varying, a uniform block read from memory, and a varying
-  layout that does not end on a whole word. A variant of a new-path
+  index), a flat varying, and a varying layout that does not end on a
+  whole word. A program that loads from the uniform block in memory (an
+  `LD_PKA`) keeps the block's layout in its record (`loaded_block`, from
+  `snir/select.rs ubo_layout`), which the frame uploads as UBO 0. A variant of a new-path
   record (sampler state, varying order) is not compiled again by the old
   path.
 - **The proof** that no program loses: `tools/mali/route.sh measure` over
