@@ -8,8 +8,11 @@
 # missing (an image older than the entry: a warning, exit 0); BETA missing
 # (nothing builds it: an error, exit 1); no layout at all; an ENTRY that is
 # no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
-# the change adds or moves told from the image's fault; and gate.yml reading
-# the marks from the tree, never a list of its own.
+# the change adds or moves told from the image's fault; with --pull-request,
+# a job-built entry the base has and the machine lacks stops the job (exit 1,
+# every missing entry named, the machine called cold) while one the change
+# adds is still built; and gate.yml reading the marks from the tree, never a
+# list of its own.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 check_sh=$here/gate-warm-check.sh
@@ -142,7 +145,46 @@ run "$tmp/warm" "$fix/deps.toml" --base-toml "$tmp/no-such-base.toml"
 [ "$rc" = 2 ] && has "no base file: exit 2, says so" "--base-toml needs a readable file" "$out" ||
   bad "no base file: exit $rc, wanted 2" "$out"
 
-# 10. gate.yml keeps no list of its own: its warm checks and builds read the
+# 10. --pull-request: a cold pull request's machine stops at once. GAMMA
+# (job_built, and the base has it at the same marker) and BETA missing: exit
+# 1, both named, the machine called cold, no warning that the step builds it.
+layout prcold
+rm "$tmp/prcold/gamma/ready" "$tmp/prcold/beta/bin/beta"
+start=$(date +%s)
+run "$tmp/prcold" "$fix/deps.toml" --pull-request --base-toml "$fix/deps.toml"
+took=$(($(date +%s) - start))
+[ "$rc" = 1 ] && ok "pull request, cold: exit 1" || bad "pull request, cold: exit $rc, wanted 1" "$out"
+has "pull request, cold: ::error:: names GAMMA" "::error title=cold gate machine::GAMMA is missing: expected $tmp/prcold/gamma/ready" "$out"
+has "pull request, cold: ::error:: names BETA" "::error title=cold gate machine::BETA is missing: expected $tmp/prcold/beta/bin/beta" "$out"
+has "pull request, cold: the machine is called cold" "gate-warm-check: cold: this pull request's machine lacks" "$out"
+has "pull request, cold: the summary line names GAMMA" "entries its base already has: GAMMA." "$out"
+hasnt "pull request, cold: no 'builds it in this job'" "::warning" "$out"
+has "pull request, cold: step summary lists GAMMA" "- \`GAMMA\`: \`$tmp/prcold/gamma/ready\`" "$sum"
+[ "$took" -lt 10 ] && ok "pull request, cold: ${took} s (< 10 s)" || bad "pull request, cold: took ${took} s"
+# without a base, every missing job-built entry is the machine's
+layout prnobase
+rm "$tmp/prnobase/gamma/ready"
+run "$tmp/prnobase" "$fix/deps.toml" --pull-request
+[ "$rc" = 1 ] && has "pull request, no base: GAMMA an error" "::error title=cold gate machine::GAMMA" "$out" ||
+  bad "pull request, no base: exit $rc, wanted 1" "$out"
+# GAMMA added by the change (the base lacks it): no image can hold it, the job
+# builds it, a warning and exit 0, with the options in either order
+layout pradded
+rm "$tmp/pradded/gamma/ready"
+run "$tmp/pradded" "$fix/deps.toml" --base-toml "$fix/base-deps.toml" --pull-request
+[ "$rc" = 0 ] && ok "pull request, the change's own job-built entry: exit 0" ||
+  bad "pull request, the change's own job-built entry: exit $rc, wanted 0" "$out"
+has "pull request, the change's own job-built entry: a warning" "::warning title=gate image older than its entries::GAMMA" "$out"
+# warm with --pull-request: exit 0
+run "$tmp/warm" "$fix/deps.toml" --pull-request --base-toml "$fix/deps.toml"
+[ "$rc" = 0 ] && ok "pull request, warm: exit 0" || bad "pull request, warm: exit $rc" "$out"
+# the action passes --pull-request on a pull request's run only
+act=$here/../../.github/actions/gate-env/action.yml
+grep -Eq 'tools/env/gate-warm-check\.sh --pull-request --base-toml "\$RUNNER_TEMP/base-deps\.toml"$' "$act" &&
+  ok "gate-env: a pull request's warm check passes --pull-request" ||
+  bad "gate-env: a pull request's warm check must pass --pull-request" "$(grep -n gate-warm-check.sh "$act")"
+
+# 11. gate.yml keeps no list of its own: its warm checks and builds read the
 # marks of the tree being tested (a workflow file older than the tree then
 # cannot disagree with it, Land #26259), and the real deps.toml's marks load
 # The environment steps live in one composite action (gate-env), shared by
@@ -157,7 +199,7 @@ grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own n
   [ "$(grep -c 'uses: \./\.github/actions/gate-env$' "$here/../../.github/workflows/gate.yml")" -ge 2 ] &&
   ok "gate.yml: check and image build the marked entries through the one action" ||
   bad "gate.yml: check and image must both use the action, which holds --build-job"
-grep -Eq 'tools/env/gate-warm-check\.sh( --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
+grep -Eq 'tools/env/gate-warm-check\.sh( --pull-request --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
   ! grep -Eq 'gate-warm-check\.sh [^-]' "$gy" &&
   ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
 run "$tmp/warm" "$here/../cts/deps.toml"

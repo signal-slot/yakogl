@@ -10,7 +10,11 @@
 #      lacks a dependency the tree does not mark job_built stops here, within
 #      a minute, naming it. A pull request's run hands the base's deps.toml
 #      over, so that an unmarked entry the change adds is refused as the
-#      change's own.
+#      change's own. On a pull request's run (--pull-request) a job-built
+#      entry the base has and the machine lacks stops the job here too,
+#      naming every missing entry: the machine is cold, and the step below
+#      would build them one after another (16-34 minutes, plan #374). The
+#      nightly and the image job still build what is missing.
 #   2. the project environment: build the entries tools/cts/deps.toml marks
 #      job_built (`deps-env.sh --build-job`, read from the tree being tested;
 #      no list here), refuse a layout with a missing entry (--check), and
@@ -44,7 +48,7 @@ runs:
       run: |
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
-          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
+          tools/env/gate-warm-check.sh --pull-request --base-toml "$RUNNER_TEMP/base-deps.toml"
         else
           tools/env/gate-warm-check.sh
         fi

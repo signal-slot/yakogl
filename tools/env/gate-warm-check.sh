@@ -5,7 +5,7 @@
 # gate-warm-check.sh -- did this gate machine's image prepare the dependency
 # layout, decided in a second and without building anything.
 #
-#   tools/env/gate-warm-check.sh [--base-toml FILE] [ENTRY...]
+#   tools/env/gate-warm-check.sh [--pull-request] [--base-toml FILE] [ENTRY...]
 #
 # The entries looked at are those the image is meant to hold: every entry of
 # tools/cts/deps.toml without a `board` key, the set the image's
@@ -29,10 +29,15 @@
 # pull request's run; the nightly has none). It tells a change's own entry
 # from the image's fault, below.
 #
+# --pull-request is a pull request's run (the gate-env action passes it with
+# --base-toml): there a job-built entry the base already has and the machine
+# lacks stops the job too, below. The image job and the nightly do not pass
+# it: they build what is missing, as before.
+#
 # A missing entry is one of three kinds:
 #
-# - One the environment step builds (marked job_built): a `::warning::` line
-#   each and the job goes ahead. The image is older than the entry: a
+# - One the environment step builds (marked job_built): without
+#   --pull-request, a `::warning::` line each and the job goes ahead. The image is older than the entry: a
 #   generation of the image is captured only from a green job on main
 #   (yakogl-gate.yaml, `refresh: main`), so while main's nightly is red every
 #   machine starts from the last green one and builds what was added since.
@@ -41,6 +46,16 @@
 #   Failing here would make every pull request red for the image's age, not
 #   for its change, so it is a warning that names the cause, in the log and
 #   in the step summary.
+#   With --pull-request it is an error, exit 1, unless this change adds it
+#   (its marker is no board-less entry's marker in --base-toml; no image can
+#   hold it yet, so the job builds it and it stays a warning). The step
+#   would otherwise build every such entry one after another with no limit
+#   (16-34 minutes in runs 51437306667, 51207546603, 51195737061 and
+#   51459475868, plan #374 cold-env-cause) on a pull request's machine; the
+#   job stops within a minute instead, naming every missing entry and saying
+#   the machine is cold. Since the `image` job (gate.yml) a generation no
+#   longer waits for a green nightly: it is made on the nightly and on a
+#   dispatch of the gate on main, which is the way to warm the pool at once.
 # - One this change adds (its marker is no board-less entry's marker in
 #   --base-toml) and nothing builds: a `::error::` line each, exit 1. Merged,
 #   it would stop every gate job here until the image carried it, and the
@@ -63,16 +78,22 @@ if [ ! -r "$toml" ]; then
   exit 2
 fi
 base=
-if [ "${1-}" = --base-toml ]; then
-  if [ $# -lt 2 ] || [ ! -r "$2" ]; then
-    echo "gate-warm-check: --base-toml needs a readable file (got '${2-}')" >&2
-    exit 2
-  fi
-  base=$2
-  shift 2
-fi
+pr=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --base-toml)
+      if [ $# -lt 2 ] || [ ! -r "$2" ]; then
+        echo "gate-warm-check: --base-toml needs a readable file (got '${2-}')" >&2
+        exit 2
+      fi
+      base=$2
+      shift 2 ;;
+    --pull-request) pr=1; shift ;;
+    *) break ;;
+  esac
+done
 export DEPS_TOML=$toml
-exec python3 -I - "$cts" "$base" "$@" <<'PY'
+exec python3 -I - "$cts" "$base" "$pr" "$@" <<'PY'
 import os
 import sys
 import tomllib
@@ -81,7 +102,8 @@ sys.path.insert(0, sys.argv[1])
 import deps_env  # noqa: E402  (read only: the same layout and markers)
 
 base_toml = sys.argv[2]
-named = sys.argv[3:]
+pull_request = bool(sys.argv[3])
+named = sys.argv[4:]
 
 try:
     all_deps, _ = deps_env.load()
@@ -116,18 +138,21 @@ if base_toml:
             base_markers.add(deps_env.resolve(d, deps, "")[1])
         except (KeyError, TypeError):
             pass  # not an entry the base's own deps-env.sh would accept
-built, added, refused = [], [], []
+built, added, refused, stale = [], [], [], []
 for d in counted:
     _, marker = deps_env.resolve(d, deps, "")
     if not os.path.exists(marker):
         if d["name"] in step_builds:
-            built.append((d["name"], marker))
+            if pull_request and (base_markers is None or marker in base_markers):
+                stale.append((d["name"], marker))
+            else:
+                built.append((d["name"], marker))
         elif base_markers is not None and marker not in base_markers:
             added.append((d["name"], marker))
         else:
             refused.append((d["name"], marker))
 
-if not built and not added and not refused:
+if not built and not added and not refused and not stale:
     print(f"gate-warm-check: warm: all {len(counted)} entries the image prepares are in {deps}")
     sys.exit(0)
 
@@ -140,6 +165,9 @@ for name, marker in added:
           f"image does not have it ({marker}): mark it job_built = true in tools/cts/deps.toml")
 for name, marker in refused:
     print(f"::error title=cold gate machine::{name} is missing: expected {marker}")
+for name, marker in stale:
+    print(f"::error title=cold gate machine::{name} is missing: expected {marker} "
+          f"(job_built, not built on a pull request's machine)")
 if built:
     msg = (f"gate-warm-check: {len(built)} of {len(counted)} entries are missing and the "
            f"environment step builds them in this job: {' '.join(n for n, _ in built)}. The image "
@@ -172,9 +200,20 @@ if refused:
                  f"The image did not prepare the layout `{deps}` "
                  f"(tools/env/build-gate-image.sh). Missing, and built by nothing in the job:\n\n")
     lines += [f"- `{n}`: `{m}`\n" for n, m in refused]
+if stale:
+    print(f"gate-warm-check: cold: this pull request's machine lacks {len(stale)} job-built "
+          f"entries its base already has: {' '.join(n for n, _ in stale)}. A pull request's job "
+          f"does not build them (one after another, 16-34 minutes); the job stops here. The "
+          f"machine's image is older than these entries: the gate's `image` job on main (the "
+          f"nightly, or a dispatch of the gate on main) makes the next generation. This is the "
+          f"image's fault, not the change's.")
+    lines.append(f"\n### Cold gate machine: {len(stale)} job-built entries missing on a pull request\n\n"
+                 "A pull request's job does not build them; the gate's `image` job on main (the "
+                 "nightly, or a dispatch of the gate on main) makes the next generation:\n\n")
+    lines += [f"- `{n}`: `{m}`\n" for n, m in stale]
 summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
         f.writelines(lines)
-sys.exit(1 if added or refused else 0)
+sys.exit(1 if added or refused or stale else 0)
 PY
