@@ -1,0 +1,25 @@
+block0 {
+32      %51 = MOV.i32 r0
+32      %52 = MOV.i32 r1
+32      %14 = MOV.i32 r60
+32      %5 = ATEST %14^, %52.h11, atest-param
+32      %20 = MOV.i32 %51^
+32      %21 = MOV.i32 %52^
+32x2    %19 = COLLECT.i32 %20, %21 
+32      %22 = BLEND.f16 %19^, %5, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %23 = COLLECT.i32 %20, %21 
+32      %26 = BLEND.f16 %23^, %5, blend_descriptor_1, blend_descriptor_1[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %27 = COLLECT.i32 %20, %21 
+32      %30 = BLEND.f16 %27^, %5, blend_descriptor_2, blend_descriptor_2[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %31 = COLLECT.i32 %20, %21 
+32      %34 = BLEND.f16 %31^, %5, blend_descriptor_3, blend_descriptor_3[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %35 = COLLECT.i32 %20, %21 
+32      %38 = BLEND.f16 %35^, %5, blend_descriptor_4, blend_descriptor_4[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %39 = COLLECT.i32 %20, %21 
+32      %42 = BLEND.f16 %39^, %5, blend_descriptor_5, blend_descriptor_5[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %43 = COLLECT.i32 %20, %21 
+32      %46 = BLEND.f16 %43^, %5, blend_descriptor_6, blend_descriptor_6[1], _.h00, sr_count:2, sr_count_2:2
+32x2    %47 = COLLECT.i32 %20^, %21^ 
+32      %50 = BLEND.f16 %47^, %5^, blend_descriptor_7, blend_descriptor_7[1], _.h00, sr_count:2, sr_count_2:2
+}
+

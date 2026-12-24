@@ -38,6 +38,8 @@ static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     compile_program_stage: |_, _, _, _, _| no_code_generator(),
     #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     awaits_program: |_| no_code_generator(),
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    compile_arch7_program: |_, _, _, _| no_code_generator(),
     libm: FoldLibm {
         expf: c::expf,
         logf: c::logf,

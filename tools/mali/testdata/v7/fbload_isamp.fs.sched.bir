@@ -1,0 +1,68 @@
+
+block0 {
+id(0) nbb td
+	* NOP
+	+         _.h00 = U16_TO_F32 r59.h11
+	* NOP
+	+         _.h00 = FADD.f32 t1, fau.x
+	*         r0 = FMA.f32 t1, fau.x, fau.y
+	+         r1 = U16_TO_U32 r59.h00
+	*         r2 = CSEL.s32.gt t1, fau.y, t1, fau.y
+	+ NOP
+	* NOP
+	+         r0 = F32_TO_S32.rtz r0
+ffffffff3f000000 
+
+id(0) nbb td
+	*         r3 = CSEL.s32.gt r0, fau.y, r0, fau.y
+	+ NOP
+	*         r2 = CSEL.s32.lt r2, fau.x, r2, fau.x
+	+ NOP
+	*         r3 = CSEL.s32.lt r3, fau.x, r3, fau.x
+	+         _.h00 = IABS.s32 r1
+	*         r1 = RSHIFT_OR.i32 t1, t, fau.x.b0
+	+         _.h00 = IABS.s32 r0
+	*         r0 = RSHIFT_OR.i32 t1, t, fau.x.b0
+	+ NOP
+	*         r1 = IMUL.i32 r2, r1
+	+ NOP
+	*         _.h00 = IMUL.i32 r3, r0
+	+         r2 = MOV.i32 fau.x
+	* NOP
+	+         r2:r3:r4:r5 = TEXC.skip.lod_mode r2, r1, t0, fau.y, sr_count:1, sr_count_2:0
+ffffffff00000001 ff18680000000005 
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r1 = IADD.s32 r3, fau.x
+	* NOP
+	+         _.h00 = IADD.s32 r5, fau.x
+	* NOP
+	+         _.h00 = S32_TO_F32 t1
+	*         r3 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         r60 = ATEST r60, t0, fau.x
+3b80808100000080 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r0 = IADD.s32 r2, fau.x
+	* NOP
+	+         r2 = IADD.s32 r4, fau.x
+	* NOP
+	+         _.h00 = S32_TO_F32 r0
+	*         r0 = FMA.f32 t1, fau.y, t.neg
+	+         _.h00 = S32_TO_F32 r1
+	*         r1 = FMA.f32 t1, fau.y, t.neg
+	+         _.h00 = S32_TO_F32 r2
+	*         r2 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+3b80808100000080 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+
