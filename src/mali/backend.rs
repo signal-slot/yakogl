@@ -567,6 +567,12 @@ struct ZsBuf {
     ds_id: u32,
     w: u32,
     h: u32,
+    /// 0: one D24S8 image. Otherwise the buffer of a 4x pair that keeps its
+    /// samples ([`zs_sample_planes`]): four images this many bytes apart,
+    /// sample k at image k; the CPU reads image 0 (sample 0, what a 4x
+    /// frame of one image wrote back) and writes every image
+    /// ([`spread_samples`]).
+    planes: u32,
     mem: OsalGpuMem,
 }
 
@@ -597,7 +603,7 @@ const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane
 const DS_WRITE_PAIR: u32 = 0x8000;
 /// The planes kept: a depth and a stencil for each depth/stencil buffer.
 const PLANES: usize = 2 * ds_retention::DS_SLOTS;
-const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, mem: OsalGpuMem::ZERO };
+const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, planes: 0, mem: OsalGpuMem::ZERO };
 
 /// Where the four samples of a 4x target are kept between frames, one plane
 /// a sample ([`frame::SampleStore`]), as Mesa keeps a multisampled surface
@@ -966,6 +972,11 @@ struct MaliState {
     /// alone, the stencil alone and both ([`zs_variant`]): a frame that
     /// uses depth or stencil a past frame drew draws them back with one.
     zs_preload: [PreloadProgram; 3],
+    /// The per-sample depth/stencil preload programs (`preload::zs_samples`),
+    /// as [`MaliState::zs_preload`]: a 4x frame whose depth/stencil keeps
+    /// its samples draws them back with one. Not all built: no 4x pair
+    /// keeps its depth/stencil samples ([`zs_sample_planes`]).
+    zs_sample_preload: [PreloadProgram; 3],
     /// The per-sample colour preload program (`preload::colour_samples`),
     /// compiled at init: a 4x frame draws the samples of the sample store
     /// back with it, and so does the resolve after it. Not built: 4x frames
@@ -1028,6 +1039,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     clear_programs_mrt: [NO_CLEAR_PROGRAM; DRAW_TARGETS - 1],
     preload: NO_PRELOAD_PROGRAM,
     zs_preload: [NO_PRELOAD_PROGRAM; 3],
+    zs_sample_preload: [NO_PRELOAD_PROGRAM; 3],
     sample_preload: NO_PRELOAD_PROGRAM,
     target_preload: [NO_PRELOAD_PROGRAM; 1 << DRAW_TARGETS],
     samples: MsaaStore::new(),
@@ -1460,6 +1472,17 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     {
         g.zs_preload[k] =
             build_preload_program(what, |out, sc| crate::shaderc::online::mali::preload::zs(out, sc, z, s));
+    }
+    for (k, (z, s, what)) in [
+        (true, false, "per-sample depth"),
+        (false, true, "per-sample stencil"),
+        (true, true, "per-sample depth/stencil"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.zs_sample_preload[k] =
+            build_preload_program(what, |out, sc| crate::shaderc::online::mali::preload::zs_samples(out, sc, z, s));
     }
     g.sample_preload =
         build_preload_program("per-sample colour", crate::shaderc::online::mali::preload::colour_samples);
@@ -3174,16 +3197,62 @@ fn start_of(g: &MaliState, key: &TargetKey, aspect: usize) -> Start {
 /// The depth/stencil buffer of the attachment pair of `key`, made on first
 /// use: `Err` is the draw's errno (`ds_retention`'s refusals, `-ENOMEM`).
 fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
-    zs_buffer_of(g, key.ds_id, (key.ds_w, key.ds_h), key.objects[0].0 | key.objects[1].0)
+    let planes = zs_sample_planes(g, key).unwrap_or(0);
+    zs_buffer_of(g, key.ds_id, (key.ds_w, key.ds_h), planes, key.objects[0].0 | key.objects[1].0)
 }
 
-/// [`zs_buffer`] for pair `ds_id` of `ds_w` x `ds_h`, `who` the object a
-/// refusal names.
-fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u32) -> Result<usize, Fail> {
-    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == ds_id && z.w == ds_w && z.h == ds_h) {
+/// The bytes between the sample images of the depth/stencil buffer of a
+/// 4x frame of `key` that keeps its depth and stencil samples: one image,
+/// `4 * ds_w` bytes a row, rounded up to 64 bytes (the frame's
+/// [`frame::OpenFrame::zs_sample_planes`]). Every 4x frame with an
+/// attachment does, as Mesa's multisampled depth/stencil of a 4x surface
+/// keeps them, so that a frame after a flush starts from each sample's own
+/// depth and stencil (dEQP-GLES2 multisample.stencil). None for a frame of
+/// other than 4 samples, or when the per-sample Z/S preload programs did
+/// not build at init (their line was logged): the buffer is then one image,
+/// and a 4x frame keeps sample 0 alone.
+fn zs_sample_planes(g: &MaliState, key: &TargetKey) -> Option<u32> {
+    if key.samples != 4 || g.zs_sample_preload.iter().any(|p| p.n == 0) {
+        return None;
+    }
+    let image = 4u32.checked_mul(key.ds_w)?.checked_mul(key.ds_h)?;
+    let stride = image.checked_next_multiple_of(64)?;
+    stride.checked_mul(4)?;
+    Some(stride)
+}
+
+/// Copy image 0 of a depth/stencil buffer of sample images
+/// ([`ZsBuf::planes`]) into its other three, after the CPU wrote image 0:
+/// each sample then holds what the CPU wrote, as each of a single image's
+/// pixels is preloaded into all four samples. Nothing for a buffer of one
+/// image. The caller waited for every frame (none writes the buffer).
+fn spread_samples(z: &ZsBuf) {
+    let image = 4 * z.w as usize * z.h as usize;
+    let stride = z.planes as usize;
+    if stride == 0 || z.mem.cpu.is_null() || image > stride || 4 * stride > z.mem.size {
+        return;
+    }
+    // SAFETY: a live, CPU-mapped allocation of at least four images
+    // `stride` bytes apart (checked above), which no frame writes; image 0
+    // and images 1..3 do not overlap (`image <= stride`).
+    unsafe {
+        let base = z.mem.cpu as *mut u8;
+        for k in 1..4 {
+            core::ptr::copy_nonoverlapping(base, base.add(k * stride), image);
+        }
+        osal::cache_flush(z.mem.cpu, 4 * stride);
+    }
+}
+
+/// [`zs_buffer`] for pair `ds_id` of `ds_w` x `ds_h`, of one image
+/// (`images` 0) or four `images` bytes apart ([`ZsBuf::planes`]), `who`
+/// the object a refusal names.
+fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), images: u32, who: u32) -> Result<usize, Fail> {
+    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == ds_id && z.w == ds_w && z.h == ds_h && z.planes == images)
+    {
         return Ok(i);
     }
-    let bytes = 4 * ds_w as usize * ds_h as usize;
+    let bytes = if images == 0 { 4 * ds_w as usize * ds_h as usize } else { 4 * images as usize };
     /* a free entry whose memory holds it, else one with none. An entry is
      * free when it holds nothing GL keeps (ds_retention): no live plane is
      * in its pair's buffer and the open frame does not use it, so a pair
@@ -3210,7 +3279,7 @@ fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u3
     for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == ds_id) {
         z.ds_id = 0;
     }
-    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, mem: g.zsbufs[i].mem };
+    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, planes: images, mem: g.zsbufs[i].mem };
     let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == ds_id).count();
     if held > g.zs_high_water {
         g.zs_high_water = held;
@@ -3264,6 +3333,7 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(z.mem.cpu, bytes) };
+    spread_samples(&z);
     set_plane(g, id, gen, ds_retention::DEPTH, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
@@ -3335,6 +3405,7 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(d.mem.cpu, 4 * words(&d)) };
+    spread_samples(&d);
     set_plane(g, id, gen, aspect, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
@@ -3686,6 +3757,8 @@ fn submit_open(g: &mut MaliState) -> i32 {
                 _ if preloaded => 0,
                 _ => default,
             };
+            /* a buffer of sample images keeps each sample of the 4x frame */
+            o.frame.zs_sample_planes = (buf.planes != 0).then_some(buf.planes);
             Some(frame::ZsAttachment {
                 gpu: buf.mem.gpu,
                 row_stride: 4 * buf.w,
@@ -3860,11 +3933,13 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
              * pan_fb_preload.c:746-760) */
             let [pz, ps] = z.start.map(|s| s == Start::Unloaded);
             if let Some(k) = zs_variant(pz, ps) {
-                if g.zs_preload[k].n == 0 {
+                /* a buffer of sample images is read back a sample each */
+                let programs = if zs_sample_planes(g, &o.key).is_some() { &g.zs_sample_preload } else { &g.zs_preload };
+                if programs[k].n == 0 {
                     return Err(FrameError::NotBuilt(NOT_BUILT_ZS_PRELOAD).into());
                 }
                 let cleared = z.start.iter().any(|s| matches!(s, Start::Value(_)));
-                zs_preload = Some((g.zs_preload[k], pz, ps, cleared));
+                zs_preload = Some((programs[k], pz, ps, cleared));
             }
         }
         if z.buf == usize::MAX {
@@ -4617,7 +4692,7 @@ pub unsafe extern "C" fn mali_ds_write(
             else {
                 return ds_retention::refuse("mali", id, PLANES);
             };
-            let b = match zs_buffer_of(g, pair, (pw, ph), id) {
+            let b = match zs_buffer_of(g, pair, (pw, ph), 0, id) {
                 Ok(b) => b,
                 Err(f) => return fail_errno(f),
             };
@@ -4669,6 +4744,7 @@ pub unsafe extern "C" fn mali_ds_write(
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(z.mem.cpu, 4 * n) };
+    spread_samples(&z);
     match set_plane(g, id, e.gen, aspect, Plane::LIVE, pair, (pw, ph)) {
         Ok(()) => 0,
         Err(()) => ds_retention::refuse("mali", id, PLANES),

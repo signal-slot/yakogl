@@ -187,6 +187,11 @@ pub const INVALID_TEXTURE_ALIGN: &str = "mali frame: a texture's texels not on a
 /// resolve that does not read the samples the store holds back.
 pub const INVALID_SAMPLE_STORE: &str =
     "mali frame: a sample store for a target of other than 4 samples, off 64 bytes, or with overlapping planes";
+/// [`OpenFrame::zs_sample_planes`] on a target of other than 4 samples, on
+/// a frame without a depth/stencil attachment, or with sample planes off
+/// 64 bytes or closer than one plane of the attachment.
+pub const INVALID_ZS_SAMPLES: &str =
+    "mali frame: depth/stencil sample planes for a target of other than 4 samples, off 64 bytes, or overlapping";
 /// A fragment shader that does not write colour output 0 or writes one past
 /// the [`MAX_COLOUR_TARGETS`] render targets. An output past the frame's
 /// render-target slots is built: it goes nowhere ([`emit_draw`]).
@@ -1282,6 +1287,20 @@ pub struct OpenFrame {
     /// [`end_frame`] names in the local storage descriptor every draw's
     /// `Thread Storage` points at; none until a draw needs it.
     pub thread_storage: Option<ThreadStorage>,
+    /// A 4x frame whose depth/stencil attachment keeps its four samples:
+    /// its D24S8 is four planes this many bytes apart from
+    /// [`ZsAttachment::gpu`], sample k at plane k, as Mesa's multisampled
+    /// depth/stencil resource of a 4x surface (`mali_sampling_mode` LAYERED
+    /// for a view of more than one sample, Mesa 26.2.1 pan_desc.c:26-48,
+    /// `cfg.zs.msaa`, :488). The frame writes each sample back to its plane
+    /// and its Z/S preload reads each sample back from it, the draw run
+    /// once a sample (`pan_preload_is_ms`, pan_fb_preload.c:162-179,
+    /// 1095, 1144-1145), so its program must be the one that fetches the
+    /// sample it runs for (`preload::zs_samples`). None: the attachment is
+    /// a single-sampled image (SAMPLE_0 written back, its one value
+    /// preloaded into every sample), which loses the samples of a 4x frame
+    /// between two kicks (dEQP-GLES2 multisample.stencil).
+    pub zs_sample_planes: Option<u32>,
 }
 
 impl OpenFrame {
@@ -1794,6 +1813,7 @@ pub fn begin_frame_slots(
         alpha_bits: 8,
         tls_size: 0,
         thread_storage: None,
+        zs_sample_planes: None,
     })
 }
 
@@ -1941,6 +1961,16 @@ pub fn end_frame(
     if open.uses_zs && zs.is_none() {
         return Err(FrameError::Invalid(INVALID_NO_ZS));
     }
+    if let Some(stride) = open.zs_sample_planes {
+        let plane = zs.as_ref().map(|z| u64::from(z.row_stride) * u64::from(t.height));
+        let ok = t.samples == 4
+            && zs.as_ref().is_some_and(|z| z.gpu.is_multiple_of(64))
+            && stride.is_multiple_of(64)
+            && plane.is_some_and(|p| u64::from(stride) >= p);
+        if !ok {
+            return Err(FrameError::Invalid(INVALID_ZS_SAMPLES));
+        }
+    }
     /* the draws' thread-local storage, refused before anything is written
      * (`emit_tls` at the batch's submit, pan_cmdstream.c:2959-2972) */
     let local = local_storage(open.tls_size, open.thread_storage)?;
@@ -2037,15 +2067,21 @@ pub fn end_frame(
          * (EXT_multisampled_render_to_texture, pan_job.c:571), but Z/S
          * supports only SAMPLE_0 (pan_fb.c:178-179), which
          * `translate_msaa_copy_op` maps to MALI_MSAA_SINGLE (:378-381,
-         * `cfg.zs.msaa` :488): SINGLE for any frame; the colour's is AVERAGE */
+         * `cfg.zs.msaa` :488): SINGLE; the colour's is AVERAGE. A D24S8 of
+         * four sample planes ([`OpenFrame::zs_sample_planes`]) is Mesa's
+         * multisampled resource: LAYERED, a plane a sample */
+        let (msaa, surface_stride) = match open.zs_sample_planes {
+            Some(stride) => (Msaa::LAYERED, stride),
+            None => (Msaa::SINGLE, 0),
+        };
         let ext = ZsTarget {
             write_format: ZsFormat::D24S8,
             block_format: BlockFormat::LINEAR,
-            msaa: Msaa::SINGLE,
+            msaa,
             clean_tile_write_enable: open.zs_preload.is_none_or(|p| p.cleared),
             base: z.gpu,
             row_stride: z.row_stride,
-            surface_stride: 0,
+            surface_stride,
         };
         desc.write(fbd, 128, &ext.pack()?)?;
         rt_at = 128 + ZsCrcExtension::LENGTH;
@@ -2458,8 +2494,14 @@ fn preload_dcds(
     }
     let coords = desc.upload(&bytes, 64)?;
     let dcds = desc.alloc(3 * Draw::LENGTH, Draw::ALIGN as u64)?;
+    /* both parts are multisampled and run once a sample when any image
+     * they read has several samples (`pan_preload_is_ms` over the views,
+     * pan_fb_preload.c:162-179, 1095): the colour store's, or a preloaded
+     * D24S8 of sample planes */
+    let zs_planes = open.zs_sample_planes.filter(|_| zs.is_some());
+    let ms = store.is_some() || zs_planes.is_some();
     if let Some((z, p)) = zs {
-        let draw = zs_preload_dcd(desc, t, z, coords.gpu, tls, p)?;
+        let draw = zs_preload_dcd(desc, t, z, coords.gpu, tls, p, zs_planes, ms)?;
         desc.write(dcds, Draw::LENGTH, &draw.pack()?)?;
     }
     if let Some(p) = colour.filter(|_| several) {
@@ -2468,7 +2510,7 @@ fn preload_dcds(
         desc.write(dcds, 0, &draw.pack()?)?;
     } else if let Some(p) = colour {
         let planes = zs.map_or((false, false), |(_, p)| (p.z, p.s));
-        let draw = colour_preload_dcd(desc, t, alpha_bits, planes, coords.gpu, tls, p, store)?;
+        let draw = colour_preload_dcd(desc, t, alpha_bits, planes, coords.gpu, tls, p, store, ms)?;
         desc.write(dcds, 0, &draw.pack()?)?;
     }
     Ok(dcds.gpu)
@@ -2712,7 +2754,9 @@ fn preload_zsd(desc: &mut Arena, (z, s): (bool, bool)) -> Result<Block, FrameErr
 /// the store's four planes (size four planes, slice stride one), and the
 /// draw is multisampled and run once a sample (`pan_preload_is_ms`,
 /// pan_fb_preload.c:1095, 1144-1145), so `p` must be the program that
-/// fetches the sample it runs for.
+/// fetches the sample it runs for. `ms`: the draw is multisampled and run
+/// once a sample, as it is with a store or with a preloaded depth/stencil
+/// of sample planes ([`preload_dcds`]).
 #[allow(clippy::too_many_arguments)]
 fn colour_preload_dcd(
     desc: &mut Arena,
@@ -2723,6 +2767,7 @@ fn colour_preload_dcd(
     tls: u64,
     p: FrameShader,
     store: Option<SampleStore>,
+    ms: bool,
 ) -> Result<Draw, FrameError> {
     let (format, clump_format) = t.format.preload_view();
     let plane = desc.alloc(GenericPlane::LENGTH, NullPlane::ALIGN as u64)?;
@@ -2787,8 +2832,8 @@ fn colour_preload_dcd(
             allow_forward_pixel_to_kill: true,
             allow_forward_pixel_to_be_killed: true,
             clean_fragment_write: true,
-            multisample_enable: store.is_some(),
-            evaluate_per_sample: store.is_some(),
+            multisample_enable: ms,
+            evaluate_per_sample: ms,
             ..Default::default()
         },
         flags_1: DcdFlags1 { sample_mask: 0xffff, render_target_mask: 1 },
@@ -2816,6 +2861,14 @@ fn colour_preload_dcd(
 /// blend; and the
 /// DCD: depth/stencil update and pixel kill forced late (ZS_EMIT, :1124-1128),
 /// no forward pixel kill, no render target, the tiles still clean.
+///
+/// With `planes` ([`OpenFrame::zs_sample_planes`]) the buffer has four
+/// samples, a plane each that many bytes apart: each view is a texture of 4
+/// samples whose plane spans the four (slice stride one plane), as
+/// [`colour_preload_dcd`]'s of a sample store, and `p` must be the program
+/// that fetches the sample it runs for (`preload::zs_samples`). `ms`: the
+/// draw is multisampled and run once a sample ([`preload_dcds`]).
+#[allow(clippy::too_many_arguments)]
 fn zs_preload_dcd(
     desc: &mut Arena,
     t: &Target,
@@ -2823,6 +2876,8 @@ fn zs_preload_dcd(
     coords: u64,
     tls: u64,
     p: ZsPreload,
+    planes: Option<u32>,
+    ms: bool,
 ) -> Result<Draw, FrameError> {
     let views = [
         (p.z, Format::Z24X8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0, ClumpFormat::RAW32),
@@ -2832,13 +2887,17 @@ fn zs_preload_dcd(
     let textures = desc.alloc(count * Texture::LENGTH, Texture::ALIGN as u64)?;
     for (k, (_, format, clump_format)) in views.into_iter().filter(|v| v.0).enumerate() {
         let plane = desc.alloc(GenericPlane::LENGTH, 64)?;
+        let (size, slice_stride, sample_count) = match planes {
+            Some(stride) => (4 * stride, stride, 4),
+            None => (z.row_stride * t.height, 0, 1),
+        };
         let pl = GenericPlane {
             clump_ordering: ClumpOrdering::LINEAR,
             clump_format,
-            size: z.row_stride * t.height,
+            size,
             pointer: z.gpu,
             row_stride: z.row_stride,
-            slice_stride: 0,
+            slice_stride,
             width: t.width,
             height: t.height,
             ..Default::default()
@@ -2849,7 +2908,7 @@ fn zs_preload_dcd(
             format,
             width: t.width,
             height: t.height,
-            sample_count: 1,
+            sample_count,
             /* R R R R: every channel the red one */
             swizzle: 0,
             levels: 1,
@@ -2869,6 +2928,8 @@ fn zs_preload_dcd(
             allow_forward_pixel_to_kill: false,
             allow_forward_pixel_to_be_killed: true,
             clean_fragment_write: true,
+            multisample_enable: ms,
+            evaluate_per_sample: ms,
             ..Default::default()
         },
         flags_1: DcdFlags1 { sample_mask: 0xffff, render_target_mask: 0 },

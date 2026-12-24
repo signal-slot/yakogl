@@ -218,29 +218,53 @@ const SAMPLE_ID_SHIFT: u32 = 16;
 /// 140-176): ATEST of the coverage with alpha 1.0, and ZS_EMIT of what is
 /// preloaded, the other source a don't-care (0).
 pub fn zs<'s>(out: &'s mut [u64], scratch: &Arena<'_>, z: bool, s: bool) -> Result<Preload<'s>, MaliError> {
+    zs_program(out, scratch, z, s, false)
+}
+
+/// The per-sample depth/stencil preload program: [`zs`] for a D24S8 of four
+/// samples (`pan_preload_get_shader` for a Z/S surface of more than one
+/// sample, pan_fb_preload.c:460-497), which the pre-frame draw runs once a
+/// sample. Each preloaded plane's look-up is a `txf_ms` of the sample the
+/// program runs for, its coordinate and sample offset word made as
+/// [`colour_samples`] makes them; the outputs as [`zs`]'s.
+pub fn zs_samples<'s>(out: &'s mut [u64], scratch: &Arena<'_>, z: bool, s: bool) -> Result<Preload<'s>, MaliError> {
+    zs_program(out, scratch, z, s, true)
+}
+
+/// [`zs`] (`ms` off) and [`zs_samples`] (`ms` on).
+fn zs_program<'s>(
+    out: &'s mut [u64],
+    scratch: &Arena<'_>,
+    z: bool,
+    s: bool,
+    ms: bool,
+) -> Result<Preload<'s>, MaliError> {
     if !(z || s) {
         return Err(MaliError::Defect(super::Defect::PreloadPlanes));
     }
     let ins = scratch.alloc_filled(super::bir::MAX_INSTRS, Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
     let mut p = Prog::new(ins);
+    let k = |v: u32| Src::of(Idx::Const(v));
     let ld = p.temp()?;
     let op = Op::LdVarImmF32 { table: COORD_TABLE, index: 0, vecsize: 2 };
     p.push(Ins::new(op, &[Dest::ssa(ld)], &[Src::of(Idx::Reg(61))]))?;
     let c = split(&mut p, ld, 2)?;
-    let sr = alu(&mut p, Op::Collect, &[Src::ssa(c[0]), Src::ssa(c[1])])?;
-    let look = |p: &mut Prog<'_>, mask: u8, handle: u32| {
-        let op = Op::TexSingle {
-            sr_count: 2,
-            mask,
-            f16: false,
-            skip: false,
-            lod: LodMode::Zero,
-            dim: TexDim::D2,
-            shadow: false,
-        };
-        alu(p, op, &[Src::ssa(sr), Src::of(Idx::Const(handle)), Src::of(Idx::Const(0))])
+    let (sr, sr_count, lod, dim) = if ms {
+        let x = alu(&mut p, Op::F32ToS32, &[Src::ssa(c[0])])?;
+        let y = alu(&mut p, Op::F32ToS32, &[Src::ssa(c[1])])?;
+        let id = alu(&mut p, Op::RshiftAndI32, &[Src::of(Idx::Reg(61)), k(SAMPLE_ID_MASK), k(SAMPLE_ID_SHIFT)])?;
+        let hi = alu(&mut p, Op::MkvecV2i8, &[Src::ssa(id).swz(Swz::B0), k(0), k(0)])?;
+        let offset = alu(&mut p, Op::MkvecV2i8, &[k(0), k(0), Src::ssa(hi)])?;
+        let sr = alu(&mut p, Op::Collect, &[Src::ssa(x), Src::ssa(y), Src::ssa(offset)])?;
+        (sr, 3, LodMode::Fetch, TexDim::D2Ms)
+    } else {
+        (alu(&mut p, Op::Collect, &[Src::ssa(c[0]), Src::ssa(c[1])])?, 2, LodMode::Zero, TexDim::D2)
     };
-    let none = Src::of(Idx::Const(0));
+    let look = |p: &mut Prog<'_>, mask: u8, handle: u32| {
+        let op = Op::TexSingle { sr_count, mask, f16: false, skip: false, lod, dim, shadow: false };
+        alu(p, op, &[Src::ssa(sr), k(handle), k(0)])
+    };
+    let none = k(0);
     let depth = if z { Src::ssa(look(&mut p, 0x1, PRELOAD_TEX_HANDLE)?) } else { none };
     let stencil = if s {
         let handle = if z { PRELOAD_TEX_HANDLE_1 } else { PRELOAD_TEX_HANDLE };
@@ -248,7 +272,7 @@ pub fn zs<'s>(out: &'s mut [u64], scratch: &Arena<'_>, z: bool, s: bool) -> Resu
     } else {
         none
     };
-    let alpha = Src::of(Idx::Const(1.0f32.to_bits()));
+    let alpha = k(1.0f32.to_bits());
     let cov =
         alu(&mut p, Op::Atest, &[Src::of(Idx::Reg(60)), alpha, Src::of(Idx::Special(Special::AtestDatum, false))])?;
     alu(&mut p, Op::ZsEmit { z, s }, &[depth, stencil, Src::ssa(cov)])?;
