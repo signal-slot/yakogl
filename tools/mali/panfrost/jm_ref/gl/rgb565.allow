@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# rgb565-as-rgba8: the GL core stores a GL_RGB565 renderbuffer as RGBA8888
+# on every back end, its alpha bits 0 (src/gl/framebuffer.rs
+# `renderbuffer_surf_format`), where Mesa makes a B5G6R5 surface: the
+# target's formats, stride and packed clear colour differ, and the draw
+# writes R, G and B only (colour mask 7), so its blend descriptor loads the
+# destination and the Renderer State does not let a pixel be killed early.
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/rsd/properties/allow_forward_pixel_to_kill: true$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/rsd/properties/allow_forward_pixel_to_kill: false$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/load_destination: false$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/load_destination: true$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/equation/color_mask: 15$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/equation/color_mask: 7$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/internal/mode: BlendMode\(1\)$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/internal/mode: BlendMode\(2\)$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 925712$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 970752$
+rgb565-as-rgba8 - ^c1/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(5\)|writeback_format: ColorFormat\(21\)|swizzle: 2058|writeback_buffer/row_stride: 128|writeback_buffer/surface_stride: 8192|clear/color_[0-3]: 1040187392)$
+rgb565-as-rgba8 + ^c1/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(1\)|writeback_format: ColorFormat\(19\)|swizzle: 1672|writeback_buffer/row_stride: 256|writeback_buffer/surface_stride: 16384|clear/color_[0-3]: 4294901760)$

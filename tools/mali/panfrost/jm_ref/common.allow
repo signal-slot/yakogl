@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Differences every scene may show, each named; `<id> <-|+> <regex>`, `-`
+# Mesa's line, `+` jm's (tests/jm_ref.rs).
+
+# pool-reuse: a second frame's addresses. Mesa's transient pool hands the
+# second frame the memory the first one had (after its submit), in the
+# order Mesa allocates: the framebuffer descriptor at the batch's start
+# (`panfrost_batch_init`), so at the first frame's, the preload rectangle
+# (`GENX(pan_preload_fb)`, G/pan_fb_preload.c:1310-1319) at the first
+# frame's fragment job. jm allocates both at the frame's end: the same
+# memory, other places in it.
+pool-reuse - ^c3/j1/payload/framebuffer: @c1/j1/payload/framebuffer$
+pool-reuse + ^c3/j1/payload/framebuffer: @c3/j1/payload/framebuffer$
+pool-reuse - ^c3/j1/payload/fbd/frame_shader_dcds/[01]/(position|varyings/buffers/0/pointer): @c1/j1$
+pool-reuse + ^c3/j1/payload/fbd/frame_shader_dcds/[01]/(position|varyings/buffers/0/pointer): @c3/j1/payload/fbd/frame_shader_dcds/0/position$

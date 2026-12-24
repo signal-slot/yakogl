@@ -10,17 +10,20 @@
 //!
 //! | module | what it does |
 //! | --- | --- |
+//! | [`arch`] | the back end's calls into a frame builder, by the GPU's arch |
 //! | [`genxml`] | the descriptors and CS instructions, packed or refused |
 //! | [`arena`] | bump arenas over (CPU mapping, GPU VA) pairs |
 //! | [`cs`] | the command-stream encoder and decoder |
 //! | [`draw`] | what a frame builder is given: the draw as GL state, no arch's descriptors |
 //! | [`frame`] | one frame: its descriptors and its command stream |
+//! | [`jm`] | the arch-7 (Bifrost, job manager) frame builder over the same draw inputs |
 //! | [`model`] | the GPU's model (Mesa's table) and its tile-buffer budget |
 //! | [`program`] | a Valhall record as the frame builder's meta |
 //! | [`backend`] | the GL core's capability answers, the table, the submit through the OSAL |
 
 #![cfg(feature = "gpu-mali")]
 
+pub mod arch;
 pub mod arena;
 pub mod backend;
 pub mod blend;
@@ -30,6 +33,7 @@ pub mod frame;
 /// A crate of its own (`yakogl-mali-genxml`, src/mali/genxml/), under its
 /// old name: it reads nothing of this crate.
 pub use yakogl_mali_genxml as genxml;
+pub mod jm;
 pub mod model;
 pub mod program;
 

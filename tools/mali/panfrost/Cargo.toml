@@ -18,5 +18,41 @@ publish.workspace = true
 name = "pf_probe"
 path = "src/bin/pf_probe.rs"
 
+[[bin]]
+name = "pf_tri"
+path = "src/bin/pf_tri.rs"
+
+[[bin]]
+name = "jm_ref_cut"
+path = "src/bin/jm_ref_cut.rs"
+
+[[bin]]
+name = "pf_gl"
+path = "src/bin/pf_gl.rs"
+
+[[bin]]
+name = "pf_gltest"
+path = "src/bin/pf_gltest.rs"
+
 [dependencies]
 libc = "0.2"
+# The library, for the development OSAL (src/osal.rs) and the GL programs
+# over it, in the image configuration of the Mali build as
+# tools/mali/panthor takes it: the in-process compiler, no table, no OSAL
+# (this crate is the OSAL) and no host-test (a host-test library defines
+# `g_backend` in yakogl-core as well, and the test binaries would not link).
+# tests/jm_tri.rs and tests/jm_ref.rs read the arch-7 frame builder
+# (src/mali/jm/) through it;
+# pf_tri itself stays independent of the builder it is the reference for.
+# `mali-bifrost`: the arch-7 compile, with which the back end draws on the
+# G31 (pf_gl, src/gl_tri.rs).
+yakogl = { path = "../../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table", "mali-bifrost"] }
+# The gl_test runner, gl_test.c's walker (gl_test_run calls it): what
+# pf_gltest's gl_test.o links against, beside the library.
+yakogl-gltest-runner = { path = "../../../driver/tools/pvrlab/runner" }
+# The generated v7 descriptor packers (src/mali/genxml/v7.rs): pf_tri's frame.
+yakogl-mali-genxml = { path = "../../../src/mali/genxml" }
+
+[dev-dependencies]
+# tests/jm_ref.rs: the allow files' path patterns (tri_ref.allow's form).
+regex = "1"

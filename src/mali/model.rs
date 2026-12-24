@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Which Valhall GPU the backend draws for, and the tile buffer that model
+//! Which Mali GPU the backend draws for, and the tile buffer that model
 //! has: the arch-10 rows of Mesa 26.2.1's model table
-//! (src/panfrost/model/pan_model.c:88-100), looked up as `pan_get_model`
+//! (src/panfrost/model/pan_model.c:88-100) and the arch-7 Mali-G31's
+//! (:79, [`JM_MODELS`]), looked up as `pan_get_model`
 //! does (pan_model.c:139-149) from
 //! `GPU_ID` and the variant, the low byte of `CORE_FEATURES`
 //! (src/panfrost/lib/kmod/panthor_kmod.c:162, `core_features & 0xff`).
@@ -34,9 +35,10 @@ pub struct TileBuffer {
 
 /// The budgets a frame's tile is sized for (`tile_buf_budget` and
 /// `z_tile_buf_budget`, gallium pan_job.c:472-473): half of each tile
-/// buffer on arch 10, where pipelining can be turned off for the other half
-/// (`pan_query_optimal_tib_size` and `pan_query_optimal_z_tib_size`,
-/// src/panfrost/lib/pan_props.h:47-72, `arch > 4 && arch != 6`).
+/// buffer on arch 7 and 10, where pipelining can be turned off for the
+/// other half (`pan_query_optimal_tib_size` and
+/// `pan_query_optimal_z_tib_size`, src/panfrost/lib/pan_props.h:47-72,
+/// `arch > 4 && arch != 6`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TileBudget {
     pub colour: u32,
@@ -49,7 +51,7 @@ impl TileBudget {
 }
 
 impl TileBuffer {
-    /// The arch-10 budgets of this tile buffer.
+    /// The budgets of this tile buffer on arch 7 and 10.
     pub const fn budget(self) -> TileBudget {
         TileBudget { colour: self.colour / 2, z: self.z / 2 }
     }
@@ -108,13 +110,30 @@ pub const MODELS: [Model; 6] = [
     row!("G310v5", prod_id(10, 12, 4), 4, 32768, 16384),
 ];
 
+/// The job-manager models the backend draws for (src/mali/jm/): pan_model.c:79,
+/// `BIFROST_MODEL(PAN_PROD_ID(7, 0, 3), "G31", ..., MODEL_TB_SIZES(8192,
+/// 8192))`, variant 0 (`BIFROST_MODEL` has none, :27-28). The other arch-7
+/// rows (G51, G76, G52) are not drawn for: no board of theirs was looked at.
+pub const JM_MODELS: [Model; 1] = [G31];
+
+/// pan_model.c:79, the Orange Pi Zero 2W's GPU (issue #31625).
+pub const G31: Model = row!("G31", prod_id(7, 0, 3), 0, 8192, 8192);
+
 /// The model of the GPU whose `GPU_ID` and `CORE_FEATURES` are these, as
-/// `pan_get_model(gpu_id, core_features & 0xff)` finds it: the product id
-/// and the variant both equal; `None` for a GPU Mesa 26.2.1 has no row
-/// for. The version fields of `GPU_ID` (arch revision, rXpY, status) do not
+/// `pan_get_model(gpu_id, gpu_variant)` finds it: the product id and the
+/// variant both equal; `None` for a GPU Mesa 26.2.1 has no row for, or one
+/// of an arch this backend does not draw for. The variant is
+/// `core_features & 0xff` on arch 10 (panthor_kmod.c:162); panfrost's
+/// kmod, the arch-7 kernel driver's, sets none, so it is 0 there
+/// (src/panfrost/lib/kmod/panfrost_kmod.c, `panfrost_dev_query_props`).
+/// The version fields of `GPU_ID` (arch revision, rXpY, status) do not
 /// decide.
 pub fn model(gpu_id: u32, core_features: u32) -> Option<&'static Model> {
-    let (prod, variant) = (prod_id_of(gpu_id), core_features & 0xff);
+    let prod = prod_id_of(gpu_id);
+    if gpu_id >> 28 == 7 {
+        return JM_MODELS.iter().find(|m| m.prod_id == prod && m.variant == 0);
+    }
+    let variant = core_features & 0xff;
     MODELS.iter().find(|m| m.prod_id == prod && m.variant == variant)
 }
 
@@ -172,5 +191,21 @@ mod tests {
         /* the G710 (10.?.2) and G510 (10.?.3) have no row */
         assert_eq!(model(0xa002_0000, 0), None);
         assert_eq!(model(0xa003_0000, 0), None);
+    }
+
+    /// The Orange Pi Zero 2W's G31 (GPU_ID 0x70930000, panfrost's
+    /// DRM_PANFROST_PARAM_GPU_PROD_ID on the board): pan_model.c:79, whatever
+    /// the low byte of CORE_FEATURES, and the budget the jm builder sizes
+    /// its tiles for.
+    #[test]
+    fn the_g31_is_pan_model_c_79() {
+        assert_eq!(prod_id_of(0x7093_0000), prod_id(7, 0, 3));
+        assert_eq!(model(0x7093_0000, 0), Some(&G31));
+        assert_eq!(model(0x7093_0000, 0x2), Some(&G31));
+        assert_eq!(G31.renderer, b"Arm Mali-G31 (YakoGL)\0");
+        assert_eq!(G31.tile_budget(), crate::mali::jm::frame::G31_TILE_BUDGET);
+        /* the G51 (7.0.0) and G52 (7.2.2) have no row here */
+        assert_eq!(model(0x7000_0000, 0), None);
+        assert_eq!(model(0x7222_0000, 0), None);
     }
 }

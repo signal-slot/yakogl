@@ -7,11 +7,18 @@ tools/mali/drm_shim_ref.sh).
 
     tools/mali/gl_ref.py <libdir> vs.vert fs.frag [--prim triangles|lines|points]
         [--size WxH] [--viewport X,Y,W,H] [--depth-range N,F] [--uniform-values]
-        [--second-frame] [--depth-stencil] [--second-clear depth|stencil]
+        [--second-frame] [--depth-stencil] [--second-clear colour|depth|stencil]
+        [--second-clear-scissor X,Y,W,H] [--second-clear-mask R,G,B,A]
         [--second-clear-buffer N]
         [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
         [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
+        [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
+        [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
+        [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
+        [--indices u16|u32:I,I,...] [--occlusion] [--target rgb565|xrgb8888]
+        [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
+        [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -69,12 +76,65 @@ second frame also reloads depth and stencil, Mesa's Z/S preload (pre
 frame 1). `--second-clear depth` (or `stencil`) clears that plane first
 in the second frame, so Mesa preloads only the other one.
 
+`--second-clear colour` (with `--second-frame`) clears the colour first in
+the second frame. `--second-clear-scissor X,Y,W,H` makes that clear (any
+plane's) a scissored one, GL_SCISSOR_TEST on with that box for the clear
+alone, and `--second-clear-mask R,G,B,A` (0 or 1 each) a masked one,
+glColorMask for the clear alone: st/mesa draws such a clear as a quad
+(`clear_with_quad`, st_cb_clear.c), into the second frame, which then
+starts from the first one's image.
+
 `--second-clear-buffer N` (with `--mrt` and `--second-frame`) clears draw
 buffer N alone first in the second frame, glClearBufferfv(GL_COLOR, N,
 {0.25, 0.5, 0.75, 1.0}): that target starts from its own clear colour and
 the others from their old images, so Mesa's preload draws back only those
 (`fb->rts[N].preload` off, its blend descriptor off, its render target
 cleared to that colour; gl_test case 106's targets starting apart).
+
+`--depth-func F` (a GL compare function without `GL_`, e.g. GEQUAL) and
+`--depth-mask 0|1` replace the depth test's LESS and its writes, and
+`--stencil FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK` (GL names without
+`GL_`: `ALWAYS,1,255,KEEP,KEEP,REPLACE,255` is the default) the stencil
+test's state, both faces with glStencilFunc, glStencilOp and glStencilMask;
+`--stencil-back` the same for the back face alone (glStencil*Separate),
+after the front. All three need `--depth-stencil` and are set after the
+clear, which their write masks would cut.
+
+`--cull front|back` turns GL_CULL_FACE on with that glCullFace, and
+`--front-face cw|ccw` sets glFrontFace. `--polygon-offset F,U` turns
+GL_POLYGON_OFFSET_FILL on with glPolygonOffset(F, U). `--scissor X,Y,W,H`
+turns GL_SCISSOR_TEST on with that box; it does not cut the clear (the
+clear comes first). `--color-mask R,G,B,A` (0 or 1 each) sets glColorMask
+for the draw, after the clear. `--line-width W` sets glLineWidth.
+
+`--indices u16|u32:I,I,...` draws with glDrawElements from a client array of
+those indices (GL_UNSIGNED_SHORT or GL_UNSIGNED_INT, OES_element_index_uint)
+instead of glDrawArrays(…, 0, 6); the attribute arrays still hold six
+vertices, so no index may exceed 5. `--occlusion` counts the draw in a
+GL_ANY_SAMPLES_PASSED_EXT query (EXT_occlusion_query_boolean), begun before
+the draw and ended after it.
+
+`--target rgb565` draws into a GL_RGB565 renderbuffer
+(PIPE_FORMAT_B5G6R5_UNORM) instead of the RGBA8 texture; `--target
+xrgb8888` into a WxH pbuffer of a one-sample R8G8B8 config with no alpha
+(the surfaceless platform's XRGB8888 visual, PIPE_FORMAT_B8G8R8X8_UNORM,
+which Mesa draws upside down, as a window system surface), the default
+framebuffer. Neither with `--mrt`, `--samples 4`; xrgb8888 not with
+`--depth-stencil`.
+
+`--constant-attrib NAME=X,Y,Z,W` leaves attribute NAME's array disabled
+and sets its current value with glVertexAttrib4f (ES 2.0 path, not with
+`--interleaved`): the driver reads it as a constant.
+
+`--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T` (ES 2.0 path) replaces every
+plain sampler2D's 2x2 texture: a WxH RGBA8 texture of LEVELS levels, each
+given with glTexImage2D (level l `max(W >> l, 1)` x `max(H >> l, 1)`),
+the GL filter and wrap names without `GL_` (e.g.
+`8x8,4,LINEAR_MIPMAP_NEAREST,LINEAR,REPEAT,MIRRORED_REPEAT`).
+
+`--clear-only` clears (as every run does) and flushes without drawing: the
+frame is the clear alone. With `--second-frame` the second frame draws as
+usual (it starts from the cleared image).
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
@@ -174,6 +234,8 @@ EGL_CONTEXT_CLIENT_VERSION = 0x3098
 EGL_NONE = 0x3038
 EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES = 0x3033, 0x0001, 0x3031
 EGL_RED_SIZE, EGL_GREEN_SIZE, EGL_BLUE_SIZE, EGL_WIDTH, EGL_HEIGHT = 0x3024, 0x3023, 0x3022, 0x3057, 0x3056
+EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE = 0x3021, 0x3025, 0x3026
+GL_RGB565 = 0x8D62
 GL_VERTEX_SHADER, GL_FRAGMENT_SHADER = 0x8B31, 0x8B30
 GL_COMPILE_STATUS, GL_LINK_STATUS, GL_INFO_LOG_LENGTH = 0x8B81, 0x8B82, 0x8B84
 GL_TEXTURE_2D, GL_RGBA, GL_UNSIGNED_BYTE = 0x0DE1, 0x1908, 0x1401
@@ -187,6 +249,14 @@ GL_COLOR = 0x1800
 GL_DEPTH_TEST, GL_STENCIL_TEST, GL_LESS, GL_ALWAYS, GL_KEEP, GL_REPLACE = 0x0B71, 0x0B90, 0x0201, 0x0207, 0x1E00, 0x1E01
 GL_GEQUAL = 0x0206
 GL_BLEND = 0x0BE2
+GL_FUNCS = {"NEVER": 0x0200, "LESS": 0x0201, "EQUAL": 0x0202, "LEQUAL": 0x0203, "GREATER": 0x0204,
+            "NOTEQUAL": 0x0205, "GEQUAL": 0x0206, "ALWAYS": 0x0207}
+GL_STENCIL_OPS = {"KEEP": 0x1E00, "ZERO": 0, "REPLACE": 0x1E01, "INCR": 0x1E02, "DECR": 0x1E03,
+                  "INVERT": 0x150A, "INCR_WRAP": 0x8507, "DECR_WRAP": 0x8508}
+GL_CULL_FACE, GL_FRONT, GL_BACK, GL_CW, GL_CCW = 0x0B44, 0x0404, 0x0405, 0x0900, 0x0901
+GL_POLYGON_OFFSET_FILL, GL_SCISSOR_TEST = 0x8037, 0x0C11
+GL_UNSIGNED_SHORT, GL_UNSIGNED_INT = 0x1403, 0x1405
+GL_ANY_SAMPLES_PASSED_EXT = 0x8C2F
 BLEND_FACTORS = {
     "ZERO": 0, "ONE": 1, "SRC_COLOR": 0x0300, "ONE_MINUS_SRC_COLOR": 0x0301,
     "SRC_ALPHA": 0x0302, "ONE_MINUS_SRC_ALPHA": 0x0303, "DST_ALPHA": 0x0304,
@@ -425,6 +495,30 @@ def uniform_settings(vs_text, fs_text, struct_samplers=True):
     return out
 
 
+GL_FILTERS = {"NEAREST": 0x2600, "LINEAR": 0x2601, "NEAREST_MIPMAP_NEAREST": 0x2700,
+              "LINEAR_MIPMAP_NEAREST": 0x2701, "NEAREST_MIPMAP_LINEAR": 0x2702, "LINEAR_MIPMAP_LINEAR": 0x2703}
+GL_WRAPS = {"REPEAT": 0x2901, "CLAMP_TO_EDGE": 0x812F, "MIRRORED_REPEAT": 0x8370}
+
+
+def parse_tex2d(text):
+    """`WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T` -> ((W, H), LEVELS, min, mag, (wrap s, wrap t))."""
+    size, levels, mn, mg, ws, wt = text.split(",")
+    w, h = (int(x) for x in size.split("x"))
+    levels = int(levels)
+    if w < 1 or h < 1 or not 1 <= levels <= 1 + max(w, h).bit_length() - 1 or GL_FILTERS[mg] > 0x2601:
+        raise ValueError(text)
+    return (w, h), levels, GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
+
+
+def parse_constant_attrib(text):
+    """`NAME=X,Y,Z,W` -> (NAME, (X, Y, Z, W))."""
+    name, values = text.split("=")
+    v = tuple(float(x) for x in values.split(","))
+    if not name or len(v) != 4:
+        raise ValueError(text)
+    return name, v
+
+
 def parse_attrib_bindings(text):
     """`a=1,b=1,c=0` as [(name, location)] in order (ValueError on a bad item)."""
     out = []
@@ -460,6 +554,26 @@ def attribute_locations(names, widths, bindings=None):
     return locs
 
 
+def parse_stencil(text):
+    """`FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK` as GL values
+    (KeyError or ValueError on a bad item)."""
+    w = text.split(",")
+    if len(w) != 7:
+        raise ValueError(text)
+    return (GL_FUNCS[w[0]], int(w[1]), int(w[2]), GL_STENCIL_OPS[w[3]], GL_STENCIL_OPS[w[4]],
+            GL_STENCIL_OPS[w[5]], int(w[6]))
+
+
+def parse_indices(text):
+    """`u16:0,1,2` as (GL type, bytes per index, [indices])."""
+    ty, _, items = text.partition(":")
+    size = {"u16": 2, "u32": 4}[ty]
+    idx = [int(x) for x in items.split(",")]
+    if not idx or any(not 0 <= i <= 5 for i in idx):
+        raise ValueError(text)
+    return (GL_UNSIGNED_SHORT if size == 2 else GL_UNSIGNED_INT), size, idx
+
+
 def option(args, name, default, parse):
     """The value of `--name V` in args (removed from it), parsed, or default."""
     if name not in args:
@@ -479,6 +593,10 @@ def main():
         near, far = option(args, "--depth-range", (0.0, 1.0), lambda v: tuple(float(x) for x in v.split(",")))
         second_clear = option(args, "--second-clear", None, str)
         second_clear_buffer = option(args, "--second-clear-buffer", None, int)
+        second_clear_scissor = option(args, "--second-clear-scissor", None,
+                                      lambda v: tuple(int(x) for x in v.split(",")))
+        second_clear_mask = option(args, "--second-clear-mask", None,
+                                   lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         blend_func = option(args, "--blend-func", None, lambda v: tuple(BLEND_FACTORS[x] for x in v.split(",")))
         mrt = option(args, "--mrt", 0, int)
         levels = option(args, "--levels", 1, int)
@@ -488,6 +606,20 @@ def main():
         bindings = option(args, "--attrib-bindings", None, parse_attrib_bindings)
         blend_color = option(args, "--blend-color", (0.0, 0.0, 0.0, 0.0),
                              lambda v: tuple(float(x) for x in v.split(",")))
+        depth_func = option(args, "--depth-func", GL_LESS, lambda v: GL_FUNCS[v])
+        depth_mask = option(args, "--depth-mask", 1, lambda v: {"0": 0, "1": 1}[v])
+        stencil = option(args, "--stencil", None, parse_stencil)
+        stencil_back = option(args, "--stencil-back", None, parse_stencil)
+        cull = option(args, "--cull", None, lambda v: {"front": GL_FRONT, "back": GL_BACK}[v])
+        front_face = option(args, "--front-face", None, lambda v: {"cw": GL_CW, "ccw": GL_CCW}[v])
+        polygon_offset = option(args, "--polygon-offset", None, lambda v: tuple(float(x) for x in v.split(",")))
+        scissor = option(args, "--scissor", None, lambda v: tuple(int(x) for x in v.split(",")))
+        color_mask = option(args, "--color-mask", None, lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
+        line_width = option(args, "--line-width", None, float)
+        indices = option(args, "--indices", None, parse_indices)
+        tex2d = option(args, "--tex2d", None, parse_tex2d)
+        colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
+        constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
         return 2
@@ -506,7 +638,27 @@ def main():
     zs = "--depth-stencil" in args
     if zs:
         args.remove("--depth-stencil")
-    if second_clear not in (None, "depth", "stencil") or (second_clear and not (second and zs)):
+    occlusion = "--occlusion" in args
+    if occlusion:
+        args.remove("--occlusion")
+    clear_only = "--clear-only" in args
+    if clear_only:
+        args.remove("--clear-only")
+    if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
+            or (color_mask is not None and len(color_mask) != 4)
+            or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
+            or (indices is not None and (instances is not None or divisors is not None))
+            or (colour_target != "rgba8" and (mrt or samples > 1))
+            or (colour_target == "xrgb8888" and zs)
+            or (constant is not None and (interleaved or divisors is not None))):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if (second_clear not in (None, "colour", "depth", "stencil")
+            or (second_clear in ("depth", "stencil") and not (second and zs))
+            or (second_clear == "colour" and not second)
+            or ((second_clear_scissor or second_clear_mask) and not second_clear)
+            or (second_clear_scissor is not None and len(second_clear_scissor) != 4)
+            or (second_clear_mask is not None and len(second_clear_mask) != 4)):
         print(__doc__, file=sys.stderr)
         return 2
     if second_clear_buffer is not None and not (second and 0 <= second_clear_buffer < mrt):
@@ -549,15 +701,39 @@ def main():
     egl.eglBindAPI(EGL_OPENGL_ES_API)
     attrs = (C.c_int * 3)(EGL_CONTEXT_CLIENT_VERSION, 3 if es3 else 2, EGL_NONE)
     cfg, surface = C.c_void_p(), None
-    if samples > 1:
-        # gl_test's 4x config and a pbuffer of the framebuffer's size
-        cfg_attrs = (C.c_int * 11)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES, samples, EGL_RED_SIZE, 8,
-                                   EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE)
-        n = C.c_int()
+    pbuffer = samples > 1 or colour_target == "xrgb8888"
+    if pbuffer:
+        # gl_test's 4x config, or a one-sample R8G8B8 one without alpha,
+        # and a pbuffer of the framebuffer's size
         egl.eglChooseConfig.argtypes = [C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_void_p]
-        if not egl.eglChooseConfig(dpy, cfg_attrs, C.byref(cfg), 1, C.byref(n)) or n.value != 1:
-            print("gl_ref: no %dx pbuffer config" % samples, file=sys.stderr)
-            return 1
+        egl.eglGetConfigAttrib.argtypes = [C.c_void_p, C.c_void_p, C.c_int, C.c_void_p]
+        if samples > 1:
+            cfg_attrs = (C.c_int * 11)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_SAMPLES, samples, EGL_RED_SIZE, 8,
+                                       EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE)
+            n = C.c_int()
+            if not egl.eglChooseConfig(dpy, cfg_attrs, C.byref(cfg), 1, C.byref(n)) or n.value != 1:
+                print("gl_ref: no %dx pbuffer config" % samples, file=sys.stderr)
+                return 1
+        else:
+            # eglChooseConfig sorts deeper colour first: take the first
+            # config whose sizes are exactly 8, 8, 8, 0 and one sample
+            cfg_attrs = (C.c_int * 15)(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+                                       EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 0, EGL_SAMPLES, 0, EGL_NONE, 0, 0)
+            configs = (C.c_void_p * 64)()
+            n = C.c_int()
+            egl.eglChooseConfig(dpy, cfg_attrs, configs, 64, C.byref(n))
+
+            def size(c, a):
+                v = C.c_int()
+                egl.eglGetConfigAttrib(dpy, C.c_void_p(c), a, C.byref(v))
+                return v.value
+
+            exact = [c for c in configs[:n.value] if [size(c, a) for a in (EGL_RED_SIZE, EGL_GREEN_SIZE,
+                     EGL_BLUE_SIZE, EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE)] == [8, 8, 8, 0, 0, 0]]
+            if not exact:
+                print("gl_ref: no R8G8B8 pbuffer config without alpha", file=sys.stderr)
+                return 1
+            cfg = C.c_void_p(exact[0])
         egl.eglCreatePbufferSurface.restype = C.c_void_p
         egl.eglCreatePbufferSurface.argtypes = [C.c_void_p, C.c_void_p, C.c_void_p]
         surface = egl.eglCreatePbufferSurface(dpy, cfg, (C.c_int * 5)(EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE))
@@ -575,10 +751,21 @@ def main():
     print("gl_ref: renderer %s" % gl.glGetString(GL_RENDERER).decode())
     if samples > 1:
         print("gl_ref: a %dx%d pbuffer of %d samples" % (width, height, samples))
+    elif pbuffer:
+        print("gl_ref: a %dx%d R8G8B8 pbuffer" % (width, height))
 
     tex, fbo = C.c_uint(), C.c_uint()
-    if samples == 1:
-        # a 4x run draws into the pbuffer, the default framebuffer
+    if colour_target == "rgb565":
+        crb = C.c_uint()
+        gl.glGenRenderbuffers(1, C.byref(crb))
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, crb)
+        gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, width, height)
+        gl.glGenFramebuffers(1, C.byref(fbo))
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, crb)
+        print("gl_ref: a %dx%d RGB565 renderbuffer" % (width, height))
+    elif not pbuffer:
+        # a pbuffer run draws into the pbuffer, the default framebuffer
         gl.glGenTextures(1, C.byref(tex))
         gl.glBindTexture(GL_TEXTURE_2D, tex)
         gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, None)
@@ -713,6 +900,15 @@ def main():
             mag_filter = min_filter
             what = "a 4x4 DEPTH_COMPONENT32F texture compared with %s, %s" % (
                 ("GL_LESS", "nearest") if first else ("GL_GEQUAL", "linear"))
+        elif tex2d is not None and not es3:
+            target = GL_TEXTURE_2D
+            gl.glBindTexture(target, t)
+            (tw, th), tlevels, min_filter, mag_filter, wrap = tex2d
+            for level in range(tlevels):
+                lw, lh = max(tw >> level, 1), max(th >> level, 1)
+                texels = (C.c_ubyte * (4 * lw * lh))(*([255, 0, 0, 255] * (lw * lh)))
+                gl.glTexImage2D(target, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels)
+            what = "a %dx%d RGBA8 texture of %d level%s" % (tw, th, tlevels, "" if tlevels == 1 else "s")
         else:
             target = GL_TEXTURE_2D
             gl.glBindTexture(target, t)
@@ -720,10 +916,13 @@ def main():
             gl.glTexImage2D(target, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels)
             min_filter = GL_NEAREST
             what = "a 2x2 RGBA8 texture"
-        if ty not in ("sampler3D", "sampler2DArray", "sampler2DShadow"):
+        tex_wrap = (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE)
+        if tex2d is not None and not es3 and ty == "sampler2D":
+            tex_wrap = tex2d[4]
+        elif ty not in ("sampler3D", "sampler2DArray", "sampler2DShadow"):
             mag_filter = GL_NEAREST
         for pname, value in ((GL_TEXTURE_MIN_FILTER, min_filter), (GL_TEXTURE_MAG_FILTER, mag_filter),
-                             (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)):
+                             (GL_TEXTURE_WRAP_S, tex_wrap[0]), (GL_TEXTURE_WRAP_T, tex_wrap[1])):
             gl.glTexParameteri(target, pname, value)
         gl.glUniform1i(gl.glGetUniformLocation(prog, name.encode()), unit)
         print("gl_ref: %s %s at unit %d: %s" % (ty, name, unit, what))
@@ -781,7 +980,19 @@ def main():
               " stride %d" % (n_inst, ",".join(map(str, divisors)), 6 * vstride, vstride, records * istride,
                               istride))
     else:
+        const_loc = None
+        if constant is not None:
+            if constant[0] not in names:
+                print("gl_ref: --constant-attrib: not an attribute of the vertex shader: " + constant[0],
+                      file=sys.stderr)
+                return 2
+            const_loc = locs[names.index(constant[0])]
         for i in range(nloc):
+            if i == const_loc:
+                gl.glVertexAttrib4f(i, *(C.c_float(v) for v in constant[1]))
+                print("gl_ref: attribute %s at %d constant %s" % (
+                    constant[0], i, " ".join("%g" % v for v in constant[1])))
+                continue
             gl.glVertexAttribPointer(i, 4, GL_FLOAT, 0, 0, zeros)
             gl.glEnableVertexAttribArray(i)
     gl.glViewport(*viewport)
@@ -794,21 +1005,77 @@ def main():
         gl.glStencilFunc(GL_ALWAYS, 1, 0xFF)
         gl.glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE)
     gl.glClear(GL_COLOR_BUFFER_BIT | (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT if zs else 0))
+    if zs:
+        # after the clear, which the depth and stencil write masks would cut
+        gl.glDepthFunc(depth_func)
+        gl.glDepthMask(depth_mask)
+        for faces, st in ((0x0408, stencil), (GL_BACK, stencil_back)):  # GL_FRONT_AND_BACK, GL_BACK
+            if st is not None:
+                func, ref, vmask, sfail, zfail, zpass, wmask = st
+                gl.glStencilFuncSeparate(faces, func, ref, vmask)
+                gl.glStencilOpSeparate(faces, sfail, zfail, zpass)
+                gl.glStencilMaskSeparate(faces, wmask)
     if blend_func is not None:
         gl.glEnable(GL_BLEND)
         gl.glBlendColor(*[C.c_float(c) for c in blend_color])
         gl.glBlendFunc(*blend_func)
+    if cull is not None:
+        gl.glEnable(GL_CULL_FACE)
+        gl.glCullFace(cull)
+    if front_face is not None:
+        gl.glFrontFace(front_face)
+    if polygon_offset is not None:
+        gl.glEnable(GL_POLYGON_OFFSET_FILL)
+        gl.glPolygonOffset(C.c_float(polygon_offset[0]), C.c_float(polygon_offset[1]))
+    if scissor is not None:
+        gl.glEnable(GL_SCISSOR_TEST)
+        gl.glScissor(*scissor)
+    if color_mask is not None:
+        gl.glColorMask(*color_mask)
+    if line_width is not None:
+        gl.glLineWidth(C.c_float(line_width))
+    query = None
+    if occlusion:
+        proc = egl.eglGetProcAddress
+        gen = C.CFUNCTYPE(None, C.c_int, C.c_void_p)(proc(b"glGenQueriesEXT"))
+        begin = C.CFUNCTYPE(None, C.c_uint, C.c_uint)(proc(b"glBeginQueryEXT"))
+        end = C.CFUNCTYPE(None, C.c_uint)(proc(b"glEndQueryEXT"))
+        query = C.c_uint()
+        gen(1, C.byref(query))
 
     def draw():
-        if instances is None and divisors is None:
+        if query is not None:
+            begin(GL_ANY_SAMPLES_PASSED_EXT, query)
+        if indices is not None:
+            ty, size, idx = indices
+            arr = (C.c_uint16 if size == 2 else C.c_uint32) * len(idx)
+            gl.glDrawElements(PRIMS[prim], len(idx), ty, arr(*idx))
+        elif instances is None and divisors is None:
             gl.glDrawArrays(PRIMS[prim], 0, 6)
         else:
             gl.glDrawArraysInstanced(PRIMS[prim], 0, 6, instances or 1)
-    draw()
+        if query is not None:
+            end(GL_ANY_SAMPLES_PASSED_EXT)
+    if not clear_only:
+        draw()
     gl.glFlush()
     if second:
         if second_clear:
-            gl.glClear(GL_DEPTH_BUFFER_BIT if second_clear == "depth" else GL_STENCIL_BUFFER_BIT)
+            if second_clear_scissor is not None:
+                gl.glEnable(GL_SCISSOR_TEST)
+                gl.glScissor(*second_clear_scissor)
+            if second_clear_mask is not None:
+                gl.glColorMask(*second_clear_mask)
+            gl.glClear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
+                        "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
+            # the draw's own scissor and colour mask again
+            if second_clear_scissor is not None:
+                if scissor is None:
+                    gl.glDisable(GL_SCISSOR_TEST)
+                else:
+                    gl.glScissor(*scissor)
+            if second_clear_mask is not None:
+                gl.glColorMask(*(color_mask or (1, 1, 1, 1)))
         if second_clear_buffer is not None:
             colour = (C.c_float * 4)(0.25, 0.5, 0.75, 1.0)
             gl.glClearBufferfv(GL_COLOR, second_clear_buffer, colour)

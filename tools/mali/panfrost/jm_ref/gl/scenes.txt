@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The GL path's own scenes (tests/gl_ref.rs), beside jm_ref/scenes.txt:
+# GL state the arch-7 path builds that no jm_ref scene draws, in the same
+# form (tools/mali/gl_ref.py's arguments; shader paths relative to this
+# directory). `JM_REF_DIR=tools/mali/panfrost/jm_ref/gl jm_ref.sh <shim>`
+# writes their excerpts here (<scene>.mem).
+#
+# name  vertex shader  fragment shader  gl_ref.py arguments
+uniform_array uniform_array.vert uniform_array.frag --uniform-values
+uniform_varying uniform_varying.vert uniform_varying.frag --uniform-values
+highp_varying highp_varying.vert highp_varying.frag --uniform-values
+varyorder varyorder.vert varyorder.frag
+# the frame shaders and the clear quad: a second frame that keeps the
+# target, or one plane of the depth/stencil buffer, and a scissored or
+# masked clear drawn into it
+preload_depth ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear stencil
+preload_stencil ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear depth
+clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+clear_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-mask 1,0,1,0
+clear_depth_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear depth --second-clear-scissor 8,4,40,30
+# the frame shaders on a target of no whole tile (600 is not a multiple of
+# 16 or 32): gl_test case 168's second pass (a kept target and stencil)
+preload_stencil_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil --second-clear depth
+preload_zs_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil
+preload_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame

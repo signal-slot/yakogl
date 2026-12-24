@@ -65,8 +65,14 @@ _Static_assert(offsetof(struct osal_mali_kick, stream_bytes) == 8, "struct osal_
 _Static_assert(offsetof(struct osal_mali_kick, reserved) == 12, "struct osal_mali_kick.reserved");
 _Static_assert(sizeof(struct osal_mali_threads) == 16, "struct osal_mali_threads");
 _Static_assert(offsetof(struct osal_mali_threads, max_threads) == 0, "struct osal_mali_threads.max_threads");
-_Static_assert(offsetof(struct osal_mali_threads, reserved) == 4, "struct osal_mali_threads.reserved");
+_Static_assert(offsetof(struct osal_mali_threads, tls_alloc) == 4, "struct osal_mali_threads.tls_alloc");
 _Static_assert(offsetof(struct osal_mali_threads, shader_present) == 8, "struct osal_mali_threads.shader_present");
+_Static_assert(sizeof(struct osal_mali_jm_heap) == 16, "struct osal_mali_jm_heap");
+_Static_assert(offsetof(struct osal_mali_jm_heap, gpu) == 0, "struct osal_mali_jm_heap.gpu");
+_Static_assert(offsetof(struct osal_mali_jm_heap, size) == 8, "struct osal_mali_jm_heap.size");
+_Static_assert(sizeof(struct osal_mali_job_kick) == 16, "struct osal_mali_job_kick");
+_Static_assert(offsetof(struct osal_mali_job_kick, vertex_tiler) == 0, "struct osal_mali_job_kick.vertex_tiler");
+_Static_assert(offsetof(struct osal_mali_job_kick, fragment) == 8, "struct osal_mali_job_kick.fragment");
 _Static_assert(sizeof(struct pvr_render_static) == 232, "struct pvr_render_static");
 _Static_assert(offsetof(struct pvr_render_static, eot_doutu_src0) == 0, "struct pvr_render_static.eot_doutu_src0");
 _Static_assert(offsetof(struct pvr_render_static, event_pixel_pds_info) == 8, "struct pvr_render_static.event_pixel_pds_info");
