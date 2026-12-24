@@ -40,7 +40,7 @@
 //!   swap (`frame_open` on a slot still pending, `finish`, `wait_kick`);
 //! * `finish()` calls outside the swap: the back end's `gc_finishes`;
 //! * CPU tiled copies: `cache_invd` calls outside the depth resolve: the
-//!   CPU tiled copy's read of the rendered map (`tiled_copy.rs` `refresh`)
+//!   CPU tiled copy's read of the rendered map (the back end's derived copy of a vertex-sampled 2D map, not yet owned storage: issue #24, tiled-vs2d)
 //!   is the only CPU read of GPU memory in these frames outside the resolve
 //!   (the notes' catch-all over `cache_invd`);
 //! * CPU depth resolves: calls of the back end table's `depth_resolve`, the
@@ -101,8 +101,8 @@ use gc_scenes::*;
 const TERRAIN_LAG: Counts =
     Counts { kicks: 11, waits_other: 11, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 /// terrain, `Done`: the same kicks, no waits. One of the two maps takes the
-/// CPU tiled copy: its producer kick has completed, so `tiled_copy.rs`
-/// `refresh` finds nothing pending to tile behind and copies on the CPU
+/// CPU tiled copy: its producer kick has completed, so the copy's
+/// refresh finds nothing pending to tile behind and copies on the CPU
 /// (gc-slow-host-counts.md, "After tiled-copy-rs"; the board lies between
 /// the two models). gc-frames-ring keeps both maps' producers in the kick
 /// being recorded when the terrain draw reads them, which takes it to 0.

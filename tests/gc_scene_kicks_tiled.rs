@@ -11,7 +11,7 @@
 //!
 //! * RS tile-in: an RS kick from a linear source into a TILED destination
 //!   (a tiled shadow's tile-in, and the RS copy of a vertex-stage map,
-//!   `tiled_copy.rs`: both are this shape);
+//!   the back end's derived copy, until a vertex-sampled 2D texture is owned, issue #24: both are this shape);
 //! * RS copy back: an RS kick from a TILED source into a linear destination
 //!   (a tiled shadow's resolve at the end of its span);
 //! * RS other: fills (`rs_clear.rs`) and linear copies; a TS fill (W8, W9)
