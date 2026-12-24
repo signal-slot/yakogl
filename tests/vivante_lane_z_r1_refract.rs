@@ -12,9 +12,13 @@
 //!
 //! Pinned here, for each program on the ST profile's compile:
 //!
-//! - under mode 0 the program has at least one `dp3` (the knob is what
-//!   removes it);
-//! - under mode 12 it has no `dp3` and no `dp4`.
+//! - under mode 11 (both splits, no lowering) the program has at least one
+//!   `dp3` (the lowering is what removes it);
+//! - under mode 12 it has no `dp3` and no `dp4`, and neither has the ST
+//!   row's default compile (mode 0), which lowers them too
+//!   (`ChipProfile::dp_mul_mad`, tests/vivante_st_r1_default.rs); on a
+//!   row without the lowering (the i.MX8MP's, the `gpu-vivante` row) mode 0
+//!   keeps as many `dp3`s and `dp4`s as mode 11.
 //!
 //! The GLSL is the fragment shader the dEQP case builds (the shader-case
 //! template with the case's expression), written out here.
@@ -22,6 +26,7 @@
 //!   cargo test --no-default-features --features host-test,vivante-st,shaderc-online --test vivante_lane_z_r1_refract
 //!
 //! gate: test host-test,vivante-st,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 
@@ -89,9 +94,15 @@ fn compile_under(mode: i32, text: &str) -> Vec<u32> {
 fn mode_12_leaves_no_dp3_or_dp4_in_faceforward_and_refract() {
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE);
     for (name, text) in [("faceforward", FS_FACEFORWARD), ("refract", FS_REFRACT)] {
-        let zero = dp3s(&compile_under(knob::LANE_Z_LITERALS_PROFILE, text));
-        assert!(zero.0 > 0, "{name}: mode 0 has a dp3");
+        let eleven = dp3s(&compile_under(knob::LANE_Z_VS_ZW_SPLIT, text));
+        assert!(eleven.0 > 0, "{name}: mode 11 has a dp3");
         let twelve = dp3s(&compile_under(knob::LANE_Z_DP_MUL_MAD, text));
         assert_eq!(twelve, (0, 0), "{name}: mode 12 leaves no dp3 or dp4");
+        let zero = dp3s(&compile_under(knob::LANE_Z_LITERALS_PROFILE, text));
+        if yakogl::vivante::profile::ACTIVE.dp_mul_mad {
+            assert_eq!(zero, (0, 0), "{name}: the ST default (mode 0) leaves no dp3 or dp4");
+        } else {
+            assert_eq!(zero, eleven, "{name}: a row without the lowering keeps its dot products under mode 0");
+        }
     }
 }
