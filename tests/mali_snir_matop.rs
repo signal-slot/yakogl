@@ -15,6 +15,10 @@
 //!   `_post_incdec_tmp` (from_ir/locals.rs `post_step_value`).
 //! - A subtraction of constants the front end folded, and an output the
 //!   front end shadows, which GLSL never grafts (from_ir/glsl_ir.rs).
+//! - A local read once inside a projective look-up's coordinate: GLSL's
+//!   inlining reads it twice (coordinate and projector), so it is not
+//!   grafted and stays a variable (from_ir/glsl_ir.rs `grafts`,
+//!   random.all_features.fragment.16).
 //!
 //! Each entry is the dEQP pair (the shader text of the DEQP_ES2_PROGRAMS
 //! harvest at da11eb6b; the random ones are the text the host generator
@@ -55,18 +59,13 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("af_fragment_87", "random.all_features.fragment.87"),
     ("af_vertex_87", "random.all_features.vertex.87"),
     ("tex_fragment_15", "random.texture.fragment.15"),
+    ("af_fragment_16", "random.all_features.fragment.16"),
 ];
 
 /// The group's programs the path still refuses, past the stop this group
 /// lifted: the program, its case and a piece of its refusal's text. One
 /// that compiles is compared with Mesa's words and moved to [`PROGRAMS`].
-const LEFT: &[(&str, &str, &str)] = &[(
-    "af_fragment_16",
-    "random.all_features.fragment.16",
-    /* `texture2DProj(o, s - r - vec3(..), ..)` reads the local `s`
-     * once, inside the projective coordinate (gles2-triage O11) */
-    "a local read once, inside a built-in's argument",
-)];
+const LEFT: &[(&str, &str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

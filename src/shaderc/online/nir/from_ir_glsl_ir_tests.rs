@@ -4,18 +4,10 @@
 //! (from_ir/glsl_ir.rs).
 
 use super::from_ir_tests::{refused, vs};
-use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use crate::shaderc::SHC_STAGE_VERTEX;
 
 #[test]
 fn shapes_outside_the_rules_are_refused_by_name() {
-    /* a projective coordinate read once (pow's argument is grafted,
-     * tests/mali_snir_glcel.rs) */
-    refused(
-        SHC_STAGE_FRAGMENT,
-        "precision highp float; uniform sampler2D s; void main() { vec4 c = gl_FragCoord * 2.0; \
-                 gl_FragColor = texture2DProj(s, c); }",
-        "a local read once, inside a built-in's argument",
-    );
     refused(
         SHC_STAGE_VERTEX,
         &vs("gl_Position = min(max(a, 0.0), 0.5);"),

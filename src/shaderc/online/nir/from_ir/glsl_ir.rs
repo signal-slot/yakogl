@@ -252,6 +252,7 @@ pub(super) fn grafts(
          * look-up makes again where it reads it ([`Tx::remake`]); the read
          * stays the argument's ([`Chain::Arg`]). A body's parameter is
          * the next case */
+        let mut proj_coord = false;
         let in_look_up = match chain[r] {
             /* a projective form's coordinate is read twice, for the
              * coordinate and the projector (tex.rs) */
@@ -262,10 +263,22 @@ pub(super) fn grafts(
                     }
                     _ => true,
                 };
-                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })) && !(proj && k == 0)
+                let tex = matches!(m.instrs.get(call as usize), Some(Op::Tex { .. }));
+                proj_coord = tex && proj && k == 0;
+                tex && !(proj && k == 0)
             }
             _ => false,
         };
+        /* a read inside a projective look-up's coordinate: GLSL's inlining
+         * puts the argument's expression at each of the body's two reads of
+         * `P` (the coordinate `P.xy` and the projector `P.z`,
+         * builtin_functions.cpp `_texture` with TEX_PROJECT;
+         * opt_function_inlining.cpp:124-125), so the local is read twice
+         * and not grafted (opt_tree_grafting.cpp:389-395); it stays a
+         * variable */
+        if proj_coord {
+            continue;
+        }
         /* a read inside a built-in body's argument: GLSL's inlining puts
          * the argument itself where the body reads the parameter
          * (`should_replace_variable` is true for a built-in,
