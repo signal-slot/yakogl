@@ -697,6 +697,120 @@ varying-row plan of the link, the same Fail as on the X2); `1c08f3451` fixed
 it and it passes in the 7d917455 sweep. Its issue draft is in the report of
 the change that added this section, not here.
 
+### 6.11 Knob mode 12: dot products as a mul/mad chain (`dp-mul-mad`, r1-h1-knob)
+
+Lane-z knob mode 12 (`LANE_Z_DP_MUL_MAD`, debug name `dp-mul-mad`,
+`src/core/gpu/vivante/knobs_lane_z.rs`) is a test mode for the R1 group of
+6.10 (the fragment `dot`, `length`, `distance` and `vec4 * mat4` cases). It
+is mode 11 (mode 4's literal placement, the fragment split and the vertex
+split of 6.8 and 6.9, on any row) and one more rewrite. The earlier
+dot-product split, mode 10 (`fs-dp-split`), moves the destination of a `dp3`
+or `dp4` to a scratch lane and copies it back; r1-study's finding (H1) is
+that this cannot help, because a `dp3`/`dp4` multiplies the z and w lanes of
+its sources in the ALU's own lanes z and w whatever lanes it writes. Mode 12
+therefore leaves no `dp3` or `dp4` in the shader at all.
+
+What it changes, in either stage:
+
+- Every `dp3` and `dp4` becomes a chain of `mul` and `mad` in lane x of the
+  splits' spare register `T` (the first register above the allocator's
+  count): one source lane per line, from the highest lane down, then one
+  `mov` of `T.x` into every lane the dot product wrote. This is how Mesa
+  etnaviv gets the R1 shaders: it folds the constant ones and computes
+  `vec4 * mat4` as a `mul`/`mad` chain, highest component first, and emits no
+  dot product for them.
+- A `dp2` stays as it is: it reads and writes lanes x and y only.
+- The destination, saturate, rounding, source modifiers and an immediate
+  source are carried as they were, and the scratch lines come first, so a
+  source that is the destination is read whole before the copy.
+- A shader that has such a dot product needs one more temporary; if it is
+  already at the limit it is refused (`OutOfRegisters`), as under modes 4
+  and 11.
+- Because the lowering sees every `dp3`/`dp4`, it also covers the
+  `faceforward` and `refract` fragment programs, whose dot product the
+  `mul`/`mad` splits do not reach (`tests/vivante_lane_z_r1_lowering.rs`
+  pins that none is left in them).
+
+The code path:
+
+- `shaderc::online::codegen` (`src/shaderc/online/codegen.rs`) asks
+  `vivante::knobs_lane_z::dp_mul_mad()` (`dp_mul_mad_for(mode)`: true for
+  mode 12 only, no profile does it). It then allocates five instructions of
+  room per instruction (`DP_MUL_MAD_LINES`) instead of three, and runs the
+  lowering last, after the fragment `mul`/`mad` split, the dot-product split
+  and the vertex split, so it touches no instruction they touched.
+- `shaderc::online::vivante::dp_split::lower_dp_encoded`
+  (`src/shaderc/online/vivante/dp_split.rs`) does the rewrite on the encoded
+  words, with `expand_mul_mad` building one dot product's lines,
+  `dp_lanes_lowered` naming the lanes, and branch targets and the back-edge
+  list moved with the instructions. The temporary is counted once, whichever
+  splits ran.
+
+Selecting it:
+
+- the library's test knob `gc_debug_set_lane_z_literals(12)`
+  (`test-knobs`); the default is the profile's (mode 0), which keeps its dot
+  products;
+- a dEQP image: `-DCONFIG_DEQP_MP2_LANE_Z_MODE=12` (needs
+  `DEQP_TEST_KNOBS`; the symbol accepts 0-13 in both of its menus,
+  `driver/samples/zephyr/deqp/Kconfig`);
+- the gl_test image's lane-z A/B (`CONFIG_GL_TEST_MP2_LANE_Z_AB`) has no
+  arm for mode 12 (its arms are 0, 5, 6, 8, 9, 10, 11, 13 and 7); a gl_test
+  session that wants it calls the setter itself.
+
+Pinned in `tests/vivante_lane_z_r1_lowering.rs`. Board sessions
+`dk-mode12-session` and the later residual sessions of plan #443 hold what
+the mode did on the DK; their slice directories are the record, not this
+note.
+
+### 6.12 Knob mode 13: the vertex split takes the output registers (`vs-out-split`)
+
+Lane-z knob mode 13 (`LANE_Z_VS_OUT_SPLIT`, debug name `vs-out-split`) is
+mode 11 (6.9) with one difference: the vertex split no longer leaves the
+shader's output registers alone. Mode 11 and the ST default keep a vertex
+`mul` or `mad` that writes an output (the position, the point size, a
+varying) as it was, because the outputs' z and w are what the rasteriser
+and the varyings read. Mode 13 treats them like temporaries, so no vertex
+`mul` or `mad` writes lane z or w of any register: the lanes are computed in
+x and y of the spare temporary and a `mov` copies them into the output's z
+and w, so every value is kept.
+
+Why: `vs-fsat-study` (plan #443) found that the wrong vertex values of the
+DK's gl_test case 182 (`fsat`), which change from boot to boot, come from
+vertex `mul`/`mad` writes to lanes z and w of an output register, the case
+mode 11 leaves. On the host, case 182's folded vertex shader goes from one
+`mad r1.xyzw` to `mad T.xy`, `mad r1.xy` and `mov r1.zw`; each split shader
+uses one more temporary. The saturate lowering itself is not touched.
+
+The code path:
+
+- `vivante::knobs_lane_z::vs_out_split()` (`vs_out_split_for(mode)`: true
+  for mode 13 only). `vs_zw_split_for` answers true for mode 13 as for 11 and
+  12, so the vertex split runs; `src/shaderc/online/codegen.rs` then calls
+  `shaderc::online::vivante::vs_split::split_vs_encoded` with
+  `Outputs::default()` (no output registers) instead of
+  `Outputs::of(abi_outputs(..))` (the outputs, in the registers the allocator
+  placed them in). `temporary_writes` in `vs_split.rs` decides which writes
+  count as a temporary's; with no outputs given, all do.
+- Mode 13 is mode 11's literal placement and both splits, plus this; it
+  writes no other state. Its compile-cache key differs from mode 11's: the
+  lane-z field of the key is four bits (bits 3-6 of `switches`, so keys 9-15
+  are free for later modes), and bit 7 is still the colour-output knob.
+- Nothing makes it a profile's default. Whether the ST profile should split
+  outputs by default is for a later item, after a board session has
+  confirmed it.
+
+Selecting it:
+
+- `gc_debug_set_lane_z_literals(13)` (`test-knobs`);
+- a dEQP image: `-DCONFIG_DEQP_MP2_LANE_Z_MODE=13`;
+- the gl_test lane-z A/B has a `vs-out-split` arm (mode 13, in the order
+  0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0, after mode 11 and before
+  the flop reset), printed as `vs-out-split rc R13` on the summary line
+  (`driver/tools/pvrlab/gl_test.c`, `CONFIG_GL_TEST_MP2_LANE_Z_AB`).
+
+Pinned in `tests/vivante_lane_z_vs_out_split.rs`.
+
 ## 7. Stale wording
 
 The Q11 row of `docs/notes/pre-study-stm32mp257f-dk.md` no longer calls the
