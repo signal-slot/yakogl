@@ -36,8 +36,9 @@
 //! What the record needs and this path does not give yet is refused here by
 //! name, never guessed: a look-up whose level a sampler-state variant
 //! remaps, a descriptor index no look-up reads below one that is read, a
-//! flat varying, a uniform block read from memory, a varying layout of a
-//! size that is not whole words. A vertex shader's cube look-up in a build
+//! flat varying, a varying layout of a size that is not whole words. A
+//! program that loads uniforms from memory keeps its block's layout in the
+//! record ([`loaded_block`]). A vertex shader's cube look-up in a build
 //! that reports ES 2.0 is the six-layer read the old path makes
 //! (docs/notes/mali-cube-noseam.md), its index in `cube_layers`.
 
@@ -185,6 +186,10 @@ struct Run {
     samplers: Samplers,
     /// A vertex variant's uniforms the link moved from the fragment shader.
     moved: select::Moved,
+    /// The uniform block the run's program loads from memory (an
+    /// `LD_PKA`), in the run's layout; None when every uniform read is a
+    /// pushed FAU word.
+    ubo: Option<old_select::UboLayout>,
 }
 
 /// The sampler bindings of a stage by descriptor index, the form the old
@@ -557,7 +562,7 @@ fn run<'a>(
             // read again.
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
                 Variant::Varying => 0,
@@ -573,6 +578,7 @@ fn run<'a>(
                 generic: Generic::NONE,
                 samplers,
                 moved,
+                ubo,
             })
         }
         Which::Fragment => {
@@ -594,7 +600,7 @@ fn run<'a>(
             // SAFETY: as in the vertex arm (`generic` is Copy too).
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            let ubo = memory_loads(&p).then_some(ubo);
             Ok(Run {
                 words: c.words,
                 no_psiz: 0,
@@ -606,6 +612,7 @@ fn run<'a>(
                 generic,
                 samplers,
                 moved: select::Moved::NONE,
+                ubo,
             })
         }
     }
@@ -708,14 +715,42 @@ fn cap_values(p: &mut crate::shaderc::online::mali::bir::Prog<'_>, sh: &Shader, 
     Ok(())
 }
 
-/// A program that loads uniforms from memory (`LD_PKA`) needs the block's
-/// layout in its record (`MaliShader::ubo`), which this path does not
-/// make: refused. Its selection pushes every uniform word today.
-fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> R<()> {
-    if p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. })) {
-        return refuse("a uniform load from memory (the record's block layout is not made)");
+/// Whether the program loads uniforms from memory (an `LD_PKA`: an
+/// element read at a run-time index, `load_ubo` of a non-constant offset,
+/// bi_emit_load_ubo): its record then keeps the block ([`loaded_block`]).
+fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> bool {
+    p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. }))
+}
+
+/// The block the record keeps for a stage whose programs load from memory
+/// (`MaliShader::ubo`, Mesa's `ubo_mask` bit 0): the layout of the runs
+/// that load (`select::ubo_layout`: the stage's uniforms at their
+/// `driver_location` words, Mesa's packed parameter storage, which the
+/// state tracker uploads whole as UBO 0). The frame uploads each row's
+/// words from word 0 up, one after the other (src/mali/frame.rs
+/// `check_draw`); a layout with a word no row covers (a uniform variable
+/// the pipeline removed below one it kept) is refused by name, as are two
+/// vertex variants that load in different layouts.
+fn loaded_block(runs: &[&Run]) -> R<old_select::UboLayout> {
+    let mut kept: Option<old_select::UboLayout> = None;
+    for l in runs.iter().filter_map(|r| r.ubo.as_ref()) {
+        match &kept {
+            Some(k) if k.as_slice() != l.as_slice() => {
+                return refuse("two vertex variants that load the uniform block in different layouts")
+            }
+            Some(_) => {}
+            None => kept = Some(*l),
+        }
     }
-    Ok(())
+    let Some(k) = kept else { return Ok(old_select::UboLayout::NONE) };
+    let mut next = 0;
+    for r in k.as_slice() {
+        if r.word != next {
+            return refuse("a loaded uniform block with a word no uniform of the stage covers");
+        }
+        next += r.words();
+    }
+    k.kept().map_err(PassError::Mali)
 }
 
 /// A look-up in either stage whose explicit level the old path remaps in
@@ -890,6 +925,7 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
         return refuse("generic varyings and no varying program");
     }
     sc.rows = vp.rows | vv.rows;
+    sc.ubo = loaded_block(&[pos, var])?;
     Samplers::union(&pos.samplers, &var.samplers)?.publish(&mut sc);
     Ok(sc)
 }
@@ -917,6 +953,7 @@ fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCo
         sc.nvar = generic.n;
     }
     sc.rows = fr.rows;
+    sc.ubo = loaded_block(&[frag])?;
     frag.samplers.publish(&mut sc);
     Ok(sc)
 }

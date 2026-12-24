@@ -11,9 +11,8 @@
 //! `nir_opt_load_store_vectorize` parses into one term
 //! (opt_load_store_vectorize.rs `parse_entry_offset`); the vec3 and vec4
 //! programs combine two groups of loads in one block, which is order-free
-//! there (`order_free`). The product does not take these programs yet
-//! (its record has no block layout: product.rs `memory_loads`), so
-//! tests/mali_snir_uniidx.rs cannot compare these words.
+//! there (`order_free`). The product's record keeps the block these
+//! programs load (product.rs `loaded_block`).
 
 extern crate std;
 
