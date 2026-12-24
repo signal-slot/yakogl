@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-mp2-gles2-e52a3708-mode4-default3: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=e52a37082a04fbe22371a4a47d235aadffa41970
+date=2026-12-24
+result=cases
+variant=level-unsplit
+scope=dEQP-GLES2 class V A/B run at e52a3708, image A (the default compile plus CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y, the same zephyr.bin as 2026-12-24-mp2-gles2-e52a3708-mode4-default) run a second time on shards 76 and 77 of the 138-shard plan, the third boot of each (A, B, A): on those shards image A's first boot read level low and image B's read high, so these runs read A on a high boot; 250 cases
