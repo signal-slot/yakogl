@@ -188,7 +188,9 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       tools/mali/gen_bifrost_isa_rs.py (Apache-2.0), so Apache-2.0 AND MIT.
       tools/mali/isa-ref/bifrost-cases.mesa-26.2.1.txt: Mesa 26.2.1's
       Bifrost disassembly (gen_disasm.py's output on ISA.xml, with
-      bifrost/disassemble.c) of the words our encoder packs.
+      bifrost/disassemble.c) of the words our encoder packs;
+      tools/mali/isa-ref/bifrost-clauses.mesa-26.2.1.txt: the same
+      disassembler's reading of the programs our clause packer packs.
 
    e4. Panfrost Bifrost/Valhall compiler and the shader NIR
       (src/shaderc/online/mali/, src/shaderc/online/nir/)
