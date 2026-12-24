@@ -543,6 +543,14 @@ name = "yakogl-mali-isa"
 version = "0.1.0"
 
 [[package]]
+name = "yakogl-mali-panfrost"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "yakogl-mali-genxml",
+]
+
+[[package]]
 name = "yakogl-mali-panthor"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-mali-panfrost: a user-space runner over panfrost's uAPI (Linux, job
+# manager Malis: the Mali-G31 of the Orange Pi Zero 2W), beside
+# tools/mali/panthor. Item 10 of docs/notes/pre-study-orange-pi-zero-2w.md,
+# section 7. A std host/board tool; it never ships in an image.
+[package]
+name = "yakogl-mali-panfrost"
+description = "Runner over the panfrost uAPI (job-manager Mali, Linux only)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+
+[[bin]]
+name = "pf_probe"
+path = "src/bin/pf_probe.rs"
+
+[[bin]]
+name = "pf_tri"
+path = "src/bin/pf_tri.rs"
+
+[dependencies]
+libc = "0.2"
+# The generated v7 descriptor packers (src/mali/genxml/v7.rs): pf_tri's frame.
+yakogl-mali-genxml = { path = "../../../src/mali/genxml" }
