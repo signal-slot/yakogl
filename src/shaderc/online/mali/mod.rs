@@ -73,7 +73,7 @@ pub mod sched;
 pub mod select;
 /// The shader NIR (docs/notes/mali-shader-nir.md): built for tests and
 /// `host-test`, and in a product with `mali-shader-nir` (its section 7.4).
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub mod snir;
 pub mod vec16;
 
@@ -471,7 +471,7 @@ fn finish_passes(
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// ([`finish_tail`]).
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 fn finish_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -496,7 +496,7 @@ fn finish_passes_nir(
 /// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
 /// preload block does not run (arch 10). Returns [`fau::push_ubo`]'s
 /// answer: a load stayed in the uniform buffer.
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 fn early_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -2104,10 +2104,10 @@ pub fn compile_linked_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     let mark = scratch.used();
     let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if let Err(CompileError::BackEnd(super::codegen::BackEndError::Mali(e))) = r {
         if blend_key == 0 && zero.is_empty() && !shader_nir_held_off() {
             // SAFETY: nothing the refused compile made is referred to any
@@ -2136,7 +2136,7 @@ pub fn compile_linked_blocks<'s>(
 /// old path alone (tests.rs `OldPathAlone`), or the route is off
 /// (`mali_codegen::shader_nir_route`, always on with `mali-shader-nir`;
 /// a `host-test` build's per-thread switch otherwise).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 fn shader_nir_held_off() -> bool {
     let route = crate::shaderc::online::mali_codegen::shader_nir_route();
     #[cfg(test)]
@@ -2149,7 +2149,7 @@ fn shader_nir_held_off() -> bool {
 /// shader NIR path may own ([`MaliShader::awaits_program`]): no code, the
 /// front end's reflection, so glCompileShader succeeds and the GL core
 /// asks for the program at glLinkProgram, as Mesa compiles there.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 #[inline(never)]
 fn awaiting_record<'s>(
     stage: u32,
@@ -2176,7 +2176,7 @@ fn awaiting_record<'s>(
 /// locations of `src.map` when the link decided them (as
 /// [`compile_vs_mapped_blocks`]), or the fragment shader. `Err`: the path's
 /// refusal, after which the old path compiles the program as before.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub fn compile_program_stage<'s>(
     stage: u32,
     src: snir::product::Sources<'_>,

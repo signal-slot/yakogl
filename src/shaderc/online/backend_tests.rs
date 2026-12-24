@@ -2348,7 +2348,7 @@ mod mali {
     /// alone.
     fn by_shader_nir(v: &ShcShader, f: &ShcShader) -> bool {
         let program = |sh| crate::shaderc::online::mali::MaliShader::of(sh).map_or(0, |r| r.program);
-        cfg!(feature = "mali-shader-nir") && program(v) != 0 && program(v) == program(f)
+        cfg!(mali_snir) && program(v) != 0 && program(v) == program(f)
     }
 
     /// A program's words without the zero padding: `[from, to)` of its

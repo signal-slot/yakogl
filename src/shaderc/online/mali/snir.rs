@@ -23,7 +23,7 @@ pub mod pan_lower_tex;
 pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub mod product;
 pub mod rows;
 pub mod rules_bifrost;

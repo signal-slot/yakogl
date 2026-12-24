@@ -730,7 +730,7 @@ fn a_pair_in_another_order_is_byte_equal_to_mesa_26_2_1() {
     const JSON: &str = include_str!("../../../../tools/mali/testdata/varyorder_rev.expect.json");
     /* the shader NIR path (feature `mali-shader-nir`) takes both pairs
      * whole, its one varying layout in both stages: Mesa's words */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         check_program(VS, FWD, JSON);
         check_linked(VS, REV, JSON);
     }
@@ -2049,7 +2049,7 @@ pub(super) fn injected_refusal(stage: u32) -> Option<MaliError> {
 static OLD_PATH_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a test holds the route to the old path ([`OLD_PATH_ALONE`]).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub(super) fn old_path_alone() -> bool {
     OLD_PATH_ALONE.load(std::sync::atomic::Ordering::SeqCst)
 }
@@ -4858,7 +4858,7 @@ fn a_uniform_past_128_words_is_mesa_s_ubo_load() {
     assert!(ops.iter().any(|m| m.starts_with("LD_PKA")), "{ops:?}");
     /* the shader NIR path keeps no block and refuses (mod.rs
      * `finish_passes_nir`) */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         refused_or_compiles(SHC_STAGE_VERTEX, SEL_U_FAU130);
         return;
     }
@@ -7516,7 +7516,7 @@ fn the_motion_guard_pair_is_byte_equal_to_mesa_26_2_1() {
     use super::nir::Alu;
     /* the shader NIR path (feature `mali-shader-nir`) takes both programs
      * whole: Mesa's words, no motion record */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         let (vs, fs, json) = (
             td!("motion_guard_conv_fneg.vert"),
             td!("motion_guard_conv_fneg.frag"),
@@ -8782,7 +8782,7 @@ fn deqp_vsloop3_for_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
 /// moved on, so each path has its own edits.
 #[test]
 fn deqp_vsloop3_do_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -8840,7 +8840,7 @@ fn deqp_vsloop3_do_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
 /// has its own edits.
 #[test]
 fn deqp_vsloop3_wh_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(5, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(8, 0x0110c4ffffffff44),  // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -9389,7 +9389,7 @@ fn deqp_loops2_vs_for_dyn_nested_sequence_is_mesa_26_2_1_with_the_loop_cap() {
 /// has its own edits.
 #[test]
 fn deqp_loops2_vs_wh_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(9, 0x5110c500001000c0),  // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c5ffffffff45), // IADD_IMM.i32 r5, r5^, #0xFFFFFFFF
@@ -9441,7 +9441,7 @@ fn deqp_loops2_vs_wh_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() 
 /// moved on, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(7, 0x0110c3ffffffff43),  // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -9934,7 +9934,7 @@ fn deqp_loops_vs_dowhile_uni_is_mesa_26_2_1_with_the_loop_cap() {
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -9993,7 +9993,7 @@ fn deqp_loops2_vs_do_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap()
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -10317,7 +10317,7 @@ fn deqp_loops2_vs_wh_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_vsloop2_do_dyn_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -10501,7 +10501,7 @@ fn deqp_vsloop_do_dyn_infinite_with_conditional_break_is_mesa_26_2_1_with_the_lo
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_vsloop_do_uni_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -10608,7 +10608,7 @@ fn deqp_vsloop_for_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the_l
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -10666,7 +10666,7 @@ fn deqp_loops2_vs_do_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -12407,7 +12407,7 @@ fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
     let (name, vs, fs, json) = pair!("prec_rebal_local16");
     /* the shader NIR path (feature `mali-shader-nir`) takes the program and
      * builds the sums at 16 bits, as Mesa: byte-equal there */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         check_program(vs, fs, json);
     }
     /* the vertex walk's own words */
