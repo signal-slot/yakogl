@@ -83,10 +83,10 @@ const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; attribute vec3 a_n;
 /// mediump computed coordinate (plan #557 invariance-snir: `c` read in
 /// `dx`'s right-hand side, from_ir glsl_ir.rs `grafts`): measured out of
 /// the tree against Mesa 26.2.1's drm-shim draw (tools/mali/deqp_ref.sh,
-/// `--uniform-values`), every region is Mesa's to the byte. No reference
-/// of it is in the tree, so here it only compiles. The other two (a
-/// uniform in the colour, two textures) compile on the path too, with no
-/// reference either; with the feature they only have to compile.
+/// `--uniform-values`), every region is Mesa's to the byte. The other two (a
+/// uniform in the colour, two textures) are byte-equal on the path too:
+/// with the feature the three are pinned against their references
+/// gm2_bumpbody_1..3.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let head = "precision mediump float; uniform sampler2D s; uniform sampler2D s1; uniform float u; \
@@ -99,12 +99,13 @@ fn forms_without_a_reference_stay_refused() {
         "float c = texture2D(s, v_uv).x; float dx = texture2D(s1, v_uv + vec2(0.125, 0.0)).x - c; \
          gl_FragColor = vec4(v_n - 13.0 * dx * v_t, 1.0);",
     ];
-    for b in bodies {
+    for (i, b) in bodies.into_iter().enumerate() {
         let fs = format!("{head} {b} }}");
         if cfg!(feature = "mali-shader-nir") {
-            if let Err(e) = mali_ref::compile_pair(VS, &fs) {
-                panic!("`{b}`: the shader NIR path refuses it: {e}");
-            }
+            // Mesa's words of each body are gm2_bumpbody_1..3 (drawn with
+            // tools/mali/deqp_ref.sh, --uniform-values); the path is
+            // byte-equal on all three.
+            mali_ref::assert_matches(&format!("gm2_bumpbody_{}", i + 1));
             continue;
         }
         match mali_ref::compile_pair(VS, &fs) {
