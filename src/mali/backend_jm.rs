@@ -19,15 +19,19 @@
 //! the fragment job, which the OSAL submits in that order
 //! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230).
 //!
-//! A draw needs its programs compiled for the GPU, which this stage does
-//! not have yet: every draw is refused ([`NOT_BUILT_JM_COMPILE`]); the
-//! clears and the submit are built.
+//! A draw's programs are compiled for the GPU at the program's first draw
+//! (feature `mali-bifrost`, src/shaderc/online/mali/snir/product_bifrost.rs)
+//! from the two stages' sources and the link's attribute map, which the
+//! records the link kept carry ([`crate::shaderc::online::backend::base_of`]),
+//! and kept a program. glLinkProgram compiles the program for Valhall as on
+//! every Mali build; its records are not drawn with here.
 //!
 //! What this path does not build is refused by name: a frame that does not
 //! start from a whole colour clear ([`NOT_BUILT_JM_PRELOAD`]), a colour
 //! clear that is not one ([`NOT_BUILT_JM_CLEAR`]), a draw that tests or
 //! writes depth or stencil ([`NOT_BUILT_JM_ZS`]), an indexed draw
-//! ([`NOT_BUILT_JM_INDEXED`]), and, from src/mali/jm/ and [`Jm`], several
+//! ([`NOT_BUILT_JM_INDEXED`]), a program with user uniforms
+//! ([`NOT_BUILT_JM_UNIFORMS`]), and, from src/mali/jm/ and [`Jm`], several
 //! targets, multisampling, textures and the rest.
 
 use super::*;
@@ -46,8 +50,15 @@ pub const NOT_BUILT_JM_CLEAR: &str =
 pub const NOT_BUILT_JM_ZS: &str = "mali jm: depth and stencil buffers are not built yet";
 /// An indexed draw (jm's vertex job needs the index bounds).
 pub const NOT_BUILT_JM_INDEXED: &str = "mali jm: indexed draws are not built yet";
-/// A draw: the arch-7 compile is not in the back end yet.
-pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: the arch-7 compile is not built yet";
+/// A program that reads user uniforms (UBO 0 or its pushed words).
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_UNIFORMS: &str = "mali jm: programs with user uniforms are not built yet";
+/// A build without the arch-7 compile.
+#[cfg_attr(feature = "mali-bifrost", allow(dead_code))]
+pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
+/// A program's stage the arch-7 compile refused, or one with no source.
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_PROGRAM: &str = "mali jm: the arch-7 compile refused the program";
 
 /// The back end's state on an arch-7 GPU.
 #[derive(Clone, Copy)]
@@ -362,7 +373,355 @@ fn submit_open(g: &mut MaliState) -> i32 {
 }
 
 /// The programs: compiled for the GPU at their first draw, kept.
+#[cfg(feature = "mali-bifrost")]
+mod programs {
+    extern crate alloc;
+    use alloc::vec::Vec;
+
+    use super::*;
+    use crate::mali::draw::{DrawCall, PushWord, StageInfo, Sysval};
+    use crate::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
+    use crate::mali::jm::program::{
+        MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
+    };
+    use crate::shaderc::online::mali::snir::io_vs;
+    use crate::shaderc::online::mali::snir::product_bifrost::{
+        compile_pair, BiMessagePreload, BifrostProgram, BifrostStage, VsVarying, VERT_ATTRIB_GENERIC0,
+    };
+    use crate::shaderc::online::mali::snir::AluType;
+    use crate::shaderc::online::mali_codegen::Sources;
+
+    /// `VARYING_SLOT_VAR0` (shader_enums.h).
+    const VARYING_SLOT_VAR0: u8 = 32;
+
+    /// One stage's tables, as [`ProgramInfo`] borrows them.
+    struct Tables {
+        sysvals: Vec<Sysval>,
+        push: Vec<PushWord>,
+        varyings: Vec<Varying>,
+    }
+
+    /// A program compiled for the GPU: the compile, the tables, and the
+    /// key it was compiled for (the two records' hashes).
+    pub(super) struct Compiled {
+        key: ([u8; 32], [u8; 32]),
+        program: BifrostProgram,
+        vs: Tables,
+        fs: Tables,
+        /// (GL location, attribute record) of each record.
+        attributes: Vec<(u8, u8)>,
+    }
+
+    /// The programs compiled so far. The GL core's calls are one at a
+    /// time (the back end's single-threaded contract).
+    static PROGRAMS: Global<Vec<Compiled>> = Global::new(Vec::new());
+
+    /// The draw's program, by its index in [`PROGRAMS`]: the one compiled
+    /// for its two records, or compiled now for GPU `gpu_id`.
+    fn of(d: &GlesDraw, gpu_id: u32) -> Result<usize, FrameError> {
+        use crate::shaderc::online::backend::base_of;
+        // SAFETY: the GL core's contract: null or the program's live records.
+        let (vs, fs) = unsafe { (d.vs.as_ref(), d.fs.as_ref()) };
+        let (Some(vb), Some(fb)) = (vs.and_then(base_of), fs.and_then(base_of)) else {
+            return Err(FrameError::NotBuilt(NO_MALI_PROGRAM));
+        };
+        let key = (vb.sha, fb.sha);
+        // SAFETY: the back end's single-threaded contract; no other
+        // reference to the table is live.
+        let table = unsafe { PROGRAMS.get() };
+        if let Some(k) = table.iter().position(|c| c.key == key) {
+            return Ok(k);
+        }
+        let src = Sources { vs: vb.source, fs: fb.source, map: vb.attrib_map() };
+        let compiled = crate::shaderc::online::store::with_scratch(|scratch| compile_pair(src, gpu_id, scratch))
+            .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))?
+            .map_err(|e| {
+                glog_once!("mali jm: the arch-7 compile refused a program: {:?}", e);
+                FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)
+            })?;
+        let c = tables(key, compiled)?;
+        table.push(c);
+        Ok(table.len() - 1)
+    }
+
+    fn sysval(s: u32) -> Result<Sysval, FrameError> {
+        match s {
+            io_vs::PAN_SYSVAL_VIEWPORT_SCALE => Ok(Sysval::ViewportScale),
+            io_vs::PAN_SYSVAL_VIEWPORT_OFFSET => Ok(Sysval::ViewportOffset),
+            io_vs::PAN_SYSVAL_BLEND_CONSTANTS => Ok(Sysval::BlendConstants),
+            _ => Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+        }
+    }
+
+    /// The stage's sysvals and push words: a word of the sysval buffer
+    /// (UBO 1, `PAN_UBO_SYSVALS`) is a component of its 16-byte slot; one
+    /// of UBO 0 is a user uniform, refused.
+    fn stage_tables(s: &BifrostStage) -> Result<(Vec<Sysval>, Vec<PushWord>), FrameError> {
+        let sysvals = s.sysvals.iter().map(|&v| sysval(v)).collect::<Result<Vec<_>, _>>()?;
+        let mut push = Vec::new();
+        for &(ubo, offset) in &s.fau {
+            if u32::from(ubo) != io_vs::PAN_UBO_SYSVALS {
+                return Err(FrameError::NotBuilt(NOT_BUILT_JM_UNIFORMS));
+            }
+            push.push(PushWord::Sysval { sysval: usize::from(offset / 16), component: usize::from(offset % 16 / 4) });
+        }
+        if s.ubo_count > 2 {
+            return Err(FrameError::NotBuilt(NOT_BUILT_JM_UNIFORMS));
+        }
+        Ok((sysvals, push))
+    }
+
+    /// `pan_varying_format` (src/panfrost/compiler/pan_nir_collect_varyings.c:
+    /// 15-55) and the format table's entry for it (src/panfrost/lib/
+    /// pan_format.c; on arch 7 R001 and RG01 are RGB1, pan_format.h:305-306),
+    /// as tools/mali/panfrost/src/tri.rs `varying_format`: 16- and 32-bit
+    /// floats.
+    fn varying_format(ty: AluType, ncomps: u8) -> Result<u32, FrameError> {
+        use RgbComponentOrder as O;
+        let float = ty.base() == AluType::FLOAT;
+        let (f, o) = match (float, ty.size(), ncomps) {
+            (true, 32, 1) => (Format::R32F, O::RGB1),
+            (true, 32, 2) => (Format::RG32F, O::RGB1),
+            (true, 32, 3) => (Format::RGB32F, O::RGB1),
+            (true, 32, 4) => (Format::RGBA32F, O::RGBA),
+            (true, 16, 1) => (Format::R16F, O::RGB1),
+            (true, 16, 2) => (Format::RG16F, O::RGB1),
+            (true, 16, 3) => (Format::RGB16F, O::RGB1),
+            (true, 16, 4) => (Format::RGBA16F, O::RGBA),
+            _ => return Err(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM)),
+        };
+        Ok(f.0 << 12 | o.0)
+    }
+
+    fn generic(location: u8) -> Result<VaryingSlot, FrameError> {
+        location
+            .checked_sub(VARYING_SLOT_VAR0)
+            .map(VaryingSlot::Generic)
+            .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))
+    }
+
+    /// `pan_blend_type_from_nir` (src/panfrost/lib/pan_blend.c:646-667); a
+    /// target not written reads F32, as the frame builder's tests leave it.
+    fn blend_format(t: u8) -> RegisterFileFormat {
+        let t = AluType(t);
+        match (t.base(), t.size()) {
+            (AluType::FLOAT, 16) => RegisterFileFormat::F16,
+            (AluType::INT, 32) => RegisterFileFormat::I32,
+            (AluType::UINT, 32) => RegisterFileFormat::U32,
+            (AluType::INT, 16) => RegisterFileFormat::I16,
+            (AluType::UINT, 16) => RegisterFileFormat::U16,
+            _ => RegisterFileFormat::F32,
+        }
+    }
+
+    fn tables(key: ([u8; 32], [u8; 32]), p: BifrostProgram) -> Result<Compiled, FrameError> {
+        let (vs_sysvals, vs_push) = stage_tables(&p.vs.stage)?;
+        let (fs_sysvals, fs_push) = stage_tables(&p.fs.stage)?;
+        let mut vs_varyings = Vec::new();
+        for v in &p.vs.varyings {
+            vs_varyings.push(match *v {
+                VsVarying::Position => Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
+                VsVarying::Generic { location, alu_type, ncomps, offset } => {
+                    Varying { slot: generic(location)?, format: varying_format(alu_type, ncomps)?, offset }
+                }
+            });
+        }
+        /* a fragment slot reads the vertex slot of its location: the base
+         * type its own, the size and the count the vertex shader's
+         * (`panfrost_bi_emit_varying_descs`, G/pan_cmdstream.c:2737-2824) */
+        let mut fs_varyings = Vec::new();
+        for &(location, ty) in &p.fs.varyings {
+            let vs = p.vs.varyings.iter().find_map(|v| match *v {
+                VsVarying::Generic { location: l, alu_type, ncomps, offset } if l == location => {
+                    Some((alu_type, ncomps, offset))
+                }
+                _ => None,
+            });
+            let slot = generic(location)?;
+            fs_varyings.push(match vs {
+                Some((vty, ncomps, offset)) => {
+                    let t = AluType(ty.base().0 | vty.size());
+                    Varying { slot, format: varying_format(t, ncomps)?, offset }
+                }
+                None => Varying { slot, format: Format::CONSTANT.0 << 12 | RgbComponentOrder::RGBA.0, offset: 0 },
+            });
+        }
+        let mut attributes = Vec::new();
+        for (r, &slot) in p.vs.attributes.iter().enumerate() {
+            let loc = slot.checked_sub(VERT_ATTRIB_GENERIC0).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))?;
+            attributes.push((loc, r as u8));
+        }
+        Ok(Compiled {
+            key,
+            program: p,
+            vs: Tables { sysvals: vs_sysvals, push: vs_push, varyings: vs_varyings },
+            fs: Tables { sysvals: fs_sysvals, push: fs_push, varyings: fs_varyings },
+            attributes,
+        })
+    }
+
+    fn stage_info<'a>(t: &'a Tables, varying_bytes: u32, colour_outputs: u32) -> StageInfo<'a> {
+        StageInfo {
+            sysvals: &t.sysvals,
+            push: &t.push,
+            ubo: &[],
+            varyings: t.varyings.len() as u32,
+            varying_bytes,
+            no_psiz_offset: None,
+            colour_outputs,
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            uses_flat_shading: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+        }
+    }
+
+    /// The two programs' descriptions, as the frame builder reads them
+    /// (tools/mali/panfrost/tests/jm_tri.rs gives Mesa's for `pf_tri`).
+    pub(super) fn infos(c: &Compiled) -> (ProgramInfo<'_>, ProgramInfo<'_>) {
+        let (v, f) = (&c.program.vs, &c.program.fs);
+        let vs = ProgramInfo {
+            stage: Stage::Vertex,
+            info: stage_info(&c.vs, v.generic_size, 0),
+            work_reg_count: v.stage.work_reg_count,
+            preload: v.stage.preload,
+            attribute_count: c.attributes.len() as u32,
+            varyings: &c.vs.varyings,
+            ubo_count: v.stage.ubo_count,
+            texture_count: 0,
+            sampler_count: 0,
+            idvs: true,
+            secondary: v.secondary.map(|(offset, work_reg_count, preload)| Secondary {
+                offset,
+                work_reg_count,
+                preload,
+            }),
+            messages: [MessagePreload::default(); 2],
+            wait_6: false,
+            wait_7: false,
+            blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+            can_fpk: false,
+            early_fragment_tests: false,
+            tls_size: v.stage.tls_size,
+        };
+        let msg = |m: &BiMessagePreload| MessagePreload {
+            enabled: m.enabled,
+            texture: m.texture,
+            fp16: m.fp16,
+            varying_index: m.varying_index,
+            texture_index: m.texture_index,
+            num_components: m.num_components,
+            skip: m.skip,
+            zero_lod: m.zero_lod,
+        };
+        /* `FRAG_RESULT_DATA0` = 4: the colour targets written */
+        let colour_outputs = ((f.outputs_written >> 4) & 0xff) as u32;
+        let mut info = stage_info(&c.fs, 0, colour_outputs);
+        info.can_discard = f.can_discard;
+        info.writes_depth = f.writes_depth;
+        info.writes_stencil = f.writes_stencil;
+        info.writes_coverage = f.writes_coverage;
+        info.writes_global = f.writes_global;
+        let fs = ProgramInfo {
+            stage: Stage::Fragment,
+            info,
+            work_reg_count: f.stage.work_reg_count,
+            preload: f.stage.preload,
+            attribute_count: 0,
+            varyings: &c.fs.varyings,
+            ubo_count: f.stage.ubo_count,
+            texture_count: 0,
+            sampler_count: 0,
+            idvs: false,
+            secondary: None,
+            messages: [msg(&f.messages[0]), msg(&f.messages[1])],
+            wait_6: f.wait_6,
+            wait_7: f.wait_7,
+            blend_types: f.blend_types.map(blend_format),
+            /* `info.fs.can_fpk` (pan_compiler.c:269-271) */
+            can_fpk: !f.writes_depth
+                && !f.writes_stencil
+                && !f.writes_coverage
+                && !f.can_discard
+                && f.outputs_read == 0,
+            early_fragment_tests: false,
+            tls_size: f.stage.tls_size,
+        };
+        (vs, fs)
+    }
+
+    /// The draw of `d` into the open frame `o`, its program compiled for
+    /// GPU `gpu_id` at its first draw.
+    pub(super) fn draw(
+        d: &GlesDraw,
+        gpu_id: u32,
+        ctx: &jm::frame::Context,
+        o: &mut JmFrame,
+        a: &mut Arenas,
+        vary: &mut Arena,
+    ) -> Result<(), FrameError> {
+        let k = of(d, gpu_id)?;
+        // SAFETY: the back end's single-threaded contract; `of` holds no
+        // reference into the table any more.
+        let c = &unsafe { PROGRAMS.get() }[k];
+        let (vi, fi) = infos(c);
+        let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.vs.stage.code, vi)?;
+        let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.fs.stage.code, fi)?;
+        let mut attributes = [frame::VertexAttribute {
+            buffer: frame::VertexBuffer { gpu: 0, size: 0 },
+            offset: 0,
+            stride: 0,
+            components: 0,
+            instance_divisor: 0,
+        }; 16];
+        let n = vertex_attributes(d, &c.attributes, &mut a.data, &mut attributes)?;
+        let target = o.target;
+        let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
+            vs: &vs,
+            fs: &fs,
+            primitive: topology(d.prim)?,
+            first_vertex: 0,
+            vertex_count: d.index_count,
+            instance_count: d.instance_count,
+            indices: None,
+            attributes: &attributes[..n],
+            viewport: frame::Viewport {
+                x: d.viewport[0],
+                y: d.viewport[1],
+                width: d.viewport[2],
+                height: d.viewport[3],
+                near: d.depth_range[0],
+                far: d.depth_range[1],
+            },
+            scissor: d.scissor.then_some(d.scissor_rect),
+            line_width: d.line_width,
+            flip_y: d.flip_y,
+            blend_color: d.blend_color,
+            blend: d.blend.then(|| blending(d)).transpose()?,
+            polygon_offset: d.polygon_offset.then_some([d.polygon_offset_factor, d.polygon_offset_units]),
+            sample_mask: d.sample_mask,
+            vs_uniforms: &[],
+            fs_uniforms: &[],
+            zs: depth_stencil_state(d),
+            colour_mask: if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 },
+            front_cw: d.front_cw,
+            cull: cull(d.cull)?,
+            textures: &[],
+            vs_textures: &[],
+            occlusion_query: None,
+            blend_shader: None,
+            alpha_to_coverage: d.alpha_to_coverage,
+        };
+        Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, None)
+    }
+}
+
 /// Without the arch-7 compile every draw is refused.
+#[cfg(not(feature = "mali-bifrost"))]
 mod programs {
     use super::*;
 

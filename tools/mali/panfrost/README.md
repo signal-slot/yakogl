@@ -48,6 +48,7 @@ bifrost_tri_tests.rs` writes them).
 | `job_ref.c`, `job_ref.sh`, `job_ref.expected` | Mesa's own packer for the `job` tests' cases, which those tests compare with |
 | `src/jm_walk.rs`, `src/bin/jm_ref_cut.rs` | the v7 job-chain walker that prints a frame as `path: value` lines, and the tool that cuts Mesa's dumped memory into an excerpt |
 | `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
+| `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs` | the GL triangle through the library (below), and its host test over a G31 mock OSAL |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
 
 ## Addresses are the kernel's
@@ -323,6 +324,30 @@ three; Mesa's vertex data sits in its upload buffer (the attribute buffer
 runs to that buffer's end, the second record's offset is 32); Mesa's
 texture has a CRC buffer, so its framebuffer has the ZS/CRC extension and
 tag 3; Mesa's target is u-interleaved tiled; the clear colours.
+
+## pf_gl
+
+```
+pf_gl [--pf-tri]
+```
+
+A GL program on the G31 through the library alone: EGL and the GL calls,
+the back end's arch-7 path (`src/mali/backend_jm.rs`, the frame of
+`src/mali/jm/`), the programs compiled for the G31 by our Bifrost compile
+at their first draw (feature `mali-bifrost`) and this crate's OSAL. No
+Mesa. The default is tools/mali/panthor's `panthor-gl` default program:
+a 64x64 FBO cleared blue, two red triangles over the left half,
+`glReadPixels`; it expects red 2048, blue 2048, other 0, misplaced 0.
+`--pf-tri` draws `pf_tri`'s scene (its shaders, vertices, colours and
+clear) through GL and holds the read-back to `pf_tri`'s verdict. The node
+is `YAKOGL_MALI_DEV`, else `/dev/dri/renderD128`. The last line is
+`pf_gl: <what>: PASS`, `FAIL` or `ERROR <why>`; exit 0 on PASS.
+
+It is built as `pf_probe` is (above). `cargo test --test gl_tri` runs
+both programs over a mock OSAL that answers as the G31 does and holds the
+frame of `pf_tri`'s scene to the frame `jm/` builds from Mesa's programs
+(`tests/jm_programs.rs`), byte for byte: the descriptors, the kick and
+the program bytes.
 
 ## Host checks
 

@@ -11,11 +11,13 @@
 //! hand-packs the job header and the Write Value job; [`uapi`] is the
 //! header's structures and ioctl numbers. The binary `pf_probe` uses all of
 //! them (README.md). [`osal`] is the library's development OSAL over them
-//! (the `OsalOps` table a GL program installs).
+//! (the `OsalOps` table a GL program installs); [`gl_tri`] is the GL
+//! program the binary `pf_gl` runs over it.
 
 pub mod bundle;
 pub mod dev;
 pub mod frame;
+pub mod gl_tri;
 pub mod jm_walk;
 pub mod job;
 pub mod osal;

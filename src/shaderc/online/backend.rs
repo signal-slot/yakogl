@@ -1219,6 +1219,14 @@ pub struct Base {
 }
 
 impl Base {
+    /// The attribute map the record was compiled with (the link's
+    /// glBindAttribLocation map, `compile_vs_mapped_blocks`), if any: what
+    /// another compile of the same program (the arch-7 one,
+    /// src/mali/backend_jm.rs) places the attributes by.
+    pub fn attrib_map(&self) -> Option<&'static crate::shaderc::ShcAttribMap> {
+        self.attrib_map
+    }
+
     /// A precompiled row, read as a record.
     fn of_row(r: crate::shaderc::precompiled::RowView) -> Base {
         Base {
