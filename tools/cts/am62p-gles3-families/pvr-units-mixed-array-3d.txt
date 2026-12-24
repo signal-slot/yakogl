@@ -7,31 +7,12 @@
 # (docs/notes/pvr-tex-units.md replay; per case not proven). Issue #313; no fix
 # of its own (the two default flips).
 
-# Expected to clear at ff166d68 (issue #25373): these cases ran on df957890,
-# where 2D arrays were native and 3D textures were still the slice grid. At
-# ff166d68 both defaults are on: PVR_NATIVE_3D_DEFAULT (native 3D by default,
-# commit 00d2b81d1) is 1 at src/shaderc/mod.rs:133 and
-# PVR_NATIVE_ARRAY_DEFAULT (native 2D array by default, commit 02c5c9af) is 1
-# at src/shaderc/mod.rs:101 (both commits and ff166d68 are ancestors of main's
-# tip; docs/notes/pvr-3d-mipmap-hang.md section 9). Host pins:
-# tests/pvr_array_native_cases.rs and tests/es3_pvr_wrap3d.rs. A Fail on a board row
-# at ff166d68 is to be replayed (docs/notes/pvr-tex-units.md), not taken as a
-# mixing defect. The family stays, one case a line, until the board row
-# decides.
-dEQP-GLES3.functional.texture.units.2_units.mixed.1
-dEQP-GLES3.functional.texture.units.2_units.mixed.2
-dEQP-GLES3.functional.texture.units.2_units.mixed.5
-dEQP-GLES3.functional.texture.units.2_units.mixed.9
-dEQP-GLES3.functional.texture.units.4_units.mixed.0
-dEQP-GLES3.functional.texture.units.4_units.mixed.1
-dEQP-GLES3.functional.texture.units.4_units.mixed.2
-dEQP-GLES3.functional.texture.units.4_units.mixed.5
-dEQP-GLES3.functional.texture.units.4_units.mixed.9
-dEQP-GLES3.functional.texture.units.8_units.mixed.1
-dEQP-GLES3.functional.texture.units.8_units.mixed.2
-dEQP-GLES3.functional.texture.units.8_units.mixed.4
-dEQP-GLES3.functional.texture.units.8_units.mixed.6
-dEQP-GLES3.functional.texture.units.8_units.mixed.8
-dEQP-GLES3.functional.texture.units.8_units.mixed.9
+# At bcd80684 both defaults are on (PVR_NATIVE_3D_DEFAULT at
+# src/shaderc/mod.rs:133, PVR_NATIVE_ARRAY_DEFAULT at :101) and 2_units,
+# 4_units and 8_units mixed pass; all_units.mixed.0 and .8 still Fail
+# (the .8 console shows a page fault: tree-r39 slice rows39-44 console). Open;
+# replay per docs/notes/pvr-tex-units.md. Host pins:
+# tests/pvr_array_native_cases.rs and tests/es3_pvr_wrap3d.rs. Issue #313
+# (issue #25373 for the undecided state).
 dEQP-GLES3.functional.texture.units.all_units.mixed.0
 dEQP-GLES3.functional.texture.units.all_units.mixed.8
