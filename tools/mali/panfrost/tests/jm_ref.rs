@@ -175,6 +175,8 @@ struct Gl {
     target: TargetFormat,
     /// `--constant-attrib`: the attribute and its current value.
     constant: Option<(String, [f32; 4])>,
+    /// `--clear-only`: the frame is the clear, no draw.
+    clear_only: bool,
 }
 
 impl Gl {
@@ -209,6 +211,7 @@ impl Gl {
             occlusion: false,
             target: TargetFormat::Rgba8888,
             constant: None,
+            clear_only: false,
         };
         let mut viewport_given = false;
         let mut back_given = false;
@@ -286,6 +289,10 @@ impl Gl {
                 }
                 "--occlusion" => {
                     g.occlusion = true;
+                    i -= 1;
+                }
+                "--clear-only" => {
+                    g.clear_only = true;
                     i -= 1;
                 }
                 /* the values jm_programs.rs gives the scene's uniforms */
@@ -484,7 +491,9 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         occlusion_query: g.occlusion.then_some(OCCLUSION),
         alpha_to_coverage: false,
     };
-    add_draw(&mut desc, &mut vary, &ctx, &mut open, &d, bounds)?;
+    if !g.clear_only {
+        add_draw(&mut desc, &mut vary, &ctx, &mut open, &d, bounds)?;
+    }
     /* the scratch memory of a program with thread storage (Mesa's
      * `panfrost_batch_get_scratchpad`, at the batch's submit) */
     let storage = Some(ThreadStorage { gpu: SCRATCH, tls_size: 1 << 16 });

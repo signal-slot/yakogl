@@ -31,8 +31,6 @@ pub const NOT_BUILT_TARGET: &str =
 /// not 16-byte aligned for the frame's programs.
 pub const INVALID_THREAD_STORAGE: &str =
     "mali jm frame: thread-local storage missing, smaller than the programs need, or misaligned";
-/// A frame ended with no draw has no tiler context.
-pub const NOT_BUILT_NO_DRAW: &str = "mali jm frame: a frame without a draw (a clear alone) is not built yet";
 
 /// The Mali-G31's tile buffer budgets: its model's 8192 bytes for colour
 /// and for depth (`MODEL_TB_SIZES(8192, 8192)`, Mesa 26.2.1
@@ -296,7 +294,11 @@ pub fn end_frame(
     open: &mut OpenFrame,
     storage: Option<ThreadStorage>,
 ) -> Result<FrameEnd, FrameError> {
-    let tiler = open.tiler_context.ok_or(FrameError::NotBuilt(NOT_BUILT_NO_DRAW))?;
+    /* a frame with no draw (a clear alone) has no tiler context: Mesa
+     * makes it at the first tiling job (`jm_emit_tiler_desc`,
+     * G/pan_jm.c:412-456), so the framebuffer's stays 0 (:276) and the
+     * kick has no vertex/tiler chain */
+    let tiler = open.tiler_context.unwrap_or(0);
     let t = open.target;
     if let Some(ls) = open.local_storage {
         let tls = if open.tls_size == 0 {

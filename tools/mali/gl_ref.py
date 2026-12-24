@@ -16,7 +16,7 @@ tools/mali/drm_shim_ref.sh).
         [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
         [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
         [--indices u16|u32:I,I,...] [--occlusion] [--target rgb565|xrgb8888]
-        [--constant-attrib NAME=X,Y,Z,W]
+        [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -115,6 +115,10 @@ framebuffer. Neither with `--mrt`, `--samples 4`; xrgb8888 not with
 `--constant-attrib NAME=X,Y,Z,W` leaves attribute NAME's array disabled
 and sets its current value with glVertexAttrib4f (ES 2.0 path, not with
 `--interleaved`): the driver reads it as a constant.
+
+`--clear-only` clears (as every run does) and flushes without drawing: the
+frame is the clear alone. With `--second-frame` the second frame draws as
+usual (it starts from the cleared image).
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
@@ -601,6 +605,9 @@ def main():
     occlusion = "--occlusion" in args
     if occlusion:
         args.remove("--occlusion")
+    clear_only = "--clear-only" in args
+    if clear_only:
+        args.remove("--clear-only")
     if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
             or (color_mask is not None and len(color_mask) != 4)
             or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
@@ -996,7 +1003,8 @@ def main():
             gl.glDrawArraysInstanced(PRIMS[prim], 0, 6, instances or 1)
         if query is not None:
             end(GL_ANY_SAMPLES_PASSED_EXT)
-    draw()
+    if not clear_only:
+        draw()
     gl.glFlush()
     if second:
         if second_clear:
