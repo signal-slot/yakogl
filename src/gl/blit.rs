@@ -301,6 +301,26 @@ fn draw_images(c: &GlContext) -> ([Option<Image>; CAP_COLOR_ATTACHMENTS], usize)
     draws_with(c, default_image, attachment_image)
 }
 
+/// The read buffer of framebuffer `read` and the images the draw buffers of
+/// `draw` (the bound DRAW framebuffer) write, with their count, each cut to
+/// its framebuffer's size, the smallest of its attachments
+/// (`framebuffer::fb_extent`); the pitch stays the image's.
+fn colour_images(
+    c: &GlContext,
+    read: GLuint,
+    draw: GLuint,
+) -> (Option<Image>, [Option<Image>; CAP_COLOR_ATTACHMENTS], usize) {
+    let src = read_image(c, read).map(|mut s| {
+        (s.w, s.h) = framebuffer::clip_to_extent(c, read, s.w, s.h);
+        s
+    });
+    let (mut dsts, ndst) = draw_images(c);
+    for d in dsts.iter_mut().flatten() {
+        (d.w, d.h) = framebuffer::clip_to_extent(c, draw, d.w, d.h);
+    }
+    (src, dsts, ndst)
+}
+
 /// What the read buffer of framebuffer `fb` holds, through `of` (`window`
 /// for the window surface's own; None: GL_NONE, or nothing attached where
 /// it points).
@@ -1359,16 +1379,7 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
             }
         }
     }
-    /* each image is cut to its framebuffer's size, the smallest of its
-     * attachments (`framebuffer::fb_extent`); the pitch stays the image's */
-    let src = read_image(c, read).map(|mut s| {
-        (s.w, s.h) = framebuffer::clip_to_extent(c, read, s.w, s.h);
-        s
-    });
-    let (mut dsts, ndst) = draw_images(c);
-    for d in dsts.iter_mut().flatten() {
-        (d.w, d.h) = framebuffer::clip_to_extent(c, draw, d.w, d.h);
-    }
+    let (src, dsts, ndst) = colour_images(c, read, draw);
     /* what the GL core cannot copy, refused after every check below */
     let mut refused = 0u8;
     /* an integer image the GL core has no copy for is refused by name, never
@@ -1503,6 +1514,20 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
     if !framebuffer::gpu_idle_for_cpu(c) {
         return;
     }
+    /* That flush sent out the clears still pending, and a clear of a texture
+     * takes it into the pixel engine's order on the way (`resolve_target`,
+     * `texture::take_pe_order`): the bytes a resolve-engine fill wrote are
+     * B,G,R,A from then on. The colour images are taken again, so their
+     * `bgra` says so; taken before the flush, a texture cleared and then
+     * blitted was read R,G,B,A and an R8 or RG8 one lost its red to the
+     * blue byte `narrow_rt` keeps at 0 (dEQP-GLES3 fbo.color.repeated_clear.
+     * blit.tex2d.{r8,rg8} on the GC7000, tests/gc_narrow_blit.rs). */
+    let (src, dsts) = if src.is_some() {
+        let (s, d, _) = colour_images(c, read, draw);
+        (s, d)
+    } else {
+        (None, dsts)
+    };
     /* a destination plane no frame has drawn into is cleared first; one the
      * back end still cannot write is refused before anything (the colour
      * too) is copied */
