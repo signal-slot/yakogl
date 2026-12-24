@@ -348,7 +348,7 @@ fn the_new_path_on_the_deqp_programs() {
             let row = match &inputs {
                 Err(e) => StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))),
                 Ok((fp16, places)) => {
-                    let p = Program { name: Some(&name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref(), moved };
+                    let p = Program { name: Some(name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref(), moved };
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| new_path(&p, stage, &mut buf)))
                         .unwrap_or_else(|e| StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))))
                 }
