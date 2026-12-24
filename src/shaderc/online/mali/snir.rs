@@ -33,6 +33,10 @@ mod rules_tests;
 #[cfg(test)]
 mod search_tests;
 pub mod select;
+#[cfg(feature = "host-test")]
+pub mod select_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod select_bifrost_tests;
 #[cfg(test)]
 mod select_alu_tests;
 #[cfg(test)]
