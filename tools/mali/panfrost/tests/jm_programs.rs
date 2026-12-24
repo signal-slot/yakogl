@@ -222,11 +222,14 @@ const CUBE_VS_VARYINGS: [Varying; 2] = [
 ];
 const CUBE_FS_VARYINGS: [Varying; 1] = [Varying { slot: VaryingSlot::Generic(0), format: RGB32F, offset: 0 }];
 
+/// A scene's vertex and fragment programs and their uniform storage.
+pub type ScenePrograms = (Program<'static>, Program<'static>, (Vec<u32>, Vec<u32>));
+
 /// The two programs of a scene's shader pair (paths as scenes.txt names
 /// them) at `code`, and the two stages' GL uniform storage the scene sets
 /// (gl_ref.py `--uniform-values`, or zeros); `None` for a pair without a
 /// record here.
-pub fn for_scene(vs: &str, fs: &str, code: u64) -> Option<(Program<'static>, Program<'static>, (Vec<u32>, Vec<u32>))> {
+pub fn for_scene(vs: &str, fs: &str, code: u64) -> Option<ScenePrograms> {
     match (vs, fs) {
         ("../tri/pf_tri.vert", "../tri/pf_tri.frag") => {
             let (v, f) = pf_tri(code);

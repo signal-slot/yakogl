@@ -237,10 +237,7 @@ impl Excerpt {
                     for k in 0..16 {
                         let h = &hex[2 * k..2 * k + 2];
                         if h == ".." {
-                            undefined
-                                .entry(i.parse().map_err(|_| bad())?)
-                                .or_insert_with(BTreeSet::new)
-                                .insert(va + k as u64);
+                            undefined.entry(i.parse().map_err(|_| bad())?).or_default().insert(va + k as u64);
                             bytes.push(0);
                         } else {
                             bytes.push(u8::from_str_radix(h, 16).map_err(|_| bad())?);

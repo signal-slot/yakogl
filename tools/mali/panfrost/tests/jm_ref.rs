@@ -188,7 +188,7 @@ struct Gl {
     interleaved: bool,
     /// `--tex2d`: each sampler2D's texture: size, levels, the GL min and
     /// mag filters and wrap modes by name.
-    tex2d: Option<((u32, u32), u32, String, String, String, String)>,
+    tex2d: Option<Tex2d>,
 }
 
 impl Gl {
@@ -403,6 +403,10 @@ const UPLOAD: u64 = 0x6000_0000;
 const UPLOAD_BYTES: u32 = 1 << 20;
 const OCCLUSION: u64 = 0x7000_0000;
 const SCRATCH: u64 = 0x7800_0000;
+/// `--tex2d`'s size, levels, minification and magnification filters and
+/// S and T wraps.
+type Tex2d = ((u32, u32), u32, String, String, String, String);
+
 /// The textures' storage, 1 MiB each.
 const TEXTURES: u64 = 0x5800_0000;
 /// The array buffer object of `--interleaved`.
