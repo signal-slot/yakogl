@@ -423,6 +423,9 @@ pub(super) fn vs_lower_sysvals(run: &mut Run, sh: &mut Shader) -> R<()> {
         }
     }
     let lowered = run.silent(sh, |sh| io_vs::lower_sysvals(sh, &mut sysvals))?;
+    if lowered {
+        sh.sysvals = Some(sysvals);
+    }
     run.passes(sh, &["panfrost_nir_lower_sysvals"], |_| Ok(changed || lowered))?;
     Ok(())
 }

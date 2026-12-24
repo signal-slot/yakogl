@@ -49,8 +49,17 @@ pub const VS_VARYING_OFFSET: u64 = 0xc0;
 pub const VS_VARYING: [u8; 0x30] = hex(b"4e000020021ccb80232100c0080080104a000020021ccb8023e100c0680880304e00\
       8200021ecb80237a020060008001");
 
+/// The vertex binary's size with the prefetcher's padding of each program
+/// (`bi_pack_clauses`, bifrost_compile.c:4258-4265): the position program
+/// padded to 0xc0, the varying one to 0xa0 (the "code size" of the trace's
+/// shader-db lines, 192 and 160).
+pub const VS_BINARY_BYTES: usize = 0x160;
+
 /// Where the fragment program starts in the code buffer.
 pub const FS_OFFSET: u64 = 0x180;
+
+/// The fragment binary's size with its padding ("code size" 144).
+pub const FS_BINARY_BYTES: usize = 0x90;
 
 /// The fragment program (`ATEST`, then `BLEND` of the preloaded varying to
 /// render target 0 through blend descriptor 0).
