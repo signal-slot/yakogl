@@ -16,6 +16,7 @@
 pub mod bundle;
 pub mod dev;
 pub mod frame;
+pub mod jm_walk;
 pub mod job;
 pub mod osal;
 pub mod tri;

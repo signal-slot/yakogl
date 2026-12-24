@@ -47,6 +47,12 @@ pub const NOT_BUILT_JM_QUEUE: &str = "mali jm: the job manager has no command-st
 pub const NOT_BUILT_JM_DEPTH_ONLY: &str = "mali jm: a frame without a colour target is not built yet";
 /// A frame of several render-target slots, or a draw with a mask a target.
 pub const NOT_BUILT_JM_TARGETS: &str = "mali jm: a frame of several render targets is not built yet";
+/// A frame that keeps its target's contents (no colour clear): jm builds
+/// it from the colour preload program (`jm::frame::end_frame_preloaded`,
+/// `jm::preload`), which Mesa builds from NIR (pan_fb_preload.c:375-575)
+/// and the arch-7 compile does not build yet.
+pub const NOT_BUILT_JM_KEPT: &str =
+    "mali jm: a frame that keeps its target (the colour preload program) is not built yet";
 /// A multisampled frame's resolve.
 pub const NOT_BUILT_JM_RESOLVE: &str = "mali jm: a multisampled frame's resolve is not built yet";
 /// A GPU of an arch this back end draws for on neither path.
@@ -374,6 +380,9 @@ impl Arch for Jm {
         if !more.is_empty() || empty != 0 {
             return Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS));
         }
+        if clear.is_none() {
+            return Err(FrameError::NotBuilt(NOT_BUILT_JM_KEPT));
+        }
         let frame = jm::frame::begin_frame(*target, None, jm::frame::Clear { colour: clear })?;
         Ok(JmOpen { frame, storage: None, draws: 0 })
     }
@@ -526,6 +535,7 @@ mod tests {
         assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v)), NOT_BUILT_JM_DEPTH_ONLY);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[t], 0)), NOT_BUILT_JM_TARGETS);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 1)), NOT_BUILT_JM_TARGETS);
+        assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0)), NOT_BUILT_JM_KEPT);
         assert!(matches!(Jm::queue_init(&mut v, 0), Err(FrameError::NotBuilt(NOT_BUILT_JM_QUEUE))));
         assert_eq!(Jm::user_regs(96, 4), None);
         assert_eq!(a.top(), 0);

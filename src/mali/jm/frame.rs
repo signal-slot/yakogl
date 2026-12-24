@@ -19,10 +19,11 @@ use super::super::draw::{clear_colour, GpuThreads, Target, TargetFormat, ThreadS
 use super::super::frame::{FrameError, TileBudget};
 use super::super::genxml::v7::{
     BlockFormat, ColorBufferInternalFormat, ColorFormat, FragmentJob, FragmentJobPayload, FramebufferParameters,
-    FramebufferPointer, JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SamplePattern,
-    TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
+    FramebufferPointer, JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SFormat,
+    STarget, SamplePattern, TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
 };
 use super::job::Chain;
+use super::preload::{self, Preload, INVALID_PRELOAD};
 
 /// A frame the builder does not build yet.
 pub const NOT_BUILT_TARGET: &str =
@@ -31,8 +32,6 @@ pub const NOT_BUILT_TARGET: &str =
 /// not 16-byte aligned for the frame's programs.
 pub const INVALID_THREAD_STORAGE: &str =
     "mali jm frame: thread-local storage missing, smaller than the programs need, or misaligned";
-/// A frame ended with no draw has no tiler context.
-pub const NOT_BUILT_NO_DRAW: &str = "mali jm frame: a frame without a draw (a clear alone) is not built yet";
 
 /// The Mali-G31's tile buffer budgets: its model's 8192 bytes for colour
 /// and for depth (`MODEL_TB_SIZES(8192, 8192)`, Mesa 26.2.1
@@ -155,7 +154,7 @@ pub struct Context {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clear {
     /// The colour, as GL gives it; `None` keeps the target's contents
-    /// (a preload, not built yet).
+    /// (the colour preload of [`end_frame_preloaded`]).
     pub colour: Option<[f32; 4]>,
 }
 
@@ -296,7 +295,45 @@ pub fn end_frame(
     open: &mut OpenFrame,
     storage: Option<ThreadStorage>,
 ) -> Result<FrameEnd, FrameError> {
-    let tiler = open.tiler_context.ok_or(FrameError::NotBuilt(NOT_BUILT_NO_DRAW))?;
+    end_frame_preloaded(arena, ctx, open, storage, &Preload::default())
+}
+
+/// [`end_frame`] of a frame that keeps its target (`Clear::colour` `None`)
+/// or its depth/stencil buffer (`preload.zs`), each loaded into the tile
+/// buffers by its pre-frame shader ([`preload`]): the target's clean tiles
+/// are then not written (`GENX(pan_get_clean_tile_info)`,
+/// L/pan_desc.c:1270-1290: only a cleared buffer's are) and a kept depth's
+/// clear value is 0 (`fb->zs.clear_value`, unset). A kept target without
+/// the colour program, or a depth/stencil program without a buffer, is
+/// refused.
+pub fn end_frame_preloaded(
+    arena: &mut Arena,
+    ctx: &Context,
+    open: &mut OpenFrame,
+    storage: Option<ThreadStorage>,
+    preload: &Preload,
+) -> Result<FrameEnd, FrameError> {
+    let keep_colour = open.clear.colour.is_none();
+    let keep_zs = preload.zs.is_some();
+    if keep_colour != preload.colour.is_some() || (keep_zs && open.zs.is_none()) {
+        return Err(FrameError::Invalid(INVALID_PRELOAD));
+    }
+    for p in [preload.colour, preload.zs].into_iter().flatten() {
+        open.tls_size = open.tls_size.max(p.info.tls_size);
+    }
+    /* a frame with no draw (a clear alone) has no tiler context: Mesa
+     * makes it at the first tiling job (`jm_emit_tiler_desc`,
+     * G/pan_jm.c:412-456), so the framebuffer's stays 0 (:276) and the
+     * kick has no vertex/tiler chain */
+    let tiler = open.tiler_context.unwrap_or(0);
+    /* the pre-frame shaders use the frame's local storage (`tsd`, G/pan_fb_preload.c:1029),
+     * so it is made before its contents are written */
+    let dcds = if keep_colour || keep_zs {
+        let tsd = local_storage_block(arena, open)?;
+        preload::frame_shader_dcds(arena, open, preload, tsd)?
+    } else {
+        None
+    };
     let t = open.target;
     if let Some(ls) = open.local_storage {
         let tls = if open.tls_size == 0 {
@@ -316,10 +353,12 @@ pub fn end_frame(
     let (rt_internal, rt_writeback, swizzle) = rt_formats(t.format);
     let (tile, cbuf) = tile_size(ctx.tile_budget, t.format.tib_bytes(), 1);
     let zs = open.zs;
+    let (pre_frame_0, pre_frame_1) = preload::modes(preload);
     let params = FramebufferParameters {
         sample_locations: ctx.sample_positions,
-        pre_frame_0: PrePostFrameShaderMode::NEVER,
-        pre_frame_1: PrePostFrameShaderMode::NEVER,
+        pre_frame_0,
+        pre_frame_1,
+        frame_shader_dcds: dcds.map_or(0, |b| b.gpu),
         post_frame: PrePostFrameShaderMode::NEVER,
         tiler,
         width: t.width,
@@ -334,8 +373,8 @@ pub fn end_frame(
         /* `pan_get_z_internal_format` of Z24_UNORM_S8_UINT is D24, as the
          * default without a buffer */
         z_internal_format: ZInternalFormat::D24,
-        z_clear: zs.map_or(0.0, |z| z.clear_depth),
-        s_clear: zs.map_or(0, |z| u32::from(z.clear_stencil)),
+        z_clear: zs.filter(|_| !keep_zs).map_or(0.0, |z| z.clear_depth),
+        s_clear: zs.filter(|_| !keep_zs).map_or(0, |z| u32::from(z.clear_stencil)),
         z_write_enable: zs.is_some(),
         color_buffer_allocation: cbuf,
         sample_count: 1,
@@ -346,7 +385,7 @@ pub fn end_frame(
     let clear = open.clear.colour.map_or_else(Default::default, |c| clear_colour(c, t.format));
     let rt = RgbRenderTarget {
         internal_buffer_offset: 0,
-        clean_tile_write_enable: true,
+        clean_tile_write_enable: !keep_colour,
         dithering_enable: true,
         internal_format: rt_internal,
         write_enable: true,
@@ -368,14 +407,23 @@ pub fn end_frame(
                 write_format: ZsFormat::D24S8,
                 block_format: BlockFormat::LINEAR,
                 msaa: Msaa::SINGLE,
-                clean_tile_write_enable: false,
+                /* `pan_clean_tile_write_zs_enabled`: the frame clears the
+                 * buffer's depth (and its stencil, D24S8 having one),
+                 * `GENX(pan_get_clean_tile_info)`, L/pan_desc.c:1281-1290 */
+                clean_tile_write_enable: !keep_zs,
                 base: z.gpu,
                 row_stride: z.row_stride,
                 surface_stride: z.row_stride * t.height,
             },
+            /* no separate stencil: Mesa leaves S's Write Format 0, which
+             * v7.xml names no value of and the packer refuses unset; it is
+             * packed as S8 and its four bits (112..115) cleared after */
+            s: STarget { write_format: SFormat::S8, ..STarget::default() },
             ..ZsCrcExtension::default()
         };
-        arena.write(fbd, FramebufferParameters::LENGTH + 64, &ext.pack()?)?;
+        let mut bytes = ext.pack()?;
+        bytes[14] &= !0xf;
+        arena.write(fbd, FramebufferParameters::LENGTH + 64, &bytes)?;
     }
     arena.write(fbd, FramebufferParameters::LENGTH + 64 + ext_len, &rt.pack()?)?;
     let tag = FramebufferPointer {

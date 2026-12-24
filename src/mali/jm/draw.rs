@@ -34,15 +34,15 @@ use super::super::genxml::v7::{
     BlendOperandA, BlendOperandB, BlendOperandC, ComputeJob, ComputeJobParameters, DepthSource, Draw, DrawMode, Format,
     IndexType, IndexedVertexJob, InternalBlend, InternalConversion, Invocation, JobType, LdVarPreload, MessagePreload,
     MessagePreloadRegisterFormat, MessageType, OcclusionMode, PixelKill, PointSizeArrayFormat, Preload, Primitive,
-    PrimitiveSize, RendererState, RgbComponentOrder, Sampler, ShaderRegisterAllocation, Stencil, TilerJob,
-    TilerPointer, UniformBuffer, VarTexPreload, Viewport,
+    PrimitiveSize, RendererState, RgbComponentOrder, ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer,
+    UniformBuffer, VarTexPreload, Viewport,
 };
 use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
 use super::program::{MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
+use super::texture;
 
 /// A draw the builder does not build yet.
 pub const NOT_BUILT_INSTANCED: &str = "mali jm draw: instanced draws are not built yet";
-pub const NOT_BUILT_TEXTURES: &str = "mali jm draw: sampled textures are not built yet";
 pub const NOT_BUILT_BLEND_SHADER: &str = "mali jm draw: blend shaders are not built yet";
 pub const NOT_BUILT_ALPHA_TO_COVERAGE: &str =
     "mali jm draw: alpha to coverage is not built (single-sampled targets only)";
@@ -132,7 +132,7 @@ fn message_preload(m: &Msg) -> MessagePreload {
 
 /// `pan_shader_prepare_rsd` with `pan_shader_prepare_bifrost_rsd`
 /// (L/pan_shader.h:138-214): the program's part of a Renderer State.
-fn shader_rsd(p: &Program) -> RendererState {
+pub(super) fn shader_rsd(p: &Program) -> RendererState {
     let i = &p.info;
     let mut r = RendererState::default();
     r.shader.shader = p.binary;
@@ -211,6 +211,9 @@ pub struct DrawBlocks {
     pub fragment_push_uniforms: Option<Block>,
     pub vertex_sampler: Option<Block>,
     pub fragment_sampler: Option<Block>,
+    /// The stages' texture descriptor tables (`None` without a texture).
+    pub vertex_textures: Option<Block>,
+    pub fragment_textures: Option<Block>,
     pub viewport: Option<Block>,
     pub vertex_renderer_state: Option<Block>,
     pub fragment_renderer_state: Option<Block>,
@@ -372,10 +375,38 @@ fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -
 /// for the 8-bit layouts, `MALI_BLEND_AU_R5G6B5A0` in RGB1 order for
 /// RGB565). [`super::frame::begin_frame`] refuses the other layouts.
 fn blend_memory_format(f: TargetFormat) -> u32 {
-    match f {
-        TargetFormat::Rgb565 => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
+    blend_memory_format_with(f, true)
+}
+
+/// The same, dithered or not (`GENX(pan_dithered_format_from_pipe_format)`'s
+/// `dithered`: RGB565's AU and PU words; RGBA8's tile buffer format has
+/// one).
+pub(super) fn blend_memory_format_with(f: TargetFormat, dithered: bool) -> u32 {
+    match (f, dithered) {
+        (TargetFormat::Rgb565, true) => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
+        (TargetFormat::Rgb565, false) => Format::R5G6B5_PU.0 << 12 | RgbComponentOrder::RGB1.0,
         _ => Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0,
     }
+}
+
+/// A Blend descriptor that writes nothing: "Disable blending", enable off,
+/// mode Off, the rest zero (`panfrost_emit_blend`, G/pan_cmdstream.c:300-312;
+/// `pan_preload_emit_blend` without a view, G/pan_fb_preload.c:108-114).
+pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
+    let replace =
+        BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
+    /* "Disable blending": enable off, mode Off, the rest zero. The
+     * packer refuses the equation's zero operands, which v7.xml does not
+     * name, so the word is packed as a replace and zeroed after */
+    let off = Blend {
+        enable: false,
+        equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
+        internal: InternalBlend { mode: BlendMode::OFF, ..InternalBlend::default() },
+        ..Blend::default()
+    };
+    let mut b = off.pack()?;
+    b[4..8].fill(0);
+    Ok(b)
 }
 
 /// Render target 0's Blend descriptor (`panfrost_emit_blend`,
@@ -386,18 +417,13 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
     if !bi.enabled {
-        /* "Disable blending": enable off, mode Off, the rest zero. The
-         * packer refuses the equation's zero operands, which v7.xml does not
-         * name, so the word is packed as a replace and zeroed after */
-        let off = Blend {
-            enable: false,
-            equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
-            internal: InternalBlend { mode: BlendMode::OFF, ..InternalBlend::default() },
-            ..Blend::default()
-        };
-        let mut b = off.pack()?;
-        b[4..8].fill(0);
-        return Ok(b);
+        return blend_off();
+    }
+    /* an equation fixed function cannot do, or a constant whose channels
+     * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
+     * a blend shader's, which the caller names */
+    if !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color)) {
+        return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER));
     }
     let mask = u32::from(d.colour_mask & 0xf);
     let equation = match &d.blend {
@@ -534,7 +560,6 @@ pub fn add_draw(
     }
     let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
     not_built(d.instance_count > 1, NOT_BUILT_INSTANCED)?;
-    not_built(!d.textures.is_empty() || !d.vs_textures.is_empty(), NOT_BUILT_TEXTURES)?;
     not_built(d.blend_shader.is_some(), NOT_BUILT_BLEND_SHADER)?;
     not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
     not_built(d.attributes.iter().any(|a| a.instance_divisor != 0), NOT_BUILT_ATTRIBUTE_DIVISOR)?;
@@ -707,12 +732,15 @@ pub fn add_draw(
     }
     out.vertex_push_uniforms = push[0];
     out.fragment_push_uniforms = push[1];
-    /* "We always need at least 1 sampler for txf to work"
-     * (`panfrost_emit_sampler_descriptors`, :2022-2043, and
-     * `panfrost_upload_wa_sampler`, :2013-2020): one at its defaults a
-     * stage, no texture being built */
-    out.vertex_sampler = Some(desc.upload(&Sampler::default().pack()?, 32)?);
-    out.fragment_sampler = Some(desc.upload(&Sampler::default().pack()?, 32)?);
+    /* each stage's textures and samplers (texture.rs): "We always need
+     * at least 1 sampler for txf to work" (`panfrost_emit_sampler_descriptors`,
+     * :2022-2043), so a stage without textures has the workaround one */
+    let (vs_tex, vs_samplers) = texture::stage_tables(desc, d.vs_textures)?;
+    let (fs_tex, fs_samplers) = texture::stage_tables(desc, d.textures)?;
+    out.vertex_sampler = Some(vs_samplers);
+    out.fragment_sampler = Some(fs_samplers);
+    out.vertex_textures = vs_tex;
+    out.fragment_textures = fs_tex;
 
     /* the frame's local storage, at its first draw; its contents at the
      * frame's end (`emit_tls`, :2960-2972) */
@@ -811,6 +839,7 @@ pub fn add_draw(
         uniform_buffers: tables[1].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[1]),
         samplers: out.fragment_sampler.map_or(0, |b| b.gpu),
+        textures: varyings_or_0(out.fragment_textures),
         ..Draw::default()
     }
     .pack()?;
@@ -826,6 +855,7 @@ pub fn add_draw(
         uniform_buffers: tables[0].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[0]),
         samplers: out.vertex_sampler.map_or(0, |b| b.gpu),
+        textures: varyings_or_0(out.vertex_textures),
         ..Draw::default()
     }
     .pack()?;

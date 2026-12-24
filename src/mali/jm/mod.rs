@@ -11,10 +11,14 @@
 //! | [`job`] | the job chain (`pan_jc_add_job`) |
 //! | [`frame`] | the frame: tiler heap and context, local storage, framebuffer, fragment job, the kick's data |
 //! | [`draw`] | one draw: its descriptors and its jobs |
+//! | [`texture`] | a stage's texture and sampler tables |
+//! | [`preload`] | the frame shaders that load a kept target and depth/stencil buffer |
 
 pub mod draw;
 pub mod frame;
 pub mod job;
+pub mod preload;
 pub mod program;
+pub mod texture;
 
 pub use frame::gpu_threads;

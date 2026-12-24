@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The jm_ref scenes: each a GL draw described once, by tools/mali/gl_ref.py's
+# arguments. jm_ref.sh draws it with Mesa 26.2.1 on the --gpu g31 drm-shim
+# (jm_ref/<scene>.mem); tests/jm_ref.rs builds the same draw through the
+# library's arch-7 builder from the same arguments and compares the two
+# frames field by field, with jm_ref/<scene>.allow (and common.allow)
+# naming every explained difference. Shader paths are relative to jm_ref/.
+#
+# name  vertex shader  fragment shader  gl_ref.py arguments
+base    ../tri/pf_tri.vert ../tri/pf_tri.frag
+zs      ../tri/pf_tri.vert ../tri/pf_tri.frag --depth-stencil
+zs_stencil ../tri/pf_tri.vert ../tri/pf_tri.frag --depth-stencil --depth-func GEQUAL --depth-mask 0 --stencil NOTEQUAL,3,15,ZERO,INCR,DECR_WRAP,240 --stencil-back LEQUAL,7,255,INVERT,INCR_WRAP,KEEP,0
+cull_back ../tri/pf_tri.vert ../tri/pf_tri.frag --cull back
+cull_front_cw ../tri/pf_tri.vert ../tri/pf_tri.frag --cull front --front-face cw --depth-stencil --polygon-offset 1.5,2
+scissor ../tri/pf_tri.vert ../tri/pf_tri.frag --scissor 8,4,40,30 --viewport 4,2,50,58 --depth-range 0.25,0.75
+blend_const ../tri/pf_tri.vert ../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.5,0.5,0.5,0.25
+blend_const_alpha ../tri/pf_tri.vert ../tri/pf_tri.frag --blend-func CONSTANT_ALPHA,ONE_MINUS_CONSTANT_ALPHA --blend-color 0.1,0.2,0.3,0.6
+blend_alpha ../tri/pf_tri.vert ../tri/pf_tri.frag --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+blend_add ../tri/pf_tri.vert ../tri/pf_tri.frag --blend-func ONE,ONE
+color_mask ../tri/pf_tri.vert ../tri/pf_tri.frag --color-mask 1,0,1,0
+color_mask_off ../tri/pf_tri.vert ../tri/pf_tri.frag --color-mask 0,0,0,0 --depth-stencil
+points  ../tri/pf_tri.vert ../tri/pf_tri.frag --prim points
+lines   ../tri/pf_tri.vert ../tri/pf_tri.frag --prim lines --line-width 3
+indexed16 ../tri/pf_tri.vert ../tri/pf_tri.frag --indices u16:2,3,4,4,3,5
+indexed32 ../tri/pf_tri.vert ../tri/pf_tri.frag --indices u32:1,0,2,5,4,3 --prim lines
+occlusion ../tri/pf_tri.vert ../tri/pf_tri.frag --occlusion
+psiz psiz.vert ../tri/pf_tri.frag --prim points
+pair_tri psiz.vert ../tri/pf_tri.frag
+uniforms uniforms.vert uniforms.frag --uniform-values
+constant ../tri/pf_tri.vert ../tri/pf_tri.frag --constant-attrib col=0.25,0.5,0.75,1
+tls ../tri/pf_tri.vert tls.frag
+rgb565 ../tri/pf_tri.vert ../tri/pf_tri.frag --target rgb565
+rgb565_blend ../tri/pf_tri.vert ../tri/pf_tri.frag --target rgb565 --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA --depth-stencil
+xrgb8888 ../tri/pf_tri.vert ../tri/pf_tri.frag --target xrgb8888 --blend-func ONE,ONE
+clear ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only
+clear_zs ../tri/pf_tri.vert ../tri/pf_tri.frag --clear-only --depth-stencil
+interleaved ../tri/pf_tri.vert ../tri/pf_tri.frag --interleaved
+tex2d ../tri/pf_tri.vert tex2d.frag
+tex2d_mip ../tri/pf_tri.vert tex2d.frag --tex2d 8x8,4,LINEAR_MIPMAP_LINEAR,LINEAR,REPEAT,MIRRORED_REPEAT
+tex2d_mip_nearest ../tri/pf_tri.vert tex2d.frag --tex2d 16x4,5,NEAREST_MIPMAP_LINEAR,NEAREST,MIRRORED_REPEAT,REPEAT
+tex2d_npot ../tri/pf_tri.vert tex2d.frag --tex2d 6x5,1,LINEAR,LINEAR,CLAMP_TO_EDGE,CLAMP_TO_EDGE
+texcube ../tri/pf_tri.vert texcube.frag
+tex2d_vs tex2d_vs.vert ../tri/pf_tri.frag
+preload ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame
+preload_zs ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame --depth-stencil
+preload_rgb565 ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame --target rgb565
+preload_xrgb8888 ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame --target xrgb8888

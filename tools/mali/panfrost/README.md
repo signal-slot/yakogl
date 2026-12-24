@@ -46,6 +46,9 @@ bifrost_tri_tests.rs` writes them).
 | `pf_decode.c`, `tri_ref.sh`, `tri_ref.py`, `tri/tri_ref.allow` | Mesa's pandecode over `pf_tri`'s frame, compared with Mesa's own frame (below) |
 | `uapi_pins.c`, `uapi_pins.sh`, `uapi_pins.expected` | the C compiler's sizes, offsets, ioctl numbers and constants for the header, which the `uapi` tests compare with |
 | `job_ref.c`, `job_ref.sh`, `job_ref.expected` | Mesa's own packer for the `job` tests' cases, which those tests compare with |
+| `src/jm_walk.rs`, `src/bin/jm_ref_cut.rs` | the v7 job-chain walker that prints a frame as `path: value` lines, and the tool that cuts Mesa's dumped memory into an excerpt |
+| `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
+| `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
 
 ## Addresses are the kernel's
 
@@ -328,6 +331,12 @@ tag 3; Mesa's target is u-interleaved tiled; the clear colours.
   parts and descriptors against Mesa's, and its expected picture.
 - `tools/mali/panfrost/tri_ref.sh <shim work dir>`: `pf_tri`'s frame
   through Mesa's pandecode against Mesa's own (above).
+- `tools/mali/panfrost/jm_ref.sh <shim work dir> [--check] [scene...]`: draws the
+  scenes on Mesa's G31 drm-shim and rewrites their excerpts; `--check`
+  compares the run with the committed ones instead (the gate row
+  `mali-jm-ref`, a gap without `MESA_SHIM_WORK`). `cargo test --test
+  jm_ref` then compares jm with the excerpts and writes both walks to
+  `build/jm_ref/<scene>.{mesa,jm}.lines`.
 - `tools/mali/panfrost/uapi_pins.sh`: rebuilds the pins from the vendored
   header (host gcc; and aarch64 under qemu-aarch64 when
   `aarch64-linux-gnu-gcc` and `qemu-aarch64` are on `PATH`).
