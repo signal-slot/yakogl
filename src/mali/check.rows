@@ -21,6 +21,13 @@ row: clippy  yakogl-mali-isa yakogl-mali-genxml
 run: cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
 scope: local
 
+# The Bifrost (arch 7) instruction table, a crate of its own that reads no
+# feature and that nothing takes yet (src/shaderc/online/mali/bifrost_isa);
+# its tests are in the Mali row of the declared tests.
+row: clippy  yakogl-mali-bifrost-isa
+run: cargo clippy -p yakogl-mali-bifrost-isa --all-targets
+scope: local
+
 # The NanoPC-T6's Mali-G610 (`gpu-mali`), linted with every target of its
 # host feature set: the library and tests/ here, the back end's crate
 # below. The back end's tests are a row of tools/check.sh (every test that
