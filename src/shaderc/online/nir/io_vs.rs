@@ -457,23 +457,43 @@ fn build_attr_buf_write(b: &mut Builder, data: DefId, s: &VaryingSlot, arch: u32
     Ok(())
 }
 
-/// `pan_nir_lower_vs_outputs` (pan_nir_lower_vs_outputs.c:271-345) on
-/// Valhall with IDVS (arch 9 and up): each `store_output` becomes a store
+/// `build_attr_desc_write` (pan_nir_lower_vs_outputs.c:100-114), arch 6
+/// to 8: the attribute descriptor `base`'s address and conversion for the
+/// vertex and instance (`lea_attr_pan`), and a converting store of `data`
+/// there.
+fn build_attr_desc_write(b: &mut Builder, data: DefId, base: u32, src_type: AluType) -> R<()> {
+    let index = b.imm(32, base as u64)?;
+    let vertex_id = b.intrinsic(NirIntrinsic::LoadRawVertexIdPan, 0, 32, &[], &[])?;
+    let instance_id = b.intrinsic(NirIntrinsic::LoadInstanceId, 0, 32, &[], &[])?;
+    let ty = Ix::Set(NirIndex::SrcType, src_type.0 as i32);
+    let addr_cvt = b.intrinsic(NirIntrinsic::LeaAttrPan, 0, 32, &[index, vertex_id, instance_id], &[ty])?;
+    let xy = trim_vector(b, addr_cvt, 2)?;
+    let addr = b.alu(NirOp::Pack64_2x32, &[xy.into()])?;
+    let cvt = channel(b, addr_cvt, 2)?;
+    let comps = b.sh.def(data).comps;
+    b.intrinsic(NirIntrinsic::StoreGlobalCvtPan, comps, 0, &[data, addr, cvt], &[ty])?;
+    Ok(())
+}
+
+/// `pan_nir_lower_vs_outputs` (pan_nir_lower_vs_outputs.c:271-345) with
+/// IDVS: each `store_output` becomes a store
 /// to a function temporary `vs_out_tmp` per output (`gather_vs_outputs`,
 /// :204-269), and at the end of the impl, per output bucket used
 /// (position, attribute FIFO, varyings), an `if` on
 /// `load_shader_output_pan` holds the buffer stores of its outputs in
-/// layout order (`lower_vs_output_store`, :136-160, `build_attr_buf_write`).
+/// layout order (`lower_vs_output_store`, :136-160): `build_attr_buf_write`
+/// on Valhall (arch 9 and up), `build_attr_desc_write` on Bifrost (arch 6
+/// to 8, which has no extended FIFO to report, :294-305).
 ///
 /// `layout[i]` is the varying layout's slot at driver location `i`
 /// (`pan_varying_layout_slot_at`), `None` for an empty one.
 ///
-/// Refused by name: no IDVS or an arch before 9 (`build_attr_desc_write`
-/// and `build_store_output` make intrinsics the generated table does not
-/// have), an output of several slots or at an offset other than a
-/// constant 0, an output the layout does not hold, a partial store with a
-/// component other than 0 that fills the slot, a store of another base
-/// type than the slot's first one.
+/// Refused by name: no IDVS (`build_attr_desc_write` without the `if` on
+/// the variant, a variant this port does not make), an arch before 6
+/// (`build_store_output`), an output of several slots or at an offset other
+/// than a constant 0, an output the layout does not hold, a partial store
+/// with a component other than 0 that fills the slot, a store of another
+/// base type than the slot's first one.
 pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot>], has_idvs: bool) -> R<VsOutputs> {
     if sh.stage != Stage::Vertex {
         return Err(PassError::Refused {
@@ -481,10 +501,16 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             shape: "pan_nir_lower_vs_outputs on a fragment shader",
         });
     }
-    if arch < 9 || !has_idvs {
+    if !has_idvs {
         return Err(PassError::Refused {
             pass: "pan_nir_lower_vs_outputs",
             shape: "a vertex shader without IDVS (build_attr_desc_write)",
+        });
+    }
+    if arch < 6 {
+        return Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "an arch before 6 (build_store_output)",
         });
     }
     let mut variables = [VarId::NONE; PAN_MAX_VARYINGS];
@@ -603,7 +629,7 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
     if !progress {
         return Ok(VsOutputs::default());
     }
-    let out = VsOutputs { needs_extended_fifo: writes_extended_fifo(outputs_written, true) };
+    let out = VsOutputs { needs_extended_fifo: arch >= 9 && writes_extended_fifo(outputs_written, true) };
 
     let at = sh.after_impl();
     let mut b = Builder::at(sh, at);
@@ -625,7 +651,19 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             }
             /* lower_vs_output_store for view 0 */
             let data = load_var(&mut b, var)?;
-            build_attr_buf_write(&mut b, data, s, arch)?;
+            if arch >= 9 {
+                build_attr_buf_write(&mut b, data, s, arch)?;
+            } else {
+                /* nir_get_nir_type_for_glsl_type of the variable's type */
+                let ty = b.sh.var(var).ty;
+                let src_type = match ty.base {
+                    BaseType::Float16 => AluType::FLOAT16,
+                    BaseType::Float => AluType::FLOAT32,
+                    BaseType::Int => AluType::INT32,
+                    _ => AluType::UINT32,
+                };
+                build_attr_desc_write(&mut b, data, idx as u32, src_type)?;
+            }
         }
         b.pop_if(nif);
     }

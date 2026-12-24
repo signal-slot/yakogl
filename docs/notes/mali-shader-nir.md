@@ -716,6 +716,59 @@ named.
 Step 1 ports, by this list, about 30 Mesa passes (most small). The guards
 are the list of what M2, M3, M4, L and S14 must remove, one by one.
 
+### 5.6 Arch 7 (Bifrost, the Mali-G31): the forks
+
+Mesa 26.2.1 has one compiler for Bifrost and Valhall; it forks on
+`pan_arch(gpu_id)`. The pipeline takes the arch (`pipeline::Options::arch`,
+`FragmentOptions::arch`, kept in `Run::arch`) and follows every fork a
+GLSL ES 1.00 program reaches. Arch 7 gets `bifrost_nir_options_v6`
+(`pan_compiler.c:85-91`): it differs from the v9 table only in
+`lower_int64_options` and the `has_*dot_4x8` flags, which change no
+algebraic table (`gen_nir_tables.py --arch 7` makes the same tables; the gate
+row `mali-snir-tables` checks it).
+
+| Fork | Mesa (26.2.1) | Arch 7 in the pipeline |
+|---|---|---|
+| `nir_opt_if` with the phi flags in `bi_optimize_loop` | `bifrost_nir.c:259-265`, arch >= 9 only | not run (`loops.rs`) |
+| `bifrost_nir_opt_boolean_bitwise` | `bifrost_nir.c:346-348`, arch < 9; rules `bifrost_nir_algebraic.py:22-27` | run, table `snir/rules_bool_bitwise.rs` |
+| `pan_nir_lower_vertex_id` | `bifrost_nir.c:417-419`, arch <= 7 | guard: no `load_vertex_id` (no gl_VertexID in ES 2) |
+| `pan_nir_lower_image_64bit` / `pan_nir_lower_image_ms` | `bifrost_nir.c:873, 879` | guards (no images) |
+| `pan_nir_resize_varying_io` | `bifrost_nir.c:901-902`, arch >= 9 | not run |
+| `bi_should_idvs` | `bifrost_nir.c:1181-1183`: no IDVS below 9 with gl_PointSize | refused (`bi_should_idvs` guard) |
+| `panfrost_nir_lower_res_indices` | `pan_nir_lower_res_indices.c:263-269`: `mid_lower_res_indices` below 9 | guard: it moves only texel-buffer `txf` and images |
+| `pan_nir_lower_vs_outputs` | `pan_nir_lower_vs_outputs.c:153-160`, `build_attr_desc_write` `:100-114` | `lea_attr_pan` and `store_global_cvt_pan` (`io_vs.rs`) |
+| `pan_nir_lower_fs_inputs` | `pan_nir_lower_fs_inputs.c:56-100`: `LD_VAR` below 9 | `load_var_pan` / `load_var_flat_pan` of the `base`, the swizzle (`io_fs.rs`) |
+| `pan_nir_lower_tex` | `pan_nir_lower_tex.c:1110-1121`, `bi_lower_tex_instr` | `texs_2d_pan`, `texs_cube_pan`, `texc0/1/2_pan` for 2D and cube `tex`/`txb`/`txl` (`pan_lower_tex.rs`) |
+| `pan_nir_fuse_io_cvt` | `pan_nir_fuse_io_cvt.c:53-73`: `load_var_pan` (mediump), `load_var_flat_pan` | ported (`fuse_io_cvt.rs`) |
+
+Left out, refused by name: a vertex shader writing gl_PointSize (its
+single `BI_IDVS_NONE` variant), the texture forms ES 2 has not (fetch,
+gather, gradient, LOD query, shadow, array, 3D, texel offsets) and a flat
+integer varying whose uses all convert (the fusion changes the varying
+layout's type). The Valhall selection (`snir/select.rs`) refuses a shader
+the pipeline lowered below arch 9 (`Shader::lowered_for`): there is no
+Bifrost back end.
+
+Two facts of the shared path showed first on arch 7, where flat inputs
+are `load_var_flat_pan` and the vertex outputs build their own
+`load_instance_id`: `bi_fp32_varying_mask` holds the flat inputs as well
+as the texture coordinates (`bifrost_nir.c:491-496`; a flat mediump input
+stays 32-bit through `nir_lower_mediump_io`), and a system value's load
+has `num_components` 0 when its size is fixed (`nir_load_system_value`,
+`nir_builder.c:473-487`), so that `nir_opt_cse` joins it with the one
+`build_attr_desc_write` makes.
+
+The arch-7 references are `tools/mali/testdata/v7/`, drawn by
+`tools/mali/nir_refs.sh --gpu g31` (the option set the G610's words pick, then
+the two G31 draws); the pipeline's tests `the_pipeline_on_the_arch_7_references`
+and `the_fragment_pipeline_on_the_arch_7_references` compare with them, and
+the gate row `mali-nir-refs-v7` draws them again. `alu_ifphibool` is the
+pair the `nir_opt_if` fork shows on: an `if` that keeps its look-ups and a
+`bool` phi of `true` and `false`, which Mesa folds on the G610 and not on
+the G31; with `nir_opt_if` run on arch 7 its fragment shader differs.
+`SNIR_V7_TEXTS` points the two tests at another directory of such texts,
+for a sweep over more pairs than are committed.
+
 ## 6. The bridge to `emit.rs` and the back half
 
 ### 6.1 What the back half takes today from the walks

@@ -17,7 +17,7 @@ use super::super::io_link::{self, VaryingLink};
 use super::super::link_uniforms;
 use super::super::link_varyings;
 use super::super::lower_packed_varyings;
-use super::super::lower_samplers::{self, Bindings};
+use super::super::lower_samplers;
 use super::super::opt_constant_folding;
 use super::super::opt_cse;
 use super::super::opt_dce;
@@ -37,7 +37,7 @@ use super::{refuse, Run, Trace, R};
 /// learns from it whether the vertex shader is refused before the link.
 pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     if vs.stage != Stage::Vertex {
         return refuse("pipeline::vertex_at_link", "a fragment shader");
     }
@@ -52,7 +52,7 @@ pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
 #[cfg(test)]
 pub fn link_opts(sh: &mut Shader, trace: Trace) -> R<()> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     reachable_only(sh)?;
     gl_nir_opts(&mut run, sh, 3)
 }
@@ -61,7 +61,7 @@ pub fn link_opts(sh: &mut Shader, trace: Trace) -> R<()> {
 /// `nir_opt_varyings` ([`fragment`]'s first part, no trace).
 pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     if fs.stage != Stage::Fragment {
         return refuse("pipeline::fragment_at_link", "a vertex shader");
     }

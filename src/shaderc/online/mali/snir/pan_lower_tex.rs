@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2026 Collabora, Ltd.
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_tex.c (va_lower_tex, build_cube_desc,
-//    va_tex_handle)
+//    va_tex_handle, bi_lower_texs, bi_lower_tex, build_bi_texc)
 // Upstream-Copyright: Copyright (C) 2026 Collabora, Ltd.
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
@@ -34,12 +34,23 @@
 //! fetch, a `tg4`, a run-time texture or sampler index (wide indices), a
 //! texel offset or multisample index, a `txf` at a run-time LOD, a
 //! gradient (`build_va_gradient_desc` makes a `gradient_pan` look-up).
+//!
+//! Below arch 9 (Bifrost, the Mali-G31) it is `bi_lower_tex_instr`
+//! (:1060-1090) instead: a `tex` or `txl` of LOD 0 on a 2D or cube map
+//! with small indices becomes `texs_2d_pan` or `texs_cube_pan`
+//! (`bi_lower_texs`, :202-277), every other look-up `texc0_pan`,
+//! `texc1_pan` or `texc2_pan` with a `bifrost_texture_operation`
+//! descriptor (`bi_lower_tex`, :488-625, `build_bi_texc`, :328-420).
+//! Refused by name there besides the forms above: a fetch or gather
+//! (`BIFROST_TEX_OP_FETCH`), a shadow, array, 1D, 3D or multisample
+//! look-up, a texel offset, an integer look-up.
 
 use super::io_vs::imm_float_n;
-use super::nir_builder::{channel, scalar_chase_movs, vec};
+use super::lower_tex;
+use super::nir_builder::{channel, scalar_chase_movs, trim_vector, vec};
 use super::{
-    metadata, Builder, Cursor, DefId, InstrId, Kind, NirIntrinsic, NirOp, PassError, SamplerDim, Shader, TexOp,
-    TexSrcType,
+    metadata, AluType, Builder, Cursor, DefId, InstrId, Ix, Kind, NirIndex, NirIntrinsic, NirOp, PassError, SamplerDim,
+    Shader, TexOp, TexSrcType,
 };
 
 const PASS: &str = "pan_nir_lower_tex";
@@ -81,8 +92,11 @@ fn not_ported(sh: &Shader, i: InstrId, n: u32, arch: u32) -> Option<&'static str
     if t.dim == SamplerDim::Buf {
         return Some("a texel buffer fetch (va_lower_txf_buf)");
     }
+    if arch < 9 {
+        return bi_not_ported(sh, i, n, arch);
+    }
     if !(9..11).contains(&arch) {
-        return Some("an arch other than v9 and v10");
+        return Some("an arch other than v6 to v10");
     }
     let mut lod = None;
     for s in sh.instr_srcs(i) {
@@ -123,10 +137,8 @@ fn const_component(sh: &Shader, d: DefId) -> Option<u64> {
     }
 }
 
-/// `build_cube_coord2_face` (:68-115) and `build_cube_desc` (:117-134):
-/// the cube map descriptor's two words, S with the face in its top three
-/// bits and T.
-fn build_cube_desc(b: &mut Builder, coord: DefId) -> R<DefId> {
+/// `build_cube_coord2_face` (:68-115): the cube map's S, T and face.
+fn build_cube_coord2_face(b: &mut Builder, coord: DefId) -> R<DefId> {
     let x = channel(b, coord, 0)?;
     let y = channel(b, coord, 1)?;
     let z = channel(b, coord, 2)?;
@@ -144,7 +156,13 @@ fn build_cube_desc(b: &mut Builder, coord: DefId) -> R<DefId> {
     let half = b.imm_f32(0.5)?;
     let t = b.alu(NirOp::Ffma, &[t.into(), fma1.into(), half.into()])?;
     let t = b.alu(NirOp::Fsat, &[t.into()])?;
-    let coord2_face = vec(b, &[s, t, face])?;
+    Ok(vec(b, &[s, t, face])?)
+}
+
+/// `build_cube_desc` (:117-134): the cube map descriptor's two words, S
+/// with the face in its top three bits and T.
+fn build_cube_desc(b: &mut Builder, coord: DefId) -> R<DefId> {
+    let coord2_face = build_cube_coord2_face(b, coord)?;
     let s = channel(b, coord2_face, 0)?;
     let t = channel(b, coord2_face, 1)?;
     let face = channel(b, coord2_face, 2)?;
@@ -300,8 +318,288 @@ fn va_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
     Ok(())
 }
 
-/// `pan_nir_lower_tex` (:1109-1122) on v9 and up: true when a look-up was
-/// lowered. `arch` is `pan_arch(gpu_id)`.
+// ---- Bifrost (arch 6 to 8) ----
+
+/// `enum bifrost_tex_op`, `bifrost_lod_mode`, `bifrost_texture_format`,
+/// `bifrost_index` (bifrost.h:390-455).
+const BIFROST_TEX_OP_TEX: u32 = 7;
+const BIFROST_LOD_MODE_EXPLICIT: u32 = 4;
+const BIFROST_LOD_MODE_BIAS: u32 = 5;
+const BIFROST_LOD_MODE_ZERO: u32 = 6;
+const BIFROST_LOD_MODE_COMPUTE: u32 = 7;
+const BIFROST_TEXTURE_FORMAT_F16: u32 = 0;
+const BIFROST_TEXTURE_FORMAT_F32: u32 = 4;
+const BIFROST_INDEX_IMMEDIATE_SHARED: u32 = 0;
+const BIFROST_INDEX_IMMEDIATE_SAMPLER: u32 = 1;
+const BIFROST_INDEX_IMMEDIATE_TEXTURE: u32 = 2;
+const BIFROST_INDEX_REGISTER: u32 = 3;
+const BIFROST_TEXTURE_OPERATION_SINGLE: u32 = 3;
+
+/// `struct bifrost_texture_operation` (bifrost.h:484-532) as its fields.
+#[derive(Clone, Copy, Default)]
+struct BiTexOp {
+    sampler_index_or_mode: u32,
+    index: u32,
+    immediate_indices: bool,
+    op: u32,
+    dimension: u32,
+    lod_or_fetch: u32,
+    format: u32,
+    mask: u32,
+}
+
+impl BiTexOp {
+    /// The packed word: bits 0-3, 4-10, 11, 12-14, (15, 16, 17 not set
+    /// here), 18-19, 20-22, (23), 24-27, 28-31.
+    fn packed(self) -> u32 {
+        (self.sampler_index_or_mode & 0xf)
+            | (self.index & 0x7f) << 4
+            | (self.immediate_indices as u32) << 11
+            | (self.op & 7) << 12
+            | (self.dimension & 3) << 18
+            | (self.lod_or_fetch & 7) << 20
+            | (self.format & 0xf) << 24
+            | (self.mask & 0xf) << 28
+    }
+}
+
+/// `struct pan_bi_tex_flags` (pan_nir.h:215-221) as its bits.
+fn bi_tex_flags(explicit_lod: bool, sampler_idx: u32, texture_idx: u32) -> i32 {
+    ((explicit_lod as u32) << 1 | (sampler_idx & 0xff) << 16 | (texture_idx & 0xff) << 24) as i32
+}
+
+/// The refusal for look-up `i` (texture `n`) below arch 9.
+fn bi_not_ported(sh: &Shader, i: InstrId, n: u32, arch: u32) -> Option<&'static str> {
+    let t = sh.tex(n);
+    if arch < 6 {
+        return Some("an arch before v6 (Midgard)");
+    }
+    match t.op {
+        TexOp::Tex | TexOp::Txb | TexOp::Txl => {}
+        TexOp::Txd => return Some("a gradient (build_bi_gradient_desc)"),
+        TexOp::Txf | TexOp::TxfMs | TexOp::Tg4 => return Some("a fetch or gather (BIFROST_TEX_OP_FETCH)"),
+        TexOp::Lod => return Some("a lod query (bi_lower_lod)"),
+        _ => return None,
+    }
+    if t.dim == SamplerDim::Buf {
+        return Some("a texel buffer fetch (bi_lower_txf_buf)");
+    }
+    if !matches!(t.dim, SamplerDim::D2 | SamplerDim::Cube | SamplerDim::External | SamplerDim::Rect) {
+        return Some("a look-up other than 2D or cube");
+    }
+    if t.is_array || t.is_shadow {
+        return Some("an array or shadow look-up");
+    }
+    if !matches!(t.dest_type, AluType::FLOAT16 | AluType::FLOAT32) {
+        return Some("a look-up other than of a 16- or 32-bit float");
+    }
+    for s in sh.instr_srcs(i) {
+        match sh.src(s).tex_src_type {
+            TexSrcType::Coord | TexSrcType::Bias | TexSrcType::MinLod | TexSrcType::Lod => {}
+            TexSrcType::TextureOffset | TexSrcType::SamplerOffset => {
+                return Some("a texture or sampler index at a run-time offset")
+            }
+            TexSrcType::Offset | TexSrcType::MsIndex => return Some("a texel offset or multisample index"),
+            TexSrcType::Comparator => return Some("an array or shadow look-up"),
+            _ => return Some("a texture source steal_tex_srcs does not take"),
+        }
+    }
+    let coord = sh.tex_src_index(i, TexSrcType::Coord).map(|k| sh.src_def(sh.instr_src(i, k)));
+    if coord.is_none_or(|c| sh.def(c).bits != 32) {
+        return Some("a coordinate of other than 32 bits");
+    }
+    None
+}
+
+/// `bi_lower_texs` (:202-277): a `tex` or `txl` of LOD 0 that TEXS takes
+/// becomes `texs_2d_pan` or `texs_cube_pan`; false (nothing changed) for
+/// another.
+fn bi_lower_texs(sh: &mut Shader, i: InstrId, n: u32) -> R<bool> {
+    let t = *sh.tex(n);
+    if t.dest_type != AluType::FLOAT32 && t.dest_type != AluType::FLOAT16 {
+        return Ok(false);
+    }
+    if t.is_shadow || t.is_array {
+        return Ok(false);
+    }
+    let cube = match t.dim {
+        SamplerDim::D2 | SamplerDim::External | SamplerDim::Rect => false,
+        /* LOD can't be specified with TEXS_CUBE */
+        SamplerDim::Cube if t.op != TexOp::Txl => true,
+        _ => return Ok(false),
+    };
+    let mut coord = DefId::NONE;
+    for s in sh.instr_srcs(i) {
+        match sh.src(s).tex_src_type {
+            TexSrcType::Coord => coord = sh.src_def(s),
+            TexSrcType::Lod => {
+                /* nir_src_is_zero */
+                let d = sh.src_def(s);
+                if sh.def(d).comps != 1 || const_component(sh, d) != Some(0) {
+                    return Ok(false);
+                }
+            }
+            _ => return Ok(false),
+        }
+    }
+    let max_index = if cube { 3 } else { 7 };
+    if t.sampler_index >= max_index || t.texture_index >= max_index {
+        return Ok(false);
+    }
+    let flags = bi_tex_flags(t.op == TexOp::Txl, t.sampler_index, t.texture_index);
+    let def = sh.instr(i).def;
+    let bits = sh.def(def).bits;
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+    let ix = [Ix::Set(NirIndex::DestType, t.dest_type.0 as i32), Ix::Set(NirIndex::Flags, flags)];
+    let res = if cube {
+        let c = build_cube_coord2_face(&mut b, coord)?;
+        /* the arguments, right to left (GCC) */
+        let face = channel(&mut b, c, 2)?;
+        let t_ = channel(&mut b, c, 1)?;
+        let s_ = channel(&mut b, c, 0)?;
+        b.intrinsic(NirIntrinsic::TexsCubePan, 0, bits, &[s_, t_, face], &ix)?
+    } else {
+        let y = channel(&mut b, coord, 1)?;
+        let x = channel(&mut b, coord, 0)?;
+        b.intrinsic(NirIntrinsic::Texs2dPan, 0, bits, &[x, y], &ix)?
+    };
+    sh.def_rewrite_uses(def, res);
+    sh.instr_remove(i);
+    Ok(true)
+}
+
+/// `build_bi_texc` (:328-420) with constant indices (`steal_tex_srcs`'
+/// `combine_index` without an offset) and the staging words `sr`.
+#[allow(clippy::too_many_arguments)]
+fn build_bi_texc(
+    b: &mut Builder,
+    dest_type: AluType,
+    tex_idx: DefId,
+    samp_idx: DefId,
+    dim: SamplerDim,
+    coord_xy: DefId,
+    mut desc: BiTexOp,
+    explicit_lod: bool,
+    sr: &[DefId],
+) -> R<DefId> {
+    let flags = bi_tex_flags(explicit_lod, 0, 0);
+    desc.dimension = if dim == SamplerDim::Cube { 0 } else { 2 };
+    desc.format = if dest_type.size() == 16 { BIFROST_TEXTURE_FORMAT_F16 } else { BIFROST_TEXTURE_FORMAT_F32 };
+    let coord_x = channel(b, coord_xy, 0)?;
+    let coord_y = if b.sh.def(coord_xy).comps > 1 { channel(b, coord_xy, 1)? } else { b.imm(32, 0)? };
+    let imm_tex = const_component(b.sh, tex_idx).map_or(u32::MAX, |v| v as u32);
+    let imm_samp = const_component(b.sh, samp_idx).map_or(u32::MAX, |v| v as u32);
+    let (mut tex_reg, mut samp_reg) = (Some(tex_idx), Some(samp_idx));
+    if imm_tex < 128 && imm_samp < 16 {
+        desc.immediate_indices = true;
+        desc.sampler_index_or_mode = imm_samp;
+        desc.index = imm_tex;
+        (tex_reg, samp_reg) = (None, None);
+    } else if imm_tex == imm_samp && imm_tex < 128 {
+        desc.sampler_index_or_mode = BIFROST_INDEX_IMMEDIATE_SHARED | BIFROST_TEXTURE_OPERATION_SINGLE << 2;
+        desc.index = imm_tex;
+        (tex_reg, samp_reg) = (None, None);
+    } else if imm_tex < 128 {
+        desc.sampler_index_or_mode = BIFROST_INDEX_IMMEDIATE_TEXTURE | BIFROST_TEXTURE_OPERATION_SINGLE << 2;
+        desc.index = imm_tex;
+        tex_reg = None;
+    } else if imm_samp < 16 {
+        desc.sampler_index_or_mode = BIFROST_INDEX_IMMEDIATE_SAMPLER | BIFROST_TEXTURE_OPERATION_SINGLE << 2;
+        desc.index = imm_samp;
+        samp_reg = None;
+    } else {
+        desc.sampler_index_or_mode = BIFROST_INDEX_REGISTER | BIFROST_TEXTURE_OPERATION_SINGLE << 2;
+    }
+    let mut all = [DefId::NONE; 8];
+    let mut count = sr.len();
+    all[..count].copy_from_slice(sr);
+    for r in [samp_reg, tex_reg].into_iter().flatten() {
+        all[count] = r;
+        count += 1;
+    }
+    let bits = dest_type.size();
+    let ix = [Ix::Set(NirIndex::DestType, dest_type.0 as i32), Ix::Set(NirIndex::Flags, flags)];
+    /* the arguments, right to left (GCC): the staging vectors, then the
+     * descriptor */
+    Ok(if count == 0 {
+        let d = b.imm(32, desc.packed() as u64)?;
+        b.intrinsic(NirIntrinsic::Texc0Pan, 0, bits, &[coord_x, coord_y, d], &ix)?
+    } else if count <= 4 {
+        let v = vec(b, &all[..count])?;
+        let d = b.imm(32, desc.packed() as u64)?;
+        b.intrinsic(NirIntrinsic::Texc1Pan, 0, bits, &[coord_x, coord_y, d, v], &ix)?
+    } else {
+        let v1 = vec(b, &all[4..count])?;
+        let v0 = vec(b, &all[..4])?;
+        let d = b.imm(32, desc.packed() as u64)?;
+        b.intrinsic(NirIntrinsic::Texc2Pan, 0, bits, &[coord_x, coord_y, d, v0, v1], &ix)?
+    })
+}
+
+/// `bi_lower_tex` (:488-625) for the forms [`bi_not_ported`] lets through:
+/// a 2D or cube `tex`, `txb` or `txl`, its LOD word the only staging one.
+fn bi_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
+    if !lower_tex::need_sampler(sh.tex(n).op) {
+        sh.tex_mut(n).sampler_index = 0;
+    }
+    let mut desc = BiTexOp { mask: sh.def_components_read(sh.instr(i).def), ..BiTexOp::default() };
+    /* steal_tex_srcs (:34-66) */
+    let mut srcs = [(TexSrcType::None, DefId::NONE); 8];
+    let count = sh.tex_clear_srcs(i, &mut srcs)?;
+    let find = |t: TexSrcType| srcs[..count].iter().find(|s| s.0 == t).map(|s| s.1);
+    let (coord, lod, bias, min_lod) =
+        (find(TexSrcType::Coord), find(TexSrcType::Lod), find(TexSrcType::Bias), find(TexSrcType::MinLod));
+    let Some(coord) = coord else {
+        return Err(PassError::Refused { pass: PASS, shape: "a look-up without a coordinate" });
+    };
+    let tex = *sh.tex(n);
+    let def = sh.instr(i).def;
+    let explicit_lod = !lower_tex::has_implicit_derivative(sh, n);
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+    let tex_h = b.imm(32, tex.texture_index as u64)?;
+    let samp_h = b.imm(32, tex.sampler_index as u64)?;
+
+    let coord_comps = tex.coord_components - tex.is_array as u8;
+    let coord_xy = if tex.dim == SamplerDim::Cube {
+        build_cube_desc(&mut b, coord)?
+    } else {
+        trim_vector(&mut b, coord, coord_comps.min(2))?
+    };
+    desc.op = BIFROST_TEX_OP_TEX;
+    let mut sr = [DefId::NONE; 1];
+    let mut sr_count = 0;
+    if let Some(l) = lod {
+        if const_component(b.sh, l) == Some(0) {
+            desc.lod_or_fetch = BIFROST_LOD_MODE_ZERO;
+        } else {
+            desc.lod_or_fetch = BIFROST_LOD_MODE_EXPLICIT;
+            let fixed = build_sfixed_8_8(&mut b, l)?;
+            sr[0] = u2u32(&mut b, fixed)?;
+            sr_count = 1;
+        }
+    } else if bias.is_some() || min_lod.is_some() {
+        desc.lod_or_fetch = BIFROST_LOD_MODE_BIAS;
+        sr[0] = build_lod_bias_clamp(&mut b, bias, min_lod)?;
+        sr_count = 1;
+    } else {
+        desc.lod_or_fetch = BIFROST_LOD_MODE_COMPUTE;
+    }
+    let bits = b.sh.def(def).bits;
+    let dest_type = AluType(tex.dest_type.base().0 | bits);
+    let mut res =
+        build_bi_texc(&mut b, dest_type, tex_h, samp_h, tex.dim, coord_xy, desc, explicit_lod, &sr[..sr_count])?;
+    let comps = b.sh.def(def).comps;
+    if comps < b.sh.def(res).comps {
+        res = trim_vector(&mut b, res, comps)?;
+    }
+    sh.def_rewrite_uses(def, res);
+    sh.instr_remove(i);
+    Ok(())
+}
+
+/// `pan_nir_lower_tex` (:1109-1122): true when a look-up was lowered.
+/// `arch` is `pan_arch(gpu_id)`: `va_lower_tex_instr` on v9 and up,
+/// `bi_lower_tex_instr` (:1060-1090) on v6 to v8.
 pub fn pan_nir_lower_tex(sh: &mut Shader, arch: u32) -> R<bool> {
     let mut blk = sh.start_block();
     while !blk.is_none() {
@@ -315,6 +613,17 @@ pub fn pan_nir_lower_tex(sh: &mut Shader, arch: u32) -> R<bool> {
         blk = sh.block_cf_tree_next(blk);
     }
     /* nir_shader_tex_pass (nir_builder.h), nir_metadata_none */
+    if arch < 9 {
+        return super::nir_builder::instructions_pass::<PassError>(sh, metadata::NONE, &mut |sh, i| {
+            let Kind::Tex(n) = sh.instr(i).kind else { return Ok(false) };
+            let op = sh.tex(n).op;
+            match op {
+                TexOp::Tex | TexOp::Txl if bi_lower_texs(sh, i, n)? => Ok(true),
+                TexOp::Tex | TexOp::Txl | TexOp::Txb => bi_lower_tex(sh, i, n).map(|()| true),
+                _ => Ok(false),
+            }
+        });
+    }
     let progress = super::nir_builder::instructions_pass::<PassError>(sh, metadata::NONE, &mut |sh, i| {
         let Kind::Tex(n) = sh.instr(i).kind else { return Ok(false) };
         if !matches!(sh.tex(n).op, TexOp::Tex | TexOp::Txb | TexOp::Txl | TexOp::Txd | TexOp::Txf | TexOp::TxfMs) {

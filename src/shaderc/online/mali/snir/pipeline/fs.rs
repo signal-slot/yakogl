@@ -51,7 +51,7 @@ use super::super::opt_move_to_top;
 use super::super::opt_undef;
 use super::super::opt_varyings;
 use super::super::remove_dead_variables;
-use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType};
+use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType, VarId};
 use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
 use super::guards_io::{no_builtin_input, no_noperspective_load, no_sample_mask_store};
 use super::guards_vars::no_constant_local_array;
@@ -145,7 +145,7 @@ pub fn fragment_and_layout(
     trace: Trace,
 ) -> R<LinkedFragment> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, opts.arch);
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment", "a vertex shader");
     }
@@ -155,7 +155,7 @@ pub fn fragment_and_layout(
     let layout = match vs {
         Some(vs) => {
             let mut none: Trace = None;
-            let mut vrun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+            let mut vrun = Run::new(&mut none, opts.arch);
             if vs.stage != Stage::Vertex {
                 return refuse("pipeline::fragment", "a vertex shader that is not one");
             }
@@ -192,6 +192,7 @@ pub fn fragment_and_layout(
     let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
+    sh.lowered_for = Some(opts.arch);
     Ok(LinkedFragment { info, layout, samplers: run.samplers, origins })
 }
 
@@ -331,7 +332,14 @@ fn fs_compile(
     run.guard(sh, "nir_lower_texcoord_replace_late", no_builtin_input)?;
     /* lower_sample_mask_writes (pan_shader.c:66-91) */
     run.guard(sh, "nir_shader_intrinsics_pass", no_sample_mask_store)?;
-    run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    if run.arch >= 9 {
+        run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    } else {
+        /* mid_lower_res_indices (pan_nir_lower_res_indices.c:38-121) moves
+         * only a texel buffer's txf and the image accesses, which
+         * pan_nir_lower_tex and the image guards refuse */
+        run.guard(sh, "panfrost_nir_lower_res_indices", not_in_the_table)?;
+    }
 
     let layout = match varying_layout {
         Some(l) => l,
@@ -348,9 +356,9 @@ fn fs_compile(
     run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
     run.pass(sh, "nir_lower_frag_coord_to_pixel_coord", lower_frag_coord::nir_lower_frag_coord_to_pixel_coord)?;
     run.pass(sh, "pan_nir_lower_var_special_pan", lower_frag_coord::pan_nir_lower_var_special_pan)?;
-    /* bi_fp32_varying_mask: the flat inputs (none here) and the texture
-     * coordinates stay 32-bit */
-    let fp32 = texcoord_varyings(sh);
+    /* bi_fp32_varying_mask: the flat inputs and the texture coordinates
+     * stay 32-bit */
+    let fp32 = flat_varyings(sh) | texcoord_varyings(sh);
     run.pass(sh, "nir_lower_mediump_io", |sh| {
         lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !fp32)
     })?;
@@ -397,6 +405,27 @@ fn outputs_written(sh: &Shader) -> u64 {
     });
     written
 }
+
+/// The flat inputs' part of `bi_fp32_varying_mask` (bifrost_nir.c:
+/// 491-496): a bit per slot of each `INTERP_MODE_FLAT` input variable
+/// (`glsl_count_attribute_slots`, the vec4 slots of ES 2's types).
+fn flat_varyings(sh: &Shader) -> u64 {
+    let mut mask = 0u64;
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::SHADER_IN && var.interpolation == INTERP_MODE_FLAT && (0..64).contains(&var.location) {
+            for s in 0..io_link::type_size_vec4(var.ty) {
+                if let Some(bit) = 1u64.checked_shl(var.location as u32 + s) {
+                    mask |= bit;
+                }
+            }
+        }
+    }
+    mask
+}
+
+/// `INTERP_MODE_FLAT` (shader_enums.h).
+const INTERP_MODE_FLAT: u8 = 2;
 
 /// The texture coordinates' part of `bi_fp32_varying_mask`
 /// (bifrost_nir.c:449-503): the varyings a look-up reads as its whole

@@ -1,0 +1,72 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+16x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+16 %2 = fmul %1.y, %1.z
+16 %3 = fmul %1.z, %1.w
+16x2 %4 = vec2 %2, %3
+16 %5 = load_const (0x3800 = 0.500000)
+16x2 %6 = vec2 %1.w, %5 (0x3800)
+16x2 %7 = vec2 %5 (0x3800), %1.y
+16x2 %8 = ffma %6, %7, %4
+16x2 %9 = load_const (0x3400, 0x3000) = (0.250000, 0.125000)
+16x2 %10 = fmul %1.yy, %9 (0.250000, 0.125000)
+16x2 %11 = fmul %1.zz, %9 (0.250000, 0.125000)
+16x2 %12 = vec2 %10.x, %11.x
+16x2 %13 = fneg %12
+16x2 %14 = ffma %8, %5 (0.500000).xx, %13
+16x2 %15 = vec2 %5 (0x3800), %1.w
+16 %16 = load_const (0x3000 = 0.125000)
+16x2 %17 = ffma %15, %16 (0.125000).xx, %14
+16x2 %18 = vec2 %11.y, %10.y
+16x2 %19 = ffma %8, %5 (0.500000).xx, %18
+16x2 %20 = fneg %6
+16 %21 = load_const (0x3400 = 0.250000)
+16x2 %22 = ffma %20, %21 (0.250000).xx, %19
+16 %23 = fmul %17.x, %17.y
+16 %24 = fmul %17.y, %22.x
+16 %25 = fmul %22.x, %22.y
+16x2 %26 = load_const (0x3800, 0x3400) = (0.500000, 0.250000)
+16x2 %27 = fmul %1.yy, %26 (0.500000, 0.250000)
+16x2 %28 = load_const (0x3800, 0x3400) = (0.500000, 0.250000)
+16x2 %29 = fmul %1.zz, %28 (0.500000, 0.250000)
+16x2 %30 = vec2 %27.x, %29.x
+16x2 %31 = vec2 %23, %24
+16x2 %32 = fadd %31, %30
+16 %33 = ffma %1.w, %5 (0.500000), %25
+16x2 %34 = fsat %32 // preserve:inf,nan
+16 %35 = fsat %33 // preserve:inf,nan
+16x2 %36 = vec2 %21 (0x3400), %1.w
+16x2 %37 = fmul %36, %5 (0.500000).xx
+16x2 %38 = vec2 %29.x, %27.x
+16x2 %39 = ffma %1.wz, %1.wz, %38
+16x2 %40 = vec2 %1.y, %21 (0x3400)
+16x2 %41 = ffma %40, %40, %37
+16x2 %42 = fmul %1.wz, %16 (0.125000).xx
+16x2 %43 = fneg %42
+16x2 %44 = ffma %39, %40, %43
+16x2 %45 = ffma %36, %21 (0.250000).xx, %44
+16x2 %46 = vec2 %29.y, %27.y
+16x2 %47 = ffma %41, %1.wz, %46
+16x2 %48 = fneg %40
+16x2 %49 = ffma %48, %16 (0.125000).xx, %47
+16x2 %50 = fmul %45.yx, %21 (0.250000).xx
+16x2 %51 = fmul %49, %21 (0.250000).xx
+16x2 %52 = vec2 %50.x, %51.x
+16x2 %53 = fadd %45, %52
+16 %54 = fadd %49.x, %51.y
+16x2 %55 = fsat %53 // preserve:inf,nan
+16 %56 = fsat %54 // preserve:inf,nan
+16 %57 = flt_pan %5 (0.500000), %1.x // preserve:inf
+16x2 %58 = bcsel_pan %57.xx, %34, %55
+16 %59 = bcsel_pan %57, %35, %56
+32 %60 = @load_cumulative_coverage_pan
+16 %61 = load_const (0x3c00 = 15360)
+32 %62 = @atest_pan (%60, %61 (0x3c00))
+64 %63 = @load_blend_descriptor_pan (base=0)
+16x4 %64 = vec4 %58.x, %58.y, %59, %61 (0x3c00)
+@blend_pan (%62, %63, %64) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
