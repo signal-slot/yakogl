@@ -1,0 +1,263 @@
+block0 {
+32      %297 = MOV.i32 r60
+32      %3 = ICMP.s32.m1.lt u2, #0x2
+        BRANCHZ.i16.eq %3^.h00, #0x0 -> block5
+} -> block5 block1 
+
+block1 {
+32      %5 = ICMP.s32.m1.lt u2, #0x1
+        BRANCHZ.i16.eq %5^.h00, #0x0 -> block3
+} -> block3 block2  from block0
+
+block2 {
+32x4    %7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+32      %212, %213, %214, %215 = SPLIT.i32 %7^
+        JUMP #0x0 -> block4
+} -> block4  from block1
+
+block3 {
+32x4    %13 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+32      %216, %217, %218, %219 = SPLIT.i32 %13^
+} -> block4  from block1
+
+block4 {
+32      %18 = PHI %212, %216 
+32      %19 = PHI %213, %217 
+32      %20 = PHI %214, %218 
+32      %21 = PHI %215, %219 
+        JUMP #0x0 -> block9
+} -> block9  from block2 block3
+
+block5 {
+32      %23 = ICMP.s32.m1.lt u2, #0x3
+        BRANCHZ.i16.eq %23^.h00, #0x0 -> block7
+} -> block7 block6  from block0
+
+block6 {
+32x4    %25 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+32      %221, %222, %223, %224 = SPLIT.i32 %25^
+        JUMP #0x0 -> block8
+} -> block8  from block5
+
+block7 {
+32x4    %31 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+32      %225, %226, %227, %228 = SPLIT.i32 %31^
+} -> block8  from block5
+
+block8 {
+32      %36 = PHI %221, %225 
+32      %37 = PHI %222, %226 
+32      %38 = PHI %223, %227 
+32      %39 = PHI %224, %228 
+} -> block9  from block6 block7
+
+block9 {
+32      %40 = PHI %18, %36 
+32      %41 = PHI %19, %37 
+32      %42 = PHI %20, %38 
+32      %43 = PHI %21, %39 
+32      %44 = V2F32_TO_V2F16 %40^, %40
+32      %45 = V2F32_TO_V2F16 %41^, %41
+32      %46 = V2F32_TO_V2F16 %42^, %42
+32      %47 = V2F32_TO_V2F16 %43^, %43
+32      %50 = ICMP.s32.m1.lt u2[1], #0x2
+        BRANCHZ.i16.eq %50^.h00, #0x0 -> block14
+} -> block14 block10  from block4 block8
+
+block10 {
+32      %52 = ICMP.s32.m1.lt u2[1], #0x1
+        BRANCHZ.i16.eq %52^.h00, #0x0 -> block12
+} -> block12 block11  from block9
+
+block11 {
+32x4    %54 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+32      %232, %233, %234, %235 = SPLIT.i32 %54^
+        JUMP #0x0 -> block13
+} -> block13  from block10
+
+block12 {
+32x4    %60 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+32      %236, %237, %238, %239 = SPLIT.i32 %60^
+} -> block13  from block10
+
+block13 {
+32      %65 = PHI %232, %236 
+32      %66 = PHI %233, %237 
+32      %67 = PHI %234, %238 
+32      %68 = PHI %235, %239 
+        JUMP #0x0 -> block18
+} -> block18  from block11 block12
+
+block14 {
+32      %70 = ICMP.s32.m1.lt u2[1], #0x3
+        BRANCHZ.i16.eq %70^.h00, #0x0 -> block16
+} -> block16 block15  from block9
+
+block15 {
+32x4    %72 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+32      %241, %242, %243, %244 = SPLIT.i32 %72^
+        JUMP #0x0 -> block17
+} -> block17  from block14
+
+block16 {
+32x4    %78 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+32      %245, %246, %247, %248 = SPLIT.i32 %78^
+} -> block17  from block14
+
+block17 {
+32      %83 = PHI %241, %245 
+32      %84 = PHI %242, %246 
+32      %85 = PHI %243, %247 
+32      %86 = PHI %244, %248 
+} -> block18  from block15 block16
+
+block18 {
+32      %87 = PHI %65, %83 
+32      %88 = PHI %66, %84 
+32      %89 = PHI %67, %85 
+32      %90 = PHI %68, %86 
+32      %91 = V2F32_TO_V2F16 %87^, %87
+32      %92 = V2F32_TO_V2F16 %88^, %88
+32      %93 = V2F32_TO_V2F16 %89^, %89
+32      %94 = V2F32_TO_V2F16 %90^, %90
+32      %249 = MKVEC.v2i16 %44^.h00, %45^.h00
+32      %250 = MKVEC.v2i16 %91^.h00, %92^.h00
+32      %97 = FADD.v2f16 %249^, %250^
+32      %251 = MKVEC.v2i16 %93^.h00, %94^.h00
+32      %252 = MKVEC.v2i16 %46^.h00, %47^.h00
+32      %100 = FADD.v2f16 %252^, %251^
+32      %103 = ICMP.s32.m1.lt u3, #0x2
+        BRANCHZ.i16.eq %103^.h00, #0x0 -> block23
+} -> block23 block19  from block13 block17
+
+block19 {
+32      %105 = ICMP.s32.m1.lt u3, #0x1
+        BRANCHZ.i16.eq %105^.h00, #0x0 -> block21
+} -> block21 block20  from block18
+
+block20 {
+32x4    %107 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+32      %256, %257, %258, %259 = SPLIT.i32 %107^
+        JUMP #0x0 -> block22
+} -> block22  from block19
+
+block21 {
+32x4    %113 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+32      %260, %261, %262, %263 = SPLIT.i32 %113^
+} -> block22  from block19
+
+block22 {
+32      %118 = PHI %256, %260 
+32      %119 = PHI %257, %261 
+32      %120 = PHI %258, %262 
+32      %121 = PHI %259, %263 
+        JUMP #0x0 -> block27
+} -> block27  from block20 block21
+
+block23 {
+32      %123 = ICMP.s32.m1.lt u3, #0x3
+        BRANCHZ.i16.eq %123^.h00, #0x0 -> block25
+} -> block25 block24  from block18
+
+block24 {
+32x4    %125 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+32      %265, %266, %267, %268 = SPLIT.i32 %125^
+        JUMP #0x0 -> block26
+} -> block26  from block23
+
+block25 {
+32x4    %131 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+32      %269, %270, %271, %272 = SPLIT.i32 %131^
+} -> block26  from block23
+
+block26 {
+32      %136 = PHI %265, %269 
+32      %137 = PHI %266, %270 
+32      %138 = PHI %267, %271 
+32      %139 = PHI %268, %272 
+} -> block27  from block24 block25
+
+block27 {
+32      %140 = PHI %118, %136 
+32      %141 = PHI %119, %137 
+32      %142 = PHI %120, %138 
+32      %143 = PHI %121, %139 
+32      %144 = V2F32_TO_V2F16 %140^, %140
+32      %145 = V2F32_TO_V2F16 %141^, %141
+32      %146 = V2F32_TO_V2F16 %142^, %142
+32      %147 = V2F32_TO_V2F16 %143^, %143
+32      %273 = MKVEC.v2i16 %144^.h00, %145^.h00
+32      %149 = FADD.v2f16 %97^, %273^
+32      %274 = MKVEC.v2i16 %146^.h00, %147^.h00
+32      %151 = FADD.v2f16 %100^, %274^
+32      %154 = ICMP.s32.m1.lt u3[1], #0x2
+        BRANCHZ.i16.eq %154^.h00, #0x0 -> block32
+} -> block32 block28  from block22 block26
+
+block28 {
+32      %156 = ICMP.s32.m1.lt u3[1], #0x1
+        BRANCHZ.i16.eq %156^.h00, #0x0 -> block30
+} -> block30 block29  from block27
+
+block29 {
+32x4    %158 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+32      %278, %279, %280, %281 = SPLIT.i32 %158^
+        JUMP #0x0 -> block31
+} -> block31  from block28
+
+block30 {
+32x4    %164 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+32      %282, %283, %284, %285 = SPLIT.i32 %164^
+} -> block31  from block28
+
+block31 {
+32      %169 = PHI %278, %282 
+32      %170 = PHI %279, %283 
+32      %171 = PHI %280, %284 
+32      %172 = PHI %281, %285 
+        JUMP #0x0 -> block36
+} -> block36  from block29 block30
+
+block32 {
+32      %174 = ICMP.s32.m1.lt u3[1], #0x3
+        BRANCHZ.i16.eq %174^.h00, #0x0 -> block34
+} -> block34 block33  from block27
+
+block33 {
+32x4    %176 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+32      %287, %288, %289, %290 = SPLIT.i32 %176^
+        JUMP #0x0 -> block35
+} -> block35  from block32
+
+block34 {
+32x4    %182 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+32      %291, %292, %293, %294 = SPLIT.i32 %182^
+} -> block35  from block32
+
+block35 {
+32      %187 = PHI %287, %291 
+32      %188 = PHI %288, %292 
+32      %189 = PHI %289, %293 
+32      %190 = PHI %290, %294 
+} -> block36  from block33 block34
+
+block36 {
+32      %191 = PHI %169, %187 
+32      %192 = PHI %170, %188 
+32      %193 = PHI %171, %189 
+32      %194 = PHI %172, %190 
+32      %195 = V2F32_TO_V2F16 %191^, %191
+32      %196 = V2F32_TO_V2F16 %192^, %192
+32      %197 = V2F32_TO_V2F16 %193^, %193
+32      %198 = V2F32_TO_V2F16 %194^, %194
+32      %295 = MKVEC.v2i16 %195^.h00, %196^.h00
+32      %200 = FADD.v2f16 %149^, %295^
+32      %296 = MKVEC.v2i16 %197^.h00, %198^.h00
+32      %202 = FADD.v2f16 %151^, %296^
+32      %205 = ATEST %297^, %202.h11, atest-param
+32      %302 = MOV.i32 %200^
+32      %303 = MOV.i32 %202^
+32x2    %301 = COLLECT.i32 %302^, %303^ 
+32      %304 = BLEND.f16 %301^, %205^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+} from block31 block35
+

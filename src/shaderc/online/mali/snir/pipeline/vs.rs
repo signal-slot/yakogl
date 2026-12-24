@@ -51,9 +51,9 @@ use super::super::opt_dead_cf;
 use super::super::opt_undef;
 use super::super::opt_varyings;
 use super::super::remove_dead_variables;
-use super::super::{NirIntrinsic, PassError, Shader, Stage};
+use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage};
 use super::fs::fs_link_tail;
-use super::guards::{has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
+use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
 use super::guards_alu::no_64bit_value;
 use super::guards_io::constant_io_offsets;
 use super::guards_vars::{no_constant_local_array, no_deref_left_but_uniform};
@@ -91,7 +91,7 @@ pub fn vertex_and_samplers(
     trace: Trace,
 ) -> R<Bindings> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, opts.arch);
     if sh.stage != Stage::Vertex {
         return refuse("pipeline::vertex", "a fragment shader");
     }
@@ -117,7 +117,7 @@ pub fn vertex_and_samplers(
     match fs {
         Some(fs) => {
             let mut none: Trace = None;
-            let mut frun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+            let mut frun = Run::new(&mut none, opts.arch);
             /* nir_opt_varyings is no NIR_PASS (as run.silent) */
             let (progress, _) = link_stages(sh, &mut frun, fs)?;
             vs_link_tail(&mut run, sh, progress.producer)?;
@@ -143,6 +143,7 @@ pub fn vertex_and_samplers(
     vs_state_tracker(&mut run, sh, opts.arch)?;
     let layout = vs_driver_create(&mut run, sh)?;
     vs_compile(&mut run, sh, opts, &layout[..], variant)?;
+    sh.lowered_for = Some(opts.arch);
     Ok(run.samplers)
 }
 
@@ -287,6 +288,10 @@ pub(super) fn vs_state_tracker(run: &mut Run, sh: &mut Shader, arch: u32) -> R<(
 pub(super) fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS]> {
     /* bifrost_preprocess_nir (bifrost_nir.c:400-432) */
     run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
+    if run.arch <= 7 {
+        /* bifrost_nir.c:417-419 */
+        run.guard(sh, "pan_nir_lower_vertex_id", no_vertex_id)?;
+    }
     run.guard(sh, "nir_lower_halt_to_return", no_halt)?;
     run.pass(sh, "nir_lower_returns", lower_returns)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
@@ -315,12 +320,23 @@ fn vs_compile(
 ) -> R<()> {
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
-    run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    if run.arch >= 9 {
+        run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    } else {
+        /* mid_lower_res_indices (pan_nir_lower_res_indices.c:38-121) moves
+         * only a texel buffer's txf and the image accesses, which
+         * pan_nir_lower_tex and the image guards refuse */
+        run.guard(sh, "panfrost_nir_lower_res_indices", not_in_the_table)?;
+    }
 
     postprocess_head(run, sh, layout)?;
     run.pass(sh, "nir_lower_viewport_transform", io_vs::lower_viewport_transform)?;
     run.pass(sh, "nir_lower_point_size", |sh| io_vs::lower_point_size(sh, 1.0, 0.0))?;
-    /* bi_should_idvs: IDVS on v10 for a shader that writes a position */
+    /* bi_should_idvs (bifrost_nir.c:1170-1187): IDVS on v9 and up, and
+     * below unless the shader writes gl_PointSize */
+    if run.arch < 9 {
+        run.guard(sh, "bi_should_idvs", no_point_size_store)?;
+    }
     run.guard(sh, "bifrost_nir_lower_vs_atomics", not_in_the_table)?;
     run.pass(sh, "pan_nir_lower_noperspective_vs", lower_noperspective_vs)?;
     run.pass(sh, "pan_nir_lower_vs_outputs", |sh| {
@@ -368,6 +384,29 @@ fn vs_compile(
     Ok(())
 }
 
+/// `pan_nir_lower_vertex_id` (pan_nir_lower_vertex_id.c) does nothing: no
+/// `load_vertex_id` (gl_VertexID is not GLSL ES 1.00's).
+fn no_vertex_id(sh: &Shader, pass: &'static str) -> R<()> {
+    if has_intrinsic(sh, NirIntrinsic::LoadVertexId) {
+        return refuse(pass, "a load_vertex_id (gl_VertexID)");
+    }
+    Ok(())
+}
+
+/// No store to gl_PointSize: below arch 9 such a vertex shader has no IDVS
+/// (bifrost_nir.c:1181-1183), a variant of its own this port does not
+/// make.
+fn no_point_size_store(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. }
+            if sh.io_semantics(i).is_some_and(|io| io.location == io_vs::slot::PSIZ) =>
+        {
+            refuse(pass, "a gl_PointSize store below arch 9 (no IDVS, BI_IDVS_NONE)")
+        }
+        _ => Ok(()),
+    })
+}
+
 /// `panfrost_nir_lower_sysvals` (pan_nir_lower_sysvals.c:223-268): its
 /// clean-up loop, then the sysval loads become UBO 1 loads.
 pub(super) fn vs_lower_sysvals(run: &mut Run, sh: &mut Shader) -> R<()> {
@@ -384,6 +423,9 @@ pub(super) fn vs_lower_sysvals(run: &mut Run, sh: &mut Shader) -> R<()> {
         }
     }
     let lowered = run.silent(sh, |sh| io_vs::lower_sysvals(sh, &mut sysvals))?;
+    if lowered {
+        sh.sysvals = Some(sysvals);
+    }
     run.passes(sh, &["panfrost_nir_lower_sysvals"], |_| Ok(changed || lowered))?;
     Ok(())
 }

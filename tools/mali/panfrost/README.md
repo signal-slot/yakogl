@@ -22,8 +22,10 @@ descriptors in `src/job.rs` are hand-packed from Mesa 26.2.1's
 `third_party/mesa-26.2.1/UPSTREAM`; no generator output is committed.
 `pf_tri`'s frame is packed with the generated v7 packers of
 `src/mali/genxml/v7.rs`, and its shader programs are Mesa 26.2.1's
-compiler output for the two programs in `tri/`, embedded as bytes with
-their provenance (`src/tri_shaders.rs`).
+compiler output for the two programs `tri/pf_tri.*`, embedded as bytes
+with their provenance (`src/tri_shaders.rs`). The `tri/*.bundle` files are
+yakogl's own compiler output (`src/shaderc/online/mali/snir/
+bifrost_tri_tests.rs` writes them).
 
 ## Files
 
@@ -34,8 +36,10 @@ their provenance (`src/tri_shaders.rs`).
 | `src/job.rs` | the v7 Job Header and Write Value job, packed by hand with each field's `v7.xml` line |
 | `src/bin/pf_probe.rs` | the board probe (below) |
 | `src/frame.rs` | the job-manager frame parts: a descriptor buffer layout, the job chain (`pan_jc_add_job`), the tiler heap and context, the framebuffer descriptor for one linear RGBA8 target, the fragment job, exception names, the host dump for `pf_decode` |
-| `src/tri.rs` | `pf_tri`'s frame (one IDVS draw) and its expected picture |
+| `src/tri.rs` | `pf_tri`'s frame (one IDVS draw) built from a shader bundle, and its expected pictures |
 | `src/tri_shaders.rs`, `tri/pf_tri.vert`, `tri/pf_tri.frag` | the shader programs as Mesa compiles them, and their GLSL |
+| `src/bundle.rs` | the shader bundle: a program's bytes and the shader facts the descriptors take; its format; Mesa's programs as one |
+| `tri/pf_tri.bundle`, `tri/pf_mix.bundle`, `tri/pf_mix.vert`, `tri/pf_mix.frag` | yakogl's compile of `tri/pf_tri.*` and of a second pair (below) |
 | `src/tri_mesa_tests.rs`, `src/tri_mesa_consts.rs` | tests: each of `pf_tri`'s descriptors against Mesa's bytes for the same draw |
 | `src/bin/pf_tri.rs` | the triangle (below) |
 | `pf_decode.c`, `tri_ref.sh`, `tri_ref.py`, `tri/tri_ref.allow` | Mesa's pandecode over `pf_tri`'s frame, compared with Mesa's own frame (below) |
@@ -184,8 +188,8 @@ not read.
 ## pf_tri
 
 ```
-pf_tri [--out DIR] [render node]
-pf_tri --dump FILE
+pf_tri [--shaders BUNDLE] [--out DIR] [render node]
+pf_tri [--shaders BUNDLE] --dump FILE
 ```
 
 One triangle (red, green and blue corners) on a 64x64 RGBA8 target cleared
@@ -210,7 +214,7 @@ counts the few pixel centres within 1/32 pixel of an edge as either way)
 and the first 16 pixels that differ. It writes `DIR/pf_tri.rgba` (the
 target, row 0 first, row 0 being window y 0), `DIR/pf_tri.ppm` (the same,
 flipped so GL's origin is at the bottom) and `DIR/pf_tri.txt` (the printed
-summary). The last line is `pf_tri: PASS` when both jobs ended DONE and the
+summary); with `--shaders`, `DIR/pf_tri-<name>.*`. The last line is `pf_tri: PASS` when both jobs ended DONE and the
 target is the expected picture (covered pixels within 3 of the
 interpolated colour, F16 varyings and dithering; every other pixel the
 clear colour exactly), else `pf_tri: FAIL (<reasons>)`. Exit status as
@@ -230,6 +234,44 @@ The kernel's lines for a failed job, in `dmesg` (Linux v6.18):
 
 `--dump FILE` needs no GPU: it packs the frame at fixed host addresses
 and writes it for `pf_decode`.
+
+### Shader bundles
+
+Without `--shaders` the programs are Mesa's (`src/tri_shaders.rs`,
+`Bundle::mesa_tri`). `--shaders BUNDLE` draws with a bundle's programs
+instead: every shader fact a descriptor takes (register count, preloads,
+the varying program's offset, push uniform words, sysvals, uniform buffer
+count, attributes, the varying layout of both stages, message preloads,
+waits, the fragment flags behind early-ZS and forward pixel kill, the
+blend's register type) is read from the bundle, and the frame refuses by
+name what it does not build (a texture, a user uniform, thread storage, a
+depth or stencil write, an attribute other than `pos` and `col`). The
+bundle's name picks the expected picture. The format is in
+`src/bundle.rs`: text, one fact per line, the first line
+`yakogl-mali-shader-bundle 1`, the last `end`.
+
+The bundles are written on the host by yakogl's arch-7 compile from the
+GLSL in `tri/`:
+
+```
+YAKOGL_PF_BUNDLE_UPDATE=1 cargo test -p yakogl-shaderc-mali --no-default-features \
+  --features host-test,gpu-mali,shaderc-online,no-shader-table --lib bifrost_tri
+```
+
+Without the variable the test fails when a committed bundle is not the
+compile's output. The same tests hold the compile's bytes to Mesa's for
+both pairs.
+
+- `pf_tri`: `tri/pf_tri.*`, `gl_FragColor = v_col`. Its bundle is Mesa's
+  program, byte for byte and fact for fact (`bundle.rs`'s and
+  `tri_mesa_tests.rs`'s tests): `pf_tri --shaders tri/pf_tri.bundle` builds
+  the very frame `pf_tri` does.
+- `pf_mix`: `tri/pf_mix.*`, a vec3 and a float varying (`col.bgr`,
+  `col.g`) which the compile packs into one three-component slot, and a
+  fragment shader of a few ALU operations: red `1 - B`, green `G/2 + 1/4`,
+  blue `R + G/2`, alpha 1. The corners become (1, 1/4, 1), (1, 3/4, 1/2)
+  and (0, 1/4, 0) (magenta, a light orange, a dark green); the picture is
+  the triangle shaded so, the same coverage as `pf_tri`'s.
 
 ### The frame, against Mesa's
 
@@ -257,16 +299,19 @@ hold it to Mesa's:
   descriptor, unpacked with the v7 packer, against Mesa's bytes for the
   same program, with only the addresses and the differences below put in
   Mesa's place.
-- `tools/mali/panfrost/tri_ref.sh <shim work dir> [out dir]`: Mesa's
-  reference draw on the drm-shim's G31 (`tools/mali/drm_shim_ref.sh run
+- `tools/mali/panfrost/tri_ref.sh <shim work dir> [out dir] [bundle]`:
+  Mesa's reference draw on the drm-shim's G31 (`tools/mali/drm_shim_ref.sh run
   --gpu g31`, in a tree its `build` form made), `pf_decode` (Mesa's
   pandecode and Bifrost disassembler, built against that tree) over
   `pf_tri --dump`, and `tri_ref.py`, which compares the two decodes line by
   line after taking out the addresses and accepts only the differences
   `tri/tri_ref.allow` names. Its last line is `tri_ref: PASS` or
   `tri_ref: FAIL`; a missing or unbuilt tree prints `tri_ref: MISSING` and
-  exits 3. `python3 -I tools/mali/panfrost/tri_ref.py --selftest` checks
-  the comparer.
+  exits 3. With a bundle name (`pf_tri`, `pf_mix`) Mesa draws
+  `tri/<bundle>.vert` and `.frag` and `pf_tri` the bundle's programs, so
+  the comparison covers the compile's bytes (disassembled) and shader facts
+  too. `python3 -I tools/mali/panfrost/tri_ref.py --selftest` checks the
+  comparer.
 
 What differs, each a rule of `tri/tri_ref.allow` and a replaced field in
 `src/tri_mesa_tests.rs`: Mesa draws six vertices (`gl_ref.py`), `pf_tri`

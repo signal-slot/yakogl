@@ -80,6 +80,8 @@ tools/pvr/km/fwinit-step7.diff | Apache-2.0 | diff -u of two of our km records (
 tools/pvr/rgxstart/rgxstart.diff | Apache-2.0 | diff -u of two register-access traces our harnesses recorded; check.sh compares it byte for byte
 tools/pvr/rgxstart/*.trace | Apache-2.0 | register offsets and values our recording sys_io logged (record_main.sh, rgxlayer_check.c): measurements, no DDK text
 tools/mali/isa-ref/board-2026-10-18.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 va_disasm (mnemonics from its ISA.xml, MIT, NOTICE 1e3) over the words of our board run; written by tools/mali/va_disasm_ref.sh
+tools/mali/isa-ref/bifrost-cases.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 bi_disasm_fma/add (mnemonics from its Bifrost ISA.xml, MIT, NOTICE 1e3) over the words our Bifrost encoder packs; written by tools/mali/bi_disasm_ref.sh
+tools/mali/isa-ref/bifrost-clauses.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 disassemble_bifrost (mnemonics from its Bifrost ISA.xml, MIT, NOTICE 1e3) over the programs our Bifrost clause packer packs; written by tools/mali/bi_disasm_ref.sh --clauses
 driver/src/display/golden-linux-2026-09-21.txt | Apache-2.0 | register values read on our board with mmio_rd while Linux drove the panel (2026-09-21): hardware state, no driver text
 website/og-image.png | Apache-2.0 | written by tools/website-og-image.py (byte for byte; its tEXt chunks carry the SPDX lines)
 #

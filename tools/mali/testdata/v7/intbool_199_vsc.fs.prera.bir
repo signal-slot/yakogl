@@ -1,0 +1,8 @@
+block0 {
+32      %6 = MOV.i32 r60
+32x4    %2 = LD_VAR_FLAT_IMM.v4.u32 , index:0
+32      %8, %9, %10, %11 = SPLIT.i32 %2
+32      %4 = ATEST %6^, %11^, atest-param
+32      %12 = BLEND.f32 %2^, %4^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

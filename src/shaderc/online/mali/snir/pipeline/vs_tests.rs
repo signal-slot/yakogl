@@ -131,3 +131,43 @@ fn a_point_size_is_stored_in_16_bits() {
     assert!(text.contains("16    %31 = load_const (0x3c00 = 1.000000 = 15360)"), "{text}");
     assert!(text.contains("@store_global_psiz_pan (%31 (0x3c00), %30)"), "{text}");
 }
+
+/// On arch 7 a vertex shader that writes gl_PointSize has no IDVS
+/// (bi_should_idvs, bifrost_nir.c:1181-1183): its one variant is not
+/// made, so it is refused by name.
+#[test]
+fn a_point_size_is_refused_on_arch_7() {
+    let t = vs(
+        "decl_var shader_out INTERP_MODE_NONE none highp float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)\n",
+        "    32    %3 = deref_var &gl_PointSize (shader_out highp float)
+    32    %4 = load_const (0x3f800000 = 1.000000)
+               @store_deref (%3, %4) (wrmask=x, access=none)\n",
+    );
+    let o = Options { arch: 7, ..opts(HIGHP) };
+    assert_eq!(
+        run(t, None, &o),
+        refused("bi_should_idvs", "a gl_PointSize store below arch 9 (no IDVS, BI_IDVS_NONE)")
+    );
+}
+
+/// The plain position on arch 7 goes through, and the Valhall selection
+/// refuses the shader it gives (`Shader::lowered_for`): no Bifrost back
+/// end.
+#[test]
+fn the_valhall_selection_refuses_an_arch_7_shader() {
+    use super::super::super::prog;
+    use super::super::select;
+    let mut buf = vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Vertex, vs("", ""));
+    let o = Options { arch: 7, ..opts(HIGHP) };
+    assert_eq!(vertex(&mut sh, None, Variant::Position, &o, None), Ok(()));
+    assert_eq!(sh.lowered_for, Some(7));
+    let mut sbuf = vec![0u8; 1 << 22];
+    let scratch = Arena::new(&mut sbuf);
+    let mut p = prog(&scratch).unwrap();
+    assert_eq!(
+        select::vs_variant(&mut p, &mut sh, &scratch).map(|_| ()),
+        refused("bi_emit_instr", "a shader lowered for Bifrost (arch below 9): no Bifrost back end")
+    );
+}

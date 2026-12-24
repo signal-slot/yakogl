@@ -15,22 +15,39 @@
 //! sizes that follow from them are among the replaced fields.
 
 use super::*;
-use crate::tri_shaders::hex;
+use crate::tri_shaders::{self, hex};
 use yakogl_mali_genxml::v7::{
     FragmentJobPayload, FramebufferParameters, JobHeader, RgbRenderTarget, TilerContext, TilerHeap,
 };
 
 include!("tri_mesa_consts.rs");
 
+const ADDRS: Addrs = Addrs {
+    desc: 0x4000_0000,
+    code: 0x4100_0000,
+    color: 0x4200_0000,
+    heap: HeapRange { base: 0x4800_0000, size: HEAP_BYTES },
+    tiler_features: 0x209,
+};
+
+/// The frame with Mesa's programs ([`Bundle::mesa_tri`], `pf_tri`'s
+/// default).
 fn frame() -> Frame {
-    build(&Addrs {
-        desc: 0x4000_0000,
-        code: 0x4100_0000,
-        color: 0x4200_0000,
-        heap: HeapRange { base: 0x4800_0000, size: HEAP_BYTES },
-        tiler_features: 0x209,
-    })
-    .unwrap()
+    build(&ADDRS, &Bundle::mesa_tri()).unwrap()
+}
+
+/// The frame of the bundle yakogl's compile wrote for tri/pf_tri.* is the
+/// frame of Mesa's programs, byte for byte: so every test here holds for it
+/// too.
+#[test]
+fn the_compiler_s_bundle_builds_mesa_s_frame() {
+    let b = Bundle::parse(include_str!("../tri/pf_tri.bundle")).unwrap();
+    let (m, c) = (frame(), build(&ADDRS, &b).unwrap());
+    assert_eq!(m.desc.regions, c.desc.regions);
+    assert_eq!(m.desc.bytes, c.desc.bytes);
+    assert_eq!(m.code.bytes, c.code.bytes);
+    // and the code buffer is tri_shaders.rs's, Mesa's offsets
+    assert_eq!(m.code.bytes, crate::tri_shaders::code());
 }
 
 fn mine<'a>(f: &'a Frame, name: &str) -> (u64, &'a [u8]) {

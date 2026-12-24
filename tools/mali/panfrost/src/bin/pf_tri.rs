@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! pf_tri: one triangle on a panfrost Mali (arch 7, job manager) with
-//! Mesa's shader binaries and descriptors packed by the generated v7
-//! packers (src/tri.rs, src/frame.rs).
+//! descriptors packed by the generated v7 packers (src/tri.rs,
+//! src/frame.rs), from Mesa's shader binaries or a shader bundle
+//! (src/bundle.rs).
 //!
-//!     pf_tri [--out DIR] [render node]
-//!     pf_tri --dump FILE
+//!     pf_tri [--shaders BUNDLE] [--out DIR] [render node]
+//!     pf_tri [--shaders BUNDLE] --dump FILE
+//!
+//! Without `--shaders` the programs are Mesa's compile of
+//! tri/pf_tri.{vert,frag} (`Bundle::mesa_tri`); with it, the bundle's
+//! (yakogl's compile, tri/*.bundle), and every shader fact the descriptors
+//! take is the bundle's. The bundle's name picks the expected picture
+//! (`tri::Scene`: pf_tri, pf_mix).
 //!
 //! The first form renders: it opens the node (as pf_probe does), creates
 //! the four buffers (descriptors, code, the 64x64 linear RGBA8 target, a
@@ -16,9 +23,10 @@
 //! back. It prints both jobs' header words (exception status by name,
 //! first incomplete task, fault pointer), the first bytes of the target,
 //! the centre and corner pixels and the coverage count, and writes
-//! DIR/pf_tri.rgba (the target as read), DIR/pf_tri.ppm (flipped, GL's
-//! origin at the bottom) and DIR/pf_tri.txt (the printed summary). DIR is
-//! the current directory unless named.
+//! DIR/STEM.rgba (the target as read), DIR/STEM.ppm (flipped, GL's
+//! origin at the bottom) and DIR/STEM.txt (the printed summary), STEM
+//! `pf_tri` with Mesa's programs and `pf_tri-NAME` with bundle NAME's. DIR
+//! is the current directory unless named.
 //!
 //! The last line is `pf_tri: PASS` when the target is the expected picture
 //! (tri::check), else `pf_tri: FAIL (...)`. Exit status 0 pass, 1 fail, 2
@@ -33,9 +41,10 @@ use std::process::ExitCode;
 use std::sync::atomic::{fence, Ordering};
 use std::time::Duration;
 use yakogl_mali_genxml::v7::JobHeader;
+use yakogl_mali_panfrost::bundle::Bundle;
 use yakogl_mali_panfrost::dev::{default_path, Bo, BoKind, Device, Submit, Waited};
 use yakogl_mali_panfrost::frame::{dump, exception_name, HeapRange};
-use yakogl_mali_panfrost::tri::{self, Addrs, Expect, Frame};
+use yakogl_mali_panfrost::tri::{self, Addrs, Expect, Frame, Scene};
 use yakogl_mali_panfrost::uapi::PANFROST_JD_REQ_FS;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -77,16 +86,21 @@ struct Args {
     out: String,
     node: Option<String>,
     dump: Option<String>,
+    shaders: Option<String>,
 }
 
 fn args() -> Result<Args, String> {
-    let mut a = Args { out: ".".into(), node: None, dump: None };
+    let mut a = Args { out: ".".into(), node: None, dump: None, shaders: None };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
             "--out" => a.out = it.next().ok_or("--out needs a directory")?,
             "--dump" => a.dump = Some(it.next().ok_or("--dump needs a file")?),
-            "-h" | "--help" => return Err("usage: pf_tri [--out DIR] [render node] | pf_tri --dump FILE".into()),
+            "--shaders" => a.shaders = Some(it.next().ok_or("--shaders needs a bundle file")?),
+            "-h" | "--help" => return Err(
+                "usage: pf_tri [--shaders BUNDLE] [--out DIR] [render node] | pf_tri [--shaders BUNDLE] --dump FILE"
+                    .into(),
+            ),
             _ if a.node.is_none() && !s.starts_with('-') => a.node = Some(s),
             _ => return Err(format!("unexpected argument {s}")),
         }
@@ -103,8 +117,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let shaders = match programs(a.shaders.as_deref()) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("pf_tri: cannot run: {e}");
+            return ExitCode::from(2);
+        }
+    };
     if let Some(file) = &a.dump {
-        return match host_dump(file) {
+        return match host_dump(file, &shaders) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 println!("pf_tri: cannot dump: {e}");
@@ -119,7 +140,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&dev, &a.out) {
+    match run(&dev, &a.out, &shaders) {
         Ok(None) => {
             println!("pf_tri: PASS");
             ExitCode::SUCCESS
@@ -135,6 +156,34 @@ fn main() -> ExitCode {
     }
 }
 
+/// The programs to draw with, their expected picture and the output files'
+/// stem.
+struct Programs {
+    bundle: Bundle,
+    scene: Scene,
+    stem: String,
+}
+
+fn programs(file: Option<&str>) -> Result<Programs, String> {
+    let Some(file) = file else {
+        println!("shaders: Mesa 26.2.1's compile of tri/pf_tri.vert and .frag (tri_shaders.rs)");
+        return Ok(Programs { bundle: Bundle::mesa_tri(), scene: Scene::Tri, stem: "pf_tri".into() });
+    };
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let bundle = Bundle::parse(&text).map_err(|e| format!("{file}: {e}"))?;
+    let scene = Scene::of(&bundle.name)?;
+    println!(
+        "shaders: {file}: {} for gpu id {:#x}, vertex {} bytes (varying program at {:#x}), fragment {} bytes",
+        bundle.name,
+        bundle.gpu_id,
+        bundle.vs.stage.code.len(),
+        bundle.vs.secondary_offset,
+        bundle.fs.stage.code.len()
+    );
+    let stem = format!("pf_tri-{}", bundle.name);
+    Ok(Programs { bundle, scene, stem })
+}
+
 /// The host addresses of a dump: Mesa's on the drm-shim for the same frame
 /// (descriptors, code, target, heap), so a decode lines up with the
 /// reference's where the layouts agree.
@@ -148,9 +197,9 @@ fn host_addrs() -> Addrs {
     }
 }
 
-fn host_dump(file: &str) -> Result<(), String> {
+fn host_dump(file: &str, s: &Programs) -> Result<(), String> {
     let a = host_addrs();
-    let f = tri::build(&a).map_err(|e| format!("{e:?}"))?;
+    let f = tri::build(&a, &s.bundle)?;
     let color = vec![0u8; tri::COLOR_BYTES];
     let d = dump(
         G31_GPU_ID,
@@ -194,7 +243,7 @@ fn header_line(name: &str, desc: &Bo<'_>, frame: &Frame, job: u64) -> Result<(St
     ))
 }
 
-fn run(dev: &Device, out: &str) -> Result<Option<String>, String> {
+fn run(dev: &Device, out: &str, s: &Programs) -> Result<Option<String>, String> {
     let e = |x: yakogl_mali_panfrost::dev::Error| x.to_string();
     let d = &dev.driver;
     println!("device {}: driver {} {}.{}.{}", dev.path, d.name, d.major, d.minor, d.patch);
@@ -204,9 +253,12 @@ fn run(dev: &Device, out: &str) -> Result<Option<String>, String> {
     if gpu_id >> 28 != 7 {
         return Err(format!("gpu_id {gpu_id:#x} is not arch 7; this frame is v7's"));
     }
+    if u64::from(s.bundle.gpu_id) != gpu_id {
+        return Err(format!("the shaders were compiled for gpu id {:#x}, the device is {gpu_id:#x}", s.bundle.gpu_id));
+    }
 
     let desc = dev.bo("descriptors", tri::DESC_BYTES as u32, BoKind::Data).map_err(e)?;
-    let code = dev.bo("code", 4096, BoKind::Code).map_err(e)?;
+    let code = dev.bo("code", tri::CODE_BYTES as u32, BoKind::Code).map_err(e)?;
     let color = dev.bo("target", tri::COLOR_BYTES as u32, BoKind::Data).map_err(e)?;
     let heap = dev.bo("tiler heap", tri::HEAP_BYTES as u32, BoKind::Heap).map_err(e)?;
     for b in [&desc, &code, &color, &heap] {
@@ -219,7 +271,7 @@ fn run(dev: &Device, out: &str) -> Result<Option<String>, String> {
         heap: HeapRange { base: heap.gpu().get(), size: heap.size },
         tiler_features,
     };
-    let f = tri::build(&a).map_err(|x| format!("packing the frame: {x:?}"))?;
+    let f = tri::build(&a, &s.bundle).map_err(|x| format!("building the frame: {x}"))?;
     desc.write(0, &f.desc.bytes).map_err(e)?;
     code.write(0, &f.code.bytes).map_err(e)?;
     color.write(0, &vec![SENTINEL; tri::COLOR_BYTES]).map_err(e)?;
@@ -279,11 +331,11 @@ fn run(dev: &Device, out: &str) -> Result<Option<String>, String> {
         let o = (y * tri::ROW_STRIDE + 4 * x) as usize;
         [rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]]
     };
-    let v = tri::check(&rgba);
+    let v = tri::check(s.scene, &rgba);
     let _ = writeln!(txt, "target {}x{} RGBA8 linear, row 0 = window y 0", tri::WIDTH, tri::HEIGHT);
     let _ = writeln!(txt, "first 64 bytes: {}", hex(&rgba[..64]));
     for (name, x, y) in [("centre", 32, 32), ("corner", 0, 0), ("corner", 63, 63)] {
-        let _ = writeln!(txt, "{name} pixel ({x},{y}): {:?}, expected {:?}", px(x, y), tri::expected(x, y));
+        let _ = writeln!(txt, "{name} pixel ({x},{y}): {:?}, expected {:?}", px(x, y), tri::expected(s.scene, x, y));
     }
     let sentinel = rgba.chunks(4).filter(|p| p.iter().all(|&b| b == SENTINEL)).count();
     let clear = rgba.chunks(4).filter(|p| *p == tri::CLEAR).count();
@@ -312,14 +364,14 @@ fn run(dev: &Device, out: &str) -> Result<Option<String>, String> {
             v.covered_sure + v.covered_either
         ));
     }
-    write_outputs(out, &rgba, &txt)?;
+    write_outputs(out, &s.stem, &rgba, &txt)?;
     Ok(if fails.is_empty() { None } else { Some(fails.join("; ")) })
 }
 
-fn write_outputs(dir: &str, rgba: &[u8], txt: &str) -> Result<(), String> {
-    let p = |n: &str| format!("{dir}/{n}");
+fn write_outputs(dir: &str, stem: &str, rgba: &[u8], txt: &str) -> Result<(), String> {
+    let p = |n: &str| format!("{dir}/{stem}.{n}");
     let w = |n: &str, b: &[u8]| std::fs::write(p(n), b).map_err(|x| format!("{}: {x}", p(n)));
-    w("pf_tri.rgba", rgba)?;
+    w("rgba", rgba)?;
     let mut ppm = format!("P6\n{} {}\n255\n", tri::WIDTH, tri::HEIGHT).into_bytes();
     for y in (0..tri::HEIGHT).rev() {
         for x in 0..tri::WIDTH {
@@ -327,8 +379,8 @@ fn write_outputs(dir: &str, rgba: &[u8], txt: &str) -> Result<(), String> {
             ppm.extend_from_slice(&rgba[o..o + 3]);
         }
     }
-    w("pf_tri.ppm", &ppm)?;
-    w("pf_tri.txt", txt.as_bytes())?;
-    println!("wrote {} {} {}", p("pf_tri.rgba"), p("pf_tri.ppm"), p("pf_tri.txt"));
+    w("ppm", &ppm)?;
+    w("txt", txt.as_bytes())?;
+    println!("wrote {} {} {}", p("rgba"), p("ppm"), p("txt"));
     Ok(())
 }

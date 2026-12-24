@@ -48,7 +48,7 @@ pub(super) fn refusal(e: PassError) -> String {
 /// inputs and of the vertex shader's outputs (at the temporary places)
 /// and each varying's two places. `nir_opt_varyings` takes the other
 /// stage's shader itself.
-struct Link {
+pub(super) struct Link {
     fs_precision: Vec<(u8, u8)>,
     vs_precision: Vec<(u8, u8, u8)>,
     places: Vec<Place>,
@@ -129,7 +129,7 @@ fn front_loops(stage: u32, src: &str) -> Option<Loops> {
 /// same depths in the same order. Otherwise, when the front end has a
 /// do/while loop the flag would be a guess, and the shader is refused by
 /// name; without one there is no flag to set.
-fn mark_do_while(sh: &mut super::Shader, loops: &[(u32, bool)]) -> Result<(), String> {
+pub(super) fn mark_do_while(sh: &mut super::Shader, loops: &[(u32, bool)]) -> Result<(), String> {
     fn walk(sh: &super::Shader, l: CfList, depth: u32, out: &mut Vec<(u32, CfId)>) {
         let mut c = l.first;
         while !c.is_none() {
@@ -325,7 +325,8 @@ fn run_vertex(
     Ok(Ok(normalise(&parse::printed(&mut sh))))
 }
 
-/// One pair's vertex verdicts (position, varying) from its texts.
+/// One pair's vertex verdicts (position, varying) from its texts, on
+/// `arch`.
 fn vertex_verdicts(
     ssa: &'static str,
     fs_ssa: &'static str,
@@ -333,8 +334,9 @@ fn vertex_verdicts(
     position: &str,
     varying: &str,
     link: &Link,
+    arch: u32,
 ) -> [Verdict; 2] {
-    let opts = vertex_options(link);
+    let opts = Options { arch, ..vertex_options(link) };
     let one = |variant, want: &str| {
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_vertex(ssa, fs_ssa, loops, variant, &opts, None)
@@ -362,7 +364,7 @@ fn vertex_verdicts(
     [one(Variant::Position, position), one(Variant::Varying, varying)]
 }
 
-fn leak(s: String) -> &'static str {
+pub(super) fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
@@ -398,12 +400,12 @@ fn report(results: &[(String, [Verdict; 2])]) {
 
 /// A pair's prints at the `ssa` point, with its varyings at their
 /// temporary places, and its link facts.
-struct PairLink {
-    vs_ssa: String,
-    fs_ssa: String,
-    link: Link,
-    vs_loops: Loops,
-    fs_loops: Loops,
+pub(super) struct PairLink {
+    pub(super) vs_ssa: String,
+    pub(super) fs_ssa: String,
+    pub(super) link: Link,
+    pub(super) vs_loops: Loops,
+    pub(super) fs_loops: Loops,
 }
 
 /// The one place the tests take the varying link from: every test,
@@ -414,7 +416,7 @@ struct PairLink {
 /// with the varyings at their temporary places ([`at_temporary_places`])
 /// and the precisions each stage's print declares. `Err`: the refusal of
 /// both stages.
-fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
+pub(super) fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
     /* An attribute the print reads but does not declare: the link has
      * placed it before the print (gl_assign_attribute_or_color_locations,
      * gl_nir_linker.c:4108, before gl_nir_link_varyings' gl_nir_opts,
@@ -441,20 +443,33 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
 /// prints at the `ssa` point ([`pair_link`]) and the two prints at
 /// selection.
 fn pair_verdicts(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str, position: &str, varying: &str) -> [Verdict; 2] {
+    pair_verdicts_at(10, vs, fs, vs_ssa, fs_ssa, position, varying)
+}
+
+/// [`pair_verdicts`] on `arch`.
+fn pair_verdicts_at(
+    arch: u32,
+    vs: &str,
+    fs: &str,
+    vs_ssa: String,
+    fs_ssa: &str,
+    position: &str,
+    varying: &str,
+) -> [Verdict; 2] {
     match pair_link(vs, fs, vs_ssa, fs_ssa) {
         Ok(PairLink { vs_ssa, fs_ssa, link, vs_loops, fs_loops }) => {
-            vertex_verdicts(leak(vs_ssa), leak(fs_ssa), [&vs_loops, &fs_loops], position, varying, &link)
+            vertex_verdicts(leak(vs_ssa), leak(fs_ssa), [&vs_loops, &fs_loops], position, varying, &link, arch)
         }
         Err(r) => [Verdict::Refused(r.clone()), Verdict::Refused(r)],
     }
 }
 
 /// The options of both stages' pipelines from a pair's link facts.
-fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
+pub(super) fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
     Options { arch: 10, link: varying_link(link) }
 }
 
-fn varying_link(link: &Link) -> VaryingLink<'_> {
+pub(super) fn varying_link(link: &Link) -> VaryingLink<'_> {
     VaryingLink {
         fs_precision: Some(&link.fs_precision),
         vs_precision: Some(&link.vs_precision),
@@ -468,6 +483,11 @@ fn varying_link(link: &Link) -> VaryingLink<'_> {
 /// so that a refusal there names its stage; then the pipeline runs on
 /// both.
 fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), String> {
+    run_fragment_at(p, trace, 10)
+}
+
+/// [`run_fragment`] on `arch`.
+fn run_fragment_at(p: &PairLink, trace: pipeline::Trace, arch: u32) -> Result<(String, u64), String> {
     let mut buf = std::vec![0u8; 16 << 20];
     let arena = Arena::new(&mut buf);
     let mut vbuf = std::vec![0u8; 16 << 20];
@@ -487,7 +507,7 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
             return Err(format!("the vertex shader: {}", refusal(e)));
         }
     }
-    let opts = pipeline::FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
+    let opts = pipeline::FragmentOptions { arch, link, nr_cbufs_for_fragcolor: 1 };
     let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
     mark_do_while(&mut fsh, &p.fs_loops)?;
     let mut vsh = read_back(&varena, Stage::Vertex, vs_text)?;
@@ -498,7 +518,11 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
 
 /// A print read by the test reader ([`parse::try_shader`]), or its
 /// refusal naming the stage and the form it does not read.
-fn read_back<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Result<super::Shader<'r, 'a>, String> {
+pub(super) fn read_back<'r, 'a>(
+    arena: &'r Arena<'a>,
+    stage: Stage,
+    text: &'static str,
+) -> Result<super::Shader<'r, 'a>, String> {
     parse::try_shader(arena, stage, text).map_err(|form| {
         format!("the test reader: a {} print: {form}", if stage == Stage::Vertex { "vertex" } else { "fragment" })
     })
@@ -523,11 +547,24 @@ fn header_outputs_written(raw: &str) -> Option<u64> {
 /// at selection (`want`, normalised) and, when the raw print is given,
 /// the `outputs_written` of its header.
 fn fragment_verdict(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str, want: &str, raw: Option<&str>) -> Verdict {
+    fragment_verdict_at(10, vs, fs, vs_ssa, fs_ssa, want, raw)
+}
+
+/// [`fragment_verdict`] on `arch`.
+fn fragment_verdict_at(
+    arch: u32,
+    vs: &str,
+    fs: &str,
+    vs_ssa: String,
+    fs_ssa: &str,
+    want: &str,
+    raw: Option<&str>,
+) -> Verdict {
     let p = match pair_link(vs, fs, vs_ssa, fs_ssa) {
         Ok(p) => p,
         Err(r) => return Verdict::Refused(r),
     };
-    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_fragment(&p, None)));
+    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_fragment_at(&p, None, arch)));
     match got {
         Err(_) => Verdict::Differ("a pass panicked".to_string()),
         Ok(Err(e)) => Verdict::Refused(e),
@@ -913,6 +950,84 @@ fn the_fragment_pipeline_on_the_committed_references() {
     for n in &names {
         let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
         let v = fragment_verdict(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("fs.nir"),
+            None,
+        );
+        std::eprintln!("{n}: {v:?}");
+        results.push((n.clone(), v));
+    }
+    report_fragment(&results);
+}
+
+/// The directory of the arch-7 texts: `tools/mali/testdata/v7`, or
+/// `SNIR_V7_TEXTS` (a directory `nir_refs.sh --gpu g31 --sha-dir` wrote,
+/// for a sweep over more pairs than are committed; a tool for the porting
+/// work, the committed run reads the tree's).
+pub(super) fn arch7_dir() -> String {
+    std::env::var("SNIR_V7_TEXTS").unwrap_or(concat!(repo_root!(), "/tools/mali/testdata/v7").to_string())
+}
+
+/// The names of the arch-7 references with the file `<name><ext>`.
+pub(super) fn arch7_names(ext: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(arch7_dir())
+        .expect("the arch-7 reference directory")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(ext).map(String::from))
+        .filter(|n| !n.contains('.'))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty(), "no arch-7 reference");
+    names
+}
+
+/// A file of an arch-7 reference: the sources from `tools/mali/testdata`,
+/// Mesa's texts from [`arch7_dir`].
+pub(super) fn arch7_read(name: &str, ext: &str) -> String {
+    let path = match ext {
+        "vert" | "frag" => format!("{}/tools/mali/testdata/{name}.{ext}", repo_root!()),
+        _ => format!("{}/{name}.{ext}", arch7_dir()),
+    };
+    std::fs::read_to_string(path).expect("the reference's file")
+}
+
+/// The arch-7 references (`tools/mali/testdata/v7/<pair>.{vs.ssa,fs.ssa,
+/// vs.position,vs.varying}.nir`, drawn by `tools/mali/nir_refs.sh --gpu
+/// g31`): Mesa's prints on the Mali-G31 (Bifrost), each pair's sources the
+/// arch-10 reference's in `tools/mali/testdata`. Each vertex variant of
+/// the pipeline on arch 7 is equal to Mesa's or refused; the counts are
+/// printed.
+#[test]
+fn the_pipeline_on_the_arch_7_references() {
+    let mut results = Vec::new();
+    for n in &arch7_names(".vs.ssa.nir") {
+        let read = |ext: &str| arch7_read(n, ext);
+        let v = pair_verdicts_at(
+            7,
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("vs.position.nir"),
+            &read("vs.varying.nir"),
+        );
+        std::eprintln!("{n}: {:?} {:?}", v[0], v[1]);
+        results.push((n.clone(), v));
+    }
+    report(&results);
+}
+
+/// The fragment shaders of the arch-7 references (as
+/// [`the_pipeline_on_the_arch_7_references`], `<pair>.fs.nir`).
+#[test]
+fn the_fragment_pipeline_on_the_arch_7_references() {
+    let mut results = Vec::new();
+    for n in &arch7_names(".fs.nir") {
+        let read = |ext: &str| arch7_read(n, ext);
+        let v = fragment_verdict_at(
+            7,
             &read("vert"),
             &read("frag"),
             read("vs.ssa.nir"),

@@ -1,0 +1,43 @@
+block0 {
+32      %69 = MOV.i32 r0
+32      %57 = MOV.i32 r60
+32      %47 = MOV.i32 r59
+32      %35 = U16_TO_U32 %69.h00
+32      %36 = LSHIFT_XOR.i32 lane-id, #0x1010101, #0x0.b0
+32      %37 = CLPER_OLD.i32 %35, %36
+32      %38 = FADD.v2f16 %37^, %35^.neg
+32      %65 = SWZ.v2i16 lane-id.h00
+32      %4 = LSHIFT_XOR.v2i16 %65, %38^, #0xf.b0
+32      %7 = FMA.v2f16 #0x4800.h00, %4^.h00, #0x3800.h00
+32      %9 = V2F32_TO_V2F16 u2, u2
+32      %10 = FMA.v2f16 %69^.h11, %9.h00, #0x0.neg
+32      %43 = LSHIFT_XOR.i32 lane-id, #0x2020202, #0x0.b0
+32      %44 = CLPER_OLD.i32 %10, %43
+32      %45 = FADD.v2f16 %44^, %10^.neg
+32      %46 = LSHIFT_AND.i32 lane-id, #0x2, #0x0.b0
+32      %66 = SWZ.v2i16 %46^.h00
+32      %11 = LSHIFT_XOR.v2i16 %66, %45^, #0xe.b0
+32      %12 = FMA.v2f16 #0x4800.h00, %11^.h00, #0x3800.h00
+32      %14 = U16_TO_F32 %47.h00
+32      %15 = U16_TO_F32 %47^.h11
+32      %17 = FADD.f32 %14^, #0x3f000000
+32      %18 = FADD.f32 %15^, #0x3f000000
+32      %19 = FMA.f32 %18^, u2, u2[1]
+32      %20 = V2F32_TO_V2F16 %17^, %17
+32      %21 = V2F32_TO_V2F16 %19^, %19
+32      %50 = CLPER_OLD.i32 %20, %36^
+32      %51 = FADD.v2f16 %50^, %20^.neg
+32      %22 = LSHIFT_XOR.v2i16 %65^, %51^, #0xf.b0
+32      %23 = FMA.v2f16 %21^.h00, %9^.h00, #0x0.neg
+32      %53 = CLPER_OLD.i32 %23, %43^
+32      %54 = FADD.v2f16 %53^, %23^.neg
+32      %24 = LSHIFT_XOR.v2i16 %66^, %54^, #0xe.b0
+32      %25 = FADD.v2f16 %22^.h00, %24^.h00
+32      %27 = FMA.v2f16 #0x3000.h00, %25^.h00, #0x3800.h00
+32      %30 = ATEST %57^, #0x3c00.h00, atest-param
+32      %62 = MKVEC.v2i16 %7^.h00, %12^.h00
+32      %63 = MKVEC.v2i16 %27^.h00, #0x3c00.h00
+32x2    %61 = COLLECT.i32 %62^, %63^ 
+32      %64 = BLEND.f16 %61^, %30^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

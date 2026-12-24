@@ -1,0 +1,282 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0 = LD_ATTR_IMM.f32 r61, r62, attribute_index:2
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.f32 r0.abs, fau.y, fau.x
+	+ NOP
+	*         r1 = FMA.f32 r0.abs, t0, fau.y
+	+         _.h00 = FADD.f32 fau.x, r0.abs.neg
+	* NOP
+	+         r2 = FRSQ.f32 t1
+bc996e303d981627 be5934843f800000 
+
+id(0) nbb
+	*         _.h00 = FMA.f32 r0.abs, r1, fau.y
+	+         _.h00 = FRCP.f32 r2
+	*         r1 = FMA.f32 t1.neg, t0, fau.y
+	+         _.h00 = FCMP.f32.lt.f1 r0, fau.x
+	*         _.h00 = FCMP.f32.lt.f1 t, r0
+	+         _.h00 = FADD.f32 t, t1.neg
+	*         r1 = FMA.f32 t1, r1, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r0, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 t0, r0, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32 r0, t0, t.neg
+	+         _.h00 = FCMP.f32.lt.m1 r0.abs, fau.x
+	* NOP
+	+         r1 = MUX.i32.int_zero r1, t0, t1
+3fc90fdb00000000 3fc90da43e2aaaab 3f8000003e5c2ed8 
+
+id(0) nbb
+	*         r2 = FMA.f32 r1, fau.x, fau.y
+	+         _.h00 = FADD.f32 t, fau.y.neg
+	*         r1 = FMA.f32 t1, fau.x, r1
+	+ NOP
+	*         r4 = FMA_RSCALE.f32 t0, t0, t.neg, fau.y
+	+         r3 = FCOS_TABLE.u6 r2
+	*         r5 = FMA.f32 t0.neg, t1, t.neg
+	+         r2 = FSIN_TABLE.u6 r2
+	*         r4 = FMA.f32 r4.neg, t1, t.neg
+	+ NOP
+	*         r5 = FMA.f32.clamp_m1_1 r1, r2.neg, r5
+	+ NOP
+	*         r1 = FMA.f32.clamp_m1_1 r1, r3, r4
+	+ NOP
+	* NOP
+	+         r3 = FADD.f32 r5, r3
+494000003f22f98c ffffffffbfc90fd0 
+
+id(0) nbb
+	*         _.h00 = FADD.f32 r1, r2
+	+         _.h00 = FRCP.f32 r3
+	*         r1 = FMA.f32 t0, t1, t.neg
+	+ NOP
+	*         r2 = FMA.f32 t0.abs, fau.y, fau.x
+	+ NOP
+	* NOP
+	+         _.h00 = FADD.f32 fau.x, r1.abs.neg
+	*         _.h00 = FMA.f32 r1.abs, r2, fau.y
+	+         _.h00 = FRSQ.f32 t1
+	*         _.h00 = FMA.f32 r1.abs, t0, fau.x
+	+         _.h00 = FRCP.f32 t1
+	*         r2 = FMA.f32 t1.neg, t0, fau.y
+	+ NOP
+	* NOP
+	+         r3 = FCMP.f32.lt.f1 r1, fau.x
+bc996e303d981627 be5934843f800000 3fc90fdb3fc90da4 
+
+id(0) nbb
+	*         _.h00 = FCMP.f32.lt.f1 t, r1
+	+         _.h00 = FADD.f32 t, r3.neg
+	*         r2 = FMA.f32 t1, r2, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r1, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 t0, r1, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32 r1, t0, t.neg
+	+         _.h00 = FCMP.f32.lt.m1 r1.abs, fau.y
+	*         r1 = CSEL.i32.eq t1, t, r2, t0
+	+         _.h00 = S32_TO_F32 fau.x
+	*         r2 = FADD.f32 t1, r0
+	+         _.h00 = FREXPE.f32.log t
+	* NOP
+	+         r3 = S32_TO_F32 t1
+3f8000003e2aaaab 3e5c2ed800000000 
+
+id(0) nbb
+	*         _.h00 = FADD_LSCALE.f32 fau.y, r2
+	+         _.h00 = FLOGD.f32 r2
+	*         r2 = FMA.f32 t1, t0, r3
+	+         _.h00 = S32_TO_F32 fau.y
+	* NOP
+	+         r3 = FADD.f32 t1, fau.x
+	*         _.h00 = FREXPE.f32.log t1
+	+         r4 = S32_TO_F32 t
+	*         _.h00 = FADD_LSCALE.f32 fau.y, r3
+	+         _.h00 = FLOGD.f32 r3
+	*         r3 = FMA.f32 t1, t0, r4
+	+ NOP
+	* NOP
+	+         r4 = V2F32_TO_V2F16 r1, r1
+	* NOP
+	+         r5 = FRCP.f16 t1.h00
+bf80000041140000 
+
+id(0) nbb
+	* NOP
+	+         r7 = SWZ.v2i16 r4.h00
+	*         r6 = FCMP.v2f16.ge.m1 fau.x.h00, r4.abs.h00
+	+         _.h00 = SWZ.v2i16 r5.h00
+	* NOP
+	+         r7 = MUX.v2i16.int_zero t1, r7, t0
+	*         r8 = FMA.v2f16 t1, t1, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 fau.y.h00, t0, fau.x.h00
+	+ NOP
+	*         _.h00 = FMA.v2f16 t0, r8, fau.y.h00
+	+ NOP
+	*         _.h00 = FMA.v2f16 t0, r8, fau.x.h00
+	+ NOP
+	*         r9 = FMA.v2f16 t0, r8, fau.y.h00
+	+ NOP
+a23600002adf af8300003c00 b55300003234 
+
+id(0) nbb
+	* NOP
+	+         r6 = MUX.v2i16.int_zero fau.y, fau.x, r6
+	*         _.h00 = FMA.v2f16 r9, r8, fau.y.h00
+	+         _.h00 = FADD.v2f16 r7.abs, fau.x.neg
+	*         r6 = FMA.v2f16 t1, t0, r6
+	+ NOP
+	*         _.h00 = MKVEC.v2i16 fau.y.h00, r5.h00
+	+         r7 = MKVEC.v2i16 fau.x.h00, r4.h00
+	*         r8 = FCMP.v2f16.ge.m1 fau.y.h00, t1.abs
+	+         r5 = MUX.v2i16.int_zero t0, t1, t
+	*         r9 = FMA.v2f16 t1, t1, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 fau.y.h00, t0, fau.x.h00
+	+ NOP
+	*         r10 = FMA.v2f16 t0, r9, fau.y.h00
+	+ NOP
+be48be4800000000 3c0000000000 7c0000000000 a23600002adf af8300000000 
+
+id(0) nbb
+	*         _.h00 = FMA.v2f16 r10, r9, fau.x.h00
+	+ NOP
+	*         r10 = FMA.v2f16 t0, r9, fau.y.h00
+	+ NOP
+	* NOP
+	+         r8 = MUX.v2i16.int_zero fau.y, fau.x, r8
+	*         _.h00 = FMA.v2f16 r10, r9, fau.y.h00
+	+         _.h00 = FADD.v2f16 r5.abs, fau.x.neg
+	*         r5 = FMA.v2f16 t1, t0, r8
+	+ NOP
+	*         _.h00 = FMA_RSCALE.f32 r0, fau.y, t.neg, fau.x
+	+         _.h00 = F32_TO_S32 t
+	* NOP
+	+         r8 = FEXP.f32 t1, t0
+	* NOP
+	+         r9 = LD_ATTR_IMM.f32 r61, r62, attribute_index:4
+be48be4800000000 3c0000000000 3f80000000000018 b55300003234 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = FADD.f32 fau.y, r9
+	*         r8 = FCMP.f32.ge.i1 t1, r8
+	+         _.h00 = FADD.f32 r0, fau.x
+	* NOP
+	+         r9 = FRSQ.f32 t1
+	* NOP
+	+         r0 = F32_TO_S32.rtz r0
+c000000040000000 
+
+id(0) nbb
+	*         _.h00 = MOV.i32 fau.y
+	+         r9 = FRCP.f32 r9
+	* NOP
+	+         r10 = IADD.s32 fau.x, t0
+	* NOP
+	+         r0 = ICMP.s32.m1.ge r0, fau.x
+	* NOP
+	+         r9 = F32_TO_S32.rtz r9
+	* NOP
+	+         _.h00 = ISUB.s32 fau.x, r10
+	*         _.h00 = CSEL.i32.eq r0, t, fau.y, r9
+	+         r9 = ICMP.i32.m1.ne t, t1
+	* NOP
+	+         r8 = ISUB.s32 fau.y, r8
+	* NOP
+	+         r11 = LD_ATTR_IMM.f32 r61, r62, attribute_index:1
+500000001 fffffffd00000007 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = ISUB.s32 fau.y, r8
+	* NOP
+	+         _.h00 = ISUB.s32 fau.x, t1
+	*         _.h00 = CSEL.i32.eq r0, t, fau.x, fau.y
+	+         r8 = ICMP.i32.m1.ne t, t1
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         r10 = IADD.s32 fau.x, t1
+	* NOP
+	+         _.h00 = F32_TO_S32.rtz r11
+	* NOP
+	+         r10 = ISUB.s32 t1, r10
+	* NOP
+	+         r11:r12:r13 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:3
+600000004 
+
+id(0) wait(0 ) nbb
+	*         r8 = CSEL.i32.eq r9, t, r8, r9
+	+         _.h00 = MUX.i32.int_zero fau.y, fau.x, r0
+	* NOP
+	+         r9 = ICMP.i32.m1.ne t1, r10
+	*         _.h00 = FADD.f32 r13, fau.y
+	+         r2 = FCMP.f32.ne.m1 t, r2
+500000004 4093000000000000 
+
+id(0) nbb
+	*         _.h00 = FADD.f32 r12, fau.x
+	+         _.h00 = FCMP.f32.ne.m1 t, r3
+	*         _.h00 = LSHIFT_AND.v2i16 r4, fau.y, t.b0
+	+         r2 = MUX.i32.int_zero t1, r2, r2
+	*         _.h00 = LSHIFT_AND.v2i16 r6, fau.y, t.b0
+	+         _.h00 = SWZ.v2i16 t0.h00
+	*         r4 = LSHIFT_OR.v2i16 t0, t1, t.b0
+	+         r3 = FCMP.v2f16.ne.m1 fau.y.h10, fau.y.h10
+	*         r6 = LSHIFT_AND.v2i16 r7, fau.y, t.b0
+	+         _.h00 = SWZ.v2i16 t1.h11
+	*         _.h00 = LSHIFT_AND.v2i16 r5, fau.y, t.b0
+	+         r3 = MUX.v2i16.int_zero t1, r3, r3
+	*         r5 = LSHIFT_OR.v2i16 t0, r6, t.b0
+	+         r7 = F16_TO_F32 r4.h11
+	* NOP
+	+         r4 = F16_TO_F32 r4.h00
+8000800041140000 7fff7fff00000000 
+
+id(0) nbb
+	* NOP
+	+         r7 = MUX.i32.int_zero r7, r1, r0
+	* NOP
+	+         r4 = MUX.i32.int_zero r4, r1, r0
+	*         r6 = CSEL.i32.eq r8, t, r9, r8
+	+         _.h00 = F16_TO_F32 r5.h11
+	* NOP
+	+         r1 = MUX.i32.int_zero t1, r1, r0
+	* NOP
+	+         _.h00 = F16_TO_F32 r5.h00
+	*         r0 = CSEL.i32.eq r0, t, t1, t
+	+         _.h00 = MUX.i32.int_zero fau.x, fau.y, r6
+	* NOP
+	+         r5 = MUX.i32.int_zero t1, r7, r2
+	* NOP
+	+         r6:r7:r8 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+3f80000000000000 
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         _.h00 = S16_TO_S32 r3.h00
+	*         _.h00 = CSEL.i32.eq t1, t, t, fau.y
+	+         r3 = MUX.i32.int_zero t, r4, r2
+	* NOP
+	+         r1 = MUX.i32.int_zero fau.x, r1, r2
+	*         r0 = CSEL.i32.eq r2, t, fau.y, r0
+	+         r2 = MOV.i32 r3
+	* NOP
+	+         r3 = MOV.i32 r5
+	* NOP
+	+         ST_CVT.f32.v4 r0:r1:r2:r3, r6, r7, r8
+3f80000000000000 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

@@ -1,0 +1,13 @@
+block0 {
+32      %21 = MOV.i32 r0
+32      %22 = MOV.i32 r1
+32      %15 = MOV.i32 r60
+32x2    %5 = TEXS_2D.f16 %22^, %21^, sampler_index:0, texture_index:0
+32      %13, %14 = SPLIT.i32 %5^
+32      %8 = ATEST %15^, %14.h11, atest-param
+32      %18 = MOV.i32 %13^
+32      %19 = MOV.i32 %14^
+32x2    %17 = COLLECT.i32 %18^, %19^ 
+32      %20 = BLEND.f16 %17^, %8^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

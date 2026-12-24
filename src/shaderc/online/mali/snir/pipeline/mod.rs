@@ -112,7 +112,8 @@ pub enum Variant {
 /// What the caller knows of the program and the GPU.
 #[derive(Clone, Copy, Debug)]
 pub struct Options<'o> {
-    /// `pan_arch(gpu_id)`: 10 for the Mali-G610.
+    /// `pan_arch(gpu_id)`: 10 for the Mali-G610, 7 for the Mali-G31
+    /// (Bifrost: the forks of docs/notes/mali-shader-nir.md, 5.6).
     pub arch: u32,
     /// What the link does to the vertex shader's varyings.
     pub link: VaryingLink<'o>,
@@ -126,6 +127,9 @@ pub type Trace<'t> = Option<&'t mut dyn FnMut(&[&'static str], &mut Shader)>;
 
 struct Run<'t, 'u> {
     trace: &'t mut Trace<'u>,
+    /// `pan_arch(gpu_id)`: what the passes that fork on it take (10 for
+    /// the Mali-G610, 7 for the Mali-G31).
+    arch: u32,
     /// `nir_shader::num_inputs`, `num_outputs`.
     counts: io_link::IoCounts,
     /// The sampler uniforms' indices the link gave
@@ -133,7 +137,11 @@ struct Run<'t, 'u> {
     samplers: Bindings,
 }
 
-impl Run<'_, '_> {
+impl<'t, 'u> Run<'t, 'u> {
+    fn new(trace: &'t mut Trace<'u>, arch: u32) -> Self {
+        Run { trace, arch, counts: io_link::IoCounts::default(), samplers: Bindings::NONE }
+    }
+
     /// `NIR_PASS` of one ported pass.
     fn pass(&mut self, sh: &mut Shader, name: &'static str, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
         self.passes(sh, &[name], f)

@@ -12,6 +12,7 @@
 //! header's structures and ioctl numbers. The binary `pf_probe` uses all of
 //! them (README.md).
 
+pub mod bundle;
 pub mod dev;
 pub mod frame;
 pub mod job;

@@ -515,6 +515,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "yakogl-mali-bi-ir"
+version = "0.1.0"
+dependencies = [
+ "yakogl-mali-bifrost-isa",
+]
+
+[[package]]
+name = "yakogl-mali-bifrost-isa"
+version = "0.1.0"
+
+[[package]]
 name = "yakogl-mali-genxml"
 version = "0.1.0"
 
@@ -578,6 +589,7 @@ name = "yakogl-shaderc-mali"
 version = "0.1.0"
 dependencies = [
  "yakogl-core",
+ "yakogl-mali-bi-ir",
  "yakogl-mali-isa",
  "yakogl-shaderc",
  "yakogl-shaderc-nir",

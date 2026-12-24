@@ -1,0 +1,13 @@
+block0 {
+        r0 = MOV.i32 u4.h00
+        r0 = FCMP.v2f16.lt.m1 #0x3800.h00, r0.h00
+        r0 = SWZ.v2i16 r0.h00
+        r1 = MUX.v2i16.int_zero u2, u2[1], r0
+        r0 = MUX.v2i16.int_zero u3, u3[1], r0
+        r60 = ATEST r60, r0.h11, atest-param
+        r2 = MOV.i32 r0
+        r0 = MOV.i32 r1
+        r1 = MOV.i32 r2
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
