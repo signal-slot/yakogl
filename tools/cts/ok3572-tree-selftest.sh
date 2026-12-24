@@ -224,15 +224,23 @@ chk "--merge: R2's case from the rerun, R1's Fail kept" \
 	'[ $rc = 0 ] && grep -q $'"'"'functional.r2.one\tPass\tR2'"'"' "$W/merged.tsv" && grep -q $'"'"'functional.r1.two\tFail'"'"' "$W/merged.tsv"'
 
 # 8. the slice writer
+# the run's rows-file.txt names the table it read (here a temporary one); the slices below
+# are of the repository's table
+chk "--run wrote the table it read into rows-file.txt" '[ "$(cat "$out/rows-file.txt")" = "$T" ]'
+slw() { # the slice writer on records whose rows-file.txt names the repository's table
+	local f
+	while IFS= read -r f; do printf 'tools/cts/mali-gles2-tree.txt\n' > "$f"; done < <(find "$W" -name rows-file.txt -not -path "$W/recn/*")
+	python3 -I "$SL" "$@"
+}
 C=0123456789abcdef0123456789abcdef01234567
 sd=$W/log/2026-12-13-ok3572-gles2-S1x-${C:0:8}
 python3 -I "$SL" --help > /dev/null; rc=$?
 chk "ok3572-tree-slice.py --help" '[ $rc = 0 ]'
-python3 -I "$SL" --part S1x --commit "$C" --date 2026-12-13 --out "$sd" "$out" "$out2" > "$W/s.out" 2> "$W/s.err"; rc=$?
+slw --part S1x --commit "$C" --date 2026-12-13 --out "$sd" "$out" "$out2" > "$W/s.out" 2> "$W/s.err"; rc=$?
 chk "the slice is written; R4 (no end, one result) is taken, exit 0" '[ $rc = 0 ] && [ -f "$sd/R4.console.txt" ]'
 chk "R2 from the rerun's done capture" 'grep -q "R2 <- .*-R2-.*(done, 1 results)" "$W/s.out"'
 chk "slice.txt: board=ok3572, set=gles2, result=cases, the scope's rows" \
-	'grep -qx board=ok3572 "$sd/slice.txt" && grep -qx set=gles2 "$sd/slice.txt" && grep -qx result=cases "$sd/slice.txt" && grep -q "^scope=rows R1 R2 R3 R4 R5 of tools/cts/mali-gles2-tree.txt" "$sd/slice.txt"'
+	'grep -qx board=ok3572 "$sd/slice.txt" && grep -qx set=gles2 "$sd/slice.txt" && grep -qx result=cases "$sd/slice.txt" && grep -q "^scope=rows R1 R2 R3 R4 R5 of tools/cts/mali-gles2-tree.txt," "$sd/slice.txt"'
 chk "cases.tsv: Fail, NotSupported, Crash read" \
 	'grep -q $'"'"'functional.r1.two\tFail'"'"' "$sd/cases.tsv" && grep -q $'"'"'r1.three\tNotSupported'"'"' "$sd/cases.tsv" && grep -q $'"'"'r3.two\tCrash'"'"' "$sd/cases.tsv"'
 chk "the console is the image's part: from U-Boot's go to the end line, no stamps" \
@@ -240,10 +248,10 @@ chk "the console is the image's part: from U-Boot's go to the end line, no stamp
 chk "the address and the node@addr are redacted" '! grep -rqF -e "$A1" -e "$ND" "$sd"'
 python3 -I "$HERE/slices.py" check "$sd" > /dev/null 2>&1; rc=$?
 chk "slices.py check passes on the slice" '[ $rc = 0 ]'
-e=$(python3 -I "$SL" --part S1x --commit "$C" --date 2026-12-13 --out "$W/log/wrong-name" "$out" 2>&1); rc=$?
+e=$(slw --part S1x --commit "$C" --date 2026-12-13 --out "$W/log/wrong-name" "$out" 2>&1); rc=$?
 chk "an --out not named <date>-ok3572-gles2-<part>-<sha8>: exit 2" '[ $rc = 2 ] && grep -q "must be a directory named" <<<"$e"'
 sd2=$W/log2/2026-12-13-ok3572-gles2-S1y-${C:0:8}
-python3 -I "$SL" --part S1y --commit "$C" --date 2026-12-13 --out "$sd2" --rows R1,R2 "$out" > /dev/null 2> "$W/s2.err"; rc=$?
+slw --part S1y --commit "$C" --date 2026-12-13 --out "$sd2" --rows R1,R2 "$out" > /dev/null 2> "$W/s2.err"; rc=$?
 chk "without the rerun R2 has no result line: named, exit 1, no file" \
 	'[ $rc = 1 ] && grep -q "R2: no usable capture" "$W/s2.err" && [ ! -e "$sd2/R2.console.txt" ] && [ -f "$sd2/R1.console.txt" ]'
 
@@ -281,7 +289,7 @@ r=$(BOARD_UART=h:1 bash "$S" --run --chain "$T" "$W/img" "$outc" 2>&1); rc=$?
 chk "--chain resume after the stop: a chain of R5 alone, exit 1 (R4 incomplete)" \
 	'[ $rc = 1 ] && [ "$(cat "$FAKE_CHAIN_LOG")" = "chain 0 R5" ] && grep -q "R4: has its record (incomplete)" <<<"$r"'
 sd3=$W/log3/2026-12-13-ok3572-gles2-S1z-${C:0:8}
-python3 -I "$SL" --part S1z --commit "$C" --date 2026-12-13 --out "$sd3" --rows R1,R3 "$outc" > /dev/null 2>&1; rc=$?
+slw --part S1z --commit "$C" --date 2026-12-13 --out "$sd3" --rows R1,R3 "$outc" > /dev/null 2>&1; rc=$?
 chk "the slice writer takes the chained records unchanged" '[ $rc = 0 ] && cmp -s <(grep -v "^#" "$sd3/R1.console.txt") <(grep -v "^#" "$sd/R1.console.txt")'
 
 # 10. the real tools/board.sh's dry run of a 3-row chain through --run --chain
@@ -338,7 +346,7 @@ chk "console-rows.tsv: P1 done, P2 and P3 console-lost" \
 	'[ "$(tail -n +2 "$pst/console-rows.tsv" | cut -f1,2 | tr "\t\n" ": " | cut -d" " -f1-3)" = "P1:done P2:console-lost P3:console-lost" ]'
 chk "the serial console is unchanged: a serial row with image output ignores a stray image-console.txt (P4 done)" '[ "$(pst_st P4)" = done ]'
 sdp=$W/log/2026-12-14-ok3572-gles2-S9p-${C:0:8}
-python3 -I "$SL" --part S9p --commit "$C" --date 2026-12-14 --out "$sdp" "$pst" > "$W/sp.out" 2> "$W/sp.err"; rc=$?
+slw --part S9p --commit "$C" --date 2026-12-14 --out "$sdp" "$pst" > "$W/sp.out" 2> "$W/sp.err"; rc=$?
 chk "the slice writer takes the pstore row P1 (its results from image-console.txt), leaves the lost rows P2 and P3 out" \
 	'[ $rc = 1 ] && grep -q "P1 <- .*-P1-.*(done, 2 results)" "$W/sp.out" && [ -f "$sdp/P1.console.txt" ] && [ ! -e "$sdp/P2.console.txt" ] && grep -q "functional.p1.two" "$sdp/P1.console.txt" && ! grep -q "Booting Linux" "$sdp/P1.console.txt"'
 
@@ -410,19 +418,34 @@ mkdir -p "$W/imgx/N1/zephyr" "$W/imgx/N2/zephyr"; echo CONFIG_YAKOGL_MALI_SHADER
 e=$(BOARD_UART=h:1 bash "$S" --run --dry-run "$T2" "$W/imgx" "$W/recx" 2>&1); rc=$?
 chk "--run on a directory of both kinds: exit 2" '[ $rc = 2 ] && grep -q "both kinds" <<<"$e"'
 
+# the rows file the run read is the one the scope line names; the default stays when none is given
+sdr=$W/log5/2026-12-21-ok3572-gles2-S1r-${C:0:8}
+python3 -I "$SL" --part S1r --commit "$C" --date 2026-12-21 --out "$sdr" --rows R1 --rows-file tools/cts/ok3572-ms4-tree.txt "$out" > /dev/null 2>&1; rc=$?
+chk "--rows-file: the scope line names that file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sdr/slice.txt"'
+mkdir -p "$W/recn"; cp -r "$out"/. "$W/recn"/; rm -f "$W/recn/rows-file.txt"
+sdn=$W/log5/2026-12-21-ok3572-gles2-S1q-${C:0:8}
+python3 -I "$SL" --part S1q --commit "$C" --date 2026-12-21 --out "$sdn" --rows R1 "$W/recn" > /dev/null 2>&1; rc=$?
+chk "no rows-file.txt, no argument: the default table" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/mali-gles2-tree.txt," "$sdn/slice.txt"'
+printf 'tools/cts/ok3572-ms4-tree.txt\n' > "$W/recn/rows-file.txt"
+sdm=$W/log5/2026-12-21-ok3572-gles2-S1p-${C:0:8}
+python3 -I "$SL" --part S1p --commit "$C" --date 2026-12-21 --out "$sdm" --rows R1 "$W/recn" > /dev/null 2>&1; rc=$?
+chk "the record directory's rows-file.txt names the file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sdm/slice.txt"'
+e=$(python3 -I "$SL" --part S1o --commit "$C" --date 2026-12-21 --out "$W/log5/2026-12-21-ok3572-gles2-S1o-${C:0:8}" --rows-file /tmp/x.txt "$out" 2>&1); rc=$?
+chk "a rows file outside tools/cts: exit 2" '[ $rc = 2 ] && grep -q "tools/cts/<name>.txt" <<<"$e"'
+
 # the slice of the shader NIR records: variant=snir, named ...-snir, selected by --variant snir only
 sds=$W/log4/2026-12-20-ok3572-gles2-S1n-${C:0:8}-snir
-python3 -I "$SL" --part S1n --commit "$C" --date 2026-12-20 --out "$sds" "$W/recs" > "$W/ss.out" 2> "$W/ss.err"; rc=$?
+slw --part S1n --commit "$C" --date 2026-12-20 --out "$sds" "$W/recs" > "$W/ss.out" 2> "$W/ss.err"; rc=$?
 chk "the shader NIR slice is written: variant=snir in slice.txt, the scope says the config" \
 	'[ $rc = 0 ] && grep -qx variant=snir "$sds/slice.txt" && grep -q "^scope=.*CONFIG_YAKOGL_MALI_SHADER_NIR=y" "$sds/slice.txt"'
 python3 -I "$HERE/slices.py" check "$sds" > /dev/null 2>&1; rc=$?
 chk "slices.py check passes on the shader NIR slice" '[ $rc = 0 ]'
-e=$(python3 -I "$SL" --part S1n --commit "$C" --date 2026-12-20 --out "$W/log4/2026-12-20-ok3572-gles2-S1n-${C:0:8}" "$W/recs" 2>&1); rc=$?
+e=$(slw --part S1n --commit "$C" --date 2026-12-20 --out "$W/log4/2026-12-20-ok3572-gles2-S1n-${C:0:8}" "$W/recs" 2>&1); rc=$?
 chk "a shader NIR slice without the -snir name: exit 2" '[ $rc = 2 ] && grep -q "must be a directory named" <<<"$e"'
 sdd=$W/log4/2026-12-20-ok3572-gles2-S1d-${C:0:8}
-python3 -I "$SL" --part S1d --commit "$C" --date 2026-12-20 --out "$sdd" "$W/recd" > /dev/null 2>&1; rc=$?
+slw --part S1d --commit "$C" --date 2026-12-20 --out "$sdd" "$W/recd" > /dev/null 2>&1; rc=$?
 chk "the default records give a default slice: no variant key, default name" '[ $rc = 0 ] && ! grep -q "^variant=" "$sdd/slice.txt"'
-e=$(python3 -I "$SL" --part S1m --commit "$C" --date 2026-12-20 --out "$W/log4/mix" "$W/recs" "$W/recd" 2>&1); rc=$?
+e=$(slw --part S1m --commit "$C" --date 2026-12-20 --out "$W/log4/mix" "$W/recs" "$W/recd" 2>&1); rc=$?
 chk "records of two variants together: exit 2" '[ $rc = 2 ] && grep -q "different images" <<<"$e"'
 chk "slices.py state: --variant snir selects the shader NIR slice, the default variant (--variant "") does not" \
 	'python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant snir 2>&1 | grep -q "variant=snir" && ! python3 -I "$HERE/slices.py" state --log "$W/log4" --board ok3572 --set gles2 --variant "" 2>&1 | grep -q "S1n"'

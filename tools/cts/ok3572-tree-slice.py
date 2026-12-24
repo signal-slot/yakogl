@@ -28,6 +28,10 @@ gets slice.txt (board=ok3572, set=gles2, commit, date, result=cases,
 scope=rows ...) and cases.tsv (`slices.py cases`), then `slices.py check` and
 `mali-slice-redact.py` run on it.
 
+--rows-file names the rows file the run read; without it the scope line names
+the RECORDS_DIR's rows-file.txt (written by `ok3572-deqp-images.sh --run`),
+else tools/cts/mali-gles2-tree.txt.
+
 --rows names the rows the part must cover (default: the rows found in the
 records). A row with no usable capture (none, noboot, or a best capture with
 no result line) is named on stderr and the exit code is 1; its file is not
@@ -73,6 +77,9 @@ def die(msg, rc=2):
     sys.exit(rc)
 
 
+DEFAULT_ROWS_FILE = "tools/cts/mali-gles2-tree.txt"
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--part", required=True)
@@ -80,6 +87,7 @@ def main(argv):
     ap.add_argument("--date", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--rows", help="comma-separated labels the part must cover")
+    ap.add_argument("--rows-file", help="the rows file the run read (default: the records' rows-file.txt, else tools/cts/mali-gles2-tree.txt)")
     ap.add_argument("records", nargs="+")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[0-9a-f]{40}", a.commit):
@@ -100,6 +108,22 @@ def main(argv):
     for d in a.records:
         if not os.path.isdir(d) or not os.access(d, os.R_OK | os.X_OK):
             die("%s: not a readable directory" % d)
+
+    rows_file = a.rows_file
+    if not rows_file:
+        named = set()
+        for d in a.records:
+            try:
+                named.add(open(os.path.join(d, "rows-file.txt"), encoding="utf-8").read().strip())
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                die("%s/rows-file.txt: %s" % (d, e.strerror))
+        if len(named) > 1:
+            die("the records ran different rows files: %s" % ", ".join(sorted(named)))
+        rows_file = named.pop() if named else DEFAULT_ROWS_FILE
+    if not re.fullmatch(r"tools/cts/[A-Za-z0-9_.-]+\.txt", rows_file):
+        die("the rows file %r must be written tools/cts/<name>.txt (slices.py's scope form)" % rows_file)
 
     caps = T6.best_captures(ROW, a.records)
     labels = [l for l in a.rows.split(",") if l] if a.rows else sorted(caps)
@@ -134,8 +158,8 @@ def main(argv):
             "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
             "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
             + (["variant=" + variant] if variant else []) + [
-            "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
-            % (" ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
+            "scope=rows %s of %s, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
+            % (" ".join(taken), rows_file, ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode

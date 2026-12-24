@@ -78,6 +78,8 @@
 # and =n for the default ones (=unknown, variant=, when no image has a
 # .config); it prints which image it runs. A resume into an <out-dir> whose
 # image-variant.txt says another variant is refused, exit 2.
+# <out-dir>/rows-file.txt names the table that was run; the slice's scope line
+# names it (ok3572-tree-slice.py).
 # tools/cts/ok3572-tree-slice.py reads that file and gives the slice
 # variant=snir (tools/cts/log/README.md: a variant is never mixed into the
 # default state); name such a slice ...-<part>-<sha8>-snir.
@@ -117,6 +119,16 @@ ok_nir_of() {
 }
 # ok_nir_want: y when the switch asks for the shader NIR image, else n
 ok_nir_want() { [ "${MALI_SHADER_NIR:-0}" = 1 ] && echo y || echo n; }
+# ok_rows_file TABLE: the rows file this run read, as the slice writer names it
+# in the scope line (repository-relative when inside the checkout)
+ok_rows_file() {
+	local t repo
+	repo=$(cd "$HERE/../.." && pwd)
+	t=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+	case $t in "$repo"/*) t=${t#"$repo"/} ;; esac
+	printf '%s\n' "$t"
+}
+
 # ok_variant_lines STATE: image-variant.txt's key lines for an ok_nir_of state
 ok_variant_lines() {
 	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = y ] && echo snir)" "$1"
@@ -344,6 +356,7 @@ ok_run() {
 	: > "$log" || rdie "cannot write $log"
 	# tree.txt: the rows of this tree, one "<label>\t<image>" line each
 	for lab in "${labels[@]}"; do printf '%s\t%s\n' "$lab" "$img/$lab/zephyr/zephyr.bin"; done > "$out/tree.txt"
+	ok_rows_file "$table" > "$out/rows-file.txt" || rdie "cannot write $out/rows-file.txt"
 	echo "$OK_TAG tree of $table (${#labels[@]} rows), images $img, record $out (board.sh's lines also in $log)"
 	n=0
 	for lab in "${labels[@]}"; do
@@ -418,6 +431,7 @@ ok_chain() {
 	log=$out/run-$(date +%Y%m%d-%H%M%S).log
 	: > "$log" || { echo "$OK_TAG cannot write $log" >&2; return 2; }
 	for lab in "${labels[@]}"; do printf '%s\t%s\n' "$lab" "$img/$lab/zephyr/zephyr.bin"; done > "$out/tree.txt"
+	ok_rows_file "$table" > "$out/rows-file.txt" || rdie "cannot write $out/rows-file.txt"
 	echo "$OK_TAG tree of $table (${#labels[@]} rows), images $img, record $out, chained at U-Boot's prompt${batch:+ $batch rows at a time} (board.sh's lines also in $log)"
 	while :; do
 		ok_chain_todo
