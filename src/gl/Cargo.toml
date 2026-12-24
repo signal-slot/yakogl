@@ -48,6 +48,7 @@ gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-shade
 # Read by nothing here; the sets the library's unit tests run under name
 # them, and so do this package's rows.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
+mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
 # The test knobs: the GC7000's kick-diff target, the draw's test state.
 test-knobs = ["yakogl-core/test-knobs"]

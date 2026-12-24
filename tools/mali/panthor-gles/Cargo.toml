@@ -44,6 +44,8 @@ report-es2 = ["yakogl/report-es2"]
 # the programs it takes; the rest go to the old walks. Off by default.
 # `build.sh --shader-nir` turns it on.
 mali-shader-nir = ["yakogl/mali-shader-nir"]
+# The old walks alone (root crate's `mali-old-walks`).
+mali-old-walks = ["yakogl/mali-old-walks"]
 
 [dependencies]
 libc = "0.2"
