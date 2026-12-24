@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of the gl_test image GT at 0e958d2a with a wide list (V3D 7.1, 64 cases; each line carries the UTC time board.sh read it from the console file): the part of the record board.sh captured from the run, the end of case 32, cases 33, 52 and 55 and the end record with every case verdict; the boot loader, the image header, the first 60 cases and the start of case 32 were not fed into the console file (README.md, "What the console file holds")
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: fvgdis: center=0xff00ff00 EXPECT green -> GREEN (discard USC ok; fault is samplers/dither)
+07:42:02 gl_test: case 32 fvgdis: PASS
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+07:42:02 gl_test: fvgdis2: center=0xff00ff00 EXPECT green -> GREEN (never-taken texkill is fine)
+07:42:02 gl_test: case 33 fvgdis2: PASS
+07:42:02 gl_test: split: opaque 8 instances: whole 0xffff0000 split 0xffff0000
+07:42:02 gl_test: split: additive 40 instances: whole 0xffff1400 split 0xffff1400
+07:42:02 gl_test: case 52 es3split: PASS
+07:42:02 gl_test: mrt: uniform locations 0 1
+07:42:02 gl_test: mrt: attachment 0 = 255,0,0,255 (want 255,0,0,255)
+07:42:02 gl_test: mrt: attachment 1 = 0,255,0,255 (want 0,255,0,255)
+07:42:02 gl_test: case 55 es3mrt: PASS
+07:42:02 gl_test: all: 4 of 64 cases failed (60 passed; 0 timed out; first failure case 106 at index 44; second failure case 111; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 232
+07:42:02 gl_test: done
+07:42:02 v3d_gl_test RECORD (the UART), build 0e958d2a8, 11 s after boot: DONE
+07:42:02 --- the OSAL ---
+07:42:02 osal(v3d71): jobs 241 submitted, 241 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+07:42:02 osal(v3d71): carve-out 2588672 bytes used now, 3062528 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+07:42:02 osal(v3d71): pending frees: high-water 1/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+07:42:02 log: 0 causes logged once, 0 repeats not printed
+07:42:02 --- the verdicts ---
+07:42:02 
+07:42:02 v3d_gl_test: case 5 PASS
+07:42:02 v3d_gl_test: case 58 PASS
+07:42:02 v3d_gl_test: case 59 PASS
+07:42:02 v3d_gl_test: case 66 PASS
+07:42:02 v3d_gl_test: case 67 PASS
+07:42:02 v3d_gl_test: case 102 PASS
+07:42:02 v3d_gl_test: case 0 PASS
+07:42:02 v3d_gl_test: case 1 PASS
+07:42:02 v3d_gl_test: case 2 PASS
+07:42:02 v3d_gl_test: case 3 PASS
+07:42:02 v3d_gl_test: case 4 PASS
+07:42:02 v3d_gl_test: case 6 PASS
+07:42:02 v3d_gl_test: case 8 PASS
+07:42:02 v3d_gl_test: case 9 PASS
+07:42:02 v3d_gl_test: case 10 PASS
+07:42:02 v3d_gl_test: case 11 PASS
+07:42:02 v3d_gl_test: case 12 PASS
+07:42:02 v3d_gl_test: case 13 PASS
+07:42:02 v3d_gl_test: case 19 PASS
+07:42:02 v3d_gl_test: case 22 PASS
+07:42:02 v3d_gl_test: case 23 PASS
+07:42:02 v3d_gl_test: case 24 PASS
+07:42:02 v3d_gl_test: case 34 PASS
+07:42:02 v3d_gl_test: case 35 PASS
+07:42:02 v3d_gl_test: case 40 PASS
+07:42:02 v3d_gl_test: case 47 PASS
+07:42:02 v3d_gl_test: case 60 PASS
+07:42:02 v3d_gl_test: case 61 PASS
+07:42:02 v3d_gl_test: case 62 PASS
+07:42:02 v3d_gl_test: case 63 PASS
+07:42:02 v3d_gl_test: case 64 PASS
+07:42:02 v3d_gl_test: case 65 PASS
+07:42:02 v3d_gl_test: case 68 PASS
+07:42:02 v3d_gl_test: case 69 PASS
+07:42:02 v3d_gl_test: case 70 PASS
+07:42:02 v3d_gl_test: case 72 PASS
+07:42:02 v3d_gl_test: case 74 PASS
+07:42:02 v3d_gl_test: case 77 PASS
+07:42:02 v3d_gl_test: case 82 PASS
+07:42:02 v3d_gl_test: case 83 PASS
+07:42:02 v3d_gl_test: case 84 PASS
+07:42:02 v3d_gl_test: case 89 PASS
+07:42:02 v3d_gl_test: case 100 PASS
+07:42:02 v3d_gl_test: case 103 PASS
+07:42:02 v3d_gl_test: case 106 FAIL
+07:42:02 v3d_gl_test: case 107 PASS
+07:42:02 v3d_gl_test: case 109 PASS
+07:42:02 v3d_gl_test: case 111 FAIL
+07:42:02 v3d_gl_test: case 113 PASS
+07:42:02 v3d_gl_test: case 118 PASS
+07:42:02 v3d_gl_test: case 125 PASS
+07:42:02 v3d_gl_test: case 127 PASS
+07:42:02 v3d_gl_test: case 138 PASS
+07:42:02 v3d_gl_test: case 163 FAIL
+07:42:02 v3d_gl_test: case 172 FAIL
+07:42:02 v3d_gl_test: case 27 PASS
+07:42:02 v3d_gl_test: case 28 PASS
+07:42:02 v3d_gl_test: case 29 PASS
+07:42:02 v3d_gl_test: case 30 PASS
+07:42:02 v3d_gl_test: case 31 PASS
+07:42:02 v3d_gl_test: case 32 PASS
+07:42:02 v3d_gl_test: case 33 PASS
+07:42:02 v3d_gl_test: case 52 PASS
+07:42:02 v3d_gl_test: case 55 PASS
+07:42:02 v3d_gl_test: 60 of 64 cases passed (10954 ms)
+07:42:02 v3d_gl_test: build 0e958d2a8
+07:42:02 v3d_gl_test RECORD end, build 0e958d2a8
