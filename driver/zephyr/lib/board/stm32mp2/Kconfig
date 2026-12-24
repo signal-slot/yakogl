@@ -120,17 +120,21 @@ config YAKOGL_STM32MP2_GC_AHB_RESET_RELEASE
 
 config YAKOGL_STM32MP2_GC_FLOP_RESET
 	bool "STM32MP257F-DK A35: run the GPU's PPU flop-reset job at every ring init"
-	default n
+	default y
 	depends on YAKOGL_STM32MP2_GPU
 	help
 	  gc_board_power_on calls yd_gc_flop_reset(true): every later ring
 	  init (the bring-up's, a recovery's and a power cycle's) runs the
 	  PPU flop-reset job of ST's galcore 6.4.21 on the GCNANOULTRA31
 	  (model 0x8000 revision 0x6205) and waits for it before any client
-	  work (plan #548, issue #29705). Off by default until a board
-	  session confirms it against the lane-z failures
-	  (docs/notes/stm32mp257f-dk-lane-z.md). The line
-	  "gc_power: flop-reset on|off" says which way the image is built.
+	  work (plan #548, issue #29705). Board-confirmed on the DK: the
+	  lane-z level read exact on every boot and the lane-z Fail cases
+	  passed, with no stall at the ring init
+	  (tools/cts/log/2026-12-24-mp2-gles2-89192e49-flopinit/; the fix
+	  that lets the job finish is d19a6da49). Applies to the ST part's
+	  identity only; the X2 (GC7000UL) path does not run the job. The
+	  line "gc_power: flop-reset on|off" says which way the image is
+	  built; n turns it off.
 
 config YAKOGL_STM32MP2_GC_SH_EU_CG_OFF
 	bool "STM32MP257F-DK A35: turn the GPU's SH_EU module clock gating off in the init"
