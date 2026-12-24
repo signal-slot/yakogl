@@ -212,6 +212,13 @@ gpu-mali = [
 # It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
 # (default n) turns it on in a Zephyr image.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
+# The old walks alone (nir/, nir_fs/) in a Mali build: the shader NIR path
+# is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`).
+# `mali-shader-nir` wins if both are named. It does not imply `gpu-mali`, so
+# a build of another GPU may name it and nothing changes. While the path is
+# off by default it changes nothing; it is the way to build the old walks
+# alone once the path is the default (issue #11251).
+mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.

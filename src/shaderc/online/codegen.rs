@@ -299,7 +299,7 @@ fn lower_source_folded<'a>(
 /// (`ir::Module::origin`): its tests (`host-test`: they are the code
 /// generator's crate's), and the product's program compile with
 /// `mali-shader-nir` (mali/snir/product.rs).
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[doc(hidden)]
 pub fn lower_source_nir<'a>(
     stage: u32,
