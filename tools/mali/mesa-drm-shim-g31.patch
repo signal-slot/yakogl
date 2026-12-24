@@ -1,0 +1,56 @@
+Mesa 26.2.1 drm-shim: answer the Mali-G31's registers for PAN_GPU_ID=7093
+
+src/panfrost/drm-shim/panfrost_noop.c presents panfrost (the job-manager
+kernel driver) for an id below arch 10 (:303-333), but its GET_PARAM handler
+(:56-101) has no answer for DRM_PANFROST_PARAM_L2_FEATURES, which
+src/panfrost/lib/kmod/panfrost_kmod.c:197-198 queries as required: the
+driver asserts at panfrost_kmod.c:90 and no screen is made, for every
+job-manager id. The shim also answers a fixed core mask, tiler features and
+MMU features (:67-72, :89-92) whatever the id.
+
+For PAN_GPU_ID=7093, the Mali-G31 of the Allwinner H618 (GPU_ID 0x70930000),
+this patch answers the four registers Mesa queries with what the board's
+Linux panfrost reported on 2026-12-23: SHADER_PRESENT 0x1, TILER_FEATURES
+0x209 (bin size 2^9, 2 hierarchy levels; pan_props.c:27-40), MMU_FEATURES
+0x2821 and L2_FEATURES 0x07100206. Any other id, and the whole panthor
+(CSF) path, answer as before. tools/mali/drm_shim_ref.sh's build form
+applies it to the extracted tarball tree.
+
+Mesa is MIT licensed, so the patch is MIT too. It changes no compiler or
+driver code.
+
+Applies to the tarball tree with `patch -p1` from its root.
+
+--- a/src/panfrost/drm-shim/panfrost_noop.c
++++ b/src/panfrost/drm-shim/panfrost_noop.c
+@@ -58,6 +58,30 @@
+ {
+    struct drm_panfrost_get_param *gp = arg;
+ 
++   /* YakoGL: PAN_GPU_ID=7093 is the Mali-G31 of the Allwinner H618; these
++    * are the registers its Linux panfrost reported on the board, so the
++    * reference draws with the board's core mask, tiler hierarchy, VA size
++    * and L2 features. L2_FEATURES is required by panfrost_kmod.c:197-198
++    * and answered nowhere else here. Any other id keeps the answers below. */
++   if (pan_get_gpu_id() == 0x7093) {
++      switch (gp->param) {
++      case DRM_PANFROST_PARAM_SHADER_PRESENT:
++         gp->value = 0x1;
++         return 0;
++      case DRM_PANFROST_PARAM_TILER_FEATURES:
++         gp->value = 0x209;
++         return 0;
++      case DRM_PANFROST_PARAM_MMU_FEATURES:
++         gp->value = 0x2821;
++         return 0;
++      case DRM_PANFROST_PARAM_L2_FEATURES:
++         gp->value = 0x07100206;
++         return 0;
++      default:
++         break;
++      }
++   }
++
+    switch (gp->param) {
+    case DRM_PANFROST_PARAM_GPU_PROD_ID: {
+       gp->value = pan_get_gpu_id();
