@@ -254,6 +254,11 @@ pub enum MaliError {
     /// old path (`MaliShader::program`): their varying layouts are not
     /// each other's.
     ProgramMixed,
+    /// A variant of a stage (a zero list, a blend key, a varying order) on
+    /// an arch-7 Mali: the stage's record there is the front end's
+    /// reflection, and the program is compiled at the link alone
+    /// ([`arch7_gpu`]).
+    Arch7Variant,
     /// A fragment colour of more vectorised operations and operands than
     /// nir_fs.rs keeps.
     FragmentTooLarge,
@@ -419,6 +424,7 @@ impl MaliError {
         MaliError::AttribLocationsAtLink,
         MaliError::ProgramVariant,
         MaliError::ProgramMixed,
+        MaliError::Arch7Variant,
     ];
 
     /// The log text of each gap.
@@ -538,6 +544,9 @@ impl MaliError {
             }
             MaliError::ProgramMixed => {
                 "Valhall: a stage of a shader NIR program linked with a stage of the old path is not lowered yet"
+            }
+            MaliError::Arch7Variant => {
+                "arch 7: a variant of a stage outside its program's link (a zero list, a blend key, a varying order) is not lowered yet"
             }
             MaliError::FsOperandForm => {
                 "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet"
@@ -926,6 +935,31 @@ pub fn set_shader_nir_route(on: bool) -> bool {
     SHADER_NIR_ROUTE.with(|c| c.replace(on))
 }
 
+/// The GPU the back end brought up, when it is an arch-7 Mali (Bifrost,
+/// the job manager: the Mali-G31), else 0: the Valhall code generator's
+/// GPU, every build's default. The back end reads the arch from GPU_ID at
+/// its bring-up (src/mali/backend_jm.rs `bring_up`, `eglInitialize`),
+/// before any shader is compiled, as Mesa picks its compiler from the
+/// screen's GPU (docs/notes/mali-arch7-backend.md section 5).
+static ARCH7_GPU: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Compile for the arch-7 GPU `gpu_id` from now on: a stage's record is
+/// the front end's reflection, no code, and glLinkProgram compiles the
+/// program for the GPU with the Bifrost compile (`MaliShader::arch7`);
+/// no Valhall code is generated. 0 puts the Valhall code generator back.
+pub fn set_arch7_gpu(gpu_id: u32) {
+    ARCH7_GPU.store(gpu_id, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The arch-7 GPU the compiles are for ([`set_arch7_gpu`]), None on the
+/// Valhall code generator's.
+pub fn arch7_gpu() -> Option<u32> {
+    match ARCH7_GPU.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        g => Some(g),
+    }
+}
+
 /// The two sources of a program and its attribute map (gl/program.rs
 /// `attrib_layout`, `None` when the link keeps the front end's locations).
 #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
@@ -990,6 +1024,11 @@ pub type ProgramReadsOf = fn(&ShcShader, &[u8]) -> Option<Result<ProgramReads, C
 /// and the scratch.
 pub type ReadsAtVertexLocations =
     fn(&ProgramReads, &[u8], &[u8], &Arena<'_>) -> Result<Option<ProgramReads>, CompileError>;
+/// [`MaliCodegen::compile_arch7_program`]: the program's sources, the
+/// arch-7 GPU, the scratch and the keep region; the refusal's name.
+#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+pub type CompileArch7Program =
+    for<'s> fn(Sources<'_>, u32, &Arena<'s>, &'static Arena<'static>) -> Result<(ShcShader, Blocks<'s>), &'static str>;
 /// [`MaliCodegen::compile_program_stage`]: the stage, the program's
 /// sources, the program's mark on the record, the scratch and the keep
 /// region.
@@ -1038,6 +1077,13 @@ pub struct MaliCodegen {
     /// the program.
     #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
     pub compile_program_stage: CompileProgramStage,
+    /// A program for an arch-7 Mali ([`arch7_gpu`]): both stages compiled
+    /// by the Bifrost compile at glLinkProgram, as the record of the
+    /// program's fragment shader (`mali::MaliShader::arch7`, the front
+    /// end's reflection of the fragment source beside it). Err: the
+    /// refusal's name, a link failure.
+    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    pub compile_arch7_program: CompileArch7Program,
     /// The refusal a record waits for its program with
     /// (`mali::MaliShader::awaits_program`); None for every other shader.
     #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]

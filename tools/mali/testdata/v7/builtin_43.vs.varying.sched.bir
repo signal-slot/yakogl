@@ -1,0 +1,31 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0 = IADD.s32 r61, fau.x
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	*         r0 = LSHIFT_AND.i32 r0, fau.y, t.b0
+	+         r1 = ICMP.i32.m1.eq t, fau.x
+	* NOP
+	+         r2 = ICMP.i32.m1.eq t0, fau.y
+	*         _.h00 = CSEL.i32.eq r1, t, t1, r1
+	+         _.h00 = ICMP.i32.m1.eq r0, fau.y
+	*         r1 = CSEL.i32.eq t0, t, t, fau.y
+	+         _.h00 = MUX.i32.int_zero r2, t1, t1
+	*         _.h00 = CSEL.i32.eq t1, t, t, fau.y
+	+         _.h00 = ICMP.i32.m1.eq r0, fau.x
+	*         _.h00 = CSEL.i32.eq t1, t, r2, t1
+	+         r2 = MOV.i32 t0
+	*         _.h00 = CSEL.i32.eq t0, t, t, fau.y
+	+         r3 = MOV.i32 t
+	* NOP
+	+         ST_CVT.f32.v3 r1:r2:r3, r4, r5, r6
+300000000 100000000 3f80000000000002 
+
+}
+slot 0 reads: r1 r2 r3
+
+
