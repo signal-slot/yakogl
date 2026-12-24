@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-am62p-gltest-bcd80684: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=bcd80684379b4b0cb931a641aa9dedfbd8a8e703
+date=2026-12-24
+result=cases
