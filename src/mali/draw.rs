@@ -13,15 +13,18 @@
 //! and writeback formats, a texture's descriptor and planes, a topology's
 //! draw mode) are that arch's builder's own `impl` blocks, not this file's.
 //! The genxml enums named here are those v7.xml and v10.xml state
-//! identically (the comparison of the two, the note's section 2), with one
-//! exception: [`SampledTexture::clump`], v10's plane clump format, which the
-//! note's stage 2 replaces with the texel facts it is derived from.
+//! identically (the comparison of the two, the note's section 2), the
+//! generated `genxml::shared` module, and this file imports from no other:
+//! the compiler keeps an arch's type off the boundary. A fact an arch's
+//! descriptor is derived from is stated as the fact (a texture's
+//! [`TexelLayout`], not v10's clump format; a stage's [`StageInfo`], not an
+//! arch's shader registers).
 //!
 //! The types are those frame.rs defined before the arch split, moved
 //! unchanged; frame.rs re-exports them, so `frame::Target` and the other
 //! paths stay.
 
-use super::genxml::v10::{ClumpFormat, Func, MipmapMode, SamplePattern, StencilOp, WrapMode};
+use super::genxml::shared::{Func, MipmapMode, SamplePattern, StencilOp, WrapMode};
 
 /// A system value a shader reads from its sysval block (Mesa's
 /// `PAN_SYSVAL_*`, uploaded by `panfrost_upload_sysvals`,
@@ -75,6 +78,61 @@ pub enum PushWord {
     FbWposYTransform {
         component: usize,
     },
+}
+
+/// What a compiled stage needs from the descriptors and the frame that no
+/// arch's shader registers hold: its sysvals, push words and uniform block,
+/// its varyings, its outputs and what it writes (Mesa's `pan_shader_info`
+/// outside its `bifrost`/`valhall` unions). An arch's meta adds its
+/// registers (the G610's: src/mali/frame.rs `ShaderMeta`).
+#[derive(Clone, Copy, Debug)]
+pub struct StageInfo<'a> {
+    /// The sysval block the shader's resource table names as its last UBO
+    /// (UBO 0 without a [`StageInfo::ubo`] block, else UBO 1).
+    pub sysvals: &'a [Sysval],
+    /// The push constants, in FAU order.
+    pub push: &'a [PushWord],
+    /// The uniform block the shader loads from memory (UBO 0 of its
+    /// resource table), in Mesa's packed layout; empty when every uniform
+    /// read is pushed (Mesa's `ubo_mask` bit 0 clear: no block uploaded).
+    pub ubo: &'a [UboRow],
+    /// Vertex: the varyings written; fragment: read.
+    pub varyings: u32,
+    /// Vertex: the bytes of one vertex's generic varyings
+    /// (`varyings.formats.generic_size_B`, the IDVS VARY_SIZE register;
+    /// pan_nir_collect_varyings.c:415-444).
+    pub varying_bytes: u32,
+    /// Vertex, when the shader writes gl_PointSize (Mesa's
+    /// `vs.writes_point_size`): the byte offset of the position program
+    /// without the point size store (`vs.no_psiz_offset`), which a draw
+    /// that is not of points runs. The program at offset 0 stores the
+    /// point size.
+    pub no_psiz_offset: Option<u32>,
+    /// Fragment: the colour outputs written, bit n for target n.
+    pub colour_outputs: u32,
+    /// The shader samples one texture or more, texture i at index i of its
+    /// stage's texture and sampler tables ([`DrawCall::textures`],
+    /// [`DrawCall::vs_textures`]).
+    pub samples_texture: bool,
+    /// Mesa's `contains_barrier`: a barrier, or a fragment shader whose quads
+    /// need their helper invocations (NIR's
+    /// `needs_coarse_quad_helper_invocations`, an implicit-LOD look-up;
+    /// `pan_shader_update_info`, Mesa 26.2.1 pan_compiler.c:217-218, 276):
+    /// the SPD's "Requires helper threads" (pan_cmdstream.c:4518-4519).
+    pub requires_helper_threads: bool,
+    /// Fragment: anything that changes the depth/stencil pass or has a side
+    /// effect. Only none is built.
+    pub can_discard: bool,
+    /// Fragment: the program loads a varying flat (Mesa's
+    /// `info.bifrost.uses_flat_shading`): the draw allows no rotating
+    /// primitives (`allow_rotating_primitives`, Mesa 26.2.1
+    /// pan_cmdstream.h:311-317), so a flat value comes from the provoking
+    /// vertex GL names.
+    pub uses_flat_shading: bool,
+    pub writes_depth: bool,
+    pub writes_stencil: bool,
+    pub writes_coverage: bool,
+    pub writes_global: bool,
 }
 
 /// One uniform, or one element of a uniform array, of the block a shader
@@ -144,6 +202,22 @@ pub use yakogl_core::gpu::mali::fb_wpos_y_transform;
 pub struct GpuThreads {
     pub per_core: u32,
     pub core_id_range: u32,
+}
+
+impl GpuThreads {
+    /// From the GPU's thread properties, as every arch's Mesa reads them:
+    /// the TLS instances a core are `THREAD_TLS_ALLOC`, or the threads a
+    /// core when it is 0 (`pan_query_thread_tls_alloc`, Mesa 26.2.1
+    /// src/panfrost/lib/pan_props.c:58-61, and panfrost's own fallback,
+    /// src/panfrost/lib/kmod/panfrost_kmod.c:171-174); the core id range is
+    /// the highest present core's id plus one (`pan_query_core_id_range`,
+    /// pan_props.c:48-55). Which of the GPU's registers an arch has is the
+    /// arch's builder's (`frame::GpuThreads::of` for arch 10,
+    /// `jm::gpu_threads` for arch 7).
+    pub fn from_props(max_threads: u32, tls_alloc: u32, shader_present: u64) -> GpuThreads {
+        let per_core = if tls_alloc != 0 { tls_alloc } else { max_threads };
+        GpuThreads { per_core, core_id_range: 64 - shader_present.leading_zeros() }
+    }
 }
 
 /// `pan_get_stack_shift` (Mesa 26.2.1 src/panfrost/lib/pan_scratch.c:45-52):
@@ -505,6 +579,40 @@ impl Topology {
     }
 }
 
+/// How a texture's texels are stored ([`SampledTexture::layout`]): plain
+/// texels of a size, or one of the block formats the GL core keeps
+/// compressed (ETC2, with ETC1 as its RGB8 subset).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TexelLayout {
+    /// Texels of 2 bytes (R16F, RGB565).
+    Texel16,
+    /// Texels of 4 bytes (RGBA8, R32F, Z24X8).
+    Texel32,
+    /// Texels of 8 bytes (RGBA16F).
+    Texel64,
+    /// Texels of 16 bytes (RGBA32I, RGBA32UI).
+    Texel128,
+    /// ETC2 RGB8 (and ETC1) blocks, 8 bytes a 4x4 block.
+    Etc2Rgb8,
+    /// ETC2 RGBA8 (EAC alpha) blocks, 16 bytes a 4x4 block.
+    Etc2Rgba8,
+    /// ETC2 RGB8 with punch-through alpha, 8 bytes a 4x4 block.
+    Etc2Rgb8A1,
+}
+
+impl TexelLayout {
+    /// The bytes of a texel; 0 for a block format.
+    pub const fn texel_bytes(self) -> u32 {
+        match self {
+            TexelLayout::Texel16 => 2,
+            TexelLayout::Texel32 => 4,
+            TexelLayout::Texel64 => 8,
+            TexelLayout::Texel128 => 16,
+            TexelLayout::Etc2Rgb8 | TexelLayout::Etc2Rgba8 | TexelLayout::Etc2Rgb8A1 => 0,
+        }
+    }
+}
+
 /// The levels a texture descriptor names (`MAX_TEXTURE_LEVELS`: a 2D image
 /// of at most 65536 texels a side has 17; the GL core keeps 16,
 /// `CAP_MIP_LEVELS`).
@@ -567,10 +675,12 @@ pub struct SampledTexture {
     pub volume: bool,
     /// The texture descriptor's format word (`MALI_PACK_FMT`).
     pub format: u32,
-    /// The planes' clump format: RAW16, RAW32 or RAW64 for texels of 2, 4
-    /// or 8 bytes ([`SampledTexture::texel_bytes`]), a block format's own
-    /// (ETC2).
-    pub clump: ClumpFormat,
+    /// How the texels are stored: texels of 2, 4, 8 or 16 bytes, or a
+    /// block format's 4x4 blocks (ETC2). An arch derives its own words from
+    /// it: v10's plane clump format (`pan_clump_format`, Mesa 26.2.1
+    /// pan_texture.c:303-323), v7's texture format for a block format
+    /// (pan_format.c, the `PAN_ARCH <= 8` table).
+    pub layout: TexelLayout,
     /// A block format's bytes a 4x4 block, 0 for texels: a block
     /// format's texels are interleaved (`texel_interleave`,
     /// pan_texture.c:1310-1311) and a row stride is a row of blocks.
@@ -671,6 +781,12 @@ impl SampledTexture {
     /// Level `l`'s extent.
     pub fn extent(&self, l: u32) -> (u32, u32) {
         ((self.width >> l).max(1), (self.height >> l).max(1))
+    }
+
+    /// The bytes of a texel of a format that is not a block format
+    /// ([`TexelLayout::texel_bytes`]).
+    pub fn texel_bytes(&self) -> u32 {
+        self.layout.texel_bytes()
     }
 
     /// Level `l`'s rows of texels, or of 4x4 blocks.
@@ -787,10 +903,10 @@ pub struct DrawCall<'a, P> {
     /// The textures the fragment shader samples, texture i (and its
     /// sampler) at index i of the stage's texture and sampler tables
     /// (`MaliShader::samplers`: GL sampler binding `samplers[i]`'s); empty
-    /// when it samples none ([`ShaderMeta::samples_texture`]). At most
+    /// when it samples none ([`StageInfo::samples_texture`]). At most
     /// [`MAX_STAGE_TEXTURES`].
     ///
-    /// [`ShaderMeta::samples_texture`]: super::frame::ShaderMeta::samples_texture
+    /// [`StageInfo::samples_texture`]: StageInfo::samples_texture
     pub textures: &'a [SampledTexture],
     /// The textures the vertex shader samples, texture i (and its sampler)
     /// at index i of the vertex stage's texture and sampler tables, as for

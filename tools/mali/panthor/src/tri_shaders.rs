@@ -19,7 +19,7 @@
 //! the fragment shader writes a constant red and blends through the blend
 //! descriptor the draw names.
 
-use yakogl::mali::frame::{PushWord, ShaderMeta, Sysval};
+use yakogl::mali::frame::{PushWord, ShaderMeta, StageInfo, Sysval};
 use yakogl::mali::genxml::v10::{ShaderRegisterAllocation, ShaderStage};
 
 /// The IDVS position shader (`LD_ATTR_IMM.v2` of attribute 0, `FMA` by
@@ -73,22 +73,24 @@ pub fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
         stage,
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload: if vertex { 0x3800 } else { 0x3000 },
-        sysvals: if vertex { &VS_SYSVALS } else { &[] },
-        push: if vertex { &VS_PUSH } else { &[] },
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset: None,
-        colour_outputs: if vertex { 0 } else { 1 },
-        samples_texture: false,
-        requires_helper_threads: false,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo: &[],
+        info: StageInfo {
+            sysvals: if vertex { &VS_SYSVALS } else { &[] },
+            push: if vertex { &VS_PUSH } else { &[] },
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset: None,
+            colour_outputs: if vertex { 0 } else { 1 },
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo: &[],
+        },
     }
 }
 

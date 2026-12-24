@@ -85,8 +85,8 @@
 use super::arena::{Arena, ArenaError, Pool, PoolTop, POOL_CHUNKS};
 use super::blend;
 use super::cs::Stream;
-use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace};
-use super::genxml::v10::{ClumpFormat, Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
+use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace, TexelLayout};
+use super::genxml::v10::{Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
 use super::program::{self, StageMeta};
 use crate::backend::{self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32};
 use crate::ds_retention::{self, Plane};
@@ -2272,14 +2272,13 @@ struct TexelFormat {
     /// The texture descriptor's format word (`MALI_PACK_FMT`: the format,
     /// the RGB component order, sRGB at bit 20).
     format: u32,
-    clump: ClumpFormat,
+    /// How the texels are stored ([`frame::TexelLayout`]).
+    layout: TexelLayout,
     /// The swizzle of the view (`pan_translate_swizzle_4` of the format's).
     swizzle: u32,
-    /// 4x4 blocks of this many bytes; 0: texels of `texel_bytes`.
+    /// 4x4 blocks of this many bytes; 0: texels of the layout's bytes
+    /// (`backend::gles_texfmt_bytes`).
     block_bytes: u32,
-    /// The bytes of a texel (`backend::gles_texfmt_bytes`); 0 for a block
-    /// format.
-    texel_bytes: u32,
 }
 
 /// The formats this backend samples (Mesa 26.2.1 pan_format.c:231-241, 443,
@@ -2290,10 +2289,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
     let rgba8 = |order: RgbComponentOrder| Format::RGBA8_UNORM.0 << 12 | order.0;
     let raw = |srgb: u32| TexelFormat {
         format: rgba8(RgbComponentOrder::RGBA) | srgb,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         swizzle: frame::SWIZZLE_RGBA,
         block_bytes: 0,
-        texel_bytes: 4,
     };
     Some(match texfmt {
         GLES_TEXFMT_RGBA8 => raw(0),
@@ -2306,10 +2304,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * swizzle, or (d, d, d, 1) through [`frame::SWIZZLE_RRR1`] */
         backend::GLES_TEXFMT_R32F => TexelFormat {
             format: Format::R32F.0 << 12 | RgbComponentOrder::RGB1.0,
-            clump: ClumpFormat::RAW32,
+            layout: TexelLayout::Texel32,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 4,
         },
         /* ES 3.0's GL_RGBA16F (and GL_RGB16F, GL_RG16F, GL_RGBA32F, which
          * the GL core stores as RGBA16F with the missing channels filled,
@@ -2318,10 +2315,9 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * docs/notes/mali-float-textures.md section 2) */
         backend::GLES_TEXFMT_RGBA16F => TexelFormat {
             format: Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW64,
+            layout: TexelLayout::Texel64,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 8,
         },
         /* ES 3.0's GL_RGBA32I / GL_RGBA32UI (and GL_R32I, GL_RG32I,
          * GL_R32UI, GL_RG32UI, which the GL core stores in them with the
@@ -2333,50 +2329,44 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
          * 3.8.13) by an `isampler2D` / `usampler2D` */
         backend::GLES_TEXFMT_RGBA32I => TexelFormat {
             format: Format::RGBA32I.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW128,
+            layout: TexelLayout::Texel128,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 16,
         },
         backend::GLES_TEXFMT_RGBA32UI => TexelFormat {
             format: Format::RGBA32UI.0 << 12 | RgbComponentOrder::RGBA.0,
-            clump: ClumpFormat::RAW128,
+            layout: TexelLayout::Texel128,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 0,
-            texel_bytes: 16,
         },
         /* GL_R16F: Mesa's R16_FLOAT, `R16F` in the R001 order (RGB1 on
          * v9+), RAW16, read through Mesa's R001 swizzle (0xB20,
          * pan_format.c:538; the note's section 2) */
         backend::GLES_TEXFMT_R16F => TexelFormat {
             format: Format::R16F.0 << 12 | RgbComponentOrder::RGB1.0,
-            clump: ClumpFormat::RAW16,
+            layout: TexelLayout::Texel16,
             swizzle: frame::swizzle4(0, 4, 4, 5),
             block_bytes: 0,
-            texel_bytes: 2,
         },
         /* ETC1 is ETC2 RGB8's subset: the GL core keeps its blocks
          * (`etc1_decoded_at_upload` false) */
         GLES_TEXFMT_ETC2_RGB => TexelFormat {
             format: rgba8(RgbComponentOrder::RGB1),
-            clump: ClumpFormat::ETC2_RGB8,
+            layout: TexelLayout::Etc2Rgb8,
             swizzle: frame::SWIZZLE_RGB1,
             block_bytes: 8,
-            texel_bytes: 0,
         },
         GLES_TEXFMT_ETC2_RGBA => TexelFormat {
             format: rgba8(RgbComponentOrder::RGBA),
-            clump: ClumpFormat::ETC2_RGBA8,
+            layout: TexelLayout::Etc2Rgba8,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 16,
-            texel_bytes: 0,
         },
         GLES_TEXFMT_ETC2_RGB_PT => TexelFormat {
             format: rgba8(RgbComponentOrder::RGBA),
-            clump: ClumpFormat::ETC2_RGB8A1,
+            layout: TexelLayout::Etc2Rgb8A1,
             swizzle: frame::SWIZZLE_RGBA,
             block_bytes: 8,
-            texel_bytes: 0,
         },
         _ => return None,
     })
@@ -2418,7 +2408,7 @@ fn level_at(t: &backend::GlesTextureBind, f: &TexelFormat, l: u32) -> Option<Lev
         let at = if f.block_bytes == 0 {
             /* `stride_texels` is in texels of the storage format
              * (docs/notes/mali-float-textures.md section 4 step 3) */
-            let texel = f.texel_bytes as usize;
+            let texel = f.layout.texel_bytes() as usize;
             let pitch = (t.stride_texels as usize).checked_mul(texel)?;
             LevelAt { off, pitch, rows: h, row_bytes: w.checked_mul(texel)? }
         } else {
@@ -2478,7 +2468,7 @@ fn is_volume(t: &backend::GlesTextureBind) -> bool {
 /// another format is refused as a type, [`NOT_BUILT_TEXTURE_TYPE`];
 /// docs/notes/mali-float-textures.md section 3 step 3).
 fn is_volume_texel(f: &TexelFormat) -> bool {
-    f.block_bytes == 0 && f.texel_bytes == 4
+    f.block_bytes == 0 && f.layout.texel_bytes() == 4
 }
 
 /// The levels a binding's descriptor names.
@@ -2707,7 +2697,7 @@ fn black_texture(
         array: false,
         volume: false,
         format: f.format,
-        clump: f.clump,
+        layout: f.layout,
         block_bytes: 0,
         swizzle: f.swizzle,
         min_nearest: bind.is_none_or(|t| t.min_linear == 0),
@@ -2867,7 +2857,7 @@ fn sampled(
         array: t.type_ == backend::GLES_TEXTYPE_2D_ARRAY,
         volume: false,
         format: f.format,
-        clump: f.clump,
+        layout: f.layout,
         block_bytes: f.block_bytes,
         swizzle,
         min_nearest: t.min_linear == 0,
@@ -4789,10 +4779,9 @@ fn depth_views(g: &MaliState, d: &GlesDraw, key: &TargetKey) -> Result<DepthView
 fn depth_texture(t: &backend::GlesTextureBind, v: &DepthView) -> frame::SampledTexture {
     let f = TexelFormat {
         format: Format::Z24X8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         swizzle: frame::SWIZZLE_RGBA,
         block_bytes: 0,
-        texel_bytes: 4,
     };
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
     level[0] = frame::TextureLevel { gpu: v.gpu, row_stride: v.row_stride };

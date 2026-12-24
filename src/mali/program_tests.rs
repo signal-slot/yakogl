@@ -51,7 +51,7 @@ fn generic(location: u8, mask: u8, offset: u16) -> VaryingSlot {
 fn counts(stage: u32, rows: &[VaryingSlot]) -> (u32, u32) {
     let meta = StageMeta::of(&record(stage, rows)).expect("a valid record");
     let meta = meta.meta();
-    (meta.varyings, meta.varying_bytes)
+    (meta.info.varyings, meta.info.varying_bytes)
 }
 
 /// Every lane folded to a constant: the layout holds only placeholder rows,
@@ -187,9 +187,9 @@ fn the_record_meets_the_frame_builder_s_meta() {
     assert_eq!(fm.register_allocation, ShaderRegisterAllocation::_32_PER_THREAD);
     assert_eq!((vm.preload, fm.preload), (0x3800, 0x3000));
     let s = |sysval, component| PushWord::Sysval { sysval, component };
-    assert_eq!(vm.sysvals, [Sysval::ViewportScale, Sysval::ViewportOffset]);
+    assert_eq!(vm.info.sysvals, [Sysval::ViewportScale, Sysval::ViewportOffset]);
     assert_eq!(
-        vm.push,
+        vm.info.push,
         [
             s(0, 0),
             s(1, 0),
@@ -201,11 +201,11 @@ fn the_record_meets_the_frame_builder_s_meta() {
             PushWord::Constant(12)
         ]
     );
-    assert_eq!(fm.sysvals, [Sysval::BlendConstants]);
-    assert_eq!(fm.push, [s(0, 0), s(0, 1), s(0, 2), s(0, 3), PushWord::Constant(0x3c00)]);
+    assert_eq!(fm.info.sysvals, [Sysval::BlendConstants]);
+    assert_eq!(fm.info.push, [s(0, 0), s(0, 1), s(0, 2), s(0, 3), PushWord::Constant(0x3c00)]);
     assert_eq!((v_slots, f_slots), (4, 3));
-    assert_eq!((vm.varyings, vm.varying_bytes, vm.secondary, fm.varyings), (0, 0, None, 0));
-    assert_eq!(fm.colour_outputs, 1);
+    assert_eq!((vm.info.varyings, vm.info.varying_bytes, vm.secondary, fm.info.varyings), (0, 0, None, 0));
+    assert_eq!(fm.info.colour_outputs, 1);
 
     let ((vm, _), (fm, _)) =
         (alone(SHC_STAGE_VERTEX, td!("tri_varying.vert")), alone(SHC_STAGE_FRAGMENT, td!("tri_varying.frag")));
@@ -218,7 +218,7 @@ fn the_record_meets_the_frame_builder_s_meta() {
             register_allocation: ShaderRegisterAllocation::_32_PER_THREAD
         })
     );
-    assert_eq!((vm.varyings, vm.varying_bytes, fm.varyings), (1, 12, 1));
+    assert_eq!((vm.info.varyings, vm.info.varying_bytes, fm.info.varyings), (1, 12, 1));
 }
 
 /// The varying population of the code generator's tests (vertex shaders
@@ -265,7 +265,7 @@ fn the_varying_population_s_bytes_are_mesa_s_varying_allocation() {
     ];
     for (name, vs, fs, bytes) in population {
         let (vm, _) = linked(vs, fs);
-        assert_eq!(vm.meta().varying_bytes, bytes, "{name}: VARY_SIZE");
+        assert_eq!(vm.meta().info.varying_bytes, bytes, "{name}: VARY_SIZE");
     }
 }
 
@@ -276,7 +276,7 @@ fn the_varying_population_s_bytes_are_mesa_s_varying_allocation() {
 #[test]
 fn case_19_s_stored_varyings_are_six_words() {
     let (vm, _) = linked(td!("vsfp16_19_tex.vert"), td!("vsfp16_19_tex.frag"));
-    assert_eq!(vm.meta().varying_bytes, 24, "VARY_SIZE");
+    assert_eq!(vm.meta().info.varying_bytes, 24, "VARY_SIZE");
 }
 
 /// A fragment shader that reads none of the vertex shader's varyings: the
@@ -286,7 +286,7 @@ fn case_19_s_stored_varyings_are_six_words() {
 fn a_program_that_reads_no_varying_stores_none() {
     let (vm, _) = linked(td!("route_none_read.vert"), td!("route_none_read.frag"));
     let vm = vm.meta();
-    assert_eq!((vm.varyings, vm.varying_bytes), (0, 0));
+    assert_eq!((vm.info.varyings, vm.info.varying_bytes), (0, 0));
 }
 
 /// A vertex shader whose only varying is a constant (route_const_only):
@@ -299,5 +299,5 @@ fn a_program_that_reads_no_varying_stores_none() {
 fn a_varying_of_constants_only_is_in_neither_stage_s_meta() {
     let (vm, fm) = linked(td!("route_const_only.vert"), td!("route_const_only.frag"));
     let (vm, fm) = (vm.meta(), fm.meta());
-    assert_eq!((vm.varyings, vm.varying_bytes, vm.secondary, fm.varyings), (0, 0, None, 0));
+    assert_eq!((vm.info.varyings, vm.info.varying_bytes, vm.secondary, fm.info.varyings), (0, 0, None, 0));
 }

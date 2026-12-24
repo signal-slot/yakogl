@@ -72,22 +72,24 @@ fn meta(stage: ShaderStage, ubo: &[UboRow]) -> ShaderMeta<'_> {
         stage,
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload: if fragment { 0x3000 } else { 0x3800 },
-        sysvals: &[],
-        push: &[],
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset: None,
-        colour_outputs: u32::from(fragment),
-        samples_texture: false,
-        requires_helper_threads: false,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo,
+        info: StageInfo {
+            sysvals: &[],
+            push: &[],
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset: None,
+            colour_outputs: u32::from(fragment),
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo,
+        },
     }
 }
 
@@ -517,7 +519,7 @@ fn a_vertex_block_of_67_rows_is_kept_and_uploaded_in_full() {
     let gl: Vec<u32> = (0..u32::from(dword)).map(|i| bits(1 + i)).collect();
 
     let meta = vs_meta(&sel).expect("a 67-row block is kept");
-    let rows = meta.meta().ubo;
+    let rows = meta.meta().info.ubo;
     assert_eq!(rows.len(), 67, "every row reaches the frame");
     let got = block_of(ShaderStage::VERTEX, rows, &gl).unwrap();
     let want: Vec<u32> = sel

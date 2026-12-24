@@ -12,7 +12,7 @@
 //! then the viewport scale and offset in the order the compiler's
 //! `Sysval::base_word` gives them (scale, offset).
 
-use super::frame::{FrameError, PushWord, SecondaryProgram, ShaderMeta, Sysval, UboRow};
+use super::frame::{FrameError, PushWord, SecondaryProgram, ShaderMeta, StageInfo, Sysval, UboRow};
 use super::genxml::v10::{ShaderRegisterAllocation, ShaderStage};
 use crate::shaderc::online::mali::fau::{FauWord, FAU_MAX_WORDS};
 use crate::shaderc::online::mali::select::MAX_UBO_ROWS;
@@ -169,31 +169,33 @@ impl StageMeta {
             stage: self.stage,
             register_allocation: register_allocation(self.work_reg_count),
             preload: self.preload,
-            sysvals: &self.sysvals[..self.nsysvals],
-            push: &self.push[..self.npush],
-            ubo: &self.ubo[..self.nubo],
-            varyings: self.varyings,
-            varying_bytes: self.varying_bytes,
             secondary: self.secondary.map(|s| SecondaryProgram {
                 offset: s.offset,
                 preload: (s.preload >> 48) as u32,
                 register_allocation: register_allocation(s.work_reg_count),
             }),
-            no_psiz_offset: self.no_psiz_offset,
-            /* the back end writes gl_FragColor or `layout(location = i)`
-             * outputs, each its own BLEND (frame.rs: DCD1's render target
-             * mask, refused past the frame's targets); it discards where the
-             * source does (nir_fs.rs `Fs::discard`) and writes neither
-             * depth, stencil, coverage nor memory */
-            colour_outputs: self.colour_outputs,
-            samples_texture: self.samples_texture,
-            requires_helper_threads: self.helper_threads,
-            can_discard: self.can_discard,
-            uses_flat_shading: self.uses_flat_shading,
-            writes_depth: false,
-            writes_stencil: false,
-            writes_coverage: false,
-            writes_global: false,
+            info: StageInfo {
+                sysvals: &self.sysvals[..self.nsysvals],
+                push: &self.push[..self.npush],
+                ubo: &self.ubo[..self.nubo],
+                varyings: self.varyings,
+                varying_bytes: self.varying_bytes,
+                no_psiz_offset: self.no_psiz_offset,
+                /* the back end writes gl_FragColor or `layout(location = i)`
+                 * outputs, each its own BLEND (frame.rs: DCD1's render target
+                 * mask, refused past the frame's targets); it discards where the
+                 * source does (nir_fs.rs `Fs::discard`) and writes neither
+                 * depth, stencil, coverage nor memory */
+                colour_outputs: self.colour_outputs,
+                samples_texture: self.samples_texture,
+                requires_helper_threads: self.helper_threads,
+                can_discard: self.can_discard,
+                uses_flat_shading: self.uses_flat_shading,
+                writes_depth: false,
+                writes_stencil: false,
+                writes_coverage: false,
+                writes_global: false,
+            },
         }
     }
 }

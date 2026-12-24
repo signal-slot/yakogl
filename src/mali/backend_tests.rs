@@ -4481,7 +4481,7 @@ mod gl {
         use crate::gl::buffer::{glBindBuffer, glBufferData, glDeleteBuffers, glGenBuffers};
         use crate::gl::program::{glGetAttribLocation, glGetUniformLocation, glUniform1i};
         use crate::gl::texture::{glCompressedTexImage2D, glTexParameteri};
-        use crate::mali::genxml::v10::{GenericPlane, Resource, Texture};
+        use crate::mali::genxml::v10::{ClumpFormat, GenericPlane, Resource, Texture};
         let vs = include_str!("../../tools/mali/testdata/sel_t_tex.vert");
         let fs = include_str!("../../tools/mali/testdata/sel_t_tex.frag");
         let vertices: Vec<f32> = VERTICES.chunks(2).flat_map(|p| [p[0], p[1], 0.5, 0.5]).collect();
