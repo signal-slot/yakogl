@@ -1,0 +1,10 @@
+block0 {
+32      %20 = MOV.i32 r0
+32      %21 = MOV.i32 r1
+32      %18 = MOV.i32 r60
+32x4    %5 = TEXS_2D.f32.lod_mode %20^, %21^, sampler_index:0, texture_index:0
+32      %14, %15, %16, %17 = SPLIT.i32 %5^
+32      %8 = ATEST %18^, #0x3f800000, atest-param
+32      %10 = ZS_EMIT.z %14^, fau.y, %8^
+}
+
