@@ -46,7 +46,7 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tiled_copy::tiled_layout;
+use yakogl::vivante::tex_geom::tiled_layout;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 

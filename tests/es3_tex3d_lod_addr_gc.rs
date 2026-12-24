@@ -45,7 +45,7 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tiled_copy::volume_tiled_layout;
+use yakogl::vivante::tex_geom::volume_tiled_layout;
 
 fn align4(v: u32) -> u32 {
     (v + 3) & !3

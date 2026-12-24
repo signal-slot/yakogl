@@ -590,7 +590,7 @@ fn a_companion_follows_its_stages_own_slots_and_never_leaves_the_array() {
 /// `align4(w) * align4(h) * 8` bytes (Mesa etnaviv_resource.h:91-94).
 #[test]
 fn the_second_plane_starts_half_way_into_each_level() {
-    use yakogl::vivante::tiled_copy::{copy_bpp, second_plane_offset, tiled_layout};
+    use yakogl::vivante::tex_geom::{copy_bpp, second_plane_offset, tiled_layout};
     let t = GlesTextureBind { width: 13, height: 6, layers: 4, mip_levels: 4, ..bind(GLES_TEXFMT_RGBA32UI) };
     let (off, total) = tiled_layout(13, 6, 4, 4, 16);
     let planes = [16 * 8 * 8 * 4, 8 * 4 * 8 * 4, 4 * 4 * 8 * 4, 4 * 4 * 8 * 4];
