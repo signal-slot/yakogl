@@ -230,6 +230,14 @@ case "$out" in *"pi4 gles3 variant=knob: 1 cases"*) ok "state: a variant is show
 printf 'dEQP-GLES3.a\n' > "$t/mustpass.txt"
 out=$(python3 -I "$tool" state --log "$t/log" --variant "" --mustpass "$t/mustpass.txt")
 case "$out" in *"1 cases of 1 in the list, 0 with no result"*) ok "state --mustpass";; *) bad "mustpass: $out";; esac
+# a gl_test case named in one slice (gl_test.N.name) and unnamed in a newer
+# one (gl_test.N) is one case in the state view
+printf 'gl_test.5.tri\tFail\t-\t\n' | mk "2026-11-04-pi4-gles3-${A:0:8}-gt" "$A" 2026-11-04 cases
+printf 'gl_test.5\tPass\t-\t\n' | mk "2026-11-05-pi4-gles3-${B:0:8}-gt" "$B" 2026-11-05 cases
+for g in "2026-11-04-pi4-gles3-${A:0:8}-gt" "2026-11-05-pi4-gles3-${B:0:8}-gt"; do
+  sed -i 's/^set=gles3/set=gltest/' "$t/log/$g/slice.txt"; done
+out=$(python3 -I "$tool" state --log "$t/log" --board pi4 --set gltest --cases)
+case "$out" in *"pi4 gltest: 1 cases"*"Pass	gl_test.5	${B:0:8}"*) ok "state: gl_test.N and gl_test.N.name are one case";; *) bad "gl_test names: $out";; esac
 
 # --- families --------------------------------------------------------------
 printf '# rules\nimage\tdEQP-GLES3.*\tImage comparison\nlate\tdEQP-GLES3.a\n' > "$t/rules.txt"

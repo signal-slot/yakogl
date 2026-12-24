@@ -835,12 +835,18 @@ def ordered(slices, times):
     return out
 
 
+GLTEST_NAMED = re.compile(r"^(gl_test\.\d+)\.[^ ]*")
+
+
 def current(slices, times):
-    """{case: (status, value, detail, slice)} newest slice wins"""
+    """{case: (status, value, detail, slice)} newest slice wins. A gl_test
+    case is one key, gl_test.<N>: a slice that read it from a named line
+    (gl_test.<N>.<name>) and one that read it from an unnamed end record
+    (gl_test.<N>) are the same case here; cases.tsv keeps the names."""
     state = {}
     for s in ordered(slices, times):
         for case, (st, val, det) in s.cases.items():
-            state[case] = (st, val, det, s)
+            state[GLTEST_NAMED.sub(r"\1", case)] = (st, val, det, s)
     return state
 
 
