@@ -517,7 +517,7 @@ whose depth texture is laid out super-tiled under its tiled colour shadow;
 the knob-on kick counts do not change for either, but refract's pass now
 shows 1 tiled-shadow draw, 1 early-depth draw and 1 RS copy-back (RS total 4
 to 5; kicks 3 and RS other 4 as off), as `gc_scene_kicks_tiled` prints. Shadow's depth-only pass (no colour target)
-takes W12a's no-colour arm instead (`tests/gc_scene_kicks_tiled.rs:60-66`). Why each other draw is
+takes W12a's no-colour arm instead (`tests/gc_scene_kicks_tiled.rs`, header, the paragraph on shadow's depth pass, and `shadow_depth_only_pass_takes_the_tiled_arm`). Why each other draw is
 refused is item tiled-qualify-census's, not traced here.
 
 ### Terrain
@@ -600,10 +600,11 @@ separate them):
 The depth-only pass (the one draw without a colour target) takes W12a's
 no-colour arm: a super-tiled depth surface with early depth, 1 draw of the 3,
 and no RS copy (0 tile-in, 0 copy back); the window's two draws stay linear
-(`tests/gc_scene_kicks_tiled.rs:60-66` header, row `:45-46`, pins
-`:304-322`, `shadow_depth_only_pass_takes_the_tiled_arm`, the same in every
+(`tests/gc_scene_kicks_tiled.rs` header, the "draws, tiled shadow" and "draws, early depth" rows;
+the pins are `shadow_with_gc_tiled_rt_on_beside_off` and
+`shadow_depth_only_pass_takes_the_tiled_arm`, the same in every
 knob combination). Kicks, waits and RS jobs are knob off's
-(`tests/gc_scene_kicks_tiled.rs:43`). Predicted change, **host-derived**:
+(the `kicks` row of that header). Predicted change, **host-derived**:
 **0 ms** from the removed work, since the part of the
 frame that dominates is not touched: the CPU depth resolve is by far the largest
 share of a board frame (`gc-slow-shadow-refract.md`, cause 1), which nothing in W4, W5 or the no-colour arm removes
@@ -617,7 +618,7 @@ Reading rule for session A, shadow:
   repeated runs. Shadow stays at its resolve-bound frame with the knob on,
   although its depth pass takes early depth.
 - **Helps:** D < 0 beyond the spread can only be early depth on the depth pass
-  (1 draw, `tests/gc_scene_kicks_tiled.rs:45-46`) or a draw the host harness
+  (1 draw, the "draws, early depth" row of `tests/gc_scene_kicks_tiled.rs`'s header) or a draw the host harness
   does not show taking a shadow; at most 1 ms by the cited range. A larger D is not this knob: look for another difference between
   the two runs.
 - **Hurts:** "shadow got slower by about the cost of one more RS copy a stream:
@@ -670,7 +671,7 @@ plane, `src/vivante/ds_cache.rs:273-280`; `tiled_rt_spec` refuses on it,
 depth-only pass (no colour target) takes W12a's no-colour arm
 (`depth_only_tiled`, `src/vivante/backend.rs:1020-1029`, with
 `ds_cache::depth_only_tiled_ok`, `src/vivante/ds_cache.rs:296-303`; header of
-`tests/gc_scene_kicks_tiled.rs`, lines 59-65): the depth texture's own surface
+`tests/gc_scene_kicks_tiled.rs`, the header paragraph on shadow's depth pass): the depth texture's own surface
 is super-tiled with early depth (`tiled_ez`, `backend.rs:1055-1066`) and no RS
 copy, and no colour shadow exists for W8 to fast-clear. W9 would reach that
 surface only once it gets a TS buffer and a TS-aware reader (W12b, unwired), so
@@ -683,7 +684,7 @@ dependency.
 
 ### Across the three scenes
 
-- Only terrain's D can be large: from about -14 to +3 ms of a board frame. Shadow's
+- Only terrain's D can be large: a host-model prediction of about -14 to +3 ms of a board frame (not a run figure). Shadow's
   and refract's frames are for depth-sample-gc, not this knob.
 - A D outside its stated bound is a finding about the model (a draw the host
   does not take, an RS rate, a stall), not about the knob: record the numbers
@@ -752,7 +753,7 @@ carry this section's byte-priced rows (item stale-figures).
   **texture**. Shadow's depth pass, knob off: a `Linear` depth texture, not
   reached. Knob on: `depth_only_tiled` (`src/vivante/backend.rs:1020-1029`)
   makes that texture's surface super-tiled with early depth and no RS copy
-  (`tests/gc_scene_kicks_tiled.rs` header, lines 59-65), but with no TS and no
+  (`tests/gc_scene_kicks_tiled.rs` header, the paragraph on shadow's depth pass), but with no TS and no
   colour shadow, so W7 to W9 still reach nothing of it until a depth TS and
   W12b's TS-aware read exist. Refract's pass takes W12a's shadow arm with the knob on (no TS). A
   mipmapped or sampled colour texture needs W10 and W11.
@@ -1039,17 +1040,18 @@ and mipmapped colour (W12, W11b).
 **Measured, and the terrain column above did not happen.** The terrain
 cells above (tile-in 3 to 1, RS jobs 14 to 12, -0.52 MB, 2 to 4 draws) are
 predictions only. The pins show that `gc_tiled_sample` changes none of
-terrain's counts. In `tests/gc_scene_kicks_tiled.rs`, line 266 pins terrain
-with `gc_tiled_rt` on and line 267 pins it with `gc_tiled_sample` also on.
-Both lines hold the same words: 11 kicks, 3 tile-in, 2 copy-backs, 9 other,
+terrain's counts. In `tests/gc_scene_kicks_tiled.rs`,
+`terrain_with_gc_tiled_rt_on_beside_off` pins terrain with `gc_tiled_rt` on
+(its `on` field) and with `gc_tiled_sample` also on (its `on_sample` field).
+Both fields hold the same stream counts: 11 kicks, 3 tile-in, 2 copy-backs, 9 other,
 51 draws, 2 tiled shadows. Terrain's frame is still 14 RS jobs, not 12. The
-test checks the `on_sample` column of every scene (the loop at line 230).
+test checks the `on_sample` column of every scene (the loop in `check`).
 The table of measured counts below says the same (terrain rows `gc_tiled_rt`
 and `+ gc_tiled_sample`). Shadow and refract also keep their counts, as
 predicted. The ms estimate below is therefore a prediction that did not
 come true for terrain.
 
-Estimated ms a frame, **host-derived**:
+Estimated ms a frame, **host-model prediction** (no X2 run figure):
 
 - **Terrain: -0.26 to -0.07 ms**: two 0.26 MB RS jobs at 2 to 8 GB/s. Only
   the vertex-stage copies go; the terrain pass's tile-in and both copy-backs
@@ -1093,7 +1095,7 @@ terrain's 800x600 target go.
 | RS bytes | -3.84 MB, up to -5.76 MB (1.92 MB a job) | 0 | 0 |
 | CPU untile or copy bytes | **0 change**, 0 today (the untile is lazy) | 0 | 0 |
 
-Estimated ms a frame, **host-derived**:
+Estimated ms a frame, **host-model prediction** (no X2 run figure):
 
 - **Terrain: -0.5 to -2.9 ms** against W10 (two or three 1.92 MB jobs at 2 to
   8 GB/s: 0.48 to 1.92 ms, 0.72 to 2.88 ms with the tile-in). That is the
@@ -1159,20 +1161,20 @@ total is the sum of the three. Columns: knob off; `gc_tiled_rt` on
 (`gc_debug_set_tiled_rt`); `gc_tiled_rt` and `gc_tiled_sample` on (W10);
 all three of those plus `gc_chain_open_kick` (C5) on.
 
-| scene | knobs | kicks | RS copies (tile-in) | copy-backs | RS other | RS total | draws | draws, tiled shadow / early depth | test line |
+| scene | knobs | kicks | RS copies (tile-in) | copy-backs | RS other | RS total | draws | draws, tiled shadow / early depth | pin (test function, field) |
 |---|---|---:|---:|---:|---:|---:|---:|---|---|
-| terrain | off | 11 | 2 | 0 | 9 | 11 | 51 | 0 / 0 | 245 |
-| terrain | `gc_tiled_rt` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | 246 |
-| terrain | + `gc_tiled_sample` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | 247 |
-| terrain | + C5, all on | 1 | 2 | 2 | 9 | **13** | 51 | 2 / 2 | 248 |
-| shadow | off | 2 | 0 | 0 | 3 | 3 | 3 | 0 / 0 | 273 |
-| shadow | `gc_tiled_rt` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 274 |
-| shadow | + `gc_tiled_sample` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 275 |
-| shadow | all on | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 276 |
-| refract | off | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 297 |
-| refract | `gc_tiled_rt` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 298 |
-| refract | + `gc_tiled_sample` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 299 |
-| refract | all on | 2 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | 300 |
+| terrain | off | 11 | 2 | 0 | 9 | 11 | 51 | 0 / 0 | `terrain_with_gc_tiled_rt_on_beside_off`, `off` |
+| terrain | `gc_tiled_rt` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `on` |
+| terrain | + `gc_tiled_sample` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| terrain | + C5, all on | 1 | 2 | 2 | 9 | **13** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `all` |
+| shadow | off | 2 | 0 | 0 | 3 | 3 | 3 | 0 / 0 | `shadow_with_gc_tiled_rt_on_beside_off`, `off` |
+| shadow | `gc_tiled_rt` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `on` |
+| shadow | + `gc_tiled_sample` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| shadow | all on | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `all` |
+| refract | off | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `refract_with_gc_tiled_rt_on_beside_off`, `off` |
+| refract | `gc_tiled_rt` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `on` |
+| refract | + `gc_tiled_sample` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| refract | all on | 2 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `all` |
 
 - **Refract's three knob-on rows above are W12a's**: since W12a refract's
   pass takes a tiled shadow and early depth with `gc_tiled_rt` on (1 / 1
@@ -1180,13 +1182,13 @@ all three of those plus `gc_chain_open_kick` (C5) on.
   prints. Its kicks (3, 2 with C5) and RS other jobs (4) did not change.
 
 - **Terrain's two copy-backs** stay in every knob-on setting, including
-  `gc_tiled_sample` (test header, lines 49-55: why no later draw takes the
+  `gc_tiled_sample` (test header, the paragraph on the third column: why no later draw takes the
   `Sampled` path is not traced) and C5. The RS total is 14 with
   `gc_tiled_rt` (with or without `gc_tiled_sample`) and **13 with C5**: C5
-  leaves 2 tile-ins where the knob alone has 3 (the pins, lines 247-248).
+  leaves 2 tile-ins where the knob alone has 3 (the `on_sample` and `all` fields of `terrain_with_gc_tiled_rt_on_beside_off`).
   C5 is what cuts terrain's kicks, 11 to 1; it does not remove a copy-back.
 - Shadow's one tiled-shadow / early-depth draw is W12a's depth-only arm
-  (lines 258-266, 304-324): no RS copy, in every knob combination with
+  (`shadow_depth_only_pass_takes_the_tiled_arm`): no RS copy, in every knob combination with
   `gc_tiled_rt` on, 0 with it off. Refract's 1600x1200 pass has a colour
   target and a depth texture; W12a's shadow arm takes it with
   `gc_tiled_rt` on (one tiled-shadow draw, one copy back), and the kick, wait
