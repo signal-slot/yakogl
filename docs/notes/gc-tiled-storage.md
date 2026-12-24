@@ -213,11 +213,12 @@ the GC7000 has `native_layered_textures`, `backend.rs:5547`, and never
 reaches them), glInvalidateFramebuffer (touches no texels), and the depth
 paths of rows 9-13 (`stamp_depth_target`, `depth_seed` `texture.rs:1082`).
 
-Defects this map found in today's code, not part of this design (for the
-planner): `settle_for_read` skips `chain_back` (row 14);
-`glFramebufferTextureLayer` and a colour blit's destination skip
-`chain_back`, harmless only while the GPU chain is 2D (or the V3D 7.1's
-cube); `take_pe_order` swaps the whole storage without `chain_back`.
+Defects this map found in the code of its day, not part of this design: the
+first three have since been closed by item gl-chain-back (`chain_back` is
+now called in `settle_for_read` (`tf_capture.rs`), in
+`glFramebufferTexture2D` and `glFramebufferTextureLayer` for a level above 0
+(`framebuffer.rs`) and in `blit.rs`'s colour destination); `take_pe_order`
+still swaps the whole storage without `chain_back`.
 
 ## 3. The hooks the GL core needs
 
@@ -253,34 +254,47 @@ pub owned_layout: fn(type_: GlesTexType, texfmt: u8, w: u32, h: u32,
                      layers: u32, levels: u8) -> Option<OwnedLayout>,
 /// Write `r` of owned texture `b` from `src` (rows `src_pitch` bytes
 /// apart, texels of `b.format`): the back end places them in its layout.
-pub write_texels: fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8,
-                     src_pitch: u32),
+pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8,
+                            src_pitch: u32),
 /// Read `r` of owned texture `b` into `dst` (rows `dst_pitch` bytes apart).
 /// The GL core has waited for the kicks that write it.
-pub read_texels: fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8,
-                    dst_pitch: u32),
+pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8,
+                           dst_pitch: u32),
 ```
 
-Defaults: `owned_layout` answers `None` (stand-in and the three other back
-ends); `write_texels`/`read_texels` are never called for a texture that is
-not owned, and the other back ends' entries are `|_, _, _, _| {}`.
+As built (`src/gl/hooks.rs`): the three structs are `OwnedLevel`,
+`OwnedLayout` and `TexelRect` (`TexelRect` is re-exported as
+`backend::TexelRect`), `OwnedLayout::level` is
+`[OwnedLevel; CAP_MIP_LEVELS]`, and the wrappers `hooks::owned_layout`,
+`hooks::write_texels` and `hooks::read_texels` carry the entries' names;
+the last two are `unsafe fn` (the caller vouches for `src`/`dst`, `r` and
+the CPU view in `b`).
+
+Defaults: `owned_layout` answers `None` (`hooks::owns_no_layout`, the
+stand-in and the three other back ends); `write_texels`/`read_texels` are
+never called for a texture that is not owned, and the other back ends' entries
+do nothing.
 
 `owned_layout` is asked where `storage_layout` (`texture.rs:2248`) and
 `texture_alloc_storage_3d` (:1829) are, and only with arguments fixed by
 the allocation, so the answer is the same for the texture's life. The GL
-core keeps the answer in `GlTexture` (a flag and the per-level pitch and
-layer stride beside `level_off`, `context.rs:433`) and hands it on in two
-new fields, which are not hooks but the same decision travelling:
+core keeps no copy of the answer (`GlTexture` has no room, its size is part
+of the C ABI): `texture::owned_layout_of` asks again with the texture's
+target, format, size, layers and `chain_levels`, and fills `level_off` from
+the layout at allocation (`owned_or`). The decision travels in two new
+fields, which are not hooks:
 
-- `GlesTextureBind::owned: u8` (`src/core/backend.rs:1106`): the back end
-  builds an owned binding's descriptor from its own layout (row 19) and
+- `GlesTextureBind::owned: u8` (`src/core/backend.rs`, offset 7): the back
+  end builds an owned binding's descriptor from its own layout (row 19) and
   `generate_mipmap` draws an owned chain tiled (row 7);
-- `GlesDrawTarget::tiled: u8` (:1049) and `GlesDraw`'s main target the
-  same: the target is a level of an owned texture, rendered TILED (row 10).
+- `GlesDraw::target_tiled: u8`, a bit mask (bit `k`: `targets[k]`, bit 0 the
+  frame's own target, is a level of an owned texture, rendered TILED, its
+  `target_cpu` null; row 10). It is a field of `GlesDraw`, not of
+  `GlesDrawTarget` as first written.
 
 Every struct literal of the two in `tests/` and `src/` needs the field
-(`grep -rl 'GlesTextureBind {' tests src`, likewise `GlesDrawTarget {`):
-most use `..ZERO`, which gives 0, not owned.
+(`grep -rl 'GlesTextureBind {' tests src`, likewise `GlesDraw {`): most use
+`..ZERO`, which gives 0, not owned.
 
 No `owned` hook for the wait: `settle_texture` and `gpu_idle_for_cpu`
 already wait for every kick that samples or renders the texture before a
@@ -367,6 +381,9 @@ other plans still change (`tests/gc_tiled_rt.rs`, `src/vivante/rs_interp.rs`,
 | 7 | retire-twin | Delete `tiled_copy.rs` whole (`BUDGET`, `ENTRIES`, `held`, `victim`, `lru_idle`, `prepare`, `emit_pending`, `recorded`, `storage_rewritten`, `lookup`, `release_all`) and its calls (`backend.rs:4191`, :4804, :4989, :5050; `mipmap.rs:633`; `texture.rs:469`, :566, :613, :730; `tiled_rt.rs:668`; `wide_target.rs:225-229` moves `second_plane_offset` into the layout module); W10's `RsNewer` and W11's chain tables for an owned texture; the tests that pinned twin behaviour (`backend_tests.rs:5807-5820`). | `src/vivante/tiled_copy.rs` (deleted), `src/vivante/backend.rs`, `src/vivante/mipmap.rs`, `src/vivante/texture.rs`, `src/vivante/tiled_rt.rs`, `src/vivante/wide_target.rs`, `src/vivante/storage.rs`, `src/vivante/backend_tests.rs`, `src/vivante/mod.rs` |
 | 8 | units-test | A host test of the shapes that failed: sixteen cubes and a vertex texture in one draw (refused today by the 16-entry table), and the pool bytes of `only_cube.4`'s textures owned against linear. | a new `tests/gc_owned_units.rs` |
 
+(Section 6 says, path by path, which function carries each row of section 2
+today and what is still to come.)
+
 Items 2 to 5 need item 1; 6 needs 2 to 5; 7 needs 6; 8 can follow 2 (its
 first half) and 6 (the vertex texture). Then the X2 session (plan step 3,
 on the Armadillo-X2 standing in for the Verdin i.MX8MP): the texture.units,
@@ -436,3 +453,91 @@ makes no twin for such a binding. Three things differ from the rows above:
   `volume_tiled_layout` `tiled_copy.rs:278`); a cube's faces and a 2D
   array's layers are the same at every level. `3D_CONFIG` and SLICE stay
   level 0's, as today.
+
+## 6. As built: the function that carries each path
+
+The state of the code when this section was written. Rows are those of
+section 2; the line numbers there are of the design's day, so look a
+function up by name. Everything below is behind `vivante::owned::enabled`,
+off by default (`owned::set_enabled`): until `retire-twin` turns it on and
+deletes the switch, the twin is what an ordinary run uses and the owned path
+is what the `gc_tiled_storage_*` host tests force on.
+
+### The interfaces
+
+- **`crate::gl::hooks`** (`src/gl/hooks.rs`): `OwnedLevel { off, pitch,
+  layer_stride }`, `OwnedLayout { bytes, align, levels, level }`,
+  `TexelRect { level, layer, x, y, w, h }` and the wrappers `owned_layout(type_,
+  texfmt, w, h, layers, levels) -> Option<OwnedLayout>`, `unsafe
+  write_texels(b, r, src, src_pitch)`, `unsafe read_texels(b, r, dst,
+  dst_pitch)`. `BackendHooks` holds the three entries; `owns_no_layout` is
+  the answer of the other back ends.
+- **GL core** (`src/gl/texture.rs`): `owned_layout_of(t)` is the one
+  question every path asks ("is this texture owned, and with what layout";
+  `None` for an external texture, a 3D grid and a 3D texture on a back end
+  without `native_layered_textures`); `owned_bind(t)` builds the
+  `GlesTextureBind` the two texel hooks are given (`owned = 1`);
+  `owned_or` takes level offsets and bytes from the layout at allocation;
+  `owned_base_ok` refuses storage off the layout's alignment;
+  `chain_back(c, ti)` makes a pending GPU mip chain come back before a CPU
+  reader (`return_mipmap_chain` is the wait).
+- **`yakogl::vivante::owned`** (`src/vivante/owned.rs`): `Kind`
+  (`Tex2D`, `Cube`, `Array2D`, `Tex3D`), `Level`, `Layout`, `PAD_X` (16),
+  `enabled`/`set_enabled`, `layout_of(type_, texfmt, w, h, layers, levels)`
+  (the class predicate), `bind_layout(b, levels)` (the layout of a binding),
+  `touched(layout, level, x, y, w, h)` (the byte range a rectangle covers,
+  for the cache flush and invalidate), `write_rect` and `read_rect` (tile and
+  untile a rectangle of one layer, both planes of a 128-bit level), and
+  `owned_layout` (the layout function itself, `pad_x` its only knob).
+- **`src/vivante/tiled_texels.rs`**: the pure rectangle tile/untile
+  (`tile_rect`, `untile_rect`, `tile_rect_planes`, `untile_rect_planes`) and
+  the chain formulas (`tiled_layout`, `volume_tiled_layout`) that
+  `owned.rs` and `tiled_copy.rs` share.
+- **`owned_desc::owned_descriptor(layout, t, base_gpu)`**
+  (`src/vivante/owned_desc.rs`): the texture descriptor words of an owned
+  binding; `texture.rs` `fill_descriptor` calls it for a binding with
+  `owned` set, so `tiled_copy::lookup` is not asked for it.
+- **Back-end arms**: `hooks.rs` `hook_owned_layout` and `hook_write_texels`
+  (with `owned_rect`, `touched_ranges`, `rows_bytes`), `storage.rs`
+  `gc_read_texels` (the `read_texels` entry; waits for the kicks that write
+  the texture, invalidates, untiles) and `owned_write_pending`.
+- **`mipmap.rs`**: `gc_owned_chain(base, layout, layer, levels)` draws one
+  layer's levels 1.. in place into the tiled resource; `chain_owned` calls it
+  per layer from `gc_generate_mipmap`, and `owned_cpu_chain` is the in-place
+  CPU box filter when the GPU refuses.
+
+### Path by path
+
+| Row | Path | Carried today by | Still to come |
+|---|---|---|---|
+| 1 | glTexImage2D/3D | `owned_or` (layout and offsets), `texture_write_rect` to `texture_write_rect_owned` to `hooks::write_texels` | none |
+| 2 | glTexStorage2D/3D | `owned_or`, as row 1 | a host test (item owned-texstorage-test) |
+| 3 | glTexSubImage2D/3D | `texture_write_rect_owned` per slice, after `settle_texture` | none |
+| 4 | PBO unpack | the same function; the PBO is its source pointer | a host test (item owned-pbo-test) |
+| 5 | compressed, ETC decode | not owned; a decoded format takes rows 1 and 3 | none |
+| 6 | glCopyTex(Sub)Image2D, glCopyTexSubImage3D | destination: `texture_copy_from_fb` to `texture_write_rect` to `texture_write_rect_owned`; source: `framebuffer::owned_read` | a host test (item owned-copytex-test); an RS copy is a speed-up only |
+| 7 | glGenerateMipmap, GPU | `backend::generate_mipmap` to `mipmap::gc_generate_mipmap`, `chain_owned`, `gc_owned_chain` (RGBA8 2D, cube faces, array layers); `gc_return_mipmap_chain` is the wait | GPU chain of other formats and of 3D (item tiled-mipmap built the RGBA8 one) |
+| 8 | glGenerateMipmap, CPU | for an owned 2D, cube or array texture `mipmap::owned_cpu_chain` filters in place (`owned::read_rect`/`write_rect`) when the GPU refuses; the GL core's own filter in `texture.rs` is not routed | a 3D owned texture: both refuse and the GL core filters it as linear (wrong), so the filter has to be routed through `hooks::read_texels`/`write_texels` before `retire-twin` |
+| 9 | render to texture: attach, address | `framebuffer::owned_attachment_storage`, `owned_level_pitch`, `attachment_owned_n`; `chain_back` in `glFramebufferTexture2D`/`TextureLayer`; `draw.rs` sets `GlesDraw::target_tiled` | `widen_for_render` (R8/RG8 widened to RGBA8) copies the storage texel by texel with `gpu_read`/`gpu_write` and has no owned arm: an owned R8 or RG8 cube, array or 3D texture attached as a render target is widened through its tiled bytes, which is wrong (not an item yet) |
+| 10 | render to texture: draw, clear | back end: `backend.rs` `owned_target`, `owned_stride`, `owned_target_refusal`, `owned_rt` (PE TILED in place, depth super-tiled beside it); refuses an owned level beside other colour targets, a 128-bit one and a draw through the 4x scratch or bottom-up | item tiled-render landed the single-target case; the refused shapes and the clear are not shown here |
+| 11 | glReadPixels, PBO pack | `framebuffer::owned_target`, `owned_read` in 1024-texel chunks (`OWNED_CHUNK`) to `hooks::read_texels` to `storage::gc_read_texels` | a host test for the pack path (item owned-pbo-test) |
+| 12 | glBlitFramebuffer colour | `blit.rs` `owned_scratch` (untile through `owned_read`), blit on the scratch, `owned_write_back` (`hooks::write_texels`) | a host test (item owned-blit-test) |
+| 13 | glBlitFramebuffer depth | not owned | none |
+| 14 | CPU sampling in transform-feedback capture | `settle_for_read` now calls `chain_back`; `resolve_sampler`/`bound_of` still read `level_off` as linear rows, so an owned texture is read wrong | route its fetches through `hooks::read_texels` (not yet an item) before `retire-twin` |
+| 15 | re-layout keeping levels | `relayout_keeping_levels`, `relayout_3d_keeping_levels` through `owned_level_out`/`owned_level_in` (`hooks::read_texels`/`write_texels`) | an out-of-chain level kept by the GL core (item relayout-outchain) |
+| 16 | EGLImage of a texture | not routed; `egl.rs` reads the storage as linear | refuse an owned texture as image source (step A) or carry its layout (step B, item tiled-vs2d) |
+| 17 | `storage_back` / `storage_current` | nothing to write back for an owned texture | W10's `RsNewer` and W11's chain arms go in `retire-twin` |
+| 18 | debug dumps | `dump_cube_atlas`, `dump_bound_texture` still read linear rows | route through `hooks::read_texels`, debug only |
+| 19 | sampling | `fill_descriptor` to `owned_desc::owned_descriptor`; `draw.rs` sets `GlesTextureBind::owned` from `owned_layout_of` | a vertex-sampled plain 2D texture: `tiled-vs2d` (`layout_of` answers `None` for a `Tex2D` of narrower than 8-byte texels today) |
+
+What the twin still does with all of this on: it makes no copy for an owned
+binding, but the budget, the 16-entry table, the eviction, `wanted_vs` and the
+EGL, dump and transform-feedback readers above are what `retire-twin` and
+the items before it remove or route.
+
+Two things the note's text above still describes as the plan and the code
+has settled otherwise: the GL core keeps no copy of the layout answer
+(section 3), and a cube or 2D array of `GLES_TEXFMT_R32F` is not owned yet
+(`r32f-owned`, item 2 as built). The HALIGN SIXTEEN layer step of a layered
+chain is unmeasured, from Mesa (section 1); `owned::PAD_X` is the one place
+to change to 4 should the board refute it.
