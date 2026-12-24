@@ -151,6 +151,23 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       tools/mali/board-dump/tri-2026-10-18.txt: Mesa 25.0.7's pandecode
       output on the board (an excerpt, unchanged).
 
+   e2b. Panfrost Bifrost / Mali-G31 (src/panfrost/genxml/,
+      src/panfrost/compiler/bifrost/, include/drm-uapi/)
+      Copyright (C) 2020 Collabora Ltd. (v7.xml, bifrost/ISA.xml);
+      Copyright (C) 2020 Collabora, Ltd. (bifrost_isa.py, gen_disasm.py);
+      Copyright (C) 2019 Connor Abbott, Copyright (C) 2019 Lyude Paul,
+      Copyright (C) 2019 Ryan Houdek (bifrost.h, bi_print_common.c,
+      bi_print_common.h, bifrost/disassemble.c, bifrost/disassemble.h,
+      bifrost/bi_disasm.h); Copyright (C) 2019-2020 Collabora, Ltd.
+      (bi_print_common.c); Copyright (C) 2020 Collabora Ltd.
+      (bi_print_common.h); Copyright © 2014-2018 Broadcom, Copyright ©
+      2019 Collabora ltd. (panfrost_drm.h)
+      third_party/mesa-26.2.1/ (MIT): the Mali-G31's descriptor
+      description v7.xml, the Bifrost instruction set ISA.xml with Mesa's
+      generators bifrost_isa.py and gen_disasm.py, Mesa's Bifrost
+      disassembler and the panfrost DRM interface header, unmodified, as
+      generator input and reference only.
+
    e3. Panfrost Valhall ISA (src/panfrost/compiler/kraid/,
       src/panfrost/compiler/bifrost/valhall/)
       Copyright (C) 2026 Arm Ltd. (isa-v9-v14.xml, ISA.xml, disasm.py);
