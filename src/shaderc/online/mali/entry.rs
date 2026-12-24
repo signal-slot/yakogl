@@ -60,8 +60,9 @@ fn program_reads(fs: &ShcShader, fs_glsl: &[u8]) -> Option<Result<ProgramReads, 
         .map(|r| store::with_scratch(|a| super::program_reads(r, fs_glsl, a)).unwrap_or(Err(CompileError::Reentered)))
 }
 
-/// [`super::compile_program_stage`], its refusal dropped: the old path
-/// compiles the program then.
+/// [`super::compile_program_stage`]. A refusal is the old path's cue to
+/// compile the program; with `mali-shader-nir` it also carries the shader
+/// NIR path's own reason, which the link reports ([`MaliError::ShaderNir`]).
 #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 fn compile_program_stage<'s>(
     stage: u32,
@@ -69,8 +70,16 @@ fn compile_program_stage<'s>(
     program: u64,
     scratch: &'s crate::shaderc::online::arena::Arena<'s>,
     keep: &'static crate::shaderc::online::arena::Arena<'static>,
-) -> Option<(ShcShader, crate::shaderc::online::codegen::Blocks<'s>)> {
-    super::compile_program_stage(stage, src, program, scratch, keep).ok()
+) -> Result<(ShcShader, crate::shaderc::online::codegen::Blocks<'s>), Option<MaliError>> {
+    super::compile_program_stage(stage, src, program, scratch, keep).map_err(|e| {
+        if !cfg!(feature = "mali-shader-nir") {
+            return None;
+        }
+        Some(match e {
+            super::snir::PassError::Mali(m) => m,
+            super::snir::PassError::Refused { pass, shape } => MaliError::ShaderNir { pass, shape, old: None },
+        })
+    })
 }
 
 /// The refusal `sh`'s record waits for its program with

@@ -1309,7 +1309,7 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         | E::MovedTooLarge
         | E::AttributeNumbering
         | E::FragCoordMediump => None,
-        E::OutOfScratch | E::Defect(_) => Some("not a gap"),
+        E::OutOfScratch | E::Defect(_) | E::ShaderNir { .. } => Some("not a gap"),
     }
 }
 

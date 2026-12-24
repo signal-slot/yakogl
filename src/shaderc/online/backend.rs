@@ -2562,7 +2562,8 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
         if super::mali_codegen::shader_nir_route() && vr.snir == SnirPartner(Some(fr.sha)) {
             let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
-            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, log) {
+            let mut why = None;
+            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, &mut why, log) {
                 Some(Ok(sh)) => {
                     let old = *fs;
                     *fs = sh;
@@ -2573,7 +2574,9 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
                 None => report(
                     log,
                     SHC_STAGE_FRAGMENT,
-                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::ProgramMixed)),
+                    CompileError::BackEnd(codegen::BackEndError::Mali(
+                        why.unwrap_or(super::mali_codegen::MaliError::ProgramMixed),
+                    )),
                 ),
             };
         }
@@ -3093,6 +3096,7 @@ fn snir_program_stage(
     stage_glsl: Glsl<'_>,
     partner: [u8; 32],
     fs_object: [u8; 32],
+    why: &mut Option<super::mali_codegen::MaliError>,
     log: &mut CStrWriter,
 ) -> Option<Result<ShcShader, i32>> {
     /* `stage_glsl`: this stage's text of `src`, with its source's hash */
@@ -3116,13 +3120,17 @@ fn snir_program_stage(
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
         text_kept = compact_into_keep(scratch, glsl);
-        (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
-            |(sh, b)| {
+        match (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()) {
+            Ok((sh, b)) => {
                 /* copied out of the scratch while it is still lent; a
                  * record that cannot be kept is not taken, as before */
                 keep_blocks(&sh, b, store::keep()).ok().map(|kept| (sh, kept))
-            },
-        )
+            }
+            Err(e) => {
+                *why = e;
+                None
+            }
+        }
     });
     let (shader, kept) = built.flatten()?;
     match publish_as(txn, sha, stage, 0, glsl, text_kept, map, facts, shader, kept) {
@@ -3140,17 +3148,23 @@ fn snir_program_stage(
 /// was when the cache no longer holds it). None when neither waits.
 #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
 #[inline(never)]
-fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
+fn awaiting_refusal(
+    vs_text: &[u8],
+    fs: &ShcShader,
+    why: Option<super::mali_codegen::MaliError>,
+    log: &mut CStrWriter,
+) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
     if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log) {
         let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
         release(&vs);
         if let Some(e) = waits {
-            return Some(report(log, SHC_STAGE_VERTEX, mali(e)));
+            /* with `mali-shader-nir`, the shader NIR path's own refusal */
+            return Some(report(log, SHC_STAGE_VERTEX, mali(why.map_or(e, |w| w.after(e)))));
         }
     }
     let e = (super::mali_codegen::codegen().awaits_program)(fs)?;
-    Some(report(log, SHC_STAGE_FRAGMENT, mali(e)))
+    Some(report(log, SHC_STAGE_FRAGMENT, mali(why.map_or(e, |w| w.after(e)))))
 }
 
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
@@ -3193,7 +3207,8 @@ fn vs_for_fragment(
     #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
     if let Some(fr) = snir_fs.filter(|_| super::mali_codegen::shader_nir_route()) {
         let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
-        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, log) {
+        let mut why = None;
+        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, &mut why, log) {
             Some(Ok(sh)) => {
                 // SAFETY: out is non-null and points at the caller's shc_shader.
                 unsafe { out.write(sh) };
@@ -3202,7 +3217,7 @@ fn vs_for_fragment(
             Some(Err(rc)) => return rc,
             None => {}
         }
-        if let Some(rc) = awaiting_refusal(text, fs, log) {
+        if let Some(rc) = awaiting_refusal(text, fs, why, log) {
             return rc;
         }
     }

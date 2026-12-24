@@ -342,6 +342,15 @@ pub enum MaliError {
     /// The scratch arena ran out (reported as capacity, not as a gap).
     OutOfScratch,
     Defect(Defect),
+    /// With `mali-shader-nir` only (mali/entry.rs): the shader NIR path's
+    /// own refusal of a program, the pass and the shape it stopped at,
+    /// reported first, and the message of the old path's refusal the stage
+    /// waited with after it (`old`, when there is one: [`MaliError::after`]).
+    ShaderNir {
+        pass: &'static str,
+        shape: &'static str,
+        old: Option<&'static str>,
+    },
 }
 
 impl MaliError {
@@ -420,6 +429,15 @@ impl MaliError {
         MaliError::ProgramVariant,
         MaliError::ProgramMixed,
     ];
+
+    /// This refusal with the old path's refusal `old` after it, when this
+    /// is the shader NIR path's own (every other refusal stands alone).
+    pub const fn after(self, old: MaliError) -> MaliError {
+        match self {
+            MaliError::ShaderNir { pass, shape, .. } => MaliError::ShaderNir { pass, shape, old: Some(old.message()) },
+            other => other,
+        }
+    }
 
     /// The log text of each gap.
     pub const fn message(self) -> &'static str {
@@ -608,6 +626,7 @@ impl MaliError {
             MaliError::TooManyUniforms => "Valhall: a shader with more than 65535 uniform rows does not fit the record",
             MaliError::OutOfScratch => "Valhall: the scratch arena ran out",
             MaliError::Defect(_) => "Valhall back end defect: an invariant of the pipeline did not hold",
+            MaliError::ShaderNir { .. } => "Valhall: a shape the shader NIR path refuses is not lowered yet",
         }
     }
 }
@@ -617,6 +636,12 @@ impl core::fmt::Debug for MaliError {
         f.write_str(self.message())?;
         if let MaliError::Defect(d) = self {
             write!(f, " ({d:?})")?;
+        }
+        if let MaliError::ShaderNir { pass, shape, old } = self {
+            write!(f, " ({pass}: {shape})")?;
+            if let Some(old) = old {
+                write!(f, "; the old path's refusal: {old}")?;
+            }
         }
         Ok(())
     }
@@ -993,9 +1018,16 @@ pub type ReadsAtVertexLocations =
 /// [`MaliCodegen::compile_program_stage`]: the stage, the program's
 /// sources, the program's mark on the record, the scratch and the keep
 /// region.
+/// `Err` is the shader NIR path's refusal when the build reports it
+/// (feature `mali-shader-nir`), else None.
 #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
-pub type CompileProgramStage =
-    for<'s> fn(u32, Sources<'_>, u64, &'s Arena<'s>, &'static Arena<'static>) -> Option<(ShcShader, Blocks<'s>)>;
+pub type CompileProgramStage = for<'s> fn(
+    u32,
+    Sources<'_>,
+    u64,
+    &'s Arena<'s>,
+    &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), Option<MaliError>>;
 
 /// The Valhall code generator's entry points, as the front end calls them.
 /// Each entry is the function of that name in `mali` unless it says
