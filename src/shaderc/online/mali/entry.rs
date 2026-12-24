@@ -27,6 +27,9 @@ pub static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     #[cfg(any(feature = "host-test", mali_snir))]
     compile_program_stage,
     #[cfg(any(feature = "host-test", mali_snir))]
+    #[cfg(any(feature = "host-test", mali_snir))]
+    compile_arch7_program: super::compile_arch7_program,
+    #[cfg(any(feature = "host-test", mali_snir))]
     awaits_program,
     #[cfg(any(feature = "host-test", mali_snir))]
     libm: {

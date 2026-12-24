@@ -1,0 +1,116 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32 %1 = @load_input (%0 (0x0)) (base=15, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC15 slots=1 mediump)
+16 %2 = f2f16 %1
+16 %3 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+16 %4 = load_const (0x0000 = 0.000000)
+16 %5 = fneu_pan %3, %4 (0.000000) // preserve:inf,nan
+16x2 %6 = bcsel_pan %5.xx, %2.xx, %4 (0x0).xx
+16x2 %7 = fadd %6, %2.xx
+16 %8 = feq_pan %3, %4 (0.000000) // preserve:inf,nan
+16x2 %9 = bcsel_pan %8.xx, %7, %6
+32 %10 = @load_input (%0 (0x0)) (base=14, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC14 slots=1 mediump)
+16 %11 = f2f16 %10
+16x2 %12 = fadd %9, %11.xx
+16x2 %13 = bcsel_pan %5.xx, %12, %9
+16x2 %14 = fadd %13, %11.xx
+16x2 %15 = bcsel_pan %8.xx, %14, %13
+32 %16 = @load_input (%0 (0x0)) (base=13, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC13 slots=1 mediump)
+16 %17 = f2f16 %16
+16x2 %18 = fadd %15, %17.xx
+16x2 %19 = bcsel_pan %5.xx, %18, %15
+16x2 %20 = fadd %19, %17.xx
+16x2 %21 = bcsel_pan %8.xx, %20, %19
+32 %22 = @load_input (%0 (0x0)) (base=12, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC12 slots=1 mediump)
+16 %23 = f2f16 %22
+16x2 %24 = fadd %21, %23.xx
+16x2 %25 = bcsel_pan %5.xx, %24, %21
+16x2 %26 = fadd %25, %23.xx
+16x2 %27 = bcsel_pan %8.xx, %26, %25
+32 %28 = @load_input (%0 (0x0)) (base=11, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC11 slots=1 mediump)
+16 %29 = f2f16 %28
+16x2 %30 = fadd %27, %29.xx
+16x2 %31 = bcsel_pan %5.xx, %30, %27
+16x2 %32 = fadd %31, %29.xx
+16x2 %33 = bcsel_pan %8.xx, %32, %31
+32 %34 = @load_input (%0 (0x0)) (base=10, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC10 slots=1 mediump)
+16 %35 = f2f16 %34
+16x2 %36 = fadd %33, %35.xx
+16x2 %37 = bcsel_pan %5.xx, %36, %33
+16x2 %38 = fadd %37, %35.xx
+16x2 %39 = bcsel_pan %8.xx, %38, %37
+32 %40 = @load_input (%0 (0x0)) (base=9, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC9 slots=1 mediump)
+16 %41 = f2f16 %40
+16x2 %42 = fadd %39, %41.xx
+16x2 %43 = bcsel_pan %5.xx, %42, %39
+16x2 %44 = fadd %43, %41.xx
+16x2 %45 = bcsel_pan %8.xx, %44, %43
+32 %46 = @load_input (%0 (0x0)) (base=8, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC8 slots=1 mediump)
+16 %47 = f2f16 %46
+16x2 %48 = fadd %45, %47.xx
+16x2 %49 = bcsel_pan %5.xx, %48, %45
+16x2 %50 = fadd %49, %47.xx
+16x2 %51 = bcsel_pan %8.xx, %50, %49
+32 %52 = @load_input (%0 (0x0)) (base=7, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC7 slots=1 mediump)
+16 %53 = f2f16 %52
+16x2 %54 = fadd %51, %53.xx
+16x2 %55 = bcsel_pan %5.xx, %54, %51
+16x2 %56 = fadd %55, %53.xx
+16x2 %57 = bcsel_pan %8.xx, %56, %55
+32 %58 = @load_input (%0 (0x0)) (base=6, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC6 slots=1 mediump)
+16 %59 = f2f16 %58
+16x2 %60 = fadd %57, %59.xx
+16x2 %61 = bcsel_pan %5.xx, %60, %57
+16x2 %62 = fadd %61, %59.xx
+16x2 %63 = bcsel_pan %8.xx, %62, %61
+32 %64 = @load_input (%0 (0x0)) (base=5, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC5 slots=1 mediump)
+16 %65 = f2f16 %64
+16x2 %66 = fadd %63, %65.xx
+16x2 %67 = bcsel_pan %5.xx, %66, %63
+16x2 %68 = fadd %67, %65.xx
+16x2 %69 = bcsel_pan %8.xx, %68, %67
+32 %70 = @load_input (%0 (0x0)) (base=4, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC4 slots=1 mediump)
+16 %71 = f2f16 %70
+16x2 %72 = fadd %69, %71.xx
+16x2 %73 = bcsel_pan %5.xx, %72, %69
+16x2 %74 = fadd %73, %71.xx
+16x2 %75 = bcsel_pan %8.xx, %74, %73
+32 %76 = @load_input (%0 (0x0)) (base=3, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC3 slots=1 mediump)
+16 %77 = f2f16 %76
+16x2 %78 = fadd %75, %77.xx
+16x2 %79 = bcsel_pan %5.xx, %78, %75
+16x2 %80 = fadd %79, %77.xx
+16x2 %81 = bcsel_pan %8.xx, %80, %79
+32 %82 = @load_input (%0 (0x0)) (base=2, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1 mediump)
+16 %83 = f2f16 %82
+16x2 %84 = fadd %81, %83.xx
+16x2 %85 = bcsel_pan %5.xx, %84, %81
+16x2 %86 = fadd %85, %83.xx
+16x2 %87 = bcsel_pan %8.xx, %86, %85
+32 %88 = @load_input (%0 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1 mediump)
+16 %89 = f2f16 %88
+16x2 %90 = fadd %87, %89.xx
+16x2 %91 = bcsel_pan %5.xx, %90, %87
+16x2 %92 = fadd %91, %89.xx
+16x2 %93 = bcsel_pan %8.xx, %92, %91
+32 %94 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1 mediump)
+16 %95 = f2f16 %94
+16x2 %96 = fadd %93, %95.xx
+16x2 %97 = bcsel_pan %5.xx, %96, %93
+16x2 %98 = fadd %97, %95.xx
+16x2 %99 = bcsel_pan %8.xx, %98, %97
+32 %100 = f2f32 %99.x
+32 %101 = f2f32 %99.y
+32 %102 = load_const (0x00000001 = 0.000000)
+32 %103 = @load_raw_vertex_id_pan
+32 %104 = @load_instance_id
+32x3 %105 = @lea_attr_pan (%102 (0x1), %103, %104) (src_type=float32, desc_set=0)
+64 %106 = pack_64_2x32 %105.xy
+32 %107 = mov %105.z
+32x4 %108 = vec4 %100, %101, %100, %101
+@store_global_cvt_pan (%108, %106, %107) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

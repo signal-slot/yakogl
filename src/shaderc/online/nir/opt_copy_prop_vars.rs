@@ -628,12 +628,22 @@ fn copy_prop_vars_block<'a>(
     Ok(())
 }
 
+/// The `if`s and loops around a list: the innermost, then the chain of
+/// those around it.
+#[derive(Clone, Copy)]
+struct Outer<'o> {
+    node: CfId,
+    up: Option<&'o Outer<'o>>,
+}
+
 /// `gather_vars_written` (:150-345) of every `if` and loop: the derefs its
 /// blocks store or copy to, in program order, as (the node, the deref).
+/// `outer` is the chain of nodes around `list` (none at the top), as deep
+/// as the control flow: Mesa's recursion has no bound either.
 fn gather_vars_written<'a>(
     sh: &Shader<'_, 'a>,
     list: CfList,
-    outer: &[CfId],
+    outer: Option<&Outer<'_>>,
     out: &mut AVec<'a, (CfId, InstrId)>,
 ) -> R<()> {
     let mut c = list.first;
@@ -645,8 +655,10 @@ fn gather_vars_written<'a>(
                         sh.instr(i).kind
                     {
                         let d = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, 0)))?;
-                        for &f in outer {
-                            out.push(sh.arena, (f, d)).map_err(oos)?;
+                        let mut f = outer;
+                        while let Some(o) = f {
+                            out.push(sh.arena, (o.node, d)).map_err(oos)?;
+                            f = o.up;
                         }
                     }
                 }
@@ -661,14 +673,9 @@ fn gather_vars_written<'a>(
                 [body, CfList { first: CfId::NONE, last: CfId::NONE }]
             }
         };
-        let mut inner = [CfId::NONE; 16];
-        if outer.len() >= inner.len() {
-            return refuse("control flow nested more than 15 deep");
-        }
-        inner[..outer.len()].copy_from_slice(outer);
-        inner[outer.len()] = c;
+        let inner = Outer { node: c, up: outer };
         for l in inner_lists {
-            gather_vars_written(sh, l, &inner[..outer.len() + 1], out)?;
+            gather_vars_written(sh, l, Some(&inner), out)?;
         }
         c = sh.cf(c).next;
     }
@@ -728,7 +735,7 @@ fn copy_prop_vars_list<'a>(
 pub fn opt_copy_prop_vars(sh: &mut Shader) -> R<bool> {
     let body = sh.imp.body;
     let mut written = AVec::new();
-    gather_vars_written(sh, body, &[], &mut written)?;
+    gather_vars_written(sh, body, None, &mut written)?;
     let mut st = State { progress: false, has_non_ssa_src_entries: false };
     let mut copies = Copies { e: AVec::new() };
     copy_prop_vars_list(sh, &mut st, &mut copies, body, written.as_slice())?;

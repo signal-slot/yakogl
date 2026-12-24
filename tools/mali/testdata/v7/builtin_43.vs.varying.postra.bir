@@ -1,0 +1,19 @@
+block0 {
+        r0 = IADD.s32 r61, u3
+        r0 = LSHIFT_AND.i32 r0, #0x3, #0x0.b0
+        r1 = ICMP.i32.m1.eq r0, #0x0
+        r2 = ICMP.i32.m1.eq r0, #0x3
+        r1 = MUX.i32.int_zero r2, r1, r1
+        r1 = MUX.i32.int_zero #0x0, #0x3f800000, r1
+        r3 = ICMP.i32.m1.eq r0, #0x1
+        r3 = MUX.i32.int_zero r2, r3, r3
+        r3 = MUX.i32.int_zero #0x0, #0x3f800000, r3
+        r0 = ICMP.i32.m1.eq r0, #0x2
+        r0 = MUX.i32.int_zero r2, r0, r0
+        r0 = MUX.i32.int_zero #0x0, #0x3f800000, r0
+        r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+        r2 = MOV.i32 r3
+        r3 = MOV.i32 r0
+        ST_CVT.f32.v3 r1:r2:r3, r4, r5, r6
+}
+

@@ -1,0 +1,23 @@
+block0 {
+32      %29 = MOV.i32 r62
+32      %28 = MOV.i32 r61
+32x4    %1 = LD_ATTR_IMM.f32.v4 %28, %29, attribute_index:0
+32      %30, %31, %32, %33 = SPLIT.i32 %1^
+32      %2 = FRCP.f32 %33^
+32      %4 = FMAX.f32.nan_suppress %2^, #0xc7000000
+32      %6 = FMIN.f32.nan_suppress %4^, #0x47000000
+32      %7 = FMA.f32 %30^, %6, #0x0.neg
+32      %8 = FMA.f32 %31^, %6, #0x0.neg
+32      %9 = FMA.f32 %32^, %6, #0x0.neg
+32      %14 = FMA.f32 %7^, u0, u0[1]
+32      %15 = FMA.f32 %8^, u1, u1[1]
+32      %16 = FMA.f32 %9^, u2, u2[1]
+32x3    %19 = LEA_ATTR_IMM.f32 %28, %29, attribute_index:0
+32      %44, %45, %46 = SPLIT.i32 %19^
+32x4    %22 = COLLECT.i32 %14^, %15^, %16^, %6^ 
+        ST_CVT.f32.v4 %22^, %44^, %45^, %46^
+32x3    %23 = LEA_ATTR_IMM.f32 %28^, %29^, attribute_index:1
+32      %47, %48, %49 = SPLIT.i32 %23^
+        ST_CVT.f32 #0x40000000, %47^, %48^, %49^
+}
+

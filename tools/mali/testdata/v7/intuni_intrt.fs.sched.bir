@@ -1,0 +1,21 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = MOV.i32 fau.y
+	* NOP
+	+         r60 = ATEST r60, t1, fau.x
+3f80000000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         r3 = U16_TO_U32 r59.h00
+	+         r2 = MOV.i32 fau.x
+	*         r0 = MOV.i32 fau.x
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         r48 = BLEND.u32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+
