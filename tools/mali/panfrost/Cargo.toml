@@ -26,3 +26,9 @@ path = "src/bin/pf_tri.rs"
 libc = "0.2"
 # The generated v7 descriptor packers (src/mali/genxml/v7.rs): pf_tri's frame.
 yakogl-mali-genxml = { path = "../../../src/mali/genxml" }
+
+# tests/jm_tri.rs: the library's arch-7 frame builder (src/mali/jm/)
+# against pf_tri's frame. A test-only edge: pf_tri stays independent of the
+# builder it is the reference for.
+[dev-dependencies]
+yakogl-mali = { path = "../../../src/mali", features = ["gpu-mali", "host-test", "shaderc-online", "no-shader-table"] }

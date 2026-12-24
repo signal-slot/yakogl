@@ -24,7 +24,7 @@
 //! unchanged; frame.rs re-exports them, so `frame::Target` and the other
 //! paths stay.
 
-use super::genxml::shared::{Func, MipmapMode, SamplePattern, StencilOp, WrapMode};
+use super::genxml::shared::{Func, MipmapMode, RtClear, SamplePattern, StencilOp, WrapMode};
 
 /// A system value a shader reads from its sysval block (Mesa's
 /// `PAN_SYSVAL_*`, uploaded by `panfrost_upload_sysvals`,
@@ -135,6 +135,49 @@ pub struct StageInfo<'a> {
     pub writes_global: bool,
 }
 
+/// The value of one sysval component for this draw. `flip_height` is the
+/// target's height when it is top-down ([`DrawCall::flip_y`]).
+pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32>, blend_color: &[f32; 4]) -> f32 {
+    /* _mesa_get_viewport_xform (Mesa 26.2.1, src/mesa/main/viewport.c:535-561): GL's
+     * lower-left origin, depth -1..1 */
+    let mut half = [0.5 * v.width as f32, 0.5 * v.height as f32, 0.5 * (v.far - v.near)];
+    let mut centre = [half[0] + v.x as f32, half[1] + v.y as f32, 0.5 * (v.near + v.far)];
+    /* st_update_viewport for Y_0_TOP (st_atom_viewport.c:63-68) */
+    if let Some(h) = flip_height {
+        half[1] = -half[1];
+        centre[1] = h as f32 - centre[1];
+    }
+    match (s, component) {
+        (Sysval::ViewportScale, c @ 0..=2) => half[c],
+        (Sysval::ViewportOffset, c @ 0..=2) => centre[c],
+        (Sysval::BlendConstants, c @ 0..=3) => blend_color[c],
+        /* the fourth lane, which Mesa leaves as its stack had it */
+        _ => 0.0,
+    }
+}
+
+/// The value of one push word for draw `d` (the stage's sysval block
+/// `sysvals`, its GL uniform storage `uniforms`, the target `target_height`
+/// rows high): what `panfrost_emit_const_buf` copies into the push block
+/// (Mesa 26.2.1 pan_cmdstream.c:1590-1651) on every arch. The caller has
+/// checked that the word names a slot of `sysvals` and dwords of
+/// `uniforms`.
+pub fn push_word<P>(w: PushWord, sysvals: &[Sysval], d: &DrawCall<'_, P>, target_height: u32, uniforms: &[u32]) -> u32 {
+    let flip = d.flip_y.then_some(target_height);
+    match w {
+        PushWord::Sysval { sysval: s, component } => {
+            sysval(sysvals[s], component, &d.viewport, flip, &d.blend_color).to_bits()
+        }
+        PushWord::Constant(c) => c,
+        PushWord::Uniform { dword } => uniforms[dword],
+        PushWord::UniformHalves { lo, hi } => {
+            let h = |k: Option<usize>| k.map_or(0, |k| f32_to_f16(uniforms[k]) as u32);
+            h(Some(lo)) | h(hi) << 16
+        }
+        PushWord::FbWposYTransform { component } => fb_wpos_y_transform(d.flip_y, target_height, component).to_bits(),
+    }
+}
+
 /// One uniform, or one element of a uniform array, of the block a shader
 /// loads from memory with `LD_PKA` (a uniform array element read at a
 /// run-time index, src/shaderc/online/mali/nir_fs.rs; Mesa's UBO 0, which
@@ -181,6 +224,21 @@ impl UboRow {
     /// Its components.
     pub const fn comps(&self) -> usize {
         self.comps as usize
+    }
+}
+
+impl UboRow {
+    /// Word `k` of the row (`k` < [`UboRow::words`]) from the stage's GL
+    /// uniform storage: the dword as it is, or two of them as fp16 halves,
+    /// the low first; a half past the row (a float, a vec3's last word) is
+    /// zero.
+    pub fn value(&self, k: usize, uniforms: &[u32]) -> u32 {
+        if self.halves {
+            let h = |c: usize| if c < self.comps() { f32_to_f16(uniforms[self.dword() + c]) as u32 } else { 0 };
+            h(2 * k) | h(2 * k + 1) << 16
+        } else {
+            uniforms[self.dword() + k]
+        }
     }
 }
 
@@ -931,4 +989,99 @@ pub struct DrawCall<'a, P> {
     /// `Alpha To Coverage`); the draw's DCD0 does (Mesa 26.2.1
     /// pan_csf.c:1585-1614).
     pub alpha_to_coverage: bool,
+}
+
+/// Mesa's `float_to_fixed(f, 8, 0, false)` for an RGBA8 tile buffer
+/// (src/panfrost/lib/pan_clear.c:61-73).
+fn unorm8(f: f32) -> u32 {
+    unorm(f, 8)
+}
+
+/// Mesa's `float_to_fixed(f, bits, 0, false)` (pan_clear.c:61-73), before
+/// the shift by the fraction bits: saturate, scale by 2^bits - 1, round
+/// half to even.
+pub fn unorm(f: f32, bits: u32) -> u32 {
+    /* SATURATE; NaN is not > 0, so it saturates to 0 */
+    let f = if f > 0.0 {
+        if f < 1.0 {
+            f
+        } else {
+            1.0
+        }
+    } else {
+        0.0
+    };
+    let v = f * ((1u32 << bits) - 1) as f32;
+    let t = v as u32;
+    let frac = v - t as f32;
+    if frac > 0.5 || (frac == 0.5 && t & 1 == 1) {
+        t + 1
+    } else {
+        t
+    }
+}
+
+/// `pan_pack_color`, undithered (a clear, `panfrost_batch_clear`,
+/// pan_job.c:815-816): each channel in the tile buffer's layout
+/// (`tib_layouts`, pan_clear.c:68-75: R8G8B8A8 8.0 bits a channel,
+/// R5G6B5A0 R 5.5, G 6.4, B 5.5, A 0.2), R lowest, the integer bits above
+/// the fraction, alpha 1.0 for a layout without it, the 32-bit pattern in
+/// all four words (pan_clear.c:49-54, 104-160). A float layout is raw
+/// (`pan_pack_raw`, pan_clear.c:61-113): the four halves, R lowest, in 8
+/// bytes, written twice (the board's 16F blue: 0, 0x3C003C00, 0,
+/// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
+/// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
+/// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
+/// packs a pure integer format from the union's integers).
+pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
+    if format.is_integer() {
+        let w = rgba.map(f32::to_bits);
+        return RtClear { color_0: w[0], color_1: w[1], color_2: w[2], color_3: w[3] };
+    }
+    if format == TargetFormat::Rgba16f {
+        let h = |c: usize| u32::from(f32_to_f16(rgba[c].to_bits()));
+        let (lo, hi) = (h(0) | h(1) << 16, h(2) | h(3) << 16);
+        return RtClear { color_0: lo, color_1: hi, color_2: lo, color_3: hi };
+    }
+    let alpha = if format.has_alpha() { rgba[3] } else { 1.0 };
+    let v = match format {
+        TargetFormat::Rgb565 => {
+            /* float_to_fixed undithered: the integer bits above the
+             * fraction; alpha has no integer bit (0.2), so it is 0 */
+            unorm(rgba[0], 5) << 5 | unorm(rgba[1], 6) << 4 << 10 | unorm(rgba[2], 5) << 5 << 20
+        }
+        _ => unorm8(rgba[0]) | unorm8(rgba[1]) << 8 | unorm8(rgba[2]) << 16 | unorm8(alpha) << 24,
+    };
+    RtClear { color_0: v, color_1: v, color_2: v, color_3: v }
+}
+
+/// The scissor of one draw as Mesa derives it (`panfrost_emit_viewport`,
+/// pan_cmdstream.c:709-775): the viewport's rectangle clamped to the
+/// target, cut by the GL scissor; `[min, max)`, or `None` when empty
+/// (Mesa then draws nothing, `scissor_culls_everything`).
+pub fn draw_box<P>(d: &DrawCall<'_, P>, t: &Target) -> Option<[u32; 4]> {
+    let v = &d.viewport;
+    let clamp = |a: i64, hi: u32| a.clamp(0, i64::from(hi)) as u32;
+    let (vx, vy) = (i64::from(v.x), i64::from(v.y));
+    let mut minx = clamp(vx, t.width);
+    let mut maxx = clamp(vx + i64::from(v.width), t.width);
+    let mut miny = clamp(vy, t.height);
+    let mut maxy = clamp(vy + i64::from(v.height), t.height);
+    if let Some([x, y, w, h]) = d.scissor {
+        let (x, y) = (i64::from(x), i64::from(y));
+        minx = minx.max(clamp(x, t.width));
+        miny = miny.max(clamp(y, t.height));
+        maxx = maxx.min(clamp(x + i64::from(w), t.width));
+        maxy = maxy.min(clamp(y + i64::from(h), t.height));
+    }
+    if minx >= maxx || miny >= maxy {
+        return None;
+    }
+    /* a top-down target's rows: Mesa clamps the mirrored viewport and the
+     * mirrored scissor; mirroring maps [0, height] onto itself, so it may
+     * as well come after the clamp and the cut */
+    if d.flip_y {
+        (miny, maxy) = (t.height - maxy, t.height - miny);
+    }
+    Some([minx, miny, maxx, maxy])
 }
