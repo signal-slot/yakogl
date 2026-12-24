@@ -324,8 +324,12 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   #1106, #15). The measured causes differ per scene:
   - Terrain is held by the CPU waiting on GPU kicks (host pins in
     `tests/gc_chain_open_kick.rs`; the knob `gc_chain_open_kick`, default off,
-    keeps the mipmap chain in the open kick). An X2 A/B of that knob is in
-    progress and has no slice yet.
+    keeps the mipmap chain in the open kick). The X2 A/B of that knob is
+    `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`: with
+    `gc_chain_open_kick` on, terrain's kick waits leave the frame's GL calls
+    and move to the swap. The frame is then held by GPU time, which is about
+    the same in both arms, and the pictures match. Shadow and refract do not
+    change beyond noise there (refract's GL-call time also moves to the swap).
   - Shadow and refract are held by the display at one screen buffer, not by
     the depth resolve or by fragment work
     (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`: `gc_tiled_rt` on
@@ -348,17 +352,15 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   scene, the line-buffer read-ahead question, and whether to wire
   `am62p_dss_wait_vsync` as `wait_vblank` (`docs/notes/am62p-flip-latch.md`).
 
-## Armadillo-X2 stops, 2026-11-25
+## Armadillo-X2 sessions
 
-- 2026-11-25, X2: the measurement of terrain, shadow and refract (`72972ba4`,
-  and `3c3fe33b` with `gc_tiled_rt` off and on) did not run. The podman
-  container `slint-launcher` runs with autostart on and `tools/board.sh x2 run`
-  refuses a jump while it does. Same stop as 2026-11-24
-  (the 2026-11-24 `before-72972ba4` record). The 2026-11-25 attempts left no
-  record, because no run started. See `x2-glmark2-slow-scenes.md`.
-- 2026-11-25, X2: the look by eye at the 33 glmark2-es2 scenes stopped for the
-  same cause (`x2-glmark2-pictures-by-eye.md`, commit `fe72e2a9`). The
-  i.MX8MP `[texture] texture-filter=mipmap` picture change stays unexplained,
-  cause open.
+- The 2026-11-24 and 2026-11-25 attempts at terrain, shadow and refract
+  stopped because the podman container `slint-launcher` was running. Later X2
+  sessions produced slices: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`
+  (before), `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`,
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/` and
+  `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. The Speed bullet
+  above says what each shows.
 - The X2 is the same SoC (i.MX8MP) and GPU (GC7000UL) as the Verdin iMX8MP but
-  not the stage-2 board. Every speed figure for the i.MX8MP stays host-derived.
+  not the stage-2 board. Its slices are development measurements, not stage-2
+  results.
