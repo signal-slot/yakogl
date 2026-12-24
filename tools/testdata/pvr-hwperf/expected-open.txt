@@ -263,5 +263,6 @@ open questions (SLOW 500.000 us, STALL 10000.000 us):
                           31           960.000            296.000         664.000       296.000        2 wait-for-previous
                           33          1000.000            536.000         464.000       536.000        0 fw-held
 Q1: mixed: 2 of 6 slow ta kicks have a previous ta kick and a span; waiting for the previous 1128.000 us, lane free 832.000 us
-Q2: frame 1: cause2: nothing started until the re-post (seq 32 geometry started 20500.000 us after its post): seq 32 ta post-to-start 20500.000 us start 32.000 us end 96.000 us ufo_fail 5; seq 32 3d post-to-start 20600.000 us start 132.000 us end 260.000 us ufo_fail 0; seq 33 ta post-to-start 1000.000 us start 632.000 us end 696.000 us ufo_fail 0; seq 33 3d post-to-start 1150.000 us start 782.000 us end 910.000 us ufo_fail 0
+Q2: frame 1: cause2: fence kick idle at the re-post (not started until then): nothing started until the re-post (seq 32 geometry started 20500.000 us after its post): seq 32 ta post-to-start 20500.000 us start 32.000 us end 96.000 us ufo_fail 5; seq 32 3d post-to-start 20600.000 us start 132.000 us end 260.000 us ufo_fail 0; seq 33 ta post-to-start 1000.000 us start 632.000 us end 696.000 us ufo_fail 0; seq 33 3d post-to-start 1150.000 us start 782.000 us end 910.000 us ufo_fail 0
+Q2 summary: 1 re-posted frames, fence kick running at the re-post 0, idle at the re-post 1, finished before it 0, not decidable 0 (re-post taken 20000.000 us after the post)
 warning: line 24: lane line with no totals line before it
