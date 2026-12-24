@@ -14,9 +14,9 @@
 //! expression that is no literal in it, the product `(k * r) * q` of three
 //! constants. GLSL's `reassociate_constant` (opt_algebraic.cpp:175-226,
 //! :266-283) takes that product for a constant by its
-//! `constant_expression_value` and swaps `c` with `x`: `(c + (k * r) * q)
-//! + x`, which nir_opt_constant_folding makes one constant. The
-//! translation refused it ("a constant expression that is no literal in a
+//! `constant_expression_value` and swaps `c` with `x`:
+//! `(c + (k * r) * q) + x`, which nir_opt_constant_folding makes one
+//! constant. The translation refused it ("a constant expression that is no literal in a
 //! sum or product with a constant"): `glsl::passes_nir` moves literals
 //! only. glsl_const.rs `reassociated` now makes the product the literal of
 //! its value, a tree of literals, `const` variables' reads, `fadd`, `fmul`
