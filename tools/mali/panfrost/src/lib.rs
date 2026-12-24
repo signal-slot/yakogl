@@ -13,7 +13,10 @@
 //! them (README.md).
 
 pub mod dev;
+pub mod frame;
 pub mod job;
+pub mod tri;
+pub mod tri_shaders;
 pub mod uapi;
 
 /// `git describe --always --dirty` of the tree this was built from
