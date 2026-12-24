@@ -276,6 +276,11 @@ reported strings (`tests/es2_report_guard.rs`).
      frames run: about 1 a terrain frame now, 0 after); terrain's `FPS:`
      and the `glmark2-frame: [terrain]` line's gl and swap us; with the
      kick-times build, `pvr last completed kick per frame: ... wait`.
+   - Board verdict (wait A/B, `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`
+     against `-ab-b`, re-ring every ms, and `-ab-c`, re-post sooner): no win.
+     Terrain's frame time did not move in either arm, so neither knob
+     shortens the stall, as the "Open" answer predicted. The tool's verdict
+     reads loss because the picture split also differs from arm A's.
 2. **Fewer renders a chain: three levels a render.** Level 1 from level 0,
    then levels l+1..l+3 from level l in one render with three colour
    targets (each the 2^j box of level l, as bilinear taps), so 4 renders an
@@ -430,11 +435,11 @@ reported strings (`tests/es2_report_guard.rs`).
    - Expected: -1.4 ms. Pictures and ES 2.0: none.
    - Confirms it: terrain's ms a frame, `pvr last completed kick per frame:
      ... wait` bounded within 20 us.
-   - **Board verdict: no win.** Arm D (interrupt wait) against arm A, in
-     the same A/B (`tools/cts/log/2026-12-23-am62p-glmark2-*-ab-a` and
-     `-ab-d`): `am62p-wait-ab-verdict.py` gives D a "loss", because
-     terrain's frame time does not move and the pictures differ from A's
-     split. The interrupt wait stays default off.
+   - Board verdict (wait A/B, `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`
+     against `-ab-d`, interrupt wait): no win. Terrain's frame time did not
+     move, so the interrupt gains nothing measurable; the tool's verdict
+     reads loss because the picture split differs from arm A's. The
+     interrupt wait stays default off.
 8. **The transfer queue (path A).** One TQ job a level, or one submit for
    the chain. Unknown whether a transfer job costs less than a render's
    ~1.1 ms, and the most code: a transfer context, its CCB and programs, a
