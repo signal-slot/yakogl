@@ -1,0 +1,1627 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES3 image T13 at e75391c8: the console of the run (README.md)
+board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build e75391c83
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.*,dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.*,dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.*,dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.*,dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.*,dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.*,dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.*,dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<1.4.6-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_1'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_1
+v3d_deqp: case #0 P 200ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_2'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_2
+v3d_deqp: case #1 P 53ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_4
+v3d_deqp: case #2 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_8
+v3d_deqp: case #3 P 39ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_1_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_1
+v3d_deqp: case #4 P 39ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_2
+v3d_deqp: case #5 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_4
+v3d_deqp: case #6 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_8
+v3d_deqp: case #7 P 39ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_r8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_1
+v3d_deqp: case #8 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_2
+v3d_deqp: case #9 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_4
+v3d_deqp: case #10 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_8
+v3d_deqp: case #11 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgb8_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_1
+v3d_deqp: case #12 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_2
+v3d_deqp: case #13 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_4
+v3d_deqp: case #14 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_8
+v3d_deqp: case #15 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba4_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_1'..
+yakogl/v3d: a stale tiled copy of 20480 bytes given back before the job opened (the first; later ones are counted)
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_1
+v3d_deqp: case #16 P 50ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_2
+v3d_deqp: case #17 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_4
+v3d_deqp: case #18 P 40ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_8
+v3d_deqp: case #19 P 41ms k2/10 c20141/20195 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.2d_rgba8_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_1
+v3d_deqp: case #20 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_2
+v3d_deqp: case #21 P 51ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_4
+v3d_deqp: case #22 P 51ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_8
+v3d_deqp: case #23 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_1_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_1
+v3d_deqp: case #24 P 51ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_2
+v3d_deqp: case #25 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_4
+v3d_deqp: case #26 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_8
+v3d_deqp: case #27 P 51ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_r8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_1
+v3d_deqp: case #28 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_2
+v3d_deqp: case #29 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_4
+v3d_deqp: case #30 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_8
+v3d_deqp: case #31 P 52ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgb8_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_1
+v3d_deqp: case #32 P 54ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_2
+v3d_deqp: case #33 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_4
+v3d_deqp: case #34 P 54ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_8
+v3d_deqp: case #35 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba4_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_1
+v3d_deqp: case #36 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_2
+v3d_deqp: case #37 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_4
+v3d_deqp: case #38 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_8
+v3d_deqp: case #39 P 53ms k2/10 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_align.cube_rgba8_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth24_stencil8
+v3d_deqp: case #40 P 50ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth32f_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth32f_stencil8
+v3d_deqp: case #41 P 51ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth32f_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component16
+v3d_deqp: case #42 P 50ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component24'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component24
+v3d_deqp: case #43 P 50ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component32f
+v3d_deqp: case #44 P 50ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_depth.depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_2d
+v3d_deqp: case #45 P 44ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_cube
+v3d_deqp: case #46 P 52ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.alpha_unsigned_byte_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_2d
+v3d_deqp: case #47 P 47ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_cube
+v3d_deqp: case #48 P 55ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_alpha_unsigned_byte_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_2d
+v3d_deqp: case #49 P 46ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_cube
+v3d_deqp: case #50 P 54ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.luminance_unsigned_byte_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_2d
+v3d_deqp: case #51 P 45ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_cube
+v3d_deqp: case #52 P 52ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_byte_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_2d
+v3d_deqp: case #53 P 45ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_cube
+v3d_deqp: case #54 P 55ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgb_unsigned_short_5_6_5_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_2d
+v3d_deqp: case #55 P 45ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_cube
+v3d_deqp: case #56 P 53ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_byte_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_2d
+v3d_deqp: case #57 P 46ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_cube
+v3d_deqp: case #58 P 56ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_4_4_4_4_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_2d
+v3d_deqp: case #59 P 47ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_cube
+v3d_deqp: case #60 P 56ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_empty_tex.rgba_unsigned_short_5_5_5_1_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.pbo_bounds_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.pbo_bounds_2d
+v3d_deqp: case #61 P 41ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.pbo_bounds_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_2d
+v3d_deqp: case #62 P 41ms k2/16 c20141/20382 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_cube
+v3d_deqp: case #63 P 57ms k2/16 c20141/20386 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_2d
+v3d_deqp: case #64 P 40ms k2/16 c20141/20386 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_cube
+v3d_deqp: case #65 P 53ms k2/16 c20141/20386 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_2d
+v3d_deqp: case #66 P 41ms k2/16 c20141/20386 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_cube'..
+yakogl/v3d: tiled copies high-water 200704 of 16777216 bytes
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_cube
+v3d_deqp: case #67 P 60ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_2d
+v3d_deqp: case #68 P 41ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_cube
+v3d_deqp: case #69 P 56ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_2d
+v3d_deqp: case #70 P 46ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_cube
+v3d_deqp: case #71 P 62ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_2d
+v3d_deqp: case #72 P 50ms k2/16 c20141/20608 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_cube
+v3d_deqp: case #73 P 66ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_2d
+v3d_deqp: case #74 P 50ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_cube
+v3d_deqp: case #75 P 66ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_2d
+v3d_deqp: case #76 P 39ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_cube
+v3d_deqp: case #77 P 51ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_2d
+v3d_deqp: case #78 P 39ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_cube
+v3d_deqp: case #79 P 56ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_2d
+v3d_deqp: case #80 P 41ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_cube
+v3d_deqp: case #81 P 55ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_2d
+v3d_deqp: case #82 P 41ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_cube
+v3d_deqp: case #83 P 54ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_2d
+v3d_deqp: case #84 P 39ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_cube
+v3d_deqp: case #85 P 56ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_2d
+v3d_deqp: case #86 P 41ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_cube
+v3d_deqp: case #87 P 57ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_2d
+v3d_deqp: case #88 P 42ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_cube
+v3d_deqp: case #89 P 56ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_2d
+v3d_deqp: case #90 P 48ms k2/16 c20141/21058 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_cube
+v3d_deqp: case #91 P 66ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_2d
+v3d_deqp: case #92 P 50ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_cube
+v3d_deqp: case #93 P 68ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_2d
+v3d_deqp: case #94 P 50ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_cube
+v3d_deqp: case #95 P 69ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_2d
+v3d_deqp: case #96 P 39ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_cube
+v3d_deqp: case #97 P 52ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_2d
+v3d_deqp: case #98 P 40ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_cube
+v3d_deqp: case #99 P 57ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_2d
+v3d_deqp: case #100 P 42ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_cube
+v3d_deqp: case #101 P 55ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_2d
+v3d_deqp: case #102 P 42ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_cube
+v3d_deqp: case #103 P 56ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_2d
+v3d_deqp: case #104 P 40ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_cube
+v3d_deqp: case #105 P 58ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_2d
+v3d_deqp: case #106 P 42ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_cube
+v3d_deqp: case #107 P 56ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_2d
+v3d_deqp: case #108 P 41ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_cube
+v3d_deqp: case #109 P 57ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_2d
+v3d_deqp: case #110 P 42ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_cube
+v3d_deqp: case #111 P 58ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_2d
+v3d_deqp: case #112 P 42ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_cube
+v3d_deqp: case #113 P 58ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_2d
+v3d_deqp: case #114 P 48ms k2/16 c20141/21062 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_cube
+v3d_deqp: case #115 P 68ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_2d
+v3d_deqp: case #116 P 50ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_cube
+v3d_deqp: case #117 P 70ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_2d
+v3d_deqp: case #118 P 50ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_cube
+v3d_deqp: case #119 P 70ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_2d
+v3d_deqp: case #120 P 40ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_cube
+v3d_deqp: case #121 P 55ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_2d
+v3d_deqp: case #122 P 39ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_cube
+v3d_deqp: case #123 P 55ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_2d
+v3d_deqp: case #124 P 39ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_2d
+v3d_deqp: case #125 P 40ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_cube
+v3d_deqp: case #126 P 53ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_cube
+v3d_deqp: case #127 P 53ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_2d
+v3d_deqp: case #128 P 40ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_cube
+v3d_deqp: case #129 P 51ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_2d
+v3d_deqp: case #130 P 41ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_cube
+v3d_deqp: case #131 P 53ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_2d
+v3d_deqp: case #132 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_cube
+v3d_deqp: case #133 P 52ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_2d
+v3d_deqp: case #134 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_cube
+v3d_deqp: case #135 P 52ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_2d
+v3d_deqp: case #136 P 41ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_cube
+v3d_deqp: case #137 P 59ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_2d
+v3d_deqp: case #138 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_cube
+v3d_deqp: case #139 P 56ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_2d
+v3d_deqp: case #140 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_cube
+v3d_deqp: case #141 P 57ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_2d
+v3d_deqp: case #142 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_cube
+v3d_deqp: case #143 P 73ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_2d
+v3d_deqp: case #144 P 41ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_cube
+v3d_deqp: case #145 P 58ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_2d
+v3d_deqp: case #146 P 43ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_cube
+v3d_deqp: case #147 P 60ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_2d
+v3d_deqp: case #148 P 42ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_cube
+v3d_deqp: case #149 P 60ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_2d
+v3d_deqp: case #150 P 49ms k2/16 c20141/21066 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_cube
+v3d_deqp: case #151 P 69ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_2d
+v3d_deqp: case #152 P 51ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_cube
+v3d_deqp: case #153 P 71ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_2d
+v3d_deqp: case #154 P 51ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_cube
+v3d_deqp: case #155 P 72ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_2d
+v3d_deqp: case #156 P 39ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_cube
+v3d_deqp: case #157 P 55ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_2d
+v3d_deqp: case #158 P 39ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_cube
+v3d_deqp: case #159 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_2d
+v3d_deqp: case #160 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_cube
+v3d_deqp: case #161 P 60ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_2d
+v3d_deqp: case #162 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_cube
+v3d_deqp: case #163 P 58ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_2d
+v3d_deqp: case #164 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_cube
+v3d_deqp: case #165 P 58ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_2d
+v3d_deqp: case #166 P 39ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_2d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_2d
+v3d_deqp: case #167 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_cube
+v3d_deqp: case #168 P 56ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_cube'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_cube
+v3d_deqp: case #169 P 56ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex1
+v3d_deqp: case #170 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex2
+v3d_deqp: case #171 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex3'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex3
+v3d_deqp: case #172 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex4
+v3d_deqp: case #173 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_alignment'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_alignment
+v3d_deqp: case #174 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_alignment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_row_length'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_row_length
+v3d_deqp: case #175 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_row_length
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_pixels'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_pixels
+v3d_deqp: case #176 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_pixels
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_rows'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_rows
+v3d_deqp: case #177 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_rows
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba32f_complex'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba32f_complex
+v3d_deqp: case #178 P 54ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba32f_complex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex1
+v3d_deqp: case #179 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex2
+v3d_deqp: case #180 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex3'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex3
+v3d_deqp: case #181 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex4
+v3d_deqp: case #182 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth24_stencil8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth24_stencil8_2d_array
+v3d_deqp: case #183 P 63ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth24_stencil8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth32f_stencil8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth32f_stencil8_2d_array
+v3d_deqp: case #184 P 64ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth32f_stencil8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component16_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component16_2d_array
+v3d_deqp: case #185 P 62ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component16_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component24_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component24_2d_array
+v3d_deqp: case #186 P 63ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component24_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component32f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component32f_2d_array
+v3d_deqp: case #187 P 62ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component32f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_2d_array
+v3d_deqp: case #188 P 47ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_3d
+v3d_deqp: case #189 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_2d_array
+v3d_deqp: case #190 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_3d
+v3d_deqp: case #191 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_2d_array
+v3d_deqp: case #192 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_3d
+v3d_deqp: case #193 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_2d_array
+v3d_deqp: case #194 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_3d
+v3d_deqp: case #195 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_2d_array
+v3d_deqp: case #196 P 50ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_3d
+v3d_deqp: case #197 P 49ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_2d_array
+v3d_deqp: case #198 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_3d
+v3d_deqp: case #199 P 51ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_2d_array
+v3d_deqp: case #200 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_3d
+v3d_deqp: case #201 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_2d_array
+v3d_deqp: case #202 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_3d
+v3d_deqp: case #203 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_2d_array
+v3d_deqp: case #204 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_3d
+v3d_deqp: case #205 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_2d_array
+v3d_deqp: case #206 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_3d
+v3d_deqp: case #207 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_2d_array
+v3d_deqp: case #208 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_3d
+v3d_deqp: case #209 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_2d_array
+v3d_deqp: case #210 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_3d
+v3d_deqp: case #211 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_2d_array
+v3d_deqp: case #212 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_3d
+v3d_deqp: case #213 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_2d_array
+v3d_deqp: case #214 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_3d
+v3d_deqp: case #215 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_2d_array
+v3d_deqp: case #216 P 51ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_3d
+v3d_deqp: case #217 P 51ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_2d_array
+v3d_deqp: case #218 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_3d
+v3d_deqp: case #219 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_2d_array
+v3d_deqp: case #220 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_3d
+v3d_deqp: case #221 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_2d_array
+v3d_deqp: case #222 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_3d
+v3d_deqp: case #223 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_2d_array
+v3d_deqp: case #224 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_3d
+v3d_deqp: case #225 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_2d_array
+v3d_deqp: case #226 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_3d
+v3d_deqp: case #227 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_2d_array
+v3d_deqp: case #228 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_3d
+v3d_deqp: case #229 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_2d_array
+v3d_deqp: case #230 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_3d
+v3d_deqp: case #231 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_2d_array
+v3d_deqp: case #232 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_3d
+v3d_deqp: case #233 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_2d_array
+v3d_deqp: case #234 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_3d
+v3d_deqp: case #235 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_2d_array
+v3d_deqp: case #236 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_3d
+v3d_deqp: case #237 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_2d_array
+v3d_deqp: case #238 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_3d
+v3d_deqp: case #239 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_2d_array
+v3d_deqp: case #240 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_3d
+v3d_deqp: case #241 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_2d_array
+v3d_deqp: case #242 P 54ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_3d
+v3d_deqp: case #243 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_2d_array
+v3d_deqp: case #244 P 54ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_3d
+v3d_deqp: case #245 P 54ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_2d_array
+v3d_deqp: case #246 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_3d
+v3d_deqp: case #247 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_2d_array
+v3d_deqp: case #248 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_3d
+v3d_deqp: case #249 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_2d_array
+v3d_deqp: case #250 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_3d
+v3d_deqp: case #251 P 41ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_2d_array
+v3d_deqp: case #252 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_3d
+v3d_deqp: case #253 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_2d_array
+v3d_deqp: case #254 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_3d
+v3d_deqp: case #255 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_2d_array
+v3d_deqp: case #256 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_3d
+v3d_deqp: case #257 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_2d_array
+v3d_deqp: case #258 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_3d
+v3d_deqp: case #259 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_2d_array
+v3d_deqp: case #260 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_3d
+v3d_deqp: case #261 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_2d_array
+v3d_deqp: case #262 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_3d
+v3d_deqp: case #263 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_2d_array
+v3d_deqp: case #264 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_3d
+v3d_deqp: case #265 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_2d_array
+v3d_deqp: case #266 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_3d
+v3d_deqp: case #267 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_2d_array
+v3d_deqp: case #268 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_3d
+v3d_deqp: case #269 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_2d_array
+v3d_deqp: case #270 P 50ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_3d
+v3d_deqp: case #271 P 50ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_2d_array
+v3d_deqp: case #272 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_3d
+v3d_deqp: case #273 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_2d_array
+v3d_deqp: case #274 P 47ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_3d
+v3d_deqp: case #275 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_2d_array
+v3d_deqp: case #276 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_3d
+v3d_deqp: case #277 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_2d_array
+v3d_deqp: case #278 P 53ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_3d
+v3d_deqp: case #279 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_2d_array
+v3d_deqp: case #280 P 55ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_3d
+v3d_deqp: case #281 P 55ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_2d_array
+v3d_deqp: case #282 P 55ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_3d
+v3d_deqp: case #283 P 54ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_2d_array
+v3d_deqp: case #284 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_3d
+v3d_deqp: case #285 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_2d_array
+v3d_deqp: case #286 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_3d
+v3d_deqp: case #287 P 42ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_2d_array
+v3d_deqp: case #288 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_3d
+v3d_deqp: case #289 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_2d_array
+v3d_deqp: case #290 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_3d
+v3d_deqp: case #291 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_2d_array
+v3d_deqp: case #292 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_3d
+v3d_deqp: case #293 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_2d_array
+v3d_deqp: case #294 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_3d
+v3d_deqp: case #295 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_2d_array'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_2d_array
+v3d_deqp: case #296 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_2d_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_3d'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_3d
+v3d_deqp: case #297 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex1
+v3d_deqp: case #298 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex2
+v3d_deqp: case #299 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex3'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex3
+v3d_deqp: case #300 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex4
+v3d_deqp: case #301 P 43ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_image_height'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_image_height
+v3d_deqp: case #302 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_image_height
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_row_length'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_row_length
+v3d_deqp: case #303 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_row_length
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_images'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_images
+v3d_deqp: case #304 P 45ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_images
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_pixels'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_pixels
+v3d_deqp: case #305 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_pixels
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_rows'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_rows
+v3d_deqp: case #306 P 46ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_rows
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba32f_complex'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba32f_complex
+v3d_deqp: case #307 P 52ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba32f_complex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex1'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex1
+v3d_deqp: case #308 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex1
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex2'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex2
+v3d_deqp: case #309 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex3'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex3
+v3d_deqp: case #310 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex4'..
+deqp: Pass dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex4
+v3d_deqp: case #311 P 44ms k2/16 c20141/21069 r0 dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex4
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        312/312 (100.0%)
+  Failed:        0/312 (0.0%)
+  Not supported: 0/312 (0.0%)
+  Warnings:      0/312 (0.0%)
+  Waived:        0/312 (0.0%)
+deqp: done: 312 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 312 cases begun, 312 with a result, 0 without
+v3d_deqp DONE, all passed: build e75391c83, filter 'dEQP-GLES3.functional.texture.specification.texsubimage2d_align.*,dEQP-GLES3.functional.texture.specific...
+  312 cases in 15205 ms, record at 15 s after boot, reset at ~250 s
+  totals: P 312  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 312 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 312 cases begun, 312 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 16; slowest #0 200 ms
+  carve-out (KiB, of 48636): after #0 20141, last 20141, high-water 21069
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 2210 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20096256 bytes used now, 21575424 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 1564 calls, 81401 map reads (52 a call, at most 1153 in one); free runs 2, longest 29706240 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 2210 jobs ended; emitted 46389, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+driver: ... 8 more lines (UART)
+v3d_deqp: build e75391c83 DONE, all passed: 312 cases, P 312 F 0 R 0 N 0 other 0
