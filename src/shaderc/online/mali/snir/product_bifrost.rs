@@ -30,9 +30,13 @@
 //! still reads the block from memory (`ubo_mask` bit 0) carries the block's
 //! rows ([`BifrostStage::ubo`]) for the frame to upload.
 //!
+//! A stage's texture look-ups are reported as the descriptor indices they
+//! read ([`BifrostStage::textures`]); the GL path binds the textures of the
+//! link's sampler bindings there.
+//!
 //! What the frame builder does not feed yet is refused by name here: a
-//! texture look-up, a load of a uniform buffer other than the uniforms' and
-//! the sysvals', a fragment uniform the link moved into the vertex shader,
+//! look-up of a texture index in a register, a load of a uniform buffer
+//! other than the uniforms' and the sysvals', a fragment uniform the link moved into the vertex shader,
 //! a point size store, a special or buffer varying load, a hole in the
 //! fragment shader's varying indices.
 
@@ -102,6 +106,9 @@ pub struct BifrostStage {
     /// src/gallium/drivers/panfrost/pan_cmdstream.c:1557-1577); empty when
     /// every read is pushed.
     pub ubo: Vec<UboRow>,
+    /// The texture descriptor indices the look-ups read, bit i for index
+    /// i ([`textures_used`]).
+    pub textures: u64,
 }
 
 /// One pushed word (`info.fau`): a word of the sysval buffer (UBO 1,
@@ -161,6 +168,10 @@ pub struct BifrostFragment {
     /// `bifrost.blend[rt].type` (`nir_alu_type`, 0 for a target not
     /// written).
     pub blend_types: [u8; 8],
+    /// NIR's `fs.needs_coarse_quad_helper_invocations` (an implicit-LOD
+    /// look-up, a derivative), which makes Mesa's `contains_barrier`
+    /// (pan_compiler.c:276).
+    pub helper_threads: bool,
 }
 
 /// A program for an arch-7 Mali.
@@ -193,24 +204,10 @@ fn const_src(sh: &Shader, i: InstrId, n: u32) -> Option<u64> {
     super::nir_builder::src_as_const(sh, sh.instr_src(i, n))
 }
 
-/// A texture look-up or a load of a uniform buffer other than the
-/// sysvals', refused.
+/// A load of a uniform buffer other than the uniforms' and the sysvals',
+/// refused.
 fn refuse_unfed(sh: &Shader) -> R<()> {
     for i in instrs(sh) {
-        let tex = matches!(sh.instr(i).kind, Kind::Tex(_))
-            || matches!(
-                intrinsic(sh, i),
-                Some(
-                    NirIntrinsic::Texc0Pan
-                        | NirIntrinsic::Texc1Pan
-                        | NirIntrinsic::Texc2Pan
-                        | NirIntrinsic::Texs2dPan
-                        | NirIntrinsic::TexsCubePan
-                )
-            );
-        if tex {
-            return refuse("a texture look-up (the arch-7 frame builds no texture yet)");
-        }
         if intrinsic(sh, i) == Some(NirIntrinsic::LoadUbo)
             && !matches!(const_src(sh, i, 0), Some(b) if b == u64::from(io_vs::PAN_UBO_SYSVALS) || b == UNIFORM_UBO)
         {
@@ -218,6 +215,45 @@ fn refuse_unfed(sh: &Shader) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// The texture descriptor indices the stage's look-ups read, bit i for
+/// index i (Mesa's `textures_used`, whose last bit is `texture_count` and
+/// `sampler_count`, pan_compiler.c:305-306), from pan_nir_lower_tex's
+/// intrinsics: a TEXS's flags (`pan_bi_tex_flags`, the texture index in
+/// bits 24-31), a TEXC's descriptor word (the index in bits 4-10 when the
+/// indices are immediate or the mode names an immediate texture,
+/// bifrost_compile.c `bi_emit_texc`'s `bifrost_texture_operation`). A
+/// look-up of a texture index in a register is refused.
+fn textures_used(sh: &Shader) -> R<u64> {
+    let mut used = 0u64;
+    for i in instrs(sh) {
+        let index = match intrinsic(sh, i) {
+            Some(NirIntrinsic::Texs2dPan | NirIntrinsic::TexsCubePan) => {
+                let Some(flags) = sh.index(i, NirIndex::Flags) else { return refuse("a TEXS without flags") };
+                (flags as u32 >> 24) & 0xff
+            }
+            Some(NirIntrinsic::Texc0Pan | NirIntrinsic::Texc1Pan | NirIntrinsic::Texc2Pan) => {
+                /* the descriptor is the last source */
+                let n = sh.instr_num_srcs(i);
+                let Some(w) = n.checked_sub(1).and_then(|k| const_src(sh, i, k)) else {
+                    return refuse("a TEXC whose descriptor is not a constant");
+                };
+                let w = w as u32;
+                /* `immediate_indices`, or mode 0 (shared) / 2 (texture) */
+                if w & (1 << 11) == 0 && !matches!(w & 3, 0 | 2) {
+                    return refuse("a texture look-up of a texture index in a register");
+                }
+                (w >> 4) & 0x7f
+            }
+            _ => continue,
+        };
+        if index >= 64 {
+            return refuse("a texture index past 63");
+        }
+        used |= 1 << index;
+    }
+    Ok(used)
 }
 
 /// The uniform block's index (`nir_lower_uniforms_to_ubo`: UBO 0).
@@ -319,6 +355,7 @@ fn with_pair<'a, T>(
 
 struct VsRun {
     compiled: Compiled,
+    textures: u64,
     sysvals: Vec<u32>,
     /// The variant's layout of the uniform block.
     ubo: UboLayout,
@@ -338,6 +375,7 @@ fn run_vertex<'a>(
         let opts = Options { arch: 7, link };
         pipeline::vertex(vsh, Some(fsh), variant, &opts, None)?;
         refuse_unfed(vsh)?;
+        let textures = textures_used(vsh)?;
         /* the uniform block's words by the front end's module, as the
          * Valhall product maps them (product.rs `run`) */
         let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -370,7 +408,7 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone() };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, sysvals: sysvals(vsh), ubo, loads })
+        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads })
     })
 }
 
@@ -379,6 +417,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         let opts = FragmentOptions { arch: 7, link, nr_cbufs_for_fragcolor: 1 };
         let lf = pipeline::fragment_and_layout(fsh, Some(vsh), &opts, None)?;
         refuse_unfed(fsh)?;
+        let textures = textures_used(fsh)?;
         let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
         let ubo = select::ubo_layout(&m.module, fsh)?;
@@ -399,6 +438,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
                 sysvals: Vec::new(),
                 ubo_count: 0,
                 ubo: Vec::new(),
+                textures,
             },
             varyings: Vec::new(),
             messages: [MessagePreload::default(); 2],
@@ -413,6 +453,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
             sample_shading: false,
             outputs_read: 0,
             blend_types: [0; 8],
+            helper_threads: lf.info.needs_coarse_quad_helper_invocations,
         };
         for i in instrs(fsh) {
             match intrinsic(fsh, i) {
@@ -458,6 +499,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
             ubo_count: ubo_count(&sv, ubo.rows() != 0),
             sysvals: sv,
             ubo: memory_rows(&[(c.ubo_mask & 1 != 0, &ubo)]),
+            textures,
         };
         fs.varyings = varyings.into_iter().flatten().collect();
         fs.messages = c.messages;
@@ -550,6 +592,7 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
             ubo_count: ubo_count(&pos.sysvals, pos.ubo.rows() != 0 || var.ubo.rows() != 0),
             ubo: memory_rows(&[(pos.compiled.ubo_mask & 1 != 0, &pos.ubo), (var.compiled.ubo_mask & 1 != 0, &var.ubo)]),
             sysvals: pos.sysvals,
+            textures: pos.textures | var.textures,
         },
         secondary,
         attributes,

@@ -50,17 +50,10 @@ const REFUSED: &[(&str, &str)] = &[
         "uniforms",
         "a select of a run-time index that is not the elements of one array at one place of a chain (not built)",
     ),
-    ("tex2d", TEXTURE),
-    ("tex2d_mip", TEXTURE),
-    ("tex2d_mip_nearest", TEXTURE),
-    ("tex2d_npot", TEXTURE),
-    ("texcube", TEXTURE),
-    ("tex2d_vs", TEXTURE),
     ("preload", PRELOAD),
     ("preload_rgb565", PRELOAD),
 ];
 const PSIZ: &str = "an IDVS variant of a vertex shader without IDVS (gl_PointSize below arch 9: Variant::None)";
-const TEXTURE: &str = "a texture look-up (the arch-7 frame builds no texture yet)";
 const PRELOAD: &str =
     "mali jm: a frame that does not start from a whole colour clear (a colour preload) is not built yet";
 

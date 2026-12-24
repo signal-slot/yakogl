@@ -11,10 +11,19 @@
 //! images and cube maps.
 //!
 //! The texture descriptor's format word and swizzle are the caller's
-//! (`SampledTexture::format`, `swizzle`): v7's own words for the format
-//! (`GENX(pan_format_from_pipe_format)`, the `PAN_ARCH <= 8` table of
-//! pan_format.c). RGBA8 is the one format compared with Mesa so far
-//! (tools/mali/panfrost/jm_ref/); its word is the same on both arches.
+//! (`SampledTexture::format`, `swizzle`): the arch-10 back end's words
+//! (src/mali/backend.rs `texel_format`), which are v7's own for every
+//! format it lists but the block formats. Mesa 26.2.1 packs a v7 format as
+//! v9+ does, the component order in bits 0-11 (`MALI_PACK_FMT`,
+//! src/panfrost/lib/pan_format.h:304-316: R001 and RG01 are RGB1 there,
+//! only arch 6 packs a swizzle), from the same `MALI_*` format numbers
+//! (src/mali/genxml/v7.rs and v10.rs agree on each one the table uses,
+//! [`tests`]): RGBA8_UNORM RGBA (pan_format.c:508), its sRGB form (:528),
+//! R32F R001 (:451), R16F R001 (:538), RGBA16F RGBA (:548), RGBA32I and
+//! RGBA32UI RGBA (:547, :443). A block format's v7 word is the compressed
+//! format itself (`FMTC`'s pre-v9 column, pan_format.c:231-241, e.g.
+//! ETC2_RGB8 RGB1) where v10's is RGBA8_UNORM with the block layout
+//! beside it: those are refused here ([`NOT_BUILT_TEXTURE_KIND`]).
 
 use super::super::arena::{Arena, Block};
 use super::super::draw::{flip_compare, SampledTexture, TexelLayout, SEAMLESS_CUBE_MAP};
@@ -138,4 +147,26 @@ pub fn stage_tables(desc: &mut Arena, textures: &[SampledTexture]) -> Result<(Op
         desc.write(samplers, i * Sampler::LENGTH, &sampler(t).pack()?)?;
     }
     Ok((Some(table), samplers))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::mali::genxml::{v10, v7};
+
+    /// The `MALI_*` format numbers of the formats `texel_format` lists are
+    /// the same on v7 and v10, so its words are v7's (the module's doc).
+    #[test]
+    fn v7_format_numbers_are_v10_s() {
+        let pairs = [
+            (v7::Format::RGBA8_UNORM.0, v10::Format::RGBA8_UNORM.0),
+            (v7::Format::R32F.0, v10::Format::R32F.0),
+            (v7::Format::R16F.0, v10::Format::R16F.0),
+            (v7::Format::RGBA16F.0, v10::Format::RGBA16F.0),
+            (v7::Format::RGBA32I.0, v10::Format::RGBA32I.0),
+            (v7::Format::RGBA32UI.0, v10::Format::RGBA32UI.0),
+        ];
+        for (k, (a, b)) in pairs.iter().enumerate() {
+            assert_eq!(a, b, "format {k}");
+        }
+    }
 }

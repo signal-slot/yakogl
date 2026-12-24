@@ -96,3 +96,23 @@ fn pf_tri_has_no_uniform_block() {
     assert!(p.vs.stage.ubo.is_empty() && p.fs.stage.ubo.is_empty());
     assert_eq!((p.vs.stage.ubo_count, p.fs.stage.ubo_count), (2, 2));
 }
+
+/// jm_ref's sampling programs (jm_programs.rs `sampling_fs`, the
+/// tex2d_vs record): one texture at descriptor index 0 in the stage that
+/// samples, none in the other; an implicit-LOD fragment look-up needs the
+/// quads' helper invocations, the vertex shader's level-0 one none.
+#[test]
+fn sampling_programs_read_index_0() {
+    for (v, f, vs_tex, fs_tex, helper) in [
+        ("../tri/pf_tri.vert", "tex2d.frag", 0, 1, true),
+        ("../tri/pf_tri.vert", "texcube.frag", 0, 1, true),
+        ("tex2d_vs.vert", "../tri/pf_tri.frag", 1, 0, false),
+    ] {
+        let p = compile(&jm_ref(v), &jm_ref(f)).unwrap_or_else(|e| panic!("{v} {f}: {e}"));
+        assert_eq!(
+            (p.vs.stage.textures, p.fs.stage.textures, p.fs.helper_threads),
+            (vs_tex, fs_tex, helper),
+            "{v} {f}"
+        );
+    }
+}

@@ -69,6 +69,13 @@ pub const NOT_BUILT_JM_INDEXED: &str =
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
 pub const NOT_BUILT_JM_UNIFORMS: &str =
     "mali jm: a program naming a uniform buffer past the uniforms' and the sysvals' is not built";
+/// A stage whose arch-7 look-ups read other texture indices than the
+/// link record's sampler bindings (which the draw binds, as on arch 10),
+/// or whose record reads a cube map as six layers (`cube_layers`, the
+/// Valhall record's form of a vertex cube look-up in an ES 2.0 build).
+#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+pub const NOT_BUILT_JM_SAMPLERS: &str =
+    "mali jm: a stage whose texture look-ups do not read its link record's sampler bindings is not built";
 /// A build without the arch-7 compile.
 #[cfg_attr(feature = "mali-bifrost", allow(dead_code))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
@@ -336,13 +343,18 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
             }
         }
     }
+    /* the sampled textures as on arch 10: a render into one still running
+     * is waited for, a depth texture reads its buffer's view */
+    texture_ready(g, d)?;
+    let key = open_of(g).ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?.key;
+    let views = depth_views(g, d, &key)?;
     let j = g.jm.as_ref().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     let (ctx, gpu_id, mut o) = (j.ctx, j.gpu_id, j.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?);
     let slot = g.slots[o.slot];
     // SAFETY: the open frame's slot: the GPU does not read it until it is
     // submitted.
     let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary) }?;
-    match programs::draw(d, gpu_id, &ctx, &mut o, &mut a, &mut vary) {
+    match programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary) {
         Ok(()) => {
             (o.tops, o.vary) = (a.tops(), vary.top());
             if zs.uses_attachment() {
@@ -744,6 +756,8 @@ mod programs {
         /* `FRAG_RESULT_DATA0` = 4: the colour targets written */
         let colour_outputs = ((f.outputs_written >> 4) & 0xff) as u32;
         let mut info = stage_info(&c.fs, 0, colour_outputs);
+        /* `contains_barrier` (pan_compiler.c:276) */
+        info.requires_helper_threads = f.helper_threads;
         info.can_discard = f.can_discard;
         info.writes_depth = f.writes_depth;
         info.writes_stencil = f.writes_stencil;
@@ -779,10 +793,12 @@ mod programs {
 
     /// The draw of `d` into the open frame `o`, its program compiled for
     /// GPU `gpu_id` at its first draw.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
         gpu_id: u32,
         ctx: &jm::frame::Context,
+        views: &DepthViews,
         o: &mut JmFrame,
         a: &mut Arenas,
         vary: &mut Arena,
@@ -791,7 +807,29 @@ mod programs {
         // SAFETY: the back end's single-threaded contract; `of` holds no
         // reference into the table any more.
         let c = &unsafe { PROGRAMS.get() }[k];
-        let (vi, fi) = infos(c);
+        let (mut vi, mut fi) = infos(c);
+        /* each stage's texture and sampler tables: index i holds the
+         * texture of the link record's sampler binding i (arch 10's
+         * `stage_textures`, the GL program's bindings in declaration
+         * order); the arch-7 look-ups must read exactly those indices */
+        for (vertex, info, used) in
+            [(true, &mut vi, c.program.vs.stage.textures), (false, &mut fi, c.program.fs.stage.textures)]
+        {
+            let n = super::sampler_bindings(d, vertex).len() as u32;
+            if 64 - used.leading_zeros() != n || used != (1u64 << n) - 1 {
+                return Err(FrameError::NotBuilt(NOT_BUILT_JM_SAMPLERS));
+            }
+            // SAFETY: as in `sampler_bindings`.
+            let layered = unsafe { (if vertex { d.vs } else { d.fs }).as_ref() }
+                .and_then(MaliShader::of)
+                .is_some_and(|r| r.cube_layers != 0);
+            if layered {
+                return Err(FrameError::NotBuilt(NOT_BUILT_JM_SAMPLERS));
+            }
+            info.texture_count = n;
+            info.sampler_count = n;
+            info.info.samples_texture = n != 0;
+        }
         let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.vs.stage.code, vi)?;
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.fs.stage.code, fi)?;
         let mut attributes = [frame::VertexAttribute {
@@ -806,6 +844,8 @@ mod programs {
          * indices (`super::indices`) */
         let bounds = index_bounds(d)?;
         let indices = super::indices(d, &mut a.data)?;
+        let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
+        let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
         let target = o.target;
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
@@ -837,8 +877,8 @@ mod programs {
             colour_mask: if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 },
             front_cw: d.front_cw,
             cull: cull(d.cull)?,
-            textures: &[],
-            vs_textures: &[],
+            textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
+            vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             occlusion_query: None,
             blend_shader: None,
             alpha_to_coverage: d.alpha_to_coverage,
@@ -883,6 +923,7 @@ mod programs {
         _d: &GlesDraw,
         _gpu_id: u32,
         _ctx: &jm::frame::Context,
+        _views: &DepthViews,
         _o: &mut JmFrame,
         _a: &mut Arenas,
         _vary: &mut Arena,
