@@ -202,43 +202,28 @@ slices `tools/cts/log/*-t6-*` (`python3 -I tools/cts/slices.py state
 
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10, back end feature `gpu-v3d71`;
 issue #7): the bring-up under Zephyr, booted by the Pi firmware's tryboot
-through `tools/board.sh pi5` (the slices `tools/cts/log/*-pi5-*`;
-`python3 -I tools/cts/slices.py state --board pi5`). In place:
-
-- The start state, the V3D identity and the first clear and triangle
-  (`tools/v3d/pi5/`), and `gl_test` through the 7.1 table (the
-  `*-pi5-gltest-*` slices).
-- `tools/cts/board-stage.sh pi5 common|deqp`: the `gl_test` image and the
-  dEQP-GLES2 image tree (`tools/cts/pi5-full-tree.txt`, built by
-  `tools/cts/pi5-deqp-images.sh`), with the expected refusals and cause
-  families in `tools/cts/pi5-family-refusals.txt` and
-  `tools/cts/pi5-gles2-families/`. The tree has run from one post-texture
-  `origin/main` commit: rows 1-16 are
-  `tools/cts/log/2026-12-15-pi5-gles2-04aaf6ba-rows01-16`, and glmark2
-  (GM) and `gl_test` (GT) through `board-stage.sh pi5 common` are
-  `tools/cts/log/2026-12-15-pi5-glmark2-04aaf6ba` and
-  `tools/cts/log/2026-12-15-pi5-gltest-04aaf6ba`. The state and each
-  image's and scene's cause are in `docs/notes/rpi5-deqp-glmark2.md`
-  section 7, which this paragraph points at rather than repeats.
-- The rendered-frame scanout: the probe `tools/probes/rpi_5/rpi5_gl_scanout/`
-  (one V3D 7.1 frame in our own HVS plane), recorded in the
-  `*-pi5-ref-*` slice; design in `docs/notes/rpi5-gl-scanout.md`.
-- Gate rows for the Pi 5 in the `check.rows` files of `tools/cts`,
-  `tools/rpi5`, `tools/v3d` and `tools/probes/rpi_5`
-  (`docs/notes/rpi5-gate-rows.md`).
-- The standalone boot partition is built from the repository
-  (`tools/rpi5`, the Pi 5 section of `docs/standalone-boot.md`). A boot
-  from the board's own storage has not run to a booted image (slice
-  `2026-12-15-pi5-uboot-97306b3b`); the card's state and the next step
-  are in `docs/standalone-boot.md`.
-
-Named waits: the dEQP-GLES2 tree's rows 17-31 at the post-texture commit;
-they run once main's gate is green and the board's console connection
-works. The GM and GT non-passes are named by cause in section 7 of
-`docs/notes/rpi5-deqp-glmark2.md`; their fixes belong to plan #384. P10's
-texture wiring and the `gl_FragCoord` y fix are on main and are no longer
-waits. Stage 5 needs 0 Fail on the whole tree and the three benchmarks;
-neither is met yet.
+through `tools/board.sh pi5`. The whole dEQP-GLES2 mustpass tree has run on
+the board from one `origin/main` commit, as `pi5 gles2` slices under
+`tools/cts/log/` (the pattern `<date>-pi5-gles2-<sha8>-<image>`; read them
+with `python3 -I tools/cts/slices.py state --board pi5`), and every not-pass
+case is named by a family rule under `tools/cts/pi5-gles2-families/`, the
+expected refusals being in `tools/cts/pi5-family-refusals.txt`. The tree is
+the image list `tools/cts/pi5-full-tree.txt`, built by
+`tools/cts/pi5-deqp-images.sh` and run by `tools/cts/board-stage.sh pi5
+deqp`. glmark2 (GM) and `gl_test` (GT) have run through
+`tools/cts/board-stage.sh pi5 common`, and their non-passes are named by
+cause in section 7 of `docs/notes/rpi5-deqp-glmark2.md`, which this
+paragraph points at rather than repeats. The probe
+`tools/probes/rpi_5/rpi5_gl_scanout/` showed one V3D 7.1 frame on our own
+HVS plane (design and verdict in `docs/notes/rpi5-gl-scanout.md`). The first
+clear and triangle are under `tools/v3d/pi5/`. The standalone boot partition
+is built from the repository (`tools/rpi5`, the Pi 5 section of
+`docs/standalone-boot.md`). Still open: the gate row P12 M5 (the Pi 5 gate
+rows are in `docs/notes/rpi5-gate-rows.md`, each declared beside what it
+checks), a standalone boot from the board's own storage to a booted image
+(its state and next step are in `docs/standalone-boot.md`), and the glmark2
+scene causes (fixes belong to plan #384). Stage 5 needs 0 Fail on the whole
+tree and the three benchmarks; neither is met yet.
 
 STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2;
 issues #7 and #1281): the bring-up under Zephyr, our image started by the
