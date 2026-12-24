@@ -1,0 +1,76 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000001)
+16x4 %2 = @load_var_pan (%1 (0x1), %0) (dest_type=float16, io location=33 slots=1 mediump)
+32 %3 = load_const (0x00000000)
+16x4 %4 = @load_var_pan (%3 (0x0), %0) (dest_type=float16, io location=32 slots=1 mediump)
+16x2 %5 = fadd %4.xy, %2.xy
+16x2 %6 = fadd %4.zw, %2.zw
+32 %7 = load_const (0x00000002)
+16x4 %8 = @load_var_pan (%7 (0x2), %0) (dest_type=float16, io location=34 slots=1 mediump)
+16x2 %9 = fadd %5, %8.xy
+16x2 %10 = fadd %6, %8.zw
+32 %11 = load_const (0x00000003)
+16x4 %12 = @load_var_pan (%11 (0x3), %0) (dest_type=float16, io location=35 slots=1 mediump)
+16x2 %13 = fadd %9, %12.xy
+16x2 %14 = fadd %10, %12.zw
+32 %15 = load_const (0x00000004)
+32 %16 = @load_ubo (%3 (0x0), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %17 = ilt_pan %15 (0x4), %16
+16 %18 = i2i16 %17
+16 %19 = i2i16 %17
+16x2 %20 = vec2 %18, %19
+16 %21 = load_const (0x7e00 = 32256)
+16x2 %22 = bcsel_pan %20, %21 (0x7e00).xx, %13
+16 %23 = i2i16 %17
+16 %24 = i2i16 %17
+16x2 %25 = vec2 %23, %24
+16x2 %26 = bcsel_pan %25, %21 (0x7e00).xx, %14
+32 %27 = ilt_pan %11 (0x3), %16
+16 %28 = i2i16 %27
+16 %29 = i2i16 %27
+16x2 %30 = vec2 %28, %29
+16x2 %31 = bcsel_pan %30, %22, %9
+16 %32 = i2i16 %27
+16 %33 = i2i16 %27
+16x2 %34 = vec2 %32, %33
+16x2 %35 = bcsel_pan %34, %26, %10
+32 %36 = ilt_pan %7 (0x2), %16
+16 %37 = i2i16 %36
+16 %38 = i2i16 %36
+16x2 %39 = vec2 %37, %38
+16x2 %40 = bcsel_pan %39, %31, %5
+16 %41 = i2i16 %36
+16 %42 = i2i16 %36
+16x2 %43 = vec2 %41, %42
+16x2 %44 = bcsel_pan %43, %35, %6
+32 %45 = ilt_pan %1 (0x1), %16
+16 %46 = i2i16 %45
+16 %47 = i2i16 %45
+16x2 %48 = vec2 %46, %47
+16x2 %49 = bcsel_pan %48, %40, %4.xy
+16 %50 = i2i16 %45
+16 %51 = i2i16 %45
+16x2 %52 = vec2 %50, %51
+16x2 %53 = bcsel_pan %52, %44, %4.zw
+32 %54 = ilt_pan %3 (0x0), %16
+16 %55 = i2i16 %54
+16 %56 = i2i16 %54
+16x2 %57 = vec2 %55, %56
+16 %58 = load_const (0x0000)
+16x2 %59 = bcsel_pan %57, %49, %58 (0x0).xx
+16 %60 = i2i16 %54
+16 %61 = i2i16 %54
+16x2 %62 = vec2 %60, %61
+16x2 %63 = bcsel_pan %62, %53, %58 (0x0).xx
+32 %64 = @load_cumulative_coverage_pan
+16 %65 = mov %63.y
+32 %66 = @atest_pan (%64, %65)
+64 %67 = @load_blend_descriptor_pan (base=0)
+16x4 %68 = vec4 %59.x, %59.y, %63.x, %63.y
+@blend_pan (%66, %67, %68) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
