@@ -23,8 +23,9 @@
 //! and glLinkProgram compile it ([`link_map`], src/gl/program.rs
 //! `attrib_layout` and `link_attrib_layout`): with the program's attribute
 //! map when the link compiles the vertex shader again (its compile left
-//! the layout to the link, or two active attributes share a location),
-//! with none when it keeps the compile's own.
+//! the layout to the link, two active attributes share a location, or the
+//! bindings put the attributes in another order than the compile's), with
+//! none when it keeps the compile's own.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link) is byte-equal to the
@@ -34,12 +35,12 @@
 //!   the product compiles it on the old path, to other words than Mesa's
 //!   (the mediump vertex arithmetic is fp32 there, #4536, as
 //!   tests/mali_deqp_misc3.rs has its `bind_cond_*` references).
-//! - [`UNBOUND_ORDER`]: the path gives Mesa's words when it is handed the
-//!   program's whole attribute map, but glLinkProgram hands it none (no
-//!   two attributes share a location and the compile placed them), so the
-//!   path and the product number the attributes in the compile's order
-//!   where Mesa numbers them by location: the `LD_ATTR_IMM` indices are
-//!   exchanged, nothing else differs.
+//!
+//! `deqp_snst_relink` (`bind_time.relink`: `a_0` bound at 6, `a_1` left
+//! to the link: Mesa's at 0, the GL's at the compile's 1) is in
+//! [`LOWERED`]: the bindings reorder the attributes, so glLinkProgram
+//! compiles the vertex shader again with the locations the GL reports and
+//! the `LD_ATTR_IMM` indices follow their order, which is Mesa's.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -70,6 +71,7 @@ const LOWERED: &[&str] = &[
     "deqp_snst_hole_vec2",
     "deqp_snst_hole_vec3",
     "deqp_snst_hole_vec4",
+    "deqp_snst_relink",
 ];
 
 /// A program the path still refuses past this site: its name and the
@@ -93,11 +95,6 @@ const REFUSED: &[Refused] = &[
         path: "glsl_to_nir: an attribute past the 16 generic slots (aliased by its binding)",
     },
 ];
-
-/// The programs whose attributes the link leaves in the compile's order:
-/// `bind_time.relink` binds `a_0` at 6 and leaves `a_1` to the link (at
-/// 0), so Mesa's first attribute is `a_1`.
-const UNBOUND_ORDER: &[&str] = &["deqp_snst_relink"];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).
@@ -153,14 +150,26 @@ fn bindings(name: &str) -> Vec<(String, u8)> {
 /// compile's rows; a bound active attribute at its binding, an unbound
 /// one at the lowest free run, in declaration order) and
 /// `link_attrib_layout` (compiled again when the layout was left to the
-/// link or two attributes share a location).
-fn link_map(vs_src: &str, binds: &[(String, u8)]) -> Result<Option<ShcAttribMap>, String> {
-    whole_map(vs_src, binds).map(|(map, relinks)| relinks.then_some(map))
+/// link, two attributes share a location, or the map orders two active
+/// attributes the other way round from the compile, `layout_reorders`).
+/// A link that compiles again for a reorder alone (`reorder_map`: every
+/// active attribute where the GL places it without a compile, a bound one
+/// at its binding, an unbound one at the compile's location) keeps the
+/// compile's own shader when that compile fails: the bool of `Some` says
+/// the map is that optional one.
+fn link_map(vs_src: &str, binds: &[(String, u8)]) -> Result<Option<(ShcAttribMap, bool)>, String> {
+    whole_map(vs_src, binds).map(|(map, must, reorder)| match reorder {
+        _ if must => Some((map, false)),
+        Some(r) => Some((r, true)),
+        None => None,
+    })
 }
 
-/// [`link_map`]'s map of every attribute, and whether the link compiles
-/// the vertex shader again with it.
-fn whole_map(vs_src: &str, binds: &[(String, u8)]) -> Result<(ShcAttribMap, bool), String> {
+/// [`link_map`]'s map of every attribute, whether the link must compile
+/// the vertex shader again with it (the layout was left to the link, or
+/// two attributes alias), and the reorder map when the bindings reorder
+/// the attributes.
+fn whole_map(vs_src: &str, binds: &[(String, u8)]) -> Result<(ShcAttribMap, bool, Option<ShcAttribMap>), String> {
     yakogl::shaderc::online::backend::forget_compiled();
     let vs = compile(SHC_STAGE_VERTEX, vs_src)?;
     let deferred = vs.layout_at_link != 0;
@@ -200,6 +209,11 @@ fn whole_map(vs_src: &str, binds: &[(String, u8)]) -> Result<(ShcAttribMap, bool
     let n = names.len();
     map.count = n as u8;
     let active = |d: &ShcAttribBinding| d.gl_type == 0 || d.active != 0;
+    /* the compile's lowest location of each attribute, before the map's */
+    let base = |name: &[u8]| {
+        let rows = (vs.num_attribs as usize).min(vs.attribs.len());
+        (0..rows).filter(|&i| yakogl::shaderc::attrib_name(&vs, i) == name).map(|i| vs.attribs[i].location).min()
+    };
     let mut taken = [false; LOCS];
     let mut aliases = false;
     for (d, name) in map.b[..n].iter_mut().zip(&names).filter(|(d, _)| active(d)) {
@@ -220,7 +234,24 @@ fn whole_map(vs_src: &str, binds: &[(String, u8)]) -> Result<(ShcAttribMap, bool
         d.location = l as u8;
         taken[l..l + cols].iter_mut().for_each(|t| *t = true);
     }
-    Ok((map, deferred || aliases))
+    let reorder = (|| {
+        let mut r = map;
+        let mut taken = [false; LOCS];
+        let mut placed = Vec::new();
+        for (d, name) in r.b[..n].iter_mut().zip(&names).filter(|(d, _)| active(d)) {
+            let b = base(name)?;
+            let at = binds.iter().find(|x| x.0.as_bytes() == &name[..]).map_or(b, |x| x.1);
+            let end = usize::from(at) + usize::from(d.columns.max(1));
+            if end > LOCS || taken[usize::from(at)..end].iter().any(|t| *t) {
+                return None;
+            }
+            taken[usize::from(at)..end].iter_mut().for_each(|t| *t = true);
+            d.location = at;
+            placed.push((b, at));
+        }
+        placed.iter().any(|&(b1, l1)| placed.iter().any(|&(b2, l2)| b1 < b2 && l1 > l2)).then_some(r)
+    })();
+    Ok((map, deferred || aliases, reorder))
 }
 
 fn stage_of(sh: &ShcShader) -> mali_ref::Stage {
@@ -281,7 +312,10 @@ fn compile_bound(vs_src: &str, fs_src: &str, map: &ShcAttribMap) -> Result<mali_
 fn product_outcome(name: &str) -> mali_ref::Outcome {
     let r = mali_ref::Reference::load(name);
     match link_map(&r.vs, &bindings(name))? {
-        Some(map) => compile_bound(&r.vs, &r.fs, &map).map(|pair| mali_ref::differences_but_cap(&r, &pair)),
+        Some((map, optional)) => match compile_bound(&r.vs, &r.fs, &map) {
+            Err(_) if optional => mali_ref::outcome(name),
+            got => got.map(|pair| mali_ref::differences_but_cap(&r, &pair)),
+        },
         None => mali_ref::outcome(name),
     }
 }
@@ -312,8 +346,13 @@ fn program(vs: &str, fs: &str, map: Option<&ShcAttribMap>) -> Result<mali_ref::P
 
 /// The path's pair of the reference `r`, linked with its bindings.
 fn path_program(r: &mali_ref::Reference) -> Result<mali_ref::Pair, String> {
-    let map = link_map(&r.vs, &bindings(&r.name))?;
-    program(&r.vs, &r.fs, map.as_ref())
+    match link_map(&r.vs, &bindings(&r.name))? {
+        Some((map, optional)) => match program(&r.vs, &r.fs, Some(&map)) {
+            Err(_) if optional => program(&r.vs, &r.fs, None),
+            got => got,
+        },
+        None => program(&r.vs, &r.fs, None),
+    }
 }
 
 /// The path's differences from the reference: every one but the FAU
@@ -326,17 +365,7 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
 
 /// Every reference of the file.
 fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name)).chain(UNBOUND_ORDER.iter().copied())
-}
-
-/// The differences `d` are the attribute numbering alone: the vertex
-/// code's words, as many as the reference's, and nothing else.
-fn only_vertex_words(d: &[String]) -> bool {
-    d.iter().all(|x| {
-        let head = x.lines().next().unwrap_or("");
-        let n: Vec<&str> = head.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).collect();
-        (head.starts_with("vs.position: ") || head.starts_with("vs.varying: ")) && n.len() == 2 && n[0] == n[1]
-    })
+    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
 }
 
 #[test]
@@ -411,36 +440,4 @@ fn the_tables_name_every_reference_once() {
     let mut named: Vec<String> = every_name().map(str::to_string).collect();
     named.sort();
     assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snst_* reference once");
-}
-
-/// With the whole map the path gives Mesa's words; as the link compiles
-/// it (no map) the path and the product differ in the vertex code's words
-/// alone.
-#[test]
-fn each_unbound_order_pair_is_mesa_s_words_with_the_whole_map() {
-    let _one = one_at_a_time();
-    let mut bad = Vec::new();
-    for &name in UNBOUND_ORDER {
-        let r = mali_ref::Reference::load(name);
-        let whole = whole_map(&r.vs, &bindings(name)).and_then(|(map, relinks)| {
-            assert!(!relinks, "{name}: the link compiles it again with the map; it belongs to LOWERED or REFUSED");
-            program(&r.vs, &r.fs, Some(&map))
-        });
-        match whole.map(|pair| mali_ref::differences(&r, &pair)) {
-            Ok(d) if d.iter().all(|x| x.contains(": FAU words ours")) => {}
-            Ok(d) => bad.push(format!("{name}: the path with the whole map differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the path with the whole map refuses: {e}")),
-        }
-        for (what, got) in [("path", path_differences(name)), ("product", product_outcome(name))] {
-            match got {
-                Ok(d) if d.is_empty() => println!("{name}: the {what} gives Mesa's words as the link compiles it now"),
-                Ok(d) if only_vertex_words(&d) => {}
-                Ok(d) => {
-                    bad.push(format!("{name}: the {what} differs in more than the vertex words:\n  {}", d.join("\n  ")))
-                }
-                Err(e) => bad.push(format!("{name}: the {what} refuses: {e}")),
-            }
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
