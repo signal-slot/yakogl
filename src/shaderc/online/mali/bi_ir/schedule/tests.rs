@@ -74,8 +74,9 @@ fn hex(s: &str) -> Vec<u8> {
 fn check(stem: &str, postra: &str, sched: &str, code: &[u8]) -> Result<(), String> {
     let mut s = parse::shader(postra).map_err(|e| format!("parse: line {}: {}", e.line, e.what))?;
     s.gpu_id = G31;
-    s.stage = if stem.ends_with(".fs") { Stage::Fragment } else { Stage::Vertex };
-    s.is_blend = false;
+    // a blend shader of a sweep is named <name>.blend
+    s.is_blend = stem.ends_with(".blend");
+    s.stage = if stem.ends_with(".fs") || s.is_blend { Stage::Fragment } else { Stage::Vertex };
     schedule::schedule(&mut s).map_err(|e| format!("schedule: {e}"))?;
     let notes: Vec<&'static str> = NOTES.with(|n| core::mem::take(&mut *n.borrow_mut())).into_iter().collect();
     COVER.with(|c| {
@@ -166,7 +167,9 @@ fn mesa_postra_sweep_schedules_to_mesa() {
 fn print_cover() {
     COVER.with(|c| {
         for (f, stems) in c.borrow().iter() {
-            println!("cover {:5}  {f}  ({})", stems.len(), stems.iter().take(3).cloned().collect::<Vec<_>>().join(" "));
+            // YAKOGL_BIFROST_SCHED_COVER_ALL: every program, not the first three
+            let n = if std::env::var_os("YAKOGL_BIFROST_SCHED_COVER_ALL").is_some() { stems.len() } else { 3 };
+            println!("cover {:5}  {f}  ({})", stems.len(), stems.iter().take(n).cloned().collect::<Vec<_>>().join(" "));
         }
     });
 }
