@@ -261,6 +261,10 @@ reported strings (`tests/es2_report_guard.rs`).
      the knob: `pvr_render_wait_rering = true` (re-ring every 8 ms) would
      cut the stall to about 8 ms if a doorbell is enough.
    - Pictures and ES 2.0: none (the same commands, sooner).
+   - After the board answer (see "Open"): the waited kick is the heavy one
+     and is still running at the re-post, so re-ringing or re-posting
+     sooner is predicted to gain nothing; the part left to win is that
+     kick's own geometry time, not the wait.
    - Confirms it: the `render: fence N (frame fence) not moved at 20 ms,
      re-posted 1 kick(s) (M so far)` lines of the GM record (M over the
      frames run: about 1 a terrain frame now, 0 after); terrain's `FPS:`
@@ -372,6 +376,10 @@ reported strings (`tests/es2_report_guard.rs`).
    - The experiment that decides it, no product code: a gl_test case that
      posts two renders back to back against one, with the kick times on;
      post -> geometry fence of the second against the first.
+   - After the board answer (see "Open"): the ~0.9 ms is the previous kick
+     still running, not a take-up of each command, so one submit cannot
+     remove it; it can at most save the fragment-to-geometry hand-offs
+     between the chain's kicks. Expect the low end of the range below.
    - Expected: between 0 (the price is a render's) and about -40 ms (43
      level kicks down to one take-up a chain).
    - Pictures and ES 2.0: none (the same renders).
@@ -413,6 +421,8 @@ reported strings (`tests/es2_report_guard.rs`).
    - Files: `render.rs` (`WAIT_POLL_US`, feature `pvr-fine-wait`),
      `driver/src/pvr_bringup.c` for the interrupt (`pvr-fence-wait.md`,
      "What (b) needs"), **#325's** (render.rs).
+   - After the board answer (see "Open"): the wait is bounded by the
+     running kick, so an interrupt can save only the poll granularity.
    - Expected: -1.4 ms. Pictures and ES 2.0: none.
    - Confirms it: terrain's ms a frame, `pvr last completed kick per frame:
      ... wait` bounded within 20 us.
@@ -701,10 +711,46 @@ was not run with HWPerf.
 
 ## Open
 
-- What the firmware does for ~0.9 ms between the post of a queued kick and
-  its geometry fence (`ce3354ac`: post to geometry done ~1 ms a kick with
-  the 20 us poll), when an idle 64x64 kick takes 120-140 us.
-- Why the once-a-frame 20 ms fence is not met before the re-post. Which
-  wait meets it is answered: the frame-set wait (`site=frame set`,
-  `last_posted` 3 above the waited fence), once a frame at `7183f671`,
-  `8c02fb25` and `054f9232` (126 re-posts over 126 frames each).
+Both questions were answered on the board with the HWPerf build and the
+drain of terrain's first frames (`GM.console.txt`, `hwperf-decode.txt` and
+`cases.tsv` of `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf/`;
+the same with the doorbell re-rung every millisecond in
+`tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf-rering/`). The two
+slices agree on both causes. The design facts below are what code may rely
+on.
+
+- **The gap between the post of a queued kick and its geometry fence is the
+  wait for the kick before it.** The firmware does not spend that time on
+  the new kick. A queued kick's geometry task (TA) starts only after the
+  previous kick's TA has ended, and its fragment task (3D) only after the
+  previous 3D has ended, so a chain's kicks run strictly one after another
+  through both lanes. Almost all slow TA kicks of the slices spent most of
+  their post-to-start waiting for the previous TA (`decode.py` Q1 in
+  `hwperf-decode.txt`), and the gap grows as the queue fills along a chain.
+  What a kick costs is the sum of its own two tasks and two fixed hand-offs:
+  the geometry-to-fragment hand-off inside a kick, and the fragment-to-next-
+  geometry hand-off between kicks. An idle GPU shows neither wait, which is
+  why a lone 64x64 kick looks cheap. So the old "~0.9 ms of take-up" is a
+  queue effect, not a per-command firmware cost; it is the kick period, not
+  a delay that posting earlier or in one command could remove.
+- **The frame-set fence is not met before the re-post because the kick it
+  waits for is still running.** The waited fence is the frame's one heavy
+  kick (the large terrain draw): its geometry is long and its fragment task
+  runs past the 20 ms mark. The re-post lands while that kick's 3D is
+  running and changes nothing; the kick ends at its own time and the next
+  kick is posted right after. Neither earlier candidate cause holds: the
+  firmware did not miss a doorbell (re-ringing every millisecond gives the
+  same timings and the same one re-post a frame, only more failed fence
+  checks of the heavy 3D), and the waited kick was not queued behind
+  another (`decode.py`'s `cause2` lines name the kick after the waited one,
+  which was queued, not unseen). A frame is therefore GPU-bound by that one
+  kick plus the kick period of its mip kicks; the 20 ms wait is the kick's
+  run time, not a stall the driver causes.
+- **Still open:** why the heavy kick's geometry is long (a vertex texture
+  fetch, or a free-list / partial render; the code is in plan #250's files)
+  and what the `other=` firmware events cost per kick. `decode.py` drains
+  at most 80 kick lines, so only part of a frame's kicks get a row, and its
+  Q2 rule should test whether the waited fence's own kick was running at
+  re-post time before it blames the longest post-to-start. What would
+  decide the first: HWPerf of the heavy kick split into vertex, texture and
+  free-list events.
