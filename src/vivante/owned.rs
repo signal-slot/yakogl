@@ -33,8 +33,8 @@
 //! rectangle stay as they are. Pure functions over byte slices, no `unsafe`;
 //! a rectangle or a buffer out of bounds panics.
 //!
-//! [`layout_of`] says which textures are owned (step A of the note's
-//! section 1) and lays one out at [`PAD_X`]; the GL core asks it through
+//! [`layout_of`] says which textures are owned (steps A and B of the
+//! note's section 1) and lays one out at [`PAD_X`]; the GL core asks it through
 //! the `owned_layout` hook (hooks.rs) and moves an owned texture's texels
 //! through `write_texels` and `read_texels`, which are [`write_rect`] and
 //! [`read_rect`] on the storage; the descriptor of an owned binding is
@@ -83,18 +83,21 @@ pub fn set_enabled(on: bool) -> bool {
 /// format `texfmt` (`GLES_TEXFMT_*`), `w x h` at level 0, `layers` (an
 /// array's layers, a 3D texture's depth) and `levels` levels, when its
 /// storage is one this back end owns; `None` for every other texture, whose
-/// storage stays the GL core's linear chain. Step A of
-/// docs/notes/gc-tiled-storage.md section 1: every cube, 2D array and 3D
-/// texture of an uncompressed colour format, and every texture of 8-byte or
-/// 16-byte texels whatever its type.
+/// storage stays the GL core's linear chain. Steps A and B of
+/// docs/notes/gc-tiled-storage.md section 1, Mesa's rule: every 2D texture,
+/// cube, 2D array and 3D texture of an uncompressed colour format. A 2D
+/// texture the vertex stage samples is therefore read from its own tiles
+/// (the vertex stage reads no linear texture), with no tiled copy made per
+/// draw (docs/notes/gc-terrain-tiled-copy.md).
 ///
-/// Not owned: a block format; a plain 2D texture of narrower texels (step
-/// B); and a cube or 2D array of `GLES_TEXFMT_R32F`. The last is the class
-/// the GL core stores every depth texture in, and the question does not
-/// say whether the texels are depth: a depth texture's texels are written
-/// and resolved linear (ds_cache.rs, depth_sample.rs), so until the question
-/// can tell the two apart a GL_R32F cube or array stays linear with it. A
-/// 3D texture is never depth, and takes R32F.
+/// Not owned: a block format; and a 2D texture, cube or 2D array of
+/// `GLES_TEXFMT_R32F`. The last is the class the GL core stores every depth
+/// texture in, and the question does not say whether the texels are depth:
+/// a depth texture's texels are written and resolved linear (ds_cache.rs,
+/// depth_sample.rs), so until the question can tell the two apart a GL_R32F
+/// texture of those types stays linear with it (and a vertex stage that
+/// samples one still gets `tiled_copy`'s copy). A 3D texture is never
+/// depth, and takes R32F.
 ///
 /// The answer reads only its arguments, so it is the same for the
 /// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
@@ -106,8 +109,7 @@ pub fn layout_of(type_: u8, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8)
     }
     let bpp = gles_texfmt_bytes(texfmt);
     let owned = match kind {
-        Kind::Tex2D => bpp >= PLANE_BPP,
-        Kind::Cube | Kind::Array2D => texfmt != GLES_TEXFMT_R32F,
+        Kind::Tex2D | Kind::Cube | Kind::Array2D => texfmt != GLES_TEXFMT_R32F,
         Kind::Tex3D => true,
     };
     if !owned {
