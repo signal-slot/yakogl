@@ -264,6 +264,12 @@ check("notices: other annotations are not ours",
       cs.parse_notices([{"title": "warning", "message": "x"}]), None)
 check("notices: a malformed slow entry is dropped, not guessed",
       cs.parse_notices([{"title": "gate-slow-rows", "message": "a=1, b=x, c"}])["slow"], {"a": 1})
+_ann = lambda n: json.load(open(os.path.join(FIX, n)))
+check("notices: a failed row name with spaces stays whole",
+      cs.parse_notices(_ann("annotations-failed-spaces.json"))["failed"],
+      ["test es3_msaa_pvr gpu-powervr", "host-test,gpu-powervr shaderc-online"])
+check("notices: the older space-joined failed rows still split on spaces",
+      cs.parse_notices([{"title": "gate-failed-rows", "message": "a,b c"}])["failed"], ["a,b", "c"])
 nrep = cs.analyze(runs, jobs, pulls, {}, SINCE, UNTIL, notices=nt)
 nfs = nrep["measures"]["full_scope"]
 check("notices: full-scope share from gate-scope",
