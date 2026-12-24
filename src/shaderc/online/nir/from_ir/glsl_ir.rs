@@ -866,7 +866,13 @@ pub(super) fn defer_rhs(
             && chain[v.0 as usize] == Chain::No
             && matches!(
                 m.def(v),
-                Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+                Some(
+                    Op::Alu(..)
+                        | Op::LoadUniform { .. }
+                        | Op::LoadInput { .. }
+                        | Op::LoadLocal { index: None, .. }
+                        | Op::Tex { .. }
+                )
             )
     };
     let root = |chain: &[Chain], v: ValueId| {
@@ -963,6 +969,40 @@ pub(super) fn defer_rhs(
             let graft_stored = reads[..nr]
                 .iter()
                 .any(|&r| (0..chain.len()).any(|k| chain[k] == Chain::Graft(r.0) && stored_between(ValueId(k as u32))));
+            /* a look-up is a built-in call: ast_to_hir makes it a
+             * statement of its own, and after the inlining its
+             * `texture_retval` is grafted into this tree
+             * (opt_tree_grafting.cpp) unless a store between writes a
+             * local its arguments read; then it stays at its place, as
+             * the IR has it */
+            let tex_stored = |v: ValueId| {
+                let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
+                (0..m.instrs.len()).any(|i| {
+                    let Op::LoadLocal { local, .. } = m.instrs[i] else { return false };
+                    let mut x = i;
+                    let inside = loop {
+                        match chain[x] {
+                            Chain::Arg { call, .. } if call == v.0 => break true,
+                            Chain::Arg { call, .. } => x = call as usize,
+                            _ => break false,
+                        }
+                    };
+                    inside
+                        && between.iter().any(|node| {
+                            matches!(*node, Step::Instr(y)
+                                if matches!(m.instr(IrInstr(y)), Some(&Op::StoreLocal { local: l, .. }) if l == local))
+                        })
+                })
+            };
+            let mut j = 0;
+            while j < n {
+                if matches!(m.def(tree[j]), Some(Op::Tex { .. })) && tex_stored(tree[j]) {
+                    n -= 1;
+                    tree[j] = tree[n];
+                } else {
+                    j += 1;
+                }
+            }
             if graft_stored || tree[..n].iter().any(|&v| stored_between(v)) {
                 return Err(shape(
                     "a right-hand side the IR computes ahead of a store to a local it reads (GLSL reads the \

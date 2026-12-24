@@ -49,6 +49,7 @@ use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::lower_samplers::{self, Bindings};
+use super::opt_varyings;
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
@@ -300,9 +301,16 @@ impl Samplers {
 /// The generic slots of the vertex shader's varying layout, as the
 /// record's [`VaryingSlot`]s (one per slot of `pan_build_varying_layout_
 /// compact`, at its byte offset).
+///
+/// Each slot names a varying as the old path's record does: the vertex
+/// shader's location of it in the vertex record ([`Generic::vs_varying`]),
+/// the fragment shader's in the fragment record (`slots`), each the
+/// front end's location of the declaration in its own stage.
 #[derive(Clone, Copy)]
 struct Generic {
     slots: [VaryingSlot; old_select::MAX_VARYINGS],
+    /// By slot, the vertex shader's location of the varying.
+    vs_varying: [Option<u8>; old_select::MAX_VARYINGS],
     n: usize,
 }
 
@@ -310,8 +318,53 @@ impl Generic {
     const NONE: Generic = Generic {
         slots: [VaryingSlot { varying: None, comps: 0, section: Section::Generic, offset: 0, mask: 0 };
             old_select::MAX_VARYINGS],
+        vs_varying: [None; old_select::MAX_VARYINGS],
         n: 0,
     };
+
+    /// The slots as the vertex record lists them.
+    fn vertex_slots(&self) -> impl Iterator<Item = VaryingSlot> + '_ {
+        self.slots[..self.n].iter().zip(&self.vs_varying).map(|(s, v)| VaryingSlot { varying: *v, ..*s })
+    }
+}
+
+/// The program's varying held by the slot at `location` (a generic
+/// location of the vertex shader's layout) as both stages name it: the
+/// vertex shader's and the fragment shader's front-end location of its
+/// declaration. The slot's first lane `nir_opt_varyings`' compaction
+/// filled (`origins`) came from a lane of a varying's final place
+/// (`places`, by [`Placement::matches`]); a matrix or array varying's lane
+/// is in the declaration of its column or element (link_varyings.rs: the
+/// front end declares each).
+fn slot_varying(
+    location: u8,
+    origins: &opt_varyings::Origins,
+    placement: &Placement<'_>,
+    places: &[Place],
+    vm: &ir::Module<'_>,
+    fm: &ir::Module<'_>,
+) -> R<(u8, u8)> {
+    let Some((at, comp)) = (0..4).find_map(|c| origins.of(location, c)) else {
+        return refuse("a varying slot the link did not fill");
+    };
+    let var0 = VARYING_SLOT_VAR0 as i32;
+    let lane = (i32::from(at) - var0) * 4 + i32::from(comp);
+    for (m, p) in placement.matches().iter().zip(places) {
+        let start = (p.fin.location - var0) * 4 + i32::from(p.fin.frac);
+        if lane < start || lane >= start + i32::from(p.fin.comps) {
+            continue;
+        }
+        let k = ((lane - start) / i32::from(m.ty.vec.max(1))) as usize;
+        let decl = |decls: &[ir::IoDecl<'_>], first: usize| {
+            let name = decls[first].name;
+            match decls.get(first + k) {
+                Some(d) if k > 0 && d.name.strip_prefix(name).is_some_and(|r| r.starts_with('[')) => d.location,
+                _ => decls[first].location,
+            }
+        };
+        return Ok((decl(vm.outputs, usize::from(m.output)), decl(fm.inputs, usize::from(m.input))));
+    }
+    refuse("a varying slot of no varying of the program")
 }
 
 /// The mediump and lowp uniforms of a stage (the fp16 storage of
@@ -492,7 +545,9 @@ fn run<'a>(
         Which::Fragment => {
             let opts = FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
             let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
-            let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]))?;
+            let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]), |location| {
+                slot_varying(location, &linked.origins, &placement, places, &vm, &fm)
+            })?;
             let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
                 .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
             let ubo = select::ubo_layout(&m.module, &fsh)?;
@@ -675,19 +730,24 @@ fn stage_samplers(
 /// The frame's varying size is the largest end of them
 /// (src/mali/program.rs `StageMeta::of`); Mesa's is `generic_size_B`
 /// (pan_csf.c:1506-1507), equal only when the layout ends on a whole word.
-fn generic_slots(layout: &[Option<io_vs::VaryingSlot>]) -> R<Generic> {
+/// `varying` names the varying of the slot at a location in both stages
+/// ([`slot_varying`]: the vertex shader's location, the fragment
+/// shader's).
+fn generic_slots(layout: &[Option<io_vs::VaryingSlot>], varying: impl Fn(u8) -> R<(u8, u8)>) -> R<Generic> {
     let mut g = Generic::NONE;
     let mut end = 0u32;
     for s in layout.iter().flatten().filter(|s| s.section == VaryingSection::Generic) {
         let bytes = u32::from(s.ncomps) * u32::from(s.alu_type.size()) / 8;
         let words = bytes.div_ceil(4);
         let Ok(offset) = u16::try_from(s.offset) else { return refuse("a varying slot at no offset") };
-        let Some(location) = s.location.checked_sub(VARYING_SLOT_VAR0) else {
+        if s.location < VARYING_SLOT_VAR0 {
             return refuse("a generic varying slot below VARYING_SLOT_VAR0");
-        };
+        }
+        let (vs_location, fs_location) = varying(s.location)?;
         let slot = g.slots.get_mut(g.n).map_or(refuse("more varying slots than the record holds"), Ok)?;
+        g.vs_varying[g.n] = Some(vs_location);
         *slot = VaryingSlot {
-            varying: Some(location),
+            varying: Some(fs_location),
             comps: words as u8,
             section: Section::Generic,
             offset,
@@ -789,7 +849,9 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
     /* a varying program stores the generic section; without one the
      * layout has no generic slot the program writes */
     if var.words > 0 {
-        sc.varyings[1..1 + generic.n].copy_from_slice(&generic.slots[..generic.n]);
+        for (o, s) in sc.varyings[1..1 + generic.n].iter_mut().zip(generic.vertex_slots()) {
+            *o = s;
+        }
         sc.nvar += generic.n;
     } else if generic.n > 0 {
         return refuse("generic varyings and no varying program");

@@ -119,7 +119,7 @@ pub fn vertex_and_samplers(
             let mut none: Trace = None;
             let mut frun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
             /* nir_opt_varyings is no NIR_PASS (as run.silent) */
-            let progress = link_stages(sh, &mut frun, fs)?;
+            let (progress, _) = link_stages(sh, &mut frun, fs)?;
             vs_link_tail(&mut run, sh, progress.producer)?;
             /* the fragment shader's references after its own link; its
              * refusal there leaves them not known */
