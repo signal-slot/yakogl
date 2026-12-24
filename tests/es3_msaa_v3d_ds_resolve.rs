@@ -740,7 +740,7 @@ struct Outcome {
 /// A 4x `fmt` FBO drawn at depth 0.5, resolved by `mask` into a new 1x FBO
 /// of the same formats whose colour was cleared to [`SENTINEL`], then a
 /// depth/stencil-tested draw into the 1x FBO. Asserted on every case (what
-/// holds today): the 4x job (the frame's size, `msaa`, depth stored), the
+/// holds): the 4x job (the frame's size, `msaa`, depth stored), the
 /// blit's absence of error, repeated, and the 1x job of the tested draw (the
 /// frame's size, not `msaa`, a depth buffer of its own).
 fn run(fmt: GLenum, mask: GLbitfield) -> Outcome {
