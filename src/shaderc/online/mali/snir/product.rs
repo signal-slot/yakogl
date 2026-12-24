@@ -100,9 +100,16 @@ pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
 pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'s>> {
     let vs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
     let fs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
-    /* the rest of the scratch is the runs' (a little is left for the
-     * caller's record, made after them from the old front end) */
-    let room = scratch.left().saturating_sub(RECORD_ROOM) & !7;
+    /* the rest of the scratch is the runs': the caller's record (the old
+     * front end, the reflection, the attribute rows: `mali::record`) is
+     * made after them, in what `buf` gives back below, so nothing is kept
+     * back from them. A program whose runs need more than the 4 MiB
+     * product scratch less the code buffers (uniform_api.random.13's
+     * pair: 3.7 MB at its deepest run) was refused here as OutOfScratch
+     * while 1 MiB stood unused for the record, and its stage that waited
+     * for the program took the old path's refusal at the link
+     * (backend.rs `awaiting_refusal`; tests/mali_snir_routegap.rs) */
+    let room = scratch.left() & !7;
     if room == 0 {
         return Err(PassError::Mali(MaliError::OutOfScratch));
     }
@@ -144,10 +151,6 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
     let fs = fragment_code(&fs_out[..frag.words], &frag, fs_layout)?;
     Ok(Program { vs, fs, scratch_peak: peak, vs_moved: pos.moved.union(&var.moved) })
 }
-
-/// Scratch kept back from the runs for the caller's record (the old front
-/// end, the reflection, the attribute rows: `mali::record`).
-const RECORD_ROOM: usize = 1 << 20;
 
 /// Which program a run makes.
 #[derive(Clone, Copy)]

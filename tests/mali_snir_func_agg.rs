@@ -84,8 +84,8 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// The programs that are Mesa's words in both stages, on the path and in
 /// the product: `shaders.functions.array_arguments.copy_{global,local}_
 /// {in,inout}_on_call_{fragment,vertex}` and
-/// `shaders.functions.misc.argument_eval_order_1_fragment`, and of the
-/// return half `shaders.functions.datatypes.{mat3_fragment, mat3_vertex,
+/// `shaders.functions.misc.argument_eval_order_1_fragment`,
+/// `uniform_api.random.81`, and of the return half `shaders.functions.datatypes.{mat3_fragment, mat3_vertex,
 /// mat4_vertex}` and `shaders.return.return_in_static_loop_dynamic_
 /// {fragment,vertex}`.
 const EQUAL: &[&str] = &[
@@ -103,11 +103,13 @@ const EQUAL: &[&str] = &[
     "mat4_vs",
     "ret_sloop_dyn_fs",
     "ret_sloop_dyn_vs",
+    "uapi_random_81",
 ];
 
 /// Mesa's words on the path; the product still refuses the program
-/// (`uniform_api.random.81`).
-const PATH_ONLY: &[&str] = &["uapi_random_81"];
+/// (none now: `uniform_api.random.81`'s waited for the product's scratch,
+/// tests/mali_snir_routegap.rs).
+const PATH_ONLY: &[&str] = &[];
 
 /// The programs that pass the sites and stop later (this file's head).
 const REST: &[&str] = &["evalorder2_fs", "uapi_random_54"];
