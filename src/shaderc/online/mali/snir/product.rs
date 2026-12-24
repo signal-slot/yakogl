@@ -35,10 +35,11 @@
 //!
 //! What the record needs and this path does not give yet is refused here by
 //! name, never guessed: a look-up whose level a sampler-state variant
-//! remaps, a vertex shader's cube look-up read as six layers, a descriptor
-//! index no look-up reads below one that is read, a flat varying, a uniform
-//! block read from memory, a varying layout of a size that is not whole
-//! words.
+//! remaps, a descriptor index no look-up reads below one that is read, a
+//! flat varying, a uniform block read from memory, a varying layout of a
+//! size that is not whole words. A vertex shader's cube look-up in a build
+//! that reports ES 2.0 is the six-layer read the old path makes
+//! (docs/notes/mali-cube-noseam.md), its index in `cube_layers`.
 
 use super::super::nir_fs::MAX_LOOK_UPS;
 use super::super::{
@@ -206,10 +207,14 @@ struct Samplers {
     n: usize,
     /// Bit i: the look-ups at index i read a cube map.
     cube: u64,
+    /// Bit i: of those, the cube is read as the 2D array of its six faces
+    /// (a vertex shader's in a build that reports ES 2.0, select.rs
+    /// `VsRecord::cube_layers`).
+    layers: u64,
 }
 
 impl Samplers {
-    const NONE: Samplers = Samplers { binding: [0; MAX_LOOK_UPS], n: 0, cube: 0 };
+    const NONE: Samplers = Samplers { binding: [0; MAX_LOOK_UPS], n: 0, cube: 0, layers: 0 };
 
     /// The bindings of the descriptor indices `textures` (bit i: a look-up
     /// reads index i), of which `cube` are read as cube maps, in stage
@@ -285,16 +290,17 @@ impl Samplers {
         if long.binding[..short.n] != short.binding[..short.n] {
             return refuse("the vertex variants' look-ups at one index of two bindings");
         }
-        Ok(Samplers { cube: a.cube | b.cube, ..*long })
+        Ok(Samplers { cube: a.cube | b.cube, layers: a.layers | b.layers, ..*long })
     }
 
     /// Into the stage code: `MaliShader::samplers`, `sampler` (the first),
-    /// `cube_samplers`.
+    /// `cube_samplers`, `cube_layers`.
     fn publish(&self, sc: &mut StageCode<'_>) {
         sc.samplers[..self.n].copy_from_slice(&self.binding[..self.n]);
         sc.nsamplers = self.n;
         sc.info.sampler = self.binding[..self.n].first().copied();
         sc.info.cube_samplers = self.cube;
+        sc.info.cube_layers = self.layers;
     }
 }
 
@@ -529,11 +535,12 @@ fn run<'a>(
             cap_values(&mut p, &vsh, &caps)?;
             let samplers = stage_samplers(&vsh, &bindings, &vm, rec.textures, rec.samplers, rec.cube_textures)?;
             /* a build that reports ES 2.0 reads a vertex shader's cube as
-             * the 2D array of its faces (mod.rs `vertex_cubes_as_layers`,
-             * `MaliShader::cube_layers`); Mesa's look-up is the cube's */
-            if samplers.cube != 0 && super::super::vertex_cubes_as_layers() {
-                return refuse("a vertex shader's cube look-up in a build that reports ES 2.0 (read as six layers)");
+             * the 2D array of its faces, as the old path does (mod.rs
+             * `vertex_cubes_as_layers`, pan_lower_tex.rs `cube_as_layers`) */
+            if rec.cube_layers & !rec.cube_textures != 0 {
+                return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
             }
+            let samplers = Samplers { layers: rec.cube_layers, ..samplers };
             let tls_size = vsh.scratch_size;
             /* the far end goes back with the shader, which is not read again */
             vsh.drop_instrs();
