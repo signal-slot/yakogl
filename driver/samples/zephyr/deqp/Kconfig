@@ -242,9 +242,9 @@ config DEQP_MP2_LANE_Z
 	  product never sets it.
 
 config DEQP_MP2_LANE_Z_MODE
-	int "Lane-z literal mode (0 = the profile's, 1-12 = the knob's modes)"
+	int "Lane-z literal mode (0 = the profile's, 1-13 = the knob's modes)"
 	depends on DEQP_MP2_LANE_Z
-	range 0 12
+	range 0 13
 	default 0
 	help
 	  The mode gc_debug_set_lane_z_literals gets. 0 leaves the library's
@@ -259,7 +259,8 @@ config DEQP_MP2_LANE_Z_MODE
 	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
 	  and no vertex mul/mad/dp result in lanes z and w), 12 dp-mul-mad
 	  (mode 11, and every fragment and vertex dp3/dp4 computed as a
-	  mul/mad chain in lane x).
+	  mul/mad chain in lane x), 13 vs-out-split (mode 11, and no vertex
+	  mul/mad result in lanes z and w of an output register either).
 	  The call is made once in main.cpp before the first context; modes
 	  5-9 are read when a frame opens or the draw state is written, so
 	  they take effect from the first frame.
@@ -400,7 +401,7 @@ config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
-	range 0 12
+	range 0 13
 	default 0
 	help
 	  Non-zero calls the library's test knob
@@ -418,7 +419,9 @@ config DEQP_MP2_LANE_Z_MODE
 	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
 	  and no vertex mul/mad/dp result in lanes z and w), 12 dp-mul-mad
 	  (mode 11, and every fragment and vertex dp3/dp4 computed as a
-	  mul/mad chain in lane x). 0 (the default) calls
+	  mul/mad chain in lane x), 13 vs-out-split (mode 11, and no vertex
+	  mul/mad result in lanes z and w of an output register either). 0
+	  (the default) calls
 	  nothing and prints "deqp: lane-z mode=0". A board session builds
 	  one image per mode, e.g. -DCONFIG_DEQP_MP2_LANE_Z_MODE=6 in the
 	  image's build. A test knob: a product never sets it.
