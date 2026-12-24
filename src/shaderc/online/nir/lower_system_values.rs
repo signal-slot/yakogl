@@ -129,8 +129,12 @@ fn lower_load(sh: &mut Shader, i: InstrId, d: InstrId) -> Result<super::DefId, P
     }
     let Some(op) = intrinsic_from_system_value(location) else { unreachable!("refused by check") };
     /* nir_load_system_value(b, op, 0, comps, bits) (nir_builder.c:
-     * 473-487): no index of these has a slot */
-    Ok(b.intrinsic(op, comps, bits, &[], &[])?)
+     * 473-487): no index of these has a slot, and num_components is set
+     * only for an intrinsic of no fixed size (a load_instance_id has 0,
+     * as nir_load_instance_id builds it, so that nir_opt_cse joins the
+     * two) */
+    let n = if op.info().dest_components == 0 { comps } else { 0 };
+    Ok(b.intrinsic(op, n, bits, &[], &[])?)
 }
 
 /// `nir_deref_instr_remove_if_unused` (nir_deref.c:162-176): `d` and the

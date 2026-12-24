@@ -1,0 +1,28 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000000 = 0.000000)
+32x4 %2 = @load_var_pan (%1 (0x0), %0) (dest_type=float32, io location=32 slots=1 mediump)
+32 %3 = frcp %2.z
+32 %4 = fmul %2.x, %3
+32 %5 = fmul %2.y, %3
+32 %6 = load_const (0x3d800000 = 0.062500)
+32 %7 = fmul %2.w, %6 (0.062500)
+32 %8 = fsat_signed %7
+32 %9 = load_const (0x45800000 = 4096.000000)
+32 %10 = fmul %8, %9 (4096.000000)
+16 %11 = f2i16 %10
+16 %12 = load_const (0x0000)
+16x2 %13 = vec2 %11, %12 (0x0)
+32 %14 = pack_32_2x16 %13
+32 %15 = load_const (0xf0587800 = -2.679753e+29 = -262637568 = 4032329728)
+16x4 %16 = @texc1_pan (%4, %5, %15 (0xf0587800), %14) (dest_type=float16, flags=0)
+32 %17 = @load_cumulative_coverage_pan
+16 %18 = mov %16.w
+32 %19 = @atest_pan (%17, %18)
+64 %20 = @load_blend_descriptor_pan (base=0)
+@blend_pan (%19, %20, %16) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
