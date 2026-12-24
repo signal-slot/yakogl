@@ -7,4 +7,5 @@ commit=bd35a34db473dba07f4e2b5f7454e469d9a9d7cb
 date=2026-12-24
 result=cases
 value=ms
+variant=pretiled
 scope=glmark2-es2 800x600, the terrain scene alone (-b terrain), before the tiled-storage change (today's origin/main with the derived tiled twin), booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2 in place of the i.MX8MP (Verdin iMX8MP away; same SoC and GC7000UL GPU)
