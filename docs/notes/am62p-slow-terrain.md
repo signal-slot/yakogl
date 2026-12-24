@@ -249,8 +249,10 @@ figures above; they are predictions. "Pictures" is the column `am62p` of
 `tools/cts/glmark2-pictures.txt`; "ES 2.0" the dEQP-GLES2 answers and the
 reported strings (`tests/es2_report_guard.rs`).
 
-1. **The once-a-frame 20 ms fence.** Find the wait that meets it, then end
-   it sooner: re-ring the doorbell every millisecond of a wait instead of
+1. **The once-a-frame 20 ms fence.** The board found the wait (the heavy
+   kick's own GPU time; see "Open"): the re-post is a no-op and re-ringing
+   did not change the frame, so the knobs below are not expected to end the
+   stall. Ending it means shortening the heavy kick. The original idea: re-ring the doorbell every millisecond of a wait instead of
    every 8th (`wait_rering`), re-post earlier than 20 ms, or post a no-op
    command after a kick nothing follows.
    - Files: `driver/rust/src/gpu/pvr/render.rs` (`wait_for`, `:2356-2382`),
@@ -362,8 +364,11 @@ reported strings (`tests/es2_report_guard.rs`).
    - Confirms it: case 216 with the tail on: 15 kicks a frame and ms a
      frame under 46.15 (82.95 now); the measurement build's per-prefix time
      (15.39 ms now) near 4.4 and the tail's (7.87 ms now) under 1.
-4. **One submit for a chain (experiment first).** If the ~0.9 ms is the
-   firmware's take-up of each KCCB command rather than of each render,
+4. **One submit for a chain (experiment first).** The ~0.9 ms was found to
+   be a queued kick waiting for the kick before it, plus fixed hand-offs
+   between the lanes' tasks (see "Open"), not a take-up of each KCCB
+   command; so this is expected to move only the CPU's post. If a
+   two-renders-one-command timing still shows a take-up per command,
    posting a chain's renders behind one command amortises it. It needs the
    renders of one size to reuse HWRT members in order (a geometry fence on
    the fragment UFO of the render that last used the member), a change in
@@ -407,8 +412,9 @@ reported strings (`tests/es2_report_guard.rs`).
      none.
    - Confirms it: case 216's `TA busy`, `3D busy` and `TA|3D` a frame (7.75
      ms now) down, then its ms a frame.
-7. **The 20 us poll or an interrupt instead of the 1 ms poll.** Measured
-   already for terrain: 83.08 -> 81.67 ms with the 20 us poll (`ce3354ac`);
+7. **The 20 us poll or an interrupt instead of the 1 ms poll.** The waits
+   are the GPU's own kick times, so a faster wake-up gains only the poll
+   granularity at the end of each wait. Measured already for terrain: 83.08 -> 81.67 ms with the 20 us poll (`ce3354ac`);
    an interrupt gains at most that, and lets the CPU sleep.
    - Files: `render.rs` (`WAIT_POLL_US`, feature `pvr-fine-wait`),
      `driver/src/pvr_bringup.c` for the interrupt (`pvr-fence-wait.md`,
@@ -701,10 +707,62 @@ was not run with HWPerf.
 
 ## Open
 
-- What the firmware does for ~0.9 ms between the post of a queued kick and
-  its geometry fence (`ce3354ac`: post to geometry done ~1 ms a kick with
-  the 20 us poll), when an idle 64x64 kick takes 120-140 us.
-- Why the once-a-frame 20 ms fence is not met before the re-post. Which
-  wait meets it is answered: the frame-set wait (`site=frame set`,
-  `last_posted` 3 above the waited fence), once a frame at `7183f671`,
-  `8c02fb25` and `054f9232` (126 re-posts over 126 frames each).
+Both questions are answered by the HWPerf drain of terrain's first frames
+on the board, in two slices: `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`
+(defaults) and `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf-rering`
+(`CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y`). The decoded lines are in
+the commit message of the commit that added them
+(`git log -- tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`).
+Neither slice is a gl_test run; a transfer-queue or two-renders-one-command
+timing is still not answered here (candidates 4 and 8).
+
+### What the firmware does between a queued kick's post and its geometry fence
+
+Nothing of its own: the kick is waiting for the kick before it. A queued
+kick's geometry (TA) task starts only after the previous kick's TA has
+ended, and its fragment (3D) task only after the previous 3D has ended. In
+the drained frames most slow TA kicks spent their post-to-start time
+waiting for the previous TA, with the TA lane free for a small part of it.
+The mip kicks run strictly one after another: a TA starts a fixed hand-off
+after the previous kick's 3D ends, a 3D starts a fixed hand-off after its
+own TA ends, and the two hand-offs plus the two tasks make a kick's
+period. The post-to-start time of a queued kick therefore grows with the
+depth of the queue ahead of it (the CPU posts up to four kicks ahead), and
+is not a cost the firmware adds per command. An idle kick has no queue
+ahead and pays only the hand-offs, which is why it is short. The same
+timings are seen with the doorbell re-rung every millisecond, so a missed
+doorbell is not the cause.
+
+Consequence for the candidates: the price of a kick is the sum of its own
+task times and the two fixed hand-offs, in series with the kick before it.
+Posting a chain behind one command (candidate 4) does not remove the
+hand-offs, because they are between the lanes' tasks, not between KCCB
+commands; it can move only the CPU's post.
+
+### Why the once-a-frame frame fence is met only after the re-post
+
+Neither cause the study named (a fence the firmware does not see, a kick
+that was never posted). The fence waited on is the frame's heavy kick: its
+TA and 3D together are the long GPU time of the frame, longer than the
+re-post interval. The re-post lands while that kick's 3D is still running
+and changes nothing: the 3D ends at its own time and the next kick starts
+a short hand-off later. The kick that `last_posted` names (the waited fence
+plus three) is queued behind the heavy TA, not unseen by the firmware.
+The re-post is a no-op; the waited kick is long. Re-ringing the doorbell
+every millisecond gives the same frame time and the same one re-post a
+frame, with only more failed fence checks on the heavy 3D.
+
+Consequence: the stall is the heavy kick's own GPU time, not a lost
+doorbell, so no re-ring or earlier re-post can end it.
+
+### What stays open
+
+- The "GPU time" row of the table above ("about 10") was taken from gl_test
+  case 216's mip chains. The drained terrain frames show the GPU busy for
+  most of the frame, with the heavy kick the largest part. HWPerf has its
+  own cost and only the drained frames were measured, so the table's row
+  is a different quantity from the frame's GPU busy time. A drain of every
+  frame, or a timeline without HWPerf's overhead, would decide the split.
+- Which pass is the heavy kick (the noise pass or the normal pass) and how
+  much of it is TA and how much 3D: the drain names the fence, a draw-level
+  label on the kick would name the pass.
