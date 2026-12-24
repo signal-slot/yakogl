@@ -29,7 +29,14 @@
 //! read as `LD_VAR_FLAT`).
 //!
 //! The registers, the FAU slot and the constants of a source selector, the
-//! tuple, the clause and its header are the clause packer's (not here).
+//! tuple, the clause and its header are the clause packer's, [`clause`]:
+//! scheduled clauses to the bytes of a program, as Mesa's `bi_pack.c`
+//! writes them, each word through [`encode`]. It is a module of this crate,
+//! not a crate of its own: it is the other half of the same encoding (Mesa's
+//! disassembler reads both), reads nothing but the table, and is no_std the
+//! same way; a crate beside this one would add a package to the workspace
+//! and to the Mali row of the declared tests for no boundary the later
+//! scheduler could use.
 //!
 //! The gate (`tests`): every encoding of every op is packed for its
 //! conditions' modifier combinations, each modifier's options, each source's
@@ -41,8 +48,15 @@
 //! the test derives from the word; the words it cannot read back (the
 //! `BRANCH` types', equal selectors of an ordered compare) are counted.
 
+extern crate alloc;
+
+pub mod clause;
 pub mod table;
 
+#[cfg(test)]
+mod clause_tests;
+#[cfg(test)]
+mod clause_unpack;
 #[cfg(test)]
 mod tests;
 

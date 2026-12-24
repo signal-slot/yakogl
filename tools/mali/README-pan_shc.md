@@ -209,6 +209,16 @@ echo "add src_alpha inv_src_alpha add one zero 15 1" | pan_shc --blend --gpu-id 
   `libpandecode-arch-v7`, reached through `PAN_MESA_DEBUG=trace` on the
   shim.
 
+- **The clause packer's programs**: `tools/mali/bifrost_programs.py` turns
+  pan_shc's arch-7 output into one line per program region (and `blend`
+  compiles blend shaders of `blend_deqp_ref.py` keys); the repack test of
+  `src/shaderc/online/mali/bifrost_isa/clause_tests.rs` unpacks each and
+  packs it again byte for byte. The committed subset,
+  `tools/mali/isa-ref/bifrost-programs.mesa-26.2.1.txt`, is checked against
+  pan_shc by `tools/gate/rows/mali-bifrost-programs-ref.sh`; a whole corpus
+  is repacked with `YAKOGL_BIFROST_PROGRAMS=<lines> cargo test -p
+  yakogl-mali-bifrost-isa mesa_programs`.
+
 Known gap on arch 7: pan_shc types a VS varying that only copies an
 attribute as uint32 (`alu_type` 0x24 in `varying_layout`, at arch 10 too),
 where the shim's GLSL path stores it as fp32. On Valhall the store is
