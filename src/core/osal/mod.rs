@@ -145,6 +145,15 @@ pub const OSAL_QUERY_PMU_READ: u32 = 21;
 /// timed scope's PMU counts per draw step, added to the OSAL's totals;
 /// -ENOTSUP where the OSAL keeps none.
 pub const OSAL_QUERY_DRAW_PMU: u32 = 22;
+/// in/out = [`OsalPvrTqChain`]: make a glGenerateMipmap chain's levels with
+/// transfer-queue blits behind render kick `after` without waiting for
+/// them; the caller submits no render kick until `fence` is reached
+/// (osal_internal.h). Answered by the PowerVR Zephyr OSAL of an image built
+/// with CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP; -ENOTSUP elsewhere. The PowerVR
+/// backend asks only with the feature `pvr-tq-mipmap`.
+pub const OSAL_QUERY_PVR_TQ_CHAIN: u32 = 24;
+/// in/out = [`OsalPvrTqWait`]: wait for a transfer fence, or look once.
+pub const OSAL_QUERY_PVR_TQ_WAIT: u32 = 25;
 /// out = [`mali::OsalMaliGpu`] (a `gpu-mali` OSAL only).
 pub const OSAL_QUERY_MALI_GPU: u32 = mali::OSAL_QUERY_MALI_GPU;
 /// out = [`mali::OsalMaliHeap`] (a `gpu-mali` OSAL only).
@@ -181,6 +190,50 @@ pub struct OsalV3dTfuQueue {
     pub fence: i64,
 }
 const _: () = assert!(core::mem::size_of::<OsalV3dTfuQueue>() == 56);
+
+/// The levels [`OsalPvrTqChain`] holds (`PVR_TQ_MIP_MAX_LEVELS`): the longest
+/// chain, 4096 texels a side.
+pub const OSAL_PVR_TQ_MAX_LEVELS: usize = 13;
+
+/// `struct pvr_tq_mip_level` (driver/src/pvr_tq_mip.h): one level of a 2D
+/// RGBA8 chain, `off` bytes from level 0, the GL extent `w` x `h` in the
+/// top-left of a `pitch` x `rows` texel level.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalPvrTqLevel {
+    pub off: u32,
+    pub w: u32,
+    pub h: u32,
+    pub pitch: u32,
+    pub rows: u32,
+}
+
+/// `struct pvr_tq_mip_chain` (driver/src/pvr_tq_mip.h): `levels` entries of
+/// `lv`, level 0 first, each level made from the one before; `base_gpu` is
+/// level 0's device address, `after` the render kick the chain runs after,
+/// and `fence` the answer, the transfer fence of the last level's blit.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalPvrTqChain {
+    pub base_gpu: u64,
+    pub levels: u32,
+    pub after: u32,
+    pub lv: [OsalPvrTqLevel; OSAL_PVR_TQ_MAX_LEVELS],
+    pub fence: u32,
+}
+const _: () = assert!(core::mem::size_of::<OsalPvrTqChain>() == 280);
+
+/// `struct pvr_tq_mip_wait` (driver/src/pvr_tq_mip.h): the transfer fence
+/// waited for, for how long (0: one look), and the last fence the firmware
+/// wrote.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalPvrTqWait {
+    pub fence: u32,
+    pub timeout_us: u32,
+    pub completed: u32,
+}
+const _: () = assert!(core::mem::size_of::<OsalPvrTqWait>() == 12);
 
 /// `struct osal_v3d_bin_pool` (osal_internal.h): the raw registers after the
 /// last job that binned without error, and the pool it was given.

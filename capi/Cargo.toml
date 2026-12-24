@@ -79,6 +79,10 @@ test-knobs = ["yakogl/test-knobs"]
 # PowerVR hardware instance divisors (the yakogl crate's own feature, P3;
 # CMake YAKOGL_PVR_INSTANCE_DIVISOR, Kconfig YAKOGL_PVR_INSTANCE_DIVISOR).
 pvr-instance-divisor = ["yakogl/pvr-instance-divisor"]
+# The PowerVR mipmap chain on the transfer queue (the yakogl crate's own
+# feature; CMake YAKOGL_PVR_TQ_MIPMAP, Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP).
+# Off by default.
+pvr-tq-mipmap = ["yakogl/pvr-tq-mipmap"]
 # The Mali's shader NIR compile path (the yakogl crate's own feature; CMake
 # YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR). Off by default.
 mali-shader-nir = ["yakogl/mali-shader-nir"]

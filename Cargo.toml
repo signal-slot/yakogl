@@ -282,6 +282,14 @@ color-buffer-float = ["yakogl-core/color-buffer-float", "yakogl-v3d?/color-buffe
 # Kconfig YAKOGL_PVR_INSTANCE_DIVISOR (default n), a CMake build with
 # YAKOGL_PVR_INSTANCE_DIVISOR.
 pvr-instance-divisor = ["yakogl-pvr?/pvr-instance-divisor"]
+# The PowerVR back end makes a glGenerateMipmap chain with transfer-queue
+# blits, one TQ_3D job a level, instead of a render kick a level (issue
+# #1199 candidate 8, docs/notes/pvr-tq-mipmap.md; `mip_chain_tq` in
+# src/pvr/backend.rs). Off by default: without it the back end asks the OSAL
+# nothing new and draws every chain as before. A board image turns it on
+# with the driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (default n), a CMake
+# build with YAKOGL_PVR_TQ_MIPMAP.
+pvr-tq-mipmap = ["yakogl-pvr?/pvr-tq-mipmap"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.
