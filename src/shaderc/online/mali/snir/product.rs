@@ -744,6 +744,21 @@ fn stage_samplers(
     Samplers::of(sh, b, m, textures, cube)
 }
 
+/// [`Samplers::of`] for the arch-7 compile (snir/product_bifrost.rs): the
+/// sampler bindings of descriptor indices 0 to the highest one read, of
+/// the stage `sh` whose sampler uniforms the link indexed as `b`, from its
+/// front-end module `m`; the same rule and the same refusals.
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub(super) fn sampler_bindings(
+    sh: &Shader,
+    b: &Bindings,
+    m: &ir::Module<'_>,
+    textures: u64,
+) -> R<([u8; MAX_LOOK_UPS], usize)> {
+    let s = Samplers::of(sh, b, m, textures, 0)?;
+    Ok((s.binding, s.n))
+}
+
 /// The generic slots of `layout` (the vertex shader's varying layout) as
 /// the record's slots: one per slot, at its byte offset, its 32-bit words.
 /// The frame's varying size is the largest end of them
@@ -813,6 +828,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             program: 0,
             awaits_program: None,
             tls_size: 0,
+            arch7: None,
         },
         fau,
         ubo: old_select::UboLayout::NONE,

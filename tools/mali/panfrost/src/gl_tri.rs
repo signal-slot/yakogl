@@ -3,7 +3,7 @@
 //! `pf_gl`'s GL programs (src/bin/pf_gl.rs): a triangle through YakoGL's
 //! EGL and GL entry points, its `gpu-mali` back end on the arch-7 path
 //! (src/mali/backend_jm.rs, the frame built by src/mali/jm/) and the
-//! programs compiled for the G31 at their first draw
+//! programs compiled for the G31 at their link
 //! (src/shaderc/online/mali/snir/product_bifrost.rs, feature
 //! `mali-bifrost`). No Mesa. The OSAL is whatever is installed: the
 //! panfrost one on the board (src/osal.rs), a mock in the host test

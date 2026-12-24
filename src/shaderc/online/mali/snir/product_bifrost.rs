@@ -34,11 +34,23 @@
 //! read ([`BifrostStage::textures`]); the GL path binds the textures of the
 //! link's sampler bindings there.
 //!
+//! The program is compiled at glLinkProgram (online/backend.rs
+//! `arch7_program`) and kept in the record of the program's fragment
+//! shader ([`KeptProgram`], `MaliShader::arch7`) for as long as a program
+//! holds it; nothing of it is compiled at a draw. Mesa's draw-time keys of
+//! a Bifrost program (gl_PointSize's IDVS variant, a blend shader, a
+//! fragment shader for another number of colour buffers) are not built
+//! here: each is refused by name (the point size store below; the
+//! fragment shader is compiled for one colour buffer, as Mesa's default
+//! key, `nr_cbufs_for_fragcolor` 1), so the record holds no variant.
+//!
 //! What the frame builder does not feed yet is refused by name here: a
 //! look-up of a texture index in a register, a load of a uniform buffer
 //! other than the uniforms' and the sysvals', a fragment uniform the link moved into the vertex shader,
 //! a point size store, a special or buffer varying load, a hole in the
-//! fragment shader's varying indices.
+//! fragment shader's varying indices; and ([`fed`]) a sysval, a pushed word,
+//! a uniform buffer, a varying or an attribute the job manager's draw does
+//! not fill (src/mali/backend_jm.rs reads each of these names).
 
 extern crate alloc;
 
@@ -109,6 +121,14 @@ pub struct BifrostStage {
     /// The texture descriptor indices the look-ups read, bit i for index
     /// i ([`textures_used`]).
     pub textures: u64,
+    /// The sampler binding whose texture index i of the stage's tables
+    /// holds, for i below the highest index read (`MaliShader::samplers`'
+    /// form, snir/product.rs `Samplers`).
+    pub samplers: Vec<u8>,
+    /// Bit i: index i holds a cube map's sampler binding (a `samplerCube`
+    /// uniform), whose fallback for an incomplete texture is a cube
+    /// (`MaliShader::cube_samplers`).
+    pub cube_samplers: u64,
 }
 
 /// One pushed word (`info.fau`): a word of the sysval buffer (UBO 1,
@@ -361,6 +381,8 @@ struct VsRun {
     ubo: UboLayout,
     /// (record, `VERT_ATTRIB_*` slot) of each attribute load.
     loads: Vec<(u32, u8)>,
+    /// The sampler bindings by descriptor index, and the cube ones.
+    samplers: (Vec<u8>, u64),
 }
 
 fn run_vertex<'a>(
@@ -373,7 +395,7 @@ fn run_vertex<'a>(
 ) -> R<VsRun> {
     with_pair(a, src, true, &mut |vsh, fsh, link| {
         let opts = Options { arch: 7, link };
-        pipeline::vertex(vsh, Some(fsh), variant, &opts, None)?;
+        let bindings = pipeline::vertex_and_samplers(vsh, Some(fsh), variant, &opts, None)?;
         refuse_unfed(vsh)?;
         let textures = textures_used(vsh)?;
         /* the uniform block's words by the front end's module, as the
@@ -384,12 +406,14 @@ fn run_vertex<'a>(
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
         /* a fragment uniform the link moved here needs the GL core to
          * write it into the vertex block too, which the Valhall record's
-         * reflection arranges at link (product.rs `with_moved_rows`) and
-         * the arch-7 compile at the first draw cannot */
+         * reflection arranges at link (product.rs `with_moved_rows`); the
+         * arch-7 program's vertex record is the shader object's
+         * reflection, which has no row for it */
         if select::moved_uniforms(&m.module, &fl.module, vsh)? != Moved::NONE {
             return refuse("a fragment uniform the link moved into the vertex shader");
         }
         let ubo = select::ubo_layout(&m.module, vsh)?;
+        let samplers = stage_samplers(vsh, &bindings, &m.module, textures)?;
         let mut loads = Vec::new();
         for i in instrs(vsh) {
             match intrinsic(vsh, i) {
@@ -408,7 +432,7 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone() };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads })
+        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, samplers })
     })
 }
 
@@ -421,6 +445,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
         let ubo = select::ubo_layout(&m.module, fsh)?;
+        let (samplers, cube_samplers) = stage_samplers(fsh, &lf.samplers, &m.module, textures)?;
         let Some(layout) = lf.layout else { return refuse("no vertex varying layout") };
         let count = layout.iter().rposition(Option::is_some).map_or(0, |k| k + 1);
         /* `pan_varying_collect_formats` of the fragment shader: one slot a
@@ -439,6 +464,8 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
                 ubo_count: 0,
                 ubo: Vec::new(),
                 textures,
+                samplers: Vec::new(),
+                cube_samplers: 0,
             },
             varyings: Vec::new(),
             messages: [MessagePreload::default(); 2],
@@ -500,6 +527,8 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
             sysvals: sv,
             ubo: memory_rows(&[(c.ubo_mask & 1 != 0, &ubo)]),
             textures,
+            samplers,
+            cube_samplers,
         };
         fs.varyings = varyings.into_iter().flatten().collect();
         fs.messages = c.messages;
@@ -553,6 +582,18 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     if pos.sysvals != var.sysvals {
         return refuse("the IDVS variants' sysval tables differ");
     }
+    /* both variants read the vertex shader's tables: one list, the longer,
+     * which must agree with the other where both have an index (product.rs
+     * `Samplers::union`) */
+    let (long, short) = if pos.samplers.0.len() >= var.samplers.0.len() {
+        (&pos.samplers, &var.samplers)
+    } else {
+        (&var.samplers, &pos.samplers)
+    };
+    if long.0[..short.0.len()] != short.0[..] {
+        return refuse("the vertex variants' look-ups at one index of two bindings");
+    }
+    let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1);
     let (fs, varyings, generic_size) = {
         let a = Arena::new(&mut buf[..]);
         run_fragment(&a, src, gpu_id)?
@@ -593,11 +634,266 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
             ubo: memory_rows(&[(pos.compiled.ubo_mask & 1 != 0, &pos.ubo), (var.compiled.ubo_mask & 1 != 0, &var.ubo)]),
             sysvals: pos.sysvals,
             textures: pos.textures | var.textures,
+            samplers: vs_samplers.0,
+            cube_samplers: vs_samplers.1,
         },
         secondary,
         attributes,
         varyings,
         generic_size,
     };
-    Ok(BifrostProgram { gpu_id, vs, fs })
+    let p = BifrostProgram { gpu_id, vs, fs };
+    fed(&p)?;
+    Ok(p)
+}
+
+/// The sampler bindings of a stage's look-ups by descriptor index
+/// (product.rs `sampler_bindings`), and bit i set for an index whose
+/// binding is a cube map's sampler uniform (or an element of one).
+fn stage_samplers(
+    sh: &Shader,
+    b: &super::lower_samplers::Bindings,
+    m: &crate::shaderc::online::ir::Module<'_>,
+    textures: u64,
+) -> R<(Vec<u8>, u64)> {
+    let (binding, n) = super::product::sampler_bindings(sh, b, m, textures)?;
+    let mut cube = 0u64;
+    for (i, &at) in binding[..n].iter().enumerate() {
+        let is_cube = m.uniforms.iter().any(|u| {
+            u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                && CUBE_SAMPLERS.contains(&u.gl_type)
+                && (u16::from(u.binding)..u16::from(u.binding) + u.array_len.max(1)).contains(&u16::from(at))
+        });
+        if is_cube {
+            cube |= 1 << i;
+        }
+    }
+    Ok((binding[..n].to_vec(), cube))
+}
+
+/// The cube map sampler types' GL tokens (ES 3.0 table 2.10:
+/// `samplerCube`, `samplerCubeShadow`, `isamplerCube`, `usamplerCube`).
+const CUBE_SAMPLERS: [u16; 4] = [0x8B60, 0x8DC5, 0x8DCC, 0x8DD4];
+
+/// A sysval the job manager's draw does not fill (it fills the viewport's
+/// and the blend constants).
+pub const NOT_FED_SYSVAL: &str =
+    "mali jm: a program reading a sysval other than the viewport's and the blend constants is not built";
+/// A pushed word of a kind the job manager's draw does not fill.
+pub const NOT_FED_PUSH: &str = "mali jm: a program pushing a word other than a uniform's or a sysval's is not built";
+/// A uniform buffer past UBO 0 (the uniforms) and the sysvals': ES 2.0
+/// has no uniform blocks.
+pub const NOT_FED_UNIFORMS: &str =
+    "mali jm: a program naming a uniform buffer past the uniforms' and the sysvals' is not built";
+/// A varying that is not a 16- or 32-bit vector at a generic location
+/// (a built-in slot).
+pub const NOT_FED_VARYING: &str =
+    "mali jm: a varying other than a 16- or 32-bit vector at a generic location is not built";
+/// A vertex input at a non-generic slot.
+pub const NOT_FED_ATTRIBUTE: &str = "mali jm: a vertex input other than a generic attribute is not built";
+
+/// `VARYING_SLOT_VAR0` (shader_enums.h).
+const VARYING_SLOT_VAR0: u8 = 32;
+
+/// Whether `pan_varying_format` (pan_nir_collect_varyings.c:15-55) has a
+/// format for a varying of `ty` and `ncomps` components: 16- and 32-bit
+/// floats, uints and ints, of 1 to 4 components.
+fn varying_fed(ty: AluType, ncomps: u8) -> bool {
+    matches!(ty.base(), AluType::FLOAT | AluType::UINT | AluType::INT)
+        && matches!(ty.size(), 16 | 32)
+        && (1..=4).contains(&ncomps)
+}
+
+/// What the job manager's draw (src/mali/backend_jm.rs) fills of a
+/// program, refused by name at the compile, so that the link fails and
+/// no draw finds it: the sysvals, the pushed words, the uniform buffers,
+/// the varyings' formats (a fragment slot read at its own base type with
+/// the vertex shader's size and count, `panfrost_bi_emit_varying_descs`,
+/// G/pan_cmdstream.c:2737-2824) and the attribute slots.
+fn fed(p: &BifrostProgram) -> R<()> {
+    for st in [&p.vs.stage, &p.fs.stage] {
+        let sysval_fed = |v: &u32| {
+            matches!(
+                *v,
+                io_vs::PAN_SYSVAL_VIEWPORT_SCALE
+                    | io_vs::PAN_SYSVAL_VIEWPORT_OFFSET
+                    | io_vs::PAN_SYSVAL_BLEND_CONSTANTS
+            )
+        };
+        if !st.sysvals.iter().all(sysval_fed) {
+            return refuse(NOT_FED_SYSVAL);
+        }
+        let push_fed = |w: &BiPush| {
+            matches!(
+                w,
+                BiPush::Sysval { .. }
+                    | BiPush::Uniform(
+                        FauWord::Uniform { .. } | FauWord::UniformHalves { .. } | FauWord::FbWposYTransform(_)
+                    )
+            )
+        };
+        if !st.push.iter().all(push_fed) {
+            return refuse(NOT_FED_PUSH);
+        }
+        if st.ubo_count > 2 {
+            return refuse(NOT_FED_UNIFORMS);
+        }
+    }
+    for v in &p.vs.varyings {
+        if let VsVarying::Generic { location, alu_type, ncomps, .. } = *v {
+            if location < VARYING_SLOT_VAR0 || !varying_fed(alu_type, ncomps) {
+                return refuse(NOT_FED_VARYING);
+            }
+        }
+    }
+    for &(location, ty) in &p.fs.varyings {
+        if location < VARYING_SLOT_VAR0 {
+            return refuse(NOT_FED_VARYING);
+        }
+        let vs = p.vs.varyings.iter().find_map(|v| match *v {
+            VsVarying::Generic { location: l, alu_type, ncomps, .. } if l == location => Some((alu_type, ncomps)),
+            _ => None,
+        });
+        if let Some((vty, ncomps)) = vs {
+            if !varying_fed(AluType(ty.base().0 | vty.size()), ncomps) {
+                return refuse(NOT_FED_VARYING);
+            }
+        }
+    }
+    if p.vs.attributes.iter().any(|&slot| slot < VERT_ATTRIB_GENERIC0) {
+        return refuse(NOT_FED_ATTRIBUTE);
+    }
+    Ok(())
+}
+
+/// One stage of a [`KeptProgram`]: [`BifrostStage`] in the record's
+/// memory (without `fau`, which [`BifrostStage::push`] names).
+#[derive(Clone, Copy, Debug)]
+pub struct KeptStage<'k> {
+    pub code: &'k [u8],
+    pub work_reg_count: u32,
+    pub preload: u64,
+    pub tls_size: u32,
+    pub push: &'k [BiPush],
+    pub sysvals: &'k [u32],
+    pub ubo_count: u32,
+    pub ubo: &'k [UboRow],
+    pub textures: u64,
+    pub samplers: &'k [u8],
+    pub cube_samplers: u64,
+}
+
+/// [`BifrostVertex`] in the record's memory.
+#[derive(Clone, Copy, Debug)]
+pub struct KeptVertex<'k> {
+    pub stage: KeptStage<'k>,
+    pub secondary: Option<(u32, u32, u64)>,
+    pub attributes: &'k [u8],
+    pub varyings: &'k [VsVarying],
+    pub generic_size: u32,
+}
+
+/// [`BifrostFragment`] in the record's memory.
+#[derive(Clone, Copy, Debug)]
+pub struct KeptFragment<'k> {
+    pub stage: KeptStage<'k>,
+    pub varyings: &'k [(u8, AluType)],
+    pub messages: [MessagePreload; 2],
+    pub wait_6: bool,
+    pub wait_7: bool,
+    pub outputs_written: u64,
+    pub writes_depth: bool,
+    pub writes_stencil: bool,
+    pub writes_coverage: bool,
+    pub can_discard: bool,
+    pub writes_global: bool,
+    pub sample_shading: bool,
+    pub outputs_read: u32,
+    pub blend_types: [u8; 8],
+    pub helper_threads: bool,
+}
+
+/// A [`BifrostProgram`] as the record of its program's fragment shader
+/// holds it (`MaliShader::arch7`): every slice in the record's keep
+/// extent, freed with the record when the last program holding it lets go.
+#[derive(Clone, Copy, Debug)]
+pub struct KeptProgram<'k> {
+    pub gpu_id: u32,
+    pub vs: KeptVertex<'k>,
+    pub fs: KeptFragment<'k>,
+}
+
+impl<'k> KeptProgram<'k> {
+    /// Stage `vertex` (else the fragment stage)'s sampler bindings by
+    /// descriptor index and its cube ones (`MaliShader::samplers`,
+    /// `cube_samplers`).
+    pub fn samplers(&self, vertex: bool) -> (&'k [u8], u64) {
+        let s = if vertex { &self.vs.stage } else { &self.fs.stage };
+        (s.samplers, s.cube_samplers)
+    }
+
+    /// The attribute records ([`BifrostVertex::attributes`]).
+    pub fn attribute_count(&self) -> usize {
+        self.vs.attributes.len()
+    }
+
+    /// The GL location attribute record `r` reads (its `VERT_ATTRIB_*`
+    /// slot less [`VERT_ATTRIB_GENERIC0`]; [`fed`] refuses any other).
+    pub fn attribute_location(&self, r: usize) -> Option<u8> {
+        self.vs.attributes.get(r).and_then(|s| s.checked_sub(VERT_ATTRIB_GENERIC0))
+    }
+}
+
+impl BifrostProgram {
+    /// The program copied into `keep` ([`KeptProgram`]).
+    pub fn keep<'k>(
+        &self,
+        keep: &'k Arena<'k>,
+    ) -> Result<&'k KeptProgram<'k>, crate::shaderc::online::arena::ArenaError> {
+        let stage = |s: &BifrostStage| -> Result<KeptStage<'k>, crate::shaderc::online::arena::ArenaError> {
+            Ok(KeptStage {
+                code: keep.alloc_copy(&s.code)?,
+                work_reg_count: s.work_reg_count,
+                preload: s.preload,
+                tls_size: s.tls_size,
+                push: keep.alloc_copy(&s.push)?,
+                sysvals: keep.alloc_copy(&s.sysvals)?,
+                ubo_count: s.ubo_count,
+                ubo: keep.alloc_copy(&s.ubo)?,
+                textures: s.textures,
+                samplers: keep.alloc_copy(&s.samplers)?,
+                cube_samplers: s.cube_samplers,
+            })
+        };
+        let (v, f) = (&self.vs, &self.fs);
+        let kept = KeptProgram {
+            gpu_id: self.gpu_id,
+            vs: KeptVertex {
+                stage: stage(&v.stage)?,
+                secondary: v.secondary,
+                attributes: keep.alloc_copy(&v.attributes)?,
+                varyings: keep.alloc_copy(&v.varyings)?,
+                generic_size: v.generic_size,
+            },
+            fs: KeptFragment {
+                stage: stage(&f.stage)?,
+                varyings: keep.alloc_copy(&f.varyings)?,
+                messages: f.messages,
+                wait_6: f.wait_6,
+                wait_7: f.wait_7,
+                outputs_written: f.outputs_written,
+                writes_depth: f.writes_depth,
+                writes_stencil: f.writes_stencil,
+                writes_coverage: f.writes_coverage,
+                can_discard: f.can_discard,
+                writes_global: f.writes_global,
+                sample_shading: f.sample_shading,
+                outputs_read: f.outputs_read,
+                blend_types: f.blend_types,
+                helper_threads: f.helper_threads,
+            },
+        };
+        let one: &'k [KeptProgram<'k>] = keep.alloc_copy(core::slice::from_ref(&kept))?;
+        Ok(&one[0])
+    }
 }

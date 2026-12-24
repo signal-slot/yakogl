@@ -46,7 +46,9 @@ use yakogl_mali_bi_ir::early::{FauLayout, MessagePreload};
 use super::compile_bifrost::compile_bifrost;
 use super::pan_lower_tex::{texc_txl_zero_2d, texs_txl_flags};
 use super::select_bifrost::{Idvs, Options};
-use super::{AluSrc, AluType, Builder, DefId, IoSemantics, Ix, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage};
+use super::{
+    AluSrc, AluType, Builder, DefId, IoSemantics, Ix, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+};
 use crate::shaderc::online::arena::Arena;
 
 type R<T> = Result<T, PassError>;
@@ -116,10 +118,8 @@ fn barycentric(b: &mut Builder) -> R<DefId> {
 
 /// A float look-up of texture `texture` at LOD 0 (`texs_2d_pan`).
 fn texs(b: &mut Builder, x: DefId, y: DefId, texture: u32) -> R<DefId> {
-    let ix = [
-        Ix::Set(NirIndex::DestType, AluType::FLOAT32.0 as i32),
-        Ix::Set(NirIndex::Flags, texs_txl_flags(texture, 0)),
-    ];
+    let ix =
+        [Ix::Set(NirIndex::DestType, AluType::FLOAT32.0 as i32), Ix::Set(NirIndex::Flags, texs_txl_flags(texture, 0))];
     b.intrinsic(NirIntrinsic::Texs2dPan, 0, 32, &[x, y], &ix).map_err(oom)
 }
 
@@ -195,7 +195,9 @@ pub fn build_nir(sh: &mut Shader, kept: Kept) -> R<()> {
     match kept {
         Kept::Colour => colour_nir(sh),
         Kept::DepthStencil { z, s } if z || s => zs_nir(sh, z, s),
-        Kept::DepthStencil { .. } => Err(PassError::Refused { pass: PASS, shape: "a depth/stencil preload of no plane" }),
+        Kept::DepthStencil { .. } => {
+            Err(PassError::Refused { pass: PASS, shape: "a depth/stencil preload of no plane" })
+        }
     }
 }
 
@@ -230,10 +232,8 @@ fn compile_in(a: &Arena<'_>, kept: Kept, gpu_id: u32) -> R<BifrostPreload> {
     build_nir(&mut sh, kept)?;
     let written = outputs_written(kept);
     let mut opts = Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
-    let c = compile_bifrost(&mut sh, &mut opts, None).map_err(|_| PassError::Refused {
-        pass: PASS,
-        shape: "the Bifrost compile refused a frame shader",
-    })?;
+    let c = compile_bifrost(&mut sh, &mut opts, None)
+        .map_err(|_| PassError::Refused { pass: PASS, shape: "the Bifrost compile refused a frame shader" })?;
     let textures = match kept {
         Kept::Colour => 1,
         Kept::DepthStencil { z, s } => u32::from(z) + u32::from(s),

@@ -19,12 +19,13 @@
 //! the fragment job, which the OSAL submits in that order
 //! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230).
 //!
-//! A draw's programs are compiled for the GPU at the program's first draw
-//! (feature `mali-bifrost`, src/shaderc/online/mali/snir/product_bifrost.rs)
-//! from the two stages' sources and the link's attribute map, which the
-//! records the link kept carry ([`crate::shaderc::online::backend::base_of`]),
-//! and kept a program. glLinkProgram compiles the program for Valhall as on
-//! every Mali build; its records are not drawn with here.
+//! A draw's programs are the program glLinkProgram compiled for the GPU
+//! (feature `mali-bifrost`: the Bifrost compile,
+//! src/shaderc/online/mali/snir/product_bifrost.rs), which the record of
+//! the program's fragment shader holds (`MaliShader::arch7`) for as long
+//! as the GL program does; a draw compiles nothing. No Valhall code is
+//! generated on this path: the back end turns the compile to the GPU at
+//! its bring-up (`mali_codegen::set_arch7_gpu`).
 //!
 //! A clear is taken as on arch 10: a whole one before any draw is the
 //! frame's start value, any other (scissored, masked, after a draw) the
@@ -50,6 +51,8 @@ use super::*;
 use crate::mali::arch::{Arch, Heap, Jm, JmOpen, NOT_BUILT_JM_DEPTH_ONLY, NOT_BUILT_JM_TARGETS};
 use crate::mali::jm;
 use crate::osal::mali::{OsalMaliJmHeap, OsalMaliJobKick, OSAL_QUERY_MALI_JM_HEAP};
+#[cfg(feature = "mali-bifrost")]
+use crate::shaderc::online::mali::snir::product_bifrost;
 
 /// A frame shader (the colour preload, the depth/stencil preload) the
 /// arch-7 compile refused, or one it cannot build in this build.
@@ -65,45 +68,32 @@ pub const NOT_BUILT_JM_FRAME_SHADER: &str = "mali jm: the arch-7 compile refused
 pub const NOT_BUILT_JM_INDEXED: &str =
     "mali jm: an indexed draw from an element buffer read in place (its index bounds unread) is not built yet";
 /// A program that names a uniform buffer past UBO 0 (the uniforms) and
-/// the sysvals': ES 2.0 has no uniform blocks.
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_UNIFORMS: &str =
-    "mali jm: a program naming a uniform buffer past the uniforms' and the sysvals' is not built";
-/// A stage whose arch-7 look-ups read other texture indices than the
-/// link record's sampler bindings (which the draw binds, as on arch 10),
-/// or whose record reads a cube map as six layers (`cube_layers`, the
-/// Valhall record's form of a vertex cube look-up in an ES 2.0 build).
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_SAMPLERS: &str =
-    "mali jm: a stage whose texture look-ups do not read its link record's sampler bindings is not built";
+/// the sysvals' (ES 2.0 has no uniform blocks): refused at its link by
+/// the arch-7 compile, which says what this path fills.
+#[cfg(feature = "mali-bifrost")]
+pub const NOT_BUILT_JM_UNIFORMS: &str = product_bifrost::NOT_FED_UNIFORMS;
 /// An occlusion query (ES 3.0's, and EXT_occlusion_query_boolean's): the
 /// arch-7 counters (Mesa's `panfrost_begin_query` buffer, named by the
 /// draw's DCD, pan_context.c:753-758) are not built; the arch-10 path's
 /// counter block is not allocated on the job manager.
 pub const NOT_BUILT_JM_QUERY: &str = "mali jm: an occlusion query is not built yet";
 /// A build without the arch-7 compile.
-#[cfg_attr(feature = "mali-bifrost", allow(dead_code))]
+#[cfg(not(feature = "mali-bifrost"))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
-/// A program's stage the arch-7 compile refused, or one with no source.
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_PROGRAM: &str = "mali jm: the arch-7 compile refused the program";
 /// A compiled stage that reads a sysval the job manager's draw does not
 /// fill (it fills the viewport's and the blend constants).
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_SYSVAL: &str =
-    "mali jm: a program reading a sysval other than the viewport's and the blend constants is not built";
+#[cfg(feature = "mali-bifrost")]
+pub const NOT_BUILT_JM_SYSVAL: &str = product_bifrost::NOT_FED_SYSVAL;
 /// A compiled stage's pushed word of a kind the draw does not fill.
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_PUSH: &str =
-    "mali jm: a program pushing a word other than a uniform's or a sysval's is not built";
+#[cfg(feature = "mali-bifrost")]
+pub const NOT_BUILT_JM_PUSH: &str = product_bifrost::NOT_FED_PUSH;
 /// A varying that is not a 16- or 32-bit vector at a generic location
 /// (a built-in slot).
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_VARYING: &str =
-    "mali jm: a varying other than a 16- or 32-bit vector at a generic location is not built";
+#[cfg(feature = "mali-bifrost")]
+pub const NOT_BUILT_JM_VARYING: &str = product_bifrost::NOT_FED_VARYING;
 /// A vertex input at a non-generic slot.
-#[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
-pub const NOT_BUILT_JM_ATTRIBUTE: &str = "mali jm: a vertex input other than a generic attribute is not built";
+#[cfg(feature = "mali-bifrost")]
+pub const NOT_BUILT_JM_ATTRIBUTE: &str = product_bifrost::NOT_FED_ATTRIBUTE;
 
 /// The clear quad's fragment shader on an arch-7 GPU: the clear colour
 /// from its one uniform, a highp one, as Mesa's clear shader reads it
@@ -193,8 +183,15 @@ pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> 
     // SAFETY: the context buffer, written above.
     unsafe { osal::cache_flush(g.context.cpu, g.context.size) };
     g.jm = Some(JmState { gpu_id: gpu.gpu_id, ctx, threads, open: None });
-    /* the clear quad's program, compiled through the shader back end as an
-     * application's: its draws compile it for the GPU from its sources */
+    /* every compile from now on is for this GPU: a stage's record is its
+     * reflection and glLinkProgram compiles the program with the Bifrost
+     * compile; no Valhall code is generated (src/shaderc/online/
+     * mali_codegen.rs `arch7_gpu`). No program is linked before the
+     * bring-up (`eglInitialize`) */
+    #[cfg(feature = "mali-bifrost")]
+    crate::shaderc::online::mali_codegen::set_arch7_gpu(gpu.gpu_id);
+    /* the clear quad's program, linked through the shader back end as an
+     * application's, which compiles it for the GPU */
     g.clear_program = build_clear_program(CLEAR_FS_FP32);
     Ok(())
 }
@@ -286,7 +283,7 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         return Err(FrameError::NotBuilt(NOT_BUILT_JM_DEPTH_ONLY).into());
     }
     let gpu_id = g.jm.as_ref().map_or(0, |j| j.gpu_id);
-    /* a draw's programs are compiled (or refused) before the frame is
+    /* a draw's programs are found (or refused) before the frame is
      * touched, as on arch 10 */
     if d.index_count != 0 {
         programs::check(d, gpu_id)?;
@@ -369,8 +366,7 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     }
     if quad.colour || quad.depth || quad.stencil {
         /* the clear quad (`clear_quad_draw`), its program compiled for the
-         * GPU from the clear program's sources at its first draw, as an
-         * application's */
+         * GPU at its link in the bring-up, as an application's */
         if !g.clear_program.built {
             return Err(FrameError::NotBuilt(NOT_BUILT_CLEAR_PROGRAM).into());
         }
@@ -616,7 +612,9 @@ fn submit_open(g: &mut MaliState) -> i32 {
     0
 }
 
-/// The programs: compiled for the GPU at their first draw, kept.
+/// The programs: the one glLinkProgram compiled for the GPU, from the
+/// record that holds it; the frame shaders, compiled at a frame's first
+/// need and kept.
 #[cfg(feature = "mali-bifrost")]
 mod programs {
     extern crate alloc;
@@ -632,10 +630,9 @@ mod programs {
     use crate::shaderc::online::mali::snir::io_vs;
     use crate::shaderc::online::mali::snir::preload_bifrost::{self, BifrostPreload, Kept};
     use crate::shaderc::online::mali::snir::product_bifrost::{
-        compile_pair, BiMessagePreload, BiPush, BifrostProgram, BifrostStage, VsVarying, VERT_ATTRIB_GENERIC0,
+        BiMessagePreload, BiPush, KeptProgram, KeptStage, VsVarying, VERT_ATTRIB_GENERIC0,
     };
     use crate::shaderc::online::mali::snir::AluType;
-    use crate::shaderc::online::mali_codegen::Sources;
 
     /// `VARYING_SLOT_VAR0` (shader_enums.h).
     const VARYING_SLOT_VAR0: u8 = 32;
@@ -649,52 +646,23 @@ mod programs {
         varyings: Vec<Varying>,
     }
 
-    /// A program compiled for the GPU: the compile, the tables, and the
-    /// key it was compiled for (the two records' hashes).
-    pub(super) struct Compiled {
-        key: ([u8; 32], [u8; 32]),
-        program: BifrostProgram,
+    /// A program as the frame builder reads it: the record's program, and
+    /// its tables in the frame builder's types (made at each draw from the
+    /// record, which the link compiled; nothing is compiled here).
+    pub(super) struct Compiled<'k> {
+        program: &'k KeptProgram<'k>,
         vs: Tables,
         fs: Tables,
         /// (GL location, attribute record) of each record.
         attributes: Vec<(u8, u8)>,
     }
 
-    /// The programs compiled so far. The GL core's calls are one at a
-    /// time (the back end's single-threaded contract).
-    static PROGRAMS: Global<Vec<Compiled>> = Global::new(Vec::new());
-
-    /// The draw's program, by its index in [`PROGRAMS`]: the one compiled
-    /// for its two records, or compiled now for GPU `gpu_id`.
-    fn of(d: &GlesDraw, gpu_id: u32) -> Result<usize, FrameError> {
-        use crate::shaderc::online::backend::base_of;
-        // SAFETY: the GL core's contract: null or the program's live records.
-        let (vs, fs) = unsafe { (d.vs.as_ref(), d.fs.as_ref()) };
-        let (Some(vb), Some(fb)) = (vs.and_then(base_of), fs.and_then(base_of)) else {
-            return Err(FrameError::NotBuilt(NO_MALI_PROGRAM));
-        };
-        let key = (vb.sha, fb.sha);
-        // SAFETY: the back end's single-threaded contract; no other
-        // reference to the table is live.
-        let table = unsafe { PROGRAMS.get() };
-        if let Some(k) = table.iter().position(|c| c.key == key) {
-            return Ok(k);
-        }
-        let src = Sources { vs: vb.source, fs: fb.source, map: vb.attrib_map() };
-        let compiled = crate::shaderc::online::store::with_scratch(|scratch| compile_pair(src, gpu_id, scratch))
-            .ok_or(FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM))?
-            .map_err(|e| {
-                glog_once!("mali jm: the arch-7 compile refused a program: {:?}", e);
-                /* a refusal names its shape, which the draw's refusal then
-                 * carries whole (gl_test's histogram reads it) */
-                match e {
-                    crate::shaderc::online::mali::snir::PassError::Refused { shape, .. } => FrameError::NotBuilt(shape),
-                    _ => FrameError::NotBuilt(NOT_BUILT_JM_PROGRAM),
-                }
-            })?;
-        let c = tables(key, compiled)?;
-        table.push(c);
-        Ok(table.len() - 1)
+    /// The draw's program: the one its link compiled for GPU `gpu_id`,
+    /// which the record of its fragment shader holds
+    /// (`MaliShader::arch7`). A program without one (a record of another
+    /// GPU's compile) is no program of this GPU.
+    fn of(d: &GlesDraw, gpu_id: u32) -> Result<&KeptProgram<'_>, FrameError> {
+        super::arch7_program(d).filter(|p| p.gpu_id == gpu_id).ok_or(FrameError::NotBuilt(NO_MALI_PROGRAM))
     }
 
     fn sysval(s: u32) -> Result<Sysval, FrameError> {
@@ -717,10 +685,10 @@ mod programs {
     /// (pan_cmdstream.c:1590-1651); the block's rows when the stage reads
     /// it from memory. A stage naming a uniform buffer past those two is
     /// refused ([`NOT_BUILT_JM_UNIFORMS`]: ES 2.0 has no uniform blocks).
-    fn stage_tables(s: &BifrostStage) -> Result<StageTables, FrameError> {
+    fn stage_tables(s: &KeptStage) -> Result<StageTables, FrameError> {
         let sysvals = s.sysvals.iter().map(|&v| sysval(v)).collect::<Result<Vec<_>, _>>()?;
         let mut push = Vec::new();
-        for p in &s.push {
+        for p in s.push {
             push.push(match *p {
                 BiPush::Sysval { offset } => {
                     PushWord::Sysval { sysval: usize::from(offset / 16), component: usize::from(offset % 16 / 4) }
@@ -791,11 +759,11 @@ mod programs {
         }
     }
 
-    fn tables(key: ([u8; 32], [u8; 32]), p: BifrostProgram) -> Result<Compiled, FrameError> {
+    fn tables<'k>(p: &'k KeptProgram<'k>) -> Result<Compiled<'k>, FrameError> {
         let (vs_sysvals, vs_push, vs_ubo) = stage_tables(&p.vs.stage)?;
         let (fs_sysvals, fs_push, fs_ubo) = stage_tables(&p.fs.stage)?;
         let mut vs_varyings = Vec::new();
-        for v in &p.vs.varyings {
+        for v in p.vs.varyings {
             vs_varyings.push(match *v {
                 VsVarying::Position => Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
                 VsVarying::Generic { location, alu_type, ncomps, offset } => {
@@ -807,7 +775,7 @@ mod programs {
          * type its own, the size and the count the vertex shader's
          * (`panfrost_bi_emit_varying_descs`, G/pan_cmdstream.c:2737-2824) */
         let mut fs_varyings = Vec::new();
-        for &(location, ty) in &p.fs.varyings {
+        for &(location, ty) in p.fs.varyings {
             let vs = p.vs.varyings.iter().find_map(|v| match *v {
                 VsVarying::Generic { location: l, alu_type, ncomps, offset } if l == location => {
                     Some((alu_type, ncomps, offset))
@@ -829,7 +797,6 @@ mod programs {
             attributes.push((loc, r as u8));
         }
         Ok(Compiled {
-            key,
             program: p,
             vs: Tables { sysvals: vs_sysvals, push: vs_push, ubo: vs_ubo, varyings: vs_varyings },
             fs: Tables { sysvals: fs_sysvals, push: fs_push, ubo: fs_ubo, varyings: fs_varyings },
@@ -859,7 +826,7 @@ mod programs {
 
     /// The two programs' descriptions, as the frame builder reads them
     /// (tools/mali/panfrost/tests/jm_tri.rs gives Mesa's for `pf_tri`).
-    pub(super) fn infos(c: &Compiled) -> (ProgramInfo<'_>, ProgramInfo<'_>) {
+    pub(super) fn infos<'c>(c: &'c Compiled<'_>) -> (ProgramInfo<'c>, ProgramInfo<'c>) {
         let (v, f) = (&c.program.vs, &c.program.fs);
         let vs = ProgramInfo {
             stage: Stage::Vertex,
@@ -933,8 +900,8 @@ mod programs {
         (vs, fs)
     }
 
-    /// Compile the program of `d` for GPU `gpu_id` now if it was not, so
-    /// that a refusal comes before the draw touches the frame.
+    /// The program of `d` for GPU `gpu_id`, so that a draw without one is
+    /// refused before it touches the frame.
     pub(super) fn check(d: &GlesDraw, gpu_id: u32) -> Result<(), FrameError> {
         of(d, gpu_id).map(|_| ())
     }
@@ -1060,8 +1027,8 @@ mod programs {
         Jm::end_frame_preloaded(&mut o.frame, &mut a.desc, ctx, o.clear, zs, &preload)
     }
 
-    /// The draw of `d` into the open frame `o`, its program compiled for
-    /// GPU `gpu_id` at its first draw.
+    /// The draw of `d` into the open frame `o`, its program the one its
+    /// link compiled for GPU `gpu_id`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
@@ -1072,35 +1039,20 @@ mod programs {
         a: &mut Arenas,
         vary: &mut Pool,
     ) -> Result<(), FrameError> {
-        let k = of(d, gpu_id)?;
-        // SAFETY: the back end's single-threaded contract; `of` holds no
-        // reference into the table any more.
-        let c = &unsafe { PROGRAMS.get() }[k];
-        let (mut vi, mut fi) = infos(c);
+        let c = tables(of(d, gpu_id)?)?;
+        let (mut vi, mut fi) = infos(&c);
         /* each stage's texture and sampler tables: index i holds the
-         * texture of the link record's sampler binding i (arch 10's
-         * `stage_textures`, the GL program's bindings in declaration
-         * order); the arch-7 look-ups must read exactly those indices */
-        for (vertex, info, used) in
-            [(true, &mut vi, c.program.vs.stage.textures), (false, &mut fi, c.program.fs.stage.textures)]
-        {
-            let n = super::sampler_bindings(d, vertex).len() as u32;
-            if 64 - used.leading_zeros() != n || used != (1u64 << n) - 1 {
-                return Err(FrameError::NotBuilt(NOT_BUILT_JM_SAMPLERS));
-            }
-            // SAFETY: as in `sampler_bindings`.
-            let layered = unsafe { (if vertex { d.vs } else { d.fs }).as_ref() }
-                .and_then(MaliShader::of)
-                .is_some_and(|r| r.cube_layers != 0);
-            if layered {
-                return Err(FrameError::NotBuilt(NOT_BUILT_JM_SAMPLERS));
-            }
+         * texture of the sampler binding the compile named for index i
+         * (`KeptStage::samplers`, which `stage_textures` binds), as Mesa
+         * binds `SamplerUnits[i]` there */
+        for (info, stage) in [(&mut vi, &c.program.vs.stage), (&mut fi, &c.program.fs.stage)] {
+            let n = stage.samplers.len() as u32;
             info.texture_count = n;
             info.sampler_count = n;
             info.info.samples_texture = n != 0;
         }
-        let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.vs.stage.code, vi)?;
-        let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &c.program.fs.stage.code, fi)?;
+        let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.vs.stage.code, vi)?;
+        let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,

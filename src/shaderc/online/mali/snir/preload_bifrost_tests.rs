@@ -68,8 +68,12 @@ fn the_frame_shaders_are_mesa_s() {
             failures.push(format!("{name}: the NIR is not Mesa's:\n{nir}"));
             continue;
         }
-        let mut opts =
-            Options { gpu_id: G31, idvs: Idvs::None, outputs_written: outputs_written(kept), fau: FauLayout::default() };
+        let mut opts = Options {
+            gpu_id: G31,
+            idvs: Idvs::None,
+            outputs_written: outputs_written(kept),
+            fau: FauLayout::default(),
+        };
         let mut prints = Vec::new();
         let c = match compile_bifrost(&mut sh, &mut opts, Some(&mut prints)) {
             Ok(c) => c,

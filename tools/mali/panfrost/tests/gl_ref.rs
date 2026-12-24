@@ -22,7 +22,9 @@
 //! message preloads, varyings) is compared too; their bytes are not walked.
 //!
 //! A scene the GL path refuses names its refusal in [`REFUSED`], the
-//! whole string; one this driver cannot draw is in [`NOT_DRIVEN`].
+//! whole string (a draw's refusal, or the arch-7 compile's at the link,
+//! which the program's info log names); one this driver cannot draw is in
+//! [`NOT_DRIVEN`].
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_ref`
 
@@ -81,14 +83,20 @@ fn the_gl_path_builds_mesa_s_frames() {
             continue;
         }
         let k0 = mock_g31::with(|m| m.kicks.len());
+        let refused = REFUSED.iter().find(|(n, _)| *n == scene.name).map(|(_, w)| *w);
         let r = match gl_scene::run(&sdir, &scene) {
             Ok(r) => r,
+            /* a program the arch-7 compile refuses fails its link, the
+             * refusal named in the info log */
+            Err(e) if refused.is_some_and(|w| e.starts_with("link: ") && e.contains(w)) => {
+                println!("{}: refused at its link as listed: {e}", scene.name);
+                continue;
+            }
             Err(e) => {
                 failures.push(format!("{}: did not run: {e}", scene.name));
                 continue;
             }
         };
-        let refused = REFUSED.iter().find(|(n, _)| *n == scene.name).map(|(_, w)| *w);
         if r.lost != 0 {
             failures.push(format!("{}: work lost {}", scene.name, r.lost));
             continue;

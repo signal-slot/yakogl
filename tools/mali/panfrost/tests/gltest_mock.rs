@@ -11,16 +11,21 @@
 
 use std::process::Command;
 
-/// The verdict lines of `pf_gltest --mock <cases>`, as (case, verdict word,
-/// the rest).
-fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
+/// What `pf_gltest --mock <cases>` printed.
+fn run(cases: &[u32]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_pf_gltest"))
         .arg("--mock")
         .args(cases.iter().map(u32::to_string))
         .args(["--timeout", "120"])
         .output()
         .expect("pf_gltest runs");
-    let text = String::from_utf8_lossy(&out.stdout);
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The verdict lines of `pf_gltest --mock <cases>`, as (case, verdict word,
+/// the rest).
+fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
+    let text = run(cases);
     text.lines()
         .filter_map(|l| l.strip_prefix("pf_gltest: verdict case "))
         .map(|l| {
@@ -93,4 +98,29 @@ fn an_occlusion_query_is_refused_whole() {
     assert_eq!(v.len(), 1);
     let (_, word, why) = &v[0];
     assert_eq!((word.as_str(), why.as_str()), ("REFUSED", "draw: mali jm: an occlusion query is not built yet"));
+}
+
+/// 90 (`churn`): 1000 programs created, compiled, linked, drawn once and
+/// deleted. Each link compiles its program for the G31 (the Bifrost
+/// compile, kept in the program's fragment record) and no Valhall code
+/// is made; every cycle links and draws, and the compiler's keep region
+/// holds at the end what it held at the start: each program's record is
+/// freed with the program. The pixels are the GPU's, which the mock does
+/// not run, so the verdict is FAIL at the first pixel check.
+#[test]
+fn churn_links_and_draws_every_program_and_frees_them() {
+    let text = run(&[90]);
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix("gl_test: churn: 1000 cycles, "))
+        .unwrap_or_else(|| panic!("no churn summary in:\n{text}"));
+    assert!(line.starts_with("0 refused; "), "churn: {line}");
+    let held = line.split_once("keep held ").and_then(|(_, r)| r.split_once(" (")).map(|(h, _)| h);
+    let (start, end) = held.and_then(|h| h.split_once(" -> ")).unwrap_or_else(|| panic!("churn: {line}"));
+    assert_eq!(start, end, "churn: the keep region holds more after the cycles: {line}");
+    let verdict = text
+        .lines()
+        .find_map(|l| l.strip_prefix("pf_gltest: verdict case 90 churn: "))
+        .unwrap_or_else(|| panic!("no verdict in:\n{text}"));
+    assert!(verdict.starts_with("FAIL rc -1, first bad check 1 "), "case 90: {verdict}");
 }

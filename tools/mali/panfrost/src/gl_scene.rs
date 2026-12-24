@@ -5,7 +5,7 @@
 //! same GL calls in the same order for the arguments a scene gives, so the
 //! frame the library's arch-7 path builds (src/mali/backend_jm.rs, the
 //! frame of src/mali/jm/, the programs our Bifrost compile made at their
-//! first draw) can be walked and compared with Mesa's own frame of the
+//! link) can be walked and compared with Mesa's own frame of the
 //! scene (tests/gl_ref.rs). The OSAL is whatever is installed.
 //!
 //! gl_ref.py's defaults and rules, read from tools/mali/gl_ref.py: a 64x64

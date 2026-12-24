@@ -345,7 +345,7 @@ pf_gl [--pf-tri]
 A GL program on the G31 through the library alone: EGL and the GL calls,
 the back end's arch-7 path (`src/mali/backend_jm.rs`, the frame of
 `src/mali/jm/`), the programs compiled for the G31 by our Bifrost compile
-at their first draw (feature `mali-bifrost`) and this crate's OSAL. No
+at their link (feature `mali-bifrost`) and this crate's OSAL. No
 Mesa. The default is tools/mali/panthor's `panthor-gl` default program:
 a 64x64 FBO cleared blue, two red triangles over the left half,
 `glReadPixels`; it expects red 2048, blue 2048, other 0, misplaced 0.

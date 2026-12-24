@@ -98,7 +98,7 @@ use crate::osal::mali::{
     OSAL_QUERY_MALI_THREADS, OSAL_QUERY_MALI_TILER_HEAP,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_MEM_GPU_EXEC};
-use crate::shaderc::online::mali::{MaliShader, Table};
+use crate::shaderc::online::mali::{Arch7Program, MaliShader, Table};
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOTSUP};
 use core::ffi::c_void;
@@ -1685,8 +1685,11 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
         give_back(&vs, &fs);
         return Err("u_color is not the fragment stage's dwords 0..3");
     }
-    let location = match MaliShader::of(&vs).map(|r| r.attributes) {
-        Some(&[(loc, 0)]) => loc,
+    /* an arch-7 program's attribute records are its own */
+    let arch7 = MaliShader::of(&fs).and_then(|r| r.arch7).map(|p| (p.attribute_count(), p.attribute_location(0)));
+    let location = match (arch7, MaliShader::of(&vs).map(|r| r.attributes)) {
+        (Some((1, Some(loc))), _) => loc,
+        (None, Some(&[(loc, 0)])) => loc,
         _ => {
             give_back(&vs, &fs);
             return Err("the vertex shader does not read one attribute as its record 0");
@@ -2309,6 +2312,11 @@ fn add_gl_draw(
 /// list, its one [`MaliShader::sampler`]); empty for a shader that samples
 /// nothing.
 fn sampler_bindings(d: &GlesDraw, vertex: bool) -> &[u8] {
+    /* an arch-7 program keeps both stages' in its fragment shader's
+     * record */
+    if let Some(p) = arch7_program(d) {
+        return p.samplers(vertex).0;
+    }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: the draw's records are null or live past the draw
     // (`programs`).
@@ -2318,6 +2326,15 @@ fn sampler_bindings(d: &GlesDraw, vertex: bool) -> &[u8] {
     } else {
         r.samplers
     }
+}
+
+/// The program compiled for an arch-7 Mali at the draw's link: the one
+/// its fragment shader's record holds (`MaliShader::arch7`); None on
+/// arch 10, whose records hold their own code.
+pub(super) fn arch7_program(d: &GlesDraw) -> Option<&Arch7Program<'_>> {
+    // SAFETY: the draw's records are null or live past the draw
+    // (`programs`).
+    unsafe { d.fs.as_ref() }.and_then(MaliShader::of).and_then(|r| r.arch7)
 }
 
 /// The GL core's binding of sampler binding `binding` of the draw's
@@ -2704,8 +2721,11 @@ fn stage_texture(
     }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: as in `sampler_bindings`.
-    let (cubes, layered) =
-        unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers));
+    let (cubes, layered) = match arch7_program(d) {
+        /* an arch-7 look-up reads a cube as a cube */
+        Some(p) => (p.samplers(vertex).1, 0),
+        None => unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers)),
+    };
     let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
     let tex = if bit(cubes) && bind.is_none_or(|t| t.incomplete != 0) {
         black_texture(bind, true, data)?
