@@ -8,9 +8,10 @@ usage: tools/check_live_tests.py --split [--no-default-features] <features>
        tools/check_live_tests.py --same [<feature>...]
 
 <features> is one cargo feature list ("host-test,gpu-vivante"; "" for none).
---split prints one line per root target (tests/<name>.rs), `live <name>` or
-`empty <name>`: empty are the targets whose file starts with a crate-level
-`#![cfg(...)]` that is false for the feature set, live every other one. A
+--split prints one line per root target (tests/<name>.rs, or tests/<name>/main.rs
+for a target of several modules), `live <name>` or `empty <name>`: empty are
+the targets whose root file starts with a crate-level `#![cfg(...)]` that is
+false for the feature set, live every other one. A
 whole-suite test row builds the live ones (tools/check.sh,
 live_test_targets). --count prints one line per feature set.
 
@@ -68,7 +69,8 @@ the same when any of them:
   build script's alone, no target can name it), takes code in with
   `include!` or `extern crate`, or names `OUT_DIR`;
 - declares `mod <name>;` with no `#[path]` outside the target's own file
-  (where it is tests/<name>.rs or tests/<name>/mod.rs, one of the two), or
+  (where it is <name>.rs or <name>/mod.rs beside that file, one of the
+  two), or
   a `#[path]` that is indented
   (inside an inline module, where the path reads otherwise), or one whose
   file cannot be read.
@@ -277,14 +279,24 @@ def dead(path, feats):
 
 
 def targets(root):
+    """The names of the targets cargo finds in tests/: each tests/<name>.rs
+    and each directory with a main.rs (a target of several modules)."""
     d = os.path.join(root, "tests")
-    return sorted(f[:-3] for f in os.listdir(d) if f.endswith(".rs") and os.path.isfile(os.path.join(d, f)))
+    return sorted({f[:-3] for f in os.listdir(d) if f.endswith(".rs") and os.path.isfile(os.path.join(d, f))} |
+                  {f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f, "main.rs"))})
+
+
+def root_file(root, name):
+    """The file a target's crate starts at: tests/<name>.rs, or
+    tests/<name>/main.rs."""
+    f = os.path.join(root, "tests", name + ".rs")
+    return f if os.path.isfile(f) else os.path.join(root, "tests", name, "main.rs")
 
 
 def other_targets(root):
     """True when the package may have targets besides its library and
-    tests/*.rs, or names its tests itself: `--lib --test ...` would then not
-    be what a bare `cargo test` builds."""
+    those of tests/ (targets()), or names its tests itself: `--lib --test
+    ...` would then not be what a bare `cargo test` builds."""
     try:
         import tomllib
         with open(os.path.join(root, "Cargo.toml"), "rb") as f:
@@ -303,9 +315,11 @@ def other_targets(root):
         for e in os.listdir(ex):
             if e.endswith(".rs") or os.path.isfile(os.path.join(ex, e, "main.rs")):
                 return True
+    # a target both as tests/<name>.rs and tests/<name>/main.rs: cargo
+    # refuses the package, and which file is the root cannot be told
     d = os.path.join(root, "tests")
-    # a directory with a main.rs is a target too, and this tool reads files only
-    return any(os.path.isfile(os.path.join(d, e, "main.rs")) for e in os.listdir(d))
+    return any(os.path.isfile(os.path.join(d, e, "main.rs")) and os.path.isfile(os.path.join(d, e + ".rs"))
+               for e in os.listdir(d))
 
 
 def split(root, features, default):
@@ -318,7 +332,7 @@ def split(root, features, default):
     feats = None if table is None else closure(asked, table if "default" in table else dict(table, default=[]), always, deps)
     if feats is None or other_targets(root):
         return names, []
-    gone = {t for t in names if dead(os.path.join(root, "tests", t + ".rs"), feats)}
+    gone = {t for t in names if dead(root_file(root, t), feats)}
     return [t for t in names if t not in gone], sorted(gone)
 
 
@@ -361,13 +375,13 @@ MOD_DECL = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]
 
 
 def same_code(root, name, crates, always=()):
-    """True when tests/<name>.rs compiles to the same code in every feature
+    """True when target <name> (root_file) compiles to the same code in every feature
     set that turns the features of `always` on (the reading of --same,
     above)."""
     on = re.compile(r'\bfeature\s*=\s*"(?:%s)"' % "|".join(sorted(re.escape(f) for f in always))) if always else None
     word = re.compile(r'\b(?:%s)\b' % "|".join(sorted(re.escape(c) for c in crates))) if crates else None
     real_root = os.path.realpath(root)
-    first = os.path.join(root, "tests", name + ".rs")
+    first = root_file(root, name)
     todo, seen = [first], set()
     while todo:
         named = todo.pop()
@@ -398,10 +412,11 @@ def same_code(root, name, crates, always=()):
                 if pending is not None:
                     todo.append(os.path.join(os.path.dirname(path), pending))
                 elif named == first:
-                    # the crate root's own: tests/<mod>.rs or tests/<mod>/mod.rs
+                    # the crate root's own: <mod>.rs or <mod>/mod.rs beside it
                     mod = re.search(r'mod\s+([A-Za-z_][A-Za-z0-9_]*)', line).group(1)
-                    files = [f for f in (os.path.join(root, "tests", mod + ".rs"),
-                                         os.path.join(root, "tests", mod, "mod.rs")) if os.path.isfile(f)]
+                    here = os.path.dirname(first)
+                    files = [f for f in (os.path.join(here, mod + ".rs"),
+                                         os.path.join(here, mod, "mod.rs")) if os.path.isfile(f)]
                     if len(files) != 1:
                         return False
                     todo.append(files[0])

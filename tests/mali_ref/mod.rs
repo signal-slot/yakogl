@@ -311,7 +311,14 @@ pub fn route_without_loop_cap(vs_src: &str, fs_src: &str) -> Option<Route> {
 
 fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
     /* the compiler's scratch arena and record cache are process-wide, and
-     * the test harness runs tests on threads: one pair at a time */
+     * the test harness runs tests on threads: one pair at a time. The
+     * library's re-entrant lock first (every compile takes it inside), so
+     * that a test that holds it around its own compiles (a target of many
+     * modules in one process, issue #33182) and this pair take their locks
+     * in one order, and the forget below never runs beside another thread's
+     * compile */
+    #[cfg(feature = "host-test")]
+    let _serial = yakogl::shaderc::online::store::test_lock();
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();

@@ -261,6 +261,10 @@ has "a change of tests/gc_layout.rs: its target runs in other orders" '^check.sh
 out=$(plan tests/common/gc_scenes.rs)
 has "a change of a harness file: the targets that pull it in run in other orders" \
   '^check.sh: order runs .*: (.* )?gc_scene_kicks_depth_tpu( |$)' "$out"
+part=$(git ls-files 'tests/mali_snir/*.rs' | grep -v '/main\.rs$' | head -1)
+out=$(plan "$part")
+has "a change of a module of a target of several modules ($part): that target runs in other orders" \
+  '^check.sh: order runs .*: (.* )?mali_snir( |$)' "$out"
 out=$(plan docs/README.md)
 hasnt "a change of a document: no order run" '^check.sh: order runs' "$out"
 
