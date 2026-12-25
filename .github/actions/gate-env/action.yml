@@ -83,5 +83,6 @@ runs:
     - name: the machine is warm for the next job (what the next job's warm check reads)
       if: inputs.warm-check == 'after'
       shell: bash
-      # the layout records this job's commit as the image's generation
+      # the layout records this job's commit as the image's generation, with the
+      # hash of tools/cts/deps.toml it was built from (gate-warm-check.sh --stamp)
       run: tools/env/gate-warm-check.sh --stamp "$GITHUB_SHA"
