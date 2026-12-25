@@ -53,8 +53,8 @@ fn word_prop(ctx: &mut Ctx) {
                     set_opcode(&mut i, opc::MOV_I32);
                 }
                 if let Some(Some(srcs)) = collects.get(i.src[0].value as usize) {
-                    for d in 0..i.dest.len() {
-                        out.push(new(opc::MOV_I32, &[i.dest[d]], &[srcs[d]]));
+                    for (d, dst) in i.dest.iter().enumerate() {
+                        out.push(new(opc::MOV_I32, &[*dst], &[srcs[d]]));
                     }
                     continue;
                 }
@@ -141,11 +141,11 @@ fn entry_bytes_as_word(e: &Entry, swizzle: Swizzle) -> Index {
             return NULL;
         }
         bytes[0] = byte_of(word);
-        for i in 1..4 {
-            if !is_word_equiv(e.bytes[bytes[i] as usize], word) {
+        for b in bytes.iter_mut().skip(1) {
+            if !is_word_equiv(e.bytes[*b as usize], word) {
                 return NULL;
             }
-            bytes[i] = byte_of(e.bytes[bytes[i] as usize]);
+            *b = byte_of(e.bytes[*b as usize]);
         }
         if bytes.iter().any(|&b| b > 3) {
             return NULL;
@@ -296,9 +296,9 @@ fn chase_add_vec(i: &Instr, ht: &mut Table) -> Option<Instr> {
         _ => unreachable!(),
     };
     let mut e = EMPTY;
-    for b in 0..4 {
-        if bytes[b].ty != IndexType::Register {
-            e.bytes[b] = bytes[b];
+    for (slot, byte) in e.bytes.iter_mut().zip(bytes.iter()) {
+        if byte.ty != IndexType::Register {
+            *slot = *byte;
         }
     }
     let progress = chase_bytes(&mut e, ht);

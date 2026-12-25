@@ -1155,10 +1155,10 @@ fn pack_clause(
     }
     let mut st = TupleState { staging_register: 0 };
     let mut ins = [PackedTuple::default(); 8];
-    for i in 0..n {
+    for (i, slot) in ins.iter_mut().enumerate().take(n) {
         let prev = if i == 0 { n } else { i } - 1;
         let at = Loc { tuple: Some(i), ..at };
-        ins[i] = pack_tuple(&mut st, &clause.tuples[i], &clause.tuples[prev], i == 0, target, at)?;
+        *slot = pack_tuple(&mut st, &clause.tuples[i], &clause.tuples[prev], i == 0, target, at)?;
     }
     let ec0p = ec0_packed(n);
     let mut constant_count = usize::from(clause.constant_count);
