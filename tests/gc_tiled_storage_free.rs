@@ -66,7 +66,7 @@ struct Platform {
     allocated: u64,
     freed: u64,
     /// Allocations in the data heap, where a tiled copy is made
-    /// (tiled_copy.rs `refresh`, `heap_data()`).
+    /// (where the old twin's `refresh` allocated).
     data_allocated: u64,
     /// Bytes live, every heap (the X2's one carve-out holds them all), and
     /// their high-water.
