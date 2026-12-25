@@ -73,7 +73,9 @@
 # An <img-dir> whose images were built the other way is refused, exit 2 ("use
 # a fresh directory"): the images of one directory are all of one kind.
 # --run reads the .config files (base's and the rows' links to it) and
-# writes <out-dir>/image-variant.txt:
+# writes <out-dir>/rows-file.txt (the <table>, relative to the checkout, which
+# tools/cts/ok3572-tree-slice.py names in the slice's scope line) and
+# <out-dir>/image-variant.txt:
 # variant=snir and CONFIG_YAKOGL_MALI_SHADER_NIR=y for such images, variant=
 # and =n for the default ones (=unknown, variant=, when no image has a
 # .config); it prints which image it runs. A resume into an <out-dir> whose
@@ -317,6 +319,14 @@ ok_run() {
 			echo "# ok3572-deqp-images.sh --run: the image that ran, from $img/*/zephyr/.config"
 			ok_variant_lines "$nir"
 		} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
+		# the table that was read: the slice writer names it in its scope line
+		local tabrel
+		tabrel=$(realpath -m -- "$table")
+		tabrel=${tabrel#"$repo"/}
+		# a table outside tools/cts (a scratch copy) leaves no file: the writer's default
+		case $tabrel in
+		tools/cts/*.txt) echo "$tabrel" > "$out/rows-file.txt" || rdie "cannot write $out/rows-file.txt" ;;
+		esac
 	fi
 	local bsh=${OK3572_BOARD_SH:-$repo/tools/board.sh}
 	local cf=

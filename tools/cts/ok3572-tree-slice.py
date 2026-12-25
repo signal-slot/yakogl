@@ -28,6 +28,12 @@ gets slice.txt (board=ok3572, set=gles2, commit, date, result=cases,
 scope=rows ...) and cases.tsv (`slices.py cases`), then `slices.py check` and
 `mali-slice-redact.py` run on it.
 
+The rows file the rows came from (tools/cts/mali-gles2-tree.txt, or another
+table such as tools/cts/ok3572-ms4-tree.txt) is named in the scope line:
+--rows-file FILE (a tools/cts/*.txt path), else RECORDS_DIR/rows-file.txt
+(written by `ok3572-deqp-images.sh --run`), else tools/cts/mali-gles2-tree.txt.
+Records naming two files together: exit 2.
+
 --rows names the rows the part must cover (default: the rows found in the
 records). A row with no usable capture (none, noboot, or a best capture with
 no result line) is named on stderr and the exit code is 1; its file is not
@@ -80,6 +86,7 @@ def main(argv):
     ap.add_argument("--date", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--rows", help="comma-separated labels the part must cover")
+    ap.add_argument("--rows-file", help="the table the rows came from, tools/cts/<name>.txt")
     ap.add_argument("records", nargs="+")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[0-9a-f]{40}", a.commit):
@@ -93,6 +100,25 @@ def main(argv):
         die("the records are of different images (image-variant.txt): %s; one slice holds one variant"
             % ", ".join("%s variant=%s" % (d, v) for d, v in variants.items()))
     variant = next(iter(variants.values()))
+    rf = {}
+    for d in a.records:
+        try:
+            lines = [l.strip() for l in open(os.path.join(d, "rows-file.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")]
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            die("%s/rows-file.txt: %s" % (d, e.strerror))
+        if len(lines) != 1:
+            die("%s/rows-file.txt: want one line, the table's path" % d)
+        rf[d] = lines[0]
+    if a.rows_file:
+        rows_file = a.rows_file
+    elif len(set(rf.values())) > 1:
+        die("the records ran rows files of different names (rows-file.txt): %s" % ", ".join("%s: %s" % kv for kv in rf.items()))
+    else:
+        rows_file = next(iter(rf.values()), "tools/cts/mali-gles2-tree.txt")
+    if not re.fullmatch(r"tools/cts/[A-Za-z0-9_.-]+\.txt", rows_file):
+        die("the rows file must be tools/cts/<name>.txt, not %s" % rows_file)
     name = os.path.basename(os.path.normpath(a.out))
     want = "%s-ok3572-gles2-%s-%s" % (a.date, a.part, a.commit[:8]) + ("-" + variant if variant else "")
     if name != want:
@@ -134,8 +160,8 @@ def main(argv):
             "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
             "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
             + (["variant=" + variant] if variant else []) + [
-            "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
-            % (" ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
+            "scope=rows %s of %s, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
+            % (" ".join(taken), rows_file, ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode
