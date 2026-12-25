@@ -207,7 +207,7 @@ one); an open gap is a change to a file that this note does not make.
 | G2 | The DK's default `run` was the typed route, which writes the console, and the verdict line names `boot=uboot-sd`, which was not in the DK's `BOOTS` | `tools/board.sh` | **closed** by `18d061ecd`: `uboot-sd` is the first of `BOOTS` (`:840`), so the default; `BOARD_BOOT=uboot-mmc` keeps the typed route |
 | G3 | Three verdict-line shapes; `resets=` and `record=` absent on the DK's lines because nothing decoded the image's `yk-record:` lines | `tools/board-stm32mp2.sh`, `tools/board-stm32mp2-uboot.sh` | **closed**: `fd97eb027` (typed runner), `42d93d33a` (env-armed runner). The two runners still print different verdict variants (section 4); board.sh prints none of its own for the DK |
 | G4 | `tally` and `diff` were not DK verbs in board.sh; `tree` is refused for the DK | `tools/board.sh`, `tools/board/stm32mp257f-dk.sh` | **closed for `uboot-sd`** (plan item p10-tally-diff): `tally <rundir>` runs `tools/board-stm32mp2.sh tally <rundir>` and `diff <a> <b>` runs `tools/cts/mp2-p9-diff.py --baseline <a> <b>` (a directory means its `results.tsv`), both host-only (`mp2_hostread`: no lease, no board). The typed routes (`uboot-mmc`, `uboot-tftp`) still refuse both ("not a BOARD_BOOT=... verb", rc 2). `tree` passes the verb gate on every DK backend and then dies with rc 2 (`cmd_tree`, `tools/board/lib/tree.sh`): the DK's dEQP and gl_test sweeps are still driven by `tools/cts/mp2-deqp-sweep.sh` and `tools/cts/mp2-gltest-shards.py` |
-| G5 | The counted default has no `run`-like verb: `default <image> N` reboots nothing and reads nothing; the reboot, the N-boot console scan and the come-back check are `tools/mp2s_session.sh`, `tools/mp2s_console_watch.py`, `tools/mp2s_record_check.py` and `tools/mp2s_comeback.sh`, none called from board.sh. Its proof is one session, not a row | `tools/board.sh`, `tools/board-stm32mp2-standalone.sh` | open; the counted default is still no row. Nothing in the tree records a session of it through the mp2s tools, so its proof is not yet shown |
+| G5 | The counted default has no `run`-like verb: `default <image> N` reboots nothing and reads nothing; the reboot, the N-boot console scan and the come-back check are `tools/mp2s_session.sh`, `tools/mp2s_console_watch.py`, `tools/mp2s_record_check.py` and `tools/mp2s_comeback.sh`, none called from board.sh. Its proof is one session, not a row | `tools/board.sh`, `tools/board-stm32mp2-standalone.sh` | **shown** by one P10 board session: `default <image> 2`, then `mp2s_console_watch.py scan`, `mp2s_record_check.py --count 2`, `mp2s_comeback.sh` and `nodefault` all passed (the session's raw records are under `records/stm32mp257f-dk/`, gitignored). The counted default is still no row and no board.sh verb; its walk stays those tools, in that order |
 | G6 | `not_back` left the board to a person, and the runner's NEEDS A PERSON line did not say what comes next | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a`: the line names `resource:stm32mp257f-dk-reset`, a single power-cycle, `disarm`, `status`, BL2's `Reset reason:` (`:1470`) |
 | G7 | The runners' headers disagreed on the card's device name; a comment only, the code goes by `device/type` | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a` (`:164-172`, `:887-903`), together with a print-only restore |
 | G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G5 moves (G4's tally and diff are pinned by it; the sign-off runs showed the stubs' verdict-line shape matches the real one, so no case was found missing for `uboot-sd` `run`); the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
@@ -216,8 +216,7 @@ one); an open gap is a change to a file that this note does not make.
 | G11 | `tools/board-stm32mp2.sh` had no console-from-file mode (`BOARD_UART=file:<path>`, `BOARD_CONSOLE_LOG`), so on the farm, where the DK's console is a leased serial resource and not a bridge on the host, every DK run was blind (`MP2_NO_CONSOLE=1`) and never a row | `tools/board-stm32mp2.sh` | **closed** by `af8ff04d5` (`:628-700`); a fatal-error reset is also no clean end there. Run on the board: the gl_test set and the dEQP-GLES2 shards of step 5 (slices under `tools/cts/log/2026-12-15-mp2-gltest-2f540d98/` and `tools/cts/log/*-mp2-gles2-2f540d98-*`) read the leased console from a file and every shard printed a row (`boot_verdict=complete`, `result=record:...`), none `blind` |
 
 What is still open is in files outside this note (`tree` of G4, G8 and the typed
-route's flag of G9, in `tools/board.sh` and `tools/board/selftest/stm32mp257f-dk_selftest.sh`) and G5, which is
-the P10 session's.
+route's flag of G9, in `tools/board.sh` and `tools/board/selftest/stm32mp257f-dk_selftest.sh`). G5 is shown by a P10 session, as a walk of the mp2s tools and not as a row.
 
 ## 6. The order of the board sessions
 
@@ -238,7 +237,7 @@ first.
 3. **The hang trial**: `run --expect-watchdog` with the `mp2_hello` hang build
    (`verdict=watchdog_reset`; the board must be back in about 32 s plus
    Linux's boot).
-4. **The counted default**, once, with a P10 image: `default <image> 2`,
+4. **The counted default**, once, with a P10 image. Its prerequisites: `BOARD_BOOT=sd-default tools/board.sh stm32mp257f-dk install` has been run first (`default` refuses with "not installed ... install first" otherwise), and no `yako_*` (or `mp2z_*`) U-Boot environment variable exists (`default` refuses with "a one-shot is armed or left over"), so the env-armed hook of step 2 is uninstalled (`BOARD_BOOT=uboot-sd ... uninstall`) or was never installed before this step. Then `default <image> 2`,
    `systemctl reboot` by the session, the console read for both image boots
    and the third (Linux), `mp2s_console_watch.py scan`, `mp2s_record_check.py
    --count 2`, `mp2s_comeback.sh --before-boot-id`, `nodefault`, `uninstall`,
@@ -268,7 +267,7 @@ once through the reset resource; run `disarm` and `status`; read BL2's
   lifetime ended a run. The dEQP failures are shader results (the arithmetic
   class of `docs/notes/stm32mp257f-dk-p9.md` section 6), not boot or runner
   failures. No slice or session report available to this note covers the
-  hang trial, the counted default or the undo walk; they stay as not shown
+  hang trial or the undo walk; they stay as not shown
   until a slice or a commit message says otherwise. The env-armed one-shot
   had run has run on the board for
   P6-P9 before (`docs/notes/stm32mp257f-dk-bringup.md`, "Board verdicts";
