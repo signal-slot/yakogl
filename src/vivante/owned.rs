@@ -54,7 +54,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::tiled_texels::{tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
-use crate::backend::{gles_texfmt_bytes, GlesTextureBind, GLES_TEXFMT_R32F};
+use crate::backend::{gles_texfmt_bytes, GlesTextureBind};
 
 /// The horizontal padding of every level of an owned texture: 16, Mesa's
 /// `rs_align` TILED layout, sampled under HALIGN SIXTEEN. The one place that
@@ -90,14 +90,14 @@ pub fn set_enabled(on: bool) -> bool {
 /// (the vertex stage reads no linear texture), with no tiled copy made per
 /// draw (docs/notes/gc-terrain-tiled-copy.md).
 ///
-/// Not owned: a block format; and a 2D texture, cube or 2D array of
-/// `GLES_TEXFMT_R32F`. The last is the class the GL core stores every depth
-/// texture in, and the question does not say whether the texels are depth:
-/// a depth texture's texels are written and resolved linear (ds_cache.rs,
-/// depth_sample.rs), so until the question can tell the two apart a GL_R32F
-/// texture of those types stays linear with it (and a vertex stage that
-/// samples one still gets `tiled_copy`'s copy). A 3D texture is never
-/// depth, and takes R32F.
+/// Not owned: a block format. A `GLES_TEXFMT_R32F` texture is owned like
+/// any other colour texture: a GL_R32F colour cube, 2D array or 2D texture
+/// is one TILED resource (and a vertex stage samples it from there, with no
+/// `tiled_copy`). R32F is also the class the GL core stores every depth
+/// texture in, whose texels are written and resolved linear (ds_cache.rs,
+/// depth_sample.rs); the question cannot tell the two apart, and need not:
+/// the GL core never asks it about a depth or depth-stencil texture
+/// (`gl::texture::owned_layout_of`), whose storage stays its linear chain.
 ///
 /// The answer reads only its arguments, so it is the same for the
 /// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
@@ -107,15 +107,7 @@ pub fn layout_of(type_: u8, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8)
     if super::texture::is_block_format(texfmt) {
         return None;
     }
-    let bpp = gles_texfmt_bytes(texfmt);
-    let owned = match kind {
-        Kind::Tex2D | Kind::Cube | Kind::Array2D => texfmt != GLES_TEXFMT_R32F,
-        Kind::Tex3D => true,
-    };
-    if !owned {
-        return None;
-    }
-    owned_layout(kind, bpp, w, h, layers, levels, PAD_X)
+    owned_layout(kind, gles_texfmt_bytes(texfmt), w, h, layers, levels, PAD_X)
 }
 
 /// The layout of the storage binding `b` names, laid out by [`layout_of`]
