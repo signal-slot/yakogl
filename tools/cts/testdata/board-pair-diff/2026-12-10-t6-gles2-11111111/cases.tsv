@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# fixture of board-pair-diff-selftest.sh
+case	status	value	detail
+p.x	Pass	-	-
+p.y	Pass	-	-
+p.z	Pass	-	-
