@@ -401,6 +401,9 @@ struct VsRun {
     ubo: UboLayout,
     /// (record, `VERT_ATTRIB_*` slot) of each attribute load.
     loads: Vec<(u32, u8)>,
+    /// (record, `VERT_ATTRIB_*` slot) of each input variable the link
+    /// numbered ([`numbered_inputs`]).
+    inputs: Vec<(u32, u8)>,
     /// The sampler bindings by descriptor index, and the cube ones.
     samplers: (Vec<u8>, u64),
 }
@@ -434,6 +437,7 @@ fn run_vertex<'a>(
         }
         let ubo = select::ubo_layout(&m.module, vsh)?;
         let samplers = stage_samplers(vsh, &bindings, &m.module, textures)?;
+        let inputs = numbered_inputs(vsh)?;
         let mut loads = Vec::new();
         for i in instrs(vsh) {
             match intrinsic(vsh, i) {
@@ -452,7 +456,7 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, samplers })
+        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, inputs, samplers })
     })
 }
 
@@ -612,11 +616,35 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     Ok(p)
 }
 
+/// The scratch ran out in one of [`compile_pair`]'s runs, named by the
+/// run. Each run holds what Mesa's link holds: both stages' front-end
+/// modules and both stages' NIR (the run's own stage and its partner,
+/// which the link's varying passes read), and the run's peak is the
+/// translation of its second stage to NIR (`product::at_ssa`) or the
+/// pipeline after it; the Bifrost compile of the stage (BIR, register
+/// allocation, scheduling, packing) takes none of it
+/// (docs/notes/mali-arch7-backend.md section 5, "The scratch").
+pub const RAN_OUT_POSITION: &str =
+    "the scratch arena ran out in the arch-7 compile's vertex run (both stages' NIR at once, as Mesa's link holds them)";
+pub const RAN_OUT_VARYING: &str =
+    "the scratch arena ran out in the arch-7 compile's varying run (both stages' NIR at once, as Mesa's link holds them)";
+pub const RAN_OUT_FRAGMENT: &str =
+    "the scratch arena ran out in the arch-7 compile's fragment run (both stages' NIR at once, as Mesa's link holds them)";
+
+/// A run's exhaustion of the scratch as the run's refusal; any other
+/// error as it is.
+fn ran_out(shape: &'static str) -> impl Fn(PassError) -> PassError {
+    move |e| match e {
+        PassError::Mali(super::super::MaliError::OutOfScratch) => PassError::Refused { pass: PASS, shape },
+        e => e,
+    }
+}
+
 fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram> {
     let mut fau = FauLayout::default();
     let first = {
         let a = Arena::new(&mut buf[..]);
-        run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau)
+        run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))
     };
     /* a vertex shader that writes gl_PointSize has no IDVS below arch 9
      * (`bi_should_idvs`, bifrost_nir.c:1170-1187): its one program,
@@ -625,12 +653,13 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         Err(PassError::Refused { pass: "bi_should_idvs", shape }) if shape == pipeline::NO_IDVS => {
             fau = FauLayout::default();
             let a = Arena::new(&mut buf[..]);
-            (run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau)?, None)
+            (run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))?, None)
         }
         first => {
             let pos = first?;
             let a = Arena::new(&mut buf[..]);
-            let var = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau)?;
+            let var = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau)
+                .map_err(ran_out(RAN_OUT_VARYING))?;
             (pos, Some(var))
         }
     };
@@ -656,21 +685,9 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
     let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1);
     let (fs, varyings, generic_size) = {
         let a = Arena::new(&mut buf[..]);
-        run_fragment(&a, src, gpu_id)?
+        run_fragment(&a, src, gpu_id).map_err(ran_out(RAN_OUT_FRAGMENT))?
     };
-    /* attribute record r: the attribute whose load has base r (Mesa's
-     * attribute_count is popcount(inputs_read), pan_compiler.c:223-225:
-     * here both variants' loads) */
-    let mut loads: Vec<(u32, u8)> = pos.loads.iter().chain(&var.loads).copied().collect();
-    loads.sort_unstable();
-    loads.dedup();
-    let mut attributes = Vec::new();
-    for (k, &(record, slot)) in loads.iter().enumerate() {
-        if record as usize != k {
-            return refuse("attribute records that are not one a load base from 0");
-        }
-        attributes.push(slot);
-    }
+    let attributes = attribute_records(&[&pos, var])?;
     let mut code = pos.compiled.code.clone();
     let secondary = (idvs && var.compiled.secondary_enable).then_some((
         pos.compiled.code.len() as u32,
@@ -703,6 +720,57 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         generic_size,
     };
     Ok(BifrostProgram { gpu_id, vs, fs })
+}
+
+/// The input variables of a vertex shader at selection as (record,
+/// `VERT_ATTRIB_*` slot): the numbering the link gave them
+/// (`driver_location`), which is Mesa's base of their loads. st/mesa makes
+/// vertex element i from the i-th location in `inputs_read`
+/// (st_atom_array.cpp) and `nir_recompute_io_bases` numbers the loads the
+/// same way (docs/notes/mali-builtin-inputs.md, "Attribute records: the
+/// locations Mesa numbers"); the variables stay in the shader to the back
+/// end, one per location, also when a fold of the back end's
+/// (`bifrost_preprocess_nir`'s `bi_optimize_loop`) removed the location's
+/// last load, which keeps its record (snir/select.rs `numbered_attributes`,
+/// the same rule on arch 10).
+fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8)>> {
+    let mut out = Vec::new();
+    for k in 0..sh.num_vars() {
+        let v = sh.var(super::VarId(k));
+        if v.mode != mode::SHADER_IN {
+            continue;
+        }
+        let Ok(slot) = u8::try_from(v.location) else { return refuse("an input variable without a slot") };
+        out.push((v.driver_location, slot));
+    }
+    Ok(out)
+}
+
+/// Attribute record r's `VERT_ATTRIB_*` slot, records from 0: every
+/// location the link numbered, read by a load or not (Mesa's
+/// `attribute_count` is `popcount(inputs_read)`, pan_compiler.c:223-225,
+/// and `panfrost_emit_vertex_data` packs a descriptor for each, Mesa
+/// 26.2.1 src/gallium/drivers/panfrost/pan_cmdstream.c:2333-2336, 2524-2549), from
+/// the runs of the vertex shader's variants. A load whose base no input
+/// variable numbers, a record of two slots or a hole in the records is
+/// refused.
+fn attribute_records(runs: &[&VsRun]) -> R<Vec<u8>> {
+    let mut records: Vec<(u32, u8)> = runs.iter().flat_map(|r| r.inputs.iter().copied()).collect();
+    records.sort_unstable();
+    records.dedup();
+    for r in runs {
+        if r.loads.iter().any(|l| !records.contains(l)) {
+            return refuse("an attribute load whose base no input variable numbers");
+        }
+    }
+    let mut attributes = Vec::new();
+    for (k, &(record, slot)) in records.iter().enumerate() {
+        if record as usize != k {
+            return refuse("attribute records that are not one a location from 0");
+        }
+        attributes.push(slot);
+    }
+    Ok(attributes)
 }
 
 /// The sampler bindings of a stage's look-ups by descriptor index
