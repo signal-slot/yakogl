@@ -72,6 +72,14 @@ fn kept(group: u8, program: GLuint) -> Option<&'static [u8]> {
     }
 }
 
+/// Whether STORE holds a binary block for `program` of share group `group`:
+/// the host tests' view of the store, which the GL queries do not give (they
+/// answer 0 / GL_INVALID_OPERATION for an unlinked program whatever is kept).
+#[cfg(feature = "host-test")]
+pub fn kept_for(group: u8, program: GLuint) -> bool {
+    kept(group, program).is_some()
+}
+
 /// Keep a binary of `len` bytes, written by `fill`, for `program`; when the
 /// allocation or `fill` fails keep nothing and remember that.
 fn keep(group: u8, program: GLuint, len: usize, fill: impl FnOnce(&mut [u8]) -> bool) {
