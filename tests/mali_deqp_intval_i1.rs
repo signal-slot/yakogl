@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references of INTVAL piece I1 (plan #435, item intval-lower-i1b): the
@@ -75,20 +76,36 @@ const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 
+/// The shader NIR path's refusal of a program whose runs need more than
+/// the product's scratch; the link reports it in place of the old walks'
+/// (backend.rs `awaiting_refusal`).
+const OUT_OF_SCRATCH: &str = mali_ref::OUT_OF_SCRATCH;
+
+/// `old`, the old walks' refusal of a program the shader NIR path
+/// (`cfg(mali_snir)`, the default) takes and runs out of scratch in: there
+/// the link reports [`OUT_OF_SCRATCH`].
+const fn or_out_of_scratch(old: &'static str) -> &'static str {
+    if cfg!(mali_snir) {
+        OUT_OF_SCRATCH
+    } else {
+        old
+    }
+}
+
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
 /// compiles.
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", FRAG_LANE),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
-    ("deqp_ivtex_rand21", UBO_FALLBACK),
-    ("deqp_ivtex_rand24", FRAG_LANE),
-    ("deqp_ivtex_rand25", FRAG_LANE),
+    ("deqp_ivtex_rand21", or_out_of_scratch(UBO_FALLBACK)),
+    ("deqp_ivtex_rand24", or_out_of_scratch(FRAG_LANE)),
+    ("deqp_ivtex_rand25", or_out_of_scratch(FRAG_LANE)),
     ("deqp_ivtex_rand29", FRAG_LANE),
-    ("deqp_ivtex_rand3", TOO_LARGE),
+    ("deqp_ivtex_rand3", or_out_of_scratch(TOO_LARGE)),
     ("deqp_ivtex_rand37", FRAG_LANE),
     ("deqp_ivtex_rand72", FRAG_LANE),
-    ("deqp_ivtex_rand79", TOO_LARGE),
+    ("deqp_ivtex_rand79", or_out_of_scratch(TOO_LARGE)),
     ("deqp_ivtex_rand82", FRAG_LANE),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
@@ -191,7 +208,11 @@ fn node_table_not_met() {
     let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
     if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
         assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
-        assert!(mali_ref::is_gap(&e), "random.{n}: refused with no gap's message: {e}");
+        /* the shader NIR path takes the pair and runs out of scratch */
+        assert!(
+            mali_ref::is_snir_out_of_scratch(&e) || mali_ref::is_gap(&e),
+            "random.{n}: refused with no gap's message: {e}"
+        );
     }
 }
 

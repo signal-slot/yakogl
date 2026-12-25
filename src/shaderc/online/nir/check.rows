@@ -13,6 +13,8 @@ run: cargo clippy -p yakogl-shaderc-nir --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
 scope: local
 
-row: clippy  yakogl-shaderc-nir host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+# The old walks alone (mali-old-walks, until they are removed): the set
+# above has the shader NIR path, the default of a Mali build.
+row: clippy  yakogl-shaderc-nir host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-shaderc-nir --no-default-features
-  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --all-targets

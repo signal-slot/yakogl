@@ -44,7 +44,7 @@
 //! built-in's argument (plan #494 item snir-vertex-g3).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -81,12 +81,12 @@ macro_rules! snir_equal {
             $(#[$doc])*
             #[test]
             fn $test() {
-                #[cfg(feature = "mali-shader-nir")]
+                #[cfg(mali_snir)]
                 {
                     let _ = $text;
                     mali_ref::assert_matches($name);
                 }
-                #[cfg(not(feature = "mali-shader-nir"))]
+                #[cfg(not(mali_snir))]
                 mali_ref::assert_held($name, $text);
             }
         )*

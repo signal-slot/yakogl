@@ -1368,25 +1368,26 @@ The source tree has no module for the structure compare: it is in
 
 ### 7.1 Where both paths run
 
-- **In the product: behind the cargo feature `mali-shader-nir`** (Kconfig
-  `YAKOGL_MALI_SHADER_NIR`, CMake `YAKOGL_MALI_SHADER_NIR`, off by
-  default). Without it `snir/` is not compiled outside `host-test`
-  (decision 1), and the old path is the only path. With it the link
-  compiles a program through the new path when the path takes it (7.4).
+- **In the product: `cfg(mali_snir)`**, the default of a `gpu-mali` build
+  (the cargo feature `mali-shader-nir` names it; Kconfig and CMake
+  `YAKOGL_MALI_SHADER_NIR`, on by default; 7.4). The link compiles a
+  program through the new path when the path takes it. With
+  `mali-old-walks` instead `snir/` is not compiled outside `host-test`
+  (decision 1), and the old path is the only path.
 - **The route as a run-time switch in a `host-test` build:** the product's
   route (the waiting stage at glCompileShader, `vs_for_fragment` and
   `link_by_sources` in `online/backend.rs`, `snir/product.rs`) is compiled
   with `host-test` too, and taken where `mali_codegen::shader_nir_route()`
-  says so: always with `mali-shader-nir`; in a `host-test` build without
-  it, on a test thread that called `set_shader_nir_route(true)` (a
+  says so: always with `cfg(mali_snir)`; in a `host-test` build of the old
+  walks (`mali-old-walks`), on a test thread that called `set_shader_nir_route(true)` (a
   thread-local switch, off by default, so tests in parallel do not race
   and every other test keeps the old path). `tests/mali_glmark2_corpus.rs`
   turns it on, so its verdicts are those of the glmark2 board build (the
   pair with `mali-shader-nir`) under both of its gate rows;
   `tests/mali_snir_route_switch.rs` holds the switch to that. With the
   switch off a record key is the old path's (`SnirPartner::NONE` adds no
-  bytes). Other Mali builds (the Zephyr and dEQP images) keep the old path
-  alone until the feature is their default.
+  bytes). The Zephyr and dEQP images take the path by default too; their
+  old-walks images are named in 7.4.
 - **In host tests:** a new test file `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed) walks every
   committed pair (`tools/mali/testdata/<name>.{vert,frag,expect.json}`, the
   set `tests/mali_ref/mod.rs` reads). For each stage it runs the classifier;
@@ -1545,13 +1546,55 @@ stages, as the measures make them (`snir/product.rs`).
   record (sampler state, varying order) is not compiled again by the old
   path.
 - **The proof** that no program loses: `tools/mali/route.sh measure` over
-  the committed pairs and the dEQP programs with and without the feature
-  (`YAKOGL_MALI_ROUTE_FEATURES`): every program the old path compiles is
-  as before or Mesa's in words, FAU words and facts; the gate's Mali rows
-  run once more with the feature (`tools/mali/check.sh`).
+  the committed pairs and the dEQP programs, the old walks alone against
+  the path (`YAKOGL_MALI_ROUTE_FEATURES`, below), and `route.sh compare`
+  of the two: every program the old path compiles is as before or Mesa's
+  in words, FAU words and facts.
 - The old walk code for a class is removed when no class uses it any more
   (the road note: the new half replaces `nir.rs`, `nir_fs.rs` and
   `vec16.rs`), each removal its own commit.
+
+**The default.** The path is the default of every `gpu-mali` build (issue
+#11251): a Mali build without a feature for it compiles a program through
+the path when the path takes it, and through the old walks otherwise, as
+above. One rule decides it, `src/shaderc/mali_snir_cfg.rs`, which the build
+scripts of the library, yakogl-shaderc, yakogl-shaderc-mali and
+yakogl-shaderc-nir include: it sets `cfg(mali_snir)` in a `gpu-mali` build
+unless `mali-old-walks` is on, and always with `mali-shader-nir`, which
+names the path and wins if both are named. Every cfg site of the path
+(src/shaderc/online/, tests/) reads `mali_snir`, so the packages of one
+build agree. yakogl-shaderc-mali takes yakogl-shaderc-nir with `gpu-mali`
+(Cargo cannot leave a dependency out when a feature is on, so an old-walks
+build compiles that crate and links none of it). The switches:
+
+| Build | The path (default) | The old walks alone |
+|---|---|---|
+| Cargo (every crate that has the features) | `gpu-mali`, or `mali-shader-nir` | `gpu-mali,mali-old-walks` |
+| CMake (`capi/yakogl_capi.cmake`, a Mali archive only) | `YAKOGL_MALI_SHADER_NIR=ON` | `=OFF` (appends `mali-old-walks`) |
+| Zephyr Kconfig | `CONFIG_YAKOGL_MALI_SHADER_NIR=y` | `=n` (`driver/samples/zephyr/deqp/mali-old-walks.conf`) |
+| Zephyr dEQP images (`tools/cts/deqp-tree-images.sh`, `t6-deqp-images.sh`, `ok3572-deqp-images.sh`) | `MALI_SHADER_NIR` unset or 1 | `MALI_SHADER_NIR=0`; `--run` records `variant=oldwalks` |
+| panthor-gles pair (`tools/mali/panthor-gles/build.sh`) | no option, or `--shader-nir` | `--old-walks` |
+
+**The old walks alone, until they are removed.** They stay buildable and
+tested through `mali-old-walks`:
+
+    cargo test --no-default-features \
+        --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks \
+        --test <t>
+
+    YAKOGL_MALI_ROUTE_FEATURES=host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks \
+        tools/mali/route.sh measure tools/mali/testdata > old.tsv
+    tools/mali/route.sh measure tools/mali/testdata > new.tsv
+    tools/mali/route.sh compare old.tsv new.tsv
+
+A test file that pins the old walks' behaviour (a `not(mali_snir)` or
+`cfg!(mali_snir)` arm) declares a `//! gate: test ...,mali-old-walks` row in
+its own header beside the default one; the old walks' clippy rows and the
+unit tests of yakogl-shaderc and yakogl-shaderc-mali with `mali-old-walks`
+are in the check.rows files of src/mali, src/gl, src/shaderc,
+src/shaderc/online/mali and src/shaderc/online/nir. When the old walks are
+removed, `mali-old-walks`, these rows and the `not(mali_snir)` arms go with
+them.
 
 ### 7.5 The scratch arena
 
