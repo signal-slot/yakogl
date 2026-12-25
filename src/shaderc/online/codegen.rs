@@ -1176,6 +1176,13 @@ fn compile_vivante<'s>(
             p if p.is_empty() => Ok(l),
             p => super::vivante::wide128::split_planes(scratch, l, p),
         })
+        /* shadow look-ups on a float depth texture compared in the shader,
+         * unclamped (the same per-draw key; no compare unit, and the module
+         * untouched, unless asked) */
+        .and_then(|l| match super::vivante::wide128::compile_planes() {
+            p if p.cmp_mask == 0 => Ok(l),
+            p => super::vivante::shadow_cmp::compare_in_shader(scratch, l, p),
+        })
         /* 128-bit colour outputs as two plane stores (the per-draw key;
          * empty, and the module untouched, unless asked) */
         .and_then(|l| match super::vivante::wide128_rt::compile_rt_planes() {
