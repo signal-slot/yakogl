@@ -9,14 +9,12 @@
 //! copied from `gc_scene_kicks_tiled.rs` (which is not edited here); the
 //! counts are those of the shared harness (`common/gc_scenes.rs`).
 //!
-//! Terrain's and refract's render targets are plain 2D RGBA8 textures, owned
-//! TILED storage (`owned::layout_of`, issue #24,
-//! docs/notes/gc-terrain-tiled-copy.md; the harness turns owned storage on):
-//! their draws are super-tiled with early depth in place, with no shadow, so
-//! no RS tile-in or copy back is made with the chain off or on, and their
-//! vertex-stage maps are sampled from their own storage with no RS copy. The
-//! chain moves none of the stream's counts in the three scenes; C5 still
-//! merges kicks.
+//! Terrain's 2 RS copy backs (the ends of the two tiled colour shadows' spans,
+//! `gc_scene_kicks_tiled.rs`) go away with the chain on: the shadow's storage
+//! is then sampled in place and no copy back is owed. They stay with the chain
+//! off, with C5 off and on alike. So does refract's 1 (its 1600x1200 pass
+//! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
+//! does not move.
 //!
 //! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
 //! tiled storage off, the back end's default): the knobs measured here act
@@ -88,22 +86,21 @@ fn check(name: &str, scene: fn() -> Box<dyn FnMut()>, rows: &[Row]) {
     }
 }
 
-/// terrain: no shadow and so no RS tile-in or copy back in any column (its
-/// target and maps are owned TILED storage); 2 draws super-tiled with early
-/// depth, 51 draws, 9 fills; C5 merges the frame to 1 kick.
+/// terrain: chain off keeps the 2 copy backs (C5 off or on; C5 merges the
+/// frame to 1 kick and drops one tile-in); chain on makes them go (2 draws
+/// still take a tiled shadow with early depth, 51 draws, 9 fills).
 #[test]
 fn terrain_chain_off_and_on() {
     let off = c(11, 11, 0);
     let off_done = c(11, 0, 0);
-    let st = s(0, 0, 9, 51, 2, 2);
     check(
         "terrain",
         terrain,
         &[
-            (false, false, off, off_done, st),
-            (false, true, c(1, 0, 1), c(1, 0, 0), st),
-            (true, false, off, off_done, st),
-            (true, true, c(1, 0, 1), c(1, 0, 0), st),
+            (false, false, off, off_done, s(3, 2, 9, 51, 2, 2)),
+            (false, true, c(1, 0, 1), c(1, 0, 0), s(2, 2, 9, 51, 2, 2)),
+            (true, false, off, off_done, s(2, 0, 9, 51, 2, 2)),
+            (true, true, c(1, 0, 1), c(1, 0, 0), s(2, 0, 9, 51, 2, 2)),
         ],
     );
 }
@@ -127,12 +124,15 @@ fn shadow_chain_off_and_on() {
     );
 }
 
-/// refract: the 1600x1200 pass draws into its owned TILED colour texture in
-/// place, 1 draw super-tiled with early depth, no shadow and so no copy back
-/// with the chain off or on. C5 merges 3 kicks to 2.
+/// refract: the 1600x1200 pass takes a tiled colour shadow over its
+/// super-tiled depth texture (W12a's shadow arm, `ds_cache::
+/// shadow_depth_tiled_ok`), 1 draw with early depth; its 1 copy back goes
+/// with the chain on, as terrain's do. C5 merges 3 kicks to 2.
 #[test]
 fn refract_chain_off_and_on() {
-    let st = s(0, 0, 4, 12, 1, 1);
+    /* the pass's tiled shadow (W12a's shadow arm): its copy back, which the
+     * chain makes go */
+    let (st, st_chain) = (s(0, 1, 4, 12, 1, 1), s(0, 0, 4, 12, 1, 1));
     let (lag3, done3) = (c(3, 2, 1), c(3, 0, 0));
     let (lag2, done2) = (c(2, 0, 1), c(2, 0, 0));
     check(
@@ -141,8 +141,8 @@ fn refract_chain_off_and_on() {
         &[
             (false, false, lag3, done3, st),
             (false, true, lag2, done2, st),
-            (true, false, lag3, done3, st),
-            (true, true, lag2, done2, st),
+            (true, false, lag3, done3, st_chain),
+            (true, true, lag2, done2, st_chain),
         ],
     );
 }
