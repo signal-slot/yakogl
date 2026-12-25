@@ -109,6 +109,14 @@ pub(super) fn forget(group: u8, program: GLuint) {
     st.lost[g][h] = false;
 }
 
+/// Whether STORE holds a kept binary for the slot of `program` in `group`:
+/// the tests of the store's lifetime read it, as the GL queries answer from
+/// the program's own linked state and cannot tell a stale block.
+#[cfg(feature = "host-test")]
+pub fn kept_for(group: u8, program: GLuint) -> bool {
+    kept(group, program).is_some()
+}
+
 /// The GPU tag and name of the identity string (design (b)).
 fn gpu() -> ([u8; 4], &'static str) {
     if cfg!(feature = "gpu-v3d") {
