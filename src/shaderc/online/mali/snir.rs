@@ -27,10 +27,6 @@ pub mod pan_lower_tex;
 pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
-pub mod preload_bifrost;
-#[cfg(all(test, feature = "host-test"))]
-mod preload_bifrost_tests;
 #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
 pub mod product;
 #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]

@@ -32,9 +32,7 @@ out=$(PYTHONDONTWRITEBYTECODE=1 tools/mali/nir_refs.sh --gpu g31 --build-dir "$M
   --sha-dir "$dir" --scratch "$dir.scratch" --jobs 4 2>&1) ||
   { printf '%s\n' "$out" | grep -v '^WROTE ' | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -1
-# the BIR prints and the bytes there are mali-bir-refs-v7.sh's; internal/
-# holds Mesa's internal programs (the frame shaders), which no pair draws
-# (tools/mali/panfrost/internal_ref.py)
-diff -r -x '*.bir' -x '*.code' -x internal "$dir" tools/mali/testdata/v7 ||
+# the BIR prints and the bytes there are mali-bir-refs-v7.sh's
+diff -r -x '*.bir' -x '*.code' "$dir" tools/mali/testdata/v7 ||
   { echo "tools/mali/testdata/v7: not what nir_refs.sh --gpu g31 draws"; exit 1; }
 rm -rf "$dir.scratch"
