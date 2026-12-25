@@ -266,10 +266,19 @@ once through the reset resource; run `disarm` and `status`; read BL2's
   decoded record, no run ended `not_back`, none needed a person, and no
   lifetime ended a run. The dEQP failures are shader results (the arithmetic
   class of `docs/notes/stm32mp257f-dk-p9.md` section 6), not boot or runner
-  failures. No slice or session report available to this note covers the
-  hang trial or the undo walk; they stay as not shown
-  until a slice or a commit message says otherwise. The env-armed one-shot
-  had run has run on the board for
+  failures. A later DK session ran the remaining steps: the counted default
+  (`default <image> 2`, then `mp2s_console_watch.py scan`,
+  `mp2s_record_check.py --count 2`, `mp2s_comeback.sh` and `nodefault`, all
+  passing); then `install` and the env-armed one-shot of mp2_hello,
+  gc_triangle and gl_test case 1 through `tools/board.sh` with
+  `BOARD_BOOT=uboot-sd` and the console read from the farm file, each ending
+  `verdict=done`; then the hang trial with `run --expect-watchdog`, which
+  ended `verdict=watchdog_reset`; then `uninstall`. Its closing `status`
+  matched the preflight `status`. Those steps were shown in a session; its
+  records are under `records/stm32mp257f-dk/` (gitignored), not in a slice.
+  What the sign-off still lacks is the slice of the last block of dEQP-GLES2
+  shards. The env-armed one-shot
+  had run on the board for
   P6-P9 before (`docs/notes/stm32mp257f-dk-bringup.md`, "Board verdicts";
   `docs/notes/stm32mp257f-dk-p9.md` section 6), the counted default once
   (`docs/notes/stm32mp257f-dk-standalone.md`, "Board run", 2026-11-23). Those
