@@ -19,7 +19,8 @@ here was run on a board**: what the texture engine does with these
 instructions is the board checks at the end of section 5. Section 9 is the
 format a compared depth texture is sampled through (D24X8), chosen after
 the Armadillo-X2 showed that the compare has no effect on `EXT_R32F`
-texels.
+texels. Section 10 takes float depth off that route: its shadow look-ups
+compare in the shader, unclamped, as Mesa's do.
 
 ## 1. Sources
 
@@ -722,6 +723,8 @@ out-of-range references (`refOutOfBoundsUpper` 1.1, `refOutOfBoundsLower`
 only against a texel of exactly 0 or 1. Mesa's exact route for float depth
 is the shader compare of section 4.3 with a per-draw key beside `LodKey`;
 it is the follow-up if the board shows the 32F cases still failing.
+(It did, and section 10 now takes float depth off this route; the
+paragraph above is the record of the first cut.)
 
 **What is not known from the host.** The host checks the emitted words
 (`tests/es3_shadow_state_gc.rs`: the D24X8 descriptor, the compare bits
@@ -736,3 +739,114 @@ compare reads more than its filter returns is not measured). A depth
 texture a draw rendered into and then samples with a compare (LESS ..
 NOTEQUAL) is still refused on the depth view (section 8, #397), not routed
 to this copy.
+
+## 10. Float depth compares in the shader, unclamped
+
+Item fix-gc-shadow-32f of plan #432 (issue #24). The Armadillo-X2 slice
+`tools/cts/log/2026-12-25-x2-gles3-e75894ea-rows86-91/` (rerun5, measured
+on the X2 at e75894ea0) showed section 9's D24X8 route working for 16- and
+24-bit depth and every `*_depth_component32f` case of texture.shadow
+failing. Two causes, both in what the compare sees, not in the compare:
+
+1. **The reference and the texel were clamped.** The engine clamps the
+   reference to [0, 1] and the D24X8 copy clamped the texel; ES 3.0.6
+   3.8.15.1 clamps neither for a float depth. dEQP's float cases
+   (`es3fTextureShadowTests.cpp`) use references -0.1 and 1.1 against a
+   grid texture whose texels reach exactly 0 and 1, and a gradient texture
+   from -0.5 to 1.0; `tcuTexCompareVerifier.cpp` clamps only for a
+   fixed-point format (`clampValues = isFixedPoint`). The copy also rounds
+   to 24 bits, finer than which a float depth is compared exactly.
+2. **The GL core clamped the upload.** `src/gl/texture.rs` `depth_texel`
+   stored a GL_FLOAT depth clamped to [0, 1], so the -0.5 of dEQP's
+   gradient texture was 0 before any back end saw it (EQUAL and NOTEQUAL
+   against a reference of 0 then read the wrong side). A float depth is now
+   stored as uploaded; the integer types are unchanged (in [0, 1] by
+   construction). This is the GL core, so every back end's float depth
+   texture now holds what was uploaded; a compare-off look-up returns it
+   (`r = Dt`, 3.8.15.1).
+
+**Mesa's route, which this follows** (section 2): a `Z32_FLOAT` view is an
+`EXT_R32F` "emulated" format; under a compare `etna_get_fs` sets
+`has_sample_tex_compare` and `shadow_compare_no_clamp` in the shader key,
+and `nir_lower_tex_shadow(..., !shadow_compare_no_clamp)` replaces the
+shadow look-up by a plain one and a float compare of the reference with the
+depth it returns. The sampler state keeps COMPARE_ENABLE and the function
+(etnaviv_texture_desc.c:112-113 reads the gallium state, not the format).
+
+**What the code does.**
+
+* One rule, both halves: `yakogl_core::gpu::vivante::float_depth_compare(t)`
+  is a binding of the R32F class, `compare_op` bits 3 and 4 clear (float
+  depth, GL_COMPARE_REF_TO_TEXTURE; the sampler object's mode where one is
+  bound), complete, and not the D24X8 view of a depth surface
+  (`depth_id` 0).
+* The key: the GL core (`src/gl/draw.rs`, `wide128_select`,
+  `shadow_compares`) keys every shadow sampler binding of a stage
+  (`shadow_units`, from the shader's sampler table, worked out once after
+  the link) whose bound texture meets the rule into the stage's per-draw
+  plane key: `Wide128Planes::cmp_mask` and `cmp_func` (the function in
+  `compare_op` order). It is a field of the 128-bit plane key, not a new
+  key: the same kind of per-draw fact about the bound texture, with the
+  same variant slots, compile, link and upload path
+  (`w128_variant_for`); the record key chains `"shadow-cmp"` and the
+  mask with the functions after the plane key (`planes_record_key`), and a
+  key without a compare unit is the one it always was. Units are the
+  stage's sampler bindings, as for the 128-bit key.
+* The compiler (`src/shaderc/online/vivante/shadow_cmp.rs`, run in
+  `codegen::compile` after the 128-bit split, before selection): every
+  shadow look-up on a keyed unit becomes the same look-up with
+  `shadow: false` (coordinate, level, gradients and offset unchanged; the
+  reference rides in a lane the shape does not read), then `r FUNC t.x` as
+  one `Flt` / `Fle` / `Feq` / `Fne` in GL's operand order (GREATER and
+  GEQUAL swap the operands) and `b2f`. The reference is z of a 2D
+  coordinate and w of a cube's and a 2D array's; for `textureProj` it is
+  divided by q first (`rcp`, `mul`), as `nir_lower_tex`'s `project_src`
+  divides the comparator. NEVER and ALWAYS are the constants 0.0 and 1.0
+  and sample nothing. The selected code is a `texld` with SRC2 unused,
+  then a `cmp` and an `and` that makes its boolean 0.0 or 1.0.
+* The back end (`src/vivante/tiled_copy.rs` `depth24`): such a binding is
+  not given the D24X8 copy; its descriptor names `EXT_R32F` and points at
+  the float texels as stored (a 2D one linear, a cube or 2D array in the
+  usual tiled copy). SAMP_CTRL0 is unchanged from section 8 (compare bits
+  as bound, a LINEAR mip filter made NEAREST), as Mesa's is: the engine
+  does not compare on `EXT_R32F` (x2-gles3-rerun4), and the plain look-up
+  hands it no reference.
+* Filtering: the engine filters the depth (MIN and MAG as bound, mip
+  NEAREST) and the compare is of the filtered value, as Mesa's lowering
+  does. ES 3.0.6 3.8.15.1 leaves a non-NEAREST compare's details to the
+  implementation; dEQP's low-quality check accepts any value between the
+  footprint's compare results (`isBilinearAnyCompareValid`), which a
+  filtered-then-compared result is.
+* Fixed-point depth (DEPTH_COMPONENT16/24, DEPTH24_STENCIL8) is not keyed
+  and keeps section 9's route, words and copy unchanged.
+* A build without the in-process compiler (`shaderc-online`) has no
+  per-draw key: `depth24` keeps float depth on the D24X8 copy there, so
+  the two halves never disagree.
+
+**Limits.** A program whose fragment shader needs the GC7000's
+front-facing twin (a blend variant) and a compare key at once is refused
+by name, as for a 128-bit key (`wide128_select`). A float depth texture
+sampled in place from its depth surface (`depth_id`, section 8) keeps the
+D24X8 view. Neither occurs in texture.shadow.
+
+**Host tests.** `tests/es3_shadow32f_gc.rs` (its own gate row): the
+compiler's IR after the pass, run in the reference evaluator (`eval`)
+against a one-texel model, gives GL's unclamped `ref FUNC texel` for all
+eight functions on 2D, cube and 2D array, with texels and references
+outside [0, 1] and one float step either side of 0.5 (pairs the D24X8
+route gets wrong), and for `textureProj`, `textureLod` and
+`textureOffset`; the keyed variant's words have a `texld` without SRC2
+and a `cmp` after it (no look-up for NEVER and ALWAYS); and a draw
+through the GL API on a stand-in OSAL shows the key, the `EXT_R32F`
+descriptor and the float texels unclamped for DEPTH_COMPONENT32F (2D,
+cube, 2D array, every function), DEPTH32F_STENCIL8 and a sampler object's
+compare, while DEPTH_COMPONENT24 stays unkeyed on D24X8.
+`tests/es3_shadow_state_gc.rs` now draws its engine-compare cases on
+DEPTH_COMPONENT24, the format that route is for.
+
+**HOST-ONLY run.** `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh
+texture.shadow.` at this change: no compile or link refusal in the group;
+the host reads back black, so its render verdicts say nothing. What the
+engine returns for the plain `texld` of a float depth under COMPARE_ENABLE,
+and the dEQP verdicts, are the board's (target x2, the texture.shadow rows
+and row 52).

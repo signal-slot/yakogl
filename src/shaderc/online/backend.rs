@@ -3731,8 +3731,10 @@ fn chain_key(sha: [u8; 32], extra: &[u8]) -> [u8; 32] {
 /// [`wide128_variant`]'s record key: `sha` chained with `"wide128-planes"`
 /// and the plane key (only the units in the mask and their companions), then,
 /// when a keyed unit is not the identity, `"wide128-swizzle"` and the lane
-/// sources of the keyed units. A key with every unit the identity is the one
-/// it always was.
+/// sources of the keyed units; then, when a unit compares its shadow
+/// look-ups in the shader ([`wide128::Planes::cmp_mask`]), `"shadow-cmp"`
+/// and the mask with each unit's function. A key with every unit the
+/// identity and no compare unit is the one it always was.
 #[cfg(feature = "gpu-vivante")]
 fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
     let mut key = [0u8; 8 + wide128::UNITS];
@@ -3752,6 +3754,17 @@ fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
     }
     if swizzled {
         sha = chain_key(chain_key(sha, b"wide128-swizzle"), &sw);
+    }
+    /* the units whose shadow look-ups compare in the shader, and each one's
+     * function: only when there is one, so a 128-bit key is the one it
+     * always was */
+    if planes.cmp_mask != 0 {
+        let mut cmp = [0u8; 4 + wide128::UNITS];
+        cmp[..4].copy_from_slice(&planes.cmp_mask.to_le_bytes());
+        for (u, k) in cmp[4..].iter_mut().enumerate() {
+            *k = planes.compare_of(u as u8).unwrap_or(0xff);
+        }
+        sha = chain_key(chain_key(sha, b"shadow-cmp"), &cmp);
     }
     sha
 }

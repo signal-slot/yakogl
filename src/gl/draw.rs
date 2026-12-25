@@ -318,6 +318,12 @@ struct ProgGpu {
     w128_sense: [u32; 2],
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_sense_known: bool,
+    /// Which sampler bindings of each stage are shadow samplers
+    /// ([`shadow_units`]; [vertex, fragment]), worked out with `w128_sense`:
+    /// a float depth texture bound to one compares in the shader, keyed in
+    /// the same plane key ([`shadow_compares`]).
+    #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+    w128_shadow: [u32; 2],
     /// The 128-bit plane-join variants of the program ([`w128_variant_for`]).
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_var: VarSlots<ProgW128Variant, PROG_MAX_W128_VARIANTS>,
@@ -2688,16 +2694,22 @@ fn wide128_select(
         let sense =
             |sh: &ShcShader| if sh.sampler_bindings().next().is_some() { shaderc::wide128_sensitivity(sh) } else { 0 };
         pg.w128_sense = [sense(&p.rvs), sense(&p.rfs)];
+        pg.w128_shadow = [shadow_units(&p.rvs), shadow_units(&p.rfs)];
         pg.w128_sense_known = true;
     }
     /* render targets are fragment outputs: the vertex stage has no key */
     let rt = rt_planes_key(d);
     pg.rt_last = [RtPlanes::NONE, rt];
     pg.rt_known = true;
-    if pg.w128_sense == [0, 0] && rt.is_empty() {
+    if pg.w128_sense == [0, 0] && pg.w128_shadow == [0, 0] && rt.is_empty() {
         return Ok(());
     }
-    let planes = if pg.w128_sense == [0, 0] { [shaderc::Wide128Planes::NONE; 2] } else { wide128_planes_of(pg, p, d)? };
+    let mut planes =
+        if pg.w128_sense == [0, 0] { [shaderc::Wide128Planes::NONE; 2] } else { wide128_planes_of(pg, p, d)? };
+    if pg.w128_shadow != [0, 0] {
+        shadow_compares(pg.w128_shadow, d, &mut planes);
+        pg.w128_last = planes;
+    }
     if planes[0].is_empty() && planes[1].is_empty() && rt.is_empty() {
         return Ok(());
     }
@@ -2721,6 +2733,36 @@ fn wide128_select(
         d.fs_usc_gpu = v.fs_usc.gpu;
     }
     Ok(())
+}
+
+/// The shadow sampler bindings of `sh` (bit `b`: binding `b`, the
+/// `ShcShader::sampler_bindings` numbering the look-ups' units have).
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+fn shadow_units(sh: &ShcShader) -> u32 {
+    sh.sampler_bindings()
+        .filter(|&(_, gl_type)| is_shadow_type(gl_type))
+        .fold(0, |acc, (b, _)| acc | 1u32.checked_shl(u32::from(b)).unwrap_or(0))
+}
+
+/// Key into `planes` ([vertex, fragment]) each shadow binding of `shadow`
+/// whose bound texture is a float depth under GL_COMPARE_REF_TO_TEXTURE
+/// (`vivante::texture::float_depth_compare`), with its function
+/// (`compare_op & 7`): its shadow look-ups compare in the shader, unclamped
+/// (ES 3.0.6 3.8.15.1; `shaderc::online::vivante::shadow_cmp`), and the back
+/// end samples its R32F texels as they are. A fixed-point depth binding is
+/// not keyed: the texture engine compares it on its D24X8 copy.
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+fn shadow_compares(shadow: [u32; 2], d: &GlesDraw, planes: &mut [shaderc::Wide128Planes; 2]) {
+    let vs_bound = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
+    let fs_bound = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
+    for (stage, bound) in [(0usize, vs_bound), (1, fs_bound)] {
+        for t in bound {
+            let bit = 1u32.checked_shl(u32::from(t.unit)).unwrap_or(0);
+            if shadow[stage] & bit != 0 && crate::vivante::texture::float_depth_compare(t) {
+                planes[stage] = planes[stage].with_compare(t.unit, t.compare_op & 7);
+            }
+        }
+    }
 }
 
 /// Host tests: how many draws walked their bindings for a 128-bit plane key

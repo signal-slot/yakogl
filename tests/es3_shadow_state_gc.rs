@@ -23,7 +23,10 @@
 //! type and addressing, and the texel words the descriptor's level 0 points
 //! at, for `sampler2DShadow`, `samplerCubeShadow` and
 //! `sampler2DArrayShadow`; and that a depth texture sampled without a
-//! compare keeps its R32F words and sets no compare bit.
+//! compare keeps its R32F words and sets no compare bit. The compared
+//! textures are DEPTH_COMPONENT24 and DEPTH_COMPONENT16, the fixed-point
+//! depths this route is for: a DEPTH_COMPONENT32F one compares in the
+//! shader instead, unclamped (note section 10, tests/es3_shadow32f_gc.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_shadow_state_gc
@@ -308,8 +311,12 @@ enum Shape {
 #[derive(Clone, Copy, Debug)]
 enum Depth {
     /// DEPTH_COMPONENT32F, GL_FLOAT: texel `i` of each layer is
-    /// `F32_TEXELS[i % 4]`
+    /// `F32_TEXELS[i % 4]`. Under a compare it is not this route: its shadow
+    /// look-ups compare in the shader (tests/es3_shadow32f_gc.rs).
     F32,
+    /// DEPTH_COMPONENT24, GL_UNSIGNED_INT: the same depths as unsigned
+    /// fractions (`U24_TEXELS`)
+    U24,
     /// DEPTH_COMPONENT16, GL_UNSIGNED_SHORT: 0 and 0xffff alternating
     U16,
 }
@@ -318,6 +325,9 @@ enum Depth {
 const F32_TEXELS: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 /// Their D24X8 words: the 24-bit depth in bits 31..8, rounded to nearest.
 const F32_WORDS: [u32; 4] = [0, 0x4000_0000, 0x8000_0000, 0xffff_ff00];
+/// `F32_TEXELS` as DEPTH_COMPONENT24's GL_UNSIGNED_INT texels (v / (2^32 -
+/// 1), which the GL core stores as the same floats).
+const U24_TEXELS: [u32; 4] = [0, 0x4000_0000, 0x8000_0000, 0xffff_ffff];
 
 /// The compare state of the draw.
 #[derive(Clone, Copy, Debug)]
@@ -353,9 +363,11 @@ fn draw_once(shape: Shape, depth: Depth, cmp: Compare, sampler: &str, look: &str
         let n = (SIDE * SIDE) as usize;
         let f32s: Vec<f32> = (0..n * 6).map(|i| F32_TEXELS[i % 4]).collect();
         let u16s: Vec<u16> = (0..n * 6).map(|i| if i % 2 == 0 { 0 } else { 0xffff }).collect();
+        let u24s: Vec<u32> = (0..n * 6).map(|i| U24_TEXELS[i % 4]).collect();
         let (internal, ty, data): (GLenum, GLenum, *const c_void) = match depth {
             Depth::F32 => (GL_DEPTH_COMPONENT32F, GL_FLOAT, f32s.as_ptr().cast()),
             Depth::U16 => (GL_DEPTH_COMPONENT16, GL_UNSIGNED_SHORT, u16s.as_ptr().cast()),
+            Depth::U24 => (GL_DEPTH_COMPONENT24, GL_UNSIGNED_INT, u24s.as_ptr().cast()),
         };
         let target = match shape {
             Shape::D2 => GL_TEXTURE_2D,
@@ -513,7 +525,7 @@ const LOOK_ARRAY: (&str, &str) = ("sampler2DArrayShadow", "texture(s, vec4(0.5, 
 #[test]
 fn sampler2d_shadow_samples_d24x8_with_the_bound_function() {
     for (func, hw) in FUNCS {
-        let d = draw_once(Shape::D2, Depth::F32, Compare::Texture(func), LOOK_2D.0, LOOK_2D.1);
+        let d = draw_once(Shape::D2, Depth::U24, Compare::Texture(func), LOOK_2D.0, LOOK_2D.1);
         let what = format!("sampler2DShadow, GL 0x{func:04x}");
         compares_with(&d, hw, &what);
         is_d24x8(&d, GC_TEX_TYPE_2D, &what);
@@ -524,7 +536,7 @@ fn sampler2d_shadow_samples_d24x8_with_the_bound_function() {
 #[test]
 fn sampler_cube_shadow_samples_d24x8_with_the_bound_function() {
     for (func, hw) in [(GL_LESS, 2), (GL_GEQUAL, 1)] {
-        let d = draw_once(Shape::Cube, Depth::F32, Compare::Texture(func), LOOK_CUBE.0, LOOK_CUBE.1);
+        let d = draw_once(Shape::Cube, Depth::U24, Compare::Texture(func), LOOK_CUBE.0, LOOK_CUBE.1);
         let what = format!("samplerCubeShadow, GL 0x{func:04x}");
         compares_with(&d, hw, &what);
         is_d24x8(&d, GC_TEX_TYPE_CUBE_MAP, &what);
@@ -534,7 +546,7 @@ fn sampler_cube_shadow_samples_d24x8_with_the_bound_function() {
 
 #[test]
 fn sampler2d_array_shadow_samples_d24x8_with_the_bound_function() {
-    let d = draw_once(Shape::D2Array, Depth::F32, Compare::Texture(GL_GREATER), LOOK_ARRAY.0, LOOK_ARRAY.1);
+    let d = draw_once(Shape::D2Array, Depth::U24, Compare::Texture(GL_GREATER), LOOK_ARRAY.0, LOOK_ARRAY.1);
     compares_with(&d, 3, "sampler2DArrayShadow");
     is_d24x8(&d, GC_TEX_TYPE_3D, "sampler2DArrayShadow");
     assert_ne!(d.config1 & GC_TEXDESC_TEXTURE_ARRAY, 0, "sampler2DArrayShadow: CONFIG1 TEXTURE_ARRAY");
@@ -555,7 +567,7 @@ fn a_depth_component16_texture_keeps_its_16_bits_in_d24x8() {
 fn a_sampler_object_s_compare_takes_the_depth_format_too() {
     /* the texture's mode is GL_NONE; the sampler object's REF_TO_TEXTURE
      * and GL_GREATER replace it (es3::sampler_compare) */
-    let d = draw_once(Shape::D2, Depth::F32, Compare::Sampler(GL_GREATER), LOOK_2D.0, LOOK_2D.1);
+    let d = draw_once(Shape::D2, Depth::U24, Compare::Sampler(GL_GREATER), LOOK_2D.0, LOOK_2D.1);
     compares_with(&d, 3, "a sampler object's GL_GREATER");
     is_d24x8(&d, GC_TEX_TYPE_2D, "a sampler object's GL_GREATER");
     holds_f32_words(&d, "a sampler object's GL_GREATER");
