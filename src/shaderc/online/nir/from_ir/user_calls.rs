@@ -95,6 +95,20 @@
 //! passes as returns and `lower_returns` lowers as `nir_lower_returns`
 //! does, after `do_lower_jumps`.
 //!
+//! A body of no instruction (`vec4 f(vec4 a) { return a.yzwx; }`, `int
+//! f(int a) { return a; }`): the front end has the call's value as the
+//! argument's under the body's swizzle, and the caller's swizzle of the
+//! call composed with it. The parameter's store, its read through the
+//! body's swizzle into `return_tmp` and `<name>_retval` are made as for
+//! any body; the caller's read of `<name>_retval` takes the lanes of the
+//! returned value it read ([`ret_lanes`]). Nested calls (`f(f(x).xy)`)
+//! share the argument's value: the last call made is the one its caller
+//! reads ([`Emit::call_value`]). The record of that value holds the body's
+//! and the callers' composed reads (a swizzle of a swizzle, a lane read
+//! into several), which GLSL has as reads of `param` and `<name>_retval`:
+//! the new reads get their own form ([`Emit::set_read_form`]), the
+//! argument's read the constructor's of a one-lane value or none.
+//!
 //! Refused by name: what the record names (a
 //! void function's early return, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
@@ -102,10 +116,10 @@
 //! argument of `out` that is no whole variable, a result of a structure
 //! or array, a matrix result computed in another class than the
 //! function's, a function that ends without a `return`), a
-//! sampler parameter (glsl_to_nir derefs its uniform at the call), a body
-//! with no instruction, a read of a parameter the front end folded (a
-//! constant argument), and the shapes where the IR shares one value
-//! between two of these places.
+//! sampler parameter (glsl_to_nir derefs its uniform at the call), a read
+//! of a parameter the front end folded (a constant argument), and the
+//! shapes where the IR shares one value between two of these places (but
+//! nested calls of bodies of no instruction).
 
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
@@ -279,8 +293,12 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         if param16 {
             return Err(shape("a call with a 16-bit parameter's local (not a shape lower_precision makes)"));
         }
-        if c.body >= c.tail {
-            return Err(shape("a function whose body the IR has no instruction of (not built)"));
+        /* a body of no instruction (`return a.yzwx`, the swizzle on the
+         * call's value) is built: the parameter's store, its read through
+         * the swizzle into `return_tmp`, the caller's read of
+         * `<name>_retval` ([`Emit::call_value`]) */
+        if c.body > c.tail {
+            return Err(shape("a function whose body the IR ends before it starts"));
         }
     }
     /* every instruction in one node, once */
@@ -751,6 +769,64 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
+    /* a function that returns its parameter through a swizzle (a body of
+     * no instruction, `return a.yzwx`): the call's value is the
+     * argument's under that swizzle, and the front end records a caller's
+     * swizzle of the call (`f(v).xyz`) as a swizzle of a swizzle of the
+     * argument (lower.rs `mark_chain`). GLSL reads `<name>_retval` there,
+     * no swizzle of a swizzle: the argument's read keeps its other form */
+    for c in calls {
+        let Some(r) = c.ret else { continue };
+        let comps = usize::from(c.ret_ty.comps.clamp(1, 4));
+        let swizzled = r.swizzle[..comps].iter().enumerate().any(|(i, &l)| usize::from(l) != i);
+        let empty = c.body >= c.tail && !(c.body..c.tail).contains(&r.val.0);
+        if !empty || !swizzled {
+            continue;
+        }
+        let x = e.map[r.val.0 as usize] as usize;
+        if let Some(sp) = e.splat.as_mut_slice().get_mut(x) {
+            *sp = sp.chain_form();
+        }
+    }
+    /* the argument of a body of no instruction read whole by the
+     * parameter's store, its value recorded with the body's and the
+     * callers' reads: a one-lane value read into several lanes is a
+     * constructor's (`f(vec4(s))`, ES has no swizzle of a scalar), a read
+     * of distinct lanes no form. A value read elsewhere keeps its record. */
+    let mut readers = AVec::new();
+    for _ in 0..e.instrs.len() {
+        readers.push(arena, 0u16).map_err(oom)?;
+    }
+    for op in e.instrs.as_slice() {
+        op.for_each_src(|s| {
+            if let Some(r) = readers.as_mut_slice().get_mut(s.val.0 as usize) {
+                *r = r.saturating_add(1);
+            }
+        });
+    }
+    for c in calls.iter().filter(|c| c.body >= c.tail) {
+        for p in c.params {
+            let CallParam::Value { src, ty, .. } = *p else { continue };
+            if is_constant(m, src.val) || m.comps_of(src.val) == 0 {
+                continue;
+            }
+            let x = e.map[src.val.0 as usize] as usize;
+            if readers.as_slice().get(x) != Some(&1) || conds_read(m, m.body, src.val) {
+                continue;
+            }
+            let lanes = &src.swizzle[..usize::from(ty.comps.clamp(1, 4))];
+            let form = if m.comps_of(src.val) == 1 && lanes.len() > 1 {
+                Splat::Ctor
+            } else if lanes.iter().enumerate().all(|(i, l)| !lanes[..i].contains(l)) {
+                Splat::None
+            } else {
+                continue;
+            };
+            if let Some(sp) = e.splat.as_mut_slice().get_mut(x) {
+                *sp = form;
+            }
+        }
+    }
     let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, flags, .. } = e;
     let module = Module {
         instrs: instrs.into_slice(),
@@ -855,7 +931,19 @@ fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], Pass
             if !made && !param {
                 return Err(shape("a function whose value the IR has from outside its body"));
             }
-            if calls.iter().enumerate().any(|(o, x)| o != k && x.ret.is_some_and(|y| y.val == r.val)) {
+            /* a call of an empty body nested as another's argument
+             * (`f(f(x))`): the inner call's value is the outer's argument,
+             * read before the outer call ends ([`Emit::call_value`]) */
+            let nested = |o: &UserCall<'_>, i: &UserCall<'_>| {
+                o.start <= i.start
+                    && i.end <= o.body
+                    && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == r.val))
+            };
+            let shared = calls
+                .iter()
+                .enumerate()
+                .any(|(o, x)| o != k && x.ret.is_some_and(|y| y.val == r.val) && !nested(x, c) && !nested(c, x));
+            if shared {
                 return Err(shape("two calls whose values the IR has as one"));
             }
         }
@@ -1347,8 +1435,17 @@ impl<'a> Emit<'_, 'a> {
     /// (ast_function.cpp:1503-1625), which no graft moves into a bare
     /// return value.
     fn ctor_of_return(&mut self, old: Src, new: Src, ty: IrType, out: &mut AVec<'a, Node>) -> Result<Src, PassError> {
+        /* a parameter returned (`return a.yzwx`, a body of no
+         * instruction): one swizzle of the parameter's variable, no
+         * constructor; the forms the value is recorded in are its
+         * callers' reads, which the front end composed with the body's
+         * swizzle (a chain of the caller's swizzle and the body's) */
+        let returned = self.param_of(old.val.0).is_some_and(|(k, _)| self.empty(k));
         /* a swizzle of a swizzle (statements.rs `chains`), a constructor of
          * fewer lanes of a swizzle among them: its `vec_ctor` is not made */
+        if returned {
+            return Ok(new);
+        }
         if matches!(self.m.splat_of(old.val), Some(Splat::Chain { .. })) {
             return Err(shape("a returned value read through a swizzle of a swizzle (not built)"));
         }
@@ -1430,6 +1527,12 @@ impl<'a> Emit<'_, 'a> {
         let op = Op::StoreLocal { local: LocalId(l), index: None, src, write_mask: (1 << ty.comps) - 1 };
         self.push(op, ty.comps, 0, self.m.prec_of(like), Splat::None, out)?;
         Ok(())
+    }
+
+    /// The call `k`'s body has no instruction of its own: it returns a
+    /// parameter, through a swizzle or whole.
+    fn empty(&self, k: u32) -> bool {
+        self.calls.get(k as usize).is_some_and(|c| c.body >= c.tail)
     }
 
     /// The `param` local of the call `k`'s parameter `j` (a value one)
@@ -1570,7 +1673,10 @@ impl<'a> Emit<'_, 'a> {
                 /* glsl_to_nir.cpp:870-891, the callee's last statement; a
                  * 16-bit local returned through its `lowerp` */
                 if let Some(v) = c.ret.filter(|_| !p.slot) {
-                    let s = self.operands(&[v], out)?[0];
+                    let s = match self.returned_param(k, v)? {
+                        Some(s) => s,
+                        None => self.operands(&[v], out)?[0],
+                    };
                     let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
                     /* a built-in's value through its `<name>_retval` */
                     let s = if p.bare != u32::MAX {
@@ -1724,7 +1830,36 @@ impl<'a> Emit<'_, 'a> {
                 }
             };
         }
+        self.call_value_lanes(srcs, &keys, &mut new);
         Ok(new)
+    }
+
+    /// The caller's reads of calls' values in `new` (of the old `srcs`, the
+    /// parameters' reads `keys`), through the lanes of `<name>_retval`
+    /// that hold the returned value's lanes they read ([`ret_lanes`]):
+    /// the front end composed the caller's swizzle with the returned
+    /// value's. The caller's read of the variable of a body of no
+    /// instruction, whose form the record of the argument's value does not
+    /// hold: a read of several lanes or one is no form, a read of one lane
+    /// into several stays as recorded.
+    fn call_value_lanes(&mut self, srcs: &[Src], keys: &[Option<(u32, u8)>; 8], new: &mut [Src; 8]) {
+        for (i, s) in srcs.iter().enumerate().take(8) {
+            if keys[i].is_some() || self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
+                continue;
+            }
+            let Some(k) = self.value_call(s.val) else { continue };
+            let c = self.calls[k];
+            let Some(ret) = c.ret else { continue };
+            if new[i].val.0 != self.closed[k] {
+                continue;
+            }
+            new[i].swizzle = ret_lanes(ret, c.ret_ty.comps, s.swizzle);
+            if self.empty(k as u32) {
+                let n = usize::from(c.ret_ty.comps.clamp(1, 4));
+                let lanes = new[i].swizzle;
+                self.set_read_form(new[i].val.0, &lanes[..n], Splat::None);
+            }
+        }
     }
 
     /// An operation's operands `old` read as `new`: a one-lane parameter
@@ -1748,11 +1883,65 @@ impl<'a> Emit<'_, 'a> {
         }
     }
 
-    /// The read of `<name>_retval` of the call made whose value `v` is.
+    /// The read of `<name>_retval` of the call made whose value `v` is,
+    /// with the call's returned value and its lanes. Calls nested as an
+    /// argument of another whose bodies are empty share one value
+    /// ([`check_values`]): the last made is the one read (the inner
+    /// call's read is the outer call's argument, made before it ends).
     fn call_value(&self, v: ValueId) -> Option<u32> {
-        let k = self.calls.iter().position(|c| c.ret.is_some_and(|r| r.val == v))?;
-        let x = self.closed[k];
-        (x != u32::MAX).then_some(x)
+        self.value_call(v).map(|k| self.closed[k])
+    }
+
+    /// The call made whose value `v` is ([`Emit::call_value`]).
+    fn value_call(&self, v: ValueId) -> Option<usize> {
+        let made = self
+            .calls
+            .iter()
+            .enumerate()
+            .filter(|&(k, c)| c.ret.is_some_and(|r| r.val == v) && self.closed[k] != u32::MAX);
+        made.max_by_key(|&(k, _)| self.closed[k]).map(|(k, _)| k)
+    }
+
+    /// The form ([`Splat`]) of the new read `x` of a call's variable
+    /// through `lanes`, where the record of the old value holds other
+    /// reads' forms (a body of no instruction: the front end composed the
+    /// body's and the callers' swizzles on the argument's value): none
+    /// for a read of several lanes or of one, `broadcast` for a read of
+    /// one lane into several. A broadcast of [`Splat::None`] keeps the
+    /// record's form.
+    fn set_read_form(&mut self, x: u32, lanes: &[u8], broadcast: Splat) {
+        let one = lanes.len() > 1 && lanes.iter().all(|&l| l == lanes[0]);
+        let form = match (one, broadcast) {
+            (false, _) => Splat::None,
+            (true, Splat::None) => return,
+            (true, b) => b,
+        };
+        if let Some(sp) = self.splat.as_mut_slice().get_mut(x as usize) {
+            *sp = form;
+        }
+    }
+
+    /// The return `v` of the call `k` whose body has no instruction, of
+    /// its parameter (`return a.wwww`): the parameter's read ready,
+    /// through the lanes of its variable that hold the argument's lanes
+    /// read ([`lanes_of`]: a lane the argument names twice, `f(vec4(s))`,
+    /// is the same value in each place), one swizzle of it. None for
+    /// another return (a body's value, a constant argument's literal).
+    fn returned_param(&mut self, k: u32, v: Src) -> Result<Option<Src>, PassError> {
+        if !self.empty(k) {
+            return Ok(None);
+        }
+        let Some((kk, j)) = self.param_of(v.val.0) else { return Ok(None) };
+        let ready = self.ready.as_slice().iter().any(|r| r.0 == kk && r.1 == j && r.2 != u32::MAX);
+        if kk != k || !ready {
+            return Ok(None);
+        }
+        let got = self.take_reads(k, j, 1)?[0];
+        let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
+        let swizzle = lanes_of(&arg.swizzle[..usize::from(ty.comps.clamp(1, 4))], v.swizzle);
+        let n = usize::from(self.calls[k as usize].ret_ty.comps.clamp(1, 4));
+        self.set_read_form(got, &swizzle[..n], Splat::Swizzle);
+        Ok(Some(Src { val: ValueId(got), swizzle }))
     }
 
     /// The old instruction `i`, its sources read at this place.
@@ -1855,10 +2044,36 @@ impl<'a> Emit<'_, 'a> {
     }
 }
 
+/// The lanes of `<name>_retval` a caller's read through `read` of the
+/// call's returned value `ret` (of `comps` lanes) takes: the front end
+/// composes the caller's swizzle with the returned value's (a body that
+/// returns a swizzle of its parameter, `return a.yzwx`, has no
+/// instruction of its own), the variable holds the returned lanes in
+/// order. A lane the returned value names twice is the same value in each
+/// place: the first is read.
+fn ret_lanes(ret: Src, comps: u8, read: [u8; 4]) -> [u8; 4] {
+    lanes_of(&ret.swizzle[..usize::from(comps.clamp(1, 4))], read)
+}
+
+/// The places in `lanes` (a variable's lanes, by the value's lane each
+/// holds) of the value's lanes `read`: a lane's own place when it holds
+/// the lane read (a read whole stays whole), else the first that does.
+fn lanes_of(lanes: &[u8], read: [u8; 4]) -> [u8; 4] {
+    let mut out = [0u8; 4];
+    for (i, (o, &r)) in out.iter_mut().zip(&read).enumerate() {
+        *o = match lanes.get(i) {
+            Some(&l) if l == r => i as u8,
+            _ => lanes.iter().position(|&l| l == r).unwrap_or(0) as u8,
+        };
+    }
+    out
+}
+
 /// The lanes of a parameter's variable a read of its argument `arg` (of
 /// `comps` lanes) through `read` takes: the front end composes the
 /// read's swizzle with the argument's (lower.rs `reswizzle`), the
-/// variable holds the argument's lanes in order.
+/// variable holds the argument's lanes in order. (The return of a body of
+/// no instruction reads it through [`lanes_of`], [`Emit::returned_param`].)
 fn param_lanes(arg: Src, comps: u8, read: [u8; 4]) -> Result<[u8; 4], PassError> {
     let lanes = &arg.swizzle[..usize::from(comps.clamp(1, 4))];
     if lanes.iter().enumerate().any(|(i, l)| lanes[..i].contains(l)) {
