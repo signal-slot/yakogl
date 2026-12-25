@@ -35,9 +35,12 @@
 //!    when the RT has a sample buffer, then the resolve (`4X`) into its
 //!    raster buffer; load the kept samples with [`rt_sample_load`].
 //! 4. Depth/stencil: the 4x buffer stored and loaded with [`zs_decimate`]
-//!    (`ALL_SAMPLES`), plus the "keep sample 0" store [`zs_sample0_store`]
-//!    into a 1x D24S8 buffer for `v3d_depth_resolve` to read (note (f1)
-//!    item (3); Mesa's `v3d_tlb_blit` resolves Z/S with `SAMPLE_0`).
+//!    (`ALL_SAMPLES`). Sample 0 for `v3d_depth_resolve` (note (f1) item
+//!    (3); Mesa's `v3d_tlb_blit` resolves Z/S with `SAMPLE_0`) is read by
+//!    the CPU straight out of the 4x buffer (`src/v3d/backend.rs`
+//!    `zs_msaa_sample0`, texel (2x, 2y)); the "keep sample 0" store
+//!    [`zs_sample0_store`] into a 1x D24S8 buffer is the alternative not
+//!    taken.
 
 use crate::msaa_store::SampleSize;
 
@@ -472,7 +475,8 @@ pub const fn zs_decimate(msaa: bool) -> u32 {
 /// alone when stencil has its own buffer (`split`), Z+S together otherwise,
 /// with decimate `SAMPLE_0` (note (f1) item (3); Mesa's `v3d_tlb_blit` stores
 /// Z/S `SAMPLE_0`, v3d_blit.c:512-620, store at :613, v3dx_rcl.c:165-167).
-/// `v3d_job.c` does not emit it yet: `v3d-msaa-fbo` adds it.
+/// `v3d_job.c` does not emit it: the CPU reads sample 0 of the 4x buffer
+/// instead (`src/v3d/backend.rs` `zs_msaa_sample0`).
 pub const fn zs_sample0_store(split: bool, memory_format: u32, height_in_ub: u32) -> TileBufferWords {
     TileBufferWords {
         buffer: if split { BUFFER_Z } else { BUFFER_ZSTENCIL },

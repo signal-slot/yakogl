@@ -762,7 +762,7 @@ struct Outcome {
 /// (the GL core clears it first, `gl-ds-dst-clear`); then a depth/stencil
 /// tested draw into the 1x FBO.
 ///
-/// Asserted on every case (what holds today): the 4x storage, completeness
+/// Asserted on every case: the 4x storage, completeness
 /// and job (the frame's size, `msaa`, depth cleared and stored), the blit's
 /// absence of error, repeated, and the ES 3.0 4.3.3 refusals of a scaled and
 /// a GL_LINEAR blit, and the 1x job of the tested draw (the frame's size,

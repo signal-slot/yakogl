@@ -871,6 +871,11 @@ for the few frames that are blitted or read. Host-tested only
 (`tests/es3_invalidate_blit_msaa_v3d.rs`); which sample the TLB stores where
 is BOARD-UNVERIFIED. A 4x S8 buffer still answers 1.
 
+tests/es3_fbo_msaa_formats_v3d.rs checks this read through the real job
+builder for every fbo.msaa depth/stencil format, with the TLB's ALL_SAMPLES
+store stood in for (a different word for every sample); the silicon's
+sample order is BOARD-UNVERIFIED.
+
 ### (f2) PowerVR (`imagination/vulkan`, yakogl `src/pvr`)
 
 Colour: the PBE's `downscale` bit on the end-of-tile store
@@ -1200,11 +1205,6 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_msaa_pvr_mrt.rs` | `two_4x_targets_resolve_each_to_its_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
 | `es3_msaa_pvr_mrt.rs` | `four_4x_targets_resolve_each_to_their_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
 | `es3_msaa_v3d_coverage.rs` | `alpha_to_coverage_on_a_4x_fbo_is_drawn` | V3D defect: alpha-to-coverage on a 4x target is refused (-ENOTSUP, src/v3d/state.rs unsupported); issue draft in the item report |
-| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_depth_only::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_stencil_only::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_both::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_v3d_ds_resolve.rs` | `d16_depth::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
-| `es3_msaa_v3d_ds_resolve.rs` | `d32f_depth::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
 | `es3_msaa_v3d_formats.rs` | `resolved_clear_colour_per_format` | V3D (src/v3d, driver/src/v3d/v3d_job.c): the host job builder draws no pixels; board-only (BOARD-UNVERIFIED, no Pi 4 run) |
 | `es3_msaa_v3d_mixed_size.rs` | `frame_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
 | `es3_msaa_v3d_mixed_size.rs` | `resolve_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
