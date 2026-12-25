@@ -27,7 +27,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -101,7 +101,7 @@ fn forms_without_a_reference_stay_refused() {
     ];
     for (i, b) in bodies.into_iter().enumerate() {
         let fs = format!("{head} {b} }}");
-        if cfg!(feature = "mali-shader-nir") {
+        if cfg!(mali_snir) {
             // Mesa's words of each body are gm2_bumpbody_1..3 (drawn with
             // tools/mali/deqp_ref.sh, --uniform-values); the path is
             // byte-equal on all three.

@@ -38,7 +38,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -145,7 +145,7 @@ const FORMS: &[(&str, &str)] = &[
 /// pair (`gm2snir_terrtex_<name>`), refused as a gap or byte-equal to it
 /// (printed); admitted with other words than Mesa's, it fails
 /// (`mali_ref::held_change`).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let _one = one_at_a_time();
@@ -168,7 +168,7 @@ fn forms_without_a_reference_stay_refused() {
 /// stages the two look-ups in the other order (the same operations, the
 /// sum the same). It is held to compiling; byte-equal is printed as an
 /// improvement.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn the_forms_keep_their_contract_on_the_shader_nir_path() {
     let _one = one_at_a_time();

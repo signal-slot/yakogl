@@ -306,7 +306,7 @@ pub fn route(vs_src: &str, fs_src: &str) -> Route {
 /// program whose words are Mesa's. No record of it stays in the back end's
 /// cache.
 pub fn route_without_loop_cap(vs_src: &str, fs_src: &str) -> Option<Route> {
-    cfg!(feature = "mali-shader-nir").then(|| route_one(vs_src, fs_src, false))
+    cfg!(mali_snir).then(|| route_one(vs_src, fs_src, false))
 }
 
 fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
@@ -315,7 +315,7 @@ fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(mali_snir)]
     if !cap {
         let r = yakogl::shaderc::online::mali::snir::loop_cap::without(|| route_steps(vs_src, fs_src));
         yakogl::shaderc::online::backend::forget_compiled();
@@ -1072,6 +1072,17 @@ pub const GAP_SUFFIX: &str = "is not lowered yet";
 /// The message of `MaliError::OutOfScratch`, a capacity gap too.
 pub const SCRATCH_MESSAGE: &str = "Valhall: the scratch arena ran out";
 
+/// `MaliError::OutOfScratch`'s log text.
+pub const OUT_OF_SCRATCH: &str = SCRATCH_MESSAGE;
+
+/// The shader NIR path's refusal of a program whose runs need more than
+/// the product's scratch, which the link reports in place of the old
+/// walks' refusal (backend.rs `awaiting_refusal`): a limit of the path's
+/// capacity, not a gap and not a defect. Never true on the old walks.
+pub fn is_snir_out_of_scratch(refusal: &str) -> bool {
+    cfg!(mali_snir) && refusal == OUT_OF_SCRATCH
+}
+
 /// A refusal is a gap: every line of its log ends with [`GAP_SUFFIX`], a
 /// link's line followed by the varying it names (`('v')`). A back-end
 /// defect (`Defect(..)`) or any other text is not.
@@ -1146,7 +1157,7 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             }
             // On the shader NIR path an entry may be byte-equal while the
             // default path still differs: it is not stale then.
-            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(feature = "mali-shader-nir") => {
+            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(mali_snir) => {
                 println!("{name}: is in DIFFERS and byte-equal on the shader NIR path")
             }
             Ok(d) if d.is_empty() && differs.contains(name) => {
@@ -1158,7 +1169,9 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             Err(e) if lowered.contains(name) || differs.contains(name) => {
                 broken.push(format!("{name}: now refused: {e}"))
             }
-            Err(e) if !is_gap(&e) => broken.push(format!("{name}: refused with no gap's message: {e}")),
+            Err(e) if !is_gap(&e) && !is_snir_out_of_scratch(&e) => {
+                broken.push(format!("{name}: refused with no gap's message: {e}"))
+            }
             Err(_) => {}
         }
     }

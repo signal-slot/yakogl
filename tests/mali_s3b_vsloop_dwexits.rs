@@ -42,7 +42,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -103,7 +103,7 @@ fn assert_capped(name: &str, edits: &[CapEdit]) {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     let adds = edits.iter().filter(|e| matches!(e, CapEdit::Add(..))).count();
     assert_eq!(adds, 4, "{name}: the cap of one kept loop with jumps is 4 words");
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         /* the shader NIR path's counter (`snir/loop_cap.rs`) stands at
          * the loop's first exit at the body's level, where the old walks'
          * stands at the first exit of the source: the same words in
@@ -242,7 +242,7 @@ fn a_counter_read_after_the_loop_is_not_merged() {
     assert_ne!(vs, r.vs);
     let drawn = mali_ref::Reference::load("deqp_s3b_vsloop_dwexits_ctrafter_uni");
     assert_eq!((&drawn.vs, &drawn.fs), (&vs, &r.fs), "the drawn reference's sources");
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_capped("deqp_s3b_vsloop_dwexits_ctrafter_uni", 1);
         return;
     }
@@ -263,7 +263,7 @@ fn a_highp_mixed_loop_is_a_gap() {
     assert_ne!(vs, r.vs);
     let drawn = mali_ref::Reference::load("deqp_s3b_vsloop_dwexits_highp_mixed_uni");
     assert_eq!((&drawn.vs, &drawn.fs), (&vs, &r.fs), "the drawn reference's sources");
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_capped("deqp_s3b_vsloop_dwexits_highp_mixed_uni", 1);
         return;
     }

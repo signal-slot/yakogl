@@ -27,7 +27,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 
@@ -425,9 +425,9 @@ const COMPILER_REFUSED: &[&str] = &[
 /// lanes of equal value (`conditionals_varying_one_path`: Mesa's
 /// nir_opt_varyings makes the fragment shader's load flat, which the path
 /// draws since plan #494 item flat-vary-b).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const OLD_WALKS_REFUSED: &[&str] = &["conditionals_attribute_select", "conditionals_varying_one_path"];
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 const OLD_WALKS_REFUSED: &[&str] = &[];
 
 #[test]

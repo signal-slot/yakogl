@@ -125,9 +125,11 @@ run: cargo clippy -p yakogl-gl --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
 scope: local
 
-row: clippy  yakogl-gl host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+# The old walks alone (mali-old-walks, until they are removed): the set
+# above has the shader NIR path, the default of a Mali build.
+row: clippy  yakogl-gl host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-gl --no-default-features
-  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --all-targets
 
 # The test knobs' sets: this package's part of them (the draw's test state,
 # the KICK_DIFF target's view), linted with its tests.

@@ -43,7 +43,7 @@
 //! byte-equal to their references, and the refusal arms do not run.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -81,7 +81,7 @@ fn bvec_reductions_match_mesa() {
 #[test]
 fn bvec2_equal_of_an_attribute_pair_stays_refused() {
     for name in REFUSED {
-        if cfg!(feature = "mali-shader-nir") {
+        if cfg!(mali_snir) {
             mali_ref::assert_matches(name);
             continue;
         }
@@ -96,7 +96,7 @@ fn bvec2_equal_of_an_attribute_pair_stays_refused() {
 /// (`mali_ref::assert_held`); the shader NIR path gives Mesa's words.
 #[test]
 fn a_bvec_of_whole_pair_compares_stays_refused() {
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_matches("deqp_vs16ref_ball_bvec4");
         return;
     }

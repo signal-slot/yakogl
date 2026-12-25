@@ -114,7 +114,7 @@ fn sparse_values_past_1536_schedule_and_allocate_as_dense_ones() {
 }
 
 /// terrain fs 1637 with its vertex shader on the shader NIR path.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn terrain_1637_compiles_on_the_shader_nir_path() {
     use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};

@@ -24,7 +24,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -85,7 +85,7 @@ fn and_of_two_lt_with_a_common_first_operand_is_one_compare_of_fmin() {
 /// nir_opt_algebraic.py:1213 folds `iand(feq(a, 0), feq(b, 0))` into
 /// `feq(fabs(a) + fabs(b), 0)` (one `FADD.v2f16` of the two `.abs`, one
 /// `FCMP_OR`; [`AND16_MESA`]). The old walks' form is pinned for them alone.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn and_of_two_fp16_equalities_is_one_16_bit_iand() {
     let fs = "precision mediump float; varying vec4 v; uniform vec4 u; \
@@ -116,7 +116,7 @@ fn and_of_two_fp16_equalities_is_one_16_bit_iand() {
 /// IADD_IMM.i32 r48, 0x0, #0x0
 /// BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1
 /// ```
-#[cfg_attr(not(feature = "mali-shader-nir"), allow(dead_code))]
+#[cfg_attr(not(mali_snir), allow(dead_code))]
 const AND16_MESA: [u64; 13] = [
     0x085c80083200007d,
     0x68a440100000c043,
@@ -135,7 +135,7 @@ const AND16_MESA: [u64; 13] = [
 
 /// The same shader on the shader NIR path (feature `mali-shader-nir`):
 /// Mesa's fold and Mesa's words ([`AND16_MESA`]).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn and_of_two_fp16_equalities_folds_as_mesa_does() {
     let vs = "attribute vec4 p; attribute vec4 a; varying vec4 v; void main() { gl_Position = p; v = a; }";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references of INTVAL piece I1 (plan #435, item intval-lower-i1b): the
@@ -65,7 +66,7 @@
 //! of [`REFUSED`] under `not(mali_snir)`.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_intval_i1
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval_i1
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_deqp_intval_i1
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
@@ -229,7 +230,11 @@ fn node_table_not_met() {
     let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
     if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
         assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
-        assert!(mali_ref::is_gap(&e), "random.{n}: refused with no gap's message: {e}");
+        /* the shader NIR path takes the pair and runs out of scratch */
+        assert!(
+            mali_ref::is_snir_out_of_scratch(&e) || mali_ref::is_gap(&e),
+            "random.{n}: refused with no gap's message: {e}"
+        );
     }
 }
 
