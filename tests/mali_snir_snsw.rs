@@ -5,15 +5,19 @@
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
 //! They are programs with function arguments, names that hide others and
-//! loops. The path refuses each of them in
-//! src/shaderc/online/nir/from_ir/user_calls.rs (line 283, `SITE`): the
-//! IR has no instruction of the function's body.
+//! loops, whose functions return a parameter through a swizzle (`return
+//! a.yzwx`): the IR has no instruction of the body. The path refused each
+//! of them in src/shaderc/online/nir/from_ir/user_calls.rs (`SITE`); it
+//! now builds the body as glsl_to_nir does (the parameter's `param`, the
+//! swizzle stored in `return_tmp`, the caller's read of `<name>_retval`).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program at the site named (the
-//!   refusal text as it is now); the product refuses it at the gap it
-//!   names, or, with no gap named, gives Mesa's words.
+//! - [`CAPPED`]: the same, but for the kept loop's pass counter
+//!   (src/shaderc/online/mali/snir/loop_cap.rs, the back end's one
+//!   DELIBERATE deviation, docs/notes/mali-loop-board-failures.md): the
+//!   loop bound is a uniform, so Mesa keeps the loop and the product
+//!   counts its passes ([`mali_ref::assert_capped`]).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -30,38 +34,21 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const SITE: &str = "glsl_to_nir: a function whose body the IR has no instruction of (not built)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
-
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words (the fragment's
-    /// loop counter words differ).
-    Differs,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Product,
-}
-
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsw_arg_basic_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_arg_bool_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_arg_complex_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_arg_float_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_arg_int_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_hides_function_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_hides_global_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_hides_struct_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_loop_for_const_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsw_loop_while_dyn_fs", path: SITE, product: Product::Differs },
+const LOWERED: &[&str] = &[
+    "deqp_snsw_arg_basic_fs",
+    "deqp_snsw_arg_bool_vs",
+    "deqp_snsw_arg_complex_fs",
+    "deqp_snsw_arg_float_vs",
+    "deqp_snsw_arg_int_fs",
+    "deqp_snsw_hides_function_fs",
+    "deqp_snsw_hides_global_vs",
+    "deqp_snsw_hides_struct_vs",
+    "deqp_snsw_loop_for_const_vs",
 ];
+
+/// The programs that are Mesa's words but for the pass counter of their
+/// one kept loop (`while (i++ < one*ui_three) res = func(res);`).
+const CAPPED: &[&str] = &["deqp_snsw_loop_while_dyn_fs"];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -101,9 +88,9 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Every reference of the file, the lowered and the refused.
+/// Every reference of the file, the lowered and the capped.
 fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
+    LOWERED.iter().chain(CAPPED).copied()
 }
 
 #[test]
@@ -126,35 +113,23 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 }
 
 #[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
+fn each_capped_pair_is_mesa_s_words_but_for_its_loop_counter() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
+    for &name in CAPPED {
+        mali_ref::assert_capped(name, 1);
+        match mali_ref::outcome(name) {
+            Ok(d) => assert!(d.is_empty(), "{name}: the product differs:\n  {}", d.join("\n  ")),
+            Err(e) => panic!("{name}: the product refuses: {e}"),
         }
     }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The site stays pinned: LOWERED pairs are not refused at it.
+/// The site stays pinned: no pair of the file is refused at it.
 #[test]
-fn no_lowered_reference_is_refused_at_the_site() {
+fn no_reference_is_refused_at_the_site() {
     let _one = serial();
     let mut bad = Vec::new();
-    for &name in LOWERED {
+    for name in every_name() {
         let r = mali_ref::Reference::load(name);
         if let Err(e) = program(&r.vs, &r.fs) {
             if e.contains(SITE) {
@@ -178,5 +153,5 @@ fn the_tables_name_every_reference_once() {
     on_disk.sort();
     let mut named: Vec<String> = every_name().map(str::to_string).collect();
     named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsw_* reference once");
+    assert_eq!(named, on_disk, "LOWERED and CAPPED name each deqp_snsw_* reference once");
 }
