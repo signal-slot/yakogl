@@ -409,14 +409,35 @@ pub(super) fn front<'a>(
     map: Option<&ShcAttribMap>,
     a: &'a Arena<'a>,
 ) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
-    use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map};
+    front_over(stage, glsl, map, false, a)
+}
+
+/// [`front`], and with `dead_loads` a load no path runs (mod.rs
+/// `dead_sides`) of an attribute the map did not place is no refusal
+/// (`powervr::abi::with_attrib_map_over`): the arch-7 program's, whose map
+/// is always the link's and leaves out every attribute that is not
+/// active (mod.rs `arch7_record`).
+pub(super) fn front_over<'a>(
+    stage: u32,
+    glsl: &[u8],
+    map: Option<&ShcAttribMap>,
+    dead_loads: bool,
+    a: &'a Arena<'a>,
+) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
+    use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map_over};
     let l = codegen::lower_source_nir(stage, glsl, &[], a)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses a stage" })?;
     let Some(map) = map.filter(|_| stage == SHC_STAGE_VERTEX) else {
         return Ok((l.module, None));
     };
     let module = a.alloc_copy(core::slice::from_ref(&l.module)).map_err(oom)?;
-    let (_, rows) = with_attrib_map(a, &module[0], l.reflection.attribs, map)
+    let dead: &[bool] = if dead_loads {
+        super::super::dead_sides(&l.module, a)
+            .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?
+    } else {
+        &[]
+    };
+    let (_, rows) = with_attrib_map_over(a, &module[0], l.reflection.attribs, map, dead)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?;
     let bound = a.alloc_filled(256, None::<u8>).map_err(oom)?;
     for r in l.reflection.attribs {

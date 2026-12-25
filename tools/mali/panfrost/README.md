@@ -482,11 +482,16 @@ What differs, and why:
 - The job fault read-back is in the verdict, as in `pf_gltest`: panfrost
   signals a faulted job's syncobj like a finished one and reports the fault
   in the kernel log only, so the OSAL reads the Job Header of every job of
-  each completed kick (`osal::faults`). A case with a faulted job or with
-  GPU work the library lost (`yakogl_gpu_work_lost`) is `Fault`, whatever
-  dEQP said (dEQP's status is then in the detail). Before a case's end
-  line the child calls glFinish, so the case's kicks are read back as its
-  own.
+  each completed kick (`osal::faults`). A case with a faulted job (its
+  header holds a fault, a status past 0x3f: the kernel's rule) or with GPU
+  work the library lost (`yakogl_gpu_work_lost`) is `Fault`, whatever dEQP
+  said (dEQP's status is then in the detail). A case whose only bad jobs
+  did not end and hold no fault is `JobTimeout`: panfrost stops a job at
+  its 500 ms job timeout (`gpu sched timeout` in `dmesg`), resets the GPU
+  and cancels the job, which is a frame too long for the kernel, not a
+  GPU fault (docs/notes/mali-arch7-backend.md section 9). Before a
+  case's end line the child calls glFinish, so the case's kicks are read
+  back as its own.
 
 ### The run
 
@@ -506,6 +511,7 @@ case  status  detail  draws_refused  shaders_refused  work_lost  job_faults  ref
 | --- | --- |
 | dEQP's (`Pass`, `Fail`, `NotSupported`, `QualityWarning`, `CompatibilityWarning`, `ResourceError`, `InternalError`, `Crash`, `Timeout`, ...) | the case ended in dEQP; `detail` is dEQP's text |
 | `Fault` | the case ended, and a job of it faulted or the library lost work; `detail` is the counts, dEQP's status and text, and the first faulted job (`kick N: job at ... exception status ..., fault pointer ...`) |
+| `JobTimeout` | the case ended, and its only bad jobs did not end and hold no fault (the kernel's job timeout); `detail` is their count, whether the GPU finished later work of the case, dEQP's status and text, and the first such job |
 | `Lost` `chunk-crash` | the child died inside the case (a signal or an exit); the next child goes on after it |
 | `Lost` `chunk-hang` | no end within `--timeout` (120 s) of its start: the child is killed with its group; the next child goes on after it. A child that begins no case within the timeout loses its first case so |
 | `Lost` `not-run` | a child that ended normally never began it (dEQP does not know the name) |
@@ -523,11 +529,16 @@ cases of the list that match, e.g. `'dEQP-GLES2.functional.color_clear.*'`.
 `--data` dEQP's archive directory, the one holding `gles2/` (default
 `data` beside the binary).
 
-Stopping: after `--max-wedged` (3) consecutive `Fault` or `Lost` (crash or
-hang) cases, or a child that cannot be reaped after SIGKILL (stuck in the
-kernel: it may still hold the GPU), the run stops (`pf_deqp: STOPPING: ...`,
-exit 1); more work on a wedged GPU only deepens the wedge. The cases after
-it have no line.
+Stopping: after `--max-wedged` (3) consecutive cases after which the GPU
+finished no work, or a child that cannot be reaped after SIGKILL (stuck in
+the kernel: it may still hold the GPU), the run stops (`pf_deqp: STOPPING:
+...`, exit 1); more work on a wedged GPU only deepens the wedge. What counts
+is evidence about the GPU, not the verdict: a `Lost` crash or hang counts;
+a `Fault` or `JobTimeout` counts only when no kick of the case finished
+DONE after its first bad job; a kick finished DONE in a case, or a case with
+no bad job, ends the streak. So cases whose jobs the kernel stopped while
+the GPU went on working (dEQP-GLES2 flush_finish.*) do not stop the run.
+The cases after the stop have no line.
 
 Resuming: start the same command again. Every case with a line is skipped;
 `--rerun-lost` runs the `Lost` ones again (a case's last line is its
@@ -542,8 +553,8 @@ a kernel line in `dmesg` (`js fault`, `gpu sched timeout`, `Unhandled Page
 fault`, as under `pf_tri`) names the child whose `p<N>.log` and results
 lines go with it. `PF_KICK_DUMP` works in the children as in `pf_gltest`.
 
-`--summary FILE` counts the statuses, lists every `Fault`, `Lost`, `Crash`,
-`Timeout` and `InternalError` case with its detail and prints the refusal
+`--summary FILE` counts the statuses, lists every `Fault`, `JobTimeout`,
+`Lost`, `Crash`, `Timeout` and `InternalError` case with its detail and prints the refusal
 histogram; `--list STATUS` prints the cases of one status.
 
 `--mock` runs the children on the G31 mock OSAL: no GPU runs the kicks, so

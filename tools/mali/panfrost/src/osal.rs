@@ -135,10 +135,54 @@ struct State {
     fences: BTreeMap<i64, Fence>,
     submitted: i64,
     completed: i64,
-    /// Jobs of completed kicks whose header did not read DONE, and the
-    /// first one's description.
-    faults: u32,
-    first_fault: Option<String>,
+    /// What the completed kicks' Job Headers said ([`JobHealth`]).
+    health: JobHealth,
+}
+
+/// The Job Headers of the completed kicks, read back ([`job_faults`]):
+/// panfrost signals a kick's syncobj when its jobs are over, however they
+/// ended, and says why in the kernel log only.
+///
+/// - A **faulted** job: its header holds a fault, an exception status past
+///   0x3f, the kernel's own rule (`panfrost_exception_is_fault`, Linux
+///   v6.18 drivers/gpu/drm/panfrost/panfrost_device.h:319-322, the codes at
+///   :247-257): a page fault, an invalid descriptor, ..., the kernel's `js
+///   fault` line. Every job of a kick that has one counts here (a later job
+///   of its chain is not reached).
+/// - A **stopped** job: a kick with no fault and a job whose header is not
+///   DONE (0x01) but one of the kernel's non-fault statuses (0x00 never
+///   written, 0x02 INTERRUPTED, 0x03 STOPPED, 0x04 TERMINATED, 0x08
+///   ACTIVE): the job did not end. Under panfrost that is the job its
+///   scheduler stopped at the job timeout (panfrost_job.c:25
+///   `JOB_TIMEOUT_MS` 500, the scheduler's `.timeout` at :843;
+///   `panfrost_job_timedout`, :746-790, logs `gpu sched timeout` with the
+///   slot's JS_STATUS, 0x8 ACTIVE for a job still running, and
+///   `panfrost_reset` soft-stops the slots, resets the GPU and cancels the
+///   job, :636-744): a job that ran too long, not a fault.
+/// - `last_done`: the last completed kick whose every job read DONE, and
+///   `first_bad`: the first kick with a faulted or stopped job since
+///   [`mark`]; a DONE kick after it is the GPU working again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct JobHealth {
+    pub faulted: u32,
+    pub stopped: u32,
+    /// The first faulted or stopped job, described.
+    pub first: Option<String>,
+    pub last_done: i64,
+    pub first_bad: Option<i64>,
+}
+
+impl JobHealth {
+    /// Faulted and stopped jobs together (`pf_gltest`'s `job_faults`).
+    pub fn bad(&self) -> u32 {
+        self.faulted + self.stopped
+    }
+
+    /// Whether the GPU completed a kick whose jobs all read DONE after the
+    /// first bad one since [`mark`] (true when there was none).
+    pub fn recovered(&self) -> bool {
+        self.first_bad.is_none_or(|b| self.last_done > b)
+    }
 }
 
 /// `State` holds raw CPU mappings; it is only ever touched under the mutex
@@ -197,8 +241,7 @@ unsafe extern "C" fn o_init(_arg: *mut c_void) -> i32 {
             fences: BTreeMap::new(),
             submitted: 0,
             completed: 0,
-            faults: 0,
-            first_fault: None,
+            health: JobHealth::default(),
         })
     })();
     /* the in-process compiler's two regions, lent once as a Zephyr OSAL
@@ -400,14 +443,13 @@ fn completed_now(s: &mut State) -> i64 {
 }
 
 /// The job chains of completed kick `id` from `heads`, header by header
-/// (each job's `next`): a job whose exception status is not DONE (0x01,
-/// the Job Header's first word; the kernel reports a faulted job in dmesg
-/// only, and its syncobj signals all the same) is counted, as Mesa's
-/// `PAN_MESA_DEBUG=sync` reads it back (pan_jm.c:179,
-/// `pandecode_abort_on_fault`, src/panfrost/genxml/decode_jm.c:677). A job
-/// whose header lies in no live or held buffer ends the walk.
+/// (each job's `next`), into [`JobHealth`]: as Mesa's `PAN_MESA_DEBUG=sync`
+/// reads a kick back (pan_jm.c:179, `pandecode_abort_on_fault`,
+/// src/panfrost/genxml/decode_jm.c:677), and a header the GPU never wrote
+/// told from one it wrote a fault into. A job whose header lies in no live
+/// or held buffer ends the walk.
 fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
-    const DONE: u32 = 0x01;
+    let mut jobs = Vec::new();
     for &head in heads {
         let mut at = head;
         for _ in 0..4096 {
@@ -419,16 +461,7 @@ fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
             };
             let Ok(h) = b.read(at - b.gpu().get(), 32) else { break };
             let word = |o: usize| u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]);
-            let status = word(0);
-            if status != DONE {
-                s.faults += 1;
-                s.first_fault.get_or_insert_with(|| {
-                    format!(
-                        "kick {id}: job at {at:#x} exception status {status:#x}, fault pointer {:#x}",
-                        u64::from(word(8)) | u64::from(word(12)) << 32
-                    )
-                });
-            }
+            jobs.push((at, word(0), u64::from(word(8)) | u64::from(word(12)) << 32));
             let next = u64::from(word(24)) | u64::from(word(28)) << 32;
             if next == 0 {
                 break;
@@ -436,6 +469,31 @@ fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
             at = next;
         }
     }
+    read_back(&mut s.health, id, &jobs);
+}
+
+/// [`JobHealth`] after completed kick `id` whose jobs' headers read
+/// `jobs`: (address, exception status, fault pointer).
+pub fn read_back(h: &mut JobHealth, id: i64, jobs: &[(u64, u32, u64)]) {
+    const DONE: u32 = 0x01;
+    /* DRM_PANFROST_EXCEPTION_MAX_NON_FAULT */
+    const MAX_NON_FAULT: u32 = 0x3f;
+    let faulted = jobs.iter().any(|&(_, st, _)| st > MAX_NON_FAULT);
+    let bad: Vec<_> = jobs.iter().filter(|&&(_, st, _)| st != DONE).collect();
+    let Some(&&(at, status, pointer)) = bad.first() else {
+        h.last_done = h.last_done.max(id);
+        return;
+    };
+    if faulted {
+        h.faulted += bad.len() as u32;
+    } else {
+        h.stopped += bad.len() as u32;
+    }
+    h.first_bad.get_or_insert(id);
+    h.first.get_or_insert_with(|| {
+        let how = if faulted { "" } else { " (not a fault: the job did not end; panfrost's job timeout)" };
+        format!("kick {id}: job at {at:#x} exception status {status:#x}{how}, fault pointer {pointer:#x}")
+    });
 }
 
 /// Give back every held buffer whose fence has completed.
@@ -674,13 +732,19 @@ pub fn install() {
     unsafe { yakogl::osal::osal_set_ops(&OPS) };
 }
 
-/// The jobs of completed kicks that did not finish DONE, and the first
-/// one's description; None before `init`.
-pub fn faults() -> Option<(u32, Option<String>)> {
+/// What the completed kicks' Job Headers said so far ([`JobHealth`]);
+/// None before `init`.
+pub fn faults() -> Option<JobHealth> {
     with(|s| {
         drain_pending(s);
-        (s.faults, s.first_fault.clone())
+        s.health.clone()
     })
+}
+
+/// Forget the first bad kick, so that [`JobHealth::first_bad`] names the
+/// first one after this call (a `pf_deqp` case's start).
+pub fn mark() {
+    with(|s| s.health.first_bad = None);
 }
 
 /// The OSAL's counts so far: (submits, fences still unwaited, live BOs,
@@ -694,9 +758,46 @@ pub fn counts() -> Option<(i64, usize, usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chains, window_in, Props, ARCH7_MAX_THREADS};
+    use super::{chains, read_back, window_in, JobHealth, Props, ARCH7_MAX_THREADS};
     use crate::uapi::PANFROST_JD_REQ_FS;
     use yakogl::osal::mali::{OsalMaliJobKick, OsalMaliThreads};
+
+    /// A header the GPU wrote a fault into is a faulted job; a kick whose
+    /// bad jobs hold no fault (not DONE, a status the kernel calls no fault) has
+    /// stopped jobs, the kernel's job timeout; a later kick that is all
+    /// DONE is the GPU working again.
+    #[test]
+    fn job_headers_tell_a_fault_from_a_job_the_kernel_stopped() {
+        let mut h = JobHealth::default();
+        read_back(&mut h, 1, &[(0x100, 0x01, 0), (0x200, 0x01, 0)]);
+        assert_eq!((h.bad(), h.last_done, h.first_bad), (0, 1, None));
+        assert!(h.recovered());
+        /* a fragment job still ACTIVE when the kernel's timeout fired */
+        read_back(&mut h, 2, &[(0x300, 0x01, 0), (0x400, 0x00, 0)]);
+        assert_eq!((h.faulted, h.stopped, h.first_bad), (0, 1, Some(2)));
+        assert!(!h.recovered());
+        assert!(h.first.as_deref().unwrap().contains("not a fault"), "{:?}", h.first);
+        read_back(&mut h, 3, &[(0x500, 0x01, 0)]);
+        assert!(h.recovered());
+        /* a page fault: its job and the one after it not reached */
+        read_back(&mut h, 4, &[(0x600, 0xc1, 0xdead), (0x700, 0x00, 0)]);
+        assert_eq!((h.faulted, h.stopped, h.last_done, h.first_bad), (2, 1, 3, Some(2)));
+        /* kick 3 finished after the first bad one: the GPU ran since */
+        assert!(h.recovered());
+        /* from a mark (a pf_deqp case's start) on, kick 5 is the first */
+        h.first_bad = None;
+        read_back(&mut h, 5, &[(0x800, 0x00, 0)]);
+        assert_eq!(h.first_bad, Some(5));
+        assert!(!h.recovered());
+        assert_eq!(
+            h.first.as_deref(),
+            Some("kick 2: job at 0x400 exception status 0x0 (not a fault: the job did not end; panfrost's job timeout), fault pointer 0x0")
+        );
+        /* a soft-stopped job (STOPPED) is not a fault either */
+        let mut h = JobHealth::default();
+        read_back(&mut h, 1, &[(0x100, 0x03, 0)]);
+        assert_eq!((h.faulted, h.stopped), (0, 1));
+    }
 
     /// A frame's kick is two SUBMITs in Mesa's order: the vertex/tiler
     /// chain (requirements 0), then the fragment job on the fragment slot,

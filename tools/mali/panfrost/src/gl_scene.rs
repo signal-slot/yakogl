@@ -210,6 +210,12 @@ struct Args {
     tex2d: Option<Tex2d>,
     /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
     etc1: bool,
+    /// `--attrib-bindings`: glBindAttribLocation's (name, location) pairs.
+    bindings: Option<Vec<(String, u32)>>,
+    /// `--draws N`: the draw made N times into the frame (1 when absent).
+    /// This driver's own, for a frame no excerpt holds (gl_ref.py has no
+    /// such option): tests/jm_split.rs.
+    draws: Option<u32>,
 }
 
 /// `--tex2d`: size, levels, min and mag filters, S and T wraps.
@@ -332,6 +338,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 g.clear_only = true;
                 i -= 1;
             }
+            "--draws" => g.draws = Some(v.parse().map_err(|_| "gl_scene: --draws N")?),
             "--second-frame" => {
                 g.second = true;
                 i -= 1;
@@ -360,6 +367,14 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 g.etc1 = true;
                 i -= 1;
             }
+            "--attrib-bindings" => {
+                let mut b = Vec::new();
+                for item in v.split(',') {
+                    let (n, l) = item.split_once('=').ok_or_else(|| format!("gl_scene: --attrib-bindings: {item}"))?;
+                    b.push((n.to_string(), l.parse().map_err(|_| format!("gl_scene: --attrib-bindings: {item}"))?));
+                }
+                g.bindings = Some(b);
+            }
             "--tex2d" => {
                 let w: Vec<&str> = v.split(',').collect();
                 let (x, y) = w[0].split_once('x').ok_or("gl_scene: --tex2d WxH,...")?;
@@ -381,6 +396,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
     }
     if g.no_colour && (!g.zs || g.rgb565) {
         return Err("gl_scene: --no-colour needs --depth-stencil and no --target".into());
+    }
+    if g.bindings.is_some() && (g.interleaved || g.constant.is_some()) {
+        return Err(format!("{NOT_DRIVEN}: --attrib-bindings with --interleaved or --constant-attrib"));
     }
     Ok(g)
 }
@@ -409,10 +427,53 @@ fn uniforms(texts: &[&str]) -> Vec<(String, String)> {
 
 /// The attributes of a GLSL ES 1.00 vertex shader in declaration order.
 fn attributes(vs: &str) -> Vec<String> {
+    attribute_widths(vs).into_iter().map(|(n, _)| n).collect()
+}
+
+/// [`attributes`] with the locations each covers (a matN N, any other 1).
+fn attribute_widths(vs: &str) -> Vec<(String, u32)> {
     vs.lines()
         .filter_map(|l| l.trim().strip_prefix("attribute "))
-        .filter_map(|l| l.trim_end_matches(';').split_whitespace().last().map(str::to_string))
+        .filter_map(|l| {
+            let w: Vec<&str> = l.trim_end_matches(';').split_whitespace().collect();
+            let width = match w.iter().rev().nth(1).copied() {
+                Some("mat2") => 2,
+                Some("mat3") => 3,
+                Some("mat4") => 4,
+                _ => 1,
+            };
+            w.last().map(|n| (n.to_string(), width))
+        })
         .collect()
+}
+
+/// gl_ref.py's `attribute_locations`: each name's location, `bindings` as
+/// given and the others in declaration order at the lowest locations no
+/// bound attribute covers; without bindings 0, w0, w0 + w1, ...
+fn attribute_locations(names: &[(String, u32)], bindings: Option<&[(String, u32)]>) -> Result<Vec<u32>, String> {
+    let bound = bindings.unwrap_or(&[]);
+    if let Some((n, _)) = bound.iter().find(|(n, _)| !names.iter().any(|(m, _)| m == n)) {
+        return Err(format!("gl_scene: --attrib-bindings: not an attribute of the vertex shader: {n}"));
+    }
+    let width = |n: &str| names.iter().find(|(m, _)| m == n).map_or(1, |(_, w)| *w);
+    let mut used: std::collections::BTreeSet<u32> =
+        bound.iter().flat_map(|(n, l)| (0..width(n)).map(move |k| l + k)).collect();
+    let (mut locs, mut next) = (Vec::new(), 0u32);
+    for (n, w) in names {
+        if let Some((_, l)) = bound.iter().find(|(m, _)| m == n) {
+            locs.push(*l);
+            continue;
+        }
+        if bindings.is_some() {
+            while (0..*w).any(|k| used.contains(&(next + k))) {
+                next += 1;
+            }
+        }
+        locs.push(next);
+        used.extend((0..*w).map(|k| next + k));
+        next += w;
+    }
+    Ok(locs)
 }
 
 fn info_log(get: unsafe extern "C" fn(GLuint, GLsizei, *mut GLsizei, *mut GLchar), o: GLuint) -> String {
@@ -539,9 +600,15 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         glAttachShader(p, shader(GL_VERTEX_SHADER, &vs_text)?);
         glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs_text)?);
         let names = attributes(&vs_text);
-        for (i, n) in names.iter().enumerate() {
+        let widths = attribute_widths(&vs_text);
+        let locs = match &g.bindings {
+            /* the declaration order, one location a name (as before) */
+            None => (0..names.len() as u32).collect(),
+            Some(b) => attribute_locations(&widths, Some(b))?,
+        };
+        for (n, l) in names.iter().zip(&locs) {
             let c = CString::new(n.as_str()).map_err(|e| e.to_string())?;
-            glBindAttribLocation(p, i as GLuint, c.as_ptr());
+            glBindAttribLocation(p, *l, c.as_ptr());
         }
         glLinkProgram(p);
         let mut ok: GLint = 0;
@@ -703,6 +770,14 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 glEnableVertexAttribArray(k as GLuint);
             }
             glBindBuffer(GL_ARRAY_BUFFER, 0);
+        } else if g.bindings.is_some() {
+            /* gl_ref.py: every location up to the highest bound one gets
+             * a vec4 array of zeros, enabled */
+            let nloc = locs.iter().zip(&widths).map(|(l, (_, w))| l + w).max().unwrap_or(0);
+            for k in 0..nloc {
+                glVertexAttribPointer(k, 4, GL_FLOAT, 0, 0, zeros.as_ptr().cast());
+                glEnableVertexAttribArray(k);
+            }
         } else {
             for (k, n) in names.iter().enumerate() {
                 match &g.constant {
@@ -798,7 +873,9 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             (None, _) => glDrawArrays(g.prim, 0, 6),
         };
         if !g.clear_only {
-            draw();
+            for _ in 0..g.draws.unwrap_or(1) {
+                draw();
+            }
         }
         glFlush();
         if g.second {

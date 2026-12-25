@@ -14,7 +14,9 @@ use std::process::Command;
 /// The stand-in: for each case of `--deqp-caselist-file`, its start line
 /// and, by its name, an end line (Pass; `fault`: a faulted job; `refuse`: a
 /// refused compile), nothing (`unknown`: dEQP does not know it), a crash
-/// (`crash`: SIGSEGV inside the case) or a hang (`hang`).
+/// (`crash`: SIGSEGV inside the case) or a hang (`hang`); `timeout`: jobs
+/// the kernel stopped at its job timeout, the GPU working after them;
+/// `stuck`: one stopped job and no kick finished after it, nor in the case.
 const STAND_IN: &str = r#"#!/bin/sh
 list=
 for a in "$@"; do case $a in --deqp-caselist-file=*) list=${a#*=} ;; esac; done
@@ -28,6 +30,8 @@ while read -r c; do
     *crash*) kill -SEGV $$ ;;
     *hang*) sleep 60 ;;
     *fault*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 1: job at 0x1000 exception status 0x58, fault pointer 0x0\n' "$c" ;;
+    *timeout*) printf 'pf_deqp: case-end\t%s\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t2\t-\tkick 3: job at 0x2000 exception status 0x0\t2\t1\t1\n' "$c" ;;
+    *stuck*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 3: job at 0x2000 exception status 0x0\t1\t0\t0\n' "$c" ;;
     *refuse*) printf 'pf_deqp: case-end\t%s\tFail\tFail\t0\t1\t0\t0\tcompile: texture2DLod is not lowered yet\t-\n' "$c" ;;
     *) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t0\t-\t-\n' "$c" ;;
   esac
@@ -175,10 +179,32 @@ fn consecutive_crashes_stop_the_run() {
     let cases = d.cases(&["dEQP-GLES2.w.crash1", "dEQP-GLES2.w.crash2", "dEQP-GLES2.w.pass"]);
     let (rc, out) = d.run(&cases, &["--max-wedged", "2"]);
     assert_eq!(rc, 1, "{out}");
-    assert!(out.contains("STOPPING: 2 consecutive Fault or Lost cases"), "{out}");
+    assert!(out.contains("STOPPING: 2 consecutive cases after which the GPU finished no work"), "{out}");
     let rows = d.results();
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(!rows.iter().any(|r| r.0 == "dEQP-GLES2.w.pass"));
+}
+
+/// Cases whose jobs the kernel stopped at its job timeout are `JobTimeout`,
+/// and they do not stop the run while the GPU finishes work after them
+/// (dEQP-GLES2 flush_finish.*); with no kick finished after them, and none
+/// in the case, they count as wedged as a crash does.
+#[test]
+fn job_timeouts_stop_the_run_only_when_the_gpu_finishes_nothing() {
+    let d = Dir::new("jobtimeout");
+    let cases =
+        d.cases(&["dEQP-GLES2.t.timeout1", "dEQP-GLES2.t.timeout2", "dEQP-GLES2.t.timeout3", "dEQP-GLES2.t.pass"]);
+    let (rc, out) = d.run(&cases, &["--max-wedged", "2"]);
+    assert_eq!(rc, 0, "{out}");
+    let rows = d.results();
+    assert_eq!(rows.iter().filter(|r| r.1 == "JobTimeout").count(), 3, "{rows:?}");
+    let d = Dir::new("stuck");
+    let cases = d.cases(&["dEQP-GLES2.t.stuck1", "dEQP-GLES2.t.stuck2", "dEQP-GLES2.t.pass"]);
+    let (rc, out) = d.run(&cases, &["--max-wedged", "2"]);
+    assert_eq!(rc, 1, "{out}");
+    assert!(out.contains("STOPPING: 2 consecutive cases after which the GPU finished no work"), "{out}");
+    let rows = d.results();
+    assert_eq!(rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["JobTimeout", "JobTimeout"], "{rows:?}");
 }
 
 #[test]

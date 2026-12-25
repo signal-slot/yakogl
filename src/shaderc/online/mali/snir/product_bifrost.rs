@@ -70,7 +70,7 @@ use super::io_link::VaryingLink;
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
-use super::product::{at_ssa, front, precisions, Fp16, Sources};
+use super::product::{at_ssa, front, front_over, precisions, Fp16, Sources};
 use super::select::{self, Moved};
 use super::select_bifrost::{self, Idvs};
 use super::{mode, AluType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader};
@@ -377,7 +377,7 @@ fn with_pair<'a, T>(
     vertex: bool,
     f: &mut dyn FnMut(&mut Shader<'a, 'a>, &mut Shader<'a, 'a>, VaryingLink) -> R<T>,
 ) -> R<T> {
-    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let (vm, bound) = front_over(SHC_STAGE_VERTEX, src.vs, src.map, true, a)?;
     let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
     let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or_else(|| oom(()))?;
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;

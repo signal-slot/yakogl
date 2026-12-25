@@ -184,7 +184,18 @@ fn main() {
     // Run again when HEAD or the branch it names moves (not the index: see
     // tools/mali/panthor/build.rs). A path that does not exist is never
     // watched: cargo would rerun the script on every build.
-    let mut watch = vec!["HEAD".to_string(), "packed-refs".to_string()];
+    //
+    // HEAD's reflog (`logs/HEAD`, this worktree's own) is the one file every
+    // move of HEAD writes: a commit, amend, reset, merge or checkout appends
+    // a line to it (core.logAllRefUpdates, on in a repository with a work
+    // tree). HEAD itself changes on a checkout only, and the branch's loose
+    // ref may not exist when the script runs: once `git gc` or `git
+    // pack-refs` has moved the branch into packed-refs, the next commit
+    // writes a new loose ref that was not watched and leaves HEAD and
+    // packed-refs as they were, so the stamp stayed at the old commit. The
+    // three are still watched for a repository that keeps no reflog, and
+    // `reftable` for one whose refs (and logs) live there.
+    let mut watch = ["logs/HEAD", "HEAD", "packed-refs", "reftable"].map(String::from).to_vec();
     if let Some(r) = git(&["symbolic-ref", "-q", "HEAD"]) {
         watch.push(r);
     }
@@ -195,6 +206,13 @@ fn main() {
             }
         }
     }
+    // `--dirty` follows the sources the binaries are built from: this
+    // crate's, the library's and the files they take from beside it
+    // (src/lib.rs's `#[path]`, src/gl_tri.rs's shaders), so an edit there
+    // restamps them too.
+    println!("cargo:rerun-if-changed=../panthor-gles/src/instrument.rs");
+    println!("cargo:rerun-if-changed=../testdata/tri.vert");
+    println!("cargo:rerun-if-changed=../testdata/tri.frag");
     println!("cargo:rerun-if-changed=src");
     // The binaries link the library: a library edit must restamp them too.
     println!("cargo:rerun-if-changed=../../../src");

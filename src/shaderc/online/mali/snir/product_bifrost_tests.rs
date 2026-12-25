@@ -17,7 +17,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::super::fau::FauWord;
-use super::product_bifrost::{compile_pair, BiPush, BifrostProgram, VsVarying};
+use super::product_bifrost::{compile_pair, BiPush, BifrostProgram, VsVarying, VERT_ATTRIB_GENERIC0};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::mali_codegen::Sources;
 use crate::shaderc::online::store;
@@ -237,4 +237,88 @@ fn the_scratch_running_out_names_the_arch_7_run() {
         .map_err(|e| format!("{e:?}"))
         .expect_err("refused");
     assert!(e.contains(super::product_bifrost::RAN_OUT_POSITION), "{e}");
+}
+
+/// The link's map of dEQP-GLES2 attribute_location.bind_aliasing.max_*'s
+/// 32 float attributes (declared a_0, a_16, a_1, a_17, ...), as the GL
+/// core makes it from the vertex record's declared list (gl/program.rs
+/// `attrib_layout`): a_i and a_{i+16} bound to location 15 - i
+/// (glsAttributeLocationTests.cpp's BindMaxAliasingAttributeTest), each
+/// entry naming its declaration; `inactive` attributes take no location.
+fn bind_aliasing_map(inactive: impl Fn(usize) -> bool) -> crate::shaderc::ShcAttribMap {
+    use crate::shaderc::{ShcAttribMap, SHC_ATTRIB_NO_LOCATION};
+    let mut map = ShcAttribMap::ZERO;
+    for d in 0..32usize {
+        let i = if d % 2 == 0 { d / 2 } else { d / 2 + 16 };
+        let e = &mut map.b[d];
+        for (k, b) in format!("a_{i}").bytes().enumerate() {
+            e.name[k] = b as core::ffi::c_char;
+        }
+        e.decl = d as u8;
+        e.columns = 1;
+        e.gl_type = 0x1406; /* GL_FLOAT */
+        e.active = u8::from(!inactive(i));
+        e.location = if inactive(i) { SHC_ATTRIB_NO_LOCATION } else { (15 - i % 16) as u8 };
+    }
+    map.count = 32;
+    map
+}
+
+fn compile_mapped(vs: &str, fs: &str, map: &crate::shaderc::ShcAttribMap) -> Result<BifrostProgram, String> {
+    let _k = store::test_keep();
+    let mut buf = vec![0u8; 64 << 20];
+    let arena = Arena::new(&mut buf);
+    compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: Some(map) }, G31, &arena)
+        .map_err(|e| format!("{e:?}"))
+}
+
+fn testdata_v7(name: &str) -> Vec<u8> {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(name);
+    let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    unhex(&[t.trim()])
+}
+
+/// `code` is `want`, then the packer's zero padding and nothing else.
+fn is_bytes(code: &[u8], want: &[u8]) -> bool {
+    code.len() >= want.len() && code[..want.len()] == *want && code[want.len()..].iter().all(|&b| b == 0)
+}
+
+/// max_cond_float through the product's compile with the link's map (all
+/// 32 attributes active, two a location): Mesa's G31 program for the same
+/// source and bindings, byte for byte (tools/mali/testdata/v7/
+/// deqp_defects_encode_max_cond_float.*, Mesa 26.2.1 on the G31 drm-shim
+/// with the bindings of tools/mali/testdata/
+/// deqp_defects_encode_max_cond_float.bind), so each LD_ATTR reads the record
+/// of its location as Mesa's does; 16 records, one a location, in
+/// location order.
+#[test]
+fn bind_aliasing_max_cond_is_mesa_s_program() {
+    let map = bind_aliasing_map(|_| false);
+    let p = compile_mapped(&jm_ref("gl/alias_max_cond.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
+    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
+    let (offset, _, _) = p.vs.secondary.expect("an IDVS varying program");
+    let code = &p.vs.stage.code;
+    let offset = offset as usize;
+    assert!(
+        is_bytes(&code[..offset], &testdata_v7("deqp_defects_encode_max_cond_float.vs.position.code")),
+        "position program"
+    );
+    assert!(
+        is_bytes(&code[offset..], &testdata_v7("deqp_defects_encode_max_cond_float.vs.varying.code")),
+        "varying program"
+    );
+    assert!(is_bytes(&p.fs.stage.code, &testdata_v7("deqp_defects_encode_max_cond_float.fs.code")), "fragment");
+}
+
+/// max_inactive_float: a_16..a_31 read only under `if (0 != 0)`, so not
+/// active and placed nowhere by the link; their loads are in sides no
+/// path runs, which is no refusal (`product::front_over`). The program
+/// reads the 16 active ones at their bound locations, one record each.
+#[test]
+fn bind_aliasing_max_inactive_compiles_at_the_bound_locations() {
+    let map = bind_aliasing_map(|i| i >= 16);
+    let p = compile_mapped(&jm_ref("gl/alias_max_inactive.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
+    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
 }
