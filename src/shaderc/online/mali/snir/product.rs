@@ -36,7 +36,8 @@
 //! What the record needs and this path does not give yet is refused here by
 //! name, never guessed: a look-up whose level a sampler-state variant
 //! remaps, a vertex shader's cube look-up read as six layers, a descriptor
-//! index no look-up reads below one that is read, a flat varying, a uniform
+//! index no look-up reads below one that is read (arch 10's; the arch-7
+//! compile binds there what Mesa binds), a flat varying, a uniform
 //! block read from memory, a varying layout of a size that is not whole
 //! words.
 
@@ -218,8 +219,29 @@ impl Samplers {
     /// reads index i), of which `cube` are read as cube maps, in stage
     /// `sh` whose sampler uniforms the link indexed as `b`; `m` is the
     /// stage's front-end module, which `sh` was translated from.
-    fn of(sh: &Shader, b: &Bindings, m: &ir::Module<'_>, textures: u64, cube: u64) -> R<Samplers> {
+    ///
+    /// `unread_elements` (the arch-7 compile) takes an element of a sampler
+    /// array that no look-up reads below an index that is read: it holds
+    /// the element's own binding, as Mesa's does. Mesa's link marks every
+    /// element of an active sampler uniform used (gl_nir_link_uniforms.c:
+    /// 913-918, `shader_samplers_used`, the program's `SamplersUsed`), so
+    /// the state tracker binds the texture of that element's unit there
+    /// (st_atom_texture.c:113-121 skips only an index whose bit is clear),
+    /// and panfrost writes its descriptor and its sampler (pan_cmdstream.c:
+    /// 1955-1979, 2037-2041); the jm_ref scene `sampler_hole` holds Mesa's
+    /// frame (tools/mali/panfrost/jm_ref/gl/scenes.txt). Without it (arch
+    /// 10) the element is refused.
+    fn of(
+        sh: &Shader,
+        b: &Bindings,
+        m: &ir::Module<'_>,
+        textures: u64,
+        cube: u64,
+        unread_elements: bool,
+    ) -> R<Samplers> {
         let mut out = Samplers { cube, ..Samplers::NONE };
+        /* bit i: a structure's index nothing reads, filled below */
+        let mut holes = 0u64;
         out.n = (u64::BITS - textures.leading_zeros()) as usize;
         if out.n > MAX_LOOK_UPS {
             return refuse("a descriptor index past the record's sampler bindings");
@@ -236,17 +258,21 @@ impl Samplers {
                 /* an index nothing reads: of a sampler of a structure the
                  * stage does not look up (no variable holds it;
                  * opaque_indices numbers it as Mesa's get_next_index does),
-                 * filled below; an element of a sampler array is refused,
-                 * Mesa binds no texture there either (st_atom_texture.c:
-                 * 118-120) and the old path takes it */
+                 * filled below; an element of a sampler array is refused
+                 * without `unread_elements` (arch 10) and holds its own
+                 * binding with it, which Mesa's link marks used */
                 /* an element of a structure's sampler array nothing reads
                  * is such a structure index too: Mesa's variable is the
                  * structure, numbered whole (lower_samplers.rs
                  * `reserves_indices`) */
-                if holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
+                if !holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
+                    holes |= 1 << i;
+                    continue;
+                }
+                if !unread_elements {
                     return refuse("a descriptor index no look-up reads below one that is read");
                 }
-                continue;
+                /* arch 7: the element's own binding, as a read one's */
             }
             let k = holder(i).map_or(refuse("a descriptor index of no sampler uniform"), Ok)?;
             let var = sh.var(b.vars[k]);
@@ -278,7 +304,7 @@ impl Samplers {
          * the list, so the hole names the binding of the next index read,
          * a texture the draw samples anyway (the old path's rule,
          * mali/mod.rs) */
-        for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (textures >> i) & 1 == 0) {
+        for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (holes >> i) & 1 != 0) {
             out.binding[i] = out.binding[i + 1];
         }
         Ok(out)
@@ -748,13 +774,16 @@ fn stage_samplers(
     if samplers & !textures != 0 || cube & !textures != 0 {
         return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
     }
-    Samplers::of(sh, b, m, textures, cube)
+    Samplers::of(sh, b, m, textures, cube, false)
 }
 
 /// [`Samplers::of`] for the arch-7 compile (snir/product_bifrost.rs): the
 /// sampler bindings of descriptor indices 0 to the highest one read, of
 /// the stage `sh` whose sampler uniforms the link indexed as `b`, from its
-/// front-end module `m`; the same rule and the same refusals.
+/// front-end module `m`; the same rule and the same refusals but one: an
+/// element of a sampler array no look-up reads below an index that is
+/// read holds its own binding, as Mesa's ([`Samplers::of`]'s
+/// `unread_elements`).
 #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub(super) fn sampler_bindings(
     sh: &Shader,
@@ -762,7 +791,7 @@ pub(super) fn sampler_bindings(
     m: &ir::Module<'_>,
     textures: u64,
 ) -> R<([u8; MAX_LOOK_UPS], usize)> {
-    let s = Samplers::of(sh, b, m, textures, 0)?;
+    let s = Samplers::of(sh, b, m, textures, 0, true)?;
     Ok((s.binding, s.n))
 }
 
