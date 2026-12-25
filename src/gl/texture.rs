@@ -1744,7 +1744,8 @@ fn widen_owned(t: &mut GlTexture) -> bool {
     /* the new layout and storage before the texture changes at all */
     /* the chain the texture has: a non-power-of-two one was grown to it */
     let stacked = packed_npot_cube(t.target, w, h, layers) || packed_npot_array(t.target, w, h, layers);
-    let Some(layout) = storage_layout(t.target, w, h, layers, GLES_TEXFMT_RGBA8, false, NpotChain::from(true, stacked))
+    let Some(layout) =
+        storage_layout(t.target, t.format, w, h, layers, GLES_TEXFMT_RGBA8, false, NpotChain::from(true, stacked))
     else {
         return false;
     };
@@ -1886,7 +1887,7 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
      * released first, a refused glGenerateMipmap left the texture without
      * level 0 and every later frame reported
      * GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT (refract at a 64 MiB carve-out) */
-    let Some(layout) = storage_layout(t.target, w, h, layers, texfmt, false, npot_chain) else {
+    let Some(layout) = storage_layout(t.target, t.format, w, h, layers, texfmt, false, npot_chain) else {
         return false;
     };
     let (_, levels, bytes, _) = layout;
@@ -2072,7 +2073,7 @@ fn texture_alloc_storage_3d(t: &mut GlTexture, w: u32, h: u32, depth: u32, texfm
             bytes = end;
             levels += 1;
         }
-        let Some(layout) = owned_or(t.target, w, h, depth, texfmt, (off, levels, bytes, chain_pitch)) else {
+        let Some(layout) = owned_or(t.target, t.format, w, h, depth, texfmt, (off, levels, bytes, chain_pitch)) else {
             return -1;
         };
         let r = texture_alloc_laid_out(t, w, h, depth, texfmt, layout);
@@ -2473,7 +2474,8 @@ fn texture_alloc_storage_ex(
     /* glTexStorage2D of a NPOT cube, glTexStorage3D of a NPOT 2D array,
      * with levels: packed (packed_npot_cube, packed_npot_array) */
     let stacked = npot_chain && (packed_npot_cube(t.target, w, h, layers) || packed_npot_array(t.target, w, h, layers));
-    let Some(layout) = storage_layout(t.target, w, h, layers, texfmt, one_level, NpotChain::from(npot_chain, stacked))
+    let Some(layout) =
+        storage_layout(t.target, t.format, w, h, layers, texfmt, one_level, NpotChain::from(npot_chain, stacked))
     else {
         return -1;
     };
@@ -2481,10 +2483,13 @@ fn texture_alloc_storage_ex(
 }
 
 /// The layout [`texture_alloc_storage_ex`] allocates for a texture of GL
-/// target `target`, or `None` (logged) when the texture is too large: the
-/// GL core's linear chain, or the back end's own ([`owned_or`]).
+/// target `target` and GL format `format` (its `GlTexture::format`), or
+/// `None` (logged) when the texture is too large: the GL core's linear
+/// chain, or the back end's own ([`owned_or`]).
+#[allow(clippy::too_many_arguments)]
 fn storage_layout(
     target: GLenum,
+    format: GLenum,
     w: u32,
     h: u32,
     layers: u32,
@@ -2502,7 +2507,7 @@ fn storage_layout(
     if layout.is_none() {
         glog!("texture {}x{} x{} fmt {}: too large", w, h, layers, texfmt);
     }
-    owned_or(target, w, h, layers, texfmt, layout?)
+    owned_or(target, format, w, h, layers, texfmt, layout?)
 }
 
 /// What the back end's [`hooks::owned_layout`] is asked as the type of a
@@ -2521,10 +2526,16 @@ fn owned_tex_type(target: GLenum) -> backend::GlesTexType {
 /// owns the layout of such a texture ([`hooks::owned_layout`],
 /// docs/notes/gc-tiled-storage.md section 3), that layout in the same form:
 /// the back end's level offsets and bytes, no chain pitch. `None` (logged)
-/// when the back end's answer does not lay out the levels asked for. Every
-/// back end answers `None` today, which returns `layout` as it was.
+/// when the back end's answer does not lay out the levels asked for. A back
+/// end that owns no layout answers `None`, which returns `layout` as it was.
+///
+/// `format` is the texture's GL format (`GlTexture::format`, which every
+/// glTexImage* / glTexStorage* that can make a depth texture sets before
+/// it lays the storage out): a depth or depth-stencil texture is never
+/// asked about ([`owned_depth`]).
 fn owned_or(
     target: GLenum,
+    format: GLenum,
     w: u32,
     h: u32,
     layers: u32,
@@ -2534,6 +2545,9 @@ fn owned_or(
     let (_, levels, _, _) = layout;
     /* the levels GlTexture::chain_levels records, which owned_layout_of asks again */
     let asked = levels.max(1);
+    if owned_depth(format) {
+        return Some(layout);
+    }
     let Some(o) = hooks::owned_layout(owned_tex_type(target), texfmt, w, h, layers, asked) else {
         return Some(layout);
     };
@@ -2547,14 +2561,32 @@ fn owned_or(
 /// The layout the back end owns for texture `t` ([`hooks::owned_layout`],
 /// asked again with what its allocation fixed: the answer is the same for
 /// the storage's life), or `None` for the GL core's linear chain: every
-/// texture of a back end that owns none, an imported (EGLImage) storage and
-/// a 3D grid. A texture with an owned layout has its texels moved through
+/// texture of a back end that owns none, an imported (EGLImage) storage, a
+/// 3D grid and a depth or depth-stencil texture ([`owned_depth`]). A
+/// texture with an owned layout has its texels moved through
 /// [`hooks::write_texels`] and [`hooks::read_texels`] only.
 pub(crate) fn owned_layout_of(t: &GlTexture) -> Option<OwnedLayout> {
-    if t.external || t.grid_cols != 0 || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures()) {
+    if t.external
+        || t.grid_cols != 0
+        || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures())
+        || owned_depth(t.format)
+    {
         return None;
     }
     hooks::owned_layout(owned_tex_type(t.target), t.texfmt, t.width, t.height, u32::from(t.layers), t.chain_levels)
+}
+
+/// Whether a texture of GL format `format` (`GlTexture::format`: the base
+/// format glTexImage* records, or a sized one) holds depth or depth and
+/// stencil. The GL core never asks the `owned_layout` hook about such a
+/// texture: its storage stays the linear chain, whose texels the back ends'
+/// depth resolve and depth write paths address as rows. The hook's
+/// question names only the texel format, and a depth texture's texels are
+/// the same `GLES_TEXFMT_R32F` as a GL_R32F colour texture's, so the GL
+/// core, which alone knows which it is, keeps the two apart here (issue
+/// #24, docs/notes/gc-tiled-storage.md).
+fn owned_depth(format: GLenum) -> bool {
+    depth_base_of(format).is_some()
 }
 
 /// The binding [`hooks::write_texels`] and [`hooks::read_texels`] are told
@@ -2598,7 +2630,7 @@ fn texture_alloc_storage_deferred(t: &mut GlTexture, w: u32, h: u32, texfmt: u8)
         glog!("texture {}x{} fmt {}: too large", w, h, texfmt);
         return -1;
     };
-    let Some(layout) = owned_or(t.target, w, h, 1, texfmt, layout) else {
+    let Some(layout) = owned_or(t.target, t.format, w, h, 1, texfmt, layout) else {
         return -1;
     };
     texture_alloc_laid_out_ex(t, w, h, 1, texfmt, layout, NewStorage::Deferred)
@@ -3666,8 +3698,10 @@ unsafe fn tex_image_2d(
                 relayout_keeping_levels(t, width as u32, height as u32, layers, texfmt, NpotChain::from(false, false))
             } else if defers_storage(target, format, texfmt, width as u32, height as u32, pixels) {
                 /* a shadow map: laid out, its storage left to ensure_storage */
+                t.format = format; /* depth: never owned (owned_or) */
                 texture_alloc_storage_deferred(t, width as u32, height as u32, texfmt) == 0
             } else {
+                t.format = format; /* the layout asks whether it is depth (owned_or) */
                 texture_alloc_storage(t, width as u32, height as u32, layers, texfmt) == 0
             };
             if !ok {
@@ -3726,6 +3760,7 @@ unsafe fn tex_image_2d(
             && w0 <= MAX_TEXTURE_SIZE as u32
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
+            t.format = format; /* the layout asks whether it is depth (owned_or) */
             if texture_alloc_storage(t, w0, h0, layers, texfmt_of(internalformat, t.render_wide)) != 0 {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
@@ -6815,6 +6850,7 @@ unsafe fn tex_image_3d(
             return true; /* recorded, of no size or format the chain has */
         }
     } else if level == 0 {
+        t.format = format; /* the layout asks whether it is depth (owned_or) */
         if texture_alloc_storage(t, width as u32, height as u32, depth as u32, texfmt_of(internalformat, t.render_wide))
             != 0
         {
@@ -7706,6 +7742,7 @@ pub unsafe extern "C" fn glTexStorage2D(
     /* GL_R8 / GL_RG8 narrow where it may be (`narrow_rg_class`) */
     let texfmt = narrow_rg_class(internalformat, texfmt, t.render_wide);
     let layers = if target == GL_TEXTURE_CUBE_MAP { 6 } else { 1 };
+    t.format = format; /* the layout asks whether it is depth (owned_or) */
     /* a one-level depth texture's storage waits for a reader (defers_storage);
      * a NPOT texture gets its whole chain where the backend holds one */
     let rc = if levels == 1 && defers_storage(target, format, texfmt, width as u32, height as u32, core::ptr::null()) {
@@ -7815,6 +7852,7 @@ pub unsafe extern "C" fn glTexStorage3D(
         t.level_bad = 0;
         return;
     }
+    t.format = format; /* the layout asks whether it is depth (owned_or) */
     if texture_alloc_storage_ex(t, width as u32, height as u32, depth as u32, texfmt, false, levels > 1) != 0 {
         c.set_error(GL_OUT_OF_MEMORY, FUNC);
         return;
