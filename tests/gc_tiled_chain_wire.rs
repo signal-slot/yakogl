@@ -29,8 +29,11 @@
 //! refract's does not either. The knob-off and chain-alone runs of both are
 //! pinned equal.
 //!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
