@@ -2748,7 +2748,12 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     /* a texture whose layout the back end owns (hooks::owned_layout) is
      * tiled; the image's siblings read rows at a pitch, so it is no image
      * source until the image carries the layout
-     * (docs/notes/gc-tiled-storage.md section 2 row 16) */
+     * (docs/notes/gc-tiled-storage.md section 2 row 16, step A). The
+     * refusal is eglCreateImage's error for a texture it cannot make an
+     * image of (EGL_KHR_gl_texture_2D_image / EGL_KHR_gl_image, "Errors":
+     * EGL_BAD_PARAMETER for a <buffer> that is no usable texture; the
+     * implementation reports every such source this way, an owned one
+     * too). Nothing of the texture's storage is touched. */
     if super::texture::owned_layout_of(t).is_some() {
         glog_once!("yakogl: an EGLImage of a texture with a back-end-owned tiled layout: refused");
         return None;
