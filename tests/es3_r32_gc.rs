@@ -14,8 +14,9 @@
 //!   is sampled as the GL core stores it.
 //! - The upload tests go through the GL API on the stand-in OSAL: upload,
 //!   draw an `isampler2D` / `usampler2D` look-up, and read the descriptor and
-//!   the texels out of the submitted stream (R32: the linear storage at its
-//!   stride; RG32: the tiled copy, byte-exact against a model).
+//!   the texels out of the submitted stream: with owned storage on, both
+//!   classes are the texture's own TILED storage (issue #24), byte-exact
+//!   against a model.
 //!
 //! The four classes are in `GC_SAMPLED_TEXFMTS` (item gc-r32-flip), so the
 //! upload tests run for real, and `the_gl_core_stores_the_32_bit_integer_formats_here`
@@ -466,30 +467,25 @@ fn an_uploaded_texture_is_described_and_laid_out() {
                 assert_eq!(d[GC_TEXDESC_CONFIG2 as usize / 4], GC_TEXDESC_CONFIG2_BASE, "{what}: no sign bit");
                 assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(w) | texdesc_size_height(h), "{what}");
                 let base = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
+                /* owned TILED storage (issue #24, every colour 2D texture
+                 * while the switch is on), no tiled copy: 8-byte texels on a
+                 * page, 4-byte ones on the layout's alignment */
+                let bpp = c.5 as u32 * 4;
+                let lay = owned::layout_of(GLES_TEXTYPE_2D, c.1, w, h, 1, 1).expect("a colour 2D texture is owned");
+                assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled");
+                assert_eq!((c1 >> 26) & 3, GC_TEXTURE_HALIGN_SIXTEEN, "{what}: HALIGN SIXTEEN");
+                assert_eq!(base % u64::from(lay.align), 0, "{what}: the storage starts on the layout's alignment");
                 if c.5 == 2 {
-                    /* 8-byte texels: owned TILED storage (issue #24), no tiled copy */
-                    let lay = owned::layout_of(GLES_TEXTYPE_2D, c.1, w, h, 1, 1).expect("an 8-byte texel is owned");
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled");
-                    assert_eq!((c1 >> 26) & 3, GC_TEXTURE_HALIGN_SIXTEEN, "{what}: HALIGN SIXTEEN");
                     assert_eq!(base % 4096, 0, "{what}: the storage starts on a page");
-                    assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: the owned pitch");
-                    let tw = lay.level[0].padded_width;
-                    let tiles = words_at(base, (lay.level[0].layer_stride / 4) as usize);
-                    for y in 0..h {
-                        for x in 0..w {
-                            let at = tiled_offset(x, y, tw, 8) / 4;
-                            let i = ((y * w + x) * 2) as usize;
-                            assert_eq!(tiles[at..at + 2], m[i..i + 2], "{what}: texel ({x}, {y})");
-                        }
-                    }
-                } else {
-                    /* 4-byte texels: the GL core's linear storage at its stride */
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "{what}: linear");
-                    let stride = d[GC_TEXDESC_LINEAR_STRIDE as usize / 4];
-                    assert!(stride >= w * 4, "{what}: stride {stride}");
-                    for y in 0..h {
-                        let row = words_at(base + u64::from(y * stride), w as usize);
-                        assert_eq!(row[..], m[(y * w) as usize..((y + 1) * w) as usize], "{what}: row {y}");
+                }
+                assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: the owned pitch");
+                let tw = lay.level[0].padded_width;
+                let tiles = words_at(base, (lay.level[0].layer_stride / 4) as usize);
+                for y in 0..h {
+                    for x in 0..w {
+                        let at = tiled_offset(x, y, tw, bpp) / 4;
+                        let i = ((y * w + x) as usize) * c.5;
+                        assert_eq!(tiles[at..at + c.5], m[i..i + c.5], "{what}: texel ({x}, {y})");
                     }
                 }
             });

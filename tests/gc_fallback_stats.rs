@@ -10,8 +10,10 @@
 //! A GPU chain is glGenerateMipmap of an uploaded RGBA8 texture (as in
 //! gc_mipmap_gpu.rs); a CPU-filtered call is the back end's
 //! `generate_mipmap` refusing a texture that is not RGBA8; a CPU tiled copy
-//! is a vertex-stage sample of an uploaded texture (gc_tiled_storage_upload.rs,
-//! whose stand-in OSAL this is; a vertex-sampled 2D texture is not owned yet, issue #24).
+//! is a vertex-stage sample of an uploaded texture with owned storage off
+//! (gc_tiled_storage_upload.rs, whose stand-in OSAL this is). With owned
+//! storage on, the same 2D texture is sampled from its own tiles (issue #24,
+//! gc_tiled_storage_vs2d.rs): no copy, so no byte.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_fallback_stats
@@ -200,8 +202,9 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 }
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
-/// 64x64 context.
-fn on_gc7000(case: impl FnOnce()) {
+/// 64x64 context, with owned storage (`vivante::owned`) on or off for the
+/// context's whole life.
+fn on_gc7000(owned: bool, case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
@@ -209,7 +212,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(true);
+        yakogl::vivante::owned::set_enabled(owned);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -443,7 +446,7 @@ const CPU_MIP_BYTES: u64 = {
 
 #[test]
 fn the_getter_answers_0_and_rejects_a_null_pointer() {
-    on_gc7000(|| {
+    on_gc7000(true, || {
         stats();
         // SAFETY: null is allowed by the contract.
         assert_eq!(unsafe { yakogl_gc_fallback_stats(core::ptr::null_mut()) }, -22);
@@ -453,7 +456,8 @@ fn the_getter_answers_0_and_rejects_a_null_pointer() {
 #[test]
 fn mip_chains_cpu_mip_calls_and_copy_bytes_count_since_boot() {
     let mut end_of_first = YakoglGcFallbackStats::default();
-    on_gc7000(|| {
+    /* owned storage off: the vertex stage's 2D texture takes the CPU tiled copy */
+    on_gc7000(false, || {
         let s0 = stats();
         let m0 = mip_counts();
 
@@ -501,9 +505,13 @@ fn mip_chains_cpu_mip_calls_and_copy_bytes_count_since_boot() {
         end_of_first = s3;
     });
 
-    on_gc7000(|| {
+    on_gc7000(true, || {
         assert_eq!(mip_counts(), (0, 0), "gc_init resets the per-init counts (gc_glmark2_mip_offer.rs relies on it)");
         assert_eq!(stats(), end_of_first, "the since-boot counts survive a second gc_init");
+        /* owned storage on: the vertex stage samples the texture's own tiles */
+        make_texture(2);
+        draw_sampling();
+        assert_eq!(stats(), end_of_first, "a vertex-stage sample of an owned 2D texture: no tiled copy, no byte");
         gpu_chain();
         assert_eq!(stats().gpu_mip_chains, end_of_first.gpu_mip_chains + 1);
         assert_eq!(stats().gpu_waits, 0, "nothing counts the waits yet");
