@@ -47,6 +47,26 @@ fn remove_dead_variables_drops_the_locals() {
     });
 }
 
+/// [`super::Shader::sweep_dead`] between two passes: the entries the first
+/// pass left dead go, the print is still the first pass's (the entries
+/// that stay keep their order and their `nir_def::index`), and the second
+/// pass on the swept tables gives what it gives on the others.
+#[test]
+fn a_sweep_between_two_passes_changes_no_print() {
+    check(Stage::Fragment, ROUND2, Some(VARS_TO_SSA), &mut |sh| {
+        let progress = lower_vars_to_ssa::lower_vars_to_ssa(sh)?;
+        let before = sh.num_instrs();
+        assert!(sh.sweep_dead(), "no entry that stays names one that goes");
+        assert!(sh.num_instrs() < before, "the pass's dead instructions left the table");
+        Ok(progress)
+    });
+    check(Stage::Fragment, ROUND2, Some(DEAD_VARIABLES), &mut |sh| {
+        lower_vars_to_ssa::lower_vars_to_ssa(sh)?;
+        assert!(sh.sweep_dead(), "no entry that stays names one that goes");
+        remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)
+    });
+}
+
 const SSA: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
 decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
 decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
