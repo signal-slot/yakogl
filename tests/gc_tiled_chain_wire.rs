@@ -76,7 +76,7 @@ fn set(k: Knobs) {
 fn frame(k: Knobs, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(k);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
+    let r = std::panic::catch_unwind(|| run_full_twin(gpu, scene, twin_hooks()));
     set(OFF);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "{k:?}: the counted frames differ: {frames:?}");

@@ -637,6 +637,30 @@ pub fn twin_hooks() -> Hooks<'static> {
 pub fn run_full(
     gpu: Gpu,
     scene: impl FnOnce() -> Box<dyn FnMut()>,
+    hooks: Hooks<'_>,
+) -> (Vec<Counts>, Vec<String>, Vec<StreamCounts>) {
+    run_storage(true, gpu, scene, hooks)
+}
+
+/// [`run_full`] with owned storage (`yakogl::vivante::owned`) off, which is
+/// the back end's default until retire-twin: the scenes' 2D colour textures
+/// are then linear twins. For a test of a knob that acts on a linear texture
+/// (`gc_tiled_rt`'s tiled shadow, `gc_tiled_sample`, `gc_tiled_chain`): an
+/// owned texture is TILED storage rendered and sampled in place, takes no
+/// shadow, and such a knob does not reach it.
+pub fn run_full_twin(
+    gpu: Gpu,
+    scene: impl FnOnce() -> Box<dyn FnMut()>,
+    hooks: Hooks<'_>,
+) -> (Vec<Counts>, Vec<String>, Vec<StreamCounts>) {
+    run_storage(false, gpu, scene, hooks)
+}
+
+/// [`run_full`] (`owned`) or [`run_full_twin`].
+fn run_storage(
+    owned: bool,
+    gpu: Gpu,
+    scene: impl FnOnce() -> Box<dyn FnMut()>,
     mut hooks: Hooks<'_>,
 ) -> (Vec<Counts>, Vec<String>, Vec<StreamCounts>) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -647,7 +671,7 @@ pub fn run_full(
         yakogl::backend::g_backend = counted_table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(true);
+        yakogl::vivante::owned::set_enabled(owned);
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c

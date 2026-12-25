@@ -65,9 +65,9 @@ type Scene = fn() -> Box<dyn FnMut()>;
 
 /// `scene` under `gpu` with the knob set to `on` from `gc_init` on: the
 /// counts of frames FIRST_COUNTED..=FRAMES, and the stream tally of each.
-/// The knob is only ever written inside `run_with`'s hooks, where the
+/// The knob is only ever written inside `run_full_twin`'s hooks, where the
 /// harness's `SERIAL` lock is held: the tests of this file run on parallel
-/// threads under libtest, and a write after `run_with` returned would race
+/// threads under libtest, and a write after `run_full_twin` returned would race
 /// the next test's run (the knob is a plain static, single-threaded by
 /// contract). Every run sets it in `after_init`, so a run that panicked with
 /// it on leaves nothing to the next; a run that ends sets it off.
@@ -88,7 +88,7 @@ fn run_knob(gpu: Gpu, on: bool, scene: Scene) -> (Vec<Counts>, Vec<StreamTally>)
             }
         })),
     };
-    let (counts, _) = run_with(gpu, scene, hooks);
+    let (counts, _, _) = run_full_twin(gpu, scene, hooks);
     (counts, tallies.into_inner().split_off(FIRST_COUNTED - 1))
 }
 
