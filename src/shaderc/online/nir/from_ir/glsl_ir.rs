@@ -180,7 +180,22 @@ pub(super) fn grafts(
 ) -> Result<(), PassError> {
     let nodes = steps;
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
-    for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
+    /* in the order of the locals' first stores: a local read in a later
+     * local's right-hand side is stored before that local, so its graft
+     * is marked first and the later one nests it (`nested`), whatever
+     * the locals' numbers (an inlined call's `retval` is numbered after
+     * the local its call initialises: `float g = func(f);`) */
+    let first_stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
+        Op::StoreLocal { local, .. }
+            if !m.instrs[..i].iter().any(|o| matches!(*o, Op::StoreLocal { local: x, .. } if x == local)) =>
+        {
+            Some(local.0 as usize)
+        }
+        _ => None,
+    });
+    for (l, d) in
+        first_stores.filter(|&l| l >= usize::from(m.global_locals)).filter_map(|l| Some((l, m.locals.get(l)?)))
+    {
         /* a matrix's column is no variable of its own (locals.rs refuses
          * a matrix GLSL grafts); nor is an array's slot, written in part
          * (`whole_variable_written`, opt_tree_grafting.cpp:348-350); a
