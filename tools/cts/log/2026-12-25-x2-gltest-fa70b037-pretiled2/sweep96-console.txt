@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl_test sweep image (first case 96, SEL=256) on the X2 at fa70b037: the case result lines of the run, the whole cubemap (case 113) block and the end lines, retyped from the serial reads (not the raw console; the 20 "no case N" numbers of the range and the pixel dumps are left out)
+I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+gl_test: case 97 varyings15: PASS
+gl_test: case 98 uniloop: PASS
+gl_test: case 100 idxtex: PASS
+gl_test: case 101 cubebias: PASS
+gl_test: case 102 maskclear: PASS
+gl_test: case 103 maskdepth: PASS
+gl_test: case 104 divloop: PASS
+gl_test: case 105 pointcoordvary: PASS
+gl_test: case 106 mrt3: PASS
+gl_test: case 107 clearload: PASS
+gl_test: case 108 uniidx: PASS
+gl_test: case 112 affectand: PASS
+gl_test:   cubemap: face 0 level 0 texel (12, 4) read face 0 level 0 (12, 4) 0xff40c000 ok
+gl_test:   cubemap: face 0 level 1 texel ( 6, 2) read face 0 level 1 ( 6, 2) 0xff206001 ok
+gl_test:   cubemap: face 0 level 2 texel ( 3, 1) read face 0 level 2 ( 3, 1) 0xff103002 ok
+gl_test:   cubemap: face 0 level 3 texel ( 1, 0) read face 0 level 3 ( 1, 0) 0xff001003 ok
+gl_test:   cubemap: face 0 level 4 texel ( 0, 0) read face 0 level 4 ( 0, 0) 0xff000004 ok
+gl_test:   cubemap: face 1 level 0 texel (12, 4) read face 1 level 0 (12, 4) 0xff40c010 ok
+gl_test:   cubemap: face 1 level 1 texel ( 6, 2) read face 1 level 1 ( 6, 2) 0xff206011 ok
+gl_test:   cubemap: face 1 level 2 texel ( 3, 1) read face 1 level 2 ( 3, 1) 0xff103012 ok
+gl_test:   cubemap: face 1 level 3 texel ( 1, 0) read face 1 level 3 ( 1, 0) 0xff001013 ok
+gl_test:   cubemap: face 1 level 4 texel ( 0, 0) read face 1 level 4 ( 0, 0) 0xff000014 ok
+gl_test:   cubemap: face 2 level 0 texel (12, 4) read face 2 level 0 (12, 4) 0xff40c020 ok
+gl_test:   cubemap: face 2 level 1 texel ( 6, 2) read face 2 level 1 ( 6, 2) 0xff206021 ok
+gl_test:   cubemap: face 2 level 2 texel ( 3, 1) read face 2 level 2 ( 3, 1) 0xff103022 ok
+gl_test:   cubemap: face 2 level 3 texel ( 1, 0) read face 2 level 3 ( 1, 0) 0xff001023 ok
+gl_test:   cubemap: face 2 level 4 texel ( 0, 0) read face 2 level 4 ( 0, 0) 0xff000024 ok
+gl_test:   cubemap: face 3 level 0 texel (12, 4) read face 3 level 0 (12, 4) 0xff40c030 ok
+gl_test:   cubemap: face 3 level 1 texel ( 6, 2) read face 3 level 1 ( 6, 2) 0xff206031 ok
+gl_test:   cubemap: face 3 level 2 texel ( 3, 1) read face 3 level 2 ( 3, 1) 0xff103032 ok
+gl_test:   cubemap: face 3 level 3 texel ( 1, 0) read face 3 level 3 ( 1, 0) 0xff001033 ok
+gl_test:   cubemap: face 3 level 4 texel ( 0, 0) read face 3 level 4 ( 0, 0) 0xff000034 ok
+gl_test:   cubemap: face 4 level 0 texel (12, 4) read face 4 level 0 (12, 4) 0xff40c040 ok
+gl_test:   cubemap: face 4 level 1 texel ( 6, 2) read face 4 level 1 ( 6, 2) 0xff206041 ok
+gl_test:   cubemap: face 4 level 2 texel ( 3, 1) read face 4 level 2 ( 3, 1) 0xff103042 ok
+gl_test:   cubemap: face 4 level 3 texel ( 1, 0) read face 4 level 3 ( 1, 0) 0xff001043 ok
+gl_test:   cubemap: face 4 level 4 texel ( 0, 0) read face 4 level 4 ( 0, 0) 0xff000044 ok
+gl_test:   cubemap: face 5 level 0 texel (12, 4) read face 5 level 0 (12, 4) 0xff40c050 ok
+gl_test:   cubemap: face 5 level 1 texel ( 6, 2) read face 5 level 1 ( 6, 2) 0xff206051 ok
+gl_test:   cubemap: face 5 level 2 texel ( 3, 1) read face 5 level 2 ( 3, 1) 0xff103052 ok
+gl_test:   cubemap: face 5 level 3 texel ( 1, 0) read face 5 level 3 ( 1, 0) 0xff001053 ok
+gl_test:   cubemap: face 5 level 4 texel ( 0, 0) read face 5 level 4 ( 0, 0) 0xff000054 ok
+gl_test:   cubemap: candidate 0 fits every fetch
+gl_test:   cubemap: candidate 1 does not fit every fetch
+gl_test:   cubemap: candidate 2 does not fit every fetch
+gl_test:   cubemap: candidate 3 does not fit every fetch
+gl_test:   cubemap: candidate 4 does not fit every fetch
+gl_test:   cubemap: candidate 5 does not fit every fetch
+gl_test:   cubemap wrong fetches (bit face*5+level) = 0  want 0  ok  [check 1]
+gl_test:   cubemap layouts that fit every fetch (bit 0 ours .. 5) = 1  want 1  ok  [check 2]
+gl_test: case 113 cubemap: PASS
+gl_test: case 114 cubelod: PASS
+gl_test: case 116 uniidxe: PASS
+gl_test: case 117 uniidxf: PASS
+gl_test: case 119 pbufup: PASS
+gl_test: case 120 uniidxg: PASS
+gl_test: case 121 uniidxh: PASS
+gl_test: case 122 uniidxi: PASS
+gl_test: case 126 etcmip: PASS
+gl_test: case 127 lines: PASS
+gl_test: case 128 uniidxj: PASS
+gl_test: case 129 vstexlod: PASS
+gl_test: case 132 narrowla: PASS
+gl_test: case 138 deriv: PASS
+gl_test: case 141 es3instdiv: PASS
+gl_test: case 142 unibranch: PASS
+gl_test: all: 20 of 48 cases failed (28 passed; 0 timed out; first failure case 96 at index 0; second failure case 99; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 141
+I: gc_gl_test: 28 of 48 cases passed; failures: first case 96, second case 99; 0 skipped, the first case -1
