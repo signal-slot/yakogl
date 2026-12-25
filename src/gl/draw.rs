@@ -2206,10 +2206,17 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingSt
         None => (t.min_filter, t.mag_filter),
     };
     let (mode, func) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+    /* a 3D texture held as a grid of slices keeps `levels` at 1 (the back
+     * end is told of level 0 alone, `texture_alloc_storage_3d`); its levels
+     * above 0 are in the per-level record, which the PowerVR's native volume
+     * samples (`native_vol::sampled_levels`). Without them here every 3D
+     * binding was keyed `mip_free` and drew with the TPU's per-quad level
+     * (texture.mipmap.3d.projected, family pvr-3d-projected-lod) */
+    let grid_levels = t.grid_cols != 0 && t.level_defined & !1 != 0;
     Some(BindingState {
         min,
         mag,
-        levels: t.levels > 1,
+        levels: t.levels > 1 || grid_levels,
         texfmt: t.texfmt,
         fixed: texture_fixed_depth(t),
         compare: mode == GL_COMPARE_REF_TO_TEXTURE,
