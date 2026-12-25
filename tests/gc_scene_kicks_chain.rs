@@ -52,7 +52,7 @@ fn set(chain: bool, c5: bool, on: bool) {
 fn frame(chain: bool, c5: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(chain, c5, true);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
+    let r = std::panic::catch_unwind(|| run_full_twin(gpu, scene, twin_hooks()));
     set(false, false, false);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
