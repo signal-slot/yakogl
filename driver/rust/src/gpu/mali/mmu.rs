@@ -259,10 +259,8 @@ pub fn hw_do_operation(
         FlushOp::Pt => 0,
     };
     let mut o = Op::default();
-    if let Some(region) = lock_region(iova, size) {
-        o.lockaddr = region;
-        write64(m, base + mmu_as(as_nr) + AS_LOCKADDR, region);
-        o.lock_polls = write_cmd(m, base, as_nr, AS_COMMAND_LOCK, delay_us)?;
+    if let Some((region, polls)) = lock(m, base, as_nr, iova, size, delay_us)? {
+        (o.lockaddr, o.lock_polls) = (region, polls);
     }
     o.flush = flush_caches(m, base, l2, lsc, 0, delay_us)?;
     o.unlock_polls = write_cmd(m, base, as_nr, AS_COMMAND_UNLOCK, delay_us)?;
@@ -294,12 +292,57 @@ pub fn as_enable(
     delay_us: &mut impl FnMut(u32),
 ) -> Result<AsEnable, (MaliRefusal, u32)> {
     let flush = hw_do_operation(m, base, as_nr, 0, !0, FlushOp::Mem, delay_us)?;
+    let update_polls = as_set_config(m, base, as_nr, transtab, transcfg, memattr, delay_us)?;
+    Ok(AsEnable { flush, transtab, memattr, transcfg, update_polls })
+}
+
+/// The second half of an address space's enable, the same on a CSF GPU
+/// (`panthor_mmu_as_enable`) and on a job-manager GPU
+/// (`panfrost_mmu_enable`, panfrost_mmu.c:175-187; and with the values of
+/// a disabled space, `panfrost_mmu_disable`, :194-203): `AS_TRANSTAB`,
+/// `AS_MEMATTR`, `AS_TRANSCFG`, then `AS_COMMAND_UPDATE`. The polls of the
+/// UPDATE (before, after). Only the flush before it differs between the two
+/// ([`as_enable`] here, [`super::jm`]'s for the job manager).
+pub fn as_set_config(
+    m: &impl Mmio,
+    base: usize,
+    as_nr: u32,
+    transtab: u64,
+    transcfg: u64,
+    memattr: u64,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<[u32; 2], (MaliRefusal, u32)> {
     let a = base + mmu_as(as_nr);
     write64(m, a + AS_TRANSTAB, transtab);
     write64(m, a + AS_MEMATTR, memattr);
     write64(m, a + AS_TRANSCFG, transcfg);
-    let update_polls = write_cmd(m, base, as_nr, AS_COMMAND_UPDATE, delay_us)?;
-    Ok(AsEnable { flush, transtab, memattr, transcfg, update_polls })
+    write_cmd(m, base, as_nr, AS_COMMAND_UPDATE, delay_us)
+}
+
+/// What [`lock`] did: the `AS_LOCKADDR` value written and the polls of the
+/// LOCK, `None` when nothing was locked (a size of 0).
+pub type Locked = Option<(u64, [u32; 2])>;
+
+/// `AS_LOCKADDR` written with [`lock_region`]'s value for the range, then
+/// `AS_COMMAND_LOCK`; nothing for a size of 0. The value written, and the
+/// polls of the LOCK. The first step of both flush paths: panthor's
+/// ([`hw_do_operation`]) and panfrost's (`lock_region`,
+/// panfrost_mmu.c:102-135, used by [`super::jm`]).
+pub fn lock(
+    m: &impl Mmio,
+    base: usize,
+    as_nr: u32,
+    iova: u64,
+    size: u64,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<Locked, (MaliRefusal, u32)> {
+    match lock_region(iova, size) {
+        None => Ok(None),
+        Some(region) => {
+            write64(m, base + mmu_as(as_nr) + AS_LOCKADDR, region);
+            Ok(Some((region, write_cmd(m, base, as_nr, AS_COMMAND_LOCK, delay_us)?)))
+        }
+    }
 }
 
 #[cfg(test)]

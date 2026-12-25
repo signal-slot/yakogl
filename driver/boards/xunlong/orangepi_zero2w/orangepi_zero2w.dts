@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * Orange Pi Zero 2W (H618), CPU 0 only, as an image started by U-Boot's
+ * `go` (docs/notes/pre-study-orange-pi-zero-2w.md, section 2). The SoC is
+ * upstream Zephyr's sun50i-h618.dtsi at the west pin (GIC-400, uart0, the
+ * GPIO banks). This file adds:
+ *
+ * - zephyr,sram: 256 MiB at 0x40200000 (0x40200000-0x501fffff), where the
+ *   image is linked and loaded. Clear of the secure monitor's reservation at
+ *   0x40000000: BL31's own limit is 256 KiB (TF-A plat/allwinner/common/
+ *   include/platform_def.h, BL31_BASE and BL31_LIMIT), Linux v6.18's
+ *   sun50i-h616.dtsi reserves the same (:102-110), the unit's Armbian device
+ *   tree 512 KiB (secmon@40000000); the window starts at the next 2 MiB
+ *   boundary above all three. BL31 hands U-Boot 0x4a000000
+ *   (PRELOADED_BL33_BASE, plat/allwinner/common/allwinner-common.mk), inside
+ *   the window; U-Boot has relocated itself to the top of DRAM before its
+ *   prompt runs `go`, so that copy is dead by then. Where U-Boot relocates
+ *   on this board was not read: the window ends 0x2fe00000 below the 1 GiB
+ *   unit's end (issue #33058 holds the check). Upstream's opi_zero2w takes
+ *   1023 MiB from 0x40080000, which reaches into the secure monitor's 512
+ *   KiB as Armbian reserves it and over U-Boot's relocated copy.
+ * - the SoC watchdog (sun50i-h616.dtsi:231-237): armed by the board glue
+ *   (driver/zephyr/lib/board/orangepi_zero2w), no Zephyr driver.
+ * - the GPU (:153-166), the CCU (:194) and the PRCM with its power-domain
+ *   block (:882-896), named for the glue and the probes; no Zephyr driver
+ *   binds them.
+ */
+/dts-v1/;
+
+#include <allwinner/sun50i-h618.dtsi>
+#include <mem.h>
+
+/ {
+	model = "Xunlong Orange Pi Zero 2W";
+	compatible = "xunlong,orangepi-zero2w", "allwinner,sun50i-h618";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &zephyr_ram;
+	};
+
+	zephyr_ram: memory@40200000 {
+		compatible = "mmio-sram";
+		device_type = "memory";
+		reg = <0x40200000 DT_SIZE_M(256)>;
+	};
+
+	soc {
+		gpu: gpu@1800000 {
+			compatible = "allwinner,sun50i-h616-mali", "arm,mali-bifrost";
+			reg = <0x01800000 0x40000>;
+			interrupts = <GIC_SPI 95 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 96 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 97 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			interrupt-names = "job", "mmu", "gpu";
+			status = "okay";
+		};
+
+		ccu: clock-controller@3001000 {
+			compatible = "allwinner,sun50i-h616-ccu";
+			reg = <0x03001000 0x1000>;
+			status = "okay";
+		};
+
+		wdt: watchdog@30090a0 {
+			compatible = "allwinner,sun50i-h616-wdt", "allwinner,sun6i-a31-wdt";
+			reg = <0x030090a0 0x20>;
+			interrupts = <GIC_SPI 50 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			status = "okay";
+		};
+
+		prcm: clock-controller@7010000 {
+			compatible = "allwinner,sun50i-h616-r-ccu";
+			reg = <0x07010000 0x400>;
+			status = "okay";
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+	current-speed = <115200>;
+};

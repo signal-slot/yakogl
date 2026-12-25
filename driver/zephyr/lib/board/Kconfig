@@ -372,6 +372,10 @@ rsource "nanopc_t6/Kconfig"
 # outside the board layer above (ok3572_c/Kconfig).
 rsource "ok3572_c/Kconfig"
 
+# The Orange Pi Zero 2W (H618) glue, on every image built for the board,
+# outside the board layer above (orangepi_zero2w/Kconfig).
+rsource "orangepi_zero2w/Kconfig"
+
 # The STM32MP257F-DK (A35) board layer core, outside the board layer above
 # (stm32mp2/Kconfig).
 rsource "stm32mp2/Kconfig"
