@@ -3,9 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """The gate's three check-run notices, from the log tools/check.sh printed.
 
-usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
+usage: tools/ci/gate_notices.py [<gate log> [<rows dir>...]]
+       (defaults: build/gate-ci.log, build/check/tests-*/rows)
 
-Prints exactly three workflow commands, so that the facts of a run can be
+Prints three workflow commands, and a fourth when a row was still running, so that the facts of a run can be
 read without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
@@ -17,6 +18,16 @@ read without a token, from the job's check-run annotations
                           by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
 
+  ::notice title=gate-running-rows::<row>=<seconds>, ... the rows that had
+                          started and not ended when the notice was written
+                          (a cancelled or timed-out job), longest first, with
+                          the seconds each had run so far. Only printed when
+                          there is such a row. They come from the run's rows
+                          directory (tools/check.sh writes <n>.label and
+                          <n>.started when a row starts, <n>.ended when it
+                          ends), since the log names a row only once it ends.
+                          GATE_NOTICES_NOW (Unix time) replaces the clock.
+
 `none` stands for a run without a scope line (a full run), without a failed
 row, or without row times. The slow rows are the ten longest, longest first.
 A row label may hold spaces (test rows) and commas without a space (feature
@@ -26,8 +37,11 @@ annotation), and the slow rows are split at ', ' followed by a label and
 `=<digits>`.
 Never fails: a missing log gives three `none`.
 """
+import glob
+import os
 import re
 import sys
+import time
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -96,8 +110,28 @@ def notices(text):
     ]
 
 
+def running(dirs, now):
+    """(label, seconds) of each row in the rows dirs that started, not ended."""
+    out = []
+    for d in dirs:
+        for sf in glob.glob(os.path.join(glob.escape(d), "*.started")):
+            base = sf[: -len(".started")]
+            if os.path.exists(base + ".ended"):
+                continue
+            try:
+                with open(sf) as f:
+                    t0 = float(f.read().strip())
+                with open(base + ".label", encoding="utf-8", errors="replace") as f:
+                    label = f.read().strip()
+            except (OSError, ValueError):
+                continue
+            out.append((label or os.path.basename(base), max(0, int(now - t0))))
+    return sorted(out, key=lambda kv: (-kv[1], kv[0]))
+
+
 def main(argv):
     path = argv[1] if len(argv) > 1 else "build/gate-ci.log"
+    dirs = argv[2:] or glob.glob("build/check/tests-*/rows")
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
@@ -105,6 +139,14 @@ def main(argv):
         text = ""
     for title, msg in notices(text):
         print(f"::notice title={title}::{escape(msg)}")
+    try:
+        now = float(os.environ.get("GATE_NOTICES_NOW") or time.time())
+    except ValueError:
+        now = time.time()
+    run = running(dirs, now)
+    if run:
+        msg = ", ".join(f"{k}={v}" for k, v in run)
+        print(f"::notice title=gate-running-rows::{escape(msg)}")
     return 0
 
 

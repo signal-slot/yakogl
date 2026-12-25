@@ -49,5 +49,15 @@ out=$(python3 -I tools/ci/gate_notices.py "$t"); rm -f "$t"
 case "$out" in *'scopes: a%25b'*) ;; *) echo "gate_notices_selftest: FAIL: % not escaped"; bad=1 ;; esac
 case "$out" in *'r12=12, r11=11, r10=10, r9=9, r8=8, r7=7, r6=6, r5=5, r4=4, r3=3') ;; *) echo "gate_notices_selftest: FAIL: ten longest"; bad=1 ;; esac
 [ "$(printf '%s\n' "$out" | wc -l)" -eq 3 ] || { echo "gate_notices_selftest: FAIL: not three lines"; bad=1; }
+# a row that started and did not end (a cancelled job): listed with its
+# elapsed time at the moment of writing; an ended row is not
+rd=$(mktemp -d) || exit 2
+printf 'test    long (tests/x.rs)\n' > "$rd/3.label"; echo 1000 > "$rd/3.started"
+printf 'fmt\n' > "$rd/4.label"; echo 1000 > "$rd/4.started"; echo 1005 > "$rd/4.ended"
+printf 'tools,b\n' > "$rd/5.label"; echo 1100.5 > "$rd/5.started"
+out=$(GATE_NOTICES_NOW=1130 python3 -I tools/ci/gate_notices.py "$fx/notimes.log" "$rd"); rm -rf "$rd"
+want='::notice title=gate-running-rows::test    long (tests/x.rs)=130, tools,b=29'
+case "$out" in *"$want") ;; *) echo "gate_notices_selftest: FAIL: running rows"; printf '%s\n' "$out"; bad=1 ;; esac
+case "$out" in *fmt*) echo "gate_notices_selftest: FAIL: ended row listed"; bad=1 ;; esac
 [ "$bad" -eq 0 ] && echo "gate_notices_selftest: ok"
 exit "$bad"
