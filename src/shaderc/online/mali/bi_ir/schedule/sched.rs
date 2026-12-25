@@ -1334,7 +1334,7 @@ pub fn schedule(s: &mut Shader) -> Result<(), String> {
     let is_blend = s.is_blend;
     // `bi_temp` for the DTSEL lowering
     let mut next_ssa = s.ssa_alloc;
-    for b in 0..s.blocks.len() {
+    for (b, &block_live_out) in live_out.iter().enumerate().take(s.blocks.len()) {
         let instrs = core::mem::take(&mut s.blocks[b].instrs);
         if instrs.is_empty() {
             continue;
@@ -1354,7 +1354,7 @@ pub fn schedule(s: &mut Shader) -> Result<(), String> {
         for i in 0..n {
             st.worklist[i] = st.dep_counts[i] == 0;
         }
-        let mut live = live_out[b];
+        let mut live = block_live_out;
         let mut clauses = Vec::new();
         while let Some(c) = st.schedule_clause(&mut live) {
             clauses.push(c);
