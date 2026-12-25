@@ -1,0 +1,1070 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S3R14: console of the OK3572-C dEQP image, capture 20261225-0730-T6S3R14-53843384 (done), redacted
+## Starting application at 0x60000000 ...
+OK3572:A1 EL1, MMU off: arming WDT0
+OK3572:A2 WDT0 refusal 00000000 CR 00000009
+OK3572:B console up (uart0 through the ns16550 driver)
+yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 600; load 0x60000000
+ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffef, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 600 s of uptime
+board: watchdog armed
+yakogl-wdt: ok3572_c first feed at 0 ms
+ok3572_c: console copied to the ramoops console zone <userhost> (Linux's /sys/fs/pstore/console-ramoops-0 after the reset)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+ok3572_deqp: build d05eb2144
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.all_features.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x000a000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+ok3572_c: gpu: gates open: opened 0x0000
+ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+ok3572_c: gpu: power on: PASS
+osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 53 us
+mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+mali: several-target colour preload program built: 128 bytes of code
+mali: several-target colour preload program built: 128 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 128 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 128 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 256 bytes of code
+mali: several-target colour preload program built: 384 bytes of code
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 2048
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 512
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 1024
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.0'..
+yakogl-refusal: form=1
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+mali shaderc table 'IR values': high-water 219 of 4608
+mali shaderc table 'locals': high-water 15 of 512
+mali shaderc table 'NIR instructions': high-water 38 of 2048
+mali shaderc table 'BIR instructions': high-water 72 of 1536
+mali shaderc table 'BIR values': high-water 36 of 1536
+mali shaderc table 'FAU words': high-water 13 of 128
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.0
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.1'..
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+mali shaderc table 'IR values': high-water 229 of 4608
+mali shaderc table 'locals': high-water 24 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.10'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1478: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+mali shaderc table 'IR values': high-water 375 of 4608
+mali shaderc table 'locals': high-water 28 of 512
+mali shaderc table 'NIR instructions': high-water 41 of 2048
+mali shaderc table 'BIR instructions': high-water 84 of 1536
+mali shaderc table 'BIR values': high-water 42 of 1536
+mali shaderc table 'FAU words': high-water 14 of 128
+mali shaderc table 'immediates': high-water 6 of 512
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.10
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.11'..
+mali arena 'desc': high-water 1456 of 1048576 bytes
+mali arena 'data': high-water 140 of 262144 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.12'..
+mali shaderc table 'IR values': high-water 425 of 4608
+mali shaderc table 'locals': high-water 41 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.13'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+mali shaderc table 'IR values': high-water 977 of 4608
+mali shaderc table 'locals': high-water 93 of 512
+mali shaderc table 'NIR instructions': high-water 46 of 2048
+mali shaderc table 'BIR instructions': high-water 98 of 1536
+mali shaderc table 'BIR values': high-water 50 of 1536
+mali shaderc table 'FAU words': high-water 15 of 128
+mali shaderc table 'immediates': high-water 7 of 512
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.13
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.14'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3859: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+mali shaderc table 'IR values': high-water 1006 of 4608
+mali shaderc table 'locals': high-water 100 of 512
+mali shaderc table 'NIR instructions': high-water 50 of 2048
+mali shaderc table 'BIR instructions': high-water 120 of 1536
+mali shaderc table 'BIR values': high-water 60 of 1536
+mali shaderc table 'FAU words': high-water 17 of 128
+mali shaderc table 'immediates': high-water 9 of 512
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.14
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.15'..
+mali shaderc table 'BIR instructions': high-water 127 of 1536
+mali shaderc table 'BIR values': high-water 61 of 1536
+mali shaderc table 'FAU words': high-water 18 of 128
+mali shaderc table 'immediates': high-water 10 of 512
+mali shaderc table 'fragment pair nodes': high-water 5 of 1024
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.16'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.16
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.17'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1491: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.17
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.18'..
+mali shaderc table 'NIR instructions': high-water 55 of 2048
+mali shaderc table 'BIR instructions': high-water 152 of 1536
+mali shaderc table 'BIR values': high-water 74 of 1536
+mali shaderc table 'FAU words': high-water 20 of 128
+mali shaderc table 'immediates': high-water 12 of 512
+mali shaderc table 'uniform rows': high-water 2 of 256
+mali shaderc table 'fragment pair nodes': high-water 12 of 1024
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.2'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.2
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.20'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=898: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, 
+mali shaderc table 'NIR instructions': high-water 56 of 2048
+mali shaderc table 'BIR instructions': high-water 153 of 1536
+mali shaderc table 'BIR values': high-water 75 of 1536
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.20
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.21'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, ve
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.21
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.22'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, ve
+mali shaderc table 'IR values': high-water 1118 of 4608
+mali shaderc table 'NIR instructions': high-water 60 of 2048
+mali shaderc table 'BIR instructions': high-water 175 of 1536
+mali shaderc table 'BIR values': high-water 85 of 1536
+mali shaderc table 'FAU words': high-water 22 of 128
+mali shaderc table 'immediates': high-water 14 of 512
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.22
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.23'..
+mali arena 'data': high-water 156 of 262144 bytes
+mali arena 'code': high-water 1408 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.24'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.24
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.26'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.26
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.28'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.28
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.29'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.29
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.30'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.30
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.32'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2916: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads,
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.32
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.34'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.34
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.36'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.36
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.37'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2531: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.37
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.38'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.38
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.39'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.39
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.4'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.4
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.40'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+mali shaderc table 'NIR instructions': high-water 70 of 2048
+mali shaderc table 'BIR instructions': high-water 230 of 1536
+mali shaderc table 'BIR values': high-water 110 of 1536
+mali shaderc table 'FAU words': high-water 27 of 128
+mali shaderc table 'immediates': high-water 19 of 512
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.40
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.42'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.42
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.43'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.43
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.44'..
+mali shaderc table 'fragment pair nodes': high-water 16 of 1024
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.45'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.45
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.46'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.46
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.48'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2619: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a cons
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.48
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.49'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2388: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.49
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.5'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.50'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.50
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.53'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.53
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.54'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.54
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.55'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.55
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.56'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.56
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.58'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.58
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.59'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.59
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.6'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3708: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads,
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.6
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.60'..
+mali arena 'data': high-water 220 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.61'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.61
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.62'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2530: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads,
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.62
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.63'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.63
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.64'..
+yakogl-refusal: link errno=-134 program=2: online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('b')
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.64
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.66'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.66
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.69'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.69
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.71'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.71
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.72'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.72
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.73'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=782: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.73
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.74'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.74
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.76'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.76
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.77'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.77
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.78'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.78
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.79'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2792: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a cons
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.79
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.80'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.80
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.81'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.81
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.82'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.82
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.84'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.84
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.85'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.85
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.86'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2796: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.86
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.87'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.87
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.88'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.88
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.89'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.89
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.92'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.92
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.93'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.93
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.94'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2675: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.94
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.95'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.95
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.97'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a frag
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.97
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.99'..
+mali arena 'desc': high-water 1584 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.99
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.0'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.0
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.1'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.1
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.10'..
+mali shaderc table 'BIR values': high-water 116 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.13'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.13
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.14'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.14
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.15'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.16'..
+mali shaderc table 'NIR instructions': high-water 90 of 2048
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.17'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.17
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.2'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.2
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.20'..
+mali arena 'code': high-water 1792 of 131072 bytes
+mali shaderc table 'NIR instructions': high-water 98 of 2048
+mali shaderc table 'BIR values': high-water 173 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.22'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.22
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.24'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.26'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.26
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.28'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.28
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.30'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.30
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.34'..
+mali arena 'code': high-water 2048 of 131072 bytes
+mali shaderc table 'NIR instructions': high-water 158 of 2048
+mali shaderc table 'BIR values': high-water 209 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.38'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.38
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.39'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2403: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowe
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.39
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.4'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.40'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2264: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowe
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.40
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.45'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.45
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.5'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.52'..
+mali shaderc table 'uniform rows': high-water 4 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.53'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.53
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.54'..
+mali arena 'data': high-water 268 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.55'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.55
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.58'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.58
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.6'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.6
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.61'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.62'..
+yakogl-refusal: compile errno=-28 shader=3 stage=vertex bytes=3190: online shaderc: this vertex shader does not fit the scratch arena (0 bytes left); raise shaderc::online::store::SCRATCH_BYTES
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.62
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.63'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.64'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a varying lane computed from no attribute (a constant or a uniform alo
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.64
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.66'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.66
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.67'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.67
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.69'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.69
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.7'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.7
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.71'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.71
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.73'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.73
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.74'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.74
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.76'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.76
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.77'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.77
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.78'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.78
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.79'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.79
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.80'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.80
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.82'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a varying lane computed from no attribute (a constant or a uniform alo
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.82
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.87'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in functio
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.87
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.88'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a varying lane computed from no attribute (a constant or a uniform alo
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.88
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.90'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.90
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.92'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.92
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.93'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.93
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.94'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2699: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.94
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.96'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.96
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.98'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragme
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.vertex.98
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.99
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        94/200 (47.0%)
+  Failed:        106/200 (53.0%)
+  Not supported: 0/200 (0.0%)
+  Warnings:      0/200 (0.0%)
+  Waived:        0/200 (0.0%)
+deqp: done: 94 passed, 106 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 200 cases begun, 200 with a result, 0 without
+osal(mali): kicks 201, completed 201; pages 947 (high-water 1033) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+ok3572_c: deqp done: PSCI SYSTEM_RESET at 12862 ms (13 feeds)
