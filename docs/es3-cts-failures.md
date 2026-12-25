@@ -174,7 +174,7 @@ The per-family sites follow.
 | `v3d-compile-small-samplers-3d` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `samplers.*_3d` compile at the run | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
 | `ns-allowed-program-binary-no-formats` | NS; shared; `src/gl/program.rs:3308`: no program binary format exists (GL_NUM_PROGRAM_BINARY_FORMATS 0); ES 3.0 allows it | plan #428; allowed by ES 3.0; fix none |
 | `ns-allowed-separate-depth-stencil` | NS; shared; `src/gl/framebuffer.rs:993`: separate depth and stencil images are GL_FRAMEBUFFER_UNSUPPORTED, as ES 3.0 4.4.4.2 allows | plan #428; allowed by ES 3.0; fix none |
-| `RC8-ns-gap-rasterization-4x-rbo` | NS; V3D; `src/v3d/backend.rs:7561`: `rasterization.fbo.rbo_multisample_4` needs a 4-sample renderbuffer (RC8) | #339; owned by plan #339 (RC8); open |
+| `RC8-ns-gap-rasterization-4x-rbo` | NS; V3D; `src/v3d/backend.rs:7561`: `rasterization.fbo.rbo_multisample_4` needed a 4-sample renderbuffer (RC8) | #339; fixed by `eb7a9fcdd` (`msaa-fbo` on for the V3D 4.2 board images; reTerminal slices, measured on the reTerminal, not on the Pi 4, pass) |
 | `v3d-texture-units` | Fail; V3D; `src/v3d/texture.rs:556`: `texture.units` image failures (per case not proven) | plan #428; open; fix in review (fix-tex-units, host) |
 | `RC2-format-rgba32f` | Fail; V3D; `src/v3d/texture.rs:556`: `texture.format.*` image failures of the RGBA32F family (RC2) | plan #428; open; fix in review (fix-tex-spec, host) |
 | `v3d-compile-small-ubo` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `ubo` and `shaders.uniform_block` compile at the run | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
@@ -188,7 +188,7 @@ The per-family sites follow.
 | `ns-allowed-ext-multiview` | NS; shared; `src/gl/state.rs:133`: GL_OVR_multiview not claimed; not ES 3.0 | plan #428; allowed by ES 3.0; fix none |
 | `RC10-state-query-misc` | Fail; shared; `src/gl/state.rs:1522`: `state_query` rows outside `integers` | plan #428; fixed after the run: `2ba95b4a3`, HOST-ONLY; passes on the reTerminal (measured on the reTerminal (a CM4 with the Pi 4's V3D 4.2, not on the Pi 4)): every `state_query` case outside `integers` is Pass or NotSupported in `tools/cts/log/2026-12-22-reterminal-gles3-1496ad6a-sq` |
 | `RC3-transform-feedback-oom` | ResourceError; V3D; `src/v3d/backend.rs:1602`: GL_OUT_OF_MEMORY on interleaved highp lines (RC3) | plan #428; fixed after the run: host test `7c275bc00`, HOST-ONLY; board rerun pending |
-| `RC8-limit-query-max-samples` | Fail; V3D; `src/v3d/backend.rs:7563`: GL_MAX_SAMPLES answers 1 without `msaa-fbo` (RC8) | #339; owned by plan #339 (RC8); fix not here |
+| `RC8-limit-query-max-samples` | Fail; V3D; `src/v3d/backend.rs:7563`: GL_MAX_SAMPLES answered 1 without `msaa-fbo` (RC8) | #339; fixed by `ff74ab662` (tests) and `eb7a9fcdd` (`msaa-fbo` on for the board images); reTerminal slices pass |
 | `RC3-transform-feedback-lifetime` | Fail; shared; `src/gl/es3.rs:1353`: `lifetime.attach` | plan #428; fixed after the run: host test `7ec3c7cac`, HOST-ONLY; board rerun pending |
 | `v3d-compile-small-metamorphic` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `shaders.metamorphic` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
 | `v3d-compile-small-uniform-api` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `uniform_api` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
