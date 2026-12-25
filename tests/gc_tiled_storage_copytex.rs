@@ -273,7 +273,7 @@ fn src_byte(x: u32, y: u32, ch: u32) -> u8 {
 /// float_to_half does when the copy path widens a byte to a half.
 fn half_of_byte(k: u8) -> u16 {
     let v = (f32::from(k) / 255.0).to_bits();
-    let exp = (v >> 23) as u32 + 15 - 127;
+    let exp = (v >> 23) + 15 - 127;
     (exp << 10 | (v & 0x7f_ffff) >> 13) as u16
 }
 

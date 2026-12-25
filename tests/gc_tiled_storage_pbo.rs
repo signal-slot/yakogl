@@ -363,8 +363,6 @@ fn bind_of(t: &Tex, (gpu, size): (u64, usize)) -> GlesTextureBind {
     }
 }
 
-/// One quad that samples `t` on unit 0: the last kick's writes.
-
 /// A second RGBA8 array, for the readbacks (an RGBA16F layer would be read as floats).
 const ARRAY8: Tex = Tex {
     id: 7,
