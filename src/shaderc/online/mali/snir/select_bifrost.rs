@@ -110,6 +110,10 @@ pub struct Options {
     /// shader's varying variant pushes after its position variant
     /// (`bi_compile_variant_nir` shares `pinfo->fau`, :4351-4352).
     pub fau: FauLayout,
+    /// `inputs->is_blend`: a blend shader (pan_blend_cso.c:93-104), whose
+    /// only pushable UBO is the sysval block (`fau.pushable_ubos =
+    /// BITFIELD_BIT(PAN_UBO_SYSVALS)`).
+    pub is_blend: bool,
 }
 
 /// `BI_PRELOAD_*` registers below arch 9 (`bi_preload_reg`,
@@ -122,6 +126,10 @@ mod preload {
     pub const CUMULATIVE_COVERAGE: u32 = 60;
     pub const PRIMITIVE_FLAGS: u32 = 58;
     pub const POSITION_XY: u32 = 59;
+    /// `BI_PRELOAD_BLEND_SRC0_C0` (`_C1`.. `_C3` follow), `_SRC1_C0`.
+    pub const BLEND_SRC0: u32 = 0;
+    pub const BLEND_SRC1: u32 = 4;
+    pub const BLEND_LINK: u32 = 48;
 }
 
 /// `FRAG_RESULT_DEPTH`, `FRAG_RESULT_STENCIL`, `FRAG_RESULT_DATA0`
@@ -465,7 +473,7 @@ pub fn select(sh: &mut Shader, opts: &Options) -> R<Ctx> {
         blocks,
         gpu_id: opts.gpu_id,
         stage,
-        is_blend: false,
+        is_blend: opts.is_blend,
         ssa_alloc: sh.imp.ssa_alloc,
         float_controls: 0,
     };
@@ -474,8 +482,9 @@ pub fn select(sh: &mut Shader, opts: &Options) -> R<Ctx> {
         /* gallium: the default UBO and, with sysvals, the sysval UBO
          * (pan_shader.c:200-205); a load of block 1 is there only with
          * sysvals, and a fragment shader has them (bi_pick_blend_constants
-         * asserts it) */
-        pushable_ubos: 0b11,
+         * asserts it); a blend shader's only the sysval UBO
+         * (pan_blend_cso.c:100) */
+        pushable_ubos: if opts.is_blend { 0b10 } else { 0b11 },
         fau: opts.fau.clone(),
         ubo_mask: !0,
         ..Ctx::default()
@@ -761,6 +770,44 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
         NirIntrinsic::LoadCumulativeCoveragePan => {
             let p = b.preload(preload::CUMULATIVE_COVERAGE);
             b.emit(op("MOV.i32"), &[def_index(sh, dst_def)], &[p]);
+            Ok(())
+        }
+        NirIntrinsic::LoadBlendInputPan => {
+            /* bi_emit_load_blend_input (:924-946): the preloaded colour,
+             * r0-r3 (r4-r7 for the dual source), two words of fp16 */
+            let Some(io) = sh.io_semantics(i) else { return refuse("a load_blend_input_pan without io semantics") };
+            let size = alu_ty(index(NirIndex::DestType)) & alu_type::SIZE_MASK;
+            if size != 16 && size != 32 {
+                return refuse("a load_blend_input_pan other than 16 or 32 bits");
+            }
+            let base = if io.dual_source_blend_index { preload::BLEND_SRC1 } else { preload::BLEND_SRC0 };
+            let srcs: Vec<Index> = (0..4).map(|c| b.preload(base + c)).collect();
+            let n = if size == 32 { 4 } else { 2 };
+            b.collect_to(def_index(sh, dst_def), &srcs[..n]);
+            Ok(())
+        }
+        NirIntrinsic::BlendReturnPan => {
+            /* :1711-1721: below arch 9, a jump to the link register */
+            let link = b.preload(preload::BLEND_LINK);
+            b.emit(op("JUMP"), &[], &[link]);
+            Ok(())
+        }
+        NirIntrinsic::LoadTilePan => {
+            /* bi_emit_ld_tile (:1444-1466) */
+            let Some(io) = sh.io_semantics(i) else { return refuse("a load_tile_pan without io semantics") };
+            let Some(regfmt) = reg_fmt_for_nir(alu_ty(index(NirIndex::DestType))) else {
+                return refuse("a load_tile_pan of a type with no register format");
+            };
+            if u32::from(io.location) == FRAG_RESULT_DEPTH || u32::from(io.location) == FRAG_RESULT_STENCIL {
+                return refuse("a load_tile_pan of depth or stencil");
+            }
+            let d = sh.def(dst_def);
+            let dest = def_index(sh, dst_def);
+            let mut ins =
+                md(new(op("LD_TILE"), &[dest], &[srci(0), srci(1), srci(2)]), &[(modifier::REGISTER_FORMAT, regfmt)]);
+            set_md(&mut ins, modifier::VECSIZE, ncomp - 1);
+            b.push(ins);
+            b.cached_split(dest, u32::from(d.bits) * u32::from(ncomp));
             Ok(())
         }
         NirIntrinsic::LoadBlendDescriptorPan => {

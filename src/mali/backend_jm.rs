@@ -626,7 +626,9 @@ mod programs {
     use crate::mali::jm::program::{
         MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
     };
+    use crate::shaderc::online::mali::blend::Key as BlendKey;
     use crate::shaderc::online::mali::fau::FauWord;
+    use crate::shaderc::online::mali::snir::blend_bifrost::{self, BifrostBlend};
     use crate::shaderc::online::mali::snir::io_vs;
     use crate::shaderc::online::mali::snir::preload_bifrost::{self, BifrostPreload, Kept};
     use crate::shaderc::online::mali::snir::product_bifrost::{
@@ -766,6 +768,7 @@ mod programs {
         for v in p.vs.varyings {
             vs_varyings.push(match *v {
                 VsVarying::Position => Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
+                VsVarying::PointSize => Varying { slot: VaryingSlot::PointSize, format: 0, offset: 0 },
                 VsVarying::Generic { location, alu_type, ncomps, offset } => {
                     Varying { slot: generic(location)?, format: varying_format(alu_type, ncomps)?, offset }
                 }
@@ -838,7 +841,7 @@ mod programs {
             ubo_count: v.stage.ubo_count,
             texture_count: 0,
             sampler_count: 0,
-            idvs: true,
+            idvs: v.idvs,
             secondary: v.secondary.map(|(offset, work_reg_count, preload)| Secondary {
                 offset,
                 work_reg_count,
@@ -848,6 +851,7 @@ mod programs {
             wait_6: false,
             wait_7: false,
             blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+            blend_returns: [0; MAX_BLEND_TYPES],
             can_fpk: false,
             early_fragment_tests: false,
             tls_size: v.stage.tls_size,
@@ -888,6 +892,7 @@ mod programs {
             wait_6: f.wait_6,
             wait_7: f.wait_7,
             blend_types: f.blend_types.map(blend_format),
+            blend_returns: f.blend_returns,
             /* `info.fs.can_fpk` (pan_compiler.c:269-271) */
             can_fpk: !f.writes_depth
                 && !f.writes_stencil
@@ -927,6 +932,79 @@ mod programs {
             })?;
         table.push((kept, p));
         Ok(table.len() - 1)
+    }
+
+    /// The blend shaders compiled so far, newest first, at most
+    /// [`BLEND_SHADERS`] (arch 10's bound, backend.rs): Mesa caches them
+    /// on the key without the constants (pan_blend_cso.c:59-98), so one
+    /// serves every glBlendColor; a full table drops its oldest.
+    static JM_BLEND_SHADERS: Global<Vec<(BlendKey, BifrostBlend)>> = Global::new(Vec::new());
+
+    /// `nir_type_float16`, `nir_type_float32`: the colour types a blend
+    /// shader is built for (`col0_type`, the fragment program's
+    /// `blend[0].type`, G/pan_context.c:210-216).
+    const FLOAT16: u8 = 144;
+    const FLOAT32: u8 = 160;
+
+    /// The blend shader of `key` (src/shaderc/online/mali/snir/
+    /// blend_bifrost.rs), from [`JM_BLEND_SHADERS`] or compiled now; None when
+    /// the compile refuses it (the frame builder then refuses the draw by
+    /// name).
+    fn blend_shader(key: BlendKey, gpu_id: u32) -> Option<BifrostBlend> {
+        // SAFETY: the back end's single-threaded contract; no other
+        // reference to the table is live.
+        let table = unsafe { JM_BLEND_SHADERS.get() };
+        if let Some((_, b)) = table.iter().find(|(k, _)| *k == key) {
+            return Some(b.clone());
+        }
+        let b = match crate::shaderc::online::store::with_scratch(|sc| blend_bifrost::compile(key, gpu_id, sc)) {
+            Some(Ok(b)) => b,
+            Some(Err(e)) => {
+                glog_once!("mali jm: the arch-7 compile refused the blend shader of {:?}: {:?}", key, e);
+                return None;
+            }
+            None => {
+                glog!("mali jm: the blend shader of {:?} did not build: the compiler's scratch arena is held", key);
+                return None;
+            }
+        };
+        table.insert(0, (key, b.clone()));
+        table.truncate(BLEND_SHADERS);
+        Some(b)
+    }
+
+    /// The address of the blend shader draw `d` needs (`blend::needs_shader`)
+    /// for its target, uploaded into the frame's code (in the fragment
+    /// program's 4 GiB window: the descriptor holds the low 32 bits of
+    /// its address); None for a draw that needs none or whose key is not
+    /// built (the frame builder refuses that one by name).
+    /// `colour_type` is the fragment program's `blend[0].type`.
+    fn draw_blend_shader(
+        d: &GlesDraw,
+        gpu_id: u32,
+        target: &frame::Target,
+        colour_type: u8,
+        a: &mut Arenas,
+    ) -> Result<Option<u64>, FrameError> {
+        /* the mask the draw gives the frame */
+        let mask = if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 };
+        if !d.blend || mask == 0 || depth_only(d) {
+            return Ok(None);
+        }
+        let b = blending(d)?;
+        if !blend::needs_shader(&b, &d.blend_color) || blend::is_opaque(&b) && mask & 0xf == 0xf {
+            return Ok(None);
+        }
+        let colour_f16 = match colour_type {
+            FLOAT16 => true,
+            FLOAT32 => false,
+            _ => return Ok(None),
+        };
+        let Some(key) = blend::shader_key(&b, u32::from(mask), target.samples, target.format, colour_f16) else {
+            return Ok(None);
+        };
+        let Some(p) = blend_shader(key, gpu_id) else { return Ok(None) };
+        Ok(Some(a.code.upload(&p.code, 128)?.gpu))
     }
 
     /// The coordinate varying of the frame shaders: RGB32F
@@ -977,6 +1055,7 @@ mod programs {
             wait_6: p.wait_6,
             wait_7: p.wait_7,
             blend_types: p.blend_types.map(blend_format),
+            blend_returns: [0; MAX_BLEND_TYPES],
             /* `info.fs.can_fpk`: a frame shader is built with
              * `is_blit` and reads its target (pan_compiler.c:269-271) */
             can_fpk: false,
@@ -1053,6 +1132,8 @@ mod programs {
         }
         let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.vs.stage.code, vi)?;
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
+        let target = o.target;
+        let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,
@@ -1067,7 +1148,6 @@ mod programs {
         let indices = super::indices(d, &mut a.data)?;
         let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
         let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
-        let target = o.target;
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
             fs: &fs,
@@ -1101,7 +1181,7 @@ mod programs {
             textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             occlusion_query: None,
-            blend_shader: None,
+            blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
         };
         Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds)

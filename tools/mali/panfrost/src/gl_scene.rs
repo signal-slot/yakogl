@@ -47,9 +47,10 @@ use yakogl::gl::program::{
 };
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderInfoLog, glGetShaderiv, glShaderSource};
 use yakogl::gl::state::{
-    glBlendColor, glBlendFunc, glClear, glClearColor, glColorMask, glCullFace, glDepthFunc, glDepthMask, glDepthRangef,
-    glDisable, glEnable, glFlush, glFrontFace, glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc,
-    glStencilFuncSeparate, glStencilMaskSeparate, glStencilOp, glStencilOpSeparate, glViewport,
+    glBlendColor, glBlendEquation, glBlendEquationSeparate, glBlendFunc, glBlendFuncSeparate, glClear, glClearColor,
+    glColorMask, glCullFace, glDepthFunc, glDepthMask, glDepthRangef, glDisable, glEnable, glFlush, glFrontFace,
+    glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc, glStencilFuncSeparate, glStencilMaskSeparate,
+    glStencilOp, glStencilOpSeparate, glViewport,
 };
 use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
 use yakogl::gl::types::*;
@@ -123,6 +124,11 @@ fn gl_enum(name: &str) -> Result<GLenum, String> {
         "CONSTANT_COLOR" => GL_CONSTANT_COLOR,
         "ONE_MINUS_CONSTANT_COLOR" => GL_ONE_MINUS_CONSTANT_COLOR,
         "CONSTANT_ALPHA" => GL_CONSTANT_ALPHA,
+        "FUNC_ADD" => GL_FUNC_ADD,
+        "FUNC_SUBTRACT" => GL_FUNC_SUBTRACT,
+        "FUNC_REVERSE_SUBTRACT" => GL_FUNC_REVERSE_SUBTRACT,
+        "MIN" => GL_MIN,
+        "MAX" => GL_MAX,
         "ONE_MINUS_CONSTANT_ALPHA" => GL_ONE_MINUS_CONSTANT_ALPHA,
         "NEAREST" => GL_NEAREST,
         "LINEAR" => GL_LINEAR,
@@ -169,7 +175,10 @@ struct Args {
     depth_mask: bool,
     stencil: Option<StencilArgs>,
     stencil_back: Option<StencilArgs>,
-    blend: Option<(GLenum, GLenum)>,
+    /// glBlendFunc's two factors, or glBlendFuncSeparate's four.
+    blend: Option<Vec<GLenum>>,
+    /// glBlendEquation's mode, or glBlendEquationSeparate's two.
+    blend_equation: Option<Vec<GLenum>>,
     blend_color: [f32; 4],
     cull: Option<GLenum>,
     front_face: Option<GLenum>,
@@ -242,8 +251,18 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--stencil" => g.stencil = Some(stencil(v)?),
             "--stencil-back" => g.stencil_back = Some(stencil(v)?),
             "--blend-func" => {
-                let (s, d) = v.split_once(',').ok_or("gl_scene: --blend-func SRC,DST")?;
-                g.blend = Some((gl_enum(s)?, gl_enum(d)?));
+                let f = v.split(',').map(gl_enum).collect::<Result<Vec<_>, _>>()?;
+                if f.len() != 2 && f.len() != 4 {
+                    return Err(String::from("gl_scene: --blend-func SRC,DST[,SRC_A,DST_A]"));
+                }
+                g.blend = Some(f);
+            }
+            "--blend-equation" => {
+                let e = v.split(',').map(gl_enum).collect::<Result<Vec<_>, _>>()?;
+                if e.len() != 1 && e.len() != 2 {
+                    return Err(String::from("gl_scene: --blend-equation MODE[,MODE_A]"));
+                }
+                g.blend_equation = Some(e);
             }
             "--blend-color" => {
                 let x = floats(v)?;
@@ -655,11 +674,20 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 }
             }
         }
-        if let Some((s, d)) = g.blend {
+        if let Some(f) = &g.blend {
             glEnable(GL_BLEND);
             let c = g.blend_color;
             glBlendColor(c[0], c[1], c[2], c[3]);
-            glBlendFunc(s, d);
+            if let [s, d, sa, da] = f[..] {
+                glBlendFuncSeparate(s, d, sa, da);
+            } else {
+                glBlendFunc(f[0], f[1]);
+            }
+            match g.blend_equation.as_deref() {
+                Some(&[m, ma]) => glBlendEquationSeparate(m, ma),
+                Some(&[m]) => glBlendEquation(m),
+                _ => {}
+            }
         }
         if let Some(c) = g.cull {
             glEnable(GL_CULL_FACE);

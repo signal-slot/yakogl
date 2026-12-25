@@ -48,10 +48,14 @@ fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
 /// stride is wider than its width), 173 (`splitzs`) and 183 (`unipad`,
 /// many draws of one program in a frame), frames that keep their target
 /// (the colour preload); 13 (`zls`) and 172 (`swapzs`), frames that keep
-/// their depth and stencil (the depth/stencil preload).
+/// their depth and stencil (the depth/stencil preload). Blend shaders: 8
+/// (`blend`) and 190 (`blendonce`), equations the blend unit cannot do
+/// (src/mali/backend_jm.rs `draw_blend_shader`). gl_PointSize, a vertex
+/// shader without IDVS drawn by a vertex job and a tiler job: 10
+/// (`prims`), 83 (`pointcoord`) and 105 (`pointcoordvary`, gl_PointCoord).
 #[test]
 fn the_cases_the_arch7_path_builds_are_not_refused() {
-    let cases = [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172];
+    let cases = [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172, 8, 190, 10, 83, 105];
     let v = verdicts(&cases);
     assert_eq!(v.len(), cases.len());
     for (case, word, why) in v {

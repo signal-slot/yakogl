@@ -31,11 +31,11 @@ use super::super::frame::FrameError;
 use super::super::frame::FIXED_POINT_SIZE;
 use super::super::genxml::v7::{
     Attribute, AttributeBuffer, AttributeType, Blend, BlendEquation, BlendFixedFunction, BlendFunction, BlendMode,
-    BlendOperandA, BlendOperandB, BlendOperandC, ComputeJob, ComputeJobParameters, DepthSource, Draw, DrawMode, Format,
-    IndexType, IndexedVertexJob, InternalBlend, InternalConversion, Invocation, JobType, LdVarPreload, MessagePreload,
-    MessagePreloadRegisterFormat, MessageType, OcclusionMode, PixelKill, PointSizeArrayFormat, Preload, Primitive,
-    PrimitiveSize, RendererState, RgbComponentOrder, ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer,
-    UniformBuffer, VarTexPreload, Viewport,
+    BlendOperandA, BlendOperandB, BlendOperandC, BlendShader, ComputeJob, ComputeJobParameters, DepthSource, Draw,
+    DrawMode, Format, IndexType, IndexedVertexJob, InternalBlend, InternalConversion, Invocation, JobType,
+    LdVarPreload, MessagePreload, MessagePreloadRegisterFormat, MessageType, OcclusionMode, PixelKill,
+    PointSizeArrayFormat, Preload, Primitive, PrimitiveSize, RendererState, RgbComponentOrder,
+    ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload, Viewport,
 };
 use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
 use super::program::{MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
@@ -43,7 +43,10 @@ use super::texture;
 
 /// A draw the builder does not build yet.
 pub const NOT_BUILT_INSTANCED: &str = "mali jm draw: instanced draws are not built yet";
-pub const NOT_BUILT_BLEND_SHADER: &str = "mali jm draw: blend shaders are not built yet";
+/// A blend Mesa runs in a blend shader, which the caller did not give
+/// (`DrawCall::blend_shader`: the arch-7 compile refused its key, or the
+/// key is not one it builds).
+pub const NOT_BUILT_BLEND_SHADER: &str = "mali jm draw: this blend's blend shader is not built";
 pub const NOT_BUILT_ALPHA_TO_COVERAGE: &str =
     "mali jm draw: alpha to coverage is not built (single-sampled targets only)";
 pub const NOT_BUILT_ATTRIBUTE_DIVISOR: &str = "mali jm draw: instance divisors are not built yet";
@@ -55,6 +58,8 @@ pub const INVALID_UBO_COUNT: &str =
     "mali jm draw: a program's ubo_count leaves no room for its sysval or uniform block";
 pub const INVALID_PUSH: &str = "mali jm draw: a push word names a sysval slot or a uniform outside the stage's";
 pub const INVALID_BLEND_TYPES: &str = "mali jm draw: the fragment program names no register format for target 0";
+pub const INVALID_BLEND_SHADER: &str =
+    "mali jm draw: a blend shader outside the fragment program's 4 GiB window, or one the blend does not need";
 
 /// `MALI_SPLIT_MIN_EFFICIENT` (v7.xml Invocation `Thread group split`).
 const SPLIT_MIN_EFFICIENT: u32 = 2;
@@ -410,9 +415,10 @@ pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
 }
 
 /// Render target 0's Blend descriptor (`panfrost_emit_blend`,
-/// G/pan_cmdstream.c:285-427) without a blend shader: off for a target no
-/// channel of which is written, else opaque or fixed function with the
-/// tile buffer's dithered format and the shader's register format.
+/// G/pan_cmdstream.c:285-427): off for a target no channel of which is
+/// written; a blend shader's when the blend needs one; else opaque or fixed
+/// function with the tile buffer's dithered format and the shader's
+/// register format.
 fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) -> Result<[u8; 16], FrameError> {
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
@@ -421,9 +427,14 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
     }
     /* an equation fixed function cannot do, or a constant whose channels
      * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
-     * a blend shader's, which the caller names */
-    if !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color)) {
-        return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER));
+     * a blend shader's, which the caller names; an opaque blend never is
+     * (:186-187) */
+    let needs_shader = !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color));
+    match (needs_shader, d.blend_shader) {
+        (true, Some(pc)) => return blend_shader_descriptor(d, bi, pc),
+        (true, None) => return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER)),
+        (false, Some(_)) => return Err(FrameError::Invalid(INVALID_BLEND_SHADER)),
+        (false, None) => {}
     }
     let mask = u32::from(d.colour_mask & 0xf);
     let equation = match &d.blend {
@@ -464,6 +475,43 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
         ..Blend::default()
     };
     Ok(b.pack()?)
+}
+
+/// Render target 0's Blend descriptor with the blend shader at `pc`
+/// (`panfrost_emit_blend`, G/pan_cmdstream.c:330-385 on v7): word 0's
+/// flags without a constant (the shader reads the constants from the
+/// sysvals), no equation (word 1 zero), mode Shader with the low 32 bits
+/// of the shader's address and the fragment program's return address
+/// (`binary + bifrost.blend[0].return_offset`, 0 when the program ends with
+/// its `BLEND`). The two programs share the upper 32 bits (Mesa asserts
+/// it, :366-372).
+fn blend_shader_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, pc: u64) -> Result<[u8; 16], FrameError> {
+    let fs = d.fs;
+    if pc >> 32 != fs.binary >> 32 || pc & 0xf != 0 {
+        return Err(FrameError::Invalid(INVALID_BLEND_SHADER));
+    }
+    let ret = fs.info.blend_returns[0];
+    let return_value = if ret != 0 { (fs.binary + u64::from(ret)) as u32 } else { 0 };
+    let replace =
+        BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
+    let b = Blend {
+        load_destination: bi.load_dest,
+        enable: true,
+        /* GL_DITHER is on by default and the GL core does not turn it off */
+        round_to_fb_precision: false,
+        equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
+        internal: InternalBlend {
+            mode: BlendMode::SHADER,
+            shader: BlendShader { return_value, pc: pc as u32 },
+            ..InternalBlend::default()
+        },
+        ..Blend::default()
+    };
+    /* the packer refuses the equation's zero operands, which v7.xml does
+     * not name: packed as a replace and zeroed after, as `blend_off` */
+    let mut out = b.pack()?;
+    out[4..8].fill(0);
+    Ok(out)
 }
 
 /// The varying records of one stage (`panfrost_bi_emit_varying_descs`,
@@ -566,7 +614,6 @@ pub fn add_draw(
     }
     let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
     not_built(d.instance_count > 1, NOT_BUILT_INSTANCED)?;
-    not_built(d.blend_shader.is_some(), NOT_BUILT_BLEND_SHADER)?;
     not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
     not_built(d.attributes.iter().any(|a| a.instance_divisor != 0), NOT_BUILT_ATTRIBUTE_DIVISOR)?;
     let (count, offset_start) = vertex_range(d, bounds)?;

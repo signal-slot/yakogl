@@ -91,7 +91,7 @@ mod vs;
 #[cfg(test)]
 mod vs_tests;
 
-pub use blend_shader::blend;
+pub use blend_shader::{blend, blend_on};
 pub use fs::{fragment, fragment_and_layout, FragmentOptions, LinkedFragment};
 #[cfg(test)]
 pub use link::link_opts;

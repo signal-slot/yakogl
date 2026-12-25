@@ -44,15 +44,10 @@ fn dir() -> PathBuf {
 }
 
 /// The scenes the GL path refuses, with the refusal (whole).
-const REFUSED: &[(&str, &str)] = &[
-    ("psiz", PSIZ),
-    ("pair_tri", PSIZ),
-    (
-        "uniforms",
-        "a select of a run-time index that is not the elements of one array at one place of a chain (not built)",
-    ),
-];
-const PSIZ: &str = "an IDVS variant of a vertex shader without IDVS (gl_PointSize below arch 9: Variant::None)";
+const REFUSED: &[(&str, &str)] = &[(
+    "uniforms",
+    "a select of a run-time index that is not the elements of one array at one place of a chain (not built)",
+)];
 
 /// The scenes src/gl_scene.rs does not draw, and why.
 const NOT_DRIVEN: &[(&str, &str)] = &[

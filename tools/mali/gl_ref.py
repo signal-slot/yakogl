@@ -10,7 +10,8 @@ tools/mali/drm_shim_ref.sh).
         [--second-frame] [--depth-stencil] [--second-clear colour|depth|stencil]
         [--second-clear-scissor X,Y,W,H] [--second-clear-mask R,G,B,A]
         [--second-clear-buffer N]
-        [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
+        [--blend-func SRC,DST[,SRC_A,DST_A]] [--blend-equation MODE[,MODE_A]]
+        [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
         [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
         [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
@@ -138,8 +139,12 @@ usual (it starts from the cleared image).
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
-`CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR`), and `--blend-color` sets
-glBlendColor (0,0,0,0 by default). A blend the Mali's fixed-function unit
+`CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR`); four names are
+glBlendFuncSeparate's (the colour's two, then the alpha's).
+`--blend-equation MODE` (FUNC_ADD, FUNC_SUBTRACT, FUNC_REVERSE_SUBTRACT;
+MIN and MAX, EXT_blend_minmax's)
+calls glBlendEquation after it, two modes glBlendEquationSeparate. And
+`--blend-color` sets glBlendColor (0,0,0,0 by default). A blend the Mali's fixed-function unit
 cannot run (two different constants read, MIN/MAX, SRC_ALPHA_SATURATE) is
 drawn by the driver with a blend shader, which the trace disassembles after
 the draw's blend descriptor ("Blend shader 0 @<va>", then its Shader block).
@@ -264,6 +269,8 @@ BLEND_FACTORS = {
     "SRC_ALPHA_SATURATE": 0x0308, "CONSTANT_COLOR": 0x8001, "ONE_MINUS_CONSTANT_COLOR": 0x8002,
     "CONSTANT_ALPHA": 0x8003, "ONE_MINUS_CONSTANT_ALPHA": 0x8004,
 }
+BLEND_EQUATIONS = {"FUNC_ADD": 0x8006, "FUNC_SUBTRACT": 0x800A, "FUNC_REVERSE_SUBTRACT": 0x800B,
+                   "MIN": 0x8007, "MAX": 0x8008}
 GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T = 0x2801, 0x2800, 0x2802, 0x2803
 GL_TEXTURE_CUBE_MAP, GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_NEAREST_MIPMAP_NEAREST = 0x8513, 0x8515, 0x2700
 GL_TEXTURE_3D, GL_TEXTURE_2D_ARRAY, GL_RGBA8, GL_LINEAR = 0x806F, 0x8C1A, 0x8058, 0x2601
@@ -598,6 +605,8 @@ def main():
         second_clear_mask = option(args, "--second-clear-mask", None,
                                    lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         blend_func = option(args, "--blend-func", None, lambda v: tuple(BLEND_FACTORS[x] for x in v.split(",")))
+        blend_equation = option(args, "--blend-equation", None,
+                                lambda v: tuple(BLEND_EQUATIONS[x] for x in v.split(",")))
         mrt = option(args, "--mrt", 0, int)
         levels = option(args, "--levels", 1, int)
         samples = option(args, "--samples", 1, int)
@@ -665,7 +674,8 @@ def main():
         print(__doc__, file=sys.stderr)
         return 2
     if (len(args) != 3 or prim not in PRIMS or len(viewport) != 4
-            or (blend_func is not None and len(blend_func) != 2) or len(blend_color) != 4
+            or (blend_func is not None and len(blend_func) not in (2, 4)) or len(blend_color) != 4
+            or (blend_equation is not None and (blend_func is None or len(blend_equation) not in (1, 2)))
             or not 0 <= mrt <= 8 or samples not in (1, 4) or (samples > 1 and (mrt or zs))):
         print(__doc__, file=sys.stderr)
         return 2
@@ -1018,7 +1028,14 @@ def main():
     if blend_func is not None:
         gl.glEnable(GL_BLEND)
         gl.glBlendColor(*[C.c_float(c) for c in blend_color])
-        gl.glBlendFunc(*blend_func)
+        if len(blend_func) == 4:
+            gl.glBlendFuncSeparate(*blend_func)
+        else:
+            gl.glBlendFunc(*blend_func)
+        if blend_equation is not None and len(blend_equation) == 2:
+            gl.glBlendEquationSeparate(*blend_equation)
+        elif blend_equation is not None:
+            gl.glBlendEquation(*blend_equation)
     if cull is not None:
         gl.glEnable(GL_CULL_FACE)
         gl.glCullFace(cull)
