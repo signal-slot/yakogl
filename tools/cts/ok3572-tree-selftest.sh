@@ -247,6 +247,18 @@ python3 -I "$SL" --part S1y --commit "$C" --date 2026-12-13 --out "$sd2" --rows 
 chk "without the rerun R2 has no result line: named, exit 1, no file" \
 	'[ $rc = 1 ] && grep -q "R2: no usable capture" "$W/s2.err" && [ ! -e "$sd2/R2.console.txt" ] && [ -f "$sd2/R1.console.txt" ]'
 
+# 8b. the rows file named in the scope line (not only the default table)
+sd3=$W/log3/2026-12-13-ok3572-gles2-S1z-${C:0:8}
+python3 -I "$SL" --part S1z --commit "$C" --date 2026-12-13 --out "$sd3" --rows-file tools/cts/ok3572-ms4-tree.txt --rows R1 "$out" > /dev/null 2>&1; rc=$?
+chk "--rows-file: the scope line names that file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sd3/slice.txt"'
+mkdir -p "$W/rf"; cp -r "$out" "$W/rf/rec"; echo tools/cts/ok3572-ms4-tree.txt > "$W/rf/rec/rows-file.txt"
+sd4=$W/log4/2026-12-13-ok3572-gles2-S1w-${C:0:8}
+python3 -I "$SL" --part S1w --commit "$C" --date 2026-12-13 --out "$sd4" --rows R1 "$W/rf/rec" > /dev/null 2>&1; rc=$?
+chk "the record directory's rows-file.txt names the file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sd4/slice.txt"'
+chk "no rows-file.txt, no argument: the default table" 'grep -q "^scope=rows R1 R2 R3 R4 R5 of tools/cts/mali-gles2-tree.txt," "$sd/slice.txt"'
+e=$(python3 -I "$SL" --part S1v --commit "$C" --date 2026-12-13 --out "$W/log5/2026-12-13-ok3572-gles2-S1v-${C:0:8}" --rows-file /etc/passwd "$out" 2>&1); rc=$?
+chk "a rows file outside tools/cts: exit 2" '[ $rc = 2 ] && grep -q "must be tools/cts" <<<"$e"'
+
 # 9. --run --chain: the rows left in one chain at a time (the fake's chain verb)
 rm -rf "$W/img/R5"
 unset FAKE_SUFFIX
