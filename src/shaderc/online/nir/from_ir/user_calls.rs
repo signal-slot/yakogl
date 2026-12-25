@@ -422,6 +422,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             roles.as_mut_slice()[l.0 as usize] = Role::Return;
             moved[v.val.0 as usize] = true;
         }
+        let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
         let (ret, retval, lowerp) = match c.ret {
             Some(_) => {
                 let r = match c.slot {
@@ -432,7 +433,16 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         r
                     }
                 };
-                if low {
+                if low && !read {
+                    /* a call whose value nothing reads (`foo(x);`): its
+                     * `<name>_retval = f2fmp(lowerp)` is an assignment to a
+                     * variable nothing reads, which do_dead_code removes
+                     * with the declaration (opt_dead_code.cpp:46-120); the
+                     * call still writes `lowerp` */
+                    let l = locals.len() as u32;
+                    push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::Retval)?;
+                    (r, u32::MAX, l)
+                } else if low {
                     /* the call writes `lowerp`; `<name>_retval` is GLSL's
                      * temporary of an assignment, grafted as any */
                     let l = locals.len() as u32;
@@ -519,7 +529,6 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             push_local(arena, &mut locals, &mut roles, "lowerp", ty, Role::Retval)?;
             outs.push(arena, Out { call: k as u32, slot, target, lowerp, inout, store }).map_err(oom)?;
         }
-        let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
         plans[k] = Some(Plan {
             list,
             at_body,
@@ -1651,6 +1660,11 @@ impl<'a> Emit<'_, 'a> {
         None
     }
 
+    /// How many reads of the call `k`'s parameter `j` are ready.
+    fn ready_reads(&self, k: u32, j: u8) -> usize {
+        self.ready.as_slice().iter().filter(|r| r.0 == k && r.1 == j && r.2 != u32::MAX).count()
+    }
+
     /// The reads ready of the call `k`'s parameter `j` that `n` operands of
     /// one operation take, in their order: the last `n` made (the
     /// operands' own operations took the reads made after them).
@@ -1689,9 +1703,7 @@ impl<'a> Emit<'_, 'a> {
              * (the front end makes one constant of equal literals): a
              * read of it with no parameter's read ready is the literal's */
             if let Some((k, j)) = *key {
-                if self.constant_param(k, j)
-                    && !self.ready.as_slice().iter().any(|r| r.0 == k && r.1 == j && r.2 != u32::MAX)
-                {
+                if self.constant_param(k, j) && self.ready_reads(k, j) == 0 {
                     *key = None;
                 }
             }
@@ -1705,14 +1717,29 @@ impl<'a> Emit<'_, 'a> {
                     continue;
                 }
                 let n = keys.iter().filter(|x| **x == Some((k, j))).count();
+                /* a constant argument whose literal the operation also
+                 * reads (`x + 1.0` of `foo(1.0)`: the front end makes one
+                 * constant of equal literals): the reads ready are the
+                 * parameter's, the first operands in their order, and the
+                 * rest the literal's */
+                let ready = self.ready_reads(k, j);
+                let n = if ready < n && self.constant_param(k, j) { ready } else { n };
                 let got = self.take_reads(k, j, n)?;
                 let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
                 let mut g = 0;
                 for (o, x) in srcs.iter().enumerate().take(8) {
-                    if keys[o] == Some((k, j)) {
-                        new[o] = Src { val: ValueId(got[g]), swizzle: param_lanes(arg, ty.comps, x.swizzle)? };
-                        g += 1;
+                    if keys[o] != Some((k, j)) {
+                        continue;
                     }
+                    new[o] = if g < n {
+                        Src { val: ValueId(got[g]), swizzle: param_lanes(arg, ty.comps, x.swizzle)? }
+                    } else {
+                        match self.map.get(x.val.0 as usize) {
+                            Some(&y) if y != u32::MAX => Src { val: ValueId(y), swizzle: x.swizzle },
+                            _ => return Err(shape("a value read before it is made (the IR's order of a call)")),
+                        }
+                    };
+                    g += 1;
                 }
                 continue;
             } else if let Some(x) = self.call_value(s.val) {

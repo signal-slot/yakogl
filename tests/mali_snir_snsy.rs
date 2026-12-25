@@ -24,19 +24,26 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-/// The refusal of the light*omni / light*dir and qualification-order
-/// programs: a parameter's read the record does not have.
+/// The refusal of the light*omni / light*dir programs: a parameter's read
+/// the record does not have.
 const NO_RECORD: &str = "glsl_to_nir: a parameter's read the record does not have";
 
 /// The same family at a constant argument the front end folded.
 const FOLDED: &str = "glsl_to_nir: a parameter's read no operation takes (the front end folded a constant argument into its reader, or GLSL drops the expression; Mesa reads the parameter's variable)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "deqp_snsy_qo_parameter_precision",
+    "deqp_snsy_qo_storage_parameter",
+    "deqp_snsy_qo_storage_parameter_precision",
+    "deqp_snsy_qo_storage_precision",
+];
 
 /// What the product (the GL core's compile and link) gives for a pair.
 enum Product {
-    /// Mesa's words, byte for byte.
+    /// Mesa's words, byte for byte. No refused pair is one now (the qo_*
+    /// pairs moved to LOWERED); kept for a pair the path refuses again.
+    #[allow(dead_code)]
     Equal,
     /// It compiles the pair, but not to Mesa's words.
     Differs,
@@ -58,10 +65,6 @@ const REFUSED: &[Refused] = &[
     Refused { name: "deqp_snsy_light6omni", path: NO_RECORD, product: Product::Differs },
     Refused { name: "deqp_snsy_light8dir", path: NO_RECORD, product: Product::Differs },
     Refused { name: "deqp_snsy_light8omni", path: NO_RECORD, product: Product::Differs },
-    Refused { name: "deqp_snsy_qo_parameter_precision", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsy_qo_storage_parameter", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsy_qo_storage_parameter_precision", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsy_qo_storage_precision", path: NO_RECORD, product: Product::Equal },
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
