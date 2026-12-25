@@ -19,8 +19,8 @@
 //! `is_blit` and no IDVS. The NIR built here is the program as the
 //! arch-7 pipeline leaves it for the selection, the form Mesa printed for
 //! each (`BIFROST_MESA_DEBUG=shaders,internal`; the committed prints are
-//! tools/mali/testdata/v7/internal/<name>.fs.nir, which
-//! tools/mali/panfrost/internal_ref.py draws): the pixel's coordinate as
+//! tools/mali/testdata/v7/internal/<name>.fs.nir, drawn by
+//! tools/mali/panfrost/internal_ref.py, which comes with the driver half): the pixel's coordinate as
 //! an `LD_VAR` of input 0 (two fp32 components: a message the compile
 //! preloads), then
 //!
