@@ -44,7 +44,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
-use yakogl::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE};
+use yakogl::backend::{GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
@@ -576,19 +576,6 @@ fn render_then_sample(t: &Tex, depth: bool) {
         assert!(find(&s, 0, reg, in_storage).is_none(), "an RS copy names the storage (0x{reg:x})");
     }
     assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no 64-bit shadow tiled or untiled");
-    let b = yakogl::backend::GlesTextureBind {
-        format: GLES_TEXFMT_RGBA8,
-        type_: t.type_,
-        layers: if t.kind == Kind::Cube { 6 } else { t.layers as u16 },
-        base_gpu: gpu,
-        width: t.w,
-        height: t.h,
-        bytes: size as u32,
-        mip_levels: t.levels,
-        owned: 1,
-        ..yakogl::backend::GlesTextureBind::ZERO
-    };
-    assert!(yakogl::vivante::tiled_copy::lookup(&b, 0).is_none(), "no tiled copy of the texture");
     /* the second round (programs, depth surface and stream made by the
      * first) allocates nothing: no copy of any kind is made per frame */
     let allocs1 = allocations();

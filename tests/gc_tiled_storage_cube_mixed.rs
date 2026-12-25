@@ -9,7 +9,7 @@
 //! all_units.only_cube.1-3) and `gc-units-cube-residual` (all_units.only_cube.0,
 //! 2_units.only_cube.3) failed on the X2 with 'Image comparison failed'
 //! while each cube was sampled from a tiled copy under a shared budget
-//! (src/vivante/tiled_copy.rs): the copies of one draw pushed each other out
+//! (the old twin, since deleted): the copies of one draw pushed each other out
 //! and the descriptors of the units whose copy was gone named the linear
 //! storage. With `vivante::owned::set_enabled(true)` a cube, and any texture
 //! of 8-byte or 16-byte texels, is its own TILED resource, as in Mesa's
@@ -613,12 +613,12 @@ fn check_draw(what: &str, stream: &[(u32, u32)], ts: &[Made], gone: &[(u64, usiz
         let wide = m.owned.is_some_and(|(_, l)| l.bpp == 16);
         assert_eq!(companion[i], u32::from(wide), "{what}: texture {}'s companion slots", m.id);
     }
-    no_tiled_copy(what, ts);
+    no_twin(what, ts);
 }
 
 /// No allocation but a texture's own owned storage holds the first tile of
 /// any face of it: neither a twin of an owned texture nor of a linear one.
-fn no_tiled_copy(what: &str, ts: &[Made]) {
+fn no_twin(what: &str, ts: &[Made]) {
     let mut keys: Vec<(Vec<u8>, &Made)> = Vec::new();
     for m in ts {
         for face in 0..m.s.faces() {
