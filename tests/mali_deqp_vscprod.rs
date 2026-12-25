@@ -289,7 +289,7 @@ fn contract() {
 /// The references the shader NIR path makes byte-equal (feature
 /// `mali-shader-nir`), with or without the `deqp_` prefix: the old walks
 /// refuse each one in its vertex shader at the constant-product fold.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 const SNIR_LOWERED: &[&str] = &[
     /* `f16(i * 0.75) * -0.75` as `FMA.v2f16` after an `MKVEC.v2i16` of a
      * constant half and the narrowed lane (random.scalar_conversion.vertex.4) */
@@ -304,7 +304,7 @@ const SNIR_LOWERED: &[&str] = &[
 ];
 
 /// Each of [`SNIR_LOWERED`] is byte-equal to Mesa's on the shader NIR path.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn shader_nir_path() {
     for name in SNIR_LOWERED {

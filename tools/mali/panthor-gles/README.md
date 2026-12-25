@@ -107,11 +107,12 @@ directory is `target/` here (`CARGO_TARGET_DIR` moves it).
 The panthor crate compiles gl_test.c only when it is given a cross compiler;
 `build.sh` clears the variables it reads, so the library links no gl_test.
 
-`--shader-nir` builds with the root crate's `mali-shader-nir` (issue #11251,
-this crate's feature of that name): the shader NIR path compiles the programs
-it takes, the old walks the rest. Without it the pair has the old walks alone.
-Either way `build.sh` writes `<outdir>/features.txt` (`features=report-es2`,
-`features=report-es2 mali-shader-nir`, ...). `tools/cts/mali-deqp-build.sh
+The pair has the shader NIR path (the root crate's default of a Mali build,
+issue #11251): it compiles the programs it takes, the old walks the rest.
+`--shader-nir` names it (this crate's `mali-shader-nir`); `--old-walks` builds
+the old walks alone (this crate's `mali-old-walks`), until they are removed.
+`build.sh` writes `<outdir>/features.txt` (`features=report-es2
+mali-shader-nir`, `features=report-es2 mali-old-walks`, ...). `tools/cts/mali-deqp-build.sh
 --gles-lib` copies it into `lib/` and its `build.txt` as `lib_features=`, and
 `mali-deqp-run.sh` ends the slice's `meta.txt` `lib=` with
 `,features=<list>`, so a slice names the path its library had.

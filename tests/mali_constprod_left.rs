@@ -29,6 +29,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -52,7 +53,7 @@ fn gm2_cprod_4_a_constant_times_a_product_with_a_constant_matches_its_reference(
 /// pair is its reference to the byte.
 #[test]
 fn gm2_cprod_5_differs_in_one_commutative_sum() {
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_matches_unset("gm2_cprod_5");
         return;
     }
