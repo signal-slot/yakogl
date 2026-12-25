@@ -124,9 +124,9 @@ hook_imx8mn_facts() {
 # hook_imx8mn_verbs: the console route's verbs; every other one is refused
 hook_imx8mn_verbs() {
     case "$VERB" in
-    status | probe | run | tally) ;;
+    status | probe | run | tally | stage | arm | disarm) ;;
     *)
-        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], tally <rundir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
+        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], tally <rundir>, stage <zephyr.bin> [boots], arm, disarm); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
         exit 2
         ;;
     esac
@@ -143,6 +143,7 @@ hook_imx8mn_dispatch() {
     case "$VERB" in
     status) imx8mn_status; exit $? ;;
     probe | run) imx8mn_run "$@"; exit $? ;;
+    stage | arm | disarm) imx8mn_files "$@"; exit $? ;;
     esac
 }
 
@@ -199,6 +200,74 @@ imx8mn_lock() {
     fi
     # shellcheck source=/dev/null
     . "$REPO/driver/tools/kexec-zephyr/board_lock.sh"
+}
+
+# imx8mn_record_check: the board's present storage was recorded before any
+# write (docs/notes/pre-study-imx8mn-evk.md: section 3, the storage record with
+# the boot partition's sha256 list, and section 5, what each change undoes).
+# IMX8MN_RECORD_NOTE names another file (the self-test).
+imx8mn_record_check() {
+    local note=${IMX8MN_RECORD_NOTE:-$REPO/docs/notes/pre-study-imx8mn-evk.md}
+    [ -r "$note" ] && grep -q '^## 3\. Storage record' "$note" &&
+        grep -q '^## 5\. What a later item may change' "$note" &&
+        grep -Eq '^\| `tee\.bin` \| [0-9]+ \| `[0-9a-f]{64}` \|' "$note" ||
+        die "REFUSED: the board's present storage contents are not recorded (section 3 with the boot partition's file list and sha256, and section 5, the restore section, of docs/notes/pre-study-imx8mn-evk.md): nothing was written" 3
+}
+
+# imx8mn_boot_scr SRC OUT: tools/board/imx8mn-boot.cmd compiled with mkimage
+imx8mn_boot_scr() {
+    local mk=${IMX8MN_MKIMAGE:-mkimage}
+    command -v "$mk" > /dev/null 2>&1 ||
+        die "image lack: mkimage (Debian/Ubuntu: u-boot-tools) is not installed; it compiles tools/board/imx8mn-boot.cmd into boot.scr: nothing was written" 3
+    "$mk" -A arm64 -O linux -T script -C none -n yakogl -d "$1" "$2" > /dev/null || die "mkimage failed on $1" 3
+    [ -s "$2" ] || die "mkimage made no boot.scr" 3
+}
+
+# imx8mn_files stage <zephyr.bin> [boots] | arm | disarm: the standalone files
+# on the eMMC's FAT partition, written through NXP's root shell on the console
+# in the order /yakogl/zephyr.bin, /yakogl/left (stage), /boot.scr (arm, last);
+# disarm removes them in the reverse order. Each file: .part, sync, rename,
+# sha256 read back; an UNDO: line before every write. No saveenv, no fw_setenv.
+imx8mn_files() {
+    local zbin="" n=1 scr="" tmp="" rc=0 src=$HERE/board/imx8mn-boot.cmd
+    case $VERB in
+    stage)
+        { [ $# -ge 1 ] && [ $# -le 2 ]; } || usage
+        zbin=$1; n=${2:-1}
+        [[ $n =~ ^[1-9]$ ]] || die "boots: one digit 1 to 9 (the count of boots the script gives the image)" 2
+        check_image "$zbin"
+        ;;
+    *) [ $# = 0 ] || usage ;;
+    esac
+    imx8mn_record_check
+    imx8mn_uart
+    local opt=()
+    [ -z "$zbin" ] || opt=(--zephyr "$zbin" --left "$n")
+    if [ "$DRY" = 1 ]; then
+        [ "$VERB" != arm ] || opt=(--scr /dev/null)
+        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" files $VERB $IMX8MN_UART_SHOWN ${opt[*]}   # Ctrl-C, then the root shell of NXP's Linux (never U-Boot)"
+        if [ "$VERB" != disarm ]; then
+            echo "DRY host\$ mkimage -A arm64 -O linux -T script -C none -n yakogl -d tools/board/imx8mn-boot.cmd <boot.scr>"
+        fi
+        imx8mn_py files "$VERB" "$IMX8MN_UART_SHOWN" --plan ${opt[@]+"${opt[@]}"} | sed 's/^/    /'
+        echo "    nothing else is typed: no saveenv, no fw_setenv, nothing outside /yakogl and /boot.scr"
+        return 0
+    fi
+    if [ "$VERB" != disarm ]; then
+        tmp=$(mktemp -d "${TMPDIR:-/tmp}/imx8mn-scr.XXXXXX") || die "no temporary directory" 3
+        scr=$tmp/boot.scr
+        imx8mn_boot_scr "$src" "$scr" || { rm -rf "$tmp"; exit 3; }
+        [ "$VERB" != arm ] || opt=(--scr "$scr")
+    fi
+    HOLD_MAX=${HOLD_MAX:-$((600 + ${IMG_SIZE:-0} / 4000))}
+    imx8mn_lock
+    imx8mn_py files "$VERB" "$BOARD_UART" ${opt[@]+"${opt[@]}"} || rc=$?
+    [ -z "$tmp" ] || rm -rf "$tmp"
+    case $rc in
+    4) die "the console is busy or unreachable: nothing was written" 3 ;;
+    5) die "the console is silent: nothing was written" 5 ;;
+    esac
+    return "$rc"
 }
 
 # imx8mn_status: what the console is at (login, shell, uboot, autoboot,
@@ -848,6 +917,173 @@ def scan(a):
     return 0 if v in ("done", "probe_ok") else 1
 
 
+# ---- the files: stage, arm, disarm (docs/standalone-boot.md) ----------------
+# Through NXP's Linux root shell on the console. The partition is where NXP's
+# image mounts it. Only the lines of lallow() are typed; no saveenv, no
+# fw_setenv, nothing outside these four paths.
+MNT = "/run/media/boot-mmcblk2p1"
+DIR = MNT + "/yakogl"
+F_ZEPH, F_LEFT, F_SCR = DIR + "/zephyr.bin", DIR + "/left", MNT + "/boot.scr"
+RC = "; echo yk-rc=$?"
+_F = "(?:%s)" % "|".join(re.escape(x) for x in (F_ZEPH, F_LEFT, F_SCR))
+_FP = _F + "(?:\\.part)?"
+LALLOW = [re.compile("^(?:" + p + ")" + re.escape(RC) + "$") for p in (
+    "stty -?echo|stty echo|sync", "echo 3 > /proc/sys/vm/drop_caches",
+    "test -s " + re.escape(MNT + "/tee.bin"), "test -[sd] " + _F, "test ! -e " + _F,
+    "test -d " + re.escape(DIR), "mkdir -p " + re.escape(DIR), "rmdir " + re.escape(DIR),
+    ": > " + _FP, "echo [A-Za-z0-9+/=]{1,1400} \\| base64 -d >> " + _FP,
+    "mv " + _F + "\\.part " + _F, "sha256sum " + _F, "rm -f " + _FP)]
+
+
+def lcheck(line):
+    return any(r.match(line) for r in LALLOW)
+
+
+class Stop(Exception):
+    pass
+
+
+def lrun(con, body, bound=60):
+    """One line at the root shell; (rc, text). A line outside lallow() is refused."""
+    line = body + RC
+    if not lcheck(line):
+        ev("refused", body[:80])
+        raise SystemExit(3)
+    mark = len(con.buf)
+    b = line.encode() + b"\r"
+    for i in range(0, len(b), 256):
+        con.send(b[i:i + 256])
+        time.sleep(0.02)
+    name, pos = con.wait([("rc", re.compile(rb"yk-rc=(\d+)\r?\n"), False)], bound, mark)
+    if not name:
+        raise Stop("no answer to %s" % body[:60])
+    text = bytes(con.buf[mark:pos]).replace(b"\r", b"").decode("utf-8", "replace")
+    rc = int(re.findall(r"yk-rc=(\d+)\n", text)[-1])
+    con.wait([("prompt", SHELL, True)], 15, pos)
+    return rc, text
+
+
+def undo(text):
+    print("UNDO: " + text)
+    sys.stdout.flush()
+
+
+def plan(op, zeph=b"", left=b"", scr=b""):
+    """The steps: ("chk", line, why) | ("do", line, undo) | ("put", path, data, undo)."""
+    tee = ("chk", "test -s %s/tee.bin" % MNT, "the boot partition is not mounted or is not NXP's")
+    if op == "stage":
+        return [tee, ("chk", "test ! -e " + F_ZEPH, "already staged: disarm first"),
+                ("chk", "test ! -e " + F_SCR, "a boot.scr is there: disarm first"),
+                ("do", "mkdir -p " + DIR, "rmdir %s; sync" % DIR),
+                ("put", F_ZEPH, zeph, "rm -f %s; sync" % F_ZEPH),
+                ("put", F_LEFT, left, "rm -f %s; sync" % F_LEFT)]
+    if op == "arm":
+        return [tee, ("chk", "test -s " + F_ZEPH, "no staged image: stage first"),
+                ("chk", "test -s " + F_LEFT, "no boot count: stage first"),
+                ("chk", "test ! -e " + F_SCR, "already armed"),
+                ("put", F_SCR, scr, "rm -f %s; sync" % F_SCR)]
+    return [tee] + [("do", "rm -f " + f, "none: this removes it; stage and arm put it back")
+                    for f in (F_SCR, F_LEFT, F_ZEPH)] + [("rmdir", "rmdir " + DIR, "mkdir -p %s" % DIR)]
+
+
+def put(con, path, data):
+    import base64, hashlib
+    for line in (": > " + path + ".part",):
+        rc, _ = lrun(con, line)
+        if rc:
+            raise Stop("cannot create %s.part" % path)
+    for i in range(0, len(data), 600):
+        rc, _ = lrun(con, "echo %s | base64 -d >> %s.part" % (base64.b64encode(data[i:i + 600]).decode(), path), 30)
+        if rc:
+            raise Stop("a chunk at %d of %s failed" % (i, path))
+    for line in ("sync", "mv %s.part %s" % (path, path), "sync", "echo 3 > /proc/sys/vm/drop_caches"):
+        rc, _ = lrun(con, line)
+        if rc:
+            raise Stop("'%s' failed" % line[:40])
+    rc, text = lrun(con, "sha256sum " + path)
+    m = re.search(r"^([0-9a-f]{64})  " + re.escape(path) + r"$", text, re.M)
+    want = hashlib.sha256(data).hexdigest()
+    if rc or not m or m.group(1) != want:
+        raise Stop("read-back sha256 of %s is %s, host %s" % (path, m.group(1) if m else "none", want))
+    ev("written", "%s bytes=%d sha256=%s" % (path, len(data), want))
+    print("imx8mn-files: %s %d bytes sha256 %s read back" % (path, len(data), want))
+
+
+def files(a):
+    rd = lambda f: open(f, "rb").read() if f else b""
+    zeph, scr = rd(a.zephyr), rd(a.scr)
+    steps = plan(a.op, zeph, ("%d\n" % a.left).encode(), scr)
+    if a.plan:
+        for s in steps:
+            if s[0] == "put":
+                print("UNDO: %s\nwrite %s (%d bytes: .part, sync, rename, sync, sha256 read back)" % (s[3], s[1], len(s[2])))
+            elif s[0] == "chk":
+                print("check: %s (%s)" % (s[1], s[2]))
+            else:
+                print("UNDO: %s\nrun: %s" % (s[2], s[1]))
+        return 0
+    try:
+        con = Console(a.uart, None, None)
+    except Gone as e:
+        ev("console_failed", str(e))
+        return 4
+    ev("console_open")
+    changed = False
+    try:
+        st = state(con)
+        ev("state", st)
+        if st == "silent":
+            return 5
+        if st == "login":
+            mark = typed(con, "root", uboot=False)
+            if con.wait([("shell", SHELL, True)], 30, mark or len(con.buf))[0] != "shell":
+                ev("stopped", "no root shell after the login: nothing changed")
+                return 3
+        elif st != "shell":
+            ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed (run probe first)" % st)
+            return 3
+        lrun(con, "stty -echo")
+        for s in steps:
+            if s[0] == "chk":
+                rc, _ = lrun(con, s[1])
+                if rc:
+                    ev("stopped", "%s: %s" % (s[1].split(" ")[0], s[2]) if not changed else "%s failed" % s[1])
+                    return 6 if changed else 3
+                continue
+            if s[0] == "rmdir":
+                if lrun(con, "test -d " + DIR)[0]:
+                    continue
+            undo(s[3] if s[0] == "put" else s[2])
+            changed = True
+            if s[0] == "put":
+                put(con, s[1], s[2])
+            else:
+                rc, _ = lrun(con, s[1])
+                if rc:
+                    raise Stop("'%s' failed" % s[1])
+        if a.op == "disarm":
+            for f in (F_SCR, F_LEFT, F_ZEPH):
+                if lrun(con, "test ! -e " + f)[0]:
+                    raise Stop("%s is still there" % f)
+        lrun(con, "sync")
+        print("imx8mn-files: %s done" % a.op)
+        ev("done", a.op)
+        return 0
+    except Stop as e:
+        ev("failed", str(e))
+        print("imx8mn-files: %s FAILED: %s; the UNDO lines above say how to return" % (a.op, e))
+        return 6 if changed else 3
+    except Gone as e:
+        ev("console_lost", str(e))
+        return 6 if changed else 3
+    finally:
+        try:
+            lrun(con, "stty echo")
+        except BaseException:
+            pass
+        con.close()
+
+
 def main(argv):
     p = argparse.ArgumentParser(prog="imx8mn console driver")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -875,6 +1111,13 @@ def main(argv):
     s.add_argument("--run-bound", type=int, default=600)
     s.add_argument("--return-bound", type=int, default=300)
     s.add_argument("--reads-dir", default=".")
+    s = sub.add_parser("files")
+    s.add_argument("op", choices=("stage", "arm", "disarm"))
+    s.add_argument("uart")
+    s.add_argument("--zephyr")
+    s.add_argument("--scr")
+    s.add_argument("--left", type=int, default=1)
+    s.add_argument("--plan", action="store_true")
     s = sub.add_parser("scan")
     s.add_argument("events")
     s.add_argument("--probe", action="store_true")
@@ -907,6 +1150,11 @@ def main(argv):
         return 0
     if a.cmd == "status":
         return status(a)
+    if a.cmd == "files":
+        if not 1 <= a.left <= 9 or (a.op == "stage" and not a.zephyr) or (a.op == "arm" and not a.scr):
+            print("files: stage needs --zephyr, arm --scr, --left 1..9", file=sys.stderr)
+            return 2
+        return files(a)
     if a.cmd == "scan":
         return scan(a)
     if a.mode == "run" and not a.image:
