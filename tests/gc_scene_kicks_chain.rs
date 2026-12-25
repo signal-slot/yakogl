@@ -9,17 +9,18 @@
 //! copied from `gc_scene_kicks_tiled.rs` (which is not edited here); the
 //! counts are those of the shared harness (`common/gc_scenes.rs`).
 //!
-//! With owned storage (`vivante::owned`, on in the harness; issue #24)
-//! terrain's 800x600 target, its vertex-stage maps and refract's 1600x1200
-//! colour texture are plain 2D RGBA8 textures, one TILED resource each,
-//! rendered into and sampled in place: no tiled colour shadow is made, so
-//! there is no RS tile-in and no copy back for the chain to drop. The chain
-//! moves nothing in any scene; C5 merges the kicks as before. (Before owned
-//! 2D storage terrain had 2 copy backs and refract 1 with the chain off,
-//! which the chain made go.)
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
 //!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//! Terrain's 2 RS copy backs (the ends of the two tiled colour shadows' spans,
+//! `gc_scene_kicks_tiled.rs`) go away with the chain on: the shadow's storage
+//! is then sampled in place and no copy back is owed. They stay with the chain
+//! off, with C5 off and on alike. So does refract's 1 (its 1600x1200 pass
+//! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
+//! does not move.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
@@ -85,22 +86,21 @@ fn check(name: &str, scene: fn() -> Box<dyn FnMut()>, rows: &[Row]) {
     }
 }
 
-/// terrain: no tile-in and no copy back, chain off or on, C5 off or on (C5
-/// merges the frame to 1 kick); the 2 draws into the owned target's tiles
-/// with early depth, 51 draws, 9 fills.
+/// terrain: chain off keeps the 2 copy backs (C5 off or on; C5 merges the
+/// frame to 1 kick and drops one tile-in); chain on makes them go (2 draws
+/// still take a tiled shadow with early depth, 51 draws, 9 fills).
 #[test]
 fn terrain_chain_off_and_on() {
     let off = c(11, 11, 0);
     let off_done = c(11, 0, 0);
-    let st = s(0, 0, 9, 51, 2, 2);
     check(
         "terrain",
         terrain,
         &[
-            (false, false, off, off_done, st),
-            (false, true, c(1, 0, 1), c(1, 0, 0), st),
-            (true, false, off, off_done, st),
-            (true, true, c(1, 0, 1), c(1, 0, 0), st),
+            (false, false, off, off_done, s(3, 2, 9, 51, 2, 2)),
+            (false, true, c(1, 0, 1), c(1, 0, 0), s(2, 2, 9, 51, 2, 2)),
+            (true, false, off, off_done, s(2, 0, 9, 51, 2, 2)),
+            (true, true, c(1, 0, 1), c(1, 0, 0), s(2, 0, 9, 51, 2, 2)),
         ],
     );
 }
@@ -124,12 +124,15 @@ fn shadow_chain_off_and_on() {
     );
 }
 
-/// refract: the 1600x1200 pass's 1 draw renders into its owned colour
-/// texture's tiles with early depth; no shadow, so no copy back, chain off
-/// or on. C5 merges 3 kicks to 2.
+/// refract: the 1600x1200 pass takes a tiled colour shadow over its
+/// super-tiled depth texture (W12a's shadow arm, `ds_cache::
+/// shadow_depth_tiled_ok`), 1 draw with early depth; its 1 copy back goes
+/// with the chain on, as terrain's do. C5 merges 3 kicks to 2.
 #[test]
 fn refract_chain_off_and_on() {
-    let st = s(0, 0, 4, 12, 1, 1);
+    /* the pass's tiled shadow (W12a's shadow arm): its copy back, which the
+     * chain makes go */
+    let (st, st_chain) = (s(0, 1, 4, 12, 1, 1), s(0, 0, 4, 12, 1, 1));
     let (lag3, done3) = (c(3, 2, 1), c(3, 0, 0));
     let (lag2, done2) = (c(2, 0, 1), c(2, 0, 0));
     check(
@@ -138,8 +141,8 @@ fn refract_chain_off_and_on() {
         &[
             (false, false, lag3, done3, st),
             (false, true, lag2, done2, st),
-            (true, false, lag3, done3, st),
-            (true, true, lag2, done2, st),
+            (true, false, lag3, done3, st_chain),
+            (true, true, lag2, done2, st_chain),
         ],
     );
 }

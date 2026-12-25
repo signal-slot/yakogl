@@ -6,33 +6,34 @@
 //! slow-scene harness (`common/gc_scenes.rs`; read `gc_scene_kicks.rs` and
 //! `gc_scene_kicks_tiled.rs` for what each count is).
 //!
-//! W11 acts on a tiled colour shadow: with `gc_tiled_rt` and
-//! `gc_tiled_sample` on, a target rendered into a shadow whose texture's
-//! chain is made ended the shadow's span with an RS copy back
-//! (terrain-copyback-cause), and with `gc_tiled_chain` on as well the chain
-//! is drawn into a TILED chain whose level 0 is the shadow and the copy back
-//! goes. With owned storage (`vivante::owned`, on in the harness; issue #24)
-//! terrain's 800x600 target and refract's 1600x1200 colour texture are plain
-//! 2D RGBA8 textures, one TILED resource each that the pixel engine renders
-//! into in place: no shadow is made, so in these scenes there is no copy
-//! back for the chain to drop, and terrain's vertex-stage maps are sampled
-//! from their own tiles (no RS tile-in either). The table pins one warm
-//! frame, the most over frames 3..=6:
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//!
+//! With `gc_tiled_rt` and `gc_tiled_sample` on, terrain's 800x600 target is
+//! rendered into a tiled shadow and its texture's chain is made twice a
+//! frame; each chain ended the shadow's span with an RS copy back (two a
+//! frame, terrain-copyback-cause). With `gc_tiled_chain` on as well the
+//! chain is drawn into a TILED chain whose level 0 is the shadow, sampled
+//! tiled, and the copy backs go; the overlay's tile-in goes too (level 0 of
+//! the chain holds the newest pixels). The table pins one warm frame, the
+//! most over frames 3..=6:
 //!
 //! ```text
 //!                          knobs off   rt+sample+C5   rt+sample+C5+chain   rt+sample+chain
-//! RS tile-in               0           0              0                    0
-//! RS copy back             0           0              0                    0
+//! RS tile-in               2           2              2                    2
+//! RS copy back             0           2              0                    0
 //! RS other                 9           9              9                    9
 //! ```
 //!
 //! The knob-off column is `gc_scene_kicks_tiled.rs`'s (and the same with
 //! `gc_tiled_chain` set alone: the knob needs the other two). Shadow makes
-//! no chain of a shadowed texture, so its stream does not move, nor does
-//! refract's. The knob-off and chain-alone runs of both are pinned equal.
-//!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//! no chain of a shadowed texture, so its stream does not move. Refract's
+//! 1600x1200 pass takes a tiled shadow over its depth texture (W12a's
+//! shadow arm), and the chain drops its one copy back. The knob-off and
+//! chain-alone runs of both are pinned equal.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
@@ -91,49 +92,49 @@ fn rs(s: &StreamCounts) -> (u32, u32, u32) {
     (s.rs_tile_in, s.rs_copy_back, s.rs_other)
 }
 
-/// Knob off: terrain's stream as `gc_scene_kicks_tiled.rs` pins it (no
-/// tile-in, no copy back, 9 fills, 51 draws, 2 of them into the owned
-/// target's tiles with early depth), and
+/// Knob off: terrain's stream as `gc_scene_kicks_tiled.rs` pins it (2
+/// tile-ins of the vertex-stage maps, no copy back, 9 fills, 51 draws), and
 /// `gc_tiled_chain` alone changes nothing (it needs `gc_tiled_rt` and
 /// `gc_tiled_sample`).
 #[test]
 fn terrain_knob_off_is_unchanged() {
     for gpu in [Gpu::Lag, Gpu::Done] {
         let (off_c, off_s) = frame(OFF, gpu, terrain);
-        assert_eq!(rs(&off_s), (0, 0, 9), "{gpu:?}: knob-off RS kicks");
-        assert_eq!((off_s.draws, off_s.draws_tiled_shadow, off_s.draws_early_z), (51, 2, 2));
+        assert_eq!(rs(&off_s), (2, 0, 9), "{gpu:?}: knob-off RS kicks");
+        assert_eq!((off_s.draws, off_s.draws_tiled_shadow, off_s.draws_early_z), (51, 0, 0));
         let alone = frame(Knobs { chain: true, ..OFF }, gpu, terrain);
         assert_eq!(alone, (off_c, off_s), "{gpu:?}: gc_tiled_chain alone moved terrain");
     }
 }
 
-/// All four knobs on: `gc_tiled_rt` and `gc_tiled_sample` (with C5) leave no
-/// copy back in terrain (its target is owned, no shadow), and the chain
-/// changes no count; the same with C5 off.
+/// All four knobs on: the two copy backs that `gc_tiled_rt` and
+/// `gc_tiled_sample` (with C5) leave go, and so does nothing else's count
+/// but the RS's; the same with C5 off.
 #[test]
-fn terrain_has_no_copy_back_for_the_tiled_chain_to_drop() {
+fn terrain_tiled_chain_drops_the_copy_backs() {
     let base = Knobs { rt: true, sample: true, c5: true, chain: false };
     for gpu in [Gpu::Lag, Gpu::Done] {
         let (_, before) = frame(base, gpu, terrain);
-        assert_eq!(rs(&before), (0, 0, 9), "{gpu:?}: rt+sample+C5: RS tile-in, copy back, other");
+        assert_eq!(rs(&before).1, 2, "{gpu:?}: rt+sample+C5 keeps terrain's two copy backs");
         let (on_c, on) = frame(Knobs { chain: true, ..base }, gpu, terrain);
         /* nothing makes the storage current on the CPU in a warm frame */
         assert_eq!((on_c.finishes_other, on_c.waits_other, on_c.tiled_copies), (0, 0, 0), "{gpu:?}: {on_c:?}");
-        assert_eq!(rs(&on), (0, 0, 9), "{gpu:?}: all four knobs: RS tile-in, copy back, other");
+        assert_eq!(rs(&on), (2, 0, 9), "{gpu:?}: all four knobs: RS tile-in, copy back, other");
         assert_eq!((on.draws, on.draws_tiled_shadow, on.draws_early_z), (51, 2, 2), "{gpu:?}: draws");
         let (_, no_c5) = frame(Knobs { c5: false, ..Knobs { chain: true, ..base } }, gpu, terrain);
-        assert_eq!(rs(&no_c5), (0, 0, 9), "{gpu:?}: rt+sample+chain, C5 off");
+        assert_eq!(rs(&no_c5), (2, 0, 9), "{gpu:?}: rt+sample+chain, C5 off");
     }
 }
 
 /// Shadow makes no chain of a shadowed texture: with every knob on its
 /// stream is the one of rt+sample+C5, and knob off is what `gc_tiled_chain`
-/// alone gives. Refract's 1600x1200 pass renders into its owned mipmapped
-/// colour texture's tiles in place (1 draw with early depth), no shadow, so
-/// it has no copy back with the chain off or on and nothing moves;
-/// `gc_tiled_chain` alone moves nothing.
+/// alone gives. Refract's 1600x1200 pass renders into a tiled shadow of its
+/// mipmapped colour texture (W12a's shadow arm: its depth is a depth
+/// texture, `ds_cache::shadow_depth_tiled_ok`), so with the chain on its one
+/// copy back goes, as terrain's do, and nothing else moves; `gc_tiled_chain`
+/// alone moves nothing.
 #[test]
-fn shadow_and_refract_do_not_move() {
+fn shadow_does_not_move_and_refract_drops_its_copy_back() {
     let base = Knobs { rt: true, sample: true, c5: true, chain: false };
     for scene in [shadow as fn() -> Box<dyn FnMut()>, refract] {
         for gpu in [Gpu::Lag, Gpu::Done] {
@@ -145,7 +146,7 @@ fn shadow_and_refract_do_not_move() {
         let (before_c, before) = frame(base, gpu, refract);
         let (on_c, on) = frame(Knobs { chain: true, ..base }, gpu, refract);
         assert_eq!(on_c, before_c, "{gpu:?}: refract's GC counts");
-        assert_eq!((rs(&before), rs(&on)), ((0, 0, 4), (0, 0, 4)), "{gpu:?}: refract's RS kicks");
+        assert_eq!((rs(&before), rs(&on)), ((0, 1, 4), (0, 0, 4)), "{gpu:?}: refract's RS kicks");
         assert_eq!((on.draws, on.draws_tiled_shadow, on.draws_early_z), (12, 1, 1), "{gpu:?}: refract's draws");
     }
 }
