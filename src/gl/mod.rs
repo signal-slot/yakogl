@@ -48,6 +48,8 @@ pub mod program;
 /// ES 3.0 program binaries (G7): the kept binary, its copy and its load.
 #[cfg(not(feature = "report-es2"))]
 pub(crate) mod program_binary;
+#[cfg(all(feature = "host-test", not(feature = "report-es2")))]
+pub use program_binary::kept_for as program_binary_kept_for;
 pub mod program_binary_format;
 /// The one console line of a refused compile or link (`yakogl-refusal:`).
 pub mod refusal;

@@ -50,6 +50,14 @@ fn slot(group: u8, program: GLuint) -> (usize, usize) {
     (group as usize % MAX_SHARE_GROUPS, obj_index(program) % MAX_PROGRAMS)
 }
 
+/// Whether STORE holds a binary for `program` of `group`: the host tests
+/// (`tests/es3_program_binary_release.rs`) see through the program's own
+/// linked state with it.
+#[cfg(feature = "host-test")]
+pub fn kept_for(group: u8, program: GLuint) -> bool {
+    kept(group, program).is_some()
+}
+
 /// The kept binary of `program`, if any.
 fn kept(group: u8, program: GLuint) -> Option<&'static [u8]> {
     let (g, h) = slot(group, program);
