@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The run-time switch on the route to the Mali's shader NIR path
 //! (`mali_codegen::set_shader_nir_route`, docs/notes/mali-shader-nir.md
-//! section 7.1) in a `host-test` build without `mali-shader-nir`: off, as
+//! section 7.1) in a `host-test` build of the old walks (`mali-old-walks`): off, as
 //! every test starts, the product is the old path alone; on, glLinkProgram
 //! asks the shader NIR path for the program, as the build with the feature
 //! does (the glmark2 board build, tests/mali_glmark2_corpus.rs).
@@ -13,11 +13,11 @@
 //! words (tests/mali_gm2_terrain_minmax.rs).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_snir_route_switch
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_snir_route_switch
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", not(feature = "mali-shader-nir")))]
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", not(mali_snir)))]
 mod mali_ref;
 
 use yakogl::shaderc::online::mali_codegen::{set_shader_nir_route, shader_nir_route};

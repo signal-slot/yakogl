@@ -25,7 +25,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", mali_snir))]
 mod mali_ref;
 
 const PAIRS: [&str; 3] = ["deqp_snir_selmisc_allf_f22", "deqp_snir_sdyn_dlnsa_vs", "deqp_sndyn_fs_struct_uni"];
