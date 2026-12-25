@@ -6,7 +6,8 @@
 # in $TMPDIR (no git history, no board): the default and --tsv columns, the
 # --triples form (case, B, A) that imx95-g310-cause.py reads, the newest
 # slice winning per case, a listed=notpass view reading a missing case as
-# Pass, --variant-a, --commit-a/--commit-b, --mustpass, --slice-a/--slice-b on the\n# fixture slices of tools/cts/testdata/board-pair-diff, and the refusals.
+# Pass, --variant-a, --commit-a/--commit-b, --mustpass, --slice-a/--slice-b on the
+# fixture slices of tools/cts/testdata/board-pair-diff, and the refusals.
 #
 #   tools/cts/board-pair-diff-selftest.sh
 #
