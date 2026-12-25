@@ -33,7 +33,7 @@ use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, ThreadStorage, Topology,
     VertexAttribute, VertexBuffer, Viewport, ZsAttachment,
 };
-use yakogl::mali::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGBA};
+use yakogl::mali::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA};
 use yakogl::mali::frame::FrameError;
 use yakogl::mali::genxml::shared::{Func, MipmapMode, StencilOp, WrapMode};
 use yakogl::mali::genxml::v7::{Format, RgbComponentOrder};
@@ -191,6 +191,8 @@ struct Gl {
     /// `--tex2d`: each sampler2D's texture: size, levels, the GL min and
     /// mag filters and wrap modes by name.
     tex2d: Option<Tex2d>,
+    /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
+    etc1: bool,
 }
 
 impl Gl {
@@ -229,6 +231,7 @@ impl Gl {
             second_frame: false,
             interleaved: false,
             tex2d: None,
+            etc1: false,
         };
         let mut viewport_given = false;
         let mut back_given = false;
@@ -319,6 +322,10 @@ impl Gl {
                         w[4].into(),
                         w[5].into(),
                     ));
+                }
+                "--etc1" => {
+                    g.etc1 = true;
+                    i -= 1;
                 }
                 "--interleaved" => {
                     g.interleaved = true;
@@ -468,7 +475,9 @@ fn samplers(path: &str) -> Vec<bool> {
 }
 
 /// gl_ref.py's texture of a sampler, as the GL core would hand it:
-/// RGBA8 levels in Mesa's linear layout (each level's rows on 64 bytes,
+/// RGBA8 levels (`--etc1`: ETC1 blocks, a row of them on 64 bytes and a
+/// level's rows the block rows, the linear layout of a block format,
+/// docs/notes/mali-arch7-backend.md) in Mesa's linear layout (each level's rows on 64 bytes,
 /// `pan_image_layout`'s linear row alignment; the trace's strides), a
 /// cube's faces stacked on a level's pitch. A cube is gl_test case 113's
 /// (16x16, five levels, NEAREST_MIPMAP_NEAREST, clamped), a sampler2D
@@ -499,9 +508,10 @@ fn texture_of(cube: bool, g: &Gl, at: u64) -> SampledTexture {
     let mut off = 0u64;
     for (l, lv) in level.iter_mut().enumerate().take(levels as usize) {
         let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
-        let row_stride = (4 * lw).next_multiple_of(64);
+        let (bytes, rows) = if g.etc1 { (8 * lw.div_ceil(4), lh.div_ceil(4)) } else { (4 * lw, lh) };
+        let row_stride = bytes.next_multiple_of(64);
         *lv = TextureLevel { gpu: at + off, row_stride };
-        off += u64::from(row_stride * lh * faces).next_multiple_of(64);
+        off += u64::from(row_stride * rows * faces).next_multiple_of(64);
     }
     SampledTexture {
         width: w,
@@ -511,10 +521,13 @@ fn texture_of(cube: bool, g: &Gl, at: u64) -> SampledTexture {
         faces,
         array: false,
         volume: false,
-        format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        layout: TexelLayout::Texel32,
-        block_bytes: 0,
-        swizzle: SWIZZLE_RGBA,
+        /* the arch-10 back end's words, which the builder turns into v7's:
+         * the stager's ETC1 is ETC2 RGB8 read as (r, g, b, 1) */
+        format: Format::RGBA8_UNORM.0 << 12
+            | if g.etc1 { RgbComponentOrder::RGB1.0 } else { RgbComponentOrder::RGBA.0 },
+        layout: if g.etc1 { TexelLayout::Etc2Rgb8 } else { TexelLayout::Texel32 },
+        block_bytes: if g.etc1 { 8 } else { 0 },
+        swizzle: if g.etc1 { SWIZZLE_RGB1 } else { SWIZZLE_RGBA },
         min_nearest: min.starts_with("NEAREST"),
         mag_nearest: mag == "NEAREST",
         /* `pan_pipe_to_mipmode` (G/pan_cmdstream.c:152-168) of the

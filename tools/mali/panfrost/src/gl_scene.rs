@@ -16,7 +16,8 @@
 //! its current value instead, `--interleaved` one zeroed array buffer);
 //! each sampler a texture at its own unit (a samplerCube gl_test case
 //! 113's 16x16 RGBA8 cube of five levels, a sampler2D `--tex2d`'s or a 2x2
-//! RGBA8); `--uniform-values` sets uniform k's component c to 16(k + 1) +
+//! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
+//! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
 //! c (an int its integer, a bool true where c is even); the viewport and
 //! depth range, a clear to opaque blue (with depth and stencil, under
 //! `--depth-stencil`'s state), the scene's state, six vertices (or
@@ -53,7 +54,9 @@ use yakogl::gl::state::{
     glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc, glStencilFuncSeparate, glStencilMaskSeparate,
     glStencilOp, glStencilOpSeparate, glViewport,
 };
-use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
+use yakogl::gl::texture::{
+    glActiveTexture, glBindTexture, glCompressedTexImage2D, glGenTextures, glTexImage2D, glTexParameteri,
+};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer};
 
@@ -205,6 +208,8 @@ struct Args {
     second_clear_mask: Option<[u8; 4]>,
     interleaved: bool,
     tex2d: Option<Tex2d>,
+    /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
+    etc1: bool,
 }
 
 /// `--tex2d`: size, levels, min and mag filters, S and T wraps.
@@ -349,6 +354,10 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--interleaved" => {
                 g.interleaved = true;
+                i -= 1;
+            }
+            "--etc1" => {
+                g.etc1 = true;
                 i -= 1;
             }
             "--tex2d" => {
@@ -556,12 +565,22 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glActiveTexture(GL_TEXTURE0 + unit);
             glGenTextures(1, &mut t);
             let red = |n: i32| -> Vec<u8> { (0..n).flat_map(|_| [255u8, 0, 0, 255]).collect() };
+            /* a level of ETC1 blocks (8 bytes a 4x4 block), glCompressedTexImage2D */
+            let etc1 = |target: GLenum, level: i32, w: i32, h: i32| {
+                let n = 8 * ((w + 3) / 4) * ((h + 3) / 4);
+                let blocks: Vec<u8> = (0..n).map(|k| k as u8).collect();
+                glCompressedTexImage2D(target, level, GL_ETC1_RGB8_OES, w, h, 0, n, blocks.as_ptr().cast());
+            };
             let (target, min, mag, wrap) = if ty == "samplerCube" {
                 glBindTexture(GL_TEXTURE_CUBE_MAP, t);
                 for level in 0..5 {
                     let n = 16 >> level;
                     let texels = red(n * n);
                     for face in 0..6 {
+                        if g.etc1 {
+                            etc1(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, n, n);
+                            continue;
+                        }
                         glTexImage2D(
                             GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
                             level,
@@ -580,6 +599,10 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 glBindTexture(GL_TEXTURE_2D, t);
                 for level in 0..levels as i32 {
                     let (lw, lh) = ((tw >> level).max(1), (th >> level).max(1));
+                    if g.etc1 {
+                        etc1(GL_TEXTURE_2D, level, lw, lh);
+                        continue;
+                    }
                     let texels = red(lw * lh);
                     glTexImage2D(
                         GL_TEXTURE_2D,
@@ -597,17 +620,21 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             } else {
                 glBindTexture(GL_TEXTURE_2D, t);
                 let texels = red(4);
-                glTexImage2D(
-                    GL_TEXTURE_2D,
-                    0,
-                    GL_RGBA as GLint,
-                    2,
-                    2,
-                    0,
-                    GL_RGBA,
-                    GL_UNSIGNED_BYTE,
-                    texels.as_ptr().cast(),
-                );
+                if g.etc1 {
+                    etc1(GL_TEXTURE_2D, 0, 2, 2);
+                } else {
+                    glTexImage2D(
+                        GL_TEXTURE_2D,
+                        0,
+                        GL_RGBA as GLint,
+                        2,
+                        2,
+                        0,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        texels.as_ptr().cast(),
+                    );
+                }
                 (GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST, (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE))
             };
             for (pname, value) in [

@@ -20,7 +20,7 @@ tools/mali/drm_shim_ref.sh).
         [--indices u8|u16|u32:I,I,...] [--element-buffer OFFSET] [--occlusion]
         [--target rgb565|xrgb8888] [--no-colour]
         [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
-        [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T]
+        [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T] [--etc1]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -143,6 +143,12 @@ plain sampler2D's 2x2 texture: a WxH RGBA8 texture of LEVELS levels, each
 given with glTexImage2D (level l `max(W >> l, 1)` x `max(H >> l, 1)`),
 the GL filter and wrap names without `GL_` (e.g.
 `8x8,4,LINEAR_MIPMAP_NEAREST,LINEAR,REPEAT,MIRRORED_REPEAT`).
+
+`--etc1` (ES 2.0 path, with GL_OES_compressed_ETC1_RGB8_texture) makes the
+textures GL_ETC1_RGB8_OES ones, each level given with glCompressedTexImage2D
+(8 bytes a 4x4 block, the blocks' bytes a counter): a plain sampler2D's is
+`--tex2d`'s size and levels (the 2x2 one without it), a samplerCube's the
+16x16 five-level cube of case 113, every face.
 
 `--clear-only` clears (as every run does) and flushes without drawing: the
 frame is the clear alone. With `--second-frame` the second frame draws as
@@ -287,6 +293,7 @@ GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP
 GL_TEXTURE_CUBE_MAP, GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_NEAREST_MIPMAP_NEAREST = 0x8513, 0x8515, 0x2700
 GL_TEXTURE_3D, GL_TEXTURE_2D_ARRAY, GL_RGBA8, GL_LINEAR = 0x806F, 0x8C1A, 0x8058, 0x2601
 GL_TEXTURE_WRAP_R, GL_TEXTURE_MAX_LEVEL = 0x8072, 0x813D
+GL_ETC1_RGB8_OES = 0x8D64
 GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT32F = 0x1902, 0x8CAC
 GL_TEXTURE_COMPARE_MODE, GL_TEXTURE_COMPARE_FUNC, GL_COMPARE_REF_TO_TEXTURE = 0x884C, 0x884D, 0x884E
 SAMPLERS = ("sampler2D", "samplerCube", "sampler3D", "sampler2DArray", "usampler2D", "isampler2D",
@@ -529,6 +536,12 @@ def parse_tex2d(text):
     return (w, h), levels, GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
 
 
+def etc1_blocks(w, h):
+    """The size and bytes of a w x h ETC1 level (8 bytes a 4x4 block, a counter in them)."""
+    n = 8 * ((w + 3) // 4) * ((h + 3) // 4)
+    return n, (C.c_ubyte * n)(*[k & 255 for k in range(n)])
+
+
 def parse_constant_attrib(text):
     """`NAME=X,Y,Z,W` -> (NAME, (X, Y, Z, W))."""
     name, values = text.split("=")
@@ -663,6 +676,9 @@ def main():
     occlusion = "--occlusion" in args
     if occlusion:
         args.remove("--occlusion")
+    etc1 = "--etc1" in args
+    if etc1:
+        args.remove("--etc1")
     clear_only = "--clear-only" in args
     if clear_only:
         args.remove("--clear-only")
@@ -880,10 +896,14 @@ def main():
                 n = 16 >> level
                 texels = (C.c_ubyte * (4 * n * n))(*([255, 0, 0, 255] * (n * n)))
                 for face in range(6):
-                    gl.glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA, n, n, 0, GL_RGBA,
-                                    GL_UNSIGNED_BYTE, texels)
+                    if etc1:
+                        gl.glCompressedTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_ETC1_RGB8_OES, n, n,
+                                                  0, *etc1_blocks(n, n))
+                    else:
+                        gl.glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA, n, n, 0, GL_RGBA,
+                                        GL_UNSIGNED_BYTE, texels)
             min_filter = GL_NEAREST_MIPMAP_NEAREST
-            what = "a 16x16 RGBA8 cube map of 5 levels"
+            what = "a 16x16 %s cube map of 5 levels" % ("ETC1" if etc1 else "RGBA8")
         elif ty in ("sampler3D", "sampler2DArray"):
             # gl_test case 48's volume (4x4x5, GL_LINEAR), case 46's array (8x8x3,
             # GL_NEAREST) or, with --levels, case 206's chains (16x16, three levels)
@@ -936,6 +956,15 @@ def main():
             mag_filter = min_filter
             what = "a 4x4 DEPTH_COMPONENT32F texture compared with %s, %s" % (
                 ("GL_LESS", "nearest") if first else ("GL_GEQUAL", "linear"))
+        elif etc1 and not es3:
+            target = GL_TEXTURE_2D
+            gl.glBindTexture(target, t)
+            (tw, th), tlevels, min_filter, mag_filter, wrap = tex2d or (
+                (2, 2), 1, GL_NEAREST, GL_NEAREST, (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE))
+            for level in range(tlevels):
+                lw, lh = max(tw >> level, 1), max(th >> level, 1)
+                gl.glCompressedTexImage2D(target, level, GL_ETC1_RGB8_OES, lw, lh, 0, *etc1_blocks(lw, lh))
+            what = "a %dx%d ETC1 texture of %d level%s" % (tw, th, tlevels, "" if tlevels == 1 else "s")
         elif tex2d is not None and not es3:
             target = GL_TEXTURE_2D
             gl.glBindTexture(target, t)
