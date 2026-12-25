@@ -461,6 +461,15 @@ reported strings (`tests/es2_report_guard.rs`).
      case. A FAIL line, `tq_us=none` or n < 20 gives no verdict. The
      verdict's slice is
      `tools/cts/log/<date>-am62p-gltest-<sha8>-tq/`.
+   - **Board verdict: go.** The slice
+     `tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody/` timed a real
+     `TQ_3D` blit body against a render kick, and `am62p-tq-verdict.py`
+     reads it as `go: rho <= 0.5`: the TQ job costs well under half a
+     render kick, so the predicted saving is above the rule's go line.
+     The earlier slice `2026-12-20-am62p-gltest-8955c2da-tq` had no real
+     TQ body and decided nothing. What is still missing is a driver knob
+     that puts glmark2's mip chain on the TQ (default off), and then the
+     picture and dEQP-GLES2 `texture.mipmap.2d.generate.*` confirmation.
    - Confirms it: the TQ job's post -> fence time against `kick->frag`.
 
 Not candidates:
