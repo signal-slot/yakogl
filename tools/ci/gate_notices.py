@@ -5,7 +5,7 @@
 
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
-Prints exactly three workflow commands, so that the facts of a run can be
+Prints three workflow commands (a fourth only when rows were running), so that the facts of a run can be
 read without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
@@ -17,6 +17,16 @@ read without a token, from the job's check-run annotations
                           by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
 
+  ::notice title=gate-running-rows::<row>=<seconds running>, ...   (only when a
+                          row had started and not ended: a run cancelled at the
+                          job limit; longest first)
+
+The running rows come from the files tools/check.sh keeps per row while it
+runs: build/check/tests-<pid>/rows/<n>.label and <n>.started (epoch seconds),
+and <n>.ended once the row has ended. The elapsed time is read when the notice
+is written. $GATE_NOTICES_ROWS names another glob of such rows directories
+(the self-test points it at a fixture).
+
 `none` stands for a run without a scope line (a full run), without a failed
 row, or without row times. The slow rows are the ten longest, longest first.
 A row label may hold spaces (test rows) and commas without a space (feature
@@ -26,8 +36,11 @@ annotation), and the slow rows are split at ', ' followed by a label and
 `=<digits>`.
 Never fails: a missing log gives three `none`.
 """
+import glob
+import os
 import re
 import sys
+import time
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -96,6 +109,27 @@ def notices(text):
     ]
 
 
+def running(now=None, pattern=None):
+    """(label, seconds) of each row started and not ended, longest first."""
+    pattern = pattern or os.environ.get("GATE_NOTICES_ROWS") or "build/check/tests-*/rows"
+    now = time.time() if now is None else now
+    out = []
+    for d in glob.glob(pattern):
+        for st in glob.glob(os.path.join(d, "*.started")):
+            base = st[: -len(".started")]
+            if os.path.exists(base + ".ended"):
+                continue
+            try:
+                with open(st) as f:
+                    t0 = float(f.read().strip())
+                with open(base + ".label", encoding="utf-8", errors="replace") as f:
+                    label = f.read().strip()
+            except (OSError, ValueError):
+                continue
+            out.append((label, max(0, int(now - t0))))
+    return sorted(out, key=lambda kv: (-kv[1], kv[0]))[:20]
+
+
 def main(argv):
     path = argv[1] if len(argv) > 1 else "build/gate-ci.log"
     try:
@@ -105,6 +139,9 @@ def main(argv):
         text = ""
     for title, msg in notices(text):
         print(f"::notice title={title}::{escape(msg)}")
+    run = running()
+    if run:
+        print("::notice title=gate-running-rows::" + escape(", ".join(f"{k}={v}" for k, v in run)))
     return 0
 
 

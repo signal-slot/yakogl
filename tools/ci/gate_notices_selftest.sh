@@ -5,12 +5,16 @@
 # tools/ci/gate_notices.py on logs of check.sh's real line shapes
 # (tools/testdata/gate_notices/): a scoped run, a full run, a failed run, a
 # run without row times, a missing log, and the escaping of '%' and CR/LF.
+# A row that started and did not end is listed with its elapsed time.
 # gate-row: row: tools   gate notices: scope, failed rows and slowest rows from check.sh's log
 # gate-row: run: bash tools/ci/gate_notices_selftest.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 fx=tools/testdata/gate_notices
 bad=0
+t=$(mktemp -d) || exit 2
+trap 'rm -rf "$t"' EXIT
+export GATE_NOTICES_ROWS="$t/none/rows" # never the rows of the gate this runs in
 expect() { # name, log, expected output
   local out
   out=$(python3 -I tools/ci/gate_notices.py "$2")
@@ -42,12 +46,18 @@ expect notimes "$fx/notimes.log" '::notice title=gate-scope::none
 expect missing "$fx/does-not-exist.log" '::notice title=gate-scope::none
 ::notice title=gate-failed-rows::none
 ::notice title=gate-slow-rows::none'
-t=$(mktemp) || exit 2
 { printf 'check.sh: --changed 1: 1 path(s), scopes: a%%b\r\n'
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'ok    r%s [%ss]\n' "$i" "$i"; done; } > "$t"
-out=$(python3 -I tools/ci/gate_notices.py "$t"); rm -f "$t"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'ok    r%s [%ss]\n' "$i" "$i"; done; } > "$t/log"
+out=$(python3 -I tools/ci/gate_notices.py "$t/log")
 case "$out" in *'scopes: a%25b'*) ;; *) echo "gate_notices_selftest: FAIL: % not escaped"; bad=1 ;; esac
 case "$out" in *'r12=12, r11=11, r10=10, r9=9, r8=8, r7=7, r6=6, r5=5, r4=4, r3=3') ;; *) echo "gate_notices_selftest: FAIL: ten longest"; bad=1 ;; esac
 [ "$(printf '%s\n' "$out" | wc -l)" -eq 3 ] || { echo "gate_notices_selftest: FAIL: not three lines"; bad=1; }
+# a row that started and did not end is listed with its elapsed time
+r="$t/run/tests-1/rows"; mkdir -p "$r"
+now=$(date +%s)
+echo "test    slow (tests/a.rs)" > "$r/1.label"; echo $((now - 3600)) > "$r/1.started"
+echo "fmt" > "$r/2.label"; echo $((now - 5)) > "$r/2.started"; echo $now > "$r/2.ended"
+out=$(GATE_NOTICES_ROWS="$t/run/*/rows" python3 -I tools/ci/gate_notices.py "$t/log" | grep gate-running-rows)
+case "$out" in '::notice title=gate-running-rows::test    slow (tests/a.rs)='36??) ;; *) echo "gate_notices_selftest: FAIL: running row: $out"; bad=1 ;; esac
 [ "$bad" -eq 0 ] && echo "gate_notices_selftest: ok"
 exit "$bad"
