@@ -1364,6 +1364,99 @@ The source tree has no module for the structure compare: it is in
   uniforms. Tests: `tests/mali_snir_sampler_after_struct.rs`,
   `tests/mali_snir_sampler_instruct.rs`.
 
+#### 6.5.10 A grafted local's dead `lowerp` read: `src/shaderc/online/nir/from_ir/`
+
+- **Mesa.** `do_dead_code_unlinked` removes an assignment nothing reads but
+  leaves the `lowerp = f2f32(var)` statement a 32-bit reader of a 16-bit
+  local made; `do_tree_grafting`, the next pass
+  (`glsl_parser_extras.cpp:2601-2602`), then moves the local's store into
+  that statement, with the store's and the read's conversions.
+- **What the translation does.** `Chain::DeadLowerpGraft(s)`
+  (`src/shaderc/online/nir/from_ir/mod.rs`, `s` the value id of the local's
+  store) marks such a read. `grafts` in
+  `src/shaderc/online/nir/from_ir/glsl_ir.rs` sets it where a graft's only
+  read is already a `Chain::DeadLowerp` (the store becomes
+  `Chain::GraftStore`). `Tx::dead_lowerp_graft` in
+  `src/shaderc/online/nir/from_ir/precision.rs`, called from
+  `src/shaderc/online/nir/from_ir/alu.rs`, makes the graft's read
+  (`graft_read`: the store's conversion on the right-hand side, then the
+  read's) and hoists the `lowerp` statement alone, as `Tx::dead_lowerp`
+  does for an ungrafted one.
+- **Refuses.** A result that is not a 16-bit local's 32-bit conversion
+  (a 32-bit result that is the right-hand side itself), by name: "a dead
+  assignment's 32-bit read of a grafted local that is no 16-bit one".
+
+#### 6.5.11 Cubes read as layers: `src/shaderc/online/nir/mod.rs`, `snir/pan_lower_tex.rs`
+
+- **Not Mesa's.** A build that reports ES 2.0 reads a vertex shader's cube
+  look-up as the 2D array of the cube's six faces
+  (`docs/notes/mali-cube-noseam.md`).
+- **What the path does.** Whether a shader reads its cubes so is a
+  function of the shader: `cube_as_layers` in
+  `src/shaderc/online/mali/snir/pan_lower_tex.rs` is true for a vertex
+  shader when `vertex_cubes_as_layers()` (`src/shaderc/online/mali/mod.rs`)
+  holds. The product alone sets that state; nothing in the pass loop
+  derives it from the program. `va_lower_tex` then stages S, T and the
+  layer `u2f32(face >> 29)` with the array bit, and the look-up stays a
+  cube (not an array), which `snir/select.rs` reads as a 2D array of the
+  face layers and records in `cube_layers`
+  (`src/shaderc/online/mali/snir/product.rs` publishes it as
+  `MaliShader::cube_layers`, a subset of `cube_samplers`).
+  `Tex::array_is_lowered_cube` (`src/shaderc/online/nir/mod.rs`) is the
+  NIR field Mesa keeps for a cube lowered to an array. Only the field
+  exists here: it is false for every look-up the translation and the parser
+  make, and `nir_opt_cse` (`src/shaderc/online/nir/opt_cse.rs`) compares it.
+- **Refuses.** A real `sampler2DArray` look-up (a 2D or 3D array look-up
+  with no reference) is still refused by name in `snir/select.rs`:
+  "a 2D array or 3D look-up (no reference checks it yet)".
+
+#### 6.5.12 The published uniform block: `src/shaderc/online/mali/snir/product.rs`, `fau.rs`, `mod.rs`
+
+- **Mesa.** A program that loads a uniform from memory (an `LD_PKA`: an
+  element read at a run-time index, or a push that overflowed the FAU)
+  has `ubo_mask` bit 0 set, and the state tracker uploads the uniform
+  parameter storage whole as UBO 0.
+- **What the product does.** The layout is
+  `select::ubo_layout` (`src/shaderc/online/mali/snir/select.rs`, 6.5's
+  uniform layout), taken per stage in `compile_program`. After
+  `finish_passes_nir` the run keeps that layout only when `memory_loads`
+  finds an `LD_PKA` in the program (`product.rs`); `loaded_block` merges
+  the runs of a stage into the layout of `StageCode::ubo`, and
+  `MaliShader::ubo` (`src/shaderc/online/mali/mod.rs`) is filled from it,
+  so the frame uploads the block. A stage left with a push-fallback load
+  (a load past the FAU's words that `push_ubo` leaves in memory) publishes
+  `StageCode::ubo` the same way. `loaded_block` refuses, by name, two
+  vertex variants that load in different layouts and a layout with a word
+  no uniform of the stage covers.
+- **`fau::push_ubo`** (`src/shaderc/online/mali/fau.rs`) takes an
+  `fp16_loads` argument: true on the shader NIR path
+  (`early_passes_nir`), where a load of the fp16 block's words may stay in
+  memory; false on the old path (`finish_passes`), which refuses it.
+- **`finish_passes_nir`** (`src/shaderc/online/mali/mod.rs`) returns
+  `Compiled { ubo_loaded, .. }`, the answer of `fau::push_ubo` taken by
+  `early_passes_nir`.
+
+#### 6.5.13 The refusal text: `src/shaderc/online/mali_codegen.rs`, `mali/entry.rs`, `online/backend.rs`
+
+- **What it does.** With `mali-shader-nir` on, a program the shader NIR
+  path refuses is reported at `glLinkProgram` with the shader NIR path's
+  own stop first, "... is not lowered yet (<pass>: <shape>)", and the old
+  walks' refusal (the text the stage waited with at `glCompileShader`)
+  after it, as "; the old path's refusal: <text>".
+  `MaliError::ShaderNir { pass, shape, old }` carries it
+  (`src/shaderc/online/mali_codegen.rs`; `MaliError::after` adds the old
+  text); `compile_program_stage` in
+  `src/shaderc/online/mali/entry.rs` returns the reason instead of
+  dropping it; `snir_program_stage` and `awaiting_refusal` in
+  `src/shaderc/online/backend.rs` pass it to the report. The code either
+  path emits and the text without the feature are unchanged. Test:
+  `tests/mali_snir_refusal_text.rs`.
+- **In the slices.** `refusals.tsv` of a `--shader-nir` slice
+  (`tools/cts/mali-deqp-run.sh`) records the first refusal line the library
+  printed, so it carries that text: the shader NIR stop first, the old
+  path's text as the suffix. A tally by refusal text reads the head of the
+  line for the shader NIR stop.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
