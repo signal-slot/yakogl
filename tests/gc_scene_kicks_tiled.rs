@@ -10,10 +10,8 @@
 //! stand-in reads out of each kick's command stream:
 //!
 //! * RS tile-in: an RS kick from a linear source into a TILED destination
-//!   (a tiled shadow's tile-in; the RS copy of a vertex-stage map, the back
-//!   end's derived copy, had this shape too until a vertex-sampled 2D texture
-//!   was owned, issue #24, and has it in the runs here, which are
-//!   `run_full_twin`'s, owned storage off);
+//!   (a tiled shadow's tile-in, and the RS copy of a vertex-stage map,
+//!   the back end's derived copy; the runs here are `run_full_twin`'s, owned storage off: both are this shape);
 //! * RS copy back: an RS kick from a TILED source into a linear destination
 //!   (a tiled shadow's resolve at the end of its span);
 //! * RS other: fills (`rs_clear.rs`) and linear copies; a TS fill (W8, W9)
