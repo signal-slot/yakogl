@@ -45,11 +45,12 @@
 
 BUILD_ASSERT(DT_REG_ADDR(WDT_NODE) == YD_H618_WDT_PHYS, "the SoC watchdog is at 0x030090a0");
 BUILD_ASSERT(CONFIG_MP_MAX_NUM_CPUS == 1, "the image runs on CPU 0 only");
-/* k_mem_map's (and so device_map's) free virtual range runs from the
- * image's end to KERNEL_VM_BASE + KERNEL_VM_SIZE. */
+/* zephyr,sram is mapped inside the kernel's virtual space; what is left above
+ * it is k_mem_map's free range. device_map takes none of it: it maps at the
+ * physical address (CONFIG_KERNEL_DIRECT_MAP). */
 BUILD_ASSERT(CONFIG_KERNEL_VM_BASE == CONFIG_SRAM_BASE_ADDRESS &&
 		     (uint64_t)CONFIG_SRAM_SIZE * 1024u < (uint64_t)CONFIG_KERNEL_VM_SIZE,
-	     "CONFIG_KERNEL_VM_SIZE must cover zephyr,sram and leave room for device_map");
+	     "CONFIG_KERNEL_VM_SIZE must cover zephyr,sram and leave room for k_mem_map");
 
 /* The build-time marker: one line, the same in the image and on the UART. */
 static const char s_marker[] =

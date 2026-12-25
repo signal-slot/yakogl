@@ -11,12 +11,17 @@ CONFIG_CONSOLE=y
 CONFIG_UART_CONSOLE=y
 
 # The kernel's virtual space starts at the image (KERNEL_VM_BASE is
-# zephyr,sram's base) and must hold the whole 256 MiB window and, above it,
-# the device mappings: k_mem_map's free virtual range runs from the image's
-# end to KERNEL_VM_BASE + KERNEL_VM_SIZE (kernel/mmu.c virt_region_init).
-# 512 MiB, as on the NanoPC-T6 and the OK3572-C; orangepi_zero2w.c asserts
-# it covers zephyr,sram.
+# zephyr,sram's base) and must hold the whole 256 MiB window. The devices are
+# not in it: with CONFIG_KERNEL_DIRECT_MAP (the default here) device_map maps
+# each at its physical address. 512 MiB, as on the NanoPC-T6 and the
+# OK3572-C; orangepi_zero2w.c asserts it covers zephyr,sram.
 CONFIG_KERNEL_VM_SIZE=0x20000000
+
+# The MMU's tables. opi_gpu_id takes 8 (the root, two 1 GiB tables, and one
+# for each 2 MiB block that is mapped in pages: the image; the GIC, the
+# watchdog and the CCU; uart0; the PRCM; the GPU), which is all of Zephyr's
+# default of 8: one block more is a k_panic.
+CONFIG_MAX_XLAT_TABLES=16
 
 # Non-secure, under TF-A's BL31 (PSCI over SMC).
 CONFIG_ARMV8_A_NS=y
