@@ -5830,11 +5830,44 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
             return;
         }
         let t = &c.objs_ref().textures[ti];
+        /* an owned texture's storage is 4x4-tiled: its levels are read linear
+         * into a scratch chain (stacked, level after level), filtered there
+         * and tiled back through the back end's hooks */
+        let owned = owned_layout_of(t).is_some();
+        let mut scratch: Vec<u8> = Vec::new();
+        let mut loff = [0usize; CAP_MIP_LEVELS];
+        if owned {
+            let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+            let mut total = 0usize;
+            for l in 0..held {
+                let (lw, lh) = level_size(t, l);
+                loff[l as usize] = total;
+                total += lw as usize * lh as usize * depth_at(t, l) as usize * bpp;
+            }
+            if scratch.try_reserve_exact(total).is_err() {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return;
+            }
+            scratch.resize(total, 0);
+            let (lw, lh) = level_size(t, 0);
+            let rows = (lh * depth_at(t, 0)) as usize;
+            // SAFETY: level 0's `rows` rows of `lw * bpp` bytes lie at `loff[0]`.
+            unsafe { owned_level_out(t, 0, rows, lw as usize * bpp, scratch.as_mut_ptr()) };
+        }
         // SAFETY: the texture owns its live allocation and no kick uses it any
         // more (settled above); nothing else refers to the bytes while the
         // slice lives (`t` is read for the layout only).
-        let Some(texels) = (unsafe { t.mem.bytes_mut() }) else {
+        let Some(texels) = (if owned { Some(&mut scratch[..]) } else { unsafe { t.mem.bytes_mut() } }) else {
             return;
+        };
+        /* where texel (x, y, z) of level `l` lies in `texels` */
+        let at = |l: u32, x: u32, y: u32, z: u32| -> usize {
+            if owned {
+                let (lw, lh) = level_size(t, l);
+                loff[l as usize] + ((z * lh + y) * lw + x) as usize * gles_texfmt_bytes(t.texfmt) as usize
+            } else {
+                texel_offset_3d(t, l, x, y, z)
+            }
         };
         let bpp = gles_texfmt_bytes(t.texfmt) as usize;
         /* sRGB red, green and blue average in linear space, and the
@@ -5849,8 +5882,10 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
             1
         };
         let csize = bpp / comps; /* 1 (u8), 2 (half), 4 (float) */
-        // SAFETY: the whole CPU mapping of the allocation.
-        unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
+        if !owned {
+            // SAFETY: the whole CPU mapping of the allocation.
+            unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
+        }
         for l in 1..held {
             let (sw, sh, sd) = (pot_level_side(t.width, l - 1), pot_level_side(t.height, l - 1), depth_at(t, l - 1));
             let (dw, dh, dd) = (pot_level_side(t.width, l), pot_level_side(t.height, l), depth_at(t, l));
@@ -5864,18 +5899,12 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
                         for kz in 0..bz as u32 {
                             for ky in 0..by as u32 {
                                 for kx in 0..bx as u32 {
-                                    srcs[k] = texel_offset_3d(
-                                        t,
-                                        l - 1,
-                                        x * bx as u32 + kx,
-                                        y * by as u32 + ky,
-                                        z * bz as u32 + kz,
-                                    );
+                                    srcs[k] = at(l - 1, x * bx as u32 + kx, y * by as u32 + ky, z * bz as u32 + kz);
                                     k += 1;
                                 }
                             }
                         }
-                        let d = texel_offset_3d(t, l, x, y, z);
+                        let d = at(l, x, y, z);
                         if rgb10a2 {
                             box_average_rgb10a2(texels, d, &srcs[..k]);
                             continue;
@@ -5887,8 +5916,17 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
                 }
             }
         }
-        // SAFETY: as above.
-        unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+        if owned {
+            for l in 1..held {
+                let (lw, lh) = level_size(t, l);
+                let rows = (lh * depth_at(t, l)) as usize;
+                // SAFETY: level l's `rows` rows of `lw * bpp` bytes lie at `loff[l]`.
+                unsafe { owned_level_in(t, l, rows, lw as usize * bpp, texels.as_ptr().add(loff[l as usize])) };
+            }
+        } else {
+            // SAFETY: as above.
+            unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+        }
     }
     let t = &mut c.objs().textures[ti];
     /* a grid's levels above 0 are not the backend's (`levels` stays 1) */
