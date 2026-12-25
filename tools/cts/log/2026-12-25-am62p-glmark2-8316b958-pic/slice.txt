@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-am62p-glmark2-8316b958-pic: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=8316b958570587de15a2890a737cca610a886443
+date=2026-12-25
+result=cases
+value=ms
+replaces=2026-12-25-am62p-glmark2-8316b958
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc)
