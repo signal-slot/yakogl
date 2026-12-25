@@ -200,7 +200,11 @@ pub fn fragment_and_layout(
 /// `gl_nir_link_varyings` from its `gl_nir_opts` on, then its side of
 /// `nir_opt_varyings_bulk` up to the pass (as [`vs_link_head`]).
 pub(super) fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
-    gl_nir_opts(run, sh, 3)?;
+    /* done ahead of the link when the caller ran it there
+     * (link.rs `link_opts_ahead`) */
+    if !core::mem::take(&mut sh.link_opts_run) {
+        gl_nir_opts(run, sh, 3)?;
+    }
     /* nir_link_varying_precision (:4180), no NIR_PASS */
     if io_link::link_varying_precision_fs(sh, link).is_none() {
         return refuse("nir_link_varying_precision", "the vertex shader's output precisions are not known");

@@ -300,12 +300,15 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     let mut pb = PhiBuilder::new(sh)?;
     let values = st.direct.as_slice().iter().filter(|&&node| st.nodes[node as usize].lower_to_ssa).count();
     pb.reserve_values(sh, values)?;
+    /* one list of blocks for every node in turn (the phi builder reads it
+     * in add_value and keeps nothing of it) */
+    let blocks = sh.arena.alloc_filled(pb.num_blocks(), false).map_err(oos)?;
     for k in 0..st.direct.len() {
         let node = st.direct[k];
         if !st.nodes[node as usize].lower_to_ssa {
             continue;
         }
-        let blocks = sh.arena.alloc_filled(pb.num_blocks(), false).map_err(oos)?;
+        blocks.fill(false);
         store_blocks(sh, &mut st, node, blocks)?;
         let (comps, bits) = value_shape(st.nodes[node as usize].ty);
         st.nodes[node as usize].value = pb.add_value(sh, comps, bits, blocks)?;
@@ -616,7 +619,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>,
                 }
                 Builder::at(sh, Cursor::BeforeInstr(i)).alu_comps(vec, n, &srcs[..n as usize])?
             };
-            pb.set(sh, st.nodes[node as usize].value, block, Slot::Def(new_def));
+            pb.set(sh, st.nodes[node as usize].value, block, Slot::Def(new_def))?;
             sh.instr_remove(i);
         }
         i = next;

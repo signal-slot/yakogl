@@ -289,10 +289,11 @@ fn a_load_past_the_fau_gives_mesa_s_words() {
 /// The records of uniform_api.random.21 give Mesa's words and facts, and
 /// each keeps the uniform block its program loads from memory.
 ///
-/// Compiled in a scratch of its own: the path's runs hold more than the
-/// product's `store::SCRATCH_BYTES` (4 MiB) for this program ("the
-/// scratch arena ran out"), which is the scratch's question, not the
-/// block's.
+/// Compiled in a scratch of its own: when this was written the path's
+/// runs held more than the product's `store::SCRATCH_BYTES` (4 MiB) for
+/// this program ("the scratch arena ran out"), which is the scratch's
+/// question, not the block's; tests/mali_snir_routegap.rs has the
+/// program in the product's scratch.
 #[test]
 fn the_records_keep_the_block_past_the_fau() {
     let r = past_fau();

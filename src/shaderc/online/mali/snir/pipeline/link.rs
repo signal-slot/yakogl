@@ -27,7 +27,6 @@ use super::fs::fs_link_head;
 use super::guards::reachable_only;
 use super::guards_alu::no_pack_op;
 use super::loops::algebraic;
-#[cfg(test)]
 use super::loops::gl_nir_opts;
 use super::vs::vs_link_head;
 use super::{refuse, Run, Trace, R};
@@ -57,6 +56,25 @@ pub fn link_opts(sh: &mut Shader, trace: Trace) -> R<()> {
     gl_nir_opts(&mut run, sh, 3)
 }
 
+/// The link's first `gl_nir_opts` on a shader at the `ssa` point, ahead
+/// of its link: what the link of either stage runs first ([`vs_link_head`],
+/// [`fs_link_head`]), which then start after it (`Shader::link_opts_run`).
+/// The loop reads the shader alone, so a caller that translates the two
+/// stages one after the other runs it on the first before it translates
+/// the second: the first is then a few hundredths of its tables at the
+/// `ssa` point while the second's translation works above it
+/// (snir/product.rs `run`; docs/notes/mali-shader-nir.md, "The scratch
+/// arena"). No trace: a caller that follows Mesa's print stream runs the
+/// link whole.
+pub fn link_opts_ahead(sh: &mut Shader, arch: u32) -> R<()> {
+    let mut trace: Trace = None;
+    let mut run = Run::new(&mut trace, arch);
+    reachable_only(sh)?;
+    gl_nir_opts(&mut run, sh, 3)?;
+    sh.link_opts_run = true;
+    Ok(())
+}
+
 /// The fragment shader `fs`, at the `ssa` point, through its link up to
 /// `nir_opt_varyings` ([`fragment`]'s first part, no trace).
 pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
@@ -81,7 +99,10 @@ pub(super) fn link_stages(
     frun: &mut Run,
     fs: &mut Shader,
 ) -> R<(opt_varyings::Progress, opt_varyings::Origins)> {
-    opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| loop {
+    /* the pass holds both shaders' instructions by their ids around the
+     * clean-up loop */
+    let held = core::mem::replace(&mut frun.ids_held, true);
+    let r = opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| loop {
         let mut progress = false;
         progress |= frun.pass(fs, "nir_opt_dce", opt_dce::opt_dce)?;
         progress |= frun.pass(fs, "nir_opt_cse", opt_cse::opt_cse)?;
@@ -90,7 +111,9 @@ pub(super) fn link_stages(
         if !progress {
             return Ok(());
         }
-    })
+    });
+    frun.ids_held = held;
+    r
 }
 
 /// The final places of the stage's varyings: `assign_final_varying_locations`

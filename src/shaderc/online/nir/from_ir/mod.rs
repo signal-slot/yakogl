@@ -402,26 +402,42 @@ pub fn shader_of_bound<'r, 'a>(
         Some(p) if m.stage == SHC_STAGE_FRAGMENT => Some(Placement::of(p, m, arena)?),
         Some(p) => Some(Placement::of(m, p, arena)?),
     };
+    /* from here to the translation the module is rewritten step by step,
+     * each step a new copy of its tables beside the last one's. A step
+     * reads the last module and the calls' tables alone, and so does the
+     * translation: after each step that made a module, everything else
+     * the steps allocated is given back ([`keep_module`]) */
+    let mark = arena.used();
+    let mut m = *m;
+    let mut user = user_calls::Calls::NONE;
+    // SAFETY (each `keep_module` below): of what the steps allocated from
+    // `mark` on, only `m`, `user` and the step's result are read after the
+    // step, and the result replaces `m` (and `user`) before the call;
+    // `mesa`, `place`, `fp16` and `bound` were made before `mark`.
     /* the calls' variables, before anything reads the module as GLSL IR
      * (user_calls.rs) */
-    let expanded = user_calls::expand(m, arena)?;
-    let (m, user) = match &expanded {
-        Some((x, c)) => (x, *c),
-        None => (m, user_calls::Calls::NONE),
-    };
+    if let Some((x, c)) = user_calls::expand(&m, arena)? {
+        (m, user) = unsafe { keep_module(x, c, mark, arena) }?;
+    }
     /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
-    let folded = glsl_const::fold(m, user.roles, user.bodies, arena)?;
-    let m = folded.as_ref().unwrap_or(m);
+    if let Some(x) = glsl_const::fold(&m, user.roles, user.bodies, arena)? {
+        (m, user) = unsafe { keep_module(x, user, mark, arena) }?;
+    }
     /* before the GLSL passes, which read the table too */
-    origins(m)?;
+    origins(&m)?;
     /* a constant expression reassociate_constant moves, its value */
-    let moved = glsl_const::reassociated(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
-    let m = moved.as_ref().unwrap_or(m);
+    if let Some(x) = glsl_const::reassociated(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
+        m = x;
+    }
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
     /* the same for an integer sum or product, whose constant
      * expressions NIR folds exactly */
-    let moved_int = glsl_const::reassociated_int(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
-    let m = moved_int.as_ref().unwrap_or(m);
-    glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
+    if let Some(x) = glsl_const::reassociated_int(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
+        m = x;
+    }
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
+    glsl_const::reassociation(&m, glsl_const::evaluate_grafted(&m, arena)?)?;
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
     /* in the class every float is highp: a fragment shader is a highp one */
     /* a store to a call's `param` or `return_tmp` is the call's argument
      * or the callee's return value, an rvalue of the `ir_call` or the
@@ -429,13 +445,60 @@ pub fn shader_of_bound<'r, 'a>(
     let call_var = |l: crate::shaderc::online::ir::LocalId| {
         matches!(user.roles.get(l.0 as usize), Some(Role::Param | Role::Return))
     };
-    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
+    let rw = glsl::passes_nir(&m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width) but for the scalar `update_type` makes of two
      * constants, whose exact width its shape gives */
-    let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
-    translate(rewritten.as_ref().unwrap_or(m), place, user, bound, arena)
+    if let Some((instrs, shape)) = rw {
+        m = shape.module(instrs, &m);
+    }
+    let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
+    translate(&m, place, user, bound, arena)
+}
+
+/// Give back what the module's rewrites allocated from `mark` on but the
+/// module `m` and the calls' tables `user`, which move down to `mark`
+/// (`lower::relocate_with`, the front end's own compaction of a module):
+/// each rewrite left a copy of the instruction tables and its work beside
+/// the last one's, several modules' worth under the translation's own
+/// tables, and on dEQP's uniform_api.random.3 and .23 more than the
+/// product's whole scratch (docs/notes/mali-shader-nir.md, "The scratch
+/// arena").
+///
+/// # Safety
+/// Nothing allocated at or above `mark` but `m`'s tables and names and
+/// `user`'s tables is read or written again.
+unsafe fn keep_module<'a>(
+    m: Module<'a>,
+    user: user_calls::Calls<'a>,
+    mark: usize,
+    arena: &Arena<'a>,
+) -> Result<(Module<'a>, user_calls::Calls<'a>), PassError> {
+    use crate::shaderc::online::lower::{relocate_with, Carried, Lowered};
+    use crate::shaderc::online::reflect::Reflection;
+    let none = Reflection {
+        uniforms: &[],
+        attribs: &[],
+        varyings: &[],
+        outputs: &[],
+        uniform_dwords: 0,
+        blocks: &[],
+        block_members: &[],
+    };
+    let mut carried = [Carried::of(user.bodies), Carried::of(user.roles), Carried::of(user.flags)];
+    let l = relocate_with(arena, Lowered { module: m, reflection: none }, "", mark, &mut carried)
+        .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    // SAFETY: each table is where `relocate_with` says it is now, whole and
+    // unchanged, in the arena's buffer.
+    let user = unsafe {
+        user_calls::Calls {
+            bodies: core::slice::from_raw_parts(carried[0].ptr as *const _, user.bodies.len()),
+            roles: core::slice::from_raw_parts(carried[1].ptr as *const _, user.roles.len()),
+            flags: core::slice::from_raw_parts(carried[2].ptr as *const _, user.flags.len()),
+        }
+    };
+    Ok((l.module, user))
 }
 
 /// The translation alone, of a module in the class; `place` the program's
