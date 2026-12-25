@@ -605,7 +605,13 @@ rewrites a dot product, and mode 10, which moves the dot product's
 destination to lane x, did not clear these cases on the board
 (`dk-residual-1011`). Mode 12 (`dp-mul-mad`, `dp_split::lower_dp_encoded`)
 lowers every dp3/dp4 of both stages to a `mul`/`mad` chain in lane x, as
-Mesa computes these shaders; no board run has checked it.
+Mesa computes these shaders. Its board run (`mode12-session`, image
+769b7a3c, flop reset on) did not answer it: the default image already
+passes every Cause 1 case on shards 59, 79 and 80, and mode 12 gives the
+identical result (slices `tools/cts/log/*-mp2-gles2-769b7a3c-mode12` and
+`*-mp2-gles2-769b7a3c-mode12-default`; the date prefix is the slice's own,
+read it with `ls`). Cause 1 stays open: it is not seen on a flop-reset
+boot.
 
 Title: `DK (GC8000): dot products whose sources have lanes z or w fail under both z/w splits; run lane-z mode 12 on the board`
 
@@ -616,8 +622,9 @@ vec4 * mat4 in both stages and dynamic vec3 * mat3, the direct-read
 vector_subscript fragment cases, faceforward and refract fragment. Every one
 of these shaders has a dp3/dp4 that reads source lanes z/w; their dot
 products already write lane x or y, which is why mode 10 changed nothing on
-the board. Next: run lane-z knob mode 12 (`-DCONFIG_DEQP_MP2_LANE_Z_MODE=12`)
-on the R1 shards with the level reading
+the board. The mode-12 A/B on 769b7a3c (flop reset on) passes on both
+images, so it separates nothing. Next: run lane-z knob mode 12 (`-DCONFIG_DEQP_MP2_LANE_Z_MODE=12`)
+on the R1 shards with `CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=n`, so boots land at level high or low again, with the level reading
 (`-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y`), several boots. If it clears
 them, make the lowering the ST row's default through a `ChipProfile` field
 (the i.MX8MP's output byte-equal); if not, read the dot product's source lanes
@@ -713,6 +720,12 @@ message:
 - The fragment-only differences between the images (three `vector_subscript`
   cases fail only under mode 4, one only on the default image) are not the
   vertex split: one boot each, and mode 4 also moves the integer literals.
+  The several-boot run of shard 47 (image 769b7a3c, three boots, slice
+  `tools/cts/log/*-mp2-gles2-769b7a3c-shard47-boots`) read every boot at
+  level `exact` with 0 Fail, so it cannot separate the boot's part from the
+  integer-literal part: with the flop reset on the per-boot gain is gone.
+  The 27e77735 mode-7 rerun slice (also 0 Fail) points the same way. To
+  separate them, repeat it on a build with the flop reset off.
 
 Title: `DK (GC8000): gl_test 182 and the sequence.side_effects, acos vec4 vertex dEQP cases still fail with the ST vertex split (default since 326b51bdf)`
 
@@ -885,8 +898,9 @@ Pinned in `tests/vivante_lane_z_vs_out_split.rs`.
 Texts for a person to post; agents do not run `gh`. They carry commits and
 slice directories, no counts or scores; the figures are in the slices and the
 `mp2-p9-diff:` lines of section 9. The new issues are the drafts of 6.10
-(Cause 1, Cause 2, Cause 3). Mode 12's board run (`mode12-session`) is not in
-this tree yet: Cause 1 stays open until its slices land.
+(Cause 1, Cause 2, Cause 3). Mode 12's board run (`mode12-session`, slices
+`*-mp2-gles2-769b7a3c-mode12`, `-mode12-default` and `-shard47-boots`) did not
+answer Cause 1: see 6.10.
 
 Comment for #1281 (STM32MP257F-DK):
 
@@ -904,7 +918,9 @@ Comment for #1281 (STM32MP257F-DK):
 > `2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117`;
 > `2026-12-24-mp2-gles2-e52a3708-mode4`, `-mode4-default`, `-mode4-default3`.
 > What remains: Cause 1 (dp3/dp4 products of source lanes z and w; mode 12 is
-> the candidate, not yet run on the board) and Cause 2 (gl_test 182 and the
+> the candidate; its A/B on 769b7a3c with the flop reset on passed on both
+> images, slices `*-mp2-gles2-769b7a3c-mode12` and `-mode12-default`, so it
+> needs a run with the flop reset off) and Cause 2 (gl_test 182 and the
 > `sequence.side_effects`, `acos` vec4 vertex cases under the vertex split);
 > Cause 3 (the varying-row link failure) is fixed. Open issues are the drafts
 > in `docs/notes/stm32mp257f-dk-lane-z.md` 6.10. Per-boot state is not
