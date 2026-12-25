@@ -4,7 +4,7 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are programs the path refuses at a parameter's read of
+//! They are programs the path refused at a parameter's read of
 //! src/shaderc/online/nir/from_ir/ (`NO_RECORD`, `FOLDED`).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
@@ -24,19 +24,32 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-/// The refusal of the light*omni / light*dir and qualification-order
-/// programs: a parameter's read the record does not have.
+/// The refusal of the light*omni / light*dir programs: a parameter's
+/// read the record does not have (the parameter is the run-time index of
+/// a uniform structure array whose element is copied whole).
 const NO_RECORD: &str = "glsl_to_nir: a parameter's read the record does not have";
 
 /// The same family at a constant argument the front end folded.
 const FOLDED: &str = "glsl_to_nir: a parameter's read no operation takes (the front end folded a constant argument into its reader, or GLSL drops the expression; Mesa reads the parameter's variable)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+/// The qualification-order programs: the constant argument's literal is
+/// read beside its parameter (user_calls.rs `Emit::operands`).
+const LOWERED: &[&str] = &[
+    "deqp_snsx_qual_param_precision_fs",
+    "deqp_snsx_qual_param_precision_vs",
+    "deqp_snsx_qual_storage_param_fs",
+    "deqp_snsx_qual_storage_param_precision_vs",
+    "deqp_snsx_qual_storage_param_vs",
+    "deqp_snsx_qual_storage_precision_fs",
+];
 
 /// What the product (the GL core's compile and link) gives for a pair.
 enum Product {
-    /// Mesa's words, byte for byte.
+    /// Mesa's words, byte for byte. No refused pair is one now (the
+    /// qual_* pairs moved to LOWERED); kept for a pair the path refuses
+    /// again.
+    #[allow(dead_code)]
     Equal,
     /// It compiles the pair, but not to Mesa's words.
     Differs,
@@ -56,12 +69,6 @@ const REFUSED: &[Refused] = &[
     Refused { name: "deqp_snsx_light_16omni_vs", path: NO_RECORD, product: Product::Differs },
     Refused { name: "deqp_snsx_light_4dir_vs", path: NO_RECORD, product: Product::Differs },
     Refused { name: "deqp_snsx_light_4omni_vs", path: NO_RECORD, product: Product::Differs },
-    Refused { name: "deqp_snsx_qual_param_precision_fs", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsx_qual_param_precision_vs", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsx_qual_storage_param_fs", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsx_qual_storage_param_precision_vs", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsx_qual_storage_param_vs", path: NO_RECORD, product: Product::Equal },
-    Refused { name: "deqp_snsx_qual_storage_precision_fs", path: NO_RECORD, product: Product::Equal },
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
