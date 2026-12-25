@@ -128,6 +128,18 @@ pub struct ChipProfile {
     /// default compile failed them (slice
     /// tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12).
     pub dp_mul_mad: bool,
+    /// The vertex split ([`Self::vs_mul_zw_split`]) takes the output
+    /// registers too: no vertex `mul` or `mad` writes lane z or w of any
+    /// register, the position, the point size and the varyings included
+    /// (`shaderc::online::vivante::vs_split`, handed no output registers;
+    /// read through `knobs_lane_z::vs_out_split`). A MEASURED BEHAVIOUR,
+    /// not a hardware database bit: the lane-z knob's mode 13 (the same
+    /// split) read gl_test case 182's vertex saturate right on every boot
+    /// and passed the sequence.side_effects vec4 vertex cases on high-level
+    /// boots on the STM32MP257F-DK, where the default compile failed them
+    /// (slices tools/cts/log/2026-12-24-mp2-gltest-d19a6da4-mode13 and
+    /// 2026-12-24-mp2-gles2-d19a6da4-mode13).
+    pub vs_out_zw_split: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
      * ETNA_FEATURE in etna_hwdb.c); nothing here reads them. They are kept
@@ -183,6 +195,7 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     fs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
     vs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
     dp_mul_mad: false,                // measured: the board's runs read dp3/dp4 right
+    vs_out_zw_split: false,           // measured: the board's runs read varyings' z and w right
     no_index_const_on_a0: false,      // :19245
     movai_movar_dirty_data_fix: true, // :19645
     texld_u_fix: false,               // :19272
@@ -223,6 +236,7 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
     vs_mul_zw_split: true,             // measured: lane-z knob mode 11 on the DK (stm32mp257f-dk-lane-z.md 6.9)
     dp_mul_mad: true,                  // measured: lane-z knob mode 12 on the DK (2026-12-23-mp2-gles2-32cf2fe3-mode12)
+    vs_out_zw_split: true,             // measured: lane-z knob mode 13 on the DK (2026-12-24-mp2-gles2-d19a6da4-mode13)
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157

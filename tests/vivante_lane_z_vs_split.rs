@@ -26,8 +26,9 @@
 //!   temporary more, within the hardware's 63;
 //! - mode 0 compiles the vertex shaders as the built row's own placement
 //!   does, word for word, with their z/w writes on the i.MX8MP's row and
-//!   with the vertex split (and the default dot-product lowering,
-//!   tests/vivante_st_r1_default.rs) applied on the ST row; a fragment shader
+//!   with the vertex split (over the outputs too,
+//!   tests/vivante_st_vs_out_split_default.rs, and the default dot-product
+//!   lowering, tests/vivante_st_r1_default.rs) applied on the ST row; a fragment shader
 //!   compiles under mode 11 as under mode 4;
 //! - the rewrite leaves an instruction that writes an output register as it
 //!   was and splits the same instruction on a temporary;
@@ -304,7 +305,10 @@ fn under_mode_11_no_vertex_temporary_mul_or_mad_writes_z_or_w() {
         if yakogl::vivante::profile::ACTIVE.vs_mul_zw_split {
             let (words, temps, outs) = &placed;
             let tmp = u8::try_from(*temps).expect("a register number");
-            let (want, added) = split(words, tmp, *outs, &mut []);
+            /* over every register, the outputs' too, where the row splits
+             * them (`vs_out_zw_split`, tests/vivante_st_vs_out_split_default.rs) */
+            let row_outs = if yakogl::vivante::profile::ACTIVE.vs_out_zw_split { Outputs::default() } else { *outs };
+            let (want, added) = split(words, tmp, row_outs, &mut []);
             assert!(added > 0, "{name}");
             /* and its dot products lowered (`dp_mul_mad`), in the same
              * spare register */

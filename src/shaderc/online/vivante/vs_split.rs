@@ -39,6 +39,17 @@
 //! placement (docs/notes/stm32mp257f-dk-lane-z.md 6.9). The i.MX8MP's
 //! GC7000UL does not. Pinned in tests/vivante_lane_z_vs_split.rs (the knob)
 //! and tests/vivante_st_vs_split_default.rs (the ST default).
+//!
+//! The lane-z knob's mode 13 (`vs-out-split`) hands [`split_vs_encoded`]
+//! no output registers ([`Outputs::default`]), so every `mul` and `mad`
+//! that writes lane z or w is rewritten, the outputs' included
+//! (vs-fsat-study: gl_test case 182's vertex saturate). The board session
+//! dk-mode13-session (plan #443) found that it reads case 182 right on
+//! every boot, so the ST row's default does the same
+//! (`vivante::profile::ChipProfile::vs_out_zw_split`); the outputs'
+//! writes kept as they were are then what modes 11 and 12 compile. Pinned in
+//! tests/vivante_lane_z_vs_out_split.rs (the knob) and
+//! tests/vivante_st_vs_out_split_default.rs (the ST default).
 
 use super::super::arena::Arena;
 use super::alloc::AllocError;
