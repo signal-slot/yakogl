@@ -62,9 +62,8 @@ fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
 /// and 215 (`shadowmap`).
 #[test]
 fn the_cases_the_arch7_path_builds_are_not_refused() {
-    let cases = [
-        1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172, 8, 190, 10, 83, 105, 40, 177, 178, 179, 215,
-    ];
+    let cases =
+        [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172, 8, 190, 10, 83, 105, 40, 177, 178, 179, 215];
     let v = verdicts(&cases);
     assert_eq!(v.len(), cases.len());
     for (case, word, why) in v {
