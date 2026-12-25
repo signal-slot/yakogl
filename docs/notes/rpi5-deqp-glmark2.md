@@ -613,9 +613,10 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM, built by
   `tools/cts/cts-common.sh pi5 build`). The texture path and the
   `gl_FragCoord` y words are on main and no scene is refused wholesale for
-  either. The scenes that still do not draw are named by cause under item 13.
-  One `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every
-  scene and does not block the draws.
+  either. The scenes that did not draw right at that slice, and the commits that
+  fixed their causes, are named under item 13. One
+  `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
+  and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
   glmark2: the slices `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM)
   and `tools/cts/log/2026-12-23-pi5-gltest-0e958d2a` (GT). GT passes every
@@ -624,23 +625,19 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What still does not
   draw right, by cause:
-  - **Compare code 0x18 (`shadow` and `refract`)**: fixed on the host
-    harness, not yet confirmed on the board. The v3d71 texture glue
-    (`texglue71`) used to refuse compare code 0x18 for a
-    `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture, although it is a valid
-    compare function; commit `d109f8cc2` accepts it. A host-harness recheck
-    at `ac58a0302` (`tools/hostharness/glmark2/`, v3d71) showed `shadow` and
-    `refract` drawing. On the board, `shadow` printed the refusal line and
-    `refract` printed none, because `count_refusal` (`src/v3d/table71.rs`)
-    logs one reason only once per log epoch. The board slice
-    `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` predates the fix.
-  - **Copy memory (`desktop`)**: fixed on the host harness, not yet
-    confirmed on the board. `table71tex` used to refuse the scene (`out of
-    GPU memory for a texture's tiled copy`, GL error 0x502, draw not
-    recorded) because superseded texture copies were not freed; commit
-    `d44284cc9` frees them. The same host-harness recheck at `ac58a0302`
-    showed `desktop` drawing. The board slice
-    `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` predates the fix.
+  - **Fixed on the host, not yet on the board**: the two causes first named
+    here are removed on main. `shadow` and `refract`: `texglue71` refused
+    compare code 0x18 (the fixed-point-depth bit with compare off) for a
+    `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture; it now accepts it
+    (`d109f8cc2`), and a rendered depth texture samples the depth its job
+    stored (`db86eea88`). `desktop`: texture copies of one storage were never
+    marked dead, so the tiled-copy budget filled; a new copy now marks the
+    older ones dead (`d44284cc9`). The slice above was made before these
+    commits and still shows both causes; the GM slice from a commit that
+    contains them replaces it as the evidence of what draws.
+  - **Canvas-init clear error**: the `GL_INVALID_FRAMEBUFFER_OPERATION`
+    (`0x506` in `glClear`) once per scene is still open; no commit removes
+    it and it does not block a draw.
   - Not a blocker: the canvas-init clear error, and the `effect2d`
     Laplacian kernel scene whose picture is mostly black by construction
     (no refusal; no reference picture to judge it by).
