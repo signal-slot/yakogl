@@ -36,8 +36,9 @@ fn hook_defers_depth_storage() -> bool {
 }
 
 /// `owned_layout`: the textures [`owned::layout_of`] names (steps A and B
-/// of docs/notes/gc-tiled-storage.md: every uncompressed colour texture but
-/// a GL_R32F 2D texture, cube or array) are one TILED resource laid out by
+/// of docs/notes/gc-tiled-storage.md: every texture of an uncompressed
+/// format, GL_R32F included; the GL core asks about no depth texture,
+/// whose texels share R32F) are one TILED resource laid out by
 /// [`owned::owned_layout`], while [`owned::enabled`]; every other texture,
 /// and every texture while it is off, is the GL core's linear chain, with
 /// the tiled twin of `tiled_copy` where the texture unit needs one.
