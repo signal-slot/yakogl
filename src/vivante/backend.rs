@@ -191,6 +191,11 @@ pub(crate) struct GcState {
     /// The CPU view of `ms_dest_gpu` (`GlesDraw::target_cpu`), as an
     /// address: where a padded resolve's rectangle is copied ([`PadCopy`]).
     ms_dest_cpu: usize,
+    /// `ms_dest_gpu` is a level of an owned layout ([`owned_target`]): the
+    /// resolve writes it TILED, at `ms_dest_stride` (its 16-padded row),
+    /// over the whole padded window, which the layout's 16x4 padding holds
+    /// ([`emit_resolve`]); never through `ms_pad`.
+    ms_dest_owned: bool,
     /// The linear temporary a padded resolve writes (a 4x framebuffer object
     /// whose size is not the RS's alignment, msaa_fbo.rs `needs_pad`), grown
     /// as needed, and the copy out of it the submit still owes.
@@ -270,6 +275,7 @@ impl GcState {
         ms_dest_stride: 0,
         ms_dest_scratch: 0,
         ms_dest_cpu: 0,
+        ms_dest_owned: false,
         ms_pad: OsalGpuMem::ZERO,
         ms_pad_bytes: 0,
         ms_pad_copy: None,
@@ -593,8 +599,26 @@ fn owned_stride(gl: &GlesDraw) -> u32 {
 /// Why a draw into an owned target cannot render it in place, or `None`
 /// when it can: one hardware target, or several that all render tiled
 /// ([`owned_mrt`]: each owned level in place, each linear one in a tiled
-/// shadow of its own; not a 128-bit attachment, two planes), drawn straight
-/// (not through the 4x scratch, not bottom-up).
+/// shadow of its own; not a 128-bit attachment, two planes), not drawn
+/// bottom-up.
+///
+/// A draw through the 4x scratch renders there as for any target and is
+/// resolved by the RS into the owned level, TILED ([`emit_resolve`], Mesa's
+/// resolve into a tiled resource). The GL core never hands one over (ES 3.0
+/// 4.4.4.2: a texture image has no samples, and a framebuffer whose images
+/// differ in samples is incomplete), so only a back end's own draw reaches
+/// that arm.
+///
+/// A bottom-up draw keeps its refusal for a layout reason: it starts the
+/// colour surface at its last row with a negative PE_COLOR_STRIDE, which
+/// flips a LINEAR surface row by row; on a TILED one the stride is a row of
+/// 4x4 tiles, so the negative stride reverses the rows of tiles while the
+/// four pixel rows inside each tile stay top-down -- not a flip. It is only
+/// the flip study's arm (`FLIP_STUDY_NEGATIVE_STRIDE`, a `test-knobs`
+/// knob) of a top-down target (`flip_y`, the default framebuffer, which is
+/// never owned). Every other build flips a `flip_y` draw by mirroring the
+/// viewport ([`mirrors`]), which serves an owned target as it serves a
+/// linear one.
 fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if !owned_any(gl) {
         return None;
@@ -602,8 +626,8 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if hw_target_list(gl).n != 1 && owned_mrt(gl).is_none() {
         return Some("an owned texture level beside a colour target with no tiled place (no CPU view, 128-bit, or one storage twice)");
     }
-    if ms_via_scratch(gl) || negative_stride(gl.flip_y) {
-        return Some("an owned texture level drawn through the 4x scratch or bottom-up");
+    if negative_stride(gl.flip_y) {
+        return Some("an owned texture level drawn bottom-up (a negative stride does not flip a TILED surface)");
     }
     None
 }
@@ -1846,6 +1870,23 @@ fn emit_resolve(c: &mut GcCmd) {
     let (mut sw, mut sh) = (g.ms_dest_w * 2, g.ms_dest_h * 2);
     let mut dst = g.ms_dest_gpu as u32;
     g.ms_pad_copy = None;
+    if g.ms_dest_owned {
+        /* an owned level: the padded window lands in the level's own 16x4
+         * padding, TILED, with no temporary (Mesa rounds the window up
+         * within a resource's padding, etnaviv_rs.c:807-821); a tiled
+         * destination's stride is given times four, with no TILING bit
+         * (that one is the super-tiled form, etna_compile_rs_state) */
+        let (ew, eh) = msaa_hw::gc::rs_resolve_extent(g.ms_dest_w, g.ms_dest_h);
+        let config = rs_source_format(fmt)
+            | rs_dest_format(fmt)
+            | GC_RS_SOURCE_TILED
+            | GC_RS_DEST_TILED
+            | if GC_MSAA_RASTERISE { GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y } else { 0 };
+        let src_stride = (src_pitch << 2) | GC_RS_SOURCE_STRIDE_TILING | GC_RS_SOURCE_STRIDE_SUPER_TILED_NEW;
+        let src = g.ms_dest_scratch as u32;
+        emit_rs(c, &RsBlit { config, src, src_stride, dst, dst_stride: dst_stride << 2, w: ew * 2, h: eh * 2 });
+        return;
+    }
     if !msaa_hw::gc::rs_resolvable(g.ms_dest_w, g.ms_dest_h) {
         let (w, h, bpp) = (g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp);
         let pad_pitch = msaa_hw::gc::resolve_pad_pitch(w, bpp);
@@ -2001,6 +2042,16 @@ fn reload_draw(gl: &GlesDraw, scale: &[f32; 2]) -> Option<GlesDraw> {
         bgra: r.bgra,
         ..GlesTextureBind::ZERO
     };
+    if owned_target(gl) {
+        /* an owned level is read as what it is: a one-level owned 2D
+         * texture at the level's start, TILED with the layout's 16x4
+         * padding (`owned::layout_of` gives a level its row from its width
+         * alone, so the place of the level in its own texture does not
+         * matter) */
+        let layout = super::owned::layout_of(GLES_TEXTYPE_2D, r.tex_format, w, h, 1, 1)?;
+        d.textures[0].owned = 1;
+        d.textures[0].bytes = layout.bytes;
+    }
     d.num_textures = 1;
     d.viewport = msaa_hw::gc::reload_viewport(w, h);
     d.depth_range = [0.0, 1.0];
@@ -5141,6 +5192,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         };
         /* a size that is not the RS's alignment resolves into the padded
          * temporary, and the submit copies its rectangle out (`emit_resolve`) */
+        let owned = owned_target(gl);
         if fbo_draw(gl)
             && super::msaa_fbo::needs_pad(gl)
             && ensure_ms_pad(msaa_hw::gc::resolve_pad_bytes(gl.target_w, gl.target_h, bpp)) != 0
@@ -5154,8 +5206,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         g.ms_dest_h = gl.target_h;
         g.ms_dest_bpp = bpp;
         g.ms_dest_surf = gl.target_format;
-        g.ms_dest_stride = crate::backend::draw_pitch(gl) * bpp;
+        g.ms_dest_stride = if owned { owned_stride(gl) } else { crate::backend::draw_pitch(gl) * bpp };
         g.ms_dest_scratch = scratch;
+        g.ms_dest_owned = owned;
     } else {
         /* written without its samples: what a 4x target kept of them no
          * longer matches its storage (msaa_fbo.rs) */
@@ -5372,7 +5425,7 @@ struct Mark {
     arena_used: u32,
     extra_used: u32,
     component_use_marked: bool,
-    ms_dest: (u64, u32, u32, u32, u32, u8, u64),
+    ms_dest: (u64, u32, u32, u32, u32, u8, u64, bool),
     /// The tiled shadow the stream tracked.
     trt: Track,
     /// The depth TS valid in the stream (W9).
@@ -5402,6 +5455,7 @@ impl Mark {
                 g.ms_dest_stride,
                 g.ms_dest_surf,
                 g.ms_dest_scratch,
+                g.ms_dest_owned,
             ),
             trt: g.trt,
             ds_ts: g.ds_ts,
@@ -5431,8 +5485,16 @@ impl Mark {
     /// the draw about to be recorded again still renders into it.
     fn restore_ms_dest(&self) {
         let g = g();
-        (g.ms_dest_gpu, g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp, g.ms_dest_stride, g.ms_dest_surf, g.ms_dest_scratch) =
-            self.ms_dest;
+        (
+            g.ms_dest_gpu,
+            g.ms_dest_w,
+            g.ms_dest_h,
+            g.ms_dest_bpp,
+            g.ms_dest_stride,
+            g.ms_dest_surf,
+            g.ms_dest_scratch,
+            g.ms_dest_owned,
+        ) = self.ms_dest;
     }
 }
 
