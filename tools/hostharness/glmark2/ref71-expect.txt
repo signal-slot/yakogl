@@ -39,3 +39,5 @@ buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:i
 ideas:speed=duration
 jellyfish
 terrain
+shadow
+refract
