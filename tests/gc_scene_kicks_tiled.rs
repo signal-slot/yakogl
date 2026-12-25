@@ -76,9 +76,11 @@
 //! backs; refract's is one copy back (its pass opens with a whole colour
 //! clear, so nothing is tiled in).
 //!
-//! The knob-off column is `gc_scene_kicks.rs`'s run on the feature set below
-//! (no `report-es2`: the harness's depth textures are sized there, see
-//! `depth_internalformat`); its bounds are at or under that file's ceilings.
+//! The knob-off column is `gc_scene_kicks.rs`'s scene on the feature set
+//! below (no `report-es2`: the harness's depth textures are sized there, see
+//! `depth_internalformat`), with owned storage off (below): terrain's two
+//! vertex-stage maps are then RS-copied into tiled twins (the 2 tile-ins),
+//! which owned storage does not need.
 //!
 //! Bounds, not exact counts: a change that merges kicks, drops a wait or a
 //! fill passes; one that adds any fails. Exact are the draws, and which of
@@ -86,6 +88,13 @@
 //!
 //! The knob is set before the first context of each run and put back to off
 //! after it; [`KNOB`] keeps another test of this file out meanwhile.
+//!
+//! Every run here has owned storage off (`gc_scenes::linear_targets` in its
+//! `after_init`, issue #24): the knobs act on tiled shadows of linear colour
+//! targets, which exist only then (the product default until retire-twin).
+//! With owned storage on, as `gc_scene_kicks.rs` runs, the scenes' colour 2D
+//! textures are the TILED resources themselves and are rendered in place;
+//! no shadow is made, so no knob here has anything to change.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_tiled -- --nocapture
@@ -145,7 +154,9 @@ fn frame_chain(
     gc_debug_set_tiled_rt(i32::from(on));
     gc_debug_set_tiled_sample(i32::from(sample));
     gc_debug_set_chain_open_kick(i32::from(chain));
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| {
+        run_full(gpu, scene, Hooks { after_init: Some(Box::new(linear_targets)), ..Hooks::default() })
+    });
     gc_debug_set_tiled_rt(0);
     gc_debug_set_tiled_sample(0);
     gc_debug_set_chain_open_kick(0);
@@ -357,7 +368,10 @@ fn ts_frame(on: bool, scene: fn() -> Box<dyn FnMut()>) -> TsTally {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
-        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        after_init: Some(Box::new(|| {
+            linear_targets();
+            gc_debug_set_tiled_rt(i32::from(on));
+        })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(ts_tally()))),
         after_frame: Some(Box::new(|n| {
             let mut t = tallies.borrow_mut();

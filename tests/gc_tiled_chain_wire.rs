@@ -29,6 +29,14 @@
 //! shadow arm), and the chain drops its one copy back. The knob-off and
 //! chain-alone runs of both are pinned equal.
 //!
+//! Every run here has owned storage off (`gc_scenes::linear_targets` in its
+//! `after_init`, issue #24): the chain is made over a tiled shadow of a
+//! linear colour target, which exists only then (the product default until
+//! retire-twin). With owned storage on, as `gc_scene_kicks.rs` runs, the
+//! scenes' colour 2D textures are the TILED resources themselves, rendered
+//! in place, and their chains are made in that storage; no knob here has a
+//! shadow to act on.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
 //! ```
@@ -71,7 +79,9 @@ fn set(k: Knobs) {
 fn frame(k: Knobs, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(k);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| {
+        run_full(gpu, scene, Hooks { after_init: Some(Box::new(linear_targets)), ..Hooks::default() })
+    });
     set(OFF);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "{k:?}: the counted frames differ: {frames:?}");

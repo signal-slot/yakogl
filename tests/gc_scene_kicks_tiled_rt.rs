@@ -39,6 +39,13 @@
 //! A change that makes another draw qualify, or one stop, fails here and
 //! moves the pins in the same commit, with the note's account.
 //!
+//! Every run here has owned storage off (`gc_scenes::linear_targets` in its
+//! `after_init`, issue #24): the knobs act on tiled shadows of linear colour
+//! targets, which exist only then (the product default until retire-twin).
+//! With owned storage on, as `gc_scene_kicks.rs` runs, the scenes' colour 2D
+//! textures are the TILED resources themselves and are rendered in place;
+//! no shadow is made, so no knob here has anything to change.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2,test-knobs --test gc_scene_kicks_tiled_rt -- --nocapture
 //! ```
@@ -73,7 +80,10 @@ type Scene = fn() -> Box<dyn FnMut()>;
 fn run_knob(gpu: Gpu, on: bool, scene: Scene) -> (Vec<Counts>, Vec<StreamTally>) {
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
-        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        after_init: Some(Box::new(|| {
+            linear_targets();
+            gc_debug_set_tiled_rt(i32::from(on));
+        })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(stream_tally()))),
         after_frame: Some(Box::new(|n| {
             let mut t = tallies.borrow_mut();

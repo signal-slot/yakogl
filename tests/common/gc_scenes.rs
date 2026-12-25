@@ -609,6 +609,19 @@ pub struct Hooks<'a> {
     pub after_frame: Option<Box<dyn FnMut(usize) + 'a>>,
 }
 
+/// For an `after_init` hook: owned storage off for this run (the harness
+/// turns it on after `gc_init`; no texture has storage yet when the hook
+/// runs, `owned::set_enabled`'s contract). The scenes' colour 2D textures are
+/// then the GL core's linear chains again, the product default until
+/// retire-twin (docs/notes/gc-tiled-storage.md), so the `gc_tiled_rt`,
+/// `gc_tiled_sample` and `gc_tiled_chain` knobs have their tiled shadows to
+/// act on: with owned storage on, a render target is the TILED resource
+/// itself and no shadow is made. The harness turns owned storage off again
+/// at the run's end, as for every run.
+pub fn linear_targets() {
+    yakogl::vivante::owned::set_enabled(false);
+}
+
 /// [`run`] with [`Hooks`].
 pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks<'_>) -> (Vec<Counts>, Vec<String>) {
     let (counts, events, _) = run_full(gpu, scene, hooks);

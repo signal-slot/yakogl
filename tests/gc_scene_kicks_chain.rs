@@ -16,6 +16,13 @@
 //! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
 //! does not move.
 //!
+//! Every run here has owned storage off (`gc_scenes::linear_targets` in its
+//! `after_init`, issue #24): the knobs act on tiled shadows of linear colour
+//! targets, which exist only then (the product default until retire-twin).
+//! With owned storage on, as `gc_scene_kicks.rs` runs, the scenes' colour 2D
+//! textures are the TILED resources themselves and are rendered in place;
+//! no shadow is made, so no knob here has anything to change.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
 //! ```
@@ -49,7 +56,9 @@ fn set(chain: bool, c5: bool, on: bool) {
 fn frame(chain: bool, c5: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(chain, c5, true);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| {
+        run_full(gpu, scene, Hooks { after_init: Some(Box::new(linear_targets)), ..Hooks::default() })
+    });
     set(false, false, false);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
