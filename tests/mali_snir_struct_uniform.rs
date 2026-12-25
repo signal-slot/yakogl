@@ -108,11 +108,14 @@ const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
 /// Mesa's words on the path; the product's stage runs out of scratch
 /// (each program's peak is above the store's 4 MiB), or stops otherwise,
 /// with this refusal.
-const MESA_ON_THE_PATH: &[(&str, &str)] = &[("deqp_snir_suni_rnd25", OUT_OF_SCRATCH)];
+const MESA_ON_THE_PATH: &[(&str, &str)] = &[
+    ("deqp_snir_suni_rnd25", OUT_OF_SCRATCH),
+    /* more uniform words than the FAU holds: the rest load from the UBO
+     * as Mesa's (tests/mali_snir_uapi_random.rs) */
+    ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
+];
 
 /// The stops of the programs the path still refuses.
-const FAU_PAST_128: &str =
-    "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
 const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
 
@@ -120,9 +123,6 @@ const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures
 const STILL_REFUSED: &[(&str, &str)] = &[
     /* u_var0.m0[k].m2 a sampler array inside an array of structures */
     ("deqp_snir_suni_rnd3", SAMPLER_ARRAY_IN_STRUCT_ARRAY),
-    /* more uniform words than the FAU holds: Mesa loads the rest from
-     * the UBO, which the path does not lower yet */
-    ("deqp_snir_suni_rnd21", FAU_PAST_128),
     /* a sampler in an array of structures inside an array of structures */
     ("deqp_snir_suni_rnd23", SAMPLER_IN_NESTED_ARRAYS),
     ("deqp_snir_suni_rnd79", SAMPLER_IN_NESTED_ARRAYS),

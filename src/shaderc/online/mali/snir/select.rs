@@ -67,8 +67,9 @@
 //! word ([`Idx::Ubo`], [`Idx::Sysval`]) until `fau::push_ubo`, in
 //! `finish_passes_nir` (mod.rs) where Mesa's push runs, gives them their
 //! FAU slots; the push takes each load whole ([`UboLayout::from_loads`]).
-//! A load the push would not push (the FAU full) is refused there
-//! ([`MaliError::UboFallback`]), never loaded.
+//! A load the push would not push (the FAU full) stays an `LD_PKA` of the
+//! block in memory, an fp16 block's too (fau.rs `keep_loads`), whose
+//! layout the record keeps (product.rs `memory_loads`, `loaded_block`).
 //! A `load_ubo` of the uniform block at a run-time offset (a uniform
 //! array's element at a run-time index) is `bi_load_ubo_to`'s `LD_PKA`
 //! itself ([`emit_load_ubo_at`]), which the push leaves.
