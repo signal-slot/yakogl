@@ -41,7 +41,7 @@
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir,report-es2
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};

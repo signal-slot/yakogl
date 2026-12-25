@@ -37,12 +37,13 @@ shows them as Unnamed. No Lost status is invented.
 Exit 0: slice written and checked. 1: a row unusable, or the checks failed.
 2: usage error or an unreadable directory.
 Which image ran: each RECORDS_DIR's image-variant.txt (written by
-`ok3572-deqp-images.sh --run` from the images' .config): variant=snir is the
-image built with MALI_SHADER_NIR=1 (CONFIG_YAKOGL_MALI_SHADER_NIR=y). The slice
-then gets variant=snir, its scope says so, and SLICEDIR must be named
-...-ok3572-gles2-<part>-<sha8>-snir (the default image's name is unchanged), so
-`slices.py state --board ok3572 --set gles2 --variant snir` selects it and the
-default state does not. A directory without the file (records from before the
+`ok3572-deqp-images.sh --run` from the images' .config): variant=oldwalks is
+the image built with MALI_SHADER_NIR=0 (CONFIG_YAKOGL_MALI_SHADER_NIR=n, the
+old walks alone); variant=snir an image of that symbol =y from before the
+shader NIR path became the default. The slice then gets the variant, its
+scope says so, and SLICEDIR must be named ...-ok3572-gles2-<part>-<sha8>-<variant>
+(the default image's name is unchanged), so `slices.py state --board ok3572
+--set gles2 --variant oldwalks` selects it and the default state does not. A directory without the file (records from before the
 switch) or with variant= is the default image. Records of two variants given
 together: exit 2.
 Self-test: tools/cts/ok3572-tree-selftest.sh.
@@ -135,7 +136,7 @@ def main(argv):
             "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
             + (["variant=" + variant] if variant else []) + [
             "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
-            % (" ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
+            % (" ".join(taken), {"snir": ", CONFIG_YAKOGL_MALI_SHADER_NIR=y", "oldwalks": ", CONFIG_YAKOGL_MALI_SHADER_NIR=n"}.get(variant, ""))]) + "\n")
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode

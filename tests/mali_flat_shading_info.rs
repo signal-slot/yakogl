@@ -29,7 +29,7 @@
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 
-#![cfg(all(feature = "host-test", feature = "gpu-mali", feature = "shaderc-online", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "host-test", feature = "gpu-mali", feature = "shaderc-online", mali_snir))]
 
 use yakogl::mali::arena::Arena;
 use yakogl::mali::cs::{Instr, Stream};

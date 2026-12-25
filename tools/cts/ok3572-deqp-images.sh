@@ -52,35 +52,37 @@
 #   tools/cts/ok3572-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
 #   tools/cts/ok3572-deqp-images.sh --merge <out.tsv> <records-dir>...
-#   MALI_SHADER_NIR=1 tools/cts/ok3572-deqp-images.sh ...   (the shader NIR image, below)
+#   MALI_SHADER_NIR=1|0 tools/cts/ok3572-deqp-images.sh ...   (the compile path's image, below)
 #   DEQP_MS4=1 tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-ms4-tree.txt ...   (the multisample image, below)
 #   tools/cts/ok3572-deqp-images.sh --help
 #
 # The slice of a run: tools/cts/ok3572-tree-slice.py (its header). No board,
 # no toolchain: tools/cts/ok3572-tree-selftest.sh.
 #
-# The shader NIR path (opt-in, never the default; the same switch as
-# tools/cts/t6-deqp-images.sh): MALI_SHADER_NIR=1 in the environment of the
-# build (and of --dry-run) builds the images with
-# driver/samples/zephyr/deqp/mali-shader-nir.conf, i.e.
-# CONFIG_YAKOGL_MALI_SHADER_NIR=y (the crate's mali-shader-nir feature); the
-# builder adds it to -DEXTRA_CONF_FILE. Unset or 0: the default image; any
-# other value: exit 2. The image's resolved .config decides what it is, not
-# the switch: after a build <img-dir>/base/zephyr/.config must say
-# CONFIG_YAKOGL_MALI_SHADER_NIR=y exactly when the switch is 1, else the base
-# image counts as not built (base.built says rc=wrong_nir, every row
-# rc=no_base, the exit is 1).
+# The compile path (the same switch as tools/cts/t6-deqp-images.sh): the
+# default images have the shader NIR path (CONFIG_YAKOGL_MALI_SHADER_NIR=y,
+# the Kconfig default, the crate's mali-shader-nir feature). MALI_SHADER_NIR
+# in the environment of the build (and of --dry-run): unset, the default
+# images; 1, the same with driver/samples/zephyr/deqp/mali-shader-nir.conf
+# (the symbol named); 0, the old walks alone (the crate's mali-old-walks,
+# until they are removed) with mali-old-walks.conf, i.e. =n; any other value:
+# exit 2. The builder adds the conf to -DEXTRA_CONF_FILE. The image's
+# resolved .config decides what it is, not the switch: after a build
+# <img-dir>/base/zephyr/.config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y
+# exactly when the switch is not 0, else the base image counts as not built
+# (base.built says rc=wrong_nir, every row rc=no_base, the exit is 1).
 # An <img-dir> whose images were built the other way is refused, exit 2 ("use
 # a fresh directory"): the images of one directory are all of one kind.
 # --run reads the .config files (base's and the rows' links to it) and
 # writes <out-dir>/image-variant.txt:
-# variant=snir and CONFIG_YAKOGL_MALI_SHADER_NIR=y for such images, variant=
-# and =n for the default ones (=unknown, variant=, when no image has a
-# .config); it prints which image it runs. A resume into an <out-dir> whose
-# image-variant.txt says another variant is refused, exit 2.
+# variant= and CONFIG_YAKOGL_MALI_SHADER_NIR=y for the default images,
+# variant=oldwalks and =n for the old walks' ones (=unknown, variant=, when no
+# image has a .config); it prints which image it runs. A resume into an
+# <out-dir> whose image-variant.txt says another variant (variant=snir of a
+# record from before the default switch, too) is refused, exit 2.
 # tools/cts/ok3572-tree-slice.py reads that file and gives the slice
-# variant=snir (tools/cts/log/README.md: a variant is never mixed into the
-# default state); name such a slice ...-<part>-<sha8>-snir.
+# variant=oldwalks (tools/cts/log/README.md: a variant is never mixed into the
+# default state); name such a slice ...-<part>-<sha8>-oldwalks.
 # The multisample image (opt-in): dEQP-GLES2.functional.multisample.* needs the
 # 4x multisampled EGL config (dEQP's --deqp-gl-config-name=rgba8888d24s8ms4);
 # on the default config its cases report NotSupported ("No multisample
@@ -97,9 +99,9 @@
 # window_msaa), so no further switch is needed.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
-case "${MALI_SHADER_NIR:-0}" in
-0 | 1) ;;
-*) echo "ok3572-deqp-images: MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (the images with mali-shader-nir.conf) or 0/unset (the default images)" >&2; exit 2 ;;
+case "${MALI_SHADER_NIR:-}" in
+'' | 0 | 1) ;;
+*) echo "ok3572-deqp-images: MALI_SHADER_NIR='$MALI_SHADER_NIR': unset or 1 (the default images, the shader NIR path; 1 adds mali-shader-nir.conf) or 0 (the old walks alone, mali-old-walks.conf)" >&2; exit 2 ;;
 esac
 # ok_nir_of IMGDIR: y, n, unknown (no image has a .config) or mixed:
 # CONFIG_YAKOGL_MALI_SHADER_NIR of the images IMGDIR/<LABEL>/zephyr/.config
@@ -115,11 +117,11 @@ ok_nir_of() {
 	else echo unknown
 	fi
 }
-# ok_nir_want: y when the switch asks for the shader NIR image, else n
-ok_nir_want() { [ "${MALI_SHADER_NIR:-0}" = 1 ] && echo y || echo n; }
+# ok_nir_want: n when the switch asks for the old walks' image (0), else y
+ok_nir_want() { [ "${MALI_SHADER_NIR:-}" = 0 ] && echo n || echo y; }
 # ok_variant_lines STATE: image-variant.txt's key lines for an ok_nir_of state
 ok_variant_lines() {
-	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = y ] && echo snir)" "$1"
+	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = n ] && echo oldwalks)" "$1"
 }
 # ---- --run: the tree on the board, one U-Boot cycle per row -------------------
 #
@@ -671,7 +673,7 @@ ok_build() {
 			"$BUILDER" ok3572_c --dry-run "$bt" "$img" || { rm -f "$bt"; return 2; }
 			echo "  build: $BUILDER ok3572_c <the base row> $img: cmake -GNinja -B $img/base -DBOARD=ok3572_c, ninja (the tree's only image build)"
 			[ "${DEQP_MS4:-0}" != 1 ] || echo "  the multisample image (DEQP_MS4=1): ms4.conf, its .config must say CONFIG_DEQP_GL_CONFIG_NAME=\"rgba8888d24s8ms4\""
-			[ "$want" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
+			[ "$want" = y ] || echo "  the old walks' image (MALI_SHADER_NIR=0): mali-old-walks.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=n; --run records variant=oldwalks"
 		fi
 		rm -f "$bt"
 		while IFS= read -r line; do
@@ -732,7 +734,7 @@ ok_build() {
 			else
 				echo "ok3572-deqp-images: $(cd "$HERE/../.." && pwd) has no git HEAD: the base image's build string ($bbuild) is not checked against a commit" >&2
 			fi
-			[ "$brc" != 0 ] || [ "$want" = n ] || echo "ok3572-deqp-images: the image has CONFIG_YAKOGL_MALI_SHADER_NIR=y (MALI_SHADER_NIR=1, mali-shader-nir.conf)"
+			[ "$brc" != 0 ] || [ "$want" = y ] || echo "ok3572-deqp-images: the image has CONFIG_YAKOGL_MALI_SHADER_NIR=n (MALI_SHADER_NIR=0, mali-old-walks.conf: the old walks alone)"
 		fi
 	fi
 	# one slot payload per row: a copy of the base image whose case slot holds

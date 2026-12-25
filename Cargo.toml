@@ -26,8 +26,7 @@
 # `yakogl-mali-genxml` (src/mali/genxml, which `yakogl-mali` reads), all
 # taken by `gpu-mali`, and the shader NIR `yakogl-shaderc-nir`
 # (src/shaderc/online/nir, Mesa's NIR and its generic passes, between
-# `yakogl-shaderc` and the code generator), taken by `gpu-mali` with
-# `host-test` or `mali-shader-nir`. Their
+# `yakogl-shaderc` and the code generator), taken by `gpu-mali` too. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
 # src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
 # src/vivante/check.rows, src/v3d/check.rows, src/mali/check.rows,
@@ -200,22 +199,24 @@ gpu-mali = [
     "dep:yakogl-mali",
     "yakogl-mali?/gpu-mali",
     "dep:yakogl-shaderc-mali",
+    "yakogl-shaderc-mali/gpu-mali",
 ]
-# The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
-# snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
-# passes and selection, transcribed. With it the link compiles a program
-# through that path when the path takes both of its stages, and through the
-# old walks otherwise; a program the path refuses at any step is compiled
-# by the old walks as before. Without it the path is in the host tests only.
-# It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
-# (default n) turns it on in a Zephyr image.
+# The Mali's shader NIR compile path (src/shaderc/online/mali/snir/,
+# docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR passes and
+# selection, transcribed. The link compiles a program through that path when
+# the path takes both of its stages, and through the old walks otherwise; a
+# program the path refuses at any step is compiled by the old walks. It is
+# the default of every `gpu-mali` build (src/shaderc/mali_snir_cfg.rs,
+# `cfg(mali_snir)`); this feature names it, implies `gpu-mali` and wins over
+# `mali-old-walks`. CMake YAKOGL_MALI_SHADER_NIR and Kconfig
+# YAKOGL_MALI_SHADER_NIR (both on by default) select it.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
 # The old walks alone (nir/, nir_fs/) in a Mali build: the shader NIR path
-# is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`).
-# `mali-shader-nir` wins if both are named. It does not imply `gpu-mali`, so
-# a build of another GPU may name it and nothing changes. While the path is
-# off by default it changes nothing; it is the way to build the old walks
-# alone once the path is the default (issue #11251).
+# is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`),
+# until the old walks are removed (issue #11251). `mali-shader-nir` wins if
+# both are named. It does not imply `gpu-mali`, so a build of another GPU
+# may name it and nothing changes. CMake YAKOGL_MALI_SHADER_NIR=OFF and
+# Kconfig YAKOGL_MALI_SHADER_NIR=n select it in a Mali build.
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the

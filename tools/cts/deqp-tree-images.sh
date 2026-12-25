@@ -61,13 +61,16 @@
 #            nothing changes. A table for it: tools/cts/msaa-gles3-tree.txt.
 #            (i.MX8MP images run on the Armadillo-X2 while the Verdin i.MX8MP is
 #            away: imx8mp-deqp-build.sh, not this script.)
-# MALI_SHADER_NIR=1 (environment, Mali boards only: nanopc_t6,
-#            verdin_imx95/mimx9596/a55, ok3572_c): every image also gets
-#            mali-shader-nir.conf (CONFIG_YAKOGL_MALI_SHADER_NIR=y, the crate's
-#            mali-shader-nir feature, a measurement image), in the same
-#            -DEXTRA_CONF_FILE list. Unset or 0: nothing changes; another
-#            value, or another board: refused (exit 2). t6-deqp-images.sh
-#            passes it to its one image and records it for the slice.
+# MALI_SHADER_NIR=1|0 (environment, Mali boards only: nanopc_t6,
+#            verdin_imx95/mimx9596/a55, ok3572_c): the Mali compile path.
+#            Unset: nothing changes, the image has the Kconfig default
+#            (CONFIG_YAKOGL_MALI_SHADER_NIR=y, the shader NIR path). 1: every
+#            image also gets mali-shader-nir.conf (the same symbol =y, named);
+#            0: every image gets mali-old-walks.conf (=n, the crate's
+#            mali-old-walks: the old walks alone, until they are removed), in
+#            the same -DEXTRA_CONF_FILE list. Another value, or 0/1 on another
+#            board: refused (exit 2). t6-deqp-images.sh passes it to its one
+#            image and records it for the slice.
 # --dry-run  print "<LABEL> <filter>" per selected image, followed by
 #            " [<the cmake arguments this image gets beyond the common ones>]"
 #            when there are any (texture-2048.conf's, DEQP_MODULE=gles3's), and
@@ -197,7 +200,10 @@ row_args() {
 	local confs=
 	[ "$1" = - ] || confs=$1
 	[ "${MSAA_FBO:-}" != 1 ] || confs=${confs:+$confs;}msaa-fbo.conf
-	[ "${MALI_SHADER_NIR:-0}" != 1 ] || confs=${confs:+$confs;}mali-shader-nir.conf
+	case "${MALI_SHADER_NIR:-}" in
+	1) confs=${confs:+$confs;}mali-shader-nir.conf ;;
+	0) confs=${confs:+$confs;}mali-old-walks.conf ;;
+	esac
 	[ -z "$confs" ] || EXTRA+=("-DEXTRA_CONF_FILE=$confs")
 	[ "${2:--}" = - ] && [ "${V3D_DEQP_MRT4:-0}" != 1 ] || EXTRA+=(-DCONFIG_V3D_DEQP_MRT4=y)
 	return 0
@@ -208,13 +214,13 @@ if [ "$ZBOARD" != rpi_4b ]; then
 	! grep -q 'CONFIG_V3D_DEQP_MRT4' "$TREE" || die "$TREE names CONFIG_V3D_DEQP_MRT4, a knob of rpi_4b, not $ZBOARD"
 fi
 # the shader NIR switch is the Mali back end's (Kconfig: depends on YAKOGL_GPU_MALI)
-case "${MALI_SHADER_NIR:-0}" in
-0 | 1) ;;
-*) die "MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (mali-shader-nir.conf) or 0/unset" ;;
+case "${MALI_SHADER_NIR:-}" in
+'' | 0 | 1) ;;
+*) die "MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (mali-shader-nir.conf), 0 (mali-old-walks.conf) or unset (the Kconfig default)" ;;
 esac
 case "$ZBOARD" in
 nanopc_t6 | verdin_imx95/mimx9596/a55 | ok3572_c) ;;
-*) [ "${MALI_SHADER_NIR:-0}" != 1 ] || die "MALI_SHADER_NIR=1 is for the Mali boards, not $ZBOARD" ;;
+*) [ -z "${MALI_SHADER_NIR:-}" ] || die "MALI_SHADER_NIR=$MALI_SHADER_NIR is for the Mali boards, not $ZBOARD" ;;
 esac
 
 if [ "$DRY" = 1 ]; then

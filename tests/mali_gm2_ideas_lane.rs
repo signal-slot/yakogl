@@ -35,11 +35,11 @@
 //! the old walks runs only without it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
 /// One chain, each lane read alone by a dot product.
@@ -58,7 +58,7 @@ fn gm2_ideaslane_7_matches_its_reference() {
 }
 
 /// The refusal of reference `name`, which must not compile.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 fn refusal(name: &str) -> String {
     match mali_ref::outcome(name) {
         Err(e) => e,
@@ -88,7 +88,7 @@ fn ideas_1aca_compiles_past_the_old_node_limit() {
 /// chain's lanes as a word of the colour (gm2_ideaslane_2) keep their
 /// refusal at the colour's lanes.
 #[test]
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 fn the_other_reductions_keep_their_refusals() {
     for name in ["gm2_ideaslane_1", "gm2_ideaslane_2"] {
         let e = refusal(name);
@@ -118,7 +118,7 @@ fn gm2_ideaslane_4_compiles() {
 
 /// With `mali-shader-nir` the shader NIR path gives Mesa's words for the
 /// quotient pair as the colour (gm2_ideaslane_1).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn gm2_ideaslane_1_matches_its_reference_on_the_shader_nir_path() {
     mali_ref::assert_matches("gm2_ideaslane_1");
@@ -127,7 +127,7 @@ fn gm2_ideaslane_1_matches_its_reference_on_the_shader_nir_path() {
 /// gm2_ideaslane_2 (a pair of the chain's lanes as a word of the colour)
 /// is the other refusal of the old walks; with the feature it only has to
 /// not be refused at FRAGCOLOR_LANE (no claim about its words).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn gm2_ideaslane_2_is_not_refused_at_the_colour_lane_on_the_shader_nir_path() {
     if let Err(e) = mali_ref::outcome("gm2_ideaslane_2") {

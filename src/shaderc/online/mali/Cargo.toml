@@ -33,25 +33,30 @@ path = "lib.rs"
 host-test = ["yakogl-shaderc/host-test", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/host-test"]
 # The ES 2.0 report: what an ES 2.0 context's shaders may be compiled as.
 report-es2 = ["yakogl-shaderc/report-es2", "yakogl-shaderc-nir?/report-es2"]
-# The shader NIR compile path in the link.
+# The shader NIR compile path in the link, by name (the default of a
+# gpu-mali build without mali-old-walks).
 mali-shader-nir = ["yakogl-shaderc/mali-shader-nir", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/mali-shader-nir"]
 # The old walks alone (the library's feature of that name; mali_snir_cfg.rs).
+# It forwards to yakogl-shaderc-nir where gpu-mali takes it.
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-nir?/mali-old-walks"]
 # What yakogl-shaderc needs of a Mali build, so that a build of this
 # package alone names its features as the library's does (`cargo test -p
 # yakogl-shaderc-mali --no-default-features --features
 # host-test,gpu-mali,shaderc-online,no-shader-table`). The code generator
-# reads none of the three; the front end's tests that are compiled into this
+# reads none of the three except for the shader NIR path (gpu-mali takes
+# it, ../../mali_snir_cfg.rs); the front end's tests that are compiled into this
 # crate's test binary (lib.rs) read `gpu-mali` and `no-shader-table`.
-gpu-mali = ["yakogl-shaderc/gpu-mali", "yakogl-shaderc-nir?/gpu-mali"]
+gpu-mali = ["yakogl-shaderc/gpu-mali", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/gpu-mali"]
 shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-shaderc-nir?/shaderc-online"]
 no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-shaderc-nir?/no-shader-table"]
 
 [dependencies]
 yakogl-shaderc = { path = "../.." }
 # The shader NIR, `shaderc::online::nir`, which the shader NIR path
-# (snir/) runs: taken where that path is built, with host-test or
-# mali-shader-nir (mod.rs).
+# (snir/) runs: taken with gpu-mali, since the path is the default of a
+# Mali build (cfg(mali_snir), ../../mali_snir_cfg.rs). An old-walks build
+# (mali-old-walks) builds it and uses none of it (lib.rs): Cargo cannot
+# leave out a dependency when a feature is on.
 yakogl-shaderc-nir = { path = "../nir", optional = true }
 # The instruction set, `shaderc::online::mali::isa`.
 yakogl-mali-isa = { path = "isa" }

@@ -27,7 +27,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -101,7 +101,7 @@ fn forms_without_a_reference_stay_refused() {
     ];
     for b in bodies {
         let fs = format!("{head} {b} }}");
-        if cfg!(feature = "mali-shader-nir") {
+        if cfg!(mali_snir) {
             if let Err(e) = mali_ref::compile_pair(VS, &fs) {
                 panic!("`{b}`: the shader NIR path refuses it: {e}");
             }

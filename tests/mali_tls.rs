@@ -354,7 +354,7 @@ fn a_program_without_thread_storage_builds_the_same_frame() {
     assert!(!lock(&LOG).iter().any(|l| l.contains("thread-local storage")), "no storage is made");
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 mod scratch {
     use super::*;
     use yakogl::mali::frame::{tls_stack_shift, tls_total_bytes, GpuThreads};
