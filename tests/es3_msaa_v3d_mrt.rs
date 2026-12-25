@@ -658,8 +658,8 @@ fn fill(gpu: u64, px: [u8; 4]) {
         let (_, a) = p.allocs.range_mut(..=gpu).next_back().expect("an allocation holds the target");
         // SAFETY: the allocation's own words, viewed as bytes.
         let bytes = unsafe { core::slice::from_raw_parts_mut(a.mem.as_mut_ptr() as *mut u8, a.size) };
-        for c in bytes.chunks_exact_mut(4) {
-            c.copy_from_slice(&px);
+        for c in bytes.as_chunks_mut::<4>().0.iter_mut() {
+            *c = px;
         }
     });
 }
@@ -761,7 +761,11 @@ fn expect_mrt(n: usize) {
         let (e, px) = resolve(&fbo, k);
         assert_eq!(e, GL_NO_ERROR, "RT {k}");
         let want = clear_colour(k).1;
-        assert!(px.chunks_exact(4).all(|p| p == want), "RT {k}: expected {want:?} everywhere, got {:?}", &px[..8]);
+        assert!(
+            px.as_chunks::<4>().0.iter().all(|p| *p == want),
+            "RT {k}: expected {want:?} everywhere, got {:?}",
+            &px[..8]
+        );
     }
 }
 
