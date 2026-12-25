@@ -18,6 +18,9 @@
 //! 2D storage terrain had 2 copy backs and refract 1 with the chain off,
 //! which the chain made go.)
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
 //! ```
@@ -51,7 +54,7 @@ fn set(chain: bool, c5: bool, on: bool) {
 fn frame(chain: bool, c5: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(chain, c5, true);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
     set(false, false, false);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
