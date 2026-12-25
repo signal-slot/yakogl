@@ -1,5 +1,0 @@
-block0 {
-        r0:r1:r2:r3 = TEXS_2D.f32.skip.lod_mode r0, r1, sampler_index:0, texture_index:0
-        r48 = BLEND.f32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
-}
-

@@ -1207,7 +1207,7 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         E::Interpolation => Some("ES 1.00 has no interpolation qualifier: every varying is smooth"),
         E::Arch7Variant => Some(
             "an arch-7 Mali's records (mali_codegen::arch7_gpu, set at a G31's bring-up only): a variant of a \
-             stage its link does not ask for; tools/mali/panfrost's tests reach the arch-7 path",
+             stage its link does not ask for; arch7_link_tests.rs reaches the arch-7 path",
         ),
         E::ProgramVariant | E::ProgramMixed => Some(
             "the shader NIR path's program records (feature mali-shader-nir, snir/product.rs): a link's \

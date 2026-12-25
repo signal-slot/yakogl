@@ -976,9 +976,30 @@ pub fn set_arch7_gpu(gpu_id: u32) {
     ARCH7_GPU.store(gpu_id, core::sync::atomic::Ordering::Relaxed);
 }
 
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+std::thread_local! {
+    /// [`set_arch7_gpu_here`]: this thread's arch-7 GPU over the process-wide
+    /// one (0: none), so a test can link for an arch-7 GPU while the other
+    /// tests of its binary, on their own threads, keep the Valhall code
+    /// generator.
+    static ARCH7_GPU_HERE: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// Compile for the arch-7 GPU `gpu_id` on this thread alone
+/// ([`ARCH7_GPU_HERE`]); returns what it was. Tests only.
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+pub fn set_arch7_gpu_here(gpu_id: u32) -> u32 {
+    ARCH7_GPU_HERE.with(|c| c.replace(gpu_id))
+}
+
 /// The arch-7 GPU the compiles are for ([`set_arch7_gpu`]), None on the
-/// Valhall code generator's.
+/// Valhall code generator's. A `host-test` build reads this thread's
+/// ([`set_arch7_gpu_here`]) before the process-wide one.
 pub fn arch7_gpu() -> Option<u32> {
+    #[cfg(all(feature = "host-test", not(target_os = "none")))]
+    if let g @ 1.. = ARCH7_GPU_HERE.with(|c| c.get()) {
+        return Some(g);
+    }
     match ARCH7_GPU.load(core::sync::atomic::Ordering::Relaxed) {
         0 => None,
         g => Some(g),

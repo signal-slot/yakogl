@@ -1,8 +1,0 @@
-block0 {
-        r2:r3:r4:r5 = TEXS_2D.f32.skip.lod_mode r0, r1, sampler_index:0, texture_index:0
-        r3:r4:r5:r6 = TEXC.skip.lod_mode _.h00, r0, r1, #0x2e687810, sr_count:0, sr_count_2:0
-        r0 = MOV.i32 #0x3f800000
-        r60 = ATEST r60, r0, atest-param
-        r60 = ZS_EMIT.stencil.z r2, r4, r60
-}
-

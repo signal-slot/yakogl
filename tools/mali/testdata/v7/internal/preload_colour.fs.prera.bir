@@ -1,8 +1,0 @@
-block0 {
-32      %17 = MOV.i32 r0
-32      %18 = MOV.i32 r1
-32      %15 = MOV.i32 r60
-32x4    %5 = TEXS_2D.f32.lod_mode %17^, %18^, sampler_index:0, texture_index:0
-32      %16 = BLEND.f32 %5^, %15^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
-}
-
