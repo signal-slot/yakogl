@@ -35,19 +35,19 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
 /// The probe is Mesa's words but for the pass counter of its one kept loop.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn probe_is_mesa_with_the_loop_cap() {
     mali_ref::assert_capped("deqp_probe_bcsel", 1);
 }
 
 /// The old walks refuse the probe's select as a gap (or compile it).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn probe_is_a_gap_of_the_old_walks() {
     mali_ref::assert_gap_or_compiles_ref("deqp_probe_bcsel", "arithmetic other than");

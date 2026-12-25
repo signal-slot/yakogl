@@ -39,7 +39,7 @@
 //! `bs80` runs only without it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -90,7 +90,7 @@ fn bs6() {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("basic_shader.6 compiles");
     let d = mali_ref::differences(&r, &pair);
     assert!(d.iter().all(|m| !m.starts_with("fs")), "basic_shader.6's fragment program differs:\n{}", d.join("\n"));
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         assert!(d.is_empty(), "basic_shader.6 differs on the shader NIR path:\n{}", d.join("\n"));
     } else if d.is_empty() {
         println!("basic_shader.6 is byte-equal now: pin it whole");
@@ -110,7 +110,7 @@ fn bs6() {
 /// printed (`mali_ref::assert_held`).
 #[test]
 fn bs80() {
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_matches("deqp_c1_fobasic_bs80");
         return;
     }

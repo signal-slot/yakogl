@@ -17,7 +17,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -31,11 +31,11 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
     COMPILING.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump vec4 x;\n\
                   void main(void)\n{\n    x = a_x;\n    gl_Position = a_pos;\n}\n";
 
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const ARITH: &str = "arithmetic other than +, -, *";
 const OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
@@ -94,7 +94,7 @@ fn the_other_references_keep_their_refusals() {
 /// operation on the highp helper's result, gm2_terrarith_9, is
 /// tests/mali_gm2_terrain_highp.rs's.) The shader NIR path takes both: the
 /// test below.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn the_shapes_no_reference_draws_stay_refused() {
     let _one = one_at_a_time();
@@ -123,7 +123,7 @@ fn the_shapes_no_reference_draws_stay_refused() {
 /// mediump as lower_precision makes it (both lone reads are lowerable,
 /// lower_precision.cpp:345-355): the select of 16-bit pairs
 /// (gm2snir_terrarith_floor_sel).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn the_shapes_without_a_glmark2_reference_match_mesa_on_the_shader_nir_path() {
     let _one = one_at_a_time();

@@ -50,7 +50,7 @@
 //! `combined.4`) are byte-equal.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -219,7 +219,7 @@ const TWINS: &[(&str, &str)] = &[
 /// and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
     let mut v = LOWERED.to_vec();
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         v.extend_from_slice(SNIR_LOWERED);
     }
     v
@@ -228,7 +228,7 @@ fn lowered() -> Vec<&'static str> {
 /// `list` without the references the shader NIR path makes byte-equal,
 /// when it is in the product.
 fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
-    let snir = if cfg!(feature = "mali-shader-nir") { SNIR_LOWERED } else { &[] };
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
     list.iter().copied().filter(|n| !snir.contains(n)).collect()
 }
 
@@ -349,7 +349,7 @@ fn cn_rnd_expr5() {
 /// `Mk@FmaB`, `Const@NegSrc`; with the gate off it stops at `ColourForm`.
 /// Shape CN, step FO4 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn cn_rnd_expr59() {
     assert_matches("cn_rnd_expr59");
 }
@@ -393,7 +393,7 @@ fn ho_rnd_expr89() {
 /// 0.001 >= float(b))`: `cmp_node`'s varying operand is a lane converted
 /// alone (`pair_read` false). Shape IF, step FO7 (`nir_fs.rs:13951`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn if_inter_21() {
     assert_matches("if_inter_21");
 }
@@ -428,7 +428,7 @@ fn ma_rnd_expr3() {
 /// off the same 15 words but the two pushed constant words in the other
 /// order. Shape MA, step FO2 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ma_rnd_swz0() {
     assert_matches("ma_rnd_swz0");
 }
@@ -437,7 +437,7 @@ fn ma_rnd_swz0() {
 /// `Mk@FmaB`; with the gate off 15 words against Mesa's 14. Shape MF, step
 /// FO2 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mafma_rnd_exp9() {
     assert_matches("mafma_rnd_exp9");
 }
@@ -446,7 +446,7 @@ fn mafma_rnd_exp9() {
 /// `Op@AddB`; with the gate off 12 words against Mesa's 11. Shape MAOB, step
 /// FO2 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn maob_rnd_cond40() {
     assert_matches("maob_rnd_cond40");
 }
@@ -455,7 +455,7 @@ fn maob_rnd_cond40() {
 /// `Mk@NegSrc`, `Op@AddB`; with the gate off 16 words against Mesa's 14.
 /// Shape MAOB, step FO2 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn maob_rnd_expr1() {
     assert_matches("maob_rnd_expr1");
 }
@@ -477,7 +477,7 @@ fn mb_cond4() {
 /// shader's own graph is one step FO1 admits, so the link refuses the
 /// negative zero the fold made ([`a_negative_zero_folded_at_the_link_is_refused`]).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mb_cond4_combined() {
     assert_matches("mb_cond4_combined");
 }
@@ -511,7 +511,7 @@ fn mb_inter_45() {
 /// uniforms: productions `Mk@MulB`, `Mk@FmaB`; byte-equal with the gate off.
 /// Shape MF, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mbf_matdiv_mat3() {
     assert_matches("mbf_matdiv_mat3");
 }
@@ -529,7 +529,7 @@ fn mbf_mix_vec3() {
 /// the gate off 18 words against Mesa's 17. Shape MF, step FO2
 /// (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mbf_rnd_expr51() {
     assert_matches("mbf_rnd_expr51");
 }
@@ -538,7 +538,7 @@ fn mbf_rnd_expr51() {
 /// `Mk@NegSrc`, `Neg@FmaC`; with the gate off it stops at `MixedPrecision`.
 /// Shape NF, step FO4 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn nf_cross_highp() {
     assert_matches("nf_cross_highp");
 }
@@ -547,7 +547,7 @@ fn nf_cross_highp() {
 /// negation as an FMA's addend; with the gate off 17 words, other words than
 /// Mesa's. Shape NF, step FO2 (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn nf_rnd_expr40() {
     assert_matches("nf_rnd_expr40");
 }
@@ -612,7 +612,7 @@ fn ob_matmul_const_mat4() {
 /// the gate off 11 words against Mesa's 9. Shape OB, step FO2
 /// (`nir_fs.rs:15454`).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ob_rnd_expr0() {
     assert_matches("ob_rnd_expr0");
 }
@@ -665,7 +665,7 @@ fn reg_rnd_sconv24() {
 /// One of [`DIFFERS`]: the old walks compile the pair; with the shader NIR
 /// path, when it is one of [`SNIR_LOWERED`], byte-equal.
 fn assert_compiles(name: &str) {
-    if cfg!(feature = "mali-shader-nir") && SNIR_LOWERED.contains(&name) {
+    if cfg!(mali_snir) && SNIR_LOWERED.contains(&name) {
         return assert_matches(name);
     }
     let full = format!("deqp_fsopform_{name}");
@@ -828,7 +828,7 @@ fn a_refused_form_waits_for_the_link() {
         mali_ref::Reference::load("deqp_fsopform_ob_cond40_combined"),
     );
     assert_eq!(alone.fs, linked.fs, "the twins share the fragment source");
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         /* the shader NIR path takes the program, Mesa's words */
         assert_matches("maob_rnd_cond40");
     } else {
@@ -847,7 +847,7 @@ fn a_refused_form_waits_for_the_link() {
 /// ([`held_at_the_link`]). The shader NIR path compiles it byte-equal.
 #[test]
 fn a_negative_zero_folded_at_the_link_is_refused() {
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         /* the shader NIR path takes the program: the zero's sign is Mesa's */
         assert_matches("mb_cond4_combined");
     } else {

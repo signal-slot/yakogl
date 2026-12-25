@@ -51,7 +51,7 @@
 //! the old walks alone still refuse it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -154,7 +154,7 @@ fn references_compile_or_are_gaps() {
 #[test]
 fn an_unswizzled_floor_keeps_its_refusal() {
     let r = mali_ref::Reference::load("gm2_terrarith_5");
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_matches("gm2_terrarith_5");
         return;
     }

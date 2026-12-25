@@ -95,7 +95,7 @@
 //! their tests run.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -332,7 +332,7 @@ fn local_parameter() {
 /// `tmp[ui_zero] = ..` of a local mediump mat2 (step V2).
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 28 words ours, 29 Mesa's (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"
 )]
 fn mat2_dynwrite() {
@@ -345,7 +345,7 @@ fn mat2_dynwrite() {
 /// `ICMP_OR.s32.lt.m1` (step V3); 27 words ours, 30 Mesa's.
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and a MUX.v2i16 tree; step V3)"
 )]
 fn mat2_subscript() {
@@ -356,7 +356,7 @@ fn mat2_subscript() {
 /// `arr[ui_k] = ..` of a local `mediump vec4 arr[4]` (step V2).
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs since plan #377 lower-dynwrite: vs.position FAU words (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"
 )]
 fn tmp_dynwrite() {
@@ -372,7 +372,7 @@ fn tmp_dynwrite() {
 /// byte-equal.
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs: Mesa's thread-local storage of the 40-element local array (vs.position 24 words ours, 104 Mesa's; step V4)"
 )]
 fn tmp_float_const() {
@@ -390,7 +390,7 @@ fn unif_struct_array() {
 /// `tmp[ui_zero] = ..` of a local mediump vec2 (step V2).
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 10 words ours, 20 Mesa's (fp32 against Mesa's fp16 MUX.v2i16; step V3)"
 )]
 fn vec2_dynwrite() {
@@ -403,7 +403,7 @@ fn vec2_dynwrite() {
 /// words ours, 20 Mesa's.
 #[test]
 #[cfg_attr(
-    not(feature = "mali-shader-nir"),
+    not(mali_snir),
     ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and an fp16 select; step V3)"
 )]
 fn vec2_subscript() {
@@ -418,7 +418,7 @@ fn vec2_subscript() {
 /// the contract: move it to [`MATCHED`] (or [`SNIR_EQUAL`]).
 #[test]
 fn contract() {
-    let snir = if cfg!(feature = "mali-shader-nir") { SNIR_EQUAL } else { &[] };
+    let snir = if cfg!(mali_snir) { SNIR_EQUAL } else { &[] };
     let matched: Vec<&str> = MATCHED.iter().chain(snir).copied().collect();
     let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
     mali_ref::assert_contract_with("deqp_vsunif_", &matched, &differs, |name| {

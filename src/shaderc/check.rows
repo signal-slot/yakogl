@@ -6,7 +6,7 @@
 # and lints the library only): these rows run and lint them. The crate reads
 # the GPU feature (each code generator, the record's per-GPU half, the
 # reference table), `shaderc-online`, `report-es2`, `precompiled-shaders`,
-# `no-shader-table`, `gpu-v3d71`, `mali-shader-nir` and `vivante-st`, so its
+# `no-shader-table`, `gpu-v3d71`, `mali-old-walks` and `vivante-st`, so its
 # tests are one binary per feature set, and there is a row for each set the
 # library's unit tests run under: with and without the compiler, with
 # `report-es2`, the STM32MP257F's profile, the two V3D tables. Four kinds
@@ -125,6 +125,8 @@ run: cargo clippy -p yakogl-shaderc --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
 scope: local
 
-row: clippy  yakogl-shaderc host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+# The old walks alone (mali-old-walks, until they are removed): the set
+# above has the shader NIR path, the default of a Mali build.
+row: clippy  yakogl-shaderc host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-shaderc --no-default-features
-  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --all-targets

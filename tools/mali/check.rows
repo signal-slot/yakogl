@@ -37,10 +37,10 @@ row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib mali::, ev
 run: mali_lib_tests
 scope: local
 
-# The panthor-gles library with the shader NIR path (tools/mali/panthor-gles/
-# build.sh --shader-nir): the root crate's mali-shader-nir without host-test,
-# which the library tests above always have on and which hides an item that
-# exists only under it (issue #11251). The host target: the cross build needs
-# the arm64 sysroot, and the feature set's compile errors are the same.
-row: build   yakogl-mali-gles (mali-shader-nir, without host-test)
-run: cargo build --locked -p yakogl-mali-gles --features mali-shader-nir
+# The panthor-gles library with the shader NIR path, the default of a Mali
+# build (tools/mali/panthor-gles/build.sh): without host-test, which the
+# library tests above always have on and which hides an item that exists
+# only under it (issue #11251). The host target: the cross build needs the
+# arm64 sysroot, and the feature set's compile errors are the same.
+row: build   yakogl-mali-gles (the shader NIR path, the default, without host-test)
+run: cargo build --locked -p yakogl-mali-gles

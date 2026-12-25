@@ -39,10 +39,12 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
 /// `MaliError::TooManyValues`'s text.
+#[cfg(not(mali_snir))]
 const TOO_MANY_VALUES: &str = "a shader of more than";
 
 /// The reference compiles byte-equal, its FAU words compared with the
@@ -118,8 +120,12 @@ fn initial_multi_nested_fs() {
 }
 
 /// `uniform_api.random.23`: past the fp32 uniform mask, refused by the
-/// node table.
+/// node table on the old walks; the shader NIR path takes the program and
+/// runs out of the product's scratch.
 #[test]
 fn random_23_is_refused_by_the_node_table() {
+    #[cfg(not(mali_snir))]
     mali_ref::assert_gap_or_compiles_ref("deqp_unitype4_fs_struct_uniform", TOO_MANY_VALUES);
+    #[cfg(mali_snir)]
+    mali_ref::assert_gap_or_compiles_ref("deqp_unitype4_fs_struct_uniform", mali_ref::OUT_OF_SCRATCH);
 }
