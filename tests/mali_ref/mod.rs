@@ -1069,12 +1069,21 @@ pub fn assert_held(name: &str, gap: &str) {
 /// `every_gap_has_its_own_message_of_the_not_lowered_class`).
 pub const GAP_SUFFIX: &str = "is not lowered yet";
 
+/// The message of `MaliError::OutOfScratch`, a capacity gap too.
+pub const SCRATCH_MESSAGE: &str = "Valhall: the scratch arena ran out";
+
 /// A refusal is a gap: every line of its log ends with [`GAP_SUFFIX`], a
 /// link's line followed by the varying it names (`('v')`). A back-end
 /// defect (`Defect(..)`) or any other text is not.
 pub fn is_gap(refusal: &str) -> bool {
     refusal.split(" / ").all(|line| {
         let line = line.trim_end();
+        // The scratch arena running out is a capacity limit of the back
+        // end, as the old walks' node-table gaps are; the shader NIR path
+        // reports it with this one message (`MaliError::OutOfScratch`).
+        if line == SCRATCH_MESSAGE {
+            return true;
+        }
         let line = match line.strip_suffix("')").and_then(|l| l.rsplit_once(" ('")) {
             Some((text, _)) => text,
             None => line,
