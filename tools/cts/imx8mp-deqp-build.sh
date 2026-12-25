@@ -32,6 +32,10 @@
 # MSAA_FBO=1 adds driver/samples/zephyr/deqp/msaa-fbo.conf (the crate's msaa-fbo feature, BOARD-UNVERIFIED) to the
 # EXTRA_CONF_FILE list, after the fragment and the console file; unset or 0: the command is unchanged. i.MX8MP images run
 # on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
+# NXP i.MX 8M Nano EVK: IMX8MP_BOARD=imx8mn builds imx8m_nano_evk/mimx8mn6/a53 into $IMX8MP_OUT/imx8mn/<name> with the
+# vivante-imx8mn profile (IMX8MN_ARGS of imx8mp-env.sh) and, as the sample has no file of its own for the board yet, the
+# Armadillo-X2's board file (same SoC and GPU; the 256 MiB image RAM at 0x60000000 and the PSCI reset match). Same
+# watchdog default and console rule as the X2.
 # DRYRUN=1 prints the west command and builds nothing (the table form still writes its fragment only when not dry).
 #
 # Needs: the variables of imx8mp-env.sh (Zephyr part) and DEQP_STAGE1 (from imx8mp-deqp-stage1.sh).
@@ -75,6 +79,17 @@ fi
 if [ "${IMX8MP_CONSOLE:-}" = 1 ] && [ "${IMX8MP_BOARD:-}" = x2 ]; then
 	echo "imx8mp: IMX8MP_CONSOLE=1 is the Verdin's UART3; the X2's console is UART2 (the sample's board conf)" >&2; exit 2
 fi
+if [ "${IMX8MP_CONSOLE:-}" = 1 ] && [ "${IMX8MP_BOARD:-}" = imx8mn ]; then
+	echo "imx8mp: IMX8MP_CONSOLE=1 is the Verdin's UART3; the i.MX 8M Nano EVK's console is UART2 (its devicetree)" >&2; exit 2
+fi
+if [ "${IMX8MP_BOARD:-}" = imx8mn ]; then
+	x2conf=$YAKOGL_DIR/driver/samples/zephyr/deqp/boards/armadillo_x2_mimx8ml8_a53.conf
+	if [ ${#extra[@]} -gt 0 ]; then
+		extra=(-DEXTRA_CONF_FILE="${extra[0]#-DEXTRA_CONF_FILE=};$x2conf")
+	else
+		extra=(-DEXTRA_CONF_FILE="$x2conf")
+	fi
+fi
 if [ "${IMX8MP_CONSOLE:-}" = 1 ]; then
 	con=$HERE/imx8mp-console.conf
 	[ -f "$con" ] || { echo "imx8mp: $con not found" >&2; exit 2; }
@@ -103,7 +118,8 @@ case "${DEQP_MODULE:-gles2}" in
 esac
 unset DEQP_GL_CONFIG_NAME   # the Kconfig default reads it; a fragment says it explicitly
 # the X2's run needs "gc_wdog_arm: armed" (tools/board.sh x2); the Verdin's sample conf has its own setting
-if [ "${IMX8MP_BOARD:-}" = x2 ] && [ "${WDOG_SELF_ARM:-1}" != 0 ]; then modargs+=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y); fi
+if { [ "${IMX8MP_BOARD:-}" = x2 ] || [ "${IMX8MP_BOARD:-}" = imx8mn ]; } && [ "${WDOG_SELF_ARM:-1}" != 0 ]; then modargs+=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y); fi
+if [ "${IMX8MP_BOARD:-}" = imx8mn ]; then modargs+=("${IMX8MN_ARGS[@]}"); fi
 cmd=(west build -p always -b "$BOARD" -d "$IMX8MP_IMG_OUT/$name" "$YAKOGL_DIR/driver/samples/zephyr/deqp" --
 	-DZEPHYR_MODULES="${ZEPHYR_MODULES:-}"
 	-DDEQP_SRC="${DEQP_STAGE1:-}/cts" -DDEQP_BUILD="${DEQP_STAGE1:-}/build"

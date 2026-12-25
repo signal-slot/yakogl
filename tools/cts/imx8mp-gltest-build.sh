@@ -22,6 +22,9 @@
 # Armadillo-X2: IMX8MP_BOARD=x2 builds armadillo_x2/mimx8ml8/a53 (same options, watchdog default included) into
 # $IMX8MP_OUT/x2/<name> (imx8mp-env.sh); without it nothing differs from the Verdin build.
 #
+# NXP i.MX 8M Nano EVK: IMX8MP_BOARD=imx8mn builds imx8m_nano_evk/mimx8mn6/a53 into $IMX8MP_OUT/imx8mn/<name>
+# with the sample's boards/imx8mp.conf and the vivante-imx8mn profile (IMX8MN_ARGS of imx8mp-env.sh).
+#
 # MSAA_FBO=1 adds msaa-fbo.conf to the EXTRA_CONF_FILE list (-DEXTRA_CONF_FILE=prj_sweep.conf;msaa-fbo.conf:
 # the crate's msaa-fbo feature, driver/samples/zephyr/gl_test/msaa-fbo.conf, BOARD-UNVERIFIED); unset or 0: the command is
 # unchanged. i.MX8MP images run on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
@@ -53,6 +56,7 @@ if [ "$has_wdog" = 0 ] && [ "${WDOG_SELF_ARM:-1}" != 0 ]; then
 	extra+=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
 fi
 conf_files=prj_sweep.conf
+if [ "${IMX8MP_BOARD:-}" = imx8mn ]; then conf_files="$conf_files;boards/imx8mp.conf"; extra+=("${IMX8MN_ARGS[@]}"); fi
 if [ "${MSAA_FBO:-}" = 1 ]; then conf_files="$conf_files;msaa-fbo.conf"; fi
 cmd=(west build -p always -b "${BOARD:-}" -d "${IMX8MP_IMG_OUT:-}/$name" "${YAKOGL_DIR:-}/driver/samples/zephyr/gl_test" --
 	-DZEPHYR_MODULES="${ZEPHYR_MODULES:-}" -DYAKOGL_DIR="${YAKOGL_DIR:-}"
