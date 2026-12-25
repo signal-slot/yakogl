@@ -1,5 +1,5 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -104,7 +104,7 @@ const SNIR_LOWERED: &[&str] = &[
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
     let mut v = LOWERED.to_vec();
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         v.extend_from_slice(SNIR_LOWERED);
     }
     v
@@ -137,7 +137,7 @@ fn clamp_vec3_float() {
 /// `vec3(bool, float, int)` of the shader library's conversions: the `b2f`
 /// of a mask that is not an fp16 compare (class BM).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn conv_vec3() {
     mali_ref::assert_matches("deqp_opform_conv_vec3");
 }
@@ -186,7 +186,7 @@ fn mul_float_vec4() {
 /// `return` between two `gl_FragColor` writes under `v.x + v.y >= 0.0`:
 /// a flattened `if` whose compare reads a computed lane (class IF).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ret_dynamic() {
     mali_ref::assert_matches("deqp_opform_ret_dynamic");
 }
@@ -202,7 +202,7 @@ fn ret_never() {
 /// negation of a constant/lane pair and an operation second in a sum
 /// (class CN).
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused as a gap; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_constneg85() {
     mali_ref::assert_matches("deqp_opform_rnd_constneg85");
 }
@@ -269,7 +269,7 @@ fn references_parse() {
 /// Each of [`SNIR_LOWERED`] is byte-equal in the product with the shader
 /// NIR path, the FAU words included.
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the shader NIR path's; checked by contract")]
+#[cfg_attr(not(mali_snir), ignore = "the shader NIR path's; checked by contract")]
 fn snir_lowered() {
     let mut bad = Vec::new();
     for name in SNIR_LOWERED {

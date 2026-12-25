@@ -66,7 +66,7 @@
 //! counter (`mali_ref::differences_but_cap`).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -232,7 +232,7 @@ fn g310_shapes_pinned() {
         let full = format!("deqp_vsloop_{name}");
         let r = mali_ref::Reference::load(&full);
         let got = mali_ref::compile_pair(&r.vs, &r.fs);
-        if cfg!(feature = "mali-shader-nir") && SNIR_EQUAL.contains(&name) {
+        if cfg!(mali_snir) && SNIR_EQUAL.contains(&name) {
             match got {
                 Ok(p) if mali_ref::differences_but_cap(&r, &p).is_empty() => {}
                 Ok(p) => moved.push(format!(

@@ -6,16 +6,18 @@
 // once and the packages of one build agree on it.
 
 /// Whether a `gpu-mali` build that names neither `mali-shader-nir` nor
-/// `mali-old-walks` takes the shader NIR path. Off: the path is opt-in, as
-/// before the alias existed. Turning it on is the default switch of issue
-/// #11251 (docs/notes/mali-shader-nir.md 7.4); the switch also has to take
-/// yakogl-shaderc-nir with `gpu-mali` in yakogl-shaderc-mali's Cargo.toml.
-const MALI_SNIR_DEFAULT: bool = false;
+/// `mali-old-walks` takes the shader NIR path. On: the path is the default
+/// of a Mali build (issue #11251, docs/notes/mali-shader-nir.md 7.4), and
+/// `mali-old-walks` is how a build keeps the old walks alone. yakogl-shaderc-mali
+/// takes yakogl-shaderc-nir with `gpu-mali` for it (its Cargo.toml), and the
+/// crates that take yakogl-shaderc-mali forward `gpu-mali` to it, so that its
+/// build script sees the same features as the library's.
+const MALI_SNIR_DEFAULT: bool = true;
 
 /// `cfg(mali_snir)`: the Mali's shader NIR compile path (online/mali/snir/)
 /// is in the link. On with `mali-shader-nir` (the path asked for by name,
 /// which wins over `mali-old-walks`), or in a `gpu-mali` build without
-/// `mali-old-walks` once [`MALI_SNIR_DEFAULT`] is on. `mali-old-walks` keeps
+/// `mali-old-walks` ([`MALI_SNIR_DEFAULT`]). `mali-old-walks` keeps
 /// a Mali build on the old walks alone (nir/, nir_fs/).
 fn mali_snir() {
     println!("cargo::rustc-check-cfg=cfg(mali_snir)");

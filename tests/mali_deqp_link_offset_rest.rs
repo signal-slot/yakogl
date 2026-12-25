@@ -52,7 +52,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -104,7 +104,7 @@ fn cond12_loads_at_mesa_s_offset() {
 
 /// conditionals.fragment.63 is refused at the link, naming `b`, on the old
 /// walks alone.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn cond63_is_refused_at_the_link() {
     let r = mali_ref::Reference::load("deqp_linkoff_cond63");
@@ -113,7 +113,7 @@ fn cond63_is_refused_at_the_link() {
 
 /// conditionals.fragment.63 on the shader NIR path: Mesa's program to the
 /// byte (`a`, `b`, `k` at 0, 4, 8, loaded as one `.v3`).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn cond63_matches_on_the_shader_nir_path() {
     mali_ref::assert_matches("deqp_linkoff_cond63");

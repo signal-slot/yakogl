@@ -28,7 +28,7 @@
 //! pins run only without it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -69,14 +69,14 @@ pinned! {
     pow_hp => "deqp_arith_op_exponential_pow_fs_highp";
 }
 
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const VS: &str = "attribute highp vec4 a_position; attribute highp vec4 a_in0; varying highp vec4 v_in0; \
                   void main() { gl_Position = a_position; v_in0 = a_in0; }";
 
 /// The fragment shader `body` makes with the highp varying `v_in0` is
 /// still refused (as a mix of precisions, or by a gap that stands before
 /// it): no words are made for it.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 fn refused(body: &str) {
     let fs = format!("varying highp vec4 v_in0; void main() {{ {body} }}");
     assert!(mali_ref::compile_pair(VS, &fs).is_err(), "compiled: {fs}");
@@ -88,7 +88,7 @@ fn refused(body: &str) {
 /// island's since plan #402 lower-mixprec-old, nir_fs/fold.rs `hp32_op`;
 /// `exp2` alone is not the island's.)
 #[test]
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 fn a_highp_reader_of_the_kernel_stays_refused() {
     refused(
         "highp float in0 = v_in0.z; highp float res = exp2(in0); res = res * 2.0; \
@@ -105,7 +105,7 @@ fn a_highp_reader_of_the_kernel_stays_refused() {
 /// deqp_highpfs_hp_sin_vec2 in tests/mali_deqp_highpfs.rs; a vector `exp2`
 /// has no rule, deqp_highpfs_hp_exp2_vec2.)
 #[test]
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 fn a_vector_kernel_stays_refused() {
     refused(
         "highp vec2 in0 = v_in0.wy; highp vec2 res = exp2(in0); \
@@ -117,7 +117,7 @@ fn a_vector_kernel_stays_refused() {
 /// programs (a highp reader of `exp2`'s result, a vector `exp2`) that the
 /// old walks refuse above. No Mesa reference of them is in the tree, so
 /// here they only compile.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn the_shader_nir_path_compiles_what_the_old_walks_refuse() {
     let vs = "attribute highp vec4 a_position; attribute highp vec4 a_in0; varying highp vec4 v_in0; \
