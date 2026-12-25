@@ -28,6 +28,11 @@ pub mod dw_mipi_dsi;
 /// armed (the RK3588's WDT0).
 #[cfg(any(feature = "rk3588", test))]
 pub mod dw_wdt;
+/// An EDID base block's detailed timings as [`crate::video::VideoMode`],
+/// for `samsung_dsim::mode_fit`. Host tests only until the imx8mn feature
+/// exists.
+#[cfg(test)]
+pub mod edid;
 /// The RK3588 Samsung HDMI/DP combo PHY (HDPTX) in HDMI TMDS mode.
 #[cfg(any(feature = "rk3588", test))]
 pub mod hdptx;
