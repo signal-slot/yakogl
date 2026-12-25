@@ -26,7 +26,8 @@
 //!   temporary more, within the hardware's 63;
 //! - mode 0 compiles the vertex shaders as the built row's own placement
 //!   does, word for word, with their z/w writes on the i.MX8MP's row and
-//!   with the vertex split applied on the ST row; a fragment shader
+//!   with the vertex split and the dp3/dp4 lowering applied on the ST row
+//!   (`profile::ChipProfile::dp_mul_mad`); a fragment shader
 //!   compiles under mode 11 as under mode 4;
 //! - the rewrite leaves an instruction that writes an output register as it
 //!   was and splits the same instruction on a temporary;
@@ -42,6 +43,7 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::build::{Builder, Dst, Src, RGROUP_TEMP};
+use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::zw_written;
@@ -103,6 +105,19 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs, back_edges: &mut [usize]) -> 
     let added = split_vs_encoded(&arena, &mut out, n, tmp, outputs, back_edges).expect("the split");
     out.truncate((n + added) * 4);
     (out, added)
+}
+
+/// The ST row's default dp3/dp4 lowering (`dp_split::lower_dp_encoded`)
+/// applied to `words` in the spare register `tmp`.
+fn lower(words: &[u32], tmp: u8) -> Vec<u32> {
+    let n = words.len() / 4;
+    let mut out = words.to_vec();
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
+    out.truncate((n + added) * 4);
+    out
 }
 
 /// Mode 11 is mode 4 (mode 3's literal placement and the fragment split)
@@ -280,13 +295,17 @@ fn under_mode_11_no_vertex_temporary_mul_or_mad_writes_z_or_w() {
         knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
 
         /* mode 0: the built row's own placement, word for word, unsplit
-         * on the i.MX8MP's row and split on the ST row (`vs_mul_zw_split`) */
+         * on the i.MX8MP's row and split (`vs_mul_zw_split`) and with its
+         * dp3/dp4 lowered (`dp_mul_mad`) on the ST row */
         assert!(temporary_zw_writers(&placed.0, placed.2) > 0, "{name}: mode {own} keeps a temporary z/w write");
-        if yakogl::vivante::profile::ACTIVE.vs_mul_zw_split {
+        let row = yakogl::vivante::profile::ACTIVE;
+        if row.vs_mul_zw_split {
             let (words, temps, outs) = &placed;
-            let (want, added) = split(words, u8::try_from(*temps).expect("a register number"), *outs, &mut []);
+            let tmp = u8::try_from(*temps).expect("a register number");
+            let (want, added) = split(words, tmp, *outs, &mut []);
             assert!(added > 0, "{name}");
-            assert_eq!(zero, (want, temps + 1, *outs), "{name}: mode 0 is mode {own}'s compile, split");
+            let want = if row.dp_mul_mad { lower(&want, tmp) } else { want };
+            assert_eq!(zero, (want, temps + 1, *outs), "{name}: mode 0 is mode {own}'s compile, split and lowered");
         } else {
             assert_eq!(zero, placed, "{name}: mode 0 is mode {own}'s compile");
             assert!(temporary_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 keeps a temporary z/w write");

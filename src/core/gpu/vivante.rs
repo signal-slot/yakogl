@@ -116,6 +116,13 @@ pub const FS_ZW_SPLIT: bool = profile::ACTIVE.fs_mul_zw_split;
 /// `shaderc::online::codegen`).
 pub const VS_ZW_SPLIT: bool = profile::ACTIVE.vs_mul_zw_split;
 
+/// Whether the built part's shaders, both stages, compute every `dp3` and
+/// `dp4` as a `mul`/`mad` chain in lane x
+/// ([`profile::ChipProfile::dp_mul_mad`]): false on the i.MX8MP's GC7000UL,
+/// true on the STM32MP257F (`vivante-st`). The online compile takes it as its
+/// default (`knobs_lane_z::dp_mul_mad`, read by `shaderc::online::codegen`).
+pub const DP_MUL_MAD: bool = profile::ACTIVE.dp_mul_mad;
+
 /// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
 pub const fn line_width_range_of(p: &profile::ChipProfile) -> [f32; 2] {
     p.line_width_range

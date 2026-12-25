@@ -22,7 +22,10 @@
 //!   every write of an output register is the one of the unsplit compile,
 //!   and each program is the unsplit constant-file compile (the literal arm
 //!   2, the ST row's vertex compile before this default) with the vertex
-//!   split applied and one temporary more: the default changed nothing else;
+//!   split applied, then the row's dp3/dp4 lowering
+//!   (`profile::ChipProfile::dp_mul_mad`, pinned in
+//!   tests/vivante_st_r1_default.rs) in the same spare register, and one
+//!   temporary more: the default changed nothing else;
 //! - a non-ST build: the default is the GC7000UL's own unsplit compile (the
 //!   literal arm 1, f20 immediates), with its temporary z/w writes as before,
 //!   word for word.
@@ -36,6 +39,7 @@
 #![cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 
 use yakogl::shaderc::online::arena::Arena;
+use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::zw_written;
@@ -92,6 +96,20 @@ fn split((words, temps, outputs): &Compiled) -> Compiled {
     assert!(added > 0, "the program has a temporary mul or mad that writes z or w");
     out.truncate((n + added) * 4);
     (out, temps + 1, *outputs)
+}
+
+/// The ST row's dp3/dp4 lowering (`dp_split::lower_dp_encoded`) applied to a
+/// split compile, in the split's spare register (the count before it).
+fn lowered((words, temps, outputs): Compiled) -> Compiled {
+    let n = words.len() / 4;
+    let mut out = words;
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let tmp = u8::try_from(temps - 1).expect("a register number");
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
+    out.truncate((n + added) * 4);
+    (out, temps, outputs)
 }
 
 #[test]
@@ -232,7 +250,8 @@ fn the_default_compile_splits_vertex_shaders_on_the_st_row_only() {
                 output_writes(&unsplit.0, unsplit.2),
                 "{name}: the outputs' writes are as they were"
             );
-            assert_eq!(default, split(&unsplit), "{name}: the ST default is arm {own}'s compile, split");
+            let want = if profile::ACTIVE.dp_mul_mad { lowered(split(&unsplit)) } else { split(&unsplit) };
+            assert_eq!(default, want, "{name}: the ST default is arm {own}'s compile, split and lowered");
             assert!(*temps <= 63, "{name}: {temps} temporaries");
         } else {
             assert_eq!(default, unsplit, "{name}: the i.MX8MP default is its own unsplit compile, word for word");

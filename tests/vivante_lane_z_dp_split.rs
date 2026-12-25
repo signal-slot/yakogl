@@ -20,7 +20,8 @@
 //!   mode-4 program with the dot-product split applied, in the same spare
 //!   register;
 //! - mode 0 is the built row's own compile, untouched by the dot-product
-//!   split; a fragment shader without a dot product and a vertex shader
+//!   split (on the ST row with its `mul`/`mad` split and its dp3/dp4
+//!   lowering, `profile::ChipProfile::dp_mul_mad`); a fragment shader without a dot product and a vertex shader
 //!   with one compile under mode 10 exactly as under mode 4;
 //! - the rewritten instructions compute what the original computed (the
 //!   test evaluates `dp2`/`dp3`/`dp4` and `mov` over generated instructions:
@@ -39,7 +40,7 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::build::{Builder, Dst, Src, RGROUP_TEMP, RGROUP_UNIFORM_0};
-use yakogl::shaderc::online::vivante::dp_split::{dp_zw_written, split_dp_encoded};
+use yakogl::shaderc::online::vivante::dp_split::{dp_zw_written, lower_dp_encoded, split_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::zw_split::{split_zw_encoded, zw_written};
 use yakogl::shaderc::online::vivante::{decode, encode};
@@ -52,6 +53,24 @@ fn decoded(words: &[u32]) -> Vec<Instr> {
 /// How many dot products of a program write lane z or w.
 fn dp_writers(words: &[u32]) -> usize {
     decoded(words).iter().filter(|i| dp_zw_written(i) != 0).count()
+}
+
+/// How many `dp3`s and `dp4`s a program has.
+fn wide_dots(words: &[u32]) -> usize {
+    decoded(words).iter().filter(|i| matches!(i.op().name, "dp3" | "dp4")).count()
+}
+
+/// The ST row's default dot-product lowering (`dp_split::lower_dp_encoded`)
+/// applied to `words` with `tmp` as the spare register.
+fn lower(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
+    let n = words.len() / 4;
+    let mut out = words.to_vec();
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
+    out.truncate((n + added) * 4);
+    (out, added)
 }
 
 /// How many `mul`s and `mad`s of a program write lane z or w.
@@ -230,14 +249,23 @@ fn under_mode_10_no_fragment_dot_product_writes_z_or_w() {
         let (four, temps4) = compile_under(knob::LANE_Z_FS_ZW_SPLIT, fs, text);
         let (ten, temps10) = compile_under(knob::LANE_Z_FS_DP_SPLIT, fs, text);
 
-        /* mode 0: the built row's own compile, the dot products untouched */
-        if yakogl::vivante::profile::ACTIVE.fs_mul_zw_split {
-            let (want, added) = split_mul(&placed, u8::try_from(temps_own).expect("a register number"));
-            assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added > 0)), "{name}: mode 0");
+        /* mode 0: the built row's own compile, untouched by the dot-product
+         * split; on the ST row split and with its dp3/dp4 lowered
+         * (`profile::ChipProfile::dp_mul_mad`, tests/vivante_st_r1_default.rs) */
+        let row = yakogl::vivante::profile::ACTIVE;
+        if row.fs_mul_zw_split {
+            let tmp = u8::try_from(temps_own).expect("a register number");
+            let (split, added) = split_mul(&placed, tmp);
+            let (want, lowered) = if row.dp_mul_mad { lower(&split, tmp) } else { (split, 0) };
+            assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added + lowered > 0)), "{name}: mode 0");
         } else {
             assert_eq!((&zero, temps0), (&placed, temps_own), "{name}: mode 0");
         }
-        assert_eq!(dp_writers(&zero) > 0, in_zw, "{name}: mode 0 keeps its dot products where they were");
+        if row.dp_mul_mad {
+            assert_eq!(wide_dots(&zero), 0, "{name}: the ST row's mode 0 keeps no dp3/dp4");
+        } else {
+            assert_eq!(dp_writers(&zero) > 0, in_zw, "{name}: mode 0 keeps its dot products where they were");
+        }
 
         /* mode 4 has such a dot product; mode 10 none, and no mul or mad */
         assert_eq!(dp_writers(&four) > 0, in_zw, "{name}: mode 4, a dot product that writes z or w");

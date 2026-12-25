@@ -528,10 +528,12 @@ pub fn assemble_from_ir_named<'s>(
      * two instructions for one; a program both splits touch stays within
      * three times its length, as the two touch different instructions). */
     let dp_split = stage == alloc::Stage::Fragment && crate::vivante::knobs_lane_z::fs_dp_split();
-    /* The lane-z knob's mode 12 (`dp-mul-mad`, a test mode): after the
-     * splits, every `dp3` and `dp4` of either stage is a `mul`/`mad` chain
-     * in lane x (`vivante::dp_split::lower_dp_encoded`, up to five
-     * instructions for one; it touches no instruction the splits touch). */
+    /* The dot-product lowering (`vivante::knobs_lane_z::dp_mul_mad`: the
+     * profile's `dp_mul_mad`, on the ST row only, or the lane-z knob's mode
+     * 12, `dp-mul-mad`): after the splits, every `dp3` and `dp4` of either
+     * stage is a `mul`/`mad` chain in lane x
+     * (`vivante::dp_split::lower_dp_encoded`, up to five instructions for
+     * one; it touches no instruction the splits touch). */
     let dp_lower = crate::vivante::knobs_lane_z::dp_mul_mad();
     let room = if dp_lower {
         4 * super::vivante::dp_split::DP_MUL_MAD_LINES
@@ -643,10 +645,10 @@ pub fn assemble_from_ir_named<'s>(
         (words, kept, zw_temp)
     };
 
-    /* Mode 12's dot-product lowering, both stages, after the splits (the
-     * vertex split, which mode 12 has, has moved the program to its room
-     * of five times the length): in the same spare register, the first
-     * above the allocator's count, counted once. */
+    /* The dot-product lowering (the ST row's default, or mode 12), both
+     * stages, after the splits (the vertex split, which both have, has
+     * moved the program to its room of five times the length): in the same
+     * spare register, the first above the allocator's count, counted once. */
     let (kept, zw_temp) = if dp_lower {
         let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
         let added = super::vivante::dp_split::lower_dp_encoded(scratch, words, kept, tmp, back_edges)?;

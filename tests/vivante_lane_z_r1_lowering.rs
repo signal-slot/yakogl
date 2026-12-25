@@ -15,14 +15,18 @@
 //!
 //! Pinned here:
 //!
-//! - only mode 12 lowers the dot products; it is mode 11 for the literal
-//!   placement and both splits, and writes no other state;
+//! - mode 12 lowers the dot products on every row, and so does the ST row's
+//!   default (`profile::ChipProfile::dp_mul_mad`, pinned word for word in
+//!   tests/vivante_st_r1_default.rs); the literal arms 1-3 and the split
+//!   modes 4, 10, 11 and 13 do not on any row; mode 12 is mode 11 for the
+//!   literal placement and both splits, and writes no other state;
 //! - under mode 12 no fragment and no vertex shader of the R1 shapes keeps
 //!   a `dp3` or `dp4` (mode 11 keeps them), no `mul`/`mad` of the lowering
 //!   writes a lane but x, and the program is the mode-11 program with the
 //!   lowering applied in the first register above the allocator's count;
-//! - mode 0 (every profile's default) keeps its dot products, and on the
-//!   fragment side is the built row's own compile; a shader without a
+//! - mode 0 keeps its dot products on the i.MX8MP's row, where it is the
+//!   row's own compile, and keeps none on the ST row, where the fragment
+//!   program is the row's own compile split and lowered; a shader without a
 //!   `dp3`/`dp4` compiles under mode 12 as under mode 11;
 //! - the lowered instructions compute what the dot product computed
 //!   (generated `dp3`/`dp4` over every write mask, swizzles, negate,
@@ -82,12 +86,17 @@ fn split_mul(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
     (out, added)
 }
 
-/// Only mode 12 lowers the dot products; it is mode 11 otherwise.
+/// Mode 12 lowers the dot products on every row, the modes that compile as
+/// mode 0 as the built row does; it is mode 11 otherwise.
 #[test]
 fn only_mode_12_lowers_dot_products_and_it_is_mode_11_otherwise() {
     assert_eq!(knob::LANE_Z_DP_MUL_MAD, 12);
-    for m in [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, i32::MAX] {
+    let row = yakogl::vivante::profile::ACTIVE.dp_mul_mad;
+    for m in [1, 2, 3, 4, 10, 11, 13] {
         assert!(!knob::dp_mul_mad_for(m), "mode {m} leaves the dot products where they are");
+    }
+    for m in [-1, 0, 5, 6, 7, 8, 9, 14, i32::MAX] {
+        assert_eq!(knob::dp_mul_mad_for(m), row, "mode {m} lowers the dot products as the built row does");
     }
     let (m11, m12) = (knob::LANE_Z_VS_ZW_SPLIT, knob::LANE_Z_DP_MUL_MAD);
     assert!(knob::dp_mul_mad_for(m12));
@@ -108,7 +117,8 @@ fn only_mode_12_lowers_dot_products_and_it_is_mode_11_otherwise() {
     let eleven = (knob::f20_literals(), knob::s20_literals(), knob::fs_zw_split(), knob::vs_zw_split());
     assert!(!knob::dp_mul_mad());
     knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
-    assert!(lowers && !knob::dp_mul_mad());
+    assert!(lowers);
+    assert_eq!(knob::dp_mul_mad(), row, "mode 0 lowers on the ST row only");
     assert_eq!(twelve, eleven, "mode 12 is mode 11 for selection and the splits");
 }
 
@@ -117,15 +127,16 @@ fn only_mode_12_lowers_dot_products_and_it_is_mode_11_otherwise() {
 #[test]
 fn the_c_setter_accepts_mode_12() {
     use knob::gc_debug_set_lane_z_literals as set;
+    let row = yakogl::vivante::profile::ACTIVE.dp_mul_mad;
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE);
-    assert!(!knob::dp_mul_mad());
+    assert_eq!(knob::dp_mul_mad(), row);
     assert_eq!(set(knob::LANE_Z_DP_MUL_MAD), knob::LANE_Z_LITERALS_PROFILE);
     assert_eq!(knob::mode(), 12);
     assert!(knob::dp_mul_mad() && knob::fs_zw_split() && knob::vs_zw_split());
     assert_eq!(set(knob::LANE_Z_VS_ZW_SPLIT), knob::LANE_Z_DP_MUL_MAD);
     assert!(!knob::dp_mul_mad());
     assert_eq!(set(knob::LANE_Z_LITERALS_PROFILE), knob::LANE_Z_VS_ZW_SPLIT);
-    assert!(!knob::dp_mul_mad());
+    assert_eq!(knob::dp_mul_mad(), row);
 }
 
 /// dEQP-GLES2 constant_expressions.builtin_functions.geometric
@@ -281,12 +292,16 @@ fn under_mode_12_no_shader_keeps_a_dp3_or_dp4() {
         let (eleven, temps11) = compile_under(knob::LANE_Z_VS_ZW_SPLIT, stage, text);
         let (twelve, temps12) = compile_under(knob::LANE_Z_DP_MUL_MAD, stage, text);
 
-        /* mode 0, every profile's default: the dot products stay */
-        assert!(wide_dots(&zero) > 0, "{name}: mode 0 keeps its dp3/dp4");
+        /* mode 0: the dot products stay on the i.MX8MP's row; the ST row
+         * lowers them (its vertex words are pinned in
+         * tests/vivante_st_r1_default.rs) */
+        assert_eq!(wide_dots(&zero) > 0, !row.dp_mul_mad, "{name}: mode 0 keeps its dp3/dp4 off the ST row only");
         if stage == fs {
             if row.fs_mul_zw_split {
-                let (want, added) = split_mul(&placed, u8::try_from(temps_own).expect("a register number"));
-                assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added > 0)), "{name}: mode 0");
+                let tmp = u8::try_from(temps_own).expect("a register number");
+                let (split, added) = split_mul(&placed, tmp);
+                let (want, lowered) = if row.dp_mul_mad { lower(&split, tmp, &mut []) } else { (split, 0) };
+                assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added + lowered > 0)), "{name}: mode 0");
             } else {
                 assert_eq!((&zero, temps0), (&placed, temps_own), "{name}: mode 0");
             }

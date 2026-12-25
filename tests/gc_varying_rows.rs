@@ -680,11 +680,14 @@ fn load_balancing(num_out: u32) -> u32 {
 
 /// The fragment shader that reads all fourteen: seven rows in every count
 /// the hardware is told, and nine fragment temporaries; fourteen rows and
-/// sixteen without packing.
+/// sixteen without packing. The ST row computes the shader's dot products
+/// as `mul`/`mad` chains in one spare temporary more
+/// (`vivante::profile::ChipProfile::dp_mul_mad`).
 #[test]
 fn the_line_program_moves_seven_rows_not_fourteen() {
     let _g = context();
-    for (packed, rows, fs_temps) in [(true, 7u32, 9u32), (false, 14, 16)] {
+    let spare = u32::from(yakogl::vivante::profile::ACTIVE.dp_mul_mad);
+    for (packed, rows, fs_temps) in [(true, 7u32, 9 + spare), (false, 14, 16 + spare)] {
         let (seen, w) = draw(program(SUM_FS, packed));
         let what = if packed { "packed" } else { "unpacked" };
         assert_eq!(seen.vs_rows as u32, rows, "{what}: the vertex shader's varying rows");
