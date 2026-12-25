@@ -185,8 +185,9 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         }
         /* a sampler split out of a structure (from_ir/tex.rs): Mesa's
          * variable here is the structure, which is no 1D array of the
-         * member (:203-206); an array of structures is read whole or
-         * refused before (tex.rs `struct_read_whole`) */
+         * member (:203-206); an array of structures of samplers only is
+         * read whole or refused before (tex.rs `struct_read_whole`), one
+         * holding values too is resized with its structure below */
         if var.name.starts_with(super::lower_samplers::SPLIT_PREFIX) {
             continue;
         }
@@ -211,6 +212,28 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         ty.array = max;
         ty.unsized_array = max == 0;
         progress = true;
+    }
+    /* a sampler split out of an array of structures holding values too
+     * (from_ir/tex.rs `member_of`): Mesa splits it after the link, an
+     * array of the length its structure array has now
+     * (gl_nir_lower_samplers_as_deref.c `remove_struct_derefs_prep`,
+     * :94-101, reads the resized `deref_var`) */
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = *sh.var(v);
+        if var.mode != mode::UNIFORM || var.ty.array == 0 {
+            continue;
+        }
+        let Some(root) = super::lower_samplers::split_root(var.name) else { continue };
+        let Some(len) = (0..sh.num_vars()).map(VarId).find_map(|x| {
+            let x = sh.var(x);
+            (x.mode == mode::UNIFORM && x.name == root && x.ty.holds_struct() && x.ty.array != 0).then_some(x.ty.array)
+        }) else {
+            continue;
+        };
+        if len != var.ty.array {
+            sh.var_mut(v).ty.array = len;
+            progress = true;
+        }
     }
     if progress {
         /* the deref_list of each variable (:259-266): the `deref_var`s its
