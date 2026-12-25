@@ -614,7 +614,9 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `tools/cts/cts-common.sh pi5 build`). The texture path and the
   `gl_FragCoord` y words are on main and no scene is refused wholesale for
   either. The scenes that did not draw right at that slice, and the commits that
-  fixed their causes, are named under item 13. One
+  fixed their causes, are named under item 13; the board slice
+  `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c` confirms the `desktop`
+  memory and the `shadow`/`refract` compare-code fixes. One
   `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
   and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
@@ -625,7 +627,7 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What still does not
   draw right, by cause:
-  - **Fixed on the host, not yet on the board**: the two causes first named
+  - **Fixed, confirmed on the board**: the two causes first named
     here are removed on main. `shadow` and `refract`: `texglue71` refused
     compare code 0x18 (the fixed-point-depth bit with compare off) for a
     `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture; it now accepts it
@@ -633,8 +635,13 @@ it does not read) names every non-pass as an expected refusal: no new cause.
     stored (`db86eea88`). `desktop`: texture copies of one storage were never
     marked dead, so the tiled-copy budget filled; a new copy now marks the
     older ones dead (`d44284cc9`). The slice above was made before these
-    commits and still shows both causes; the GM slice from a commit that
-    contains them replaces it as the evidence of what draws.
+    commits and still shows both causes. The GM slice
+    `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c`, run on the Pi 5 from a
+    commit that contains them, confirms both fixed on the board: `desktop`
+    no longer runs out of GPU memory, and `shadow` and `refract` print no
+    compare-code refusal. It is the evidence of what draws; its README names
+    the scenes that did not pass (none) and the Laplacian `effect2d` scene
+    that stays mostly black by construction.
   - **Canvas-init clear error**: the `GL_INVALID_FRAMEBUFFER_OPERATION`
     (`0x506` in `glClear`) once per scene is still open; no commit removes
     it and it does not block a draw.
