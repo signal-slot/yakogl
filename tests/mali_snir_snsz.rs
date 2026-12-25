@@ -6,14 +6,16 @@
 //!
 //! They are float-argument and swizzle shapes with no matrix of their own.
 //! The references were made for the refusal in
-//! src/shaderc/online/nir/from_ir/glsl_ir.rs (line 450, `SITE`): a grafted
-//! local read by a matrix product. Four now compile to Mesa's words.
+//! src/shaderc/online/nir/from_ir/glsl_ir.rs (`SITE`): a grafted local read
+//! by a matrix product. It misfired on a local read once in a later local's
+//! right-hand side when the later local is numbered first (an inlined
+//! call's `retval` read by `float g = func(f);`, a struct's field read by
+//! `int S = S(in0).val;`): the grafts are now marked in the order of the
+//! locals' stores, so the later graft nests the earlier one.
 //!
-//! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
-//!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program at the site named (the
-//!   refusal text as it is now); the product refuses it at the gap it
-//!   names, or, with no gap named, gives Mesa's words.
+//! [`LOWERED`]: the path compiles the program to Mesa's words, and the
+//! product is byte-equal to the reference in every region. No program is
+//! refused any more; a reference the path no longer lowers fails.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -30,34 +32,17 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const SITE: &str = "glsl_to_nir: a grafted local read by a matrix product";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] =
-    &["deqp_snsz_exp_fs21", "deqp_snsz_swizzle_fs21", "deqp_snsz_texture_fs21", "deqp_snsz_trig_fs21"];
-
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words (the vertex's
-    /// varying words differ: FMA.f32 against Mesa's fp16 FADD).
-    Differs,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Product,
-}
-
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsz_arrarg_local_in_float_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsz_const_float_fs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsz_const_in_float_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsz_in_float_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsz_in_lowp_float_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsz_scope_struct_vs", path: SITE, product: Product::Equal },
+const LOWERED: &[&str] = &[
+    "deqp_snsz_arrarg_local_in_float_fs",
+    "deqp_snsz_const_float_fs",
+    "deqp_snsz_const_in_float_vs",
+    "deqp_snsz_exp_fs21",
+    "deqp_snsz_in_float_vs",
+    "deqp_snsz_in_lowp_float_vs",
+    "deqp_snsz_scope_struct_vs",
+    "deqp_snsz_swizzle_fs21",
+    "deqp_snsz_texture_fs21",
+    "deqp_snsz_trig_fs21",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -98,11 +83,6 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -117,30 +97,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -173,7 +129,7 @@ fn the_tables_name_every_reference_once() {
         .filter(|n| n.starts_with("deqp_snsz_"))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
+    let mut named: Vec<String> = LOWERED.iter().map(|n| n.to_string()).collect();
     named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsz_* reference once");
+    assert_eq!(named, on_disk, "LOWERED names each deqp_snsz_* reference once");
 }
