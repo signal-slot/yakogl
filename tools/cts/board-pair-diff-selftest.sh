@@ -6,7 +6,7 @@
 # in $TMPDIR (no git history, no board): the default and --tsv columns, the
 # --triples form (case, B, A) that imx95-g310-cause.py reads, the newest
 # slice winning per case, a listed=notpass view reading a missing case as
-# Pass, --variant-a, --commit-a/--commit-b, --mustpass, and the refusals.
+# Pass, --variant-a, --commit-a/--commit-b, --mustpass, --slice-a/--slice-b on the\n# fixture slices of tools/cts/testdata/board-pair-diff, and the refusals.
 #
 #   tools/cts/board-pair-diff-selftest.sh
 #
@@ -93,6 +93,28 @@ e=$(python3 -I "$T" --a ok3572 --set gles2 2>&1); rc=$?
 chk "a missing --b: exit 2" '[ $rc = 2 ]'
 e=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --triples --tsv 2>&1); rc=$?
 chk "--triples with --tsv: exit 2" '[ $rc = 2 ]'
+
+# --slice-a/--slice-b on fixture slices (two ok3572 slices of one commit, one t6 slice)
+FX=$HERE/testdata/board-pair-diff
+fxd() { python3 -I "$T" --a ok3572 --b t6 --set gles2 --log "$FX" --mustpass "$FX/mp.txt" --tsv "$@" 2>&1; }
+s0=$(fxd 2>/dev/null)
+chk "without --slice-a both fixture slices count (p.x, p.y, p.z differ)" 'grep -q "^p.x" <<<"$s0" && grep -q "^p.z" <<<"$s0"'
+s1=$(fxd --slice-a 2026-12-11-ok3572-gles2-11111111-one 2>/dev/null)
+chk "--slice-a by name: only that slice's cases" 'grep -q "^p.x" <<<"$s1" && grep -q "^p.y" <<<"$s1" && ! grep -q "^p.z" <<<"$s1"'
+s2=$(fxd --slice-a "$FX/2026-12-11-ok3572-gles2-11111111-two/" 2>/dev/null)
+chk "--slice-a by path (trailing slash): only that slice's cases" 'grep -q "^p.z" <<<"$s2" && ! grep -q "^p.x" <<<"$s2"'
+s3=$(fxd --slice-a 2026-12-11-ok3572-gles2-11111111-one --slice-a 2026-12-11-ok3572-gles2-11111111-two 2>/dev/null)
+chk "--slice-a repeated: the union of the named slices" 'grep -q "^p.x" <<<"$s3" && grep -q "^p.z" <<<"$s3"'
+s4=$(fxd --slice-a 2026-12-11-ok3572-gles2-11111111-one --commit-a 2222 2>&1); rc=$?
+chk "--slice-a with a --commit-a that excludes it: intersection is empty, exit 1" '[ $rc = 1 ]'
+s5=$(fxd --slice-a 2026-12-11-ok3572-gles2-11111111-one --commit-a 1111 2>/dev/null)
+chk "--slice-a with a matching --commit-a: still that slice only" 'grep -q "^p.x" <<<"$s5" && ! grep -q "^p.z" <<<"$s5"'
+s6=$(fxd --slice-b 2026-12-10-t6-gles2-11111111 2>/dev/null)
+chk "--slice-b names board B's slice; the default view is unchanged" '[ "$s6" = "$s0" ]'
+s7=$(fxd --slice-a nosuch-slice 2>&1); rc=$?
+chk "--slice-a naming no slice of the board: exit 1, named" '[ $rc = 1 ] && grep -q "nosuch-slice" <<<"$s7"'
+s8=$(fxd --slice-a 2026-12-10-t6-gles2-11111111 2>&1); rc=$?
+chk "--slice-a naming the other board's slice: exit 1" '[ $rc = 1 ]'
 
 checks_end || fail=1
 echo "board-pair-diff-selftest: $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
