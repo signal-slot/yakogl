@@ -674,7 +674,8 @@ What follows:
 The whole-tree run of plan #349 ran rows 22-38 of
 `tools/cts/am62p-gles3-tree.txt` (the old images 20 and 21: the
 `texture.filtering.3d` `formats` and `sizes` cases) on the Verdin AM62P from
-images built from `ff166d68`. Settings: `uboot-mmc`, the GLES3 mustpass list,
+images built from `ff166d68` (`ff166d684d6948ca86848748179746f3252a929d`, the commit
+line of every slice). Settings: `uboot-mmc`, the GLES3 mustpass list,
 `RUN_BOUND=900`, `RETURN_BOUND=240`, console-file mode. No
 `DEQP_PVR_NATIVE_3D` was set: every console prints `deqp: pvr_native_3d=1
 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)`, so this is the
