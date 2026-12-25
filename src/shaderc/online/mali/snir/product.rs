@@ -387,23 +387,49 @@ fn slot_varying(
 
 /// The mediump and lowp uniforms of a stage (the fp16 storage of
 /// `LowerPrecisionFloat16Uniforms`, as the measures take them:
-/// from_ir_tests.rs `fp16_names`).
+/// from_ir_tests.rs `fp16_names`): their names alone, each as its length
+/// in two bytes and its bytes. The stage's parse, which the names are read
+/// from, is given back (a run holds both stages' lists through all its
+/// steps).
 struct Fp16<'a> {
-    decls: &'a [reflect::UniformDecl<'a>],
+    names: &'a [u8],
 }
 
 impl<'a> Fp16<'a> {
     fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
+        use crate::shaderc::online::ast::Precision;
         let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
+        let mark = a.used();
         let src = core::str::from_utf8(glsl).ok()?;
         let src = a.alloc_str(src).ok()?;
         let d = reflect::interface(a, st, src).ok()?;
-        Some(Fp16 { decls: d.uniforms })
+        let fp16 = |u: &&reflect::UniformDecl<'_>| matches!(u.precision, Precision::Medium | Precision::Low);
+        let bytes = d.uniforms.iter().filter(fp16).map(|u| 2 + u.name.len()).sum();
+        let names = a.alloc_filled(bytes, 0u8).ok()?;
+        let mut at = 0;
+        for u in d.uniforms.iter().filter(fp16) {
+            let n = u.name.len();
+            names[at..at + 2].copy_from_slice(&u16::try_from(n).ok()?.to_le_bytes());
+            names[at + 2..at + 2 + n].copy_from_slice(u.name.as_bytes());
+            at += 2 + n;
+        }
+        // SAFETY: the source's copy and the parse are not read again; the
+        // names were copied out of them.
+        let names = unsafe { a.keep_only(mark, names) };
+        Some(Fp16 { names })
     }
 
     fn has(&self, name: &str) -> bool {
-        use crate::shaderc::online::ast::Precision;
-        self.decls.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
+        let mut rest = self.names;
+        while let [a, b, tail @ ..] = rest {
+            let n = usize::from(u16::from_le_bytes([*a, *b]));
+            let Some((this, next)) = tail.split_at_checked(n) else { return false };
+            if this == name.as_bytes() {
+                return true;
+            }
+            rest = next;
+        }
+        false
     }
 }
 
@@ -445,15 +471,14 @@ fn front<'a>(
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
 /// pipeline_tests.rs `translated_at_ssa`). The translation keeps the
 /// instruction table at the arena's far end, where it grows in place
-/// (`Shader::instrs_to_far_end`); with `keep_far` it stays there, for the
-/// run's own stage, whose passes grow it further; otherwise it is given
-/// back, for the other stage's translation.
+/// (`Shader::instrs_to_far_end`), and it stays there: for the run's own
+/// stage, whose passes grow it further, and for the other stage until its
+/// passes ahead of the link are done ([`ahead_of_link`]).
 fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
     bound: Option<&'a [Option<u8>]>,
-    keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
@@ -467,23 +492,46 @@ fn at_ssa<'r, 'a>(
     let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
+    /* the translation's and the two passes' dead entries go before the
+     * tables are packed (most of what the translation made: a value it
+     * builds per reader and removes again) */
+    sh.sweep();
     // SAFETY: the two passes return no data of their own.
     unsafe { sh.compact(mark) }?;
-    if !keep_far {
-        sh.instrs_from_far_end()?;
-    }
     Ok(sh)
 }
+
+/// The other stage of a run, just translated ([`at_ssa`]), through the
+/// link's first `gl_nir_opts` before the run's own stage is translated
+/// (`pipeline::link_opts_ahead`): the loop removes most of a translated
+/// shader, and while the shader is the arena's top each pass packs it
+/// (`Shader::compact_mark`), so the second translation, a run's deepest
+/// step, works above a shader of a few hundred instructions instead of
+/// one of thousands. The far end then goes back for that translation.
+///
+/// The loop's refusal is the inner result: the link met it after the
+/// run's own stage's steps, so [`run`] reports it where the link did.
+fn ahead_of_link(sh: &mut Shader) -> R<R<()>> {
+    let r = pipeline::link_opts_ahead(sh, ARCH);
+    sh.instrs_from_far_end()?;
+    Ok(r)
+}
+
+/// `pan_arch` of the product's GPUs (Valhall, the Mali-G310 and G610).
+const ARCH: u32 = 10;
 
 /// The varying precisions a translated shader declares at the temporary
 /// places: the vertex shader's outputs (location, first component,
 /// precision), or the fragment shader's inputs (location, precision)
-/// (pipeline_tests.rs `shader_precisions`).
-fn precisions<'a>(sh: &Shader, m: u32, a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+/// (pipeline_tests.rs `shader_precisions`). Into `room`, which the caller
+/// allocated before the shader was translated, so that the shader stays
+/// the arena's top; a shader with more varying variables than `room`
+/// holds gets a list of its own.
+fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();
-    let out = a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)?;
+    let out = if n <= room.len() { &mut room[..n] } else { a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)? };
     for (o, v) in out.iter_mut().zip((0..sh.num_vars()).map(of).filter(hit)) {
         *o = (v.location as u8, v.location_frac, v.precision);
     }
@@ -510,29 +558,52 @@ fn run<'a>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    /* the run's own stage last: it keeps the far end for its passes
-     * (`at_ssa`) until the back end, when the other stage has used it */
-    let (mut vsh, mut fsh) = match which {
+    /* the precision lists' room, before the shaders */
+    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
+    /* the other stage first, through its passes ahead of the link; the
+     * run's own stage last: it keeps the far end for its passes until the
+     * back end. The precisions are the `ssa` point's */
+    let (mut vsh, mut fsh, vs_prec, fs_prec3, ahead) = match which {
         Which::Vertex(_) => {
-            let fsh = at_ssa(&fm, &vm, &fp16f, None, false, a)?;
-            (at_ssa(&vm, &fm, &fp16v, bound, true, a)?, fsh)
+            let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            let ahead = ahead_of_link(&mut fsh)?;
+            let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
         Which::Fragment => {
-            let vsh = at_ssa(&vm, &fm, &fp16v, bound, false, a)?;
-            (vsh, at_ssa(&fm, &vm, &fp16f, None, true, a)?)
+            let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            let ahead = ahead_of_link(&mut vsh)?;
+            let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
     };
-    let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;
-    let fs_prec3 = precisions(&fsh, mode::SHADER_IN, a)?;
-    let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
+    /* a list of its own (`precisions`) may be longer than the room */
+    let fs_prec = match fs_prec.get_mut(..fs_prec3.len()) {
+        Some(room) => room,
+        None => a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?,
+    };
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);
     }
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
     match which {
         Which::Vertex(variant) => {
-            let bindings =
-                pipeline::vertex_and_samplers(&mut vsh, Some(&mut fsh), variant, &Options { arch: 10, link }, None)?;
+            /* a fragment shader refused ahead of the link is one refused
+             * before the link (vs.rs `vertex_and_samplers`): the vertex
+             * shader links alone, and where that needs the fragment
+             * shader the program's refusal is the fragment shader's */
+            let fs = if ahead.is_ok() { Some(&mut fsh) } else { None };
+            let linked = pipeline::vertex_and_samplers(&mut vsh, fs, variant, &Options { arch: ARCH, link }, None);
+            let bindings = match (linked, ahead) {
+                (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Err(e)) => return Err(e),
+                (r, _) => r?,
+            };
             /* the uniform block's words by the old front end's module, as
              * the measures map them (select_tests.rs `variant_of`) */
             let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -582,7 +653,14 @@ fn run<'a>(
             })
         }
         Which::Fragment => {
-            let opts = FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
+            /* a vertex shader refused ahead of the link: the link met its
+             * refusal after the fragment shader's own steps up to the link,
+             * whose refusal comes first */
+            if let Err(e) = ahead {
+                pipeline::fragment_at_link(&mut fsh, &link)?;
+                return Err(e);
+            }
+            let opts = FragmentOptions { arch: ARCH, link, nr_cbufs_for_fragcolor: 1 };
             let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
             let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]), |location| {
                 slot_varying(location, &linked.origins, &placement, places, &vm, &fm)
