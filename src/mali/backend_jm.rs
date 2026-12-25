@@ -17,7 +17,13 @@
 //! G/pan_cmdstream.c:2556-2570). Its end is jm's ([`Jm::end_frame`]) and
 //! its kick an [`OsalMaliJobKick`]: the vertex/tiler chain's first job and
 //! the fragment job, which the OSAL submits in that order
-//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230).
+//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230). A block that does not
+//! fit the frame's data or varyings grows that pool by a chunk, as Mesa's
+//! pools take another BO; a frame whose room its draws have spent (every
+//! chunk a pool chains taken, or the descriptors full) is submitted and
+//! its next draw goes on in a frame that starts from its image, as on
+//! arch 10. Mesa's pools chain any number of BOs, so Mesa never splits
+//! such a frame: the pictures are the same, the kicks are two.
 //!
 //! A draw's programs are the program glLinkProgram compiled for the GPU
 //! (feature `mali-bifrost`: the Bifrost compile,
@@ -132,8 +138,8 @@ struct JmFrame {
     vary: PoolTop,
     frame: JmOpen,
     key: TargetKey,
-    /// The draws' target (read by the arch-7 compile's draws).
-    #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+    /// The draws' target (the arch-7 compile's draws read it, and a
+    /// frame split opens the next frame on it).
     target: frame::Target,
     clear: [f32; 4],
     /// The depth/stencil attachment, as on arch 10 (`OpenZs`).
@@ -519,6 +525,20 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * pool grows by a chunk that holds it and the draw is made again
          * (every block of the frame stays where it is) */
         Err(FrameError::Arena(ArenaError::Full { label, need, align, .. })) if grow_pool(g, label, need, align) => {
+            add_draw(g, d)
+        }
+        /* the frame's room is spent by its earlier draws (every chunk of a
+         * pool is taken, or the descriptors are full): as on arch 10
+         * ([`super::add_to_open`]), the frame is submitted and the draw
+         * goes on in a second one that starts from its image (the colour
+         * preload) and keeps the planes it drew; a draw that does not fit
+         * an empty frame is refused as it is */
+        Err(e) if o.frame.draws > 0 && no_room(&e) => {
+            let rc = end_open(g);
+            if rc != 0 {
+                return Err(Fail::Errno(rc));
+            }
+            open_frame(g, o.key, o.target, None, o.frame.frame.no_colour)?;
             add_draw(g, d)
         }
         Err(e) => Err(e.into()),

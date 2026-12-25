@@ -52,3 +52,8 @@ elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8
 # draws back the depth and stencil the first wrote
 depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
 depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame
+# a look-up in the vertex shader alone with an explicit LOD from a uniform,
+# dEQP-GLES2.functional.texture.vertex.*'s programs
+# (tools/mali/testdata/v7/texc): a 2D mip chain and a cube of five levels
+vertex_2d_lod ../../../testdata/v7/texc/vertex_2d_lod.vert ../../../testdata/v7/texc/vertex_2d_lod.frag --uniform-values --tex2d 8x8,4,LINEAR_MIPMAP_LINEAR,LINEAR,REPEAT,MIRRORED_REPEAT
+vertex_cube_lod ../../../testdata/v7/texc/vertex_cube_lod.vert ../../../testdata/v7/texc/vertex_cube_lod.frag --uniform-values

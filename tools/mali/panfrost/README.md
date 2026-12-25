@@ -49,7 +49,7 @@ bifrost_tri_tests.rs` writes them).
 | `src/jm_walk.rs`, `src/bin/jm_ref_cut.rs` | the v7 job-chain walker that prints a frame as `path: value` lines, and the tool that cuts Mesa's dumped memory into an excerpt |
 | `src/kick_dump.rs` | `PF_KICK_DUMP`: a kick's frame walked and its bytes in hex as it is submitted, by the OSAL and the mock (`pf_gltest`, below) |
 | `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
-| `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs` | the GL triangle through the library (below), and its host test over a G31 mock OSAL |
+| `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs`, `tests/gl_cells.rs` | the GL triangle and the four dEQP-sized grids through the library (below), and their host tests over a G31 mock OSAL |
 | `src/mock_g31.rs` | the G31 mock OSAL: answers as the board's panfrost does and keeps every buffer and kick (the host tests' and `pf_gltest --mock`'s) |
 | `src/gl_scene.rs`, `tests/gl_ref.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
 | `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
@@ -342,7 +342,7 @@ tag 3; Mesa's target is u-interleaved tiled; the clear colours.
 ## pf_gl
 
 ```
-pf_gl [--pf-tri]
+pf_gl [--pf-tri | --cells]
 ```
 
 A GL program on the G31 through the library alone: EGL and the GL calls,
@@ -353,7 +353,13 @@ Mesa. The default is tools/mali/panthor's `panthor-gl` default program:
 a 64x64 FBO cleared blue, two red triangles over the left half,
 `glReadPixels`; it expects red 2048, blue 2048, other 0, misplaced 0.
 `--pf-tri` draws `pf_tri`'s scene (its shaders, vertices, colours and
-clear) through GL and holds the read-back to `pf_tri`'s verdict. The node
+clear) through GL and holds the read-back to `pf_tri`'s verdict. `--cells`
+draws four indexed grids of 127x127 vertices, one a quarter of the
+target, each its own colour, as a dEQP-GLES2 texture.vertex case draws
+its cells: their vertex and index data spend the frame's data pool after
+two of them, so the back end submits the frame and draws the other two in
+a second one that starts from the first's image (`src/mali/backend_jm.rs`
+`add_draw`). It expects every pixel its quarter's colour. The node
 is `YAKOGL_MALI_DEV`, else `/dev/dri/renderD128`. The last line is
 `pf_gl: <what>: PASS`, `FAIL` or `ERROR <why>`; exit 0 on PASS.
 
@@ -365,7 +371,13 @@ the program bytes. `cargo test --test gl_ref` draws every scene of
 `jm_ref/scenes.txt` and `jm_ref/gl/scenes.txt` through GL the same way
 (`src/gl_scene.rs`, gl_ref.py's calls) and walks the frame against
 Mesa's excerpt, with the scene's allow rules; a scene the path refuses
-is listed in the test with its whole reason.
+is listed in the test with its whole reason. Under `--features
+report-es2` the tests load `jm_ref/es2.allow` and `jm_ref/gl/es2.allow`
+too, which name what an ES 2.0 context samples otherwise than Mesa's ES 3
+context (a cube map is not seamless), and leave out the GL scenes whose
+calls ES 2.0 does not have (`NOT_DRIVEN_ES2` in `tests/gl_ref.rs`).
+`cargo test --test gl_cells` runs `--cells` on the mock and checks the two
+kicks.
 
 ## pf_gltest
 
