@@ -501,9 +501,10 @@ jobs:
   # until 17:00 UTC (16-34 minutes each in runs 51437306667, 51207546603,
   # 51195737061 and 51459475868, plan #374). Now the generation follows the
   # merge, and the pull requests started after its capture are warm. A pull
-  # request's job still builds such an entry while no generation holds it
-  # (gate-warm-check.sh: a warning, not a failure, since the image's age is
-  # not the change's fault).
+  # request's job started before that capture stops in its warm check,
+  # naming the entry (gate-warm-check.sh --pull-request: it never builds an
+  # entry the image should hold); only an entry the pull request itself adds
+  # is built in its job.
   image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]

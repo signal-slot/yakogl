@@ -5,7 +5,7 @@
 # gate-warm-check.sh -- did this gate machine's image prepare the dependency
 # layout, decided in a second and without building anything.
 #
-#   tools/env/gate-warm-check.sh [--base-toml FILE] [--generations LIST] [--stamp SHA] [ENTRY...]
+#   tools/env/gate-warm-check.sh [--pull-request] [--base-toml FILE] [--generations LIST] [--stamp SHA] [ENTRY...]
 #
 # The entries looked at are those the image is meant to hold: every entry of
 # tools/cts/deps.toml without a `board` key, the set the image's
@@ -82,6 +82,20 @@
 #   warm or not (a stale but warm machine costs nothing and is not stopped:
 #   failing it would make a pull request red for the image's age).
 #
+# --pull-request (a pull request's job, .github/actions/gate-env): an entry
+#   the image should hold is never built in the job, whatever the
+#   generation: each missing one, job-built or not, is a `::error title=cold
+#   gate machine::` naming it and its marker, and the line after them says
+#   what the generation is (stale, current, or unknown when --generations is
+#   empty or not given), exit 1 in a second. Unknown never means rebuild: on
+#   2026-12-25 (plan #374, c6-remeasure2) a pull request's job with entries
+#   missing and the generation unknown went on to build them, the 30-60
+#   minute path. The one exception is a job-built entry this change adds
+#   itself (its marker is in no board-less entry of --base-toml): no image
+#   can hold it before the merge, so it stays a warning and the step builds
+#   it, as above. The nightly, a dispatch, main-watch and the image job pass
+#   no --pull-request and build as before. A warm machine passes as before.
+#
 # Exit 0 (one line when every entry is present, after the stamp line with
 # --generations), 1 when an entry nothing builds is missing or a job-built
 # one on a stale image, 2 when deps.toml or the --base-toml cannot be read or
@@ -94,9 +108,10 @@ if [ ! -r "$toml" ]; then
   echo "gate-warm-check: no readable deps.toml at $toml (DEPS_TOML or tools/cts/deps.toml): cannot tell which entries the image prepares" >&2
   exit 2
 fi
-base= gens=- stamp=
+base= gens=- stamp= pr=
 while [ $# -gt 0 ]; do
   case $1 in
+    --pull-request) pr=1; shift ;;
     --base-toml)
       if [ $# -lt 2 ] || [ ! -r "$2" ]; then
         echo "gate-warm-check: --base-toml needs a readable file (got '${2-}')" >&2
@@ -116,7 +131,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 export DEPS_TOML=$toml
-exec python3 -I - "$cts" "$base" "$gens" "$stamp" "$@" <<'PY'
+exec python3 -I - "$cts" "$base" "$gens" "$stamp" "$pr" "$@" <<'PY'
 import hashlib
 import os
 import sys
@@ -129,7 +144,8 @@ base_toml = sys.argv[2]
 # "-": not asked; " <list>": asked, the list possibly empty
 generations = None if sys.argv[3] == "-" else sys.argv[3].split()
 stamp = sys.argv[4]
-named = sys.argv[5:]
+pull_request = sys.argv[5] == "1"
+named = sys.argv[6:]
 
 try:
     all_deps, _ = deps_env.load()
@@ -198,7 +214,29 @@ if not built and not added and not refused:
 
 lines = []
 stale = []
-if built and generations is not None:
+cold = []  # a pull request's job: job-built entries the image should have held
+if pull_request:
+    # only an entry this change adds can be missing from a sound image
+    own = [(n, m) for n, m in built if base_markers is not None and m not in base_markers]
+    cold = [b for b in built if b not in own]
+    built = own
+    if cold:
+        state = ("unknown (tools/env/gate_generations.py says why above)" if not generations
+                 else "current" if have in generations
+                 else f"stale: {f'generation {found}' if found else f'no generation ({STAMP} is missing)'}, "
+                      f"the last green image jobs ran on {' '.join(generations)}")
+        for name, marker in cold:
+            print(f"::error title=cold gate machine::{name} is missing: expected {marker}")
+        print(f"gate-warm-check: cold: {len(cold)} entries the image should hold are missing in "
+              f"{deps}: {' '.join(n for n, _ in cold)}; the image's generation is {state}. A pull "
+              f"request's job never builds them (tens of minutes, plan #374 c6), whatever the "
+              f"generation; the job stops here. A current image has them: gate.yml's job `image` "
+              f"makes it (tools/env/yakogl-gate.yaml, refresh: main).")
+        lines.append(f"### Cold gate machine: {len(cold)} entries the image should hold are missing\n\n"
+                     f"The image's generation is {state}. A pull request's job does not build "
+                     f"them. Missing:\n\n")
+        lines += [f"- `{n}`: `{m}`\n" for n, m in cold]
+if built and generations is not None and not pull_request:
     if not generations:
         print("::warning title=gate image generation unknown::the current image generations are "
               "not known (tools/env/gate_generations.py says why above: the API could not be read, "
@@ -264,5 +302,5 @@ summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
         f.writelines(lines)
-sys.exit(1 if added or refused or stale else 0)
+sys.exit(1 if added or refused or stale or cold else 0)
 PY

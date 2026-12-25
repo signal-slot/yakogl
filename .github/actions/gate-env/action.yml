@@ -10,14 +10,15 @@
 #      lacks a dependency the tree does not mark job_built stops here, within
 #      a minute, naming it. A pull request's run hands the base's deps.toml
 #      over, so that an unmarked entry the change adds is refused as the
-#      change's own. A missing job_built entry on a machine whose image is
-#      not one of the last two green image jobs' generations (or records
-#      none) stops the job here too, naming it, instead of building it for
-#      tens of minutes (tools/env/gate_generations.py; the image job's warm
-#      check, step 3, writes the generation into the layout). Until the last
-#      two green image jobs ran a tree that stamps, no image records a
-#      generation and none is judged: the missing entries stay warnings and
-#      are built, as before.
+#      change's own. On a pull request (--pull-request) any missing entry
+#      the image should hold, job_built or not, stops the job here, naming
+#      it, whatever the image's generation (stale, current or unknown):
+#      only a job_built entry the change itself adds is built in the job.
+#      On the nightly and main-watch a missing job_built entry on a machine
+#      whose image is not one of the last two green image jobs' generations
+#      (or records none) stops the job too (tools/env/gate_generations.py;
+#      the image job's warm check, step 3, writes the generation into the
+#      layout); with the generations unknown it stays a warning and is built.
 #   2. the project environment: build the entries tools/cts/deps.toml marks
 #      job_built (`deps-env.sh --build-job`, read from the tree being tested;
 #      no list here), refuse a layout with a missing entry (--check), and
@@ -56,7 +57,7 @@ runs:
         gens=$(python3 -I tools/env/gate_generations.py) || gens=
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
-          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml" --generations "$gens"
+          tools/env/gate-warm-check.sh --pull-request --base-toml "$RUNNER_TEMP/base-deps.toml" --generations "$gens"
         else
           tools/env/gate-warm-check.sh --generations "$gens"
         fi

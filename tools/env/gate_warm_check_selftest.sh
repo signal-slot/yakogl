@@ -8,9 +8,16 @@
 # missing (an image older than the entry: a warning, exit 0); BETA missing
 # (nothing builds it: an error, exit 1); no layout at all; an ENTRY that is
 # no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
-# the change adds or moves told from the image's fault; gate.yml reading
+# the change adds or moves told from the image's fault; with
+# --pull-request, any missing entry an error whatever the generation
+# (unknown, stale or current) and a warm machine passing; gate.yml reading
 # the marks from the tree, never a list of its own; and a merge to main that
-# changes deps.toml starting the image job alone.
+# changes deps.toml starting the image job alone; gate_generations.py
+# counting the green image job of a run still going (a local server stands
+# for the API).
+#
+# gate-row: row: tools   gate-warm-check.sh (warm, cold, a pull request in every generation state, gate_generations.py; fixtures)
+# gate-row: run: bash tools/env/gate_warm_check_selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 check_sh=$here/gate-warm-check.sh
@@ -143,6 +150,110 @@ run "$tmp/warm" "$fix/deps.toml" --base-toml "$tmp/no-such-base.toml"
 [ "$rc" = 2 ] && has "no base file: exit 2, says so" "--base-toml needs a readable file" "$out" ||
   bad "no base file: exit $rc, wanted 2" "$out"
 
+# 9a. --pull-request: a missing entry the image should hold stops the job in
+# seconds, naming it, whatever the generation (plan #374 c6: an unknown
+# generation once meant a 30-60 minute rebuild); a warm machine passes.
+prgen() { # <name> <layout> <generations> <stamp or ->: runs the PR warm check
+  if [ "$4" = - ]; then rm -f "$2/.gate-generation"; else printf '%s\n' "$4" > "$2/.gate-generation"; fi
+  start=$(date +%s)
+  run "$2" "$fix/deps.toml" --pull-request --base-toml "$fix/deps.toml" --generations "$3"
+  took=$(($(date +%s) - start))
+}
+layout prcold
+rm "$tmp/prcold/gamma/ready"
+for case in "unknown||-" "unknown, stamped|c0ffee1 c0ffee0|deadbee" "current|c0ffee1 c0ffee0|c0ffee0" \
+  "stale|c0ffee1 c0ffee0|deadbee" "unstamped|c0ffee1 c0ffee0|-"; do
+  IFS='|' read -r what gens st <<<"$case"
+  prgen "$what" "$tmp/prcold" "$gens" "$st"
+  [ "$rc" = 1 ] && ok "pull request, $what generation, GAMMA missing: exit 1" ||
+    bad "pull request, $what generation, GAMMA missing: exit $rc, wanted 1" "$out"
+  has "pull request, $what generation: ::error:: names GAMMA and its marker" \
+    "::error title=cold gate machine::GAMMA is missing: expected $tmp/prcold/gamma/ready" "$out"
+  hasnt "pull request, $what generation: GAMMA is not built in the job" "the environment step builds" "$out"
+  [ "$took" -lt 10 ] && ok "pull request, $what generation: ${took} s (< 10 s)" ||
+    bad "pull request, $what generation: took ${took} s"
+done
+prgen unknown "$tmp/prcold" "" -
+has "pull request, unknown generation: says it is unknown" "the image's generation is unknown" "$out"
+has "pull request, unknown generation: step summary lists GAMMA" "- \`GAMMA\`: \`$tmp/prcold/gamma/ready\`" "$sum"
+# --generations not given at all reads as unknown too
+run "$tmp/prcold" "$fix/deps.toml" --pull-request
+[ "$rc" = 1 ] && has "pull request, no --generations: GAMMA an error" \
+  "::error title=cold gate machine::GAMMA is missing" "$out" || bad "pull request, no --generations: exit $rc, wanted 1" "$out"
+# every missing entry is named, job-built or not
+rm "$tmp/prcold/alpha/ready"
+prgen "two missing" "$tmp/prcold" "" -
+[ "$rc" = 1 ] && ok "pull request, two missing: exit 1" || bad "pull request, two missing: exit $rc" "$out"
+has "pull request, two missing: names ALPHA" "::error title=cold gate machine::ALPHA is missing" "$out"
+has "pull request, two missing: names GAMMA" "::error title=cold gate machine::GAMMA is missing" "$out"
+# warm: exit 0 whatever the generation
+for case in "unknown||-" "stale|c0ffee1 c0ffee0|deadbee" "current|c0ffee1 c0ffee0|c0ffee0"; do
+  IFS='|' read -r what gens st <<<"$case"
+  layout prwarm
+  prgen "$what" "$tmp/prwarm" "$gens" "$st"
+  [ "$rc" = 0 ] && ok "pull request, $what generation, warm: exit 0" || bad "pull request, $what generation, warm: exit $rc" "$out"
+  hasnt "pull request, $what generation, warm: no ::error::" "::error" "$out"
+done
+# a job-built entry the change itself adds (GAMMA, not in the base): no image
+# can hold it yet, so the step builds it, unknown generation or not
+layout prown
+rm "$tmp/prown/gamma/ready"
+run "$tmp/prown" "$fix/deps.toml" --pull-request --base-toml "$fix/base-deps.toml" --generations ""
+[ "$rc" = 0 ] && ok "pull request, the change's own job-built entry: exit 0" || bad "pull request, own entry: exit $rc" "$out"
+has "pull request, the change's own job-built entry: a warning" \
+  "::warning title=gate image older than its entries::GAMMA" "$out"
+# the same machine without --pull-request (the nightly) still builds GAMMA
+run "$tmp/prown" "$fix/deps.toml" --generations ""
+[ "$rc" = 0 ] && has "no --pull-request, unknown generation: GAMMA built as before" \
+  "::warning title=gate image older than its entries::GAMMA" "$out" || bad "nightly, unknown: exit $rc" "$out"
+
+# 9b. gate_generations.py counts the green image job of a run that is still
+# going (the nightly's check job runs hours after its image job ended green):
+# a local server stands for the API, and answers a request filtered to
+# finished runs without that run, as GitHub does. With the filter the
+# answer was the older, unstamped job: the generation unknown.
+head=$(git -C "$here" rev-parse HEAD 2>/dev/null) || head=
+if [ -n "$head" ] && python3 -I "$here/gate_generations.py" --stamps "$head" >/dev/null 2>&1; then
+  python3 -I - "$tmp/api-port" "$head" <<'PY' &
+import http.server, json, sys
+head = sys.argv[2]
+runs = [{"id": 10, "event": "schedule", "status": "in_progress", "head_sha": head},
+        {"id": 11, "event": "workflow_dispatch", "status": "completed", "head_sha": head},
+        {"id": 12, "event": "schedule", "status": "completed", "head_sha": "0" * 40}]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if "/actions/workflows/gate.yml/runs" in self.path:
+            want = "completed" if "status=completed" in self.path else None
+            body = {"workflow_runs": [r for r in runs if want in (None, r["status"])]}
+        elif "/actions/runs/10/" in self.path:
+            body = {"jobs": [{"name": "image", "conclusion": "success"},
+                             {"name": "check", "conclusion": None}]}
+        elif "/actions/runs/" in self.path:
+            body = {"jobs": [{"name": "image", "conclusion": "success"}]}
+        else:
+            self.send_error(404); return
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(data)))
+        self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1] + ".tmp", "w").write(str(s.server_address[1]))
+__import__("os").rename(sys.argv[1] + ".tmp", sys.argv[1])
+s.serve_forever()
+PY
+  api_pid=$!
+  for _ in $(seq 50); do [ -s "$tmp/api-port" ] && break; sleep 0.1; done
+  gens=$(GITHUB_API_URL="http://127.0.0.1:$(cat "$tmp/api-port" 2>/dev/null)" GITHUB_REPOSITORY=o/r \
+    GITHUB_TOKEN=fixture timeout 60 python3 -I "$here/gate_generations.py" 2>&1)
+  grc=$?
+  kill "$api_pid" 2>/dev/null; wait "$api_pid" 2>/dev/null
+  [ "$grc" = 0 ] && [ "$gens" = "$(printf '%s\n%s' "$head" "$head")" ] &&
+    ok "gate_generations: a running nightly's green image job is a generation" ||
+    bad "gate_generations: wanted $head twice (the running run's and the finished one's), exit $grc" "$gens"
+else
+  ok "gate_generations: HEAD does not stamp here (the change is not committed yet): case left out"
+fi
+
 # 10. gate.yml keeps no list of its own: its warm checks and builds read the
 # marks of the tree being tested (a workflow file older than the tree then
 # cannot disagree with it, Land #26259), and the real deps.toml's marks load
@@ -162,8 +273,11 @@ grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own n
 # --generations, --stamp), never an entry name of its own
 calls=$(grep -E '^[^#]*tools/env/gate-warm-check\.sh' "$gy")
 [ -n "$calls" ] &&
-  ! grep -Evq 'tools/env/gate-warm-check\.sh( --[a-z-]+ "[^"]*")*$' <<<"$calls" &&
+  ! grep -Evq 'tools/env/gate-warm-check\.sh( --pull-request)?( --[a-z-]+ "[^"]*")*$' <<<"$calls" &&
   ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
+grep -Eq '^[^#]*tools/env/gate-warm-check\.sh --pull-request --base-toml ' "$gy" &&
+  ok "gate-env: a pull request's warm check passes --pull-request" ||
+  bad "gate-env: the pull request's warm check must pass --pull-request" "$(grep -n gate-warm-check.sh "$gy")"
 run "$tmp/warm" "$here/../cts/deps.toml"
 [ "$rc" != 2 ] && ok "the real deps.toml's job_built marks load" || bad "the real deps.toml: exit 2" "$out"
 
