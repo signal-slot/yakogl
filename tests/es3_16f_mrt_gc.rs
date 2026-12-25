@@ -20,6 +20,13 @@
 //! at the same offset as their GPU addresses (`gl/framebuffer.rs`
 //! `fb_target_cpu_n`).
 //!
+//! The rig runs with the back end's owned storage on
+//! (`vivante::owned::set_enabled(true)`, issue #24): the RGBA16F texture
+//! level and array layer are then levels of owned TILED layouts, and they
+//! render in place at their own addresses with the 16-padded stride, not
+//! into shadows (`backend::owned_mrt`); the renderbuffers keep their
+//! shadows.
+//!
 //! The stand-in OSAL's PE model stores each named target's 64-bit pixels
 //! 4x4-tiled when the draw tiles (PE_LOGIC_OP SINGLE_BUFFER 2) and with the
 //! board's column permutation when it does not, so a draw that stayed
@@ -48,6 +55,7 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
@@ -304,6 +312,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any texture has storage */
+        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -314,6 +324,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(false);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_half_float_rt_gc.rs: an address a
          * static still names must stay memory */
@@ -459,15 +470,19 @@ const SIZES: [(u32, u32); 2] = [(16, 16), (17, 13)];
 
 const STORAGES: [Storage; 2] = [Storage::Renderbuffers, Storage::TextureLayers];
 
-/// The draw renders both targets into tiled shadows of their own:
-/// SINGLE_BUFFER(2), two distinct page-aligned addresses at the padded
-/// 8-byte stride, each A16B16G16R16F.
+/// The draw renders both targets tiled, each in a place of its own:
+/// SINGLE_BUFFER(2), two distinct addresses at the padded 8-byte stride,
+/// each A16B16G16R16F. A renderbuffer renders into a page-aligned shadow
+/// the draw allocated; an owned texture level renders in place, inside the
+/// texture's storage allocated before the draw.
 #[test]
 fn two_rgba16f_targets_render_into_tiled_shadows() {
     for storage in STORAGES {
         for (w, h) in SIZES {
             on_gc7000(|| {
                 two_rgba16f(storage, w, h);
+                let before: Vec<(u64, usize)> =
+                    with_platform(|p| p.allocs.iter().map(|(g, m)| (*g, m.len() * 8)).collect());
                 let (e, ws) = draw(w, h);
                 assert_eq!(e, GL_NO_ERROR, "{storage:?} {w}x{h}: the draw");
                 assert_eq!(single_buffer(&ws), Some(2), "{storage:?} {w}x{h}: SINGLE_BUFFER(2), every target tiled");
@@ -477,7 +492,16 @@ fn two_rgba16f_targets_render_into_tiled_shadows() {
                     let (addr, stride) =
                         surface(&ws, rt).unwrap_or_else(|| panic!("{storage:?} {w}x{h}: RT{rt} is named"));
                     assert_eq!(stride, pw * 8, "{storage:?} {w}x{h}: RT{rt} at the shadow's padded stride");
-                    assert_eq!(addr & 0xfff, 0, "{storage:?} {w}x{h}: RT{rt}'s shadow starts on a page");
+                    let old = before.iter().any(|&(g, n)| addr >= g && addr < g + n as u64);
+                    match storage {
+                        Storage::Renderbuffers => {
+                            assert_eq!(addr & 0xfff, 0, "{storage:?} {w}x{h}: RT{rt}'s shadow starts on a page");
+                            assert!(!old, "{storage:?} {w}x{h}: RT{rt}'s shadow is made by the draw");
+                        }
+                        Storage::TextureLayers => {
+                            assert!(old, "{storage:?} {w}x{h}: RT{rt} renders in its owned storage, no shadow")
+                        }
+                    }
                     assert!(!seen.contains(&addr), "{storage:?} {w}x{h}: RT{rt} has a shadow of its own");
                     seen.push(addr);
                 }
