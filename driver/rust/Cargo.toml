@@ -43,6 +43,7 @@ vivante-1000mhz = ["vivante"]
 # tests compile every SoC whatever the features (`cfg(any(feature = "...",
 # test))`, src/ffi.rs and src/soc/mod.rs).
 imx8mp = []
+imx8mn = []
 am62p = []
 # The RK3572 (Forlinx OK3572-C): the Mali-G310's PMU domain, CRU gates and
 # SCMI clock over SMC (soc::rk3572); with rk3588 and mali, the board's Mali
