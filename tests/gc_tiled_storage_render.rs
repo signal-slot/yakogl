@@ -44,7 +44,6 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
-use yakogl::backend::{GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
@@ -295,7 +294,6 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
 struct Tex {
     target: GLenum,
     kind: Kind,
-    type_: u8,
     w: u32,
     h: u32,
     /// An array's layers or a 3D texture's depth; 1 for a cube.
@@ -319,7 +317,6 @@ impl Tex {
 const CUBE: Tex = Tex {
     target: GL_TEXTURE_CUBE_MAP,
     kind: Kind::Cube,
-    type_: GLES_TEXTYPE_CUBE,
     w: 16,
     h: 16,
     layers: 1,
@@ -333,7 +330,6 @@ const CUBE: Tex = Tex {
 const ARRAY: Tex = Tex {
     target: GL_TEXTURE_2D_ARRAY,
     kind: Kind::Array2D,
-    type_: GLES_TEXTYPE_2D_ARRAY,
     w: 32,
     h: 16,
     layers: 4,
@@ -347,7 +343,6 @@ const ARRAY: Tex = Tex {
 const VOLUME: Tex = Tex {
     target: GL_TEXTURE_3D,
     kind: Kind::Tex3D,
-    type_: GLES_TEXTYPE_3D,
     w: 16,
     h: 8,
     layers: 4,
