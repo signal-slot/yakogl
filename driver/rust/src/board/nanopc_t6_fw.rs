@@ -515,6 +515,8 @@ pub(crate) mod tests {
                 (GPU + mali::GPU_MMU_FEATURES, 0x2830),
                 (GPU + mali::GPU_L2_PRESENT, 1),
                 (GPU + mali::GPU_SHADER_PRESENT, 0x50005),
+                // the G610's 2048 (src/core/osal/mali.rs, OsalMaliThreads::T6)
+                (GPU + mali::GPU_THREAD_MAX_THREADS, 2048),
             ] {
                 r.insert(a, v);
             }

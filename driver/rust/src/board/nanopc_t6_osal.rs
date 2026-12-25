@@ -177,6 +177,20 @@ pub struct OsalMaliGpu {
 
 const _: () = assert!(core::mem::size_of::<OsalMaliGpu>() == 20);
 
+/// `OsalMaliThreads` of src/core/osal/mali.rs (`struct osal_mali_threads`),
+/// which this crate cannot import: the same fields at the same offsets, 16
+/// bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalMaliThreads {
+    pub max_threads: u32,
+    pub reserved: u32,
+    pub shader_present: u64,
+}
+
+const _: () = assert!(core::mem::size_of::<OsalMaliThreads>() == 16);
+const _: () = assert!(core::mem::offset_of!(OsalMaliThreads, shader_present) == 8);
+
 /// The memory the OSAL runs on, each part mapped uncached for the CPU: the
 /// queue's AS0 memory (user pages, suspend buffers; at
 /// [`z4::QUEUE_MCU_VA`]), the four group-VM regions' backings (the
@@ -356,6 +370,8 @@ pub type Dead = (SchedRefusal, u32);
 pub struct Osal {
     up: Option<GroupUp>,
     gpu: usize,
+    /// `THREAD_MAX_THREADS`, read once the group is up ([`Osal::threads`]).
+    max_threads: u32,
     carve: GroupBacking,
     /// The carve-out's pages `alloc` hands out, from its start, and all of
     /// its pages, which `window` answers: the difference is
@@ -459,6 +475,7 @@ impl Osal {
     pub const EMPTY: Osal = Osal {
         up: None,
         gpu: 0,
+        max_threads: 0,
         // SAFETY: an empty backing; nothing is read or written through it.
         carve: unsafe { GroupBacking::new(0, 0, 0) },
         pages: 0,
@@ -618,6 +635,7 @@ impl Osal {
             *self = Osal::EMPTY;
             return Err(o.step);
         }
+        self.max_threads = m.read32(gpu + mali::GPU_THREAD_MAX_THREADS);
         self.up = Some(up);
         self.gpu = gpu;
         self.carve = mem.carve;
@@ -766,6 +784,15 @@ impl Osal {
             unpreserved_cs_reg_count: csf::UNPRESERVED_REG_COUNT,
             core_features: u.id.core_features,
         })
+    }
+
+    /// `OSAL_QUERY_MALI_THREADS`: `THREAD_MAX_THREADS` read when the group
+    /// came up and `SHADER_PRESENT` of the identity block, as panthor hands
+    /// them to Mesa (`drm_panthor_gpu_info`'s `thread_max_threads` and
+    /// `shader_present`). The values as read: the backend turns down a 0.
+    pub fn threads(&self) -> Option<OsalMaliThreads> {
+        let u = self.up.as_ref()?;
+        Some(OsalMaliThreads { max_threads: self.max_threads, reserved: 0, shader_present: u.id.shader_present })
     }
 
     /// `OSAL_QUERY_MALI_TILER_HEAP`: the heap [`Osal::up`] made.
