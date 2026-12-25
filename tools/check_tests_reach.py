@@ -9,11 +9,12 @@ Prints one line, for tools/check.sh (the `tests` scope, docs/ci.md):
 
   ALL             cannot tell: run every test target of the test rows
   WIDEN           something outside tests/ reads a changed file: every row
-  <target> ...    the targets (tests/<target>.rs) the paths reach
+  <target> ...    the targets (tests/<target>.rs, tests/<target>/main.rs) the paths reach
 
 The reading is textual and conservative: a path selects more targets, never
-fewer. A target is a root tests/<name>.rs (Cargo.toml has no [[test]]
-entries). Its sources are the file and everything it pulls in with `mod`,
+fewer. A target is a root tests/<name>.rs or a tests/<name>/main.rs (a
+target of several modules; Cargo.toml has no [[test]] entries). Its sources
+are the root file and everything it pulls in with `mod`,
 `#[path]`, `include!`, `include_str!` or `include_bytes!`, transitively. A
 changed root tests/<name>.rs reaches <name> and every target that pulls it
 in. A changed file under a tests/ subdirectory reaches the targets that pull
@@ -105,11 +106,16 @@ def outside_reads(rel):
 
 
 def main(paths):
-    targets = sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, TESTS))
-                     if f.endswith(".rs") and os.path.isfile(os.path.join(ROOT, TESTS, f)))
-    if not targets:
+    d = os.path.join(ROOT, TESTS)
+    roots = {f[:-3]: "%s/%s" % (TESTS, f) for f in os.listdir(d) if f.endswith(".rs") and os.path.isfile(os.path.join(d, f))}
+    for f in os.listdir(d):
+        if os.path.isfile(os.path.join(d, f, "main.rs")):
+            if f in roots:
+                return "ALL"  # two roots for one name: cargo refuses the package
+            roots[f] = "%s/%s/main.rs" % (TESTS, f)
+    if not roots:
         return "ALL"
-    info = {t: closure("%s/%s.rs" % (TESTS, t)) for t in targets}
+    info = {t: closure(r) for t, r in roots.items()}
     hit = set()
     for p in paths:
         p = os.path.normpath(p)

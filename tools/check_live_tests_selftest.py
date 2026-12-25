@@ -149,8 +149,26 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("a [[test]] table", empty_of(tree(tmp, MANIFEST + '[[test]]\nname = "t"\n'), "a"), [])
     check("a [[bin]] table", empty_of(tree(tmp, MANIFEST + '[[bin]]\nname = "t"\n'), "a"), [])
     check("autotests", empty_of(tree(tmp, MANIFEST.replace('name = "x"', 'name = "x"\nautotests = false')), "a"), [])
-    for rel in ("src/main.rs", "src/bin/t.rs", "examples/e.rs", "examples/e/main.rs", "tests/dir/main.rs"):
+    for rel in ("src/main.rs", "src/bin/t.rs", "examples/e.rs", "examples/e/main.rs"):
         check("another target, %s" % rel, empty_of(tree(tmp, extra=[rel]), "a"), [])
+    # a target of several modules, tests/<name>/main.rs: a target like the
+    # root files, read at its main.rs; its modules are not targets
+    dir_root = tree(tmp)
+    os.makedirs(os.path.join(dir_root, "tests", "multi"))
+    with open(os.path.join(dir_root, "tests", "multi", "main.rs"), "w") as f:
+        f.write('//! doc\n#![cfg(feature = "b")]\nmod part;\n')
+    with open(os.path.join(dir_root, "tests", "multi", "part.rs"), "w") as f:
+        f.write('#![cfg(feature = "a")]\n')
+    check("a tests/<name>/main.rs is a target, its module is not", sorted(live.targets(dir_root)),
+          sorted(list(CASES) + ["multi"]))
+    check("a tests/<name>/main.rs whose cfg is false is empty", "multi" in empty_of(dir_root, "a"), True)
+    check("a tests/<name>/main.rs whose cfg is true is live", "multi" in empty_of(dir_root, "b"), False)
+    check("the root files beside a tests/<name>/main.rs are still read",
+          sorted(t for t in empty_of(dir_root, "a") if t != "multi"), sorted(empty_of(root, "a")))
+    # the same name as tests/<name>.rs and tests/<name>/main.rs: cargo
+    # refuses it, the tool cannot tell which is the root and builds all
+    check("a target both as tests/<name>.rs and tests/<name>/main.rs",
+          empty_of(tree(tmp, extra=["tests/plain/main.rs"]), "a"), [])
     # the control: the same tree without them does leave targets out
     check("the control leaves targets out", len(empty_of(root, "a")) > 0, True)
 
@@ -234,6 +252,12 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
         "root_mod_dir": ({"tests/t.rs": "mod helper;\n", "tests/helper/mod.rs": '#[cfg(feature = "b")]\nfn g() {}\n'},
                          False),
         "root_mod_missing": ({"tests/t.rs": "mod helper;\n"}, False),
+        # a target of several modules: its main.rs's `mod` reads beside it
+        "dir_target": ({"tests/t/main.rs": "mod part;\n", "tests/t/part.rs": "fn g() {}\n"}, True),
+        "dir_target_module_feature": ({"tests/t/main.rs": "mod part;\n",
+                                       "tests/t/part.rs": '#[cfg(feature = "b")]\nfn g() {}\n'}, False),
+        "dir_target_module_not_beside": ({"tests/t/main.rs": "mod helper;\n", "tests/helper.rs": "fn g() {}\n"},
+                                         False),
         "root_mod_both": ({"tests/t.rs": "mod helper;\n", "tests/helper.rs": "", "tests/helper/mod.rs": ""}, False),
         "a_build_dependency": ({"tests/t.rs": "fn f() { let build_dep = 1; let _ = build_dep; }\n"}, True),
         "mod_in_a_module": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n', "src/m.rs": "mod n;\n",
