@@ -110,7 +110,9 @@ fn st_default_of(stage: u32, (words, temps, outputs): &Compiled) -> Compiled {
     let mut room = vec![0u8; 64 * (n + 2)];
     let arena = Arena::new(&mut room);
     let split = if stage == SHC_STAGE_VERTEX {
-        split_vs_encoded(&arena, &mut out, n, tmp, *outputs, &mut []).expect("the vertex split")
+        /* the ST row splits the outputs' writes too (`vs_out_zw_split`) */
+        let outs = if profile::ACTIVE.vs_out_zw_split { Outputs::default() } else { *outputs };
+        split_vs_encoded(&arena, &mut out, n, tmp, outs, &mut []).expect("the vertex split")
     } else {
         split_zw_encoded(&arena, &mut out, n, tmp, &mut []).expect("the fragment split")
     };
