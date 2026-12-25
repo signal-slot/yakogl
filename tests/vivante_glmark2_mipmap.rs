@@ -50,6 +50,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -60,6 +61,7 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
 
 /* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
@@ -266,6 +268,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(800, 600);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -274,6 +277,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -479,9 +483,11 @@ fn level_size(l: u32) -> u32 {
     (SIZE >> l).max(1)
 }
 
-/// Bytes level `l` takes in the chain: every level at level 0's pitch
-/// (`src/vivante/texture.rs` `build_descriptor`, `mipmap.rs` `chain_layout`).
-const PITCH: u32 = SIZE * 4;
+/// The scene texture's owned layout (`owned::layout_of`): one TILED
+/// resource, every level at its own 16-padded pitch on a 64-byte boundary.
+fn layout() -> Layout {
+    owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, SIZE, SIZE, 1, LEVELS as u8).expect("an owned 2D texture")
+}
 
 fn chains() -> (u32, u32) {
     let (mut made, mut refused) = (0u32, 0u32);
@@ -523,13 +529,17 @@ fn the_scene_draw_samples_a_ten_level_trilinear_chain() {
         assert_eq!(lod, samp_lod_max(GC_SAMP_LOD_FP58_MAX) | samp_lod_min(0), "SAMP_LOD_MINMAX 0x{lod:08x}");
         assert_eq!(d.reg(nte_descriptor_samp_lod_bias(0), "SAMP_LOD_BIAS"), 0, "SAMP_LOD_BIAS");
 
-        /* the descriptor: a linear 512x512 2D chain of ten levels */
+        /* the descriptor: a TILED 512x512 2D chain of ten levels in one
+         * owned resource (HALIGN SIXTEEN, level 0's pitch in LINEAR_STRIDE) */
+        let lay = layout();
         let config0 = word(desc, GC_TEXDESC_CONFIG0);
         assert_eq!(config0 & 7, GC_TEX_TYPE_2D, "CONFIG0 0x{config0:08x} TYPE");
-        assert_eq!((config0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "CONFIG0 0x{config0:08x} ADDRESSING");
+        assert_eq!((config0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "CONFIG0 0x{config0:08x} ADDRESSING");
         assert_eq!(word(desc, GC_TEXDESC_SIZE), texdesc_size_width(SIZE) | texdesc_size_height(SIZE), "SIZE");
         assert_eq!(word(desc, GC_TEXDESC_LOG_SIZE_EXT), (9 << 8) | (9 << 24), "LOG_SIZE_EXT: log2 512 = 9.0 in 8.8");
-        assert_eq!(word(desc, GC_TEXDESC_LINEAR_STRIDE), PITCH, "LINEAR_STRIDE: 512 RGBA8 texels");
+        assert_eq!(word(desc, GC_TEXDESC_LINEAR_STRIDE), lay.level[0].pitch, "LINEAR_STRIDE: level 0's pitch");
+        let config1 = word(desc, GC_TEXDESC_CONFIG1);
+        assert_eq!(config1 & texdesc_halign(7), texdesc_halign(GC_TEXTURE_HALIGN_SIXTEEN), "CONFIG1 HALIGN");
         let baselod = word(desc, GC_TEXDESC_BASELOD);
         assert_eq!(
             baselod,
@@ -546,30 +556,24 @@ fn the_scene_draw_samples_a_ten_level_trilinear_chain() {
         }
         assert!(a[LEVELS as usize..].iter().all(|&x| x == 0), "addresses past the last level: {:x?}", a);
         let (base, size) = with_platform(|p| p.alloc_of(u64::from(a[0]))).expect("level 0's address is no allocation");
+        assert_eq!(u64::from(a[0]), base, "level 0 is the resource's base");
+        assert!(lay.bytes as usize <= size, "the resource ({} bytes) is inside its allocation ({size})", lay.bytes);
         for l in 0..LEVELS as usize {
-            let at = u64::from(a[l]);
-            let bytes = u64::from(PITCH * level_size(l as u32));
-            assert!(
-                at >= base && at + bytes <= base + size as u64,
-                "level {l} at 0x{at:x} (+{bytes}) is not inside the texture's allocation 0x{base:x} (+{size})"
-            );
-            if l > 0 {
-                /* each level right after the one before, at the chain's
-                 * pitch, on the next 64-byte boundary */
-                let prev = u64::from(a[l - 1]) + u64::from(PITCH * level_size(l as u32 - 1));
-                assert_eq!(at, prev.next_multiple_of(64), "level {l}'s address");
-            }
+            /* each level where the layout puts it, in the one resource */
+            assert_eq!(u64::from(a[l]), base + lay.layer_offset(l as u8, 0) as u64, "level {l}'s address");
         }
         let mut sorted = a[..LEVELS as usize].to_vec();
         sorted.dedup();
         assert_eq!(sorted.len(), LEVELS as usize, "level addresses are distinct: {:x?}", &a[..LEVELS as usize]);
 
-        /* level 0's address holds the upload, as R,G,B,1 texels */
-        let row0 = with_platform(|p| p.bytes(u64::from(a[0]), (PITCH * 2) as usize)).unwrap();
-        for (x, y) in [(0u32, 0u32), (1, 0), (37, 0), (511, 0), (5, 1), (300, 1)] {
-            let o = (y * PITCH + x * 4) as usize;
+        /* level 0's address holds the upload, as R,G,B,1 texels, tiled */
+        let storage = with_platform(|p| p.bytes(base, lay.bytes as usize)).unwrap();
+        let mut rows = vec![0u8; (SIZE * SIZE * 4) as usize];
+        owned::read_rect(&lay, &storage, 0, 0, 0, 0, SIZE, SIZE, &mut rows, (SIZE * 4) as usize);
+        for (x, y) in [(0u32, 0u32), (1, 0), (37, 0), (511, 0), (5, 1), (300, 1), (511, 511)] {
+            let o = ((y * SIZE + x) * 4) as usize;
             let [r, g, b] = texel(x, y);
-            assert_eq!(&row0[o..o + 4], &[r, g, b, 0xff], "level 0 texel ({x}, {y})");
+            assert_eq!(&rows[o..o + 4], &[r, g, b, 0xff], "level 0 texel ({x}, {y})");
         }
     });
 }
@@ -589,11 +593,16 @@ fn glgeneratemipmap_draws_each_level_from_the_one_above() {
 
         let d = scene_draw();
         let a = lod_addrs(d.desc(0), LEVELS);
+        let lay = layout();
         for (i, ld) in chain.iter().enumerate() {
             let l = i as u32 + 1;
-            /* the target: level l, at the chain's pitch */
+            /* the target: level l, at its own pitch */
             assert_eq!(ld.reg(pe_pipe_color_addr(0), "PE_PIPE_COLOR_ADDR(0)"), a[l as usize], "level {l}'s target");
-            assert_eq!(ld.reg(GC_PE_COLOR_STRIDE, "PE_COLOR_STRIDE"), PITCH, "level {l}'s target pitch");
+            assert_eq!(
+                ld.reg(GC_PE_COLOR_STRIDE, "PE_COLOR_STRIDE"),
+                lay.level[l as usize].pitch,
+                "level {l}'s target pitch"
+            );
             /* the source: level l - 1, one level, bilinear, clamped */
             let src = ld.desc(0);
             let s = level_size(l - 1);
@@ -604,7 +613,11 @@ fn glgeneratemipmap_draws_each_level_from_the_one_above() {
                 texdesc_size_width(s) | texdesc_size_height(s),
                 "level {l}'s source size"
             );
-            assert_eq!(word(src, GC_TEXDESC_LINEAR_STRIDE), PITCH, "level {l}'s source pitch");
+            assert_eq!(
+                word(src, GC_TEXDESC_LINEAR_STRIDE),
+                lay.level[l as usize - 1].pitch,
+                "level {l}'s source pitch"
+            );
             assert_eq!(word(src, GC_TEXDESC_BASELOD), 0, "level {l}'s source BASELOD");
             let f = ctrl0_fields(ld.samp_ctrl0(0));
             assert_eq!(
