@@ -560,10 +560,74 @@ check "this tree stamps its image" "exit 0" "$out"
 mkdir -p "$SL/slow-qemu/bin" "$SL/slow-cts"; : > "$SL/slow-qemu/bin/qemu"; : > "$SL/slow-cts/done"
 stale --stamp c0ffee2
 [ "$rc" -eq 0 ] && ok "--stamp on a warm layout: exit 0" || bad "--stamp: rc $rc: $out"
-[ "$(cat "$SL/.gate-generation")" = c0ffee2 ] && ok "--stamp writes the generation into the layout" || bad "--stamp wrote: $(cat "$SL/.gate-generation")"
+defs=$(sha256sum "$HERE/../testdata/deps/stale-image.toml" | cut -d' ' -f1)
+[ "$(cat "$SL/.gate-generation")" = "c0ffee2 deps.toml=$defs" ] && ok "--stamp writes the generation and the definitions' hash into the layout" || bad "--stamp wrote: $(cat "$SL/.gate-generation")"
 rm "$SL/slow-cts/done"; printf 'c0ffee0\n' > "$SL/.gate-generation"
 stale --stamp c0ffee3
 [ "$(cat "$SL/.gate-generation")" = c0ffee0 ] && ok "--stamp leaves a layout that is not warm unstamped" || bad "--stamp stamped a layout with an entry missing"
+# The environment step as .github/actions/gate-env runs it: the generations
+# from the API (gate_generations.py, here a local server standing for it with
+# two green image jobs of this tree's commit), then the warm check with them.
+# SLOW_CTS (job_built) is missing in each case.
+head=$(git -C "$HERE" rev-parse HEAD)
+python3 -I - "$T/api-port" "$head" <<'PY' &
+import http.server, json, sys
+head = sys.argv[2]
+runs = [{"id": 1, "event": "schedule", "head_sha": head},
+        {"id": 2, "event": "pull_request", "head_sha": "0" * 40},
+        {"id": 3, "event": "push", "head_sha": head}]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if "/actions/workflows/gate.yml/runs" in self.path:
+            body = {"workflow_runs": runs}
+        elif "/actions/runs/" in self.path:
+            body = {"jobs": [{"name": "check", "conclusion": "skipped"},
+                             {"name": "image", "conclusion": "success"}]}
+        else:
+            self.send_error(404); return
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(data)))
+        self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1] + ".tmp", "w").write(str(s.server_address[1]))
+__import__("os").rename(sys.argv[1] + ".tmp", sys.argv[1])
+s.serve_forever()
+PY
+api_pid=$!
+for _ in $(seq 50); do [ -s "$T/api-port" ] && break; sleep 0.1; done
+envstep() { # API_URL: the action's two lines; sets gens, out, rc
+  gens=$(GITHUB_API_URL=$1 GITHUB_REPOSITORY=o/r GITHUB_TOKEN=fixture python3 -I "$GG" 2>"$T/gg.err") || gens=
+  stale --generations "$gens"
+  out="$(cat "$T/gg.err")
+$out"
+}
+api=http://127.0.0.1:$(cat "$T/api-port" 2>/dev/null)
+printf '%s deps.toml=%s\n' "$head" "$defs" > "$SL/.gate-generation"
+envstep "$api"
+[ "$gens" = "$(printf '%s\n%s' "$head" "$head")" ] && ok "the API's last two green image jobs are the generations" || bad "generations from the API: '$gens': $out"
+[ "$rc" -eq 0 ] && ok "stamp matches a generation: exit 0" || bad "stamp matches: rc $rc: $out"
+check "stamp matches: the stamp line names it current" "image stamp: $head deps.toml=$defs; the last green image jobs ran on $head $head: current" "$out"
+check "stamp matches: the missing job-built entry is a warning" "::warning title=gate image older than its entries::SLOW_CTS is missing" "$out"
+absent "stamp matches: no error" "::error" "$out"
+printf 'deadbee deps.toml=%s\n' "$defs" > "$SL/.gate-generation"
+envstep "$api"
+[ "$rc" -eq 1 ] && ok "stamp stale: exit 1" || bad "stamp stale: rc $rc: $out"
+check "stamp stale: names the stamp found and the ones expected" "this machine's image has generation deadbee deps.toml=$defs, the last green image jobs ran on $head $head" "$out"
+check "stamp stale: names the missing entry" "::error title=stale gate image::SLOW_CTS is missing" "$out"
+rm "$SL/.gate-generation"
+envstep "$api"
+[ "$rc" -eq 1 ] && ok "stamp missing: exit 1" || bad "stamp missing: rc $rc: $out"
+check "stamp missing: says so and names the ones expected" "no generation ($SL/.gate-generation is missing), the last green image jobs ran on $head $head" "$out"
+kill "$api_pid" 2>/dev/null; wait "$api_pid" 2>/dev/null
+# the API unreachable (the server is gone): a warning, the warm check goes on
+envstep "$api"
+[ -z "$gens" ] && ok "API unreachable: no generations" || bad "API unreachable: generations '$gens'"
+check "API unreachable: gate_generations.py says it cannot read the image jobs" "gate_generations: cannot read the image jobs of gate.yml" "$out"
+[ "$rc" -eq 0 ] && ok "API unreachable: the warm check does not fail" || bad "API unreachable: rc $rc: $out"
+check "API unreachable: a warning says the generation is not checked" "::warning title=gate image generation unknown::" "$out"
+check "API unreachable: the stamp line says nothing is judged" "image stamp: none ($SL/.gate-generation is missing); the last green image jobs ran on (unknown): not judged" "$out"
+[ ! -e "$SL/built-slow-cts" ] && ok "the environment-step cases built nothing" || bad "an environment-step case ran a build"
 
 echo
 checks_end || fail=$((fail + 1))
