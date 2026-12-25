@@ -39,16 +39,49 @@ t6-uart-rfc2217.py, read only):
     stream as "#### t6-console-pty: ..."; it is started again after
     T6_CONSOLE_RESTART_S seconds (default 2) while the command runs.
 
+Liveness (docs/notes/mali-t6-runner.md, "Is the console alive?"): the
+adapter can lose bytes while it still reports a connection, so neither a
+running console command nor the adapter's own state proves that a row was
+seen. With T6_LIVE_S=<s> (the cadence at which the target prints a marker;
+unset or 0: no liveness, the bridge as above) the bridge reads every line of
+the console for a marker
+
+    T6LIVE <seq> <ms>          (seq counts up by one, ms the target's uptime)
+    T6LIVE <seq> <ms> end      (the last one before the target stops on purpose)
+
+anywhere in a line, and a marker counts only when it came through end to
+end. After a marker that is not an `end` one the next is due: when the
+marker sequence skips (markers lost), when no marker came for MISSED
+cadences (the link silent), or when the console command ends, the bridge
+writes "#### t6-console-pty: bridge-loss: <why>" into the stream (if a
+process has the pty open) and on stderr. A seq not above the last one is a
+new boot of the target, not a loss. Every reader session (a process opening
+the pty until the last one closes it: one row of the runner) ends with a
+verdict: observed (markers, none lost), bridge-loss (a loss during the
+session; later markers do not take it back) or no-marker (none came).
+T6_LIVE_LOG=<file> gets one tab-separated line per marker gap, loss and
+session verdict, each with the host's time. The bridge itself never asks the
+target for a marker: it writes nothing to the console.
+
+    t6-console-pty.py --row-liveness CONSOLE STATUS
+        The row's verdict with liveness: STATUS is t6-console-row.py's for the
+        captured CONSOLE. Prints "<status>\\t<why>": bridge-loss when CONSOLE
+        holds a bridge-loss line, or, with T6_LIVE_S set, when it holds no
+        marker and STATUS is not noboot; else STATUS and an empty why.
+        t6-deqp-images.sh --run uses it for every row.
+
     t6-console-pty.py --self-test
         The bridge against a console command that prints canned lines; no
-        board. tools/cts/t6-deqp-run-selftest.sh runs it.
+        board. tools/cts/t6-deqp-run-selftest.sh runs it. The liveness logic:
+        tools/cts/t6-console-liveness-selftest.sh.
 
 Exit status: the command's; 2 for a usage error (no T6_CONSOLE_CMD, no
-command) before anything is started.
+command, a T6_LIVE_S that is not a number) before anything is started.
 """
 import errno
 import os
 import pty
+import re
 import select
 import signal
 import subprocess
@@ -92,6 +125,119 @@ def flush_slave(name):
         termios.tcflush(fd, termios.TCIFLUSH)
     finally:
         os.close(fd)
+
+
+MARKER = re.compile(rb"T6LIVE (\d+) (\d+)( end)?")
+LOSS_LINE = "#### %s: bridge-loss: " % TAG
+MISSED = 3  # cadences without a marker before the link counts as silent
+LINE_MAX = 4096  # a partial line longer than this is cut (no marker is that long)
+
+
+def stamp():
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+class Liveness:
+    """End-to-end markers of the target: is the console still carrying it?
+
+    The clock is passed in (monotonic seconds), so the self-test drives it.
+    say_loss(why) is called once per loss; log(fields...) gets the record
+    lines (T6_LIVE_LOG)."""
+
+    def __init__(self, cadence_s, say_loss, log):
+        self.limit = MISSED * cadence_s
+        self.say_loss = say_loss
+        self.log = log
+        self.buf = b""
+        self.last_seq = None
+        self.last_at = None
+        self.expect = False  # a marker is due (the last one was not `end`)
+        self.silent = False  # the current silence was reported already
+        self.session = None  # the reader session: dict, or None while closed
+        self.sessions = 0
+
+    def _loss(self, now, why):
+        self.log("loss", why)
+        if self.session is not None:
+            self.session["losses"] += 1
+        self.say_loss(why)
+
+    def feed(self, data, now):
+        """Bytes of the console as they came; markers are read line by line."""
+        self.buf += data
+        *lines, self.buf = self.buf.split(b"\n")
+        if len(self.buf) > LINE_MAX:
+            self.buf = self.buf[-LINE_MAX:]
+        for ln in lines:
+            for m in MARKER.finditer(ln):
+                self._marker(int(m.group(1)), int(m.group(2)), m.group(3) is not None, now)
+
+    def _marker(self, seq, ms, end, now):
+        if self.expect and self.last_seq is not None and seq > self.last_seq + 1:
+            self._loss(now, "markers %d..%d missing (the link lost bytes while it stayed up)"
+                       % (self.last_seq + 1, seq - 1))
+        elif self.last_seq is not None and seq <= self.last_seq:
+            self.log("boot", "marker %d after %d: the target started again" % (seq, self.last_seq))
+        if self.silent:
+            self.log("resumed", "marker %d at target %d ms, %.1f s after the last"
+                     % (seq, ms, now - self.last_at))
+        self.last_seq, self.last_at = seq, now
+        self.expect, self.silent = not end, False
+        if self.session is not None:
+            self.session["markers"] += 1
+            self.session.setdefault("first", seq)
+            self.session["last"] = seq
+        if end:
+            self.log("end", "marker %d at target %d ms: the target stops on purpose" % (seq, ms))
+
+    def tick(self, now):
+        """A due marker that did not come in time: the link is silent."""
+        if self.expect and not self.silent and now - self.last_at > self.limit:
+            self.silent = True
+            self._loss(now, "no liveness marker for %.1f s (%d cadences) after marker %d"
+                       % (now - self.last_at, MISSED, self.last_seq))
+
+    def console_ended(self, now):
+        self.buf = b""
+        if self.expect and not self.silent:
+            self.silent = True
+            self._loss(now, "the console command ended after marker %d" % self.last_seq)
+
+    def open(self, now):
+        self.sessions += 1
+        self.session = {"n": self.sessions, "markers": 0, "losses": 0}
+
+    def close(self, now):
+        """The session's verdict: observed, bridge-loss or no-marker."""
+        s, self.session = self.session, None
+        if s is None:
+            return None
+        if s["losses"]:
+            v = "bridge-loss"
+        elif not s["markers"]:
+            v = "no-marker"
+        else:
+            v = "observed"
+        self.log("session", "%d %s: %d marker(s) (%s..%s), %d loss(es)"
+                 % (s["n"], v, s["markers"], s.get("first", "-"), s.get("last", "-"), s["losses"]))
+        return v
+
+    def due(self, now):
+        """Seconds until tick() has something to look at (None: nothing due)."""
+        if self.expect and not self.silent:
+            return max(0.0, self.last_at + self.limit - now)
+        return None
+
+
+def row_liveness(text, status, live_on):
+    """(status, why) of a row from its captured console and t6-console-row.py's status."""
+    for ln in text.splitlines():
+        i = ln.find(LOSS_LINE)
+        if i >= 0:
+            return "bridge-loss", ln[i + len(LOSS_LINE):].strip()
+    if live_on and status != "noboot" and not MARKER.search(text.encode("utf-8", "replace")):
+        return "bridge-loss", "no liveness marker in the capture (T6_LIVE_S is set)"
+    return status, ""
 
 
 class Console:
@@ -148,6 +294,14 @@ def run(argv):
     except ValueError:
         say("T6_CONSOLE_RESTART_S is not a number of seconds")
         return 2
+    try:
+        live_s = float(os.environ.get("T6_LIVE_S", "0") or "0")
+        if live_s < 0 or live_s != live_s:
+            raise ValueError
+    except ValueError:
+        say("T6_LIVE_S is not a number of seconds (the target's marker cadence; 0 or unset: no liveness)")
+        return 2
+    live_log = os.environ.get("T6_LIVE_LOG", "")
     master, slave = pty.openpty()
     name = os.ttyname(slave)
     raw_noecho(slave)
@@ -171,6 +325,20 @@ def run(argv):
     was_open = False
     relayed = dropped = 0
     note_q = []
+    verdicts = {}
+
+    def live_record(kind, text):
+        if not live_log:
+            return
+        try:
+            with open(live_log, "a") as f:
+                f.write("%s\t%s\t%s\n" % (stamp(), kind, text))
+        except OSError as e:
+            say("T6_LIVE_LOG: %s" % e.strerror)
+    live = None
+    if live_s > 0:
+        live = Liveness(live_s, lambda why: note_q.append("bridge-loss: " + why), live_record)
+        live_record("start", "liveness on: a marker every %g s, silent after %g s" % (live_s, live.limit))
     while child.poll() is None:
         if con.proc is None and time.monotonic() >= con.next_start:
             con.start()
@@ -188,7 +356,15 @@ def run(argv):
         now_open = slave_open(master)
         if was_open and not now_open:
             flush_slave(name)
+        if live and now_open != was_open:
+            if now_open:
+                live.open(time.monotonic())
+            else:
+                v = live.close(time.monotonic())
+                verdicts[v] = verdicts.get(v, 0) + 1
         was_open = now_open
+        if live:
+            live.tick(time.monotonic())
         for n in note_q:
             say(n)
             if now_open:
@@ -212,7 +388,11 @@ def run(argv):
             if data == b"":
                 rc = con.ended()
                 note_q.append("console command ended (rc %d); started again in %g s" % (rc, restart_s))
+                if live:
+                    live.console_ended(time.monotonic())
             elif data:
+                if live:
+                    live.feed(data, time.monotonic())
                 if now_open:
                     try:
                         os.write(master, data)
@@ -223,9 +403,14 @@ def run(argv):
                     dropped += len(data)
     rc = child.wait()
     con.stop()
+    if live and was_open:
+        v = live.close(time.monotonic())
+        verdicts[v] = verdicts.get(v, 0) + 1
     os.close(master)
     say("relayed %d bytes, dropped %d while no reader had the pty open; console command started %d time(s)"
         % (relayed, dropped, con.starts))
+    if live:
+        say("liveness: reader sessions %s" % (", ".join("%s %d" % kv for kv in sorted(verdicts.items())) or "none"))
     return rc if rc >= 0 else 128 - rc
 
 
@@ -306,7 +491,21 @@ def main(argv):
         return self_test()
     if argv[1:3] == ["run", "--"]:
         return run(argv[3:])
-    say("usage: T6_CONSOLE_CMD='<command>' %s run -- <command> [args...] | --self-test"
+    if len(argv) == 4 and argv[1] == "--row-liveness":
+        try:
+            with open(argv[2], "rb") as f:
+                text = f.read().decode("utf-8", "replace")
+        except OSError as e:
+            say("%s: %s" % (argv[2], e.strerror))
+            return 2
+        try:
+            live_on = float(os.environ.get("T6_LIVE_S", "0") or "0") > 0
+        except ValueError:
+            say("T6_LIVE_S is not a number of seconds")
+            return 2
+        print("%s\t%s" % row_liveness(text, argv[3], live_on))
+        return 0
+    say("usage: T6_CONSOLE_CMD='<command>' %s run -- <command> [args...] | --row-liveness CONSOLE STATUS | --self-test"
         % os.path.basename(argv[0]))
     return 2
 

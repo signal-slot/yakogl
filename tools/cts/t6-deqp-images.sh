@@ -245,7 +245,18 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # marker, the row's status in console-row.txt and console-rows.tsv is
 # console-lost, not hang or noboot (a reset line in the capture stays reset).
 # It counts as neither pass nor fail: the console: line has its own count,
-# "... done D, reset R, hang H, console-lost X, noboot B, not run L".
+# "... done D, reset R, hang H, console-lost X, noboot B, not run L, bridge-loss K".
+#
+# Liveness (docs/notes/mali-t6-runner.md, "Is the console alive?"): with
+# T6_LIVE_S=<s>, the cadence of the image's "T6LIVE <seq> <ms>" markers, and
+# the one console session (T6_CONSOLE_CMD or the lease; with T6_UART or
+# BOARD_UART alone: exit 2), t6-console-pty.py watches the markers and writes
+# "#### t6-console-pty: bridge-loss: <why>" into the row's console when they
+# skip or stop before the image's "end" marker; <out-dir>/liveness.log
+# (T6_LIVE_LOG) keeps its record. A row whose console holds such a line, or,
+# with T6_LIVE_S set, no marker at all (and is not noboot), gets status
+# bridge-loss (its exit line the why): the console did not prove what the
+# row did, so it is neither pass, fail nor hang. --rerun-lost-of takes it.
 #
 # Rerunning only some rows (the same command otherwise, same dry-run
 # behaviour; use a new <out-dir>, a row with an INDEX.txt there is skipped):
@@ -253,8 +264,9 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 #                          first field of a line (a console-rows.tsv works);
 #                          blank lines, # lines and the header 'label' are
 #                          ignored. A label that is not a row of the table: exit 2.
-#   --rerun-lost-of DIR    the rows with status console-lost in DIR/console-rows.tsv
-#                          (an earlier records directory); none: exit 2.
+#   --rerun-lost-of DIR    the rows with status console-lost or bridge-loss in
+#                          DIR/console-rows.tsv (an earlier records directory);
+#                          none: exit 2.
 # The table is cut to those rows (its "# image" blocks, in the table's order);
 # board.sh's tree.txt and the console: count then cover only them.
 #
@@ -354,8 +366,8 @@ t6_run() {
 		mapfile -t want < <(sed -e 's/\r$//' "$rowsf" | awk 'NF && $1 !~ /^#/ && $1 != "label" {print $1}')
 	elif [ -n "$lostof" ]; then
 		[ -f "$lostof/console-rows.tsv" ] || rdie "no $lostof/console-rows.tsv (the earlier run's verdicts)"
-		mapfile -t want < <(awk -F'\t' 'NR > 1 && $2 == "console-lost" {print $1}' "$lostof/console-rows.tsv")
-		[ ${#want[@]} != 0 ] || rdie "$lostof/console-rows.tsv has no console-lost row: nothing to rerun"
+		mapfile -t want < <(awk -F'\t' 'NR > 1 && ($2 == "console-lost" || $2 == "bridge-loss") {print $1}' "$lostof/console-rows.tsv")
+		[ ${#want[@]} != 0 ] || rdie "$lostof/console-rows.tsv has no console-lost row and no bridge-loss row: nothing to rerun"
 	fi
 	if [ -n "$rowsf$lostof" ]; then
 		[ ${#want[@]} != 0 ] || rdie "no row named in $rowsf"
@@ -463,6 +475,11 @@ t6_run() {
 		t6_variant_lines "$nir"
 	} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
 	echo "t6-deqp-images: --run: image: CONFIG_YAKOGL_MALI_SHADER_NIR=$nir ($out/image-variant.txt)"
+	if [ -n "${T6_LIVE_S:-}" ] && [ "${T6_LIVE_S}" != 0 ]; then
+		[ ${#bridge[@]} != 0 ] || rdie "T6_LIVE_S needs the one console session (T6_CONSOLE_CMD or the lease): the per-row T6_UART/BOARD_UART path has no liveness"
+		export T6_LIVE_LOG=${T6_LIVE_LOG:-$out/liveness.log}
+		echo "t6-deqp-images: --run: liveness: a T6LIVE marker every $T6_LIVE_S s, rows not seen end to end are bridge-loss ($T6_LIVE_LOG)"
+	fi
 	t6_helpers 0 "$out"
 	log=$out/run-$(date +%Y%m%d-%H%M%S).log
 	: > "$log" || rdie "cannot write $log"
@@ -542,12 +559,19 @@ t6_row_back() {
 
 # t6_row_classify RUNDIR LABEL [ELAPSED TIMEOUT]: write RUNDIR/console-row.txt
 t6_row_classify() {
-	local rd=$1 lab=$2 c tmp back=
+	local rd=$1 lab=$2 c tmp back= line lv
 	t6_row_back "$rd" && back=--back
 	tmp=$(mktemp "$rd/.console-row.XXXXXX") || return 1
 	python3 -I "$HERE/t6-console-row.py" --header > "$tmp"
 	if c=$(t6_row_console "$rd"); then
-		python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$c" >> "$tmp"
+		line=$(python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$c")
+		# liveness (t6-console-pty.py): a row the markers did not prove seen
+		# end to end is bridge-loss, never hang, reset or a pass
+		lv=$(python3 -I "$HERE/t6-console-pty.py" --row-liveness "$c" "$(cut -f2 <<<"$line")") || lv=
+		if [ "${lv%%$'\t'*}" = bridge-loss ]; then
+			line=$(awk -F'\t' -v OFS='\t' -v why="${lv#*$'\t'}" '{ $2 = "bridge-loss"; $5 = why; print }' <<<"$line")
+		fi
+		printf '%s\n' "$line" >> "$tmp"
 	elif [ -n "$back" ]; then
 		printf '%s\tconsole-lost\t-\t-\tno console captured\n' "$lab" >> "$tmp"
 	else
@@ -603,7 +627,7 @@ t6_watch() {
 # t6_console_rows OUT: OUT/console-rows.tsv (one line per row of tree.txt
 # with a run directory) and the one-line count
 t6_console_rows() {
-	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 nc=0 st
+	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 nc=0 nk=0 st
 	[ -f "$out/tree.txt" ] || return 0
 	python3 -I "$HERE/t6-console-row.py" --header > "$out/console-rows.tsv"
 	while IFS=$'\t' read -r lab _i _s _f; do
@@ -618,10 +642,11 @@ t6_console_rows() {
 		reset) nr=$((nr + 1)) ;;
 		noboot) nb=$((nb + 1)) ;;
 		console-lost) nc=$((nc + 1)) ;;
+		bridge-loss) nk=$((nk + 1)) ;;
 		*) nh=$((nh + 1)) ;;
 		esac
 	done < "$out/tree.txt"
-	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, console-lost $nc, noboot $nb, not run $nl ($out/console-rows.tsv)"
+	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, console-lost $nc, noboot $nb, not run $nl, bridge-loss $nk ($out/console-rows.tsv)"
 }
 
 # t6_row_state OUT LABEL IMAGE: done | incomplete <dir> | left

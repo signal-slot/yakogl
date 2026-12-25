@@ -83,6 +83,7 @@ directory inside a checkout only when git ignores it.
 | `hang` | started, but neither an end nor a reset before the capture closed or the row timeout passed |
 | `console-lost` | the board came back into Armbian after the row (`meta.txt` `back=1`, or `record.txt`'s "back in Armbian" line, and no `rc_cycle=5`), but the capture holds no end marker: it has no start (`noboot` otherwise) or stops before the end. The row finished and its console went silent (#11686). It is neither a pass nor a fail |
 | `noboot` | no line of the image at all |
+| `bridge-loss` | with liveness on (`T6_LIVE_S`): the markers skipped or stopped before the image's `end` marker, or none came. The console did not prove what the row did ("Is the console alive?", below) |
 
 `seconds` is the image's uptime at the end or reset line (or the elapsed
 time for a timeout). `P/F/NS/W` comes from
@@ -137,6 +138,66 @@ rows). A busy adapter now shows as a console that produces no bytes
 (`t6-console-pty.py` retries it and says so in the stream), so the row ends
 `console-lost` or `noboot`, not as a refusal with rc 3. `--dry-run` starts no
 session. The raw capture has no host arrival times yet.
+
+### Is the console alive? End-to-end markers, not the adapter's flag
+
+The adapter can lose bytes now and then while it still reports a
+connection (plan #435's items t6-console-probe and t6-bridge-marker). Its
+`connected` state, and a console command that keeps running, prove nothing
+about the bytes of a row. A tree run would then lose rows and not know it.
+Fixing the adapter is a person's job. The runner checks the link itself
+with markers that only the target can make:
+
+- **The marker.** The target prints `T6LIVE <seq> <ms>` at a fixed cadence:
+  `seq` counts up by one from the start of the image, `ms` is its uptime.
+  The last marker before the image stops on purpose (its PSCI reset back to
+  Linux, or the feeder's stop before WDT0) is `T6LIVE <seq> <ms> end`. The
+  bridge reads the marker anywhere in a line (an ISR's printk can land in
+  the middle of another line) and across two reads. It never asks for a
+  marker, because it writes nothing to the console (the T6's console is a
+  root shell in Armbian).
+- **The check** (`tools/cts/t6-console-pty.py`, on with `T6_LIVE_S=<cadence>`).
+  After a marker that is not an `end` one, the next is due. There are three
+  kinds of loss: the sequence skips (markers lost while the link stayed up,
+  the case the adapter's flag hides); no marker for three cadences (a
+  silent link); or the console command ends. A sequence that starts again
+  lower is a new boot, not a loss. Silence after `end` is the target's own
+  stop. On a loss the bridge writes `#### t6-console-pty: bridge-loss:
+  <why>` into the row's stream. The pty is local, so that line reaches the
+  row's `uart.log` even when the link does not. Each reader session (one row
+  of the runner) ends as `observed`, `bridge-loss` or `no-marker`.
+  `T6_LIVE_LOG` (`<out-dir>/liveness.log` under `--run`) keeps every gap,
+  loss and session verdict with the host's time.
+- **The row's verdict** (`t6-deqp-images.sh --run`, through
+  `t6-console-pty.py --row-liveness`). A row whose console holds a
+  bridge-loss line is `bridge-loss`, even if its end line came through
+  after the gap, because lines may be missing. So is a row with no marker at
+  all while `T6_LIVE_S` is set, unless it is `noboot`. A row counts as seen
+  only when its markers came end to end. `bridge-loss` is neither a pass nor
+  a fail, and neither a hang nor a reset. The `console:` line counts it on
+  its own, and `--rerun-lost-of` takes it, as it takes `console-lost`.
+  Markers that kept coming until the capture stopped, with no end line,
+  leave a `hang` as it is: the link was alive, so the image really did not
+  end.
+- **What it is not.** It is not a retry and widens no limit. A row is not
+  stopped or run again because of a loss. The bridge names the loss and the
+  row runs to its own end. Whether the board came back into Armbian is still
+  judged over ssh, and a board that does not come back still stops the tree.
+  A hard hang that stops the target's interrupts also stops its markers. The
+  console cannot tell that apart from a dead link, so such a row is
+  `bridge-loss` (not seen), and the ssh check gives the hang.
+- **Where it works.** Only on the one console session (`T6_CONSOLE_CMD` or
+  the lease). With `T6_UART` / `BOARD_UART` opened per row, `T6_LIVE_S` is
+  refused. The image does not print the marker yet: the board layer
+  (`driver/zephyr/lib/board/nanopc_t6`, the 1 s feed tick) has to print it,
+  and until it does, leave `T6_LIVE_S` unset. With `T6_LIVE_S` set and an
+  image that prints no markers, every row would be `bridge-loss`, which is
+  the right verdict for a run that cannot prove its rows.
+
+Self-test, no board: `tools/cts/t6-console-liveness-selftest.sh` (a gate
+row of its own). It covers the logic with a clock of its own, the bridge
+between a fake console and a reader on its pty, and a two-row tree through
+`--run` with a fake `board.sh`.
 
 ### Rerunning the rows whose console was lost
 
@@ -211,6 +272,8 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
   last row, and the resume is checked. A second tree has a row with a lost
   console (`console-lost`, counted on its own), then the rerun of the listed
   rows (`--rows`, `--rerun-lost-of`, `--dry-run`) and the `--merge`.
+- `tools/cts/t6-console-liveness-selftest.sh` (a gate row of its own): the
+  end-to-end markers and the `bridge-loss` verdict (above).
 - `tools/cts/t6-deqp-run-selftest.sh` (a gate row of its own): the console through
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
