@@ -25,3 +25,14 @@ clear_depth_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame -
 preload_stencil_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil --second-clear depth
 preload_zs_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil
 preload_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame
+# indices in an element buffer, read in place: the vertex job's bounds
+# from the per-buffer min/max cache (smallest index above 0, an offset
+# into the buffer); u8 indices too, which Mesa reads in place and the GL
+# core stages widened to u16
+elements16 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u16:2,3,4,4,3,5 --element-buffer 6
+elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8:3,4,5,5,4,2 --element-buffer 3
+# a framebuffer object of the depth/stencil renderbuffer alone: a frame of
+# no colour target (Mesa's dummy render target), and a second one that
+# draws back the depth and stencil the first wrote
+depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
+depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame

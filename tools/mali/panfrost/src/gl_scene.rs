@@ -20,7 +20,8 @@
 //! c (an int its integer, a bool true where c is even); the viewport and
 //! depth range, a clear to opaque blue (with depth and stencil, under
 //! `--depth-stencil`'s state), the scene's state, six vertices (or
-//! `--indices`), glFlush; `--second-frame` draws again into the kept
+//! `--indices`, from a client array or `--element-buffer`'s element buffer;
+//! `--no-colour` leaves the colour attachment out), glFlush; `--second-frame` draws again into the kept
 //! target and flushes, after `--second-clear`'s clear (scissored by
 //! `--second-clear-scissor`, masked by `--second-clear-mask`). `--occlusion` and `--target xrgb8888` (a pbuffer)
 //! are not driven here: such a scene is reported as not run.
@@ -178,6 +179,11 @@ struct Args {
     color_mask: Option<[u8; 4]>,
     line_width: Option<f32>,
     indices: Option<(u32, Vec<u32>)>,
+    /// `--element-buffer`: the indices in an element buffer from this
+    /// byte on, drawn from there (read in place).
+    element_offset: Option<usize>,
+    /// `--no-colour`: the D24S8 renderbuffer alone, no colour attachment.
+    no_colour: bool,
     uniform_values: bool,
     rgb565: bool,
     constant: Option<(String, [f32; 4])>,
@@ -271,9 +277,19 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--line-width" => g.line_width = Some(floats(v)?[0]),
             "--indices" => {
-                let (ty, list) = v.split_once(':').ok_or("gl_scene: --indices u16|u32:I,...")?;
-                let size = if ty == "u32" { 4 } else { 2 };
+                let (ty, list) = v.split_once(':').ok_or("gl_scene: --indices u8|u16|u32:I,...")?;
+                let size = match ty {
+                    "u8" => 1,
+                    "u16" => 2,
+                    "u32" => 4,
+                    _ => return Err(format!("gl_scene: --indices {v}")),
+                };
                 g.indices = Some((size, ints(list)?.into_iter().map(|x| x as u32).collect()));
+            }
+            "--element-buffer" => g.element_offset = Some(v.parse().map_err(|_| "gl_scene: --element-buffer OFFSET")?),
+            "--no-colour" => {
+                g.no_colour = true;
+                i -= 1;
             }
             "--uniform-values" => {
                 g.uniform_values = true;
@@ -330,6 +346,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             _ => return Err(format!("{NOT_DRIVEN}: {a}")),
         }
+    }
+    /* gl_ref.py's rules for the two */
+    if g.element_offset.is_some_and(|o| g.indices.as_ref().is_none_or(|(size, _)| o % *size as usize != 0)) {
+        return Err("gl_scene: --element-buffer needs --indices, at a multiple of the index size".into());
+    }
+    if g.no_colour && (!g.zs || g.rgb565) {
+        return Err("gl_scene: --no-colour needs --depth-stencil and no --target".into());
     }
     Ok(g)
 }
@@ -457,7 +480,9 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         let mut fbo = 0;
         glGenFramebuffers(1, &mut fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        if g.rgb565 {
+        if g.no_colour {
+            /* the depth/stencil renderbuffer below alone */
+        } else if g.rgb565 {
             let mut rb = 0;
             glGenRenderbuffers(1, &mut rb);
             glBindRenderbuffer(GL_RENDERBUFFER, rb);
@@ -607,6 +632,18 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             }
             gl_error("uniforms")?;
         }
+        /* the indices in an element buffer, 0xff before them */
+        if let (Some(off), Some((size, idx))) = (g.element_offset, &g.indices) {
+            let mut data = vec![0xffu8; off];
+            for &x in idx {
+                data.extend_from_slice(&x.to_ne_bytes()[..*size as usize]);
+            }
+            let mut ebo = 0;
+            glGenBuffers(1, &mut ebo);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, data.len() as GLsizeiptr, data.as_ptr().cast(), GL_STATIC_DRAW);
+            gl_error("element buffer")?;
+        }
         /* the attributes: six zero vec4s each, or one zeroed buffer */
         let vbo_bytes = vec![0u8; 6 * 16 * names.len().max(1)];
         if g.interleaved {
@@ -683,13 +720,27 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glLineWidth(lw);
         }
         gl_error("state")?;
-        let draw = || match &g.indices {
-            Some((4, idx)) => glDrawElements(g.prim, idx.len() as GLsizei, GL_UNSIGNED_INT, idx.as_ptr().cast()),
-            Some((_, idx)) => {
+        let ty = |size: u32| match size {
+            1 => GL_UNSIGNED_BYTE,
+            4 => GL_UNSIGNED_INT,
+            _ => GL_UNSIGNED_SHORT,
+        };
+        let draw = || match (&g.indices, g.element_offset) {
+            (Some((size, idx)), Some(off)) => {
+                glDrawElements(g.prim, idx.len() as GLsizei, ty(*size), core::ptr::without_provenance(off))
+            }
+            (Some((4, idx)), None) => {
+                glDrawElements(g.prim, idx.len() as GLsizei, GL_UNSIGNED_INT, idx.as_ptr().cast())
+            }
+            (Some((1, idx)), None) => {
+                let idx8: Vec<u8> = idx.iter().map(|&x| x as u8).collect();
+                glDrawElements(g.prim, idx8.len() as GLsizei, GL_UNSIGNED_BYTE, idx8.as_ptr().cast())
+            }
+            (Some((_, idx)), None) => {
                 let idx16: Vec<u16> = idx.iter().map(|&x| x as u16).collect();
                 glDrawElements(g.prim, idx16.len() as GLsizei, GL_UNSIGNED_SHORT, idx16.as_ptr().cast())
             }
-            None => glDrawArrays(g.prim, 0, 6),
+            (None, _) => glDrawArrays(g.prim, 0, 6),
         };
         if !g.clear_only {
             draw();

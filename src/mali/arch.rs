@@ -30,9 +30,9 @@
 //!
 //! [`V10`] is each call of src/mali/frame.rs as it is, so the CSF back end
 //! writes the same bytes through it. [`Jm`] builds what src/mali/jm/
-//! builds, a frame of one single-sampled colour target, and refuses the
-//! rest by name ([`NOT_BUILT_JM_QUEUE`], [`NOT_BUILT_JM_DEPTH_ONLY`],
-//! [`NOT_BUILT_JM_TARGETS`], [`NOT_BUILT_JM_RESOLVE`]).
+//! builds, a frame of one single-sampled colour target or of none, and refuses the
+//! rest by name ([`NOT_BUILT_JM_QUEUE`], [`NOT_BUILT_JM_TARGETS`],
+//! [`NOT_BUILT_JM_RESOLVE`]).
 
 use super::arena::{Arena, Pool};
 use super::cs::Stream;
@@ -43,8 +43,6 @@ use super::jm;
 /// The job manager has no command-stream queue: nothing to initialise
 /// (Mesa's `GENX(jm_init_context)` makes none, G/pan_jm.c).
 pub const NOT_BUILT_JM_QUEUE: &str = "mali jm: the job manager has no command-stream queue to initialise";
-/// A frame with no colour target (`begin_frame_depth_only`).
-pub const NOT_BUILT_JM_DEPTH_ONLY: &str = "mali jm: a frame without a colour target is not built yet";
 /// A frame of several render-target slots, or a draw with a mask a target.
 pub const NOT_BUILT_JM_TARGETS: &str = "mali jm: a frame of several render targets is not built yet";
 /// A multisampled frame's resolve.
@@ -126,8 +124,14 @@ pub trait Arch {
         more: &[Target],
         empty: u8,
     ) -> Result<Self::Open, FrameError>;
-    /// A frame with no colour target.
-    fn begin_frame_depth_only(desc: &mut Arena, rec: &mut Self::Record<'_, '_>) -> Result<Self::Open, FrameError>;
+    /// A frame with no colour target, `extent` the depth/stencil buffer's
+    /// width and height (its other fields unread), which the job manager's
+    /// frame takes at its start and CSF does not read.
+    fn begin_frame_depth_only(
+        desc: &mut Arena,
+        rec: &mut Self::Record<'_, '_>,
+        extent: &Target,
+    ) -> Result<Self::Open, FrameError>;
     /// One draw; `bounds` are an indexed draw's index bounds, which the
     /// job manager's vertex job needs and CSF does not read.
     #[allow(clippy::too_many_arguments)]
@@ -233,7 +237,11 @@ impl Arch for V10 {
         frame::begin_frame_slots(desc, rec, more, empty)
     }
 
-    fn begin_frame_depth_only(desc: &mut Arena, rec: &mut Stream<'_>) -> Result<frame::OpenFrame, FrameError> {
+    fn begin_frame_depth_only(
+        desc: &mut Arena,
+        rec: &mut Stream<'_>,
+        _extent: &Target,
+    ) -> Result<frame::OpenFrame, FrameError> {
         frame::begin_frame_depth_only(desc, rec)
     }
 
@@ -422,8 +430,12 @@ impl Arch for Jm {
         Ok(JmOpen { frame, storage: None, draws: 0, programs: JmProgramCache::default() })
     }
 
-    fn begin_frame_depth_only(_desc: &mut Arena, _rec: &mut Pool<'_>) -> Result<JmOpen, FrameError> {
-        Err(FrameError::NotBuilt(NOT_BUILT_JM_DEPTH_ONLY))
+    /// jm's frame of no colour target (`jm::frame::begin_frame_depth_only`:
+    /// Mesa's dummy render target); its depth/stencil attachment is named
+    /// at its end, as a colour frame's.
+    fn begin_frame_depth_only(_desc: &mut Arena, _rec: &mut Pool<'_>, extent: &Target) -> Result<JmOpen, FrameError> {
+        let frame = jm::frame::begin_frame_depth_only(*extent, None)?;
+        Ok(JmOpen { frame, storage: None, draws: 0, programs: JmProgramCache::default() })
     }
 
     /// jm's draw; the target is the frame's own and the depth/stencil
@@ -438,6 +450,11 @@ impl Arch for Jm {
         d: &DrawCall<'a, jm::program::Program<'a>>,
         bounds: Option<[u32; 2]>,
     ) -> Result<(), FrameError> {
+        /* a frame of no colour target takes no colour write (the back end
+         * masks every channel off, as arch 10's does) */
+        if open.frame.no_colour && d.colour_mask & 0xf != 0 {
+            return Err(FrameError::Invalid(jm::frame::INVALID_DEPTH_ONLY_COLOUR));
+        }
         if jm::draw::add_draw(desc, rec, ctx, &mut open.frame, d, bounds)?.is_some() {
             open.draws += 1;
         }
@@ -573,7 +590,6 @@ mod tests {
             Err(FrameError::NotBuilt(w)) => w,
             other => panic!("not refused: {other:?}"),
         };
-        assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v)), NOT_BUILT_JM_DEPTH_ONLY);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[t], 0)), NOT_BUILT_JM_TARGETS);
         assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 1)), NOT_BUILT_JM_TARGETS);
         assert!(matches!(Jm::queue_init(&mut v, 0), Err(FrameError::NotBuilt(NOT_BUILT_JM_QUEUE))));
@@ -583,5 +599,18 @@ mod tests {
         assert_eq!(open.draws, 0);
         let open = Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0).unwrap();
         assert_eq!(open.frame.clear.colour, None);
+        assert!(!open.frame.no_colour);
+        /* a frame of no colour target: the extent's size, the dummy
+         * target's layout, nothing kept */
+        let extent = Target { gpu: 0x5_0000, row_stride: 128, ..t };
+        let open = Jm::begin_frame_depth_only(&mut a, &mut v, &extent).unwrap();
+        assert!(open.frame.no_colour);
+        assert_eq!((open.frame.target.width, open.frame.target.height), (16, 16));
+        assert_eq!((open.frame.target.gpu, open.frame.target.row_stride), (0, 0));
+        assert_eq!(open.frame.clear.colour, None);
+        let empty = Target { width: 0, ..t };
+        assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v, &empty)), jm::frame::NOT_BUILT_TARGET);
+        let msaa = Target { samples: 4, ..t };
+        assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v, &msaa)), jm::frame::NOT_BUILT_TARGET);
     }
 }

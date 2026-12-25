@@ -48,32 +48,21 @@ fn verdicts(cases: &[u32]) -> Vec<(u32, String, String)> {
 /// stride is wider than its width), 173 (`splitzs`) and 183 (`unipad`,
 /// many draws of one program in a frame), frames that keep their target
 /// (the colour preload); 13 (`zls`) and 172 (`swapzs`), frames that keep
-/// their depth and stencil (the depth/stencil preload).
+/// their depth and stencil (the depth/stencil preload). 40 (`qtstrip`):
+/// an indexed draw whose indices an element buffer holds, read in place,
+/// its bounds from the GL core's per-buffer cache of them
+/// (jm_ref/gl/elements16). Frames of no colour target (a framebuffer
+/// object of a depth attachment alone, Mesa's dummy render target:
+/// jm_ref/gl/depth_only): 177 (`zonly`), 178 (`heldfree`), 179 (`retile`)
+/// and 215 (`shadowmap`).
 #[test]
 fn the_cases_the_arch7_path_builds_are_not_refused() {
-    let cases = [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172];
+    let cases = [1, 18, 191, 248, 249, 5, 58, 59, 11, 21, 171, 173, 183, 13, 172, 40, 177, 178, 179, 215];
     let v = verdicts(&cases);
     assert_eq!(v.len(), cases.len());
     for (case, word, why) in v {
         assert!(word == "PASS" || word == "FAIL", "case {case}: {word} {why}");
     }
-}
-
-/// 40 (`qtstrip`): an indexed draw whose indices an element buffer holds,
-/// which the GL core hands over in place: jm's vertex job needs their
-/// bounds, which nothing read (`NOT_BUILT_JM_INDEXED`).
-#[test]
-fn an_indexed_draw_read_in_place_is_refused_whole() {
-    let v = verdicts(&[40]);
-    assert_eq!(v.len(), 1);
-    let (_, word, why) = &v[0];
-    assert_eq!(
-        (word.as_str(), why.as_str()),
-        (
-            "REFUSED",
-            "draw: mali jm: an indexed draw from an element buffer read in place (its index bounds unread) is not built yet"
-        )
-    );
 }
 
 /// 26 (`heavy`): four draws of 6144 vertices a frame, whose varying

@@ -363,6 +363,16 @@ pub fn renderer() -> &'static [u8] {
     g.model.map_or(RENDERER_NO_MODEL, |m| m.renderer)
 }
 
+/// Does this back end need an in-place indexed draw's index bounds
+/// (`gl::hooks::index_bounds`)? Yes while it is up on an arch-7 GPU
+/// ([`jm_path`]: the vertex job shades the vertices between the smallest
+/// and the largest index); arch 10's frame does not read them.
+pub fn needs_index_bounds() -> bool {
+    // SAFETY: as in `renderer`.
+    let g = unsafe { STATE.get() };
+    g.up && g.jm.is_some()
+}
+
 /// Submit the open frame, wait for every frame, then give every buffer back.
 pub extern "C" fn mali_shutdown() {
     // SAFETY: as in `mali_init`.
@@ -3696,7 +3706,7 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     // SAFETY: the slot is free of the GPU since the wait above.
     let (mut a, mut cs) = unsafe { slot_arenas(&g.slots[i], g.user_regs, Tops::ZERO, 0) }?;
     let mut f = if depth_only {
-        V10::begin_frame_depth_only(&mut a.desc, &mut cs)?
+        V10::begin_frame_depth_only(&mut a.desc, &mut cs, &target)?
     } else {
         V10::begin_frame_slots(&mut a.desc, &mut cs, &target, clear, &more[..n], empty_slots(&key))?
     };

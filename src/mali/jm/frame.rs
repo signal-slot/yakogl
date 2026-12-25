@@ -38,6 +38,9 @@ pub const NOT_BUILT_TARGET: &str =
 /// only difference from Mesa's frame.
 pub const INVALID_ROW_STRIDE: &str =
     "mali jm frame: a target or depth/stencil buffer whose rows are not a multiple of 64 bytes";
+/// A draw that writes colour into a frame of no colour target
+/// ([`begin_frame_depth_only`]).
+pub const INVALID_DEPTH_ONLY_COLOUR: &str = "mali jm frame: a draw writes colour into a frame of no colour target";
 /// The thread storage given at the frame's end is missing, too small or
 /// not 16-byte aligned for the frame's programs.
 pub const INVALID_THREAD_STORAGE: &str =
@@ -175,7 +178,11 @@ pub struct Clear {
 /// A frame being built.
 #[derive(Clone, Copy, Debug)]
 pub struct OpenFrame {
+    /// The colour target; with [`OpenFrame::no_colour`] only its extent
+    /// (the depth/stencil buffer's) and the dummy target's layout.
     pub target: Target,
+    /// The frame has no colour target ([`begin_frame_depth_only`]).
+    pub no_colour: bool,
     pub zs: Option<ZsAttachment>,
     pub clear: Clear,
     /// The vertex/tiler chain.
@@ -222,7 +229,34 @@ pub fn begin_frame(target: Target, zs: Option<ZsAttachment>, clear: Clear) -> Re
     if !ok {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGET));
     }
-    Ok(OpenFrame { target, zs, clear, vtc: Chain::default(), tiler_context: None, local_storage: None, tls_size: 0 })
+    Ok(OpenFrame {
+        target,
+        no_colour: false,
+        zs,
+        clear,
+        vtc: Chain::default(),
+        tiler_context: None,
+        local_storage: None,
+        tls_size: 0,
+    })
+}
+
+/// A frame of no colour target (a framebuffer object of a depth or
+/// depth/stencil attachment alone, Mesa's `rt_count` 0) over `extent`'s
+/// width, height and sample count (the depth/stencil buffer's: a
+/// multisampled one is refused as a colour target of it is; its address,
+/// rows and format are not read). Its end writes Mesa's dummy render target
+/// (`pan_emit_rt`'s `!rt` branch, L/pan_desc.c:997-1015: RGBA8 tile
+/// buffer, nothing written back) and sizes the tiles for it
+/// (`pan_cbuf_bytes_per_pixel`, :569-594: 4 bytes a pixel); a draw into it
+/// writes no colour ([`INVALID_DEPTH_ONLY_COLOUR`]).
+pub fn begin_frame_depth_only(extent: Target, zs: Option<ZsAttachment>) -> Result<OpenFrame, FrameError> {
+    if extent.width == 0 || extent.height == 0 {
+        return Err(FrameError::NotBuilt(NOT_BUILT_TARGET));
+    }
+    let target = Target { gpu: 0, row_stride: 0, format: TargetFormat::Rgba8888, ..extent };
+    let open = begin_frame(target, zs, Clear { colour: None })?;
+    Ok(OpenFrame { no_colour: true, ..open })
 }
 
 /// The frame's local storage descriptor, allocated once (`batch->tls`,
@@ -333,7 +367,9 @@ pub fn end_frame_preloaded(
     if !rows_ok(open.target.row_stride) || open.zs.is_some_and(|z| !rows_ok(z.row_stride)) {
         return Err(FrameError::Invalid(INVALID_ROW_STRIDE));
     }
-    let keep_colour = open.clear.colour.is_none();
+    /* a frame of no colour target keeps none (and its colour preload is
+     * refused below) */
+    let keep_colour = !open.no_colour && open.clear.colour.is_none();
     let keep_zs = preload.zs.is_some();
     let kept = preload::zs_planes(preload);
     if keep_colour != preload.colour.is_some() || (keep_zs && (open.zs.is_none() || kept == [false; 2])) {
@@ -407,19 +443,39 @@ pub fn end_frame_preloaded(
         ..FramebufferParameters::default()
     };
     let clear = open.clear.colour.map_or_else(Default::default, |c| clear_colour(c, t.format));
-    let rt = RgbRenderTarget {
+    /* Mesa's dummy render target of a frame of none (`pan_emit_rt`'s `!rt`
+     * branch, L/pan_desc.c:997-1015): clean tiles not written (no colour
+     * target to clear, `pan_clean_tile_write_rt_enabled`), offset 0, a 0
+     * clear, dithering on, an RGBA8 tile buffer, nothing written back
+     * (write enable clear) in the interleaved block format */
+    let dummy = RgbRenderTarget {
         internal_buffer_offset: 0,
-        clean_tile_write_enable: !keep_colour,
         dithering_enable: true,
-        internal_format: rt_internal,
-        write_enable: true,
-        writeback_format: rt_writeback,
-        writeback_block_format: BlockFormat::LINEAR,
-        writeback_msaa: Msaa::SINGLE,
-        swizzle,
-        writeback_buffer: RtBuffer { base: t.gpu, row_stride: t.row_stride, surface_stride: t.row_stride * t.height },
-        clear,
+        internal_format: ColorBufferInternalFormat::R8G8B8A8,
+        writeback_block_format: BlockFormat::TILED_U_INTERLEAVED,
         ..RgbRenderTarget::default()
+    };
+    let rt = if open.no_colour {
+        dummy
+    } else {
+        RgbRenderTarget {
+            internal_buffer_offset: 0,
+            clean_tile_write_enable: !keep_colour,
+            dithering_enable: true,
+            internal_format: rt_internal,
+            write_enable: true,
+            writeback_format: rt_writeback,
+            writeback_block_format: BlockFormat::LINEAR,
+            writeback_msaa: Msaa::SINGLE,
+            swizzle,
+            writeback_buffer: RtBuffer {
+                base: t.gpu,
+                row_stride: t.row_stride,
+                surface_stride: t.row_stride * t.height,
+            },
+            clear,
+            ..RgbRenderTarget::default()
+        }
     };
     let ext_len = if zs.is_some() { ZsCrcExtension::LENGTH } else { 0 };
     let fbd = arena.alloc(FramebufferParameters::LENGTH + 64 + ext_len + RgbRenderTarget::LENGTH, 64)?;
