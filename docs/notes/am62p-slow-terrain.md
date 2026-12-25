@@ -784,12 +784,31 @@ doorbell, so no re-ring or earlier re-post can end it.
 
 ### What stays open
 
-- The "GPU time" row of the table above ("about 10") was taken from gl_test
-  case 216's mip chains. The drained terrain frames show the GPU busy for
-  most of the frame, with the heavy kick the largest part. HWPerf has its
-  own cost and only the drained frames were measured, so the table's row
-  is a different quantity from the frame's GPU busy time. A drain of every
-  frame, or a timeline without HWPerf's overhead, would decide the split.
+Answered since the first draft of this section:
+
+- The "GPU time" row of the frame breakdown no longer carries a host
+  estimate. It points to the board record,
+  `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`. That row and
+  the frame's GPU busy time are different quantities (the host estimate
+  came from gl_test case 216's mip chains), so no figure is kept here.
+- The transfer-queue question (candidate 8) has its verdict, **go**, from
+  `tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody/`; see candidate 8
+  above.
+- Candidates 1 (re-ring, re-post sooner) and 7 (interrupt wait) have a
+  no-winner verdict from
+  `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`, `-ab-b`, `-ab-c`
+  and `-ab-d`; see those candidates above.
+
+Still open:
+
+- The transfer-queue mip chain (candidate 8, path A) is a default-off
+  driver knob. It has not been confirmed on the board: a glmark2 run
+  against the am62p column of `tools/cts/glmark2-pictures.txt`, and a rerun
+  of dEQP-GLES2 `texture.mipmap.2d.generate.*`, are needed before the knob
+  can be considered for a default. Its slice does not exist yet.
 - Which pass is the heavy kick (the noise pass or the normal pass) and how
   much of it is TA and how much 3D: the drain names the fence, a draw-level
   label on the kick would name the pass.
+- The HWPerf slices above drained only the first frames, and HWPerf has its
+  own cost; a timeline of every frame without that overhead would decide
+  the split of the frame between GPU busy time and waits.
