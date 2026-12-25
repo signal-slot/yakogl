@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-t6-gles2-49d86a77-snir: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=gles2
+commit=49d86a775d5f8d9b01ce185a45350feb5934f838
+date=2026-12-25
+result=cases
+variant=snir
+scope=shader NIR path (mali-shader-nir): rows 1-76 of tools/cts/mali-gles2-tree.txt, 17165 cases, the board's own Linux over panthor; measured on the NanoPC-T6

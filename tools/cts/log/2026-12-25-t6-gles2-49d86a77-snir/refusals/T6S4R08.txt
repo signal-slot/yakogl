@@ -1,0 +1,677 @@
+Writing test log into /root/yakogl-mali/49d86a77/T6S4R08.r0.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL'
+yakogl-mali: loaded build=49d86a775 lib=/root/yakogl-mali/49d86a77/lib/libGLESv2.so.2
+yakogl-mali-panthor: /dev/dri/renderD128 panthor 1.5.0, gpu_id 0xa8670005, tiler_features 0x809, csif cs_reg_count 96 unpreserved 4; vm 1, group 1, tiler heap ctx 0x800000015000 first chunk 0x800000a00000 chunk 0x200000
+yakogl: mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+yakogl: mali arena 'context': high-water 832 of 4096 bytes
+yakogl: mali: clear program built: 256 + 128 bytes of code
+yakogl: mali: colour preload program built: 128 bytes of code
+yakogl: mali: depth preload program built: 128 bytes of code
+yakogl: mali: stencil preload program built: 128 bytes of code
+yakogl: mali: depth/stencil preload program built: 128 bytes of code
+yakogl: mali: per-sample depth preload program built: 128 bytes of code
+yakogl: mali: per-sample stencil preload program built: 128 bytes of code
+yakogl: mali: per-sample depth/stencil preload program built: 256 bytes of code
+yakogl: mali: per-sample colour preload program built: 128 bytes of code
+yakogl: mali: several-target colour preload program built: 128 bytes of code
+yakogl: mali: several-target colour preload program built: 128 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 128 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 128 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 256 bytes of code
+yakogl: mali: several-target colour preload program built: 384 bytes of code
+yakogl: mali shaderc table 'IR values': high-water 2 of 4608
+yakogl: mali shaderc table 'NIR instructions': high-water 23 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 57 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 33 of 65535
+yakogl: mali shaderc table 'FAU words': high-water 11 of 128
+yakogl: mali shaderc table 'immediates': high-water 5 of 512
+yakogl: mali shaderc table 'uniform rows': high-water 1 of 256
+yakogl: mali shaderc table 'fragment pair nodes': high-water 2 of 1024
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment'..
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: yakogl: program 2 has no uniform 'uv4_white'
+yakogl: mali arena 'desc': high-water 1136 of 1048576 bytes
+yakogl: mali arena 'data': high-water 992 of 262144 bytes
+yakogl: mali arena 'code': high-water 640 of 131072 bytes
+yakogl: mali arena 'spds': high-water 96 of 32768 bytes
+yakogl: mali arena 'cs': high-water 432 of 393216 bytes
+yakogl: mali shaderc table 'IR values': high-water 50 of 4608
+yakogl: mali shaderc table 'locals': high-water 6 of 512
+yakogl: mali shaderc table 'NIR instructions': high-water 32 of 2048
+yakogl: mali shaderc table 'uniform rows': high-water 3 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_vertex'..
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: yakogl: program 2 has no uniform 'uv4_white'
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali arena 'data': high-water 378336 of 524288 bytes
+yakogl: mali shaderc table 'NIR instructions': high-water 48 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 61 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 36 of 65535
+yakogl: mali shaderc table 'FAU words': high-water 14 of 128
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_fragment'..
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_zero'
+yakogl: yakogl: program 2 has no uniform 'ui_two'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: yakogl: program 2 has no uniform 'uv4_white'
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_vertex'..
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_zero'
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_equal_fragment'..
+yakogl: mali arena 'code': high-water 768 of 131072 bytes
+yakogl: mali shaderc table 'IR values': high-water 99 of 4608
+yakogl: mali shaderc table 'locals': high-water 17 of 512
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_equal_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 101 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_fragment'..
+yakogl: mali shaderc table 'IR values': high-water 102 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_vertex'..
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali shaderc table 'IR values': high-water 104 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 55 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 73 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 41 of 65535
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_fragment'..
+yakogl: mali arena 'desc': high-water 1200 of 1048576 bytes
+yakogl: mali arena 'code': high-water 1152 of 131072 bytes
+yakogl: mali shaderc table 'IR values': high-water 196 of 4608
+yakogl: mali shaderc table 'locals': high-water 29 of 512
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_assignment_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 76 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 79 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 54 of 65535
+yakogl: mali shaderc table 'FAU words': high-water 18 of 128
+yakogl: mali shaderc table 'uniform rows': high-water 7 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_equal_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_equal_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment'..
+yakogl: mali: thread-local storage of 9965568 bytes (136 a thread)
+yakogl: mali arena 'code': high-water 2560 of 131072 bytes
+yakogl: mali shaderc table 'IR values': high-water 343 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex'..
+yakogl: mali: thread-local storage of 9965568 bytes (136 a thread)
+yakogl: mali arena 'code': high-water 2944 of 131072 bytes
+yakogl: mali shaderc table 'NIR instructions': high-water 155 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 139 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 113 of 65535
+yakogl: mali shaderc table 'FAU words': high-water 20 of 128
+yakogl: mali shaderc table 'uniform rows': high-water 9 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_nested_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_nested_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_nested_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_nested_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.basic_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.basic_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment'..
+yakogl: yakogl-refusal: form=1
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (nir_opt_load_
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (gl_nir_link_v
+  NotSupported (Dynamic loops not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (nir_opt_load_st
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_fragment'..
+yakogl: mali shaderc table 'immediates': high-water 6 of 512
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.equal_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.equal_vertex'..
+yakogl: mali shaderc table 'FAU words': high-water 28 of 128
+yakogl: mali shaderc table 'uniform rows': high-water 11 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_vertex'..
+yakogl: mali shaderc table 'FAU words': high-water 36 of 128
+yakogl: mali shaderc table 'uniform rows': high-water 17 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (nir_opt_load_
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex'..
+yakogl: mali arena 'desc': high-water 1392 of 1048576 bytes
+yakogl: mali shaderc table 'NIR instructions': high-water 181 of 2048
+yakogl: mali shaderc table 'BIR instructions': high-water 152 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 124 of 65535
+yakogl: mali shaderc table 'FAU words': high-water 38 of 128
+yakogl: mali shaderc table 'uniform rows': high-water 19 of 256
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.not_equal_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.not_equal_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (glsl_to_nir: 
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 12 of 1024
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_vertex'..
+  Pass (Pass)
+yakogl: GL error 0x500 in glGetIntegerv
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d'..
+yakogl: mali arena 'desc': high-water 1456 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias'..
+yakogl: mali arena 'desc': high-water 1520 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube'..
+yakogl: mali arena 'desc': high-water 2928 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias'..
+yakogl: mali arena 'desc': high-water 2992 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment'..
+yakogl: glCompileShader(5): 0:0: 'textureCubeLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 118 bytes]
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3'..
+yakogl: mali arena 'data': high-water 378348 of 524288 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4'..
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 101568
+yakogl: mali arena 'data': high-water 412932 of 786432 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod'..
+  Pass (Pass)
+yakogl-mali-exit: draws=114 refused=5 first_refused=link: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (nir_opt_load_store_vectorize: an address of a phi (get_phi_num_lsb is not ported)); the old path's refusal: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet) gpu_faults=0 job_timeouts=0
+
+DONE!
+
+Test run totals:
+  Passed:        115/119 (96.6%)
+  Failed:        1/119 (0.8%)
+  Not supported: 3/119 (2.5%)
+  Warnings:      0/119 (0.0%)
+  Waived:        0/119 (0.0%)
