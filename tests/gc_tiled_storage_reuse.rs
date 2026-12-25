@@ -629,8 +629,6 @@ fn descriptor(stream: &[(u32, u32)], slot: u32) -> Option<Vec<u32>> {
     (a != 0).then(|| words_at(u64::from(a), GC_TEXDESC_BYTES / 4))
 }
 
-/// The whole case of one texture: upload, storage, read-back, sub-image,
-
 /// Pool allocations and frees of exactly `bytes` since event `from`.
 fn big_events(from: usize, bytes: usize) -> Vec<(bool, usize)> {
     with_platform(|p| p.events[from..].iter().copied().filter(|e| e.1 == bytes).collect())
@@ -833,7 +831,7 @@ fn a_rendered_vertex_sampled_2d_texture_stays_in_place_across_frames() {
                 .iter()
                 .filter(|(r, v)| *r == pe_pipe_color_addr(0) && in_storage(&new, *v))
                 .map(|(_, v)| u64::from(*v))
-                .last()
+                .next_back()
                 .unwrap_or_else(|| panic!("frame {n}: no render into the map's storage"));
             let d = descriptor(&stream, 0).expect("a descriptor in slot 0");
             let at = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
