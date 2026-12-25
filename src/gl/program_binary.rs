@@ -109,6 +109,15 @@ pub(super) fn forget(group: u8, program: GLuint) {
     st.lost[g][h] = false;
 }
 
+/// Whether STORE holds a heap block for `program` of `group` (host tests:
+/// the release of a share group must leave none for the next one).
+#[cfg(feature = "host-test")]
+pub fn kept_for(group: u8, program: GLuint) -> bool {
+    let (g, h) = slot(group, program);
+    // SAFETY: single-threaded by contract; no other reference to STORE is live.
+    !unsafe { STORE.get() }.kept[g][h].is_null()
+}
+
 /// The GPU tag and name of the identity string (design (b)).
 fn gpu() -> ([u8; 4], &'static str) {
     if cfg!(feature = "gpu-v3d") {
