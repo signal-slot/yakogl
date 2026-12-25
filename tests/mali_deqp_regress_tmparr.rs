@@ -48,17 +48,17 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 use yakogl::shaderc::online::mali::isa;
 
 const NAME: &str = "deqp_regress_tmparr";
 
 /// The old walks keep the loop at 32 bits (Mesa's words are fp16 here).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn compiles_with_a_32_bit_loop() {
     let r = mali_ref::Reference::load(NAME);
@@ -78,7 +78,7 @@ fn compiles_with_a_32_bit_loop() {
 
 /// The shader NIR path gives Mesa's words in every region, the varying
 /// program's fp16 sum included.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn matches_mesa_with_the_shader_nir_path() {
     mali_ref::assert_matches(NAME);

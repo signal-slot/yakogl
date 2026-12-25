@@ -41,10 +41,10 @@ crate-type = ["cdylib", "rlib"]
 default = ["report-es2"]
 report-es2 = ["yakogl/report-es2"]
 # The shader NIR path (root crate's `mali-shader-nir`, issue #11251) compiles
-# the programs it takes; the rest go to the old walks. Off by default.
-# `build.sh --shader-nir` turns it on.
+# the programs it takes; the rest go to the old walks. It is the default of
+# the root crate's `gpu-mali`; this names it (`build.sh --shader-nir`).
 mali-shader-nir = ["yakogl/mali-shader-nir"]
-# The old walks alone (root crate's `mali-old-walks`).
+# The old walks alone (root crate's `mali-old-walks`; `build.sh --old-walks`).
 mali-old-walks = ["yakogl/mali-old-walks"]
 
 [dependencies]

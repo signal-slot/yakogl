@@ -132,9 +132,10 @@ check "the pair is built with --shader-nir by default, and BUILD-INFO says so" \
 check "--es3 keeps --shader-nir beside it" \
   grep -q '^+ .*/tools/mali/panthor-gles/build.sh --es3 --shader-nir ' "$tmp/es3.txt"
 dry nonir MALI_SHADER_NIR=0 -- --dry-run "$tmp/out"
-check "MALI_SHADER_NIR=0 builds the old walks alone: no --shader-nir, shader_nir=no" \
+check "MALI_SHADER_NIR=0 builds the old walks alone: --old-walks, no --shader-nir, shader_nir=no" \
   bash -c "[ \"\$(cat '$tmp/nonir.rc')\" = 0 ] && ! grep -q -- '--shader-nir' '$tmp/nonir.txt' &&
-    grep -q 'BUILD-INFO also gets shader_nir=no features=report-es2\$' '$tmp/nonir.txt'"
+    grep -q '^+ .*/tools/mali/panthor-gles/build.sh --old-walks ' '$tmp/nonir.txt' &&
+    grep -q 'BUILD-INFO also gets shader_nir=no features=report-es2 mali-old-walks\$' '$tmp/nonir.txt'"
 dry badnir MALI_SHADER_NIR=2 -- --dry-run "$tmp/out"
 check "another MALI_SHADER_NIR value is refused (exit 2)" rc_is badnir 2
 
