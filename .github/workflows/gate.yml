@@ -29,6 +29,21 @@
 # nightly records the reads record pull requests select by (docs/ci.md). A nightly run whose commit already passed a full run (main
 # did not move that day) runs nothing: step `seen`.
 #
+# A merge group (GitHub's merge queue, the `merge_group` event; the event
+# fires only while main's ruleset holds the merge-queue rule). A pull
+# request's run checks it against the main of that moment, and main takes
+# some hundred pull requests a day: two that are each green can be red
+# together (on 2026-12-24 main was red twice that way, and about two thirds
+# of the day's 102 failed pull-request runs were other pull requests meeting
+# that main). The queue builds a commit for each pull request that enters
+# it: main's tip, the pull requests ahead of it in the queue, then this one.
+# The run on that commit is the pull-request run on the tree that will be
+# main: `check.sh --no-clippy --stop-at-failure --changed <the group's
+# parent commit>`, the rows this pull request's diff reaches, on top of
+# everything ahead of it. A pull request whose group fails leaves the queue
+# and never reaches main; GitHub builds the groups behind it again without
+# it.
+#
 # It needs what GitHub's hosted runners do not have: the PowerVR firmware
 # blob, Mesa's pco_shc, a west workspace with the Zephyr SDK, hal_nxp, a
 # glmark2 tree. So it runs on a self-hosted runner, and the runner is a
@@ -71,6 +86,9 @@ name: gate
 on:
   pull_request:
     branches: [main]
+  # A pull request in main's merge queue (header, "A merge group").
+  merge_group:
+    branches: [main]
   # A merge to main that changes tools/cts/deps.toml starts only the `image`
   # job below (job `check` skips a push): the machine image's next
   # generation, so that the pull requests after it start warm (see `image`).
@@ -86,8 +104,10 @@ permissions:
   actions: read # the first step reads this workflow's earlier runs
   pull-requests: read # and whether a pull request is still open
 
-# A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled. A push's run (the
+# A pull request's run is replaced by the next push to it. The nightly, a
+# dispatched run and a merge group's run are one per commit and never
+# cancelled (a merge group's commit is the queue's own; a group the queue
+# gave up is found by step `seen`). A push's run (the
 # image job alone) has a group of its own, so it never holds back or replaces
 # the nightly of the same commit.
 concurrency:
@@ -120,8 +140,8 @@ jobs:
           echo "This check stays red on purpose: nothing checked this pull request."
           exit 1
   check:
-    # Only the schedule, a dispatch and a pull request from a branch of this
-    # repository (header, "Pull requests from a fork"). A fork's pull request
+    # Only the schedule, a dispatch, a merge group and a pull request from a
+    # branch of this repository (header, "Pull requests from a fork"). A fork's pull request
     # gets `outside` above; its head.repo is null when the fork is gone, and
     # null is not this repository either. A push to main (a deps.toml
     # change) runs the image job alone, never the rows.
@@ -180,7 +200,10 @@ jobs:
       # waits in the queue for hours, and GitHub does not drop it when the pull
       # request is closed (on 2026-10-25 34 of the 106 queued runs were of
       # closed pull requests): such a run checks nothing anyone will read. A pull request still open and a run by hand
-      # always run.
+      # always run. A merge group's run is the same: when a group ahead of it
+      # failed, or its pull request left the queue, GitHub removes the
+      # group's branch and builds another, and the run of the removed one
+      # has no reader.
       - id: seen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -194,6 +217,14 @@ jobs:
               { echo "could not read the pull request: the run goes ahead"; state=open; }
             if [ "$state" != open ]; then
               echo "pull request #$PR is $state: nothing to run"
+              run=false
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            # 200 with the branch, 404 without it; anything else: the run goes ahead
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}") || code=000
+            if [ "$code" = 404 ]; then
+              echo "the merge group $GITHUB_REF is gone from the queue: nothing to run"
               run=false
             fi
           elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
@@ -343,18 +374,29 @@ jobs:
       # itself: every row.
       # --stop-at-failure: no row starts after the first failed one (the
       # header).
-      - name: tools/check.sh --no-clippy --stop-at-failure --changed <merge base> (a pull request, the rows its diff reaches until one fails, clippy left to the nightly)
-        if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
+      # A merge group's base is the group's parent commit (the event's
+      # base_sha): main's tip with the pull requests ahead in the queue. The
+      # commit checked out is the group's head, so the diff is this pull
+      # request's own.
+      - name: tools/check.sh --no-clippy --stop-at-failure --changed <merge base> (a pull request or a merge group, the rows its diff reaches until one fails, clippy left to the nightly)
+        if: steps.seen.outputs.run == 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
           BASE_REF: ${{ github.base_ref }}
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/reads-main
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
           fi
-          base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
-          echo "merge base with origin/$BASE_REF: $base"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            base=$GROUP_BASE
+            git merge-base --is-ancestor "$base" HEAD || { echo "the merge group's base ${base:-(none)} is not an ancestor of $(git rev-parse HEAD)"; exit 1; }
+            echo "merge group $GITHUB_REF: base $base, head $(git rev-parse HEAD)"
+          else
+            base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
+            echo "merge base with origin/$BASE_REF: $base"
+          fi
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --stop-at-failure --changed "$base" 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       # A test row uses cargo-nextest when the runner has it (~/.cargo/bin,
@@ -365,7 +407,7 @@ jobs:
       # skips a binary whose key is recorded. A pull request's run only
       # reads the record, so it reuses only passes of what is on main.
       - name: tools/check.sh (every row, main, nightly or by hand)
-        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'
+        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
         # A pull request's whole-suite test rows build only the test targets
         # that hold code in the row's feature set (tools/check.sh,
         # live_test_targets). This run builds and runs every target and
