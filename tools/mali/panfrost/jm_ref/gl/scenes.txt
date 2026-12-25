@@ -52,3 +52,12 @@ elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8
 # draws back the depth and stencil the first wrote
 depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
 depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame
+# dEQP-GLES2 attribute_location.bind_aliasing: 32 attributes, a_i and
+# a_{i+16} bound to location 15 - i (glsAttributeLocationTests.cpp's
+# BindMaxAliasingAttributeTest); max_inactive reads the a_{i+16} under
+# `if (0 != 0)` only (16 active), max_cond all 32 under opposite conditions
+alias_max_inactive alias_max_inactive.vert alias.frag --uniform-values --attrib-bindings a_0=15,a_16=15,a_1=14,a_17=14,a_2=13,a_18=13,a_3=12,a_19=12,a_4=11,a_20=11,a_5=10,a_21=10,a_6=9,a_22=9,a_7=8,a_23=8,a_8=7,a_24=7,a_9=6,a_25=6,a_10=5,a_26=5,a_11=4,a_27=4,a_12=3,a_28=3,a_13=2,a_29=2,a_14=1,a_30=1,a_15=0,a_31=0
+alias_max_cond alias_max_cond.vert alias.frag --uniform-values --attrib-bindings a_0=15,a_16=15,a_1=14,a_17=14,a_2=13,a_18=13,a_3=12,a_19=12,a_4=11,a_20=11,a_5=10,a_21=10,a_6=9,a_22=9,a_7=8,a_23=8,a_8=7,a_24=7,a_9=6,a_25=6,a_10=5,a_26=5,a_11=4,a_27=4,a_12=3,a_28=3,a_13=2,a_29=2,a_14=1,a_30=1,a_15=0,a_31=0
+# dEQP-GLES2 flush_finish.*'s draw (es2fFlushFinishTests.cpp): its program
+# and blend (ONE, ONE, FUNC_ADD), each of the test's quads one such draw
+flush_finish flush_finish.vert flush_finish.frag --blend-func ONE,ONE

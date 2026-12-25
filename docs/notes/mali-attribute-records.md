@@ -209,7 +209,10 @@ Not the same as Mesa yet (both seen without aliasing too):
 - An attribute that is not active (read only in a side a constant
   condition does not take) and is in a program whose bindings alias makes
   the relink refuse its load (`with_attrib_map`, `AttribOutOfRange`): Mesa
-  drops that side first. No dEQP case has the shape.
+  drops that side first. No dEQP case has the shape on arch 10. Arch 7,
+  whose vertex layout is always the link's, keeps such a load in place
+  (`with_attrib_map_over` with the dead sides, mali-arch7-backend.md
+  section 5); arch 10 passes none and is unchanged.
 
 ## The tests
 

@@ -42,7 +42,9 @@
 //! - `status` is dEQP's (`Pass`, `Fail`, `NotSupported`, `QualityWarning`,
 //!   `CompatibilityWarning`, `ResourceError`, `InternalError`, `Crash`,
 //!   `Timeout`, ...), `Fault` when the case lost work or a job of it
-//!   faulted (dEQP's own status is then in the detail), or `Lost` with the
+//!   faulted (dEQP's own status is then in the detail), `JobTimeout` when
+//!   its only bad jobs did not end and hold no fault (the kernel stopped
+//!   them at its job timeout, `osal::JobHealth`), or `Lost` with the
 //!   T6's reasons as the detail: `chunk-crash` (the child died inside the
 //!   case), `chunk-hang` (no end within `--timeout`: the child is killed
 //!   with its process group), `not-run` (a child that ended normally never
@@ -62,9 +64,10 @@
 //! A child's whole output (dEQP's lines, the library's, the instrument's) is
 //! kept in `FILE.d/p<N>.log`, its test log in `FILE.d/p<N>.qpa` when one of
 //! its cases did not pass (or always, `--keep-qpa`). After `--max-wedged`
-//! (3) consecutive `Fault` or `Lost` (crash or hang) cases, or a child that
-//! cannot be reaped after SIGKILL, the run stops: more work on a wedged GPU
-//! only deepens the wedge. Exit status: 0 when every selected case has a
+//! (3) consecutive cases after which the GPU finished no work (`Lost` crash
+//! or hang; `Fault` or `JobTimeout` with no kick DONE after its first bad
+//! job, `Run::note`), or a child that cannot be reaped after SIGKILL, the
+//! run stops: more work on a wedged GPU only deepens the wedge. Exit status: 0 when every selected case has a
 //! line, 1 when the run stopped, 2 on a usage error.
 //!
 //! `--mock` runs the children on the G31 mock OSAL instead
@@ -158,17 +161,19 @@ mod child {
         shaders: u32,
         lost: u32,
         faults: u32,
+        stopped: u32,
+        last_done: i64,
     }
 
     static BASE: Mutex<Option<Base>> = Mutex::new(None);
 
-    /// The jobs of completed kicks that did not finish DONE, and the first
-    /// one's description (the mock has no GPU to fault).
-    fn faults() -> (u32, Option<String>) {
+    /// What the completed kicks' Job Headers said (the mock has no GPU to
+    /// fault).
+    fn faults() -> osal::JobHealth {
         if MOCK.load(Ordering::Relaxed) {
-            return (0, None);
+            return osal::JobHealth::default();
         }
-        osal::faults().unwrap_or((0, None))
+        osal::faults().unwrap_or_default()
     }
 
     fn cstr(p: *const c_char) -> String {
@@ -191,12 +196,18 @@ mod child {
     ) -> bool {
         let p = cstr(path);
         let _ = instrument::take_first();
+        if !MOCK.load(Ordering::Relaxed) {
+            osal::mark();
+        }
+        let h = faults();
         let base = Base {
             path: p.clone(),
             refused: yakogl::backend::yakogl_draws_refused(),
             shaders: instrument::SHADERS_REFUSED.load(Ordering::Relaxed),
             lost: yakogl::backend::yakogl_gpu_work_lost(),
-            faults: faults().0,
+            faults: h.bad(),
+            stopped: h.stopped,
+            last_done: h.last_done,
         };
         *BASE.lock().unwrap_or_else(|e| e.into_inner()) = Some(base);
         println!("{START}{p}");
@@ -238,9 +249,14 @@ mod child {
         let refused = yakogl::backend::yakogl_draws_refused().wrapping_sub(b.refused);
         let shaders = instrument::SHADERS_REFUSED.load(Ordering::Relaxed).wrapping_sub(b.shaders);
         let lost = yakogl::backend::yakogl_gpu_work_lost().wrapping_sub(b.lost);
-        let (f, first) = faults();
-        let jf = f.wrapping_sub(b.faults);
-        let first_fault = if jf > 0 && b.faults == 0 { first.unwrap_or_default() } else { String::new() };
+        let h = faults();
+        let jf = h.bad().wrapping_sub(b.faults);
+        let stopped = h.stopped.wrapping_sub(b.stopped);
+        let first_fault = if jf > 0 && b.faults == 0 { h.first.clone().unwrap_or_default() } else { String::new() };
+        /* whether the GPU finished a kick DONE after the case's first bad
+         * one, and in the case at all ([`Row::recovered`], [`Row::alive`]) */
+        let recovered = u8::from(h.recovered());
+        let alive = u8::from(h.last_done > b.last_done);
         let backend = yakogl::mali::backend::first_refusal();
         let refusal = match instrument::take_first() {
             Some(r) => instrument::refusal_name(&r, backend),
@@ -254,7 +270,7 @@ mod child {
         // SAFETY: dEQP's table of names, for any result value.
         let status = cstr(unsafe { qpGetTestResultName(result) });
         println!(
-            "{END}{}\t{}\t{}\t{refused}\t{shaders}\t{lost}\t{jf}\t{}\t{}",
+            "{END}{}\t{}\t{}\t{refused}\t{shaders}\t{lost}\t{jf}\t{}\t{}\t{stopped}\t{recovered}\t{alive}",
             b.path,
             tsv(&status),
             tsv(desc),
@@ -332,6 +348,15 @@ struct Row {
     faults: u32,
     refusal: String,
     seconds: f64,
+    /// The child's word that the GPU finished a kick whose jobs all read
+    /// DONE after the case's first faulted or stopped job (or that it had
+    /// none): the GPU works again. Not in the results file; a row read
+    /// back from it says false.
+    recovered: bool,
+    /// The child's word that the GPU finished a kick whose jobs all read
+    /// DONE during the case (before or after its bad ones). Not in the
+    /// results file.
+    alive: bool,
 }
 
 impl Row {
@@ -370,12 +395,18 @@ impl Row {
             faults: n(6),
             refusal: f.get(7).unwrap_or(&"-").to_string(),
             seconds: f.get(8).and_then(|s| s.parse().ok()).unwrap_or(0.0),
+            ..Row::default()
         })
     }
 }
 
 /// The child's end line as a row: `Fault` when the case lost work or a job
-/// faulted, else dEQP's status.
+/// of it faulted (its header holds a fault), `JobTimeout` when its only bad
+/// jobs are stopped ones (not DONE and no fault: the kernel stopped them at
+/// its job timeout, `osal::JobHealth`), else
+/// dEQP's status. The end line's fields after the first bad job (the
+/// stopped jobs, [`Row::recovered`], [`Row::alive`]) are optional: without
+/// them every bad job is a faulted one and the GPU finished nothing.
 fn row_of_end(rest: &str, seconds: f64) -> Option<Row> {
     let f: Vec<&str> = rest.split('\t').collect();
     if f.len() < 9 {
@@ -383,13 +414,41 @@ fn row_of_end(rest: &str, seconds: f64) -> Option<Row> {
     }
     let num = |i: usize| f[i].parse::<u32>().ok();
     let (refused, shaders, lost, faults) = (num(3)?, num(4)?, num(5)?, num(6)?);
-    let (status, detail) = if lost > 0 || faults > 0 {
-        let first = if f[8] == "-" { String::new() } else { format!("; {}", f[8]) };
-        ("Fault".to_string(), format!("work lost {lost}, faulted jobs {faults}; dEQP {}: {}{first}", f[1], f[2]))
+    let stopped = f.get(9).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0).min(faults);
+    let recovered = f.get(10) == Some(&"1");
+    let alive = f.get(11) == Some(&"1");
+    let first = if f[8] == "-" { String::new() } else { format!("; {}", f[8]) };
+    let (status, detail) = if lost > 0 || faults > stopped {
+        let also = if stopped > 0 { format!(", stopped jobs {stopped}") } else { String::new() };
+        (
+            "Fault".to_string(),
+            format!("work lost {lost}, faulted jobs {}{also}; dEQP {}: {}{first}", faults - stopped, f[1], f[2]),
+        )
+    } else if stopped > 0 {
+        let after = if recovered { "and finished later work" } else { "and finished no later work of the case" };
+        (
+            "JobTimeout".to_string(),
+            format!(
+                "stopped jobs {stopped} (never ended: the kernel's job timeout, `gpu sched timeout` in dmesg), {after}; dEQP {}: {}{first}",
+                f[1], f[2]
+            ),
+        )
     } else {
         (f[1].to_string(), f[2].to_string())
     };
-    Some(Row { case: f[0].into(), status, detail, refused, shaders, lost, faults, refusal: f[7].into(), seconds })
+    Some(Row {
+        case: f[0].into(),
+        status,
+        detail,
+        refused,
+        shaders,
+        lost,
+        faults,
+        refusal: f[7].into(),
+        seconds,
+        recovered,
+        alive,
+    })
 }
 
 /// Every case's last line.
@@ -539,15 +598,32 @@ struct Run<'a> {
 
 impl Run<'_> {
     /// Write a case's line; the reason to stop, when it is the last of
-    /// `--max-wedged` bad ones in a row.
+    /// `--max-wedged` in a row after which the GPU may be wedged.
+    ///
+    /// What counts is evidence about the GPU, not the case's verdict: a
+    /// child that died or hung inside the case (`Lost` `chunk-crash`,
+    /// `chunk-hang`), or a `Fault` or `JobTimeout` case after whose first
+    /// bad job the GPU finished no kick DONE ([`Row::recovered`]). A kick
+    /// the GPU finished DONE in a case ([`Row::alive`]) shows a GPU that
+    /// runs and ends the streak before that case's own bad work is
+    /// counted; so does a case with no bad job. A job the kernel stopped
+    /// at its timeout is followed by a GPU reset, and dEQP-GLES2
+    /// flush_finish.* asks for frames longer than that timeout on purpose
+    /// (docs/notes/mali-arch7-backend.md section 9): such cases count only
+    /// when the GPU finished nothing in them.
     fn note(&mut self, r: &Row) -> Option<String> {
-        let bad = r.status == "Fault"
-            || (r.status == "Lost" && (r.detail.starts_with("chunk-crash") || r.detail.starts_with("chunk-hang")));
+        let gone = r.status == "Lost" && (r.detail.starts_with("chunk-crash") || r.detail.starts_with("chunk-hang"));
+        let bad = matches!(r.status.as_str(), "Fault" | "JobTimeout");
         self.res.put(r);
-        self.wedged = if bad { self.wedged + 1 } else { 0 };
+        if !gone && (!bad || r.alive) {
+            self.wedged = 0;
+        }
+        if gone || (bad && !r.recovered) {
+            self.wedged += 1;
+        }
         (self.wedged >= self.o.max_wedged).then(|| {
             format!(
-                "{} consecutive Fault or Lost cases (--max-wedged {}): the GPU queue may be wedged",
+                "{} consecutive cases after which the GPU finished no work (a Lost crash or hang, or a Fault or JobTimeout with no kick DONE after it; --max-wedged {}): the GPU queue may be wedged",
                 self.wedged, self.o.max_wedged
             )
         })
@@ -644,6 +720,10 @@ impl Run<'_> {
                         let secs = cur.take().map_or(0.0, |c| c.1.elapsed().as_secs_f64());
                         last = Instant::now();
                         match row_of_end(e, secs) {
+                            /* the child is being stopped: a case it ended
+                             * after the stop gets no line (it runs again
+                             * in the next run), as one it never began */
+                            Some(_) if stop.is_some() => {}
                             Some(r) if in_batch.contains(r.case.as_str()) && !done.contains(&r.case) => {
                                 all_pass &= r.status == "Pass";
                                 done.insert(r.case.clone());
@@ -772,10 +852,12 @@ fn summary(path: &Path, list: Option<&str>) -> ExitCode {
     }
     let bad: Vec<&Row> = rows
         .values()
-        .filter(|r| matches!(r.status.as_str(), "Fault" | "Lost" | "Crash" | "Timeout" | "InternalError"))
+        .filter(|r| {
+            matches!(r.status.as_str(), "Fault" | "JobTimeout" | "Lost" | "Crash" | "Timeout" | "InternalError")
+        })
         .collect();
     if !bad.is_empty() {
-        println!("pf_deqp: Fault, Lost, Crash, Timeout and InternalError cases:");
+        println!("pf_deqp: Fault, JobTimeout, Lost, Crash, Timeout and InternalError cases:");
         for r in bad {
             println!("  {}\t{}\t{}", r.case, r.status, r.detail);
         }
@@ -1005,6 +1087,15 @@ mod tests {
         );
         let lost = "c\tPass\tPass\t0\t0\t1\t0\t-\t-";
         assert_eq!(row_of_end(lost, 0.0).unwrap().status, "Fault");
+        let stopped = "c\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t3\t-\tkick 9: job at 0x2000 exception status 0x0\t3\t1\t1";
+        let r = row_of_end(stopped, 30.0).unwrap();
+        assert_eq!((r.status.as_str(), r.faults, r.recovered, r.alive), ("JobTimeout", 3, true, true));
+        assert!(r.detail.starts_with("stopped jobs 3 (never ended"), "{}", r.detail);
+        assert!(r.detail.contains("and finished later work; dEQP CompatibilityWarning"), "{}", r.detail);
+        let both = "c\tPass\tPass\t0\t0\t0\t3\t-\t-\t1\t0\t0";
+        let r = row_of_end(both, 1.0).unwrap();
+        assert_eq!(r.status, "Fault");
+        assert!(r.detail.starts_with("work lost 0, faulted jobs 2, stopped jobs 1;"), "{}", r.detail);
         assert!(row_of_end("c\tPass\tPass\t0\t0", 0.0).is_none());
     }
 
@@ -1020,6 +1111,7 @@ mod tests {
             faults: 0,
             refusal: "draw: mali: x".into(),
             seconds: 1.25,
+            ..Row::default()
         };
         let back = Row::parse(&r.line()).unwrap();
         assert_eq!(back.detail, "Image comparison failed");

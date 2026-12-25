@@ -13,6 +13,15 @@ use super::super::arena::{Arena, Block};
 use super::super::frame::FrameError;
 use super::super::genxml::v7::{JobHeader, JobType};
 
+/// A chain of more jobs than a Job Header's 16-bit index can number: the
+/// hardware's limit of 65535 jobs a chain (Mesa splits a batch past 10000
+/// draws to stay under it, Mesa 26.2.1
+/// src/gallium/drivers/panfrost/pan_cmdstream.c:3538-3548; the back end's
+/// frames end at its descriptor arena's room long before, backend_jm.rs
+/// `add_draw`). An index that wrapped would name an earlier job as a
+/// dependency, so it is refused rather than wrapped.
+pub const INVALID_JOB_INDEX: &str = "mali jm: a job chain past 65535 jobs, the Job Header's 16-bit index";
+
 /// `job_uses_tiling` (pan_jc.h:113-127) for arch 7: the tiler and the
 /// indexed-vertex (IDVS) job.
 pub fn job_uses_tiling(t: JobType) -> bool {
@@ -47,8 +56,8 @@ impl Chain {
         local_dep: u16,
     ) -> Result<u16, FrameError> {
         let global_dep = if job_uses_tiling(job_type) { self.tiler_dep } else { 0 };
-        self.job_index += 1;
-        let index = self.job_index;
+        let index = self.job_index.checked_add(1).ok_or(FrameError::Invalid(INVALID_JOB_INDEX))?;
+        self.job_index = index;
         let header = JobHeader {
             type_: job_type,
             barrier,
