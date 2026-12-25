@@ -91,7 +91,6 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_rnd48",
     "deqp_snir_suni_rnd75",
     "deqp_snir_suni_rnd81",
-    "deqp_snir_suni_rnd8",
 ];
 
 /// The product's stage's refusal of a program larger than the store's
@@ -101,7 +100,12 @@ const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
 /// Mesa's words on the path; the product's stage runs out of scratch
 /// (each program's peak is above the store's 4 MiB), or stops otherwise,
 /// with this refusal.
-const MESA_ON_THE_PATH: &[(&str, &str)] = &[("deqp_snir_suni_rnd25", OUT_OF_SCRATCH)];
+const MESA_ON_THE_PATH: &[(&str, &str)] = &[
+    ("deqp_snir_suni_rnd25", OUT_OF_SCRATCH),
+    /* its peak is about 4.2 MiB; the stop depends on where the arena places
+     * the allocations below the limit */
+    ("deqp_snir_suni_rnd8", OUT_OF_SCRATCH),
+];
 
 /// The stops of the programs the path still refuses.
 const FAU_PAST_128: &str =
