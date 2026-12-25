@@ -620,9 +620,12 @@ on the R1 shards with the level reading
 (`-DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y`), several boots. If it clears
 them, make the lowering the ST row's default through a `ChipProfile` field
 (the i.MX8MP's output byte-equal); if not, read the dot product's source lanes
-on the board. It also takes `geometric.faceforward.highp_vec3_vertex`,
-which fails with the vertex split on (7d917455) and has a dp3 the split does
-not rewrite. on the board. See `docs/notes/stm32mp257f-dk-lane-z.md` 6.1 and 6.10.
+on the board. It also takes the `_vertex` cases that fail with the vertex
+split on and with it off: `faceforward.highp_vec3_vertex` (7d917455) and,
+in the mode-4 against default A/B (`2026-12-24-mp2-gles2-e52a3708-mode4`
+and `-mode4-default`), `matrix.mul.dynamic_*_vec4_mat4_vertex`, `faceforward`
+highp and mediump vec3 and `refract` highp and mediump vec3_float vertex.
+Each has a dp3 or dp4 the vertex split does not rewrite. See `docs/notes/stm32mp257f-dk-lane-z.md` 6.1 and 6.10.
 
 **Cause 2: the vertex `mul`/`mad` fault in lanes z and w (refines 6.7's
 class V and takes in 6.2).** Cases, all `*_vertex`: `operator`
@@ -674,6 +677,42 @@ cases that passed under mode 11; the 7d917455 sweep fails
 land, read them against this paragraph; if they show the split fixing one of
 the three groups, move that group out of the draft below.
 
+The mode-4 against default A/B (item `mode4-session`, commit `127282067`) is
+the other A/B of the vertex split. Both images were built from origin/main
+`e52a3708` with `CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y`: the default image
+(fragment and vertex split) and one with `CONFIG_DEQP_MP2_LANE_Z_MODE=4`
+(fragment split on, vertex split off, literals in the constant file). They ran
+the class V shards of `vs-split-session` (46, 47, 48, 55, 59, 76-80), one boot
+each. Slices, under `tools/cts/log/`:
+- `2026-12-24-mp2-gles2-e52a3708-mode4-default` (default image):
+  `mp2-p9-diff: shared 0, new 23, fixed 0, missing 0, excluded 0`
+- `2026-12-24-mp2-gles2-e52a3708-mode4` (mode 4):
+  `mp2-p9-diff: shared 0, new 52, fixed 0, missing 0, excluded 0`
+- `2026-12-24-mp2-gles2-e52a3708-mode4-default3` (default image again on
+  shards 76 and 77, whose first default boot read low and mode 4's high):
+  `mp2-p9-diff: shared 0, new 0, fixed 0, missing 0, excluded 0`
+
+What the vertex split does, read from the three `cases.tsv` and the commit
+message:
+- It fixes 27 `_vertex` cases that fail under mode 4 on high boots and pass on
+  the default image: `mod` vec3 and vec4, `smoothstep`, `refract` vec4_float
+  and five `vector_subscript` `*_write_direct_read_vertex` cases. This is the
+  lane z/w `mul`/`mad` fault of Cause 2, and the split answers it. On the low
+  boots (46, 78) mode 4 fails no `_vertex` case.
+- It causes no vertex failure: no `_vertex` case fails on the default image
+  and passes under mode 4.
+- Seven `_vertex` cases fail on both images, with their `_fragment` twins:
+  `matrix.mul.dynamic_*_vec4_mat4_vertex` (highp, mediump, lowp),
+  `faceforward` highp and mediump vec3, and `refract` highp and mediump
+  vec3_float. The split does not touch them, so they are not the `mul`/`mad`
+  fault; they belong to Cause 1 (dp3/dp4), which the draft below names.
+- The slices hold no `sequence.side_effects`, `acos` or gl_test 182 case, so
+  the three groups left open above are not read by this A/B; they stay under
+  Cause 2's draft.
+- The fragment-only differences between the images (three `vector_subscript`
+  cases fail only under mode 4, one only on the default image) are not the
+  vertex split: one boot each, and mode 4 also moves the integer literals.
+
 Title: `DK (GC8000): gl_test 182 and the sequence.side_effects, acos vec4 vertex dEQP cases still fail with the ST vertex split (default since 326b51bdf)`
 
 Body: The vertex split (mode 11's rewrite) is the ST default, so it is not a
@@ -683,8 +722,11 @@ it (f9385cb3), and `mod`, `smoothstep`, `log`, `refract`, `loops`,
 sweep. Still failing under it: gl_test 182 (checks 2 and 4, values change
 between runs, f9385cb3), `sequence.side_effects` vec4 vertex, and `acos`
 highp and mediump vec4 vertex, which pass without the split (7d917455 sweep,
-`level=n/a`). `faceforward.highp_vec3_vertex` is moved to Cause 1's draft
-(its dot product is not rewritten). Next: list the vertex programs of gl_test
+`level=n/a`). `faceforward.highp_vec3_vertex` and the six other `_vertex` cases that fail
+on both images of the mode-4 A/B are Cause 1's (their dot products are not
+rewritten). The mode-4 A/B shows the split fixing 27 other `_vertex` cases
+(`mod`, `smoothstep`, `refract` vec4_float, `vector_subscript`) and causing
+none; it does not read the groups above. Next: list the vertex programs of gl_test
 182, of `sequence.side_effects.highp_vec4_vertex` and of
 `angle_and_trigonometry.acos.highp_vec4_vertex` under the ST default and look
 for a lane z or w write the split leaves (an output register is left as it
