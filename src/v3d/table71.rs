@@ -1290,6 +1290,111 @@ mod rec {
         Ok(true)
     }
 
+    /* ---- depth the jobs stored, into the texels (the 4.2 table's `v3d_depth_resolve`) ---- */
+
+    /// Write the depth object `id` holds (a depth texture's
+    /// `GlesDraw::depth_id`, [`ds_keys`]'s `z`) into `w` x `h` floats at
+    /// `dst`, `pitch` floats a row: `YakoglBackend::depth_resolve`, which the
+    /// GL core calls before a draw samples a depth texture a job rendered
+    /// (src/gl/texture.rs `resolve_depth`). Without it the GL core is
+    /// answered "nothing kept" and the draw samples the texels as they were
+    /// before the depth pass (glmark2 shadow and refract: zeros).
+    ///
+    /// The depth plane of a depth texture at the depth attachment is stored
+    /// into its kept image (zskeep71: a written plane of a `Combined` or
+    /// `Split` target), D24S8 UIF without XOR, depth in bits 31..8 whatever
+    /// the texture's format (glue71 moves a depth object through
+    /// `GL_DEPTH_COMPONENT24`). The texture is sampled as its R32F texels,
+    /// so the image goes back into them: read by Mesa's
+    /// `v3d_load_tiled_image` into the rows, each word's bits 31..8 then
+    /// the float [`crate::ds_retention::unorm24_depth`] gives, row 0 at GL's
+    /// y 0 (the reverse of [`seed_depth`]).
+    ///
+    /// * history `Cleared(v)` (TLB-cleared, not stored): `v` at every texel;
+    /// * `Stored`: the image;
+    /// * anything else (never written, discarded, no kept image): 1, the
+    ///   texels stay as they are.
+    ///
+    /// A queued draw on the object goes first and the job in flight is
+    /// waited for (the GL core waited for the kick it knows of already).
+    ///
+    /// # Safety
+    /// `dst` holds `h` rows of `pitch` floats, `w <= pitch`.
+    pub unsafe fn depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
+        let g = g();
+        if !g.inited || id == 0 || dst.is_null() || w > pitch {
+            return 1;
+        }
+        if !g.zs.iter().any(|b| b.live() && b.id == id) {
+            return 1;
+        }
+        if g.open.as_ref().is_some_and(|o| o.keys.z == id && o.queued != 0) {
+            let rc = flush_queue(g, store());
+            if rc != 0 {
+                return rc;
+            }
+        }
+        if g.in_flight.is_some_and(|f| !fence_done(f.fence)) {
+            let rc = wait_in_flight(g);
+            if rc < 0 {
+                return rc;
+            }
+        }
+        /* the flush may have moved it: found again */
+        let Some(b) = g.zs.iter().find(|b| b.live() && b.id == id).copied() else {
+            return 1;
+        };
+        match known(g, id).0 {
+            Known71::Cleared(v) => {
+                let v = f32::from_bits(v);
+                // SAFETY: the caller's contract.
+                unsafe { crate::ds_retention::write_depth_texels(dst, w, h, pitch, |_, _| Some(v)) };
+                return 0;
+            }
+            Known71::Stored => {}
+            _ => return 1,
+        }
+        let Some((bytes, height_in_ub)) = zs_layout(b.w, b.h) else {
+            return -EINVAL;
+        };
+        let off = u64::from(b.place.address).wrapping_sub(b.mem.gpu) as usize;
+        if b.mem.cpu.is_null() || off.checked_add(bytes).is_none_or(|e| e > b.mem.size) {
+            return -EINVAL;
+        }
+        let image = (b.mem.cpu as *mut u8).wrapping_add(off) as *mut c_void;
+        let (rw, rh) = (w.min(b.w), h.min(b.h));
+        // SAFETY: the image's `bytes` lie in the live mapping (checked
+        // above); no job uses it (the queue went, the job in flight
+        // completed).
+        unsafe { osal::cache_invd(image, bytes) };
+        let r = SeedBox { x: 0, width: rw as i32, y: 0, height: rh as i32, z: 0, depth: 1 };
+        // SAFETY: the box lies in the image (`zs_layout`'s padded size);
+        // `dst` holds `rh` rows of `pitch` floats, each at least `rw` words
+        // (rw <= w <= pitch).
+        unsafe {
+            v3d_load_tiled_image(
+                dst as *mut c_void,
+                pitch * 4,
+                image,
+                b.w.next_multiple_of(32) * 4,
+                SEED_TILING,
+                4,
+                height_in_ub * 8,
+                &r,
+            )
+        };
+        for y in 0..rh as usize {
+            for x in 0..rw as usize {
+                // SAFETY: inside the rows just written.
+                unsafe {
+                    let p = dst.add(y * pitch as usize + x);
+                    p.write(crate::ds_retention::unorm24_depth(p.read().to_bits() >> 8));
+                }
+            }
+        }
+        0
+    }
+
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
 
     /// Copy `n` bytes the GL core staged for this draw into the data arena:
@@ -3071,6 +3176,16 @@ pub extern "C" fn v3d71_attachment_gone(id: u32) {
     rec::attachment_gone(id);
 }
 
+/// Write the depth object `id`'s jobs stored into the GL core's R32F
+/// texels: 0, or 1 when the table keeps nothing for it (`rec::depth_resolve`).
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` floats, `w <= pitch`.
+pub unsafe extern "C" fn v3d71_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
+    // SAFETY: the caller's contract, passed on.
+    unsafe { rec::depth_resolve(id, dst, w, h, pitch) }
+}
+
 /// The kept depth/stencil buffers live (a host test's view).
 #[cfg(feature = "host-test")]
 pub fn kept_zs() -> usize {
@@ -3164,7 +3279,9 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     /* a draw samples a copy made when it was recorded (table71tex) */
     samples_texel_copies: true,
     attachment_gone: Some(v3d71_attachment_gone),
-    depth_resolve: None,
+    /* the depth a job stored into a depth texture's kept image goes back
+     * into its texels before a draw samples them */
+    depth_resolve: Some(v3d71_depth_resolve),
     query_begin: None,
     query_end: None,
     query_result: None,
