@@ -939,6 +939,14 @@ fn index_writes(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result
     Ok(())
 }
 
+/// The value `v` is the source of a store of a copy of a whole structure.
+fn copied_member(m: &Module<'_>, v: ValueId) -> bool {
+    m.instrs.iter().enumerate().any(|(k, op)| {
+        matches!(*op, Op::StoreLocal { src, .. } if src.val == v)
+            && matches!(m.origin_of(ValueId(k as u32)), Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. }))
+    })
+}
+
 /// The run-time indices into arrays (the selects the front end makes,
 /// [`Origin::Index`]): each element's read, compare and inner select is
 /// [`Chain::Inner`] (not made); the index's read is [`Chain::Index`] of the
@@ -959,6 +967,11 @@ pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain])
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
         if m.origin_of(v) != Some(Origin::Index) || !matches!(m.instrs[i], Op::Alu(AluOp::Bcsel, _)) {
+            continue;
+        }
+        /* a member's read of a structure uniform's element copied whole
+         * ([`whole_copies`]) */
+        if chain[i] == Chain::Inner && copied_member(m, v) {
             continue;
         }
         /* the last Bcsel of its select: no other select's rest, nor an
@@ -1181,16 +1194,41 @@ fn same_type(m: &Module<'_>, a: u16, b: u16) -> bool {
         }
 }
 
+/// The copy of a whole structure the store `v` is of, with the type of
+/// its local, when its stores read a structure uniform's rows
+/// (aggregate_uniform.rs `uniform_copy`).
+fn uniform_whole(m: &Module<'_>, v: ValueId) -> Option<(Whole, u16)> {
+    let Some(&Op::StoreLocal { src, .. }) = m.def(v) else { return None };
+    if !matches!(m.def(src.val), Some(Op::LoadUniform { .. } | Op::Alu(AluOp::Bcsel, _))) {
+        return None;
+    }
+    let w = whole(m, v).ok()?;
+    if w.rhs != ir::MatRhs::Variable {
+        return None;
+    }
+    let dst = whole_slots(m, &w).ok()?;
+    let (_, _, dty) = structure_of(m, &dst[..w.n]).ok()?;
+    aggregate_uniform::uniform_copy(m, &w.stores[..w.n], dty).map(|_| (w, dty))
+}
+
 /// The copies of a whole structure (`t = s`, [`Origin::Whole`] of a
 /// variable): their reads are [`Chain::Inner`], made by the copy at its
 /// last store ([`Tx::whole_store`]).
-fn whole_copies(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+fn whole_copies(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let Op::StoreLocal { local, src, .. } = m.instrs[i] else { continue };
         let Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         /* a structure uniform's copy to compare it: a plain store of a
          * leaf (from_ir/mod.rs `is_uniform_copy_slot`) */
         if super::is_uniform_copy_slot(m, local.0 as usize) {
+            continue;
+        }
+        /* a copy of a structure uniform's element (aggregate_uniform.rs
+         * `mark_copy`), marked at its first store */
+        if let Some((w, dty)) = uniform_whole(m, ValueId(i as u32)) {
+            if w.stores[0].0 as usize == i && !aggregate_uniform::mark_copy(m, uses, chain, &w.stores[..w.n], dty)? {
+                return Err(shape("a copy of a whole structure that is no local's, or whose reads are read again"));
+            }
             continue;
         }
         if !matches!(m.def(src.val), Some(Op::LoadLocal { .. })) || uses.get(src.val.0 as usize) != Some(&1) {
@@ -1650,6 +1688,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             ir::MatRhs::Variable => {
                 if k + 1 != w.n {
                     return Ok(());
+                }
+                /* a structure uniform's element (aggregate_uniform.rs) */
+                if let Some(c) = aggregate_uniform::uniform_copy(m, &w.stores[..w.n], dty) {
+                    if self.b.sh.block_last_instr(self.block) != self.last_store {
+                        return Err(shape("a structure copy after a value of a later statement"));
+                    }
+                    let dd = self.chain_deref(d0, dlen, None)?;
+                    let sd = self.uniform_copy_deref(&c)?;
+                    self.split_copy(dd, sd, dty, 0)?;
+                    return self.end_statement();
                 }
                 let src = copied_slots(m, &w)?;
                 let (s0, slen, sty) = structure_of(m, &src[..w.n])?;
