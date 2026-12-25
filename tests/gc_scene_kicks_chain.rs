@@ -9,15 +9,18 @@
 //! copied from `gc_scene_kicks_tiled.rs` (which is not edited here); the
 //! counts are those of the shared harness (`common/gc_scenes.rs`).
 //!
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//!
 //! Terrain's 2 RS copy backs (the ends of the two tiled colour shadows' spans,
 //! `gc_scene_kicks_tiled.rs`) go away with the chain on: the shadow's storage
 //! is then sampled in place and no copy back is owed. They stay with the chain
 //! off, with C5 off and on alike. So does refract's 1 (its 1600x1200 pass
 //! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
 //! does not move.
-//!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default. With it on a colour 2D texture has no tiled shadow.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture

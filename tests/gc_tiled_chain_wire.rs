@@ -6,6 +6,12 @@
 //! slow-scene harness (`common/gc_scenes.rs`; read `gc_scene_kicks.rs` and
 //! `gc_scene_kicks_tiled.rs` for what each count is).
 //!
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//!
 //! With `gc_tiled_rt` and `gc_tiled_sample` on, terrain's 800x600 target is
 //! rendered into a tiled shadow and its texture's chain is made twice a
 //! frame; each chain ended the shadow's span with an RS copy back (two a
@@ -28,9 +34,6 @@
 //! 1600x1200 pass takes a tiled shadow over its depth texture (W12a's
 //! shadow arm), and the chain drops its one copy back. The knob-off and
 //! chain-alone runs of both are pinned equal.
-//!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default. With it on a colour 2D texture has no tiled shadow.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
