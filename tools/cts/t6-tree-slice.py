@@ -16,16 +16,18 @@ redacted (console-redact.py, then the patterns of mali-slice-redact.py for
 node@addr, SerialNumber values and UUIDs, then mali-slice-redact.py checks the slice), as
 SLICEDIR/<label>.console.txt with three '#' lines in front.
 
-SLICEDIR must be tools/cts/log/<date>-t6-gles2-<part>-<sha8>[-snir]. It gets
-slice.txt (board=t6, set=gles2, commit, date, result=cases, [variant=snir,]
+SLICEDIR must be tools/cts/log/<date>-t6-gles2-<part>-<sha8>[-<variant>]. It gets
+slice.txt (board=t6, set=gles2, commit, date, result=cases, [variant=<variant>,]
 scope=rows ...) and cases.tsv (`slices.py cases`), then `slices.py check`
 runs on it.
 
 Which image ran: each RECORDS_DIR's image-variant.txt (written by
-`t6-deqp-images.sh --run` from the image's .config): variant=snir is the image
-built with MALI_SHADER_NIR=1 (CONFIG_YAKOGL_MALI_SHADER_NIR=y); the slice
-then gets variant=snir and its scope says so. A directory without the file
-(records from before the switch) or with variant= is the default image. Records
+`t6-deqp-images.sh --run` from the image's .config): variant=oldwalks is the
+image built with MALI_SHADER_NIR=0 (CONFIG_YAKOGL_MALI_SHADER_NIR=n, the old
+walks alone); variant=snir an image of that symbol =y from before the shader
+NIR path became the default. The slice then gets the variant and its scope
+says so. A directory without the file (records from before the switch) or
+with variant= is the default image. Records
 of two variants given together: exit 2 (no slice mixes them).
 
 --rows names the rows the part must cover (default: the rows found in the
@@ -202,7 +204,7 @@ def main(argv):
             "board=t6", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
             + (["variant=" + variant] if variant else []) + [
             "scope=rows %s of the T6 gles2 tree, Zephyr images (kexec)%s" % (
-                " ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
+                " ".join(taken), {"snir": ", CONFIG_YAKOGL_MALI_SHADER_NIR=y", "oldwalks": ", CONFIG_YAKOGL_MALI_SHADER_NIR=n"}.get(variant, ""))]) + "\n")
     if variant and not name.endswith("-" + variant):
         print("t6-tree-slice: note: variant=%s; such a slice is named ...-<sha8>-%s" % (variant, variant), file=sys.stderr)
 

@@ -78,7 +78,7 @@
 # panthor-gles/build.sh --shader-nir, the root crate's mali-shader-nir feature,
 # because glmark2's terrain fs 1637 compiles only on the shader NIR path. That
 # is the default here; MALI_SHADER_NIR=0 (environment) builds the old walks
-# alone, for a comparison, and any other value is refused (exit 2).
+# alone (build.sh --old-walks, the root crate's mali-old-walks), for a comparison, and any other value is refused (exit 2).
 # BUILD-INFO's shader_nir=yes|no and features= (the pair's features.txt, as
 # build.sh writes it: "report-es2 mali-shader-nir") say which, and
 # mali-glmark2-run.sh carries both into meta.txt
@@ -462,7 +462,7 @@ if [ -n "$gles_lib" ]; then
 else
 	nir_arg=()
 	nir_note="the shader NIR path (mali-shader-nir)"
-	if [ "$shader_nir" = 1 ]; then nir_arg=(--shader-nir); else nir_note="the old walks alone (MALI_SHADER_NIR=0)"; fi
+	if [ "$shader_nir" = 1 ]; then nir_arg=(--shader-nir); else nir_arg=(--old-walks); nir_note="the old walks alone (MALI_SHADER_NIR=0, mali-old-walks)"; fi
 	if [ "$es3" = 1 ]; then
 		step "3. the pair: tools/mali/panthor-gles/build.sh --es3 ${nir_arg[*]} $gles_out (release, ES 3.0 report, --es3; $nir_note)"
 		run "$PAIR/build.sh" --es3 "${nir_arg[@]}" "$gles_out"
@@ -497,7 +497,7 @@ if [ "$dry" = 0 ] && [ -f "$gles_out/features.txt" ]; then
 	pair_features=$(sed -n 's/^features=//p' "$gles_out/features.txt" | head -1)
 elif [ "$dry" = 1 ] && [ -z "$gles_lib" ]; then
 	if [ "$es3" = 1 ]; then pair_features=es3; else pair_features=report-es2; fi
-	[ "$shader_nir" = 0 ] || pair_features="$pair_features mali-shader-nir"
+	if [ "$shader_nir" = 0 ]; then pair_features="$pair_features mali-old-walks"; else pair_features="$pair_features mali-shader-nir"; fi
 fi
 if [ "$dry" = 1 ]; then
 	echo "+ check the pair's features.txt says $([ "$shader_nir" = 1 ] && echo 'mali-shader-nir' || echo 'no mali-shader-nir') (BUILD-INFO features=)"

@@ -164,13 +164,15 @@ different on the tip; rule 2, a program main refuses compiles on the tip with
 words that are not Mesa's; plus "needs a reference" (a moved program without
 one). Exit 0 when none is broken, 1 otherwise, 2 for a malformed file.
 
-To measure the shader NIR path, set `YAKOGL_MALI_ROUTE_FEATURES` (default
-`host-test,gpu-mali,shaderc-online,no-shader-table`) with and without
-`mali-shader-nir` appended, measure the same directory twice, and compare:
+The default feature set of `YAKOGL_MALI_ROUTE_FEATURES`
+(`host-test,gpu-mali,shaderc-online,no-shader-table`) measures the shader NIR
+path, the default of a Mali build. To compare it with the old walks alone,
+measure the same directory with and without `mali-old-walks` appended, and
+compare:
 
-    tools/mali/route.sh measure <dir> > off.tsv
-    YAKOGL_MALI_ROUTE_FEATURES=host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir \
-        tools/mali/route.sh measure <dir> > on.tsv
+    YAKOGL_MALI_ROUTE_FEATURES=host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks \
+        tools/mali/route.sh measure <dir> > off.tsv
+    tools/mali/route.sh measure <dir> > on.tsv
     tools/mali/route.sh compare off.tsv on.tsv
 
 The two files must measure the same directory; the script of each tree is
@@ -192,26 +194,30 @@ Stages: `gather` (programs into `<out>/pairs/` and `<out>/corpus.tsv`), `ref`
 processes, into `<out>/measure.tsv`) and `table` (`<out>/table.tsv`, one row
 per corpus and program, and `<out>/summary.md`). Verdicts per program: equal,
 differ, refused, noref, invalid, error. The measure runs with the cargo
-features of the environment it is started in, so it is the old path's table
-unless the shader NIR feature is on; use `route.sh` (section 4) for an on/off
+features of the environment it is started in, so it is the shader NIR path's
+table unless `mali-old-walks` is on; use `route.sh` (section 4) for an on/off
 comparison and `snir_deqp.py` for the new path's stage-by-stage reasons.
 
 ## 6. The board switch in `tools/cts/t6-deqp-images.sh`
 
-Opt-in, never the default: the NanoPC-T6 dEQP images are built on the old
-path unless the shader NIR path is asked for.
+The NanoPC-T6 dEQP images have the shader NIR path by default
+(`CONFIG_YAKOGL_MALI_SHADER_NIR=y`, the Kconfig default). The old walks alone
+are the opt-out:
 
-    MALI_SHADER_NIR=1 tools/cts/t6-deqp-images.sh <table> <fresh img-dir>
+    MALI_SHADER_NIR=0 tools/cts/t6-deqp-images.sh <table> <fresh img-dir>
 
-builds the images with `CONFIG_YAKOGL_MALI_SHADER_NIR=y` (the crate's
-`mali-shader-nir` feature). Use a fresh `<img-dir>`: a resume into a directory
-of the other variant is refused. `--run` (with the same `MALI_SHADER_NIR=1`)
-reads the image's `.config` and writes `image-variant.txt` with `variant=snir`
-into the records directory (`variant=` for the default image).
-`tools/cts/t6-tree-slice.py` reads that file and gives the slice `variant=snir`
-(records of two variants are refused together). Such a slice is named
-`<date>-t6-gles2-<part>-<sha8>-snir`, so it is never mixed into the default
-state. The iMX95 images have the same switch.
+builds the images with `mali-old-walks.conf` (`CONFIG_YAKOGL_MALI_SHADER_NIR=n`,
+the crate's `mali-old-walks` feature); `MALI_SHADER_NIR=1` adds
+`mali-shader-nir.conf` to the default image. Use a fresh `<img-dir>`: a resume
+into a directory of the other variant is refused. `--run` (with the same
+switch) reads the image's `.config` and writes `image-variant.txt` with
+`variant=oldwalks` into the records directory (`variant=` for the default
+image). `tools/cts/t6-tree-slice.py` reads that file and gives the slice
+`variant=oldwalks` (records of two variants are refused together). Such a
+slice is named `<date>-t6-gles2-<part>-<sha8>-oldwalks`, so it is never mixed
+into the default state. Slices named `...-snir` are of the shader NIR path
+from before it became the default. The OK3572-C and iMX95 images have the
+same switch.
 
 ## Which to use
 

@@ -19,7 +19,7 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_minmax
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
@@ -48,7 +48,7 @@ const STEP: [&str; 5] =
 
 /// Each reference is Mesa's words in every region, through the product
 /// (glLinkProgram takes the program on the shader NIR path).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn step_and_its_min_max_match_mesa_on_the_shader_nir_path() {
     let _one = one_at_a_time();
@@ -59,7 +59,7 @@ fn step_and_its_min_max_match_mesa_on_the_shader_nir_path() {
 
 /// On the old walks the same references stay a gap (no new shape goes
 /// there, docs/notes/mali-shader-nir.md) or compile; never a defect.
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn the_old_walks_keep_a_gap_or_compile() {
     let _one = one_at_a_time();
@@ -79,7 +79,7 @@ fn the_old_walks_keep_a_gap_or_compile() {
 /// (`tests/mali_glmark2_corpus.rs` says how to make it); with none at
 /// `GLMARK2_CORPUS` or `build/glmark2-host/shaders` the test prints a
 /// SKIP line and returns.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn terrain_1637_on_the_shader_nir_path_translates_whole() {
     use yakogl::shaderc::online::arena::Arena;

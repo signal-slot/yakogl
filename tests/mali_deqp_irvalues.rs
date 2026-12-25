@@ -35,6 +35,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -69,7 +70,13 @@ fn random79_is_past_the_tables() {
         Ok(_) => println!("random.79 compiles now: byte-compare it (mali_deqp_newtext values_random79)"),
         Err(e) => {
             assert!(!e.contains(TEXT_LOCALS), "random.79 still meets the locals table: {e}");
-            assert!(mali_ref::is_gap(&e), "random.79: refused with no gap's message: {e}");
+            /* the shader NIR path (cfg(mali_snir), the default) takes the
+             * program and runs out of the product's scratch; the link
+             * reports that refusal (backend.rs `awaiting_refusal`) */
+            assert!(
+                mali_ref::is_snir_out_of_scratch(&e) || mali_ref::is_gap(&e),
+                "random.79: refused with no gap's message: {e}"
+            );
             println!("random.79: refused behind the tables: {e}");
         }
     }

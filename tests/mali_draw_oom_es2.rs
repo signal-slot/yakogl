@@ -28,7 +28,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2,mali-old-walks
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", feature = "report-es2"))]
 
@@ -424,9 +424,9 @@ const COMPILER_REFUSED: &[&str] = &[
 /// lane computed from no attribute (`conditionals_attribute_select`), and
 /// two varying lanes of equal value (`conditionals_varying_one_path`, a
 /// flat load on the path since plan #494 item flat-vary-b).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const OLD_WALKS_REFUSED: &[&str] = &["conditionals_attribute_select", "conditionals_varying_one_path"];
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 const OLD_WALKS_REFUSED: &[&str] = &[];
 
 #[test]
