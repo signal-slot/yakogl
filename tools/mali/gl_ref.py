@@ -17,7 +17,8 @@ tools/mali/drm_shim_ref.sh).
         [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
         [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
         [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
-        [--indices u16|u32:I,I,...] [--occlusion] [--target rgb565|xrgb8888]
+        [--indices u8|u16|u32:I,I,...] [--element-buffer OFFSET] [--occlusion]
+        [--target rgb565|xrgb8888] [--no-colour]
         [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
         [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T]
 
@@ -108,12 +109,22 @@ turns GL_SCISSOR_TEST on with that box; it does not cut the clear (the
 clear comes first). `--color-mask R,G,B,A` (0 or 1 each) sets glColorMask
 for the draw, after the clear. `--line-width W` sets glLineWidth.
 
-`--indices u16|u32:I,I,...` draws with glDrawElements from a client array of
-those indices (GL_UNSIGNED_SHORT or GL_UNSIGNED_INT, OES_element_index_uint)
-instead of glDrawArrays(…, 0, 6); the attribute arrays still hold six
-vertices, so no index may exceed 5. `--occlusion` counts the draw in a
+`--indices u8|u16|u32:I,I,...` draws with glDrawElements from a client array
+of those indices (GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT or GL_UNSIGNED_INT,
+OES_element_index_uint) instead of glDrawArrays(…, 0, 6); the attribute
+arrays still hold six vertices, so no index may exceed 5. `--element-buffer
+OFFSET` puts them in a GL_ELEMENT_ARRAY_BUFFER instead, from byte OFFSET on
+(the bytes before it 0xff; OFFSET a multiple of the index size, ES 2.0
+2.8), and draws from that offset: the driver reads them in place (Mesa's
+index bounds from its per-buffer min/max cache). `--occlusion` counts the draw in a
 GL_ANY_SAMPLES_PASSED_EXT query (EXT_occlusion_query_boolean), begun before
 the draw and ended after it.
+
+`--no-colour` (with `--depth-stencil`) leaves the colour attachment out:
+the framebuffer object has the D24S8 renderbuffer alone (on both
+attachments), and the draw writes depth and stencil only, a depth-only
+frame (Mesa's framebuffer of no render target, pan_desc.c's `!rt`
+branch). Not with `--mrt`, `--samples 4` or `--target`.
 
 `--target rgb565` draws into a GL_RGB565 renderbuffer
 (PIPE_FORMAT_B5G6R5_UNORM) instead of the RGBA8 texture; `--target
@@ -261,6 +272,7 @@ GL_STENCIL_OPS = {"KEEP": 0x1E00, "ZERO": 0, "REPLACE": 0x1E01, "INCR": 0x1E02, 
 GL_CULL_FACE, GL_FRONT, GL_BACK, GL_CW, GL_CCW = 0x0B44, 0x0404, 0x0405, 0x0900, 0x0901
 GL_POLYGON_OFFSET_FILL, GL_SCISSOR_TEST = 0x8037, 0x0C11
 GL_UNSIGNED_SHORT, GL_UNSIGNED_INT = 0x1403, 0x1405
+GL_ELEMENT_ARRAY_BUFFER = 0x8893
 GL_ANY_SAMPLES_PASSED_EXT = 0x8C2F
 BLEND_FACTORS = {
     "ZERO": 0, "ONE": 1, "SRC_COLOR": 0x0300, "ONE_MINUS_SRC_COLOR": 0x0301,
@@ -574,11 +586,11 @@ def parse_stencil(text):
 def parse_indices(text):
     """`u16:0,1,2` as (GL type, bytes per index, [indices])."""
     ty, _, items = text.partition(":")
-    size = {"u16": 2, "u32": 4}[ty]
+    size = {"u8": 1, "u16": 2, "u32": 4}[ty]
     idx = [int(x) for x in items.split(",")]
     if not idx or any(not 0 <= i <= 5 for i in idx):
         raise ValueError(text)
-    return (GL_UNSIGNED_SHORT if size == 2 else GL_UNSIGNED_INT), size, idx
+    return {1: GL_UNSIGNED_BYTE, 2: GL_UNSIGNED_SHORT, 4: GL_UNSIGNED_INT}[size], size, idx
 
 
 def option(args, name, default, parse):
@@ -626,6 +638,7 @@ def main():
         color_mask = option(args, "--color-mask", None, lambda v: tuple({"0": 0, "1": 1}[x] for x in v.split(",")))
         line_width = option(args, "--line-width", None, float)
         indices = option(args, "--indices", None, parse_indices)
+        element_offset = option(args, "--element-buffer", None, int)
         tex2d = option(args, "--tex2d", None, parse_tex2d)
         colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
         constant = option(args, "--constant-attrib", None, parse_constant_attrib)
@@ -653,6 +666,14 @@ def main():
     clear_only = "--clear-only" in args
     if clear_only:
         args.remove("--clear-only")
+    no_colour = "--no-colour" in args
+    if no_colour:
+        args.remove("--no-colour")
+    if ((element_offset is not None and (indices is None or element_offset < 0
+                                         or element_offset % indices[1]))
+            or (no_colour and (not zs or mrt or samples > 1 or colour_target != "rgba8"))):
+        print(__doc__, file=sys.stderr)
+        return 2
     if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
             or (color_mask is not None and len(color_mask) != 4)
             or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
@@ -774,6 +795,11 @@ def main():
         gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
         gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, crb)
         print("gl_ref: a %dx%d RGB565 renderbuffer" % (width, height))
+    elif no_colour:
+        # the depth/stencil renderbuffer below alone
+        gl.glGenFramebuffers(1, C.byref(fbo))
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        print("gl_ref: no colour attachment")
     elif not pbuffer:
         # a pbuffer run draws into the pbuffer, the default framebuffer
         gl.glGenTextures(1, C.byref(tex))
@@ -953,6 +979,15 @@ def main():
                 getattr(gl, "glUniform%dfv" % n)(loc, 1, vals)
             print("gl_ref: uniform %s %s at %d = %s" % (ty, name, loc, " ".join("%g" % v for v in vals)))
     zeros = (C.c_float * (6 * 16))()
+    if element_offset is not None:
+        _, isize, idx = indices
+        data = bytes([0xff] * element_offset) + b"".join(i.to_bytes(isize, sys.byteorder) for i in idx)
+        ebo = C.c_uint()
+        gl.glGenBuffers(1, C.byref(ebo))
+        gl.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo)
+        gl.glBufferData(C.c_int(GL_ELEMENT_ARRAY_BUFFER), C.c_long(len(data)),
+                        (C.c_ubyte * len(data))(*data), 0x88E4)
+        print("gl_ref: an element buffer of %d bytes, the indices from byte %d" % (len(data), element_offset))
     if interleaved:
         # one interleaved VBO: per vertex the attributes' floats in order
         sizes = [cols[n] for n in names]
@@ -1063,9 +1098,12 @@ def main():
     def draw():
         if query is not None:
             begin(GL_ANY_SAMPLES_PASSED_EXT, query)
-        if indices is not None:
+        if indices is not None and element_offset is not None:
             ty, size, idx = indices
-            arr = (C.c_uint16 if size == 2 else C.c_uint32) * len(idx)
+            gl.glDrawElements(PRIMS[prim], len(idx), ty, C.c_void_p(element_offset))
+        elif indices is not None:
+            ty, size, idx = indices
+            arr = {1: C.c_uint8, 2: C.c_uint16, 4: C.c_uint32}[size] * len(idx)
             gl.glDrawElements(PRIMS[prim], len(idx), ty, arr(*idx))
         elif instances is None and divisors is None:
             gl.glDrawArrays(PRIMS[prim], 0, 6)
