@@ -655,6 +655,8 @@ fn frame(t: &Tex, gpu: u64) -> u64 {
     at
 }
 
+/// The whole case of one texture: upload, storage, read-back, sub-image,
+/// and the base address and the texels kept in place across frames.
 fn check(t: &Tex) {
     let layout = t.layout();
     let bytes = layout.bytes as usize;

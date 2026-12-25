@@ -549,7 +549,6 @@ fn mark_interference(
     is_blend: bool,
     split_file: bool,
 ) {
-    let node_count = live.len();
     for ins in instrs.iter().rev() {
         for d in 0..ins.dest.len() {
             let node = ins.dest[d].value as usize;
@@ -576,8 +575,8 @@ fn mark_interference(
         }
         if !is_blend && ins.op == opc::BLEND {
             let clobber = mask64(16, 0) | (1u64 << preload::BLEND_LINK);
-            for i in 0..node_count {
-                if live[i] != 0 {
+            for (i, &lv) in live.iter().enumerate() {
+                if lv != 0 {
                     l.affinity[i] &= !clobber;
                 }
             }
