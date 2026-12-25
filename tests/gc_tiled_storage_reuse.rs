@@ -622,8 +622,6 @@ fn descriptor(stream: &[(u32, u32)], slot: u32) -> Option<Vec<u32>> {
     (a != 0).then(|| words_at(u64::from(a), GC_TEXDESC_BYTES / 4))
 }
 
-/// The whole case of one texture: upload, storage, read-back, sub-image,
-
 /// Pool allocations and frees of exactly `bytes` since event `from`.
 fn big_events(from: usize, bytes: usize) -> Vec<(bool, usize)> {
     with_platform(|p| p.events[from..].iter().copied().filter(|e| e.1 == bytes).collect())
