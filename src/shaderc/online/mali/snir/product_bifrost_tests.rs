@@ -172,3 +172,43 @@ fn point_programs_are_mesa_s() {
         assert!(is_mesa_s(&p.fs.stage.code, &MESA_POINTCOORD_FS), "{v}: fragment bytes");
     }
 }
+
+/// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
+/// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
+/// vertex shader, 2D, projective and cube; a bias), which the product's
+/// scan of the look-ups refused while it read the descriptor from the
+/// staging vector (the last source) instead of source 2. Each compiles,
+/// its programs are Mesa's bytes and each stage's texture count is Mesa's
+/// (tools/mali/texc_refs.py, which drew them on the G31 drm-shim).
+#[test]
+fn texc_look_ups_are_mesa_s() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/texc");
+    let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("tools/mali/testdata/v7/texc")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty());
+    for n in &names {
+        let p = compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_else(|e| panic!("{n}.{v}.code: {e}"));
+        assert!(is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}: fragment bytes");
+        let pos = code("vs.position");
+        let pos = pos.trim();
+        let vs = &p.vs.stage.code;
+        match (p.vs.secondary, read(n, "vs.varying.code")) {
+            (Some((off, _, _)), Ok(var)) => {
+                let off = off as usize;
+                assert!(is_mesa_s(&vs[..off], &[pos]), "{n}: position bytes");
+                assert!(is_mesa_s(&vs[off..], &[var.trim()]), "{n}: varying bytes");
+            }
+            (None, Ok(var)) if var.trim().is_empty() => assert!(is_mesa_s(vs, &[pos]), "{n}: position bytes"),
+            (s, v) => panic!("{n}: varying program {s:?} against Mesa's {v:?}"),
+        }
+        let count = |t: u64| u64::BITS - t.leading_zeros();
+        let want = read(n, "textures").unwrap();
+        let got = std::format!("vs {}\nfs {}\n", count(p.vs.stage.textures), count(p.fs.stage.textures));
+        assert_eq!(got, want, "{n}: texture counts");
+    }
+}
