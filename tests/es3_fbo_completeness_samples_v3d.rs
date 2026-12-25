@@ -287,7 +287,7 @@ fn every_deqp_sequence_is_accepted() {
             }
         }
         // the dEQP checker, on the stored counts (a texture counts 0)
-        let mixed = stored.iter().any(|&s| s == 0) && stored.iter().any(|&s| s != 0);
+        let mixed = stored.contains(&0) && stored.iter().any(|&s| s != 0);
         let differ = stored.iter().any(|&s| s != stored[0]);
         // SAFETY: plain GL call.
         let st = unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) };
