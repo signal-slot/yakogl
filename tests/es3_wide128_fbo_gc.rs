@@ -250,8 +250,9 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 }
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
-/// 64x64 context.
-fn on_gc7000(case: impl FnOnce()) {
+/// 64x64 context, owned tiled storage on for attachment `a`
+/// ([`owned_for`]).
+fn on_gc7000(a: Attach, case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
@@ -259,6 +260,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(owned_for(a));
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -268,6 +271,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -395,6 +399,16 @@ enum Attach {
 }
 
 const ATTACHES: [Attach; 3] = [Attach::Tex2D, Attach::Layer, Attach::Beside];
+
+/// Is owned tiled storage on (`vivante::owned::set_enabled`) for attachment
+/// `a`? On for a texture as the one colour target, whose two planes the
+/// back end renders in place (item owned-rt128). Off for `Beside`: an owned
+/// level beside another colour target is still refused by name
+/// (`owned_target_refusal`, item owned-mrt of issue #24), so that case
+/// still checks the shadow path, until owned-mrt turns it on.
+fn owned_for(a: Attach) -> bool {
+    a != Attach::Beside
+}
 
 const W: u32 = 13;
 const H: u32 = 6;
@@ -769,12 +783,14 @@ fn check(c: &Wide, a: Attach) {
     }
 }
 
-/// An RGBA32I/UI attachment: complete, and drawn as two G32R32F planes
-/// through the tiled shadow (tests/gc_derivate_float_surface.rs). At
-/// attachment 0 every call goes through; the stand-in GPU writes nothing and
-/// the shadow's split and join is the identity, so the storage is what was
+/// An RGBA32I/UI attachment: complete, and drawn as two G32R32F planes. At
+/// attachment 0 the texture is owned storage ([`owned_for`]) and both planes
+/// render in place (tests/gc_tiled_storage_rt128.rs); every call goes
+/// through, the stand-in GPU writes nothing, so the storage is what was
 /// uploaded and the read-back is the upload. At attachment 1 beside RGBA8
-/// the same: every target of the draw renders into a shadow of its own.
+/// (owned storage off) the same through the tiled shadows: every target of
+/// the draw renders into a shadow of its own, whose split and join is the
+/// identity.
 fn drawn(
     c: &Wide,
     a: Attach,
@@ -802,21 +818,21 @@ fn drawn(
 #[test]
 fn an_rgba32f_attachment_is_incomplete_and_nothing_renders_into_it() {
     for a in ATTACHES {
-        on_gc7000(|| check(&WIDE[0], a));
+        on_gc7000(a, || check(&WIDE[0], a));
     }
 }
 
 #[test]
 fn an_rgba32ui_attachment_is_complete_and_drawn() {
     for a in ATTACHES {
-        on_gc7000(|| check(&WIDE[1], a));
+        on_gc7000(a, || check(&WIDE[1], a));
     }
 }
 
 #[test]
 fn an_rgba32i_attachment_is_complete_and_drawn() {
     for a in ATTACHES {
-        on_gc7000(|| check(&WIDE[2], a));
+        on_gc7000(a, || check(&WIDE[2], a));
     }
 }
 

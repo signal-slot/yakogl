@@ -3373,6 +3373,7 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
     d.target_pitches = [0; GLES_MAX_TARGETS];
     d.target_pitches[0] = d.target_pitch;
     d.target_tiled = 0;
+    d.target_layers = [0; GLES_MAX_TARGETS];
     if shift == 0 && framebuffer::draw_buffer0_none(c) && !framebuffer::colour_writes_off(c) {
         d.targets[0].gpu = 0;
         d.target_cpus[0] = core::ptr::null_mut();
@@ -3390,6 +3391,7 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
     for i in 0..usize::from(d.num_targets) {
         if d.targets[i].gpu != 0 && framebuffer::attachment_owned_n(c, (i + lead) as u8) {
             d.target_tiled |= 1 << i;
+            d.target_layers[i] = framebuffer::attachment_owned_layers_n(c, (i + lead) as u8);
         }
     }
     resolve_target_identity(c, d, lead);

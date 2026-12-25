@@ -26,8 +26,11 @@
 //! - glClearBufferuiv: the R,G pass with (R,G,B,A) into the R,G plane only,
 //!   the B,A pass with (B,A,B,A) into the B,A plane only;
 //! - the planes round-trip bit for bit (words with the sign bit, above 2^24):
-//!   an RGBA32UI texture drawn into is read back as it was, through the
-//!   shadow's split and join (the stand-in GPU writes nothing).
+//!   an RGBA32UI texture drawn into is read back as it was (the stand-in GPU
+//!   writes nothing). The rig turns owned storage on
+//!   (`vivante::owned::set_enabled`), so the texture is the back end's
+//!   two-plane tiled layout, rendered in place with no shadow; the
+//!   renderbuffer still renders through the shadow's split and join.
 //!
 //! What it cannot see: the GPU. Whether the GC7000UL's PE keeps all 32 bits
 //! of each word on a G32R32F plane of an MRT is the board's (the probe of
@@ -223,6 +226,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -232,6 +237,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_int_rt_gc.rs: an address a static
@@ -449,8 +455,9 @@ fn a_clear_writes_each_plane_its_half() {
 }
 
 /// The planes hold every bit of every word: an RGBA32UI texture drawn into
-/// (the stand-in GPU writes nothing) reads back as it was uploaded, through
-/// the shadow's split into the two planes and the join back.
+/// (the stand-in GPU writes nothing) reads back as it was uploaded: the
+/// texture is owned storage, its two planes rendered in place and read back
+/// through the owned layout (no shadow).
 #[test]
 fn the_planes_round_trip_bit_exact() {
     on_gc7000(|| {
@@ -501,10 +508,13 @@ fn the_planes_round_trip_bit_exact() {
                 px.as_mut_ptr() as *mut c_void,
             );
             assert_eq!(glGetError(), GL_NO_ERROR, "the integer read-back");
+            /* the texture's storage is the back end's own two-plane layout
+             * (owned storage): the draw renders both planes in place, and
+             * no shadow is untiled into it */
             assert_eq!(
                 yakogl::vivante::wide_target::counts().1 - untiled0,
-                u64::from(W * H * 16),
-                "the shadow went back into the storage"
+                0,
+                "an owned RGBA32UI level is rendered in place, not through a shadow"
             );
             let first_bad = px.iter().zip(&texels).position(|(a, b)| a != b);
             assert_eq!(first_bad, None, "word {first_bad:?} changed on the way through the planes");
