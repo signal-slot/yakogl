@@ -6,7 +6,8 @@
 //! a shell script that prints the child's lines), so these run on any host
 //! and in the gate. `a_few_cases_run_end_to_end_on_the_mock` runs the real
 //! dEQP on the G31 mock OSAL; it needs a `pf_deqp` built with dEQP
-//! (`PF_DEQP_LIB`, README.md) and is ignored without one.
+//! (`PF_DEQP_LIB`, README.md) and `--features report-es2`, and is ignored
+//! without them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -198,6 +199,10 @@ fn usage_errors_exit_2() {
 #[cfg_attr(
     not(pf_deqp_linked),
     ignore = "pf_deqp built without dEQP: PF_DEQP_LIB (tools/mali/panfrost/deqp-build.sh --host)"
+)]
+#[cfg_attr(
+    all(pf_deqp_linked, not(feature = "report-es2")),
+    ignore = "pf_deqp built without report-es2: its child refuses to run dEQP (README.md, pf_deqp)"
 )]
 fn a_few_cases_run_end_to_end_on_the_mock() {
     let Some(data) = option_env!("PF_DEQP_DATA") else {
