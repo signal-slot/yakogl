@@ -20,6 +20,11 @@
 #                           images and logs go to $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT), so X2 and Verdin images never
 #                           mix; the deqp stage 1 stays in $IMX8MP_OUT (it is board independent). Console: UART2,
 #                           from the sample's board conf, so IMX8MP_CONSOLE=1 (the Verdin's UART3) is refused.
+#                           imx8mn: the i.MX 8M Nano EVK (imx8m_nano_evk/mimx8mn6/a53, GC7000UL, feature
+#                           vivante-imx8mn; Kconfig CONFIG_YAKOGL_VIVANTE_IMX8MN) instead; images and logs go to
+#                           $IMX8MP_OUT/imx8mn/. The samples have no board conf for it yet, so the build scripts
+#                           pass IMX8MN_CONFIG_BASE (and IMX8MN_CONFIG_DEQP) as -DCONFIG_ lines, the ones the
+#                           board's gate row (driver/boards/check.rows) passes. Console: UART2; IMX8MP_CONSOLE=1 refused.
 #                           Unset or empty: nothing changes. Any other value is refused.
 # No credentials are read or written by these scripts.
 
@@ -42,8 +47,22 @@ case "${IMX8MP_BOARD:-}" in
 x2)
 	BOARD=${BOARD:-armadillo_x2/mimx8ml8/a53}
 	IMX8MP_IMG_OUT=${IMX8MP_OUT:-}/x2 ;;
-*) echo "imx8mp: IMX8MP_BOARD must be empty or x2, not '$IMX8MP_BOARD'" >&2; exit 2 ;;
+imx8mn)
+	BOARD=${BOARD:-imx8m_nano_evk/mimx8mn6/a53}
+	IMX8MP_IMG_OUT=${IMX8MP_OUT:-}/imx8mn ;;
+*) echo "imx8mp: IMX8MP_BOARD must be empty, x2 or imx8mn, not '$IMX8MP_BOARD'" >&2; exit 2 ;;
 esac
+
+# The i.MX 8M Nano's Kconfig overrides (the samples have no boards/imx8m_nano_evk conf): the Vivante driver and
+# back end with the 8MN profile, the i.MX8M board layer, the console on UART2 (no panel console, no display
+# driver: the dts has no display node). Used only by IMX8MP_BOARD=imx8mn.
+IMX8MN_CONFIG_BASE=(-DCONFIG_YAKOGL_DRV_GPU_PVR=n -DCONFIG_YAKOGL_DRV_GPU_VIVANTE=y -DCONFIG_YAKOGL_GPU_VIVANTE=y
+	-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y -DCONFIG_YAKOGL_GC_BOARD=y -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n
+	-DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y)
+# the dEQP image's: the X2's deqp conf, minus what is the X2's alone (SNVS record page layout)
+IMX8MN_CONFIG_DEQP=(-DCONFIG_GC_BOARD_WDOG_SECONDS=600 -DCONFIG_GC_SAMPLE_FATAL_HANDLER=n -DCONFIG_YAKOGL_SAMPLE_HOLD_SECONDS=5
+	-DCONFIG_YAKOGL_SAMPLE_REBOOT=y -DCONFIG_REBOOT=y -DCONFIG_PM_CPU_OPS=y -DCONFIG_PM_CPU_OPS_PSCI=y
+	-DCONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=167772160 -DCONFIG_KERNEL_VM_SIZE=0x20000000)
 
 imx8mp_zephyr_env() {
 	ZEPHYR_WS=${ZEPHYR_WS:-${ZEPHYR_WORKSPACE:-}}

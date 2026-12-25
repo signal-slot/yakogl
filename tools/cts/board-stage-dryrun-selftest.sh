@@ -32,6 +32,12 @@
 #      real run writes the overlay, stage-notes.txt and calls the build with
 #      PVR_ARM_CONF; unset the two command lines are the plain ones; bad values
 #      and other boards or sets are refused.
+#   8. imx8mn (builds only): the dry runs of common and deqp name the
+#      imx8mn Zephyr board and the $IMX8MP_OUT/imx8mn/ outputs, call no stub and
+#      write nothing; ms4 and gles3 are refused (exit 2); the real run calls the
+#      gl_test and dEQP builders under IMX8MP_BOARD=imx8mn, with no board
+#      command; the build scripts' own dry runs (DRYRUN=1) carry the Zephyr
+#      board, the Kconfig profile and only imx8mn's output directory.
 #   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
 #      before the layout, the firmware copy, ssh and any build.
 set -uo pipefail
@@ -59,7 +65,7 @@ stub() { # stub PATH NAME: a script that logs its name, the environment it was g
 #!/bin/bash
 { printf '%s' "$2"
   for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_NATIVE_ARRAY DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
-      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG PVR_ARM_CONF; do
+      BOARD_BOOT IMX8MP_BOARD BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG PVR_ARM_CONF; do
       [ -z "\${!v+x}" ] || printf ' %s=%s' "\$v" "\${!v}"
   done
   printf ' --'; printf ' %s' "\$@"; echo; } >> "$LOG"
@@ -257,6 +263,36 @@ check "7 common-images.sh: both rows get the overlay, gl_test after msaa-fbo.con
     '[ "$(grep -c "EXTRA_CONF_FILE=/o/arm.conf" <<< "$CI")" -ge 1 ] && grep -q "^GM glmark2 .*-DEXTRA_CONF_FILE=/o/arm.conf" <<< "$CI" && grep -q "^GT gl_test .*-DEXTRA_CONF_FILE=msaa-fbo.conf;/o/arm.conf" <<< "$CI" || { echo "$CI"; false; }'
 CI=$(PVR_ARM_CONF=/o/arm.conf "$HERE/common-images.sh" --dry-run pi4 "$HERE/common-tree.txt" "$SCR/img" 2>&1)
 check "7 common-images.sh refuses PVR_ARM_CONF for pi4" 'grep -q "am62p only" <<< "$CI"'
+
+# 8. imx8mn: builds only
+for w in common deqp; do
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" imx8mn $w
+    check "8 imx8mn $w dry run exits 0, calls no stub, writes nothing" \
+        '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] && [ ! -e "$R/driver" ] || { echo "$OUT"; false; }'
+    check "8 imx8mn $w dry run names the imx8mn output directory and never the others'" \
+        'grep -qF "\$IMX8MP_OUT/imx8mn/" <<< "$OUT" && ! grep -qF "IMX8MP_OUT/x2" <<< "$OUT" && ! grep -q "IMX8MP_OUT/\(deqp\|gltest\|glmark2\)" <<< "$OUT"'
+done
+check "8 imx8mn deqp dry run: the builder under IMX8MP_BOARD=imx8mn with the whole-tree table" \
+    'stage BOARD_STAGE_DRY_RUN=1 imx8mn deqp; grep -qF "IMX8MP_BOARD=imx8mn tools/cts/imx8mp-deqp-build.sh deqp-$H8 " <<< "$OUT" && grep -qF -- "--table tools/cts/imx8mp-full-tree.txt" <<< "$OUT"'
+check "8 imx8mn common dry run: gl_test and glmark2 for imx8m_nano_evk/mimx8mn6/a53" \
+    'stage BOARD_STAGE_DRY_RUN=1 imx8mn common; grep -qF "IMX8MP_BOARD=imx8mn tools/cts/imx8mp-gltest-build.sh gltest-$H8 " <<< "$OUT" && grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 " <<< "$OUT" && grep -qF "driver/samples/zephyr/glmark2" <<< "$OUT"'
+for w in ms4 gles3; do
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" imx8mn $w
+    check "8 imx8mn $w is refused (exit 2) and calls nothing" '[ "$RC" = 2 ] && [ ! -s "$LOG" ]'
+done
+stage "${BOARD[@]}" imx8mn deqp
+check "8 imx8mn deqp real run: the builder runs under IMX8MP_BOARD=imx8mn, no board command, no ssh, no BOARD_BOOT" \
+    'called imx8mp-deqp-build.sh "deqp-$H8 dEQP-GLES2.info.* --table tools/cts/imx8mp-full-tree.txt" IMX8MP_BOARD=imx8mn && ! grep -q "^board.sh\|^ssh \|BOARD_BOOT" "$LOG" || { echo "$OUT"; cat "$LOG"; false; }'
+# the build scripts' own dry runs: the real scripts, no workspace
+for sc in imx8mp-gltest-build.sh imx8mp-deqp-build.sh; do
+    if [ "$sc" = imx8mp-gltest-build.sh ]; then a=(n0 0); else a=(n0 'dEQP-GLES2.info.*'); fi
+    O=$(env -i PATH="$PATH" HOME="$SCR" DRYRUN=1 IMX8MP_OUT=/o IMX8MP_BOARD=imx8mn bash "$HERE/$sc" "${a[@]}" 2>&1)
+    check "8 $sc DRYRUN=1 imx8mn: the Zephyr board, the 8MN Kconfig profile, UART2, only /o/imx8mn/" \
+        'grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 " <<< "$O" && grep -qF -- "-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y" <<< "$O" && grep -qF -- "-DCONFIG_UART_CONSOLE=y" <<< "$O" && grep -qF -- "-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y" <<< "$O" && grep -qF -- "-d /o/imx8mn/n0 " <<< "$O" && ! grep -q -- "-d /o/\(x2/\)\?n0 " <<< "$O" || { echo "$O"; false; }'
+    O=$(env -i PATH="$PATH" HOME="$SCR" DRYRUN=1 IMX8MP_OUT=/o IMX8MP_BOARD=x2 bash "$HERE/$sc" "${a[@]}" 2>&1)
+    check "8 $sc DRYRUN=1 x2: no imx8mn word" '! grep -qi "imx8mn\|nano" <<< "$O"'
+done
+rm -rf "$R/build" "$R/records" "$R/driver"
 
 if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
 echo "board-stage-dryrun-selftest: $fails failed"

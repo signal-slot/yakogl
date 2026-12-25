@@ -14,6 +14,8 @@
 #   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
+#   tools/cts/board-stage.sh imx8mn common    the i.MX 8M Nano EVK's gl_test and glmark2 images (build only)
+#   tools/cts/board-stage.sh imx8mn deqp      the i.MX 8M Nano EVK's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk deqp     the STM32MP257F-DK's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh pi5 common   the Raspberry Pi 5's gl_test image (GT), built and run
@@ -36,6 +38,19 @@
 # DEQP_WORK of the rpi_5 layout) into build/deqp/pi5-<sha8> and runs them with
 # `tools/board.sh pi5 tree` into records/pi5/deqp-<sha8>. ms4 and gles3 are
 # refused (exit 2).
+#
+# The i.MX 8M Nano EVK (imx8mn, its runner tools/board/imx8mn.sh) is staged as builds
+# only, as x2 is: no board command, no BOARD_HOST, no BOARD_UART, no lease. The images
+# are the imx8mp build scripts with their imx8mn selection (IMX8MP_BOARD=imx8mn,
+# tools/cts/imx8mp-env.sh): Zephyr board imx8m_nano_evk/mimx8mn6/a53 and the Kconfig
+# lines the samples lack a board conf for (CONFIG_YAKOGL_VIVANTE_IMX8MN=y, UART2 console,
+# no panel console, WDOG1 armed: "gc_wdog_arm: armed"), written under $IMX8MP_OUT/imx8mn/
+# -- an imx8mn build never writes the Verdin's or the X2's image directories. The images
+# end at $IMX8MP_OUT/imx8mn/gltest-<sha8>, glmark2-<sha8> and deqp-<sha8> (the dEQP-GLES2
+# whole tree as one table image, tools/cts/imx8mp-full-tree.txt: the GPU is the i.MX8MP's
+# family, so the split is the same; stage 1 is DEQP_STAGE1, shared). The dependency layout
+# is the imx8mp one, as x2's. Running them is tools/board.sh imx8mn (a runner holds the
+# board). ms4 and gles3 are refused (exit 2): the board has neither tree yet.
 #
 # The STM32MP257F-DK (the name tools/board-stm32mp2.sh prints in its verdict
 # line) is staged as builds only, as x2 is: no board command, no BOARD_HOST,
@@ -355,7 +370,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | imx8mn common|deqp | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -366,11 +381,15 @@ pi4) layout=rpi_4b key=RPI4 ;;
 reterminal | cm4) board=reterminal layout=rpi_4b key=RETERMINAL ;;   # a CM4: the pi4 images and tryboot path, tools/board.sh reterminal, records/reterminal
 pi5) layout=rpi_5 key=RPI5 ;;   # V3D 7.1: tryboot like the Pi 4; images tools/cts/pi5-full-tree.txt
 x2) layout=imx8mp key=X2 ;;   # same host dependency layout as the Verdin (imx8mp-env.sh)
+imx8mn) layout=imx8mp key=IMX8MN ;;   # build only like x2: IMX8MP_BOARD=imx8mn (imx8mp-env.sh)
 stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (needed_deps); build only, like x2
 *) usage ;;
 esac
 if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
+fi
+if [ "$board" = imx8mn ]; then
+    case "$what" in common | deqp) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 if [ "$board" = reterminal ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the reterminal: only 'common' (glmark2 and gl_test, tools/cts/cts-common.sh reterminal) and 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
@@ -392,7 +411,7 @@ esac
 # clear_stale_once uses, derived from tools/board.sh lines 2185-2191). The x2
 # and DK stages clear nothing (they run no board, header); the Pi 4 stages
 # nothing on its eMMC (tryboot).
-if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
+if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != imx8mn ] && [ "$board" != stm32mp257f-dk ]; then
     if [ "$board" = pi4 ]; then
         echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 4 boots by tryboot, nothing is staged on its eMMC"
     elif [ "$board" = reterminal ]; then
@@ -411,6 +430,8 @@ fi
 
 cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
 H8=$(git rev-parse --short=8 HEAD)
+# the glmark2 image's overrides for the imx8mn: imx8mp-env.sh's IMX8MN_CONFIG_BASE (the names; the real run expands them)
+IMX8MN_GM_ARGS=('<IMX8MN_CONFIG_BASE of tools/cts/imx8mp-env.sh>' -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
 
 # PVR_ARM (am62p common): '<suffix>:CONFIG_A=y,CONFIG_B=10', the arm of a
 # glmark2/gl_test build at one commit (header). COMMON_BUILD and COMMON_REC
@@ -606,6 +627,23 @@ if [ "$board" = stm32mp257f-dk ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     exit 0
 fi
 
+# imx8mn: the same as x2's, with its own output directory and Zephyr board
+if [ "$board" = imx8mn ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
+    echo "board-stage.sh: imx8mn $what at $H8 (dry run: nothing is built; the imx8mn stage runs no board)"
+    case "$what" in
+    common)
+        echo "board-stage.sh: imx8mn common builds the gl_test and the glmark2 image (800x600, 33 scenes; needs GLMARK2_SRC)"
+        echo "board-stage.sh\$ IMX8MP_BOARD=imx8mn tools/cts/imx8mp-gltest-build.sh gltest-$H8 0"
+        echo "  -> \$IMX8MP_OUT/imx8mn/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
+        echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC ${IMX8MN_GM_ARGS[*]}"
+        echo "  -> \$IMX8MP_OUT/imx8mn/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+    deqp)
+        echo "board-stage.sh\$ IMX8MP_BOARD=imx8mn tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
+        echo "  -> \$IMX8MP_OUT/imx8mn/deqp-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+    esac
+    exit 0
+fi
+
 # every other dry run (am62p common|deqp|ms4, imx8mp, pi4): the commands, and
 # stop before the layout is read. Past this point the stage copies the
 # firmware header into driver/, reads the board's lease, removes stale
@@ -668,6 +706,8 @@ fi
 # under the build scripts' X2 selection instead.
 if [ "$board" = x2 ]; then
     export IMX8MP_BOARD=x2
+elif [ "$board" = imx8mn ]; then
+    export IMX8MP_BOARD=imx8mn   # builds only: no lease, no console, no BOARD_BOOT, no clear_stale_once
 elif [ "$board" = stm32mp257f-dk ]; then
     :   # builds only: no lease, no console, no BOARD_BOOT, no clear_stale_once
 else
@@ -761,6 +801,21 @@ common)
         grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
             die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
         echo "board-stage.sh: X2 image: $gm/zephyr/zephyr.bin"
+    elif [ "$board" = imx8mn ]; then
+        run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
+            die "imx8mn gl_test image build failed ($IMX8MP_OUT/imx8mn/gltest-$H8.log)" 1
+        echo "board-stage.sh: imx8mn image: $IMX8MP_OUT/imx8mn/gltest-$H8/zephyr/zephyr.bin"
+        gm=$IMX8MP_OUT/imx8mn/glmark2-$H8
+        echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
+        ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
+          west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
+            -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
+            "${IMX8MN_CONFIG_BASE[@]}" -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y ) > "$gm.log" 2>&1 < /dev/null ||
+            die "imx8mn glmark2 image build failed ($gm.log)" 1
+        [ -s "$gm/zephyr/zephyr.bin" ] || die "imx8mn glmark2 build wrote no image ($gm.log)" 1
+        grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
+            die "imx8mn glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
+        echo "board-stage.sh: imx8mn image: $gm/zephyr/zephyr.bin"
     elif [ "$board" = pi5 ]; then
         # GT (GM only with PI5_COMMON_GM=1, else its gap is named); the run
         # takes only the built rows (TREE_ROWS, empty: every row)
@@ -807,6 +862,13 @@ deqp)
         run tools/cts/imx8mp-deqp-build.sh "deqp-$H8" 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt ||
             die "X2 dEQP image build failed ($IMX8MP_OUT/x2/deqp-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/deqp-$H8/zephyr/zephyr.bin"
+        ;;
+    imx8mn)
+        # the whole dEQP-GLES2 tree as one table image; running it is a board step
+        # (tools/board.sh imx8mn), never this stage.
+        run tools/cts/imx8mp-deqp-build.sh "deqp-$H8" 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt ||
+            die "imx8mn dEQP image build failed ($IMX8MP_OUT/imx8mn/deqp-$H8.log)" 1
+        echo "board-stage.sh: imx8mn image: $IMX8MP_OUT/imx8mn/deqp-$H8/zephyr/zephyr.bin"
         ;;
     pi5)
         run tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" || die "dEQP image build failed" 1
