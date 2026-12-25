@@ -76,9 +76,11 @@
 //! backs; refract's is one copy back (its pass opens with a whole colour
 //! clear, so nothing is tiled in).
 //!
-//! The knob-off column is `gc_scene_kicks.rs`'s run on the feature set below
-//! (no `report-es2`: the harness's depth textures are sized there, see
-//! `depth_internalformat`); its bounds are at or under that file's ceilings.
+//! The knob-off column is `gc_scene_kicks.rs`'s scene on the feature set
+//! below (no `report-es2`: the harness's depth textures are sized there, see
+//! `depth_internalformat`), with owned storage off (below): terrain's two
+//! vertex-stage maps are then RS-copied into tiled twins (the 2 tile-ins),
+//! which owned storage does not need.
 //!
 //! Bounds, not exact counts: a change that merges kicks, drops a wait or a
 //! fill passes; one that adds any fails. Exact are the draws, and which of
