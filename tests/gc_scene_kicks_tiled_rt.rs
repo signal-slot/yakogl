@@ -13,14 +13,15 @@
 //! * the RS jobs and early-depth draws the knob adds to the submitted
 //!   streams ([`StreamTally`]), frame by frame.
 //!
-//! What the counts say (2026-11-14, main at dfce5988):
+//! What the counts say:
 //!
-//! * terrain: two draws a frame render into the tiled shadow of the
-//!   800x600 terrain target and take early depth: the terrain pass (it opens
-//!   with a whole colour clear, so no tile-in) and the overlay (blended into
-//!   the same target in a later pass: one RS tile-in). Each pass ends with
-//!   its copy back before the mipmap chain reads the target: 2 copies back
-//!   and 1 tile-in, 3 RS jobs a frame more. Its depth is a 16-bit
+//! * terrain: two draws a frame render into the 800x600 terrain texture
+//!   with early depth: the terrain pass and the overlay. The texture is a
+//!   plain 2D RGBA8 one, so it is owned TILED storage
+//!   (`owned::layout_of`, issue #24, docs/notes/gc-terrain-tiled-copy.md;
+//!   the harness turns owned storage on) and both draws are super-tiled in
+//!   place whatever the knob: no shadow, so no tile-in, no copy back and no
+//!   W8/W9 TS work, and the knob adds nothing. Its depth is a 16-bit
 //!   renderbuffer, private to the pixel engine (`ds_cache::pe_private`).
 //! * shadow: its depth pass has no colour target and writes a depth
 //!   texture, so it takes W12a's no-colour arm (`backend::depth_only_tiled`,
@@ -28,13 +29,13 @@
 //!   early depth, sampled in place by the window's draws (depth_sample.rs
 //!   `tiled_view_binding`). One early-depth draw a frame more; no RS job,
 //!   kick or wait, since there is no colour shadow to tile in or copy back.
-//! * refract: its 1600x1200 distance pass has a colour target and a depth
-//!   *texture*, which the next pass samples. It is not private to the pixel
-//!   engine, but W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok` in
-//!   `backend.rs` `tiled_rt_spec`) lets a depth texture lie super-tiled
-//!   under a tiled colour shadow: one draw a frame into the shadow with
-//!   early depth, one copy back, no kick or wait more. The window's draws do
-//!   not qualify.
+//!   A depth texture is GL_R32F storage, which stays the GL core's linear
+//!   chain, so this is still the knob's.
+//! * refract: its 1600x1200 distance pass has a colour texture and a depth
+//!   texture, which the next pass samples. The colour texture is owned
+//!   TILED storage, so its one draw is super-tiled with early depth whatever
+//!   the knob, with no shadow and no copy back; the knob adds nothing. The
+//!   window's draws do not qualify.
 //!
 //! A change that makes another draw qualify, or one stop, fails here and
 //! moves the pins in the same commit, with the note's account.
@@ -94,9 +95,12 @@ fn run_knob(gpu: Gpu, on: bool, scene: Scene) -> (Vec<Counts>, Vec<StreamTally>)
     (counts, tallies.into_inner().split_off(FIRST_COUNTED - 1))
 }
 
-/// Run `scene` off and on under both models: the counts are the same, and
-/// every counted frame's tally with the knob on is the one off plus `added`.
-fn check(name: &str, scene: Scene, added: StreamTally) {
+/// Run `scene` off and on under both models: the counts are the same, every
+/// counted frame with the knob off has `off_early_z` early-depth draws (the
+/// draws into an owned TILED texture, which are super-tiled with early depth
+/// whatever the knob), and every counted frame's tally with the knob on is
+/// the one off plus `added`.
+fn check(name: &str, scene: Scene, off_early_z: u32, added: StreamTally) {
     for gpu in [Gpu::Lag, Gpu::Done] {
         let (counts_off, tally_off) = run_knob(gpu, false, scene);
         let (counts_on, tally_on) = run_knob(gpu, true, scene);
@@ -106,27 +110,25 @@ fn check(name: &str, scene: Scene, added: StreamTally) {
         assert_eq!(tally_off.len(), FRAMES + 1 - FIRST_COUNTED);
         for (n, (off, on)) in tally_off.iter().zip(&tally_on).enumerate() {
             let frame = FIRST_COUNTED + n;
-            assert_eq!(off.early_z_draws, 0, "{name} ({gpu:?}) frame {frame}: early depth with the knob off: {off:?}");
+            assert_eq!(
+                off.early_z_draws, off_early_z,
+                "{name} ({gpu:?}) frame {frame}: early depth with the knob off: {off:?}"
+            );
             assert_eq!(on.draws, off.draws, "{name} ({gpu:?}) frame {frame}: the knob changed the draws");
             assert_eq!(on.since(off), added, "{name} ({gpu:?}) frame {frame}: off {off:?}, on {on:?}");
         }
     }
 }
 
-/// terrain: the terrain pass and the overlay render into the shadow with
-/// early depth; 2 copies back, 1 tile-in (the overlay's). The terrain pass's
-/// whole colour clear is W8's fast clear of the shadow's colour TS: the RS
-/// fill that was the shadow's colour fill (counted with the knob off as
-/// well) now fills the TS buffer, a TILED destination, so the knob adds one
-/// more RS job into a tiled destination but no RS job. Its depth clear is
-/// W9's fast clear of the super-tiled depth surface's TS: the same, one more
-/// into a tiled destination and no RS job; the in-place resolve that ends
-/// the stream is an `RS_KICKER_INPLACE`, which `rs_kicks` does not count
-/// (gc_scene_kicks_tiled.rs `w9_` counts it).
+/// terrain: the terrain pass and the overlay draw into the 800x600 terrain
+/// texture, a plain 2D RGBA8 texture and so owned TILED storage
+/// (`owned::layout_of`, docs/notes/gc-terrain-tiled-copy.md): the two draws
+/// are super-tiled with early depth in place with the knob off as well, and
+/// no shadow is made, so the knob adds no RS job (no tile-in, no copy back,
+/// no W8 or W9 TS fill) and no early-depth draw.
 #[test]
-fn terrain_with_the_knob_takes_two_shadow_draws_and_no_kick_more() {
-    let added = StreamTally { rs_kicks: 3, rs_from_tiled: 2, rs_to_tiled: 3, draws: 0, early_z_draws: 2 };
-    check("terrain", terrain, added);
+fn terrain_draws_into_its_owned_target_tiled_with_or_without_the_knob() {
+    check("terrain", terrain, 2, StreamTally::default());
 }
 
 /// shadow: the depth-only pass writes a super-tiled depth texture with
@@ -134,18 +136,15 @@ fn terrain_with_the_knob_takes_two_shadow_draws_and_no_kick_more() {
 #[test]
 fn shadow_with_the_knob_takes_early_depth_in_its_depth_pass() {
     let added = StreamTally { early_z_draws: 1, ..StreamTally::default() };
-    check("shadow", shadow, added);
+    check("shadow", shadow, 0, added);
 }
 
-/// refract: the 1600x1200 distance pass has a colour texture and a depth
-/// texture; W12a's shadow arm (`ds_cache::shadow_depth_tiled_ok`) gives it
-/// a tiled colour shadow over a super-tiled depth texture with early depth,
-/// and no depth TS. Its whole colour clear is W8's fast clear of the
-/// shadow's TS (the colour fill becomes a TS fill, a TILED destination: one
-/// more into a tiled destination, no RS job), and the span ends with one
-/// copy back (one RS job more, from a tiled source). No kick more.
+/// refract: the 1600x1200 distance pass draws into a colour texture that is
+/// owned TILED storage (a plain 2D RGBA8 texture, `owned::layout_of`) over a
+/// depth texture: its one draw is super-tiled with early depth with the knob
+/// off as well, and no shadow is made, so the knob adds no RS job (no copy
+/// back, no W8 TS fill) and no early-depth draw. No kick more.
 #[test]
-fn refract_with_the_knob_takes_one_shadow_draw_and_no_kick_more() {
-    let added = StreamTally { rs_kicks: 1, rs_from_tiled: 1, rs_to_tiled: 1, draws: 0, early_z_draws: 1 };
-    check("refract", refract, added);
+fn refract_draws_into_its_owned_target_tiled_with_or_without_the_knob() {
+    check("refract", refract, 1, StreamTally::default());
 }
