@@ -786,6 +786,18 @@ fn texture_completeness_2d_npot_size() {
         /* every level where the owned layout puts it (each starts at the next
          * 64-byte boundary after the one above, owned.rs `owned_layout`) */
         assert_tiled_2d("2d 255x255 mipmapped", &s, 255, 255, sizes.len() as u8);
+        /* a level starts where the one above it ends: no overlap, no gap beyond the 64-byte alignment */
+        let lay = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, 255, 255, 1, sizes.len() as u8)
+            .expect("an RGBA8 2D texture is owned");
+        for l in 1..sizes.len() {
+            let above = s.lod_addr(l - 1) + u64::from(lay.level[l - 1].layer_stride);
+            assert!(
+                s.lod_addr(l) >= above && s.lod_addr(l) < above + 64,
+                "level {l} at 0x{:x} should follow level {} (ends 0x{above:x}) at the next 64-byte boundary",
+                s.lod_addr(l),
+                l - 1
+            );
+        }
     });
 }
 

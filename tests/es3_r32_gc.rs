@@ -10,8 +10,7 @@
 //!   sign bit for 32-bit channels, `etnaviv_texture_desc.c:187-189`, no
 //!   INT_FILTER, linear or tiled addressing as given) and the copy a texel
 //!   size picks: an RG32 texel is 8 bytes and is taken by `wide_texels`
-//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4 and
-//!   is sampled as the GL core stores it.
+//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4.
 //! - The upload tests go through the GL API on the stand-in OSAL: upload,
 //!   draw an `isampler2D` / `usampler2D` look-up, and read the descriptor and
 //!   the texels out of the submitted stream: with owned storage on, both
