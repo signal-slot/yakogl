@@ -39,6 +39,9 @@
 //! A change that makes another draw qualify, or one stop, fails here and
 //! moves the pins in the same commit, with the note's account.
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2,test-knobs --test gc_scene_kicks_tiled_rt -- --nocapture
 //! ```
@@ -73,7 +76,10 @@ type Scene = fn() -> Box<dyn FnMut()>;
 fn run_knob(gpu: Gpu, on: bool, scene: Scene) -> (Vec<Counts>, Vec<StreamTally>) {
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
-        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        after_init: Some(Box::new(|| {
+            twin_storage();
+            gc_debug_set_tiled_rt(i32::from(on));
+        })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(stream_tally()))),
         after_frame: Some(Box::new(|n| {
             let mut t = tallies.borrow_mut();

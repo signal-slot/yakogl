@@ -29,6 +29,9 @@
 //! shadow arm), and the chain drops its one copy back. The knob-off and
 //! chain-alone runs of both are pinned equal.
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
 //! ```
@@ -71,7 +74,7 @@ fn set(k: Knobs) {
 fn frame(k: Knobs, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(k);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
     set(OFF);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "{k:?}: the counted frames differ: {frames:?}");

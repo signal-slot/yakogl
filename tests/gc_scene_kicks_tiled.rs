@@ -87,6 +87,9 @@
 //! The knob is set before the first context of each run and put back to off
 //! after it; [`KNOB`] keeps another test of this file out meanwhile.
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on a colour 2D texture has no tiled shadow.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_tiled -- --nocapture
 //! ```
@@ -145,7 +148,7 @@ fn frame_chain(
     gc_debug_set_tiled_rt(i32::from(on));
     gc_debug_set_tiled_sample(i32::from(sample));
     gc_debug_set_chain_open_kick(i32::from(chain));
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
     gc_debug_set_tiled_rt(0);
     gc_debug_set_tiled_sample(0);
     gc_debug_set_chain_open_kick(0);
@@ -357,7 +360,10 @@ fn ts_frame(on: bool, scene: fn() -> Box<dyn FnMut()>) -> TsTally {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
-        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        after_init: Some(Box::new(|| {
+            twin_storage();
+            gc_debug_set_tiled_rt(i32::from(on));
+        })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(ts_tally()))),
         after_frame: Some(Box::new(|n| {
             let mut t = tallies.borrow_mut();
