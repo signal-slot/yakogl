@@ -274,6 +274,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -282,6 +284,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -589,8 +592,8 @@ fn neighbours_case(w: usize, unit: u32) {
             let c = companion.unwrap_or_else(|| panic!("{}", what("no companion descriptor")));
             assert_eq!(c[GC_TEXDESC_CONFIG1 as usize / 4], own[GC_TEXDESC_CONFIG1 as usize / 4]);
             assert_ne!(lod0(c), lod0(own), "{}", what("the planes are two addresses"));
-            /* 4x4 texels, 8 bytes each: plane 1 half-way into the level */
-            assert_eq!(lod0(c), lod0(own) + 4 * 4 * 8, "{}", what("plane 1 half-way into the level"));
+            /* 4x4 texels: plane 1 half-way into the level: a row is align16(4) texels of 8 bytes, 4 rows (owned layout) */
+            assert_eq!(lod0(c), lod0(own) + 16 * 8 * 4, "{}", what("plane 1 half-way into the level"));
         } else {
             eprintln!("{}: no planes; the companion is not exercised (wide128-flip)", class.0);
             assert_eq!(vs_base(&sb), Some(unit + 1), "{}", what("no companion, no shift"));
