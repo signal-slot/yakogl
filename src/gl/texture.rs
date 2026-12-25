@@ -1632,6 +1632,9 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
     if !matches!(t.texfmt, GLES_TEXFMT_R8 | GLES_TEXFMT_RG8) || t.mem.impl_.is_null() || t.external {
         return true;
     }
+    if owned_layout_of(t).is_some() {
+        return widen_owned(t);
+    }
     let bpp = gles_texfmt_bytes(t.texfmt) as usize;
     let k = RGBA8_BPP as usize / bpp;
     let texels = t.mem.size / bpp;
@@ -1700,6 +1703,107 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
     t.cpu_wrote = true;
     stamp_texels(t);
     true
+}
+
+/// [`widen_for_render`] of a texture whose layout the back end owns
+/// (docs/notes/gc-tiled-storage.md section 6 row 9): the bytes of an owned
+/// level are tiles, not rows at `level_off`, so every defined level is read
+/// out linear ([`owned_level_out`]), widened to (r, 0, 0, 1) / (r, g, 0, 1),
+/// and written back through [`owned_level_in`] into storage laid out for
+/// RGBA8 by the back end ([`texture_alloc_laid_out_ex`] sets the format
+/// before the layout is asked). False, the texture untouched, when the
+/// texels could not be had or the new storage could not be made.
+fn widen_owned(t: &mut GlTexture) -> bool {
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let (w, h, layers) = (t.width, t.height, t.layers.max(1) as u32);
+    let layers_at = |t: &GlTexture, l: u32| if t.target == GL_TEXTURE_3D { depth_at(t, l) } else { layers };
+    if t.mem.cpu.is_null() {
+        return false;
+    }
+    let mut kept = [(0u32, 0usize); CAP_MIP_LEVELS]; /* (level, rows) */
+    let (mut n, mut total) = (0usize, 0usize);
+    for l in 0..(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32) {
+        let bit = 1u16 << l;
+        if t.level_defined & bit == 0 || t.level_bad & bit != 0 {
+            continue;
+        }
+        let rows = level_size(t, l).1 as usize * layers_at(t, l) as usize;
+        kept[n] = (l, rows);
+        total += level_size(t, l).0 as usize * rows;
+        n += 1;
+    }
+    /* the new layout and storage before the texture changes at all */
+    /* the chain the texture has: a non-power-of-two one was grown to it */
+    let stacked = packed_npot_cube(t.target, w, h, layers) || packed_npot_array(t.target, w, h, layers);
+    let Some(layout) = storage_layout(t.target, w, h, layers, GLES_TEXFMT_RGBA8, false, NpotChain::from(true, stacked))
+    else {
+        return false;
+    };
+    if layout.1 != t.chain_levels.max(1) {
+        return false;
+    }
+    let mut next = OsalGpuMem::ZERO;
+    if !alloc_texels(w, h, layers, GLES_TEXFMT_RGBA8, layout.1, layout.2 as usize, &mut next) {
+        return false;
+    }
+    // SAFETY: the host heap; freed below on every path.
+    let narrow = if total > 0 { (unsafe { util::malloc(total * bpp) }) as *mut u8 } else { core::ptr::null_mut() };
+    let wide = if total > 0 { (unsafe { util::malloc(total * 4) }) as *mut u8 } else { core::ptr::null_mut() };
+    if total > 0 && (narrow.is_null() || wide.is_null()) {
+        // SAFETY: from util::malloc (or null).
+        unsafe {
+            util::free(narrow as *mut c_void);
+            util::free(wide as *mut c_void);
+        }
+        osal::gpu_free(&mut next);
+        return false;
+    }
+    let mut at = 0usize;
+    for &(l, rows) in &kept[..n] {
+        let row = level_size(t, l).0 as usize;
+        // SAFETY: `narrow` holds `total * bpp` bytes, this level's rows from `at * bpp`.
+        unsafe { owned_level_out(t, l, rows, row * bpp, narrow.add(at * bpp)) };
+        for i in 0..rows * row {
+            // SAFETY: texel `at + i` lies inside both buffers.
+            unsafe {
+                let src = narrow.add((at + i) * bpp);
+                let px = [*src, if bpp == 2 { *src.add(1) } else { 0 }, 0, 0xff];
+                core::ptr::copy_nonoverlapping(px.as_ptr(), wide.add((at + i) * 4), 4);
+            }
+        }
+        at += rows * row;
+    }
+    let old_faces = t.level_faces;
+    let (defined, levels, written) = (t.level_defined, t.levels, t.levels_written);
+    /* the narrow storage goes as a re-specification frees it (a pending kick
+     * keeps it until it is done); nothing can fail after this but the clear */
+    let ok = texture_alloc_laid_out_ex(t, w, h, layers, GLES_TEXFMT_RGBA8, layout, NewStorage::Given(next)) == 0;
+    t.level_defined = 0;
+    if ok {
+        at = 0;
+        for &(l, rows) in &kept[..n] {
+            let row = level_size(t, l).0 as usize;
+            // SAFETY: `wide` holds this level's rows of `row` texels from `at`.
+            unsafe { owned_level_in(t, l, rows, row * 4, wide.add(at * 4)) };
+            at += rows * row;
+            t.level_faces[l as usize] = old_faces[l as usize];
+        }
+        t.level_defined = defined;
+        t.levels = levels.max(1);
+        t.levels_written = written;
+        t.cpu_wrote = true;
+        stamp_texels(t);
+        if !t.mem.cpu.is_null() {
+            // SAFETY: the whole allocation.
+            unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+        }
+    }
+    // SAFETY: from util::malloc (or null).
+    unsafe {
+        util::free(narrow as *mut c_void);
+        util::free(wide as *mut c_void);
+    }
+    ok
 }
 
 /// Level `l` of owned texture `t` ([`owned_layout_of`]) untiled into `dst`:
