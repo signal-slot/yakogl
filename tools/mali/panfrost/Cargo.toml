@@ -34,6 +34,16 @@ path = "src/bin/pf_gl.rs"
 name = "pf_gltest"
 path = "src/bin/pf_gltest.rs"
 
+[[bin]]
+name = "pf_deqp"
+path = "src/bin/pf_deqp.rs"
+
+[features]
+# ES 2.0 reporting (the yakogl crate's `report-es2`), which a dEQP-GLES2 run
+# takes, as tools/mali/panthor-gles's pair does for the NanoPC-T6; off for
+# the other binaries. `pf_deqp` refuses to run dEQP without it.
+report-es2 = ["yakogl/report-es2"]
+
 [dependencies]
 libc = "0.2"
 # The library, for the development OSAL (src/osal.rs) and the GL programs
