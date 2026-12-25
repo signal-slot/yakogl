@@ -63,6 +63,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_debug_set_chain_open_kick, gc_init, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::internal::{GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
 
 /// Serialises the knob across this file's tests (they are threads of one
@@ -129,13 +130,14 @@ fn refract_chain_joins_the_pass_before_it() {
 
 /* ---- part 2: the chain's texels, knob off and on ---------------------------------------- */
 
-/// The chain the model expects the streams to draw: level l at
-/// `levels[l]` = (width, height, byte offset from `base`), `stride` texels
-/// a row; `next` is the level the next draw must be.
+/// The chain the model expects the streams to draw: the owned TILED
+/// resource at `base` laid out by `layout` (`owned::layout_of`), levels
+/// 1..`levels` drawn in place in order; `next` is the level the next draw
+/// must be.
 struct Plan {
     base: u64,
-    stride: u32,
-    levels: Vec<(u32, u32, u32)>,
+    layout: Layout,
+    levels: usize,
     next: usize,
 }
 
@@ -254,23 +256,28 @@ fn run_stream(p: &mut Platform, words: &[u32]) -> Result<(), String> {
                 let (target, desc_at) = (u64::from(r(pe_pipe_color_addr(0))?), u64::from(r(nte_descriptor_addr(0))?));
                 let Some(plan) = p.plan.as_mut() else { return Err("a mipmap draw with no plan".into()) };
                 let l = plan.next;
-                if l == 0 || l >= plan.levels.len() {
-                    return Err(format!("a draw past the chain's {} levels", plan.levels.len()));
+                if l == 0 || l >= plan.levels {
+                    return Err(format!("a draw past the chain's {} levels", plan.levels));
                 }
                 plan.next += 1;
-                let ((sw, sh, soff), (dw, dh, doff), base, stride) =
-                    (plan.levels[l - 1], plan.levels[l], plan.base, plan.stride);
-                if target != base + u64::from(doff) {
-                    return Err(format!("level {l}: PE address {target:#x}, not {:#x}", base + u64::from(doff)));
+                let (lay, base) = (plan.layout, plan.base);
+                let (sl, dl) = (lay.level[l - 1], lay.level[l]);
+                let (sw, sh, dw, dh) = (sl.width, sl.height, dl.width, dl.height);
+                let (soff, doff) = (lay.layer_offset(l as u8 - 1, 0) as u64, lay.layer_offset(l as u8, 0) as u64);
+                if target != base + doff {
+                    return Err(format!("level {l}: PE address {target:#x}, not {:#x}", base + doff));
                 }
                 let desc = read_gpu(p, desc_at, GC_TEXDESC_BYTES)?;
                 let at = texdesc_lod_addr(0) as usize;
                 let lod0 = u64::from(u32::from_le_bytes(desc[at..at + 4].try_into().unwrap()));
-                if lod0 != base + u64::from(soff) {
-                    return Err(format!("level {l}: source {lod0:#x}, not {:#x}", base + u64::from(soff)));
+                if lod0 != base + soff {
+                    return Err(format!("level {l}: source {lod0:#x}, not {:#x}", base + soff));
                 }
-                let src = read_gpu(p, lod0, (stride * sh * 4) as usize)?;
-                let mut row = vec![0u8; (dw * 4) as usize];
+                /* the source level untiled, the result tiled back into the resource */
+                let storage = read_gpu(p, base, lay.bytes as usize)?;
+                let mut src = vec![0u8; (sw * sh * 4) as usize];
+                owned::read_rect(&lay, &storage, l as u8 - 1, 0, 0, 0, sw, sh, &mut src, (sw * 4) as usize);
+                let mut out = vec![0u8; (dw * dh * 4) as usize];
                 for y in 0..dh {
                     for x in 0..dw {
                         let u = (x as f32 + 0.5) * (1.0 / dw as f32) * sw as f32 - 0.5;
@@ -279,17 +286,19 @@ fn run_stream(p: &mut Platform, words: &[u32]) -> Result<(), String> {
                         let (fx, fy) = (u - x0, v - y0);
                         let tx = |i: f32| (i.max(0.0) as u32).min(sw - 1);
                         let ty = |j: f32| (j.max(0.0) as u32).min(sh - 1);
-                        let px = |i: u32, j: u32, ch: usize| src[((j * stride + i) * 4) as usize + ch] as f32;
+                        let px = |i: u32, j: u32, ch: usize| src[((j * sw + i) * 4) as usize + ch] as f32;
                         for ch in 0..4 {
                             let top = px(tx(x0), ty(y0), ch) * (1.0 - fx) + px(tx(x0 + 1.0), ty(y0), ch) * fx;
                             let bot =
                                 px(tx(x0), ty(y0 + 1.0), ch) * (1.0 - fx) + px(tx(x0 + 1.0), ty(y0 + 1.0), ch) * fx;
-                            row[(x * 4) as usize + ch] =
+                            out[((y * dw + x) * 4) as usize + ch] =
                                 ((top * (1.0 - fy) + bot * fy) + 0.5).floor().clamp(0.0, 255.0) as u8;
                         }
                     }
-                    write_gpu(p, target + u64::from(y * stride * 4), &row)?;
                 }
+                let mut tiled = storage;
+                owned::write_rect(&lay, &mut tiled, l as u8, 0, 0, 0, dw, dh, &out, (dw * 4) as usize);
+                write_gpu(p, base, &tiled)?;
             }
             GC_OP_STALL => i += 2,
             _ => i += 1,
@@ -401,29 +410,36 @@ fn texture(w: u32, h: u32) -> &'static GlTexture {
         .expect("the texture")
 }
 
-/// The texels of level `l` of `t`, `lw * 4` bytes a row, from the storage.
-fn level_rows(t: &GlTexture, l: u32) -> Vec<u8> {
-    let (lw, lh) = ((t.width >> l).max(1), (t.height >> l).max(1));
-    let pitch = (t.level_pitch_at(l) * 4) as usize;
-    let off = t.level_off[l as usize] as usize;
-    // SAFETY: the texture's live storage, mem.size bytes.
-    let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
-    (0..lh as usize).flat_map(|y| mem[off + y * pitch..off + y * pitch + lw as usize * 4].iter().copied()).collect()
+/// The layout of the owned 2D texture `t`'s resource (`owned::layout_of`).
+fn owned_layout(t: &GlTexture) -> Layout {
+    owned::layout_of(GLES_TEXTYPE_2D, t.texfmt, t.width, t.height, 1, t.chain_levels).expect("an owned 2D texture")
 }
 
-/// The binding the GL core hands the back end (`gl::draw::texture_bind_2d`).
+/// The texels of level `l` of owned texture `t`, `lw * 4` bytes a row,
+/// untiled from its resource by `owned::read_rect`.
+fn level_rows(t: &GlTexture, l: u32) -> Vec<u8> {
+    let lay = owned_layout(t);
+    let lv = lay.level[l as usize];
+    // SAFETY: the texture's live storage, mem.size bytes.
+    let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+    let mut out = vec![0u8; (lv.width * lv.height * 4) as usize];
+    owned::read_rect(&lay, mem, l as u8, 0, 0, 0, lv.width, lv.height, &mut out, (lv.width * 4) as usize);
+    out
+}
+
+/// The binding the GL core hands the back end for an owned texture
+/// (`gl::draw::texture_bind_2d`: `owned` set, the resource's size in `bytes`).
 fn bind_of(t: &GlTexture) -> GlesTextureBind {
-    let stride = t.level_pitch(t.width);
     GlesTextureBind {
         unit: 0,
         format: t.texfmt,
         type_: GLES_TEXTYPE_2D,
         layers: 1,
+        owned: 1,
         base_gpu: t.mem.gpu,
         width: t.width,
         height: t.height,
-        stride_texels: stride,
-        bytes: stride * t.height * 4,
+        bytes: t.mem.size as u32,
         linear_filter: 1,
         min_linear: 1,
         mip_filter: 2,
@@ -463,6 +479,7 @@ fn chain_run(on: bool) -> ChainRun {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(W, W);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -491,12 +508,8 @@ fn chain_run(on: bool) -> ChainRun {
         let t = texture(W, W);
         let n = u32::from(t.chain_levels);
         assert_eq!(n, 7, "the whole chain in the storage");
-        let plan_levels: Vec<(u32, u32, u32)> =
-            (0..n).map(|l| ((W >> l).max(1), (W >> l).max(1), t.level_off[l as usize])).collect();
-        let b0 = bind_of(t);
-        with_platform(|p| {
-            p.plan = Some(Plan { base: t.mem.gpu, stride: b0.stride_texels, levels: plan_levels, next: 1 })
-        });
+        let lay = owned_layout(t);
+        with_platform(|p| p.plan = Some(Plan { base: t.mem.gpu, layout: lay, levels: n as usize, next: 1 }));
         let k0 = with_platform(|p| p.kicks);
         // SAFETY: a plain GL call.
         unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
@@ -525,6 +538,7 @@ fn chain_run(on: bool) -> ChainRun {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {
