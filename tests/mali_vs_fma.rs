@@ -15,6 +15,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -89,7 +90,7 @@ fn fau_list(line: &str, key: &str) -> Vec<String> {
 /// pair byte-equal too is printed, not a failure.
 #[test]
 fn gm2_fma_4_differs_only_in_the_grafted_constant_order() {
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         mali_ref::assert_matches_unset("gm2_fma_4");
         return;
     }

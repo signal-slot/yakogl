@@ -80,10 +80,12 @@ test-knobs = ["yakogl/test-knobs"]
 # CMake YAKOGL_PVR_INSTANCE_DIVISOR, Kconfig YAKOGL_PVR_INSTANCE_DIVISOR).
 pvr-instance-divisor = ["yakogl/pvr-instance-divisor"]
 # The Mali's shader NIR compile path (the yakogl crate's own feature; CMake
-# YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR). Off by default.
+# YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR). The default of a
+# `gpu-mali` build; this names it.
 mali-shader-nir = ["yakogl/mali-shader-nir"]
-# The old walks alone in a Mali build (the yakogl crate's own feature). It
-# does not imply `gpu-mali`.
+# The old walks alone in a Mali build (the yakogl crate's own feature; CMake
+# and Kconfig YAKOGL_MALI_SHADER_NIR off in a Mali build). It does not imply
+# `gpu-mali`.
 mali-old-walks = ["yakogl/mali-old-walks"]
 # ES 3.0 4x multisample framebuffers (the crate's feature; CMake YAKOGL_MSAA_FBO).
 msaa-fbo = ["yakogl/msaa-fbo"]

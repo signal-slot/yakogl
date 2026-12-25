@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_unitype4_*` (plan #435, items
@@ -20,7 +21,10 @@
 //!   any lowering: the module is past the walk's tables (`nir/types.rs`
 //!   `MAX_VALUES` and `MAX_LOCALS`, nir_fs/walk.rs `walk`'s first check).
 //!   Its test is ignored and `refusals_pinned` asserts the refusal; a
-//!   lowering removes the `ignore` and the pin together.
+//!   lowering removes the `ignore` and the pin together. The shader NIR
+//!   path (`cfg(mali_snir)`, the default) takes the program and runs out
+//!   of the product's scratch; the link reports that refusal (backend.rs
+//!   `awaiting_refusal`), which the pin holds in that build.
 //!
 //! `fs_struct_uniform` was drawn with every struct member set
 //! (`gl_ref.py --uniform-values`, `tools/mali/README-deqp_ref.md`), so it is
@@ -54,9 +58,11 @@ fn fs_struct_uniform() {
 /// The ignored reference above and the refusal the compiler gives it now.
 #[test]
 fn refusals_pinned() {
-    let moved = mali_ref::refusal_change(
-        "deqp_unitype4_fs_struct_uniform",
-        "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet",
-    );
+    #[cfg(not(mali_snir))]
+    let refused =
+        "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+    #[cfg(mali_snir)]
+    let refused = mali_ref::OUT_OF_SCRATCH;
+    let moved = mali_ref::refusal_change("deqp_unitype4_fs_struct_uniform", refused);
     assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }

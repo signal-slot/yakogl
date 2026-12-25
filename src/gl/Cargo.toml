@@ -44,7 +44,7 @@ gpu-v3d71 = ["gpu-v3d", "yakogl-shaderc/gpu-v3d71"]
 # shader back ends this crate names are the ones with the code generator in
 # them (lib.rs), as in the library, so that this package's unit tests, which
 # compile and link shaders, have it in their binary.
-gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-shaderc-mali"]
+gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-shaderc-mali", "yakogl-shaderc-mali/gpu-mali"]
 # Read by nothing here; the sets the library's unit tests run under name
 # them, and so do this package's rows.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]

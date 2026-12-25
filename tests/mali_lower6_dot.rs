@@ -23,7 +23,7 @@
 //! (`the_plain_dot_written_first_keeps_its_own_order`).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -100,7 +100,7 @@ fn the_plain_dot_written_first_keeps_its_own_order() {
     let r = mali_ref::Reference::load_unset("gm2_l6dot_1");
     let b = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     assert_eq!(a.fs.code.len(), b.fs.code.len());
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         assert_eq!(a.fs.code, b.fs.code);
     } else {
         assert_ne!(a.fs.code, b.fs.code);

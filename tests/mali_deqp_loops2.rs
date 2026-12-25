@@ -44,7 +44,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -683,7 +683,7 @@ fn kept_jumps_pinned() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(p) => {
                 let d = mali_ref::differences(&r, &p);
-                if cfg!(feature = "mali-shader-nir") && !mesa_order {
+                if cfg!(mali_snir) && !mesa_order {
                     /* a `false` row on the shader NIR path: Mesa's two
                      * phis, so Mesa's words with the loop cap's
                      * (docs/notes/mali-loop-board-failures.md), where the
@@ -726,7 +726,7 @@ fn kept_jumps_pinned() {
 /// walks refuse the select as Arithmetic (nir_fs/instr_int.rs) and get no
 /// new shape, so `contract` holds them there as gaps. The while reference
 /// is drawn as the two others, its source rebuilt from the generator.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn fs_dyn_select_iteration_count_is_mesa_with_the_loop_cap() {
     for name in
