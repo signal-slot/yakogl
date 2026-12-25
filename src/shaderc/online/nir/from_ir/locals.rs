@@ -50,11 +50,11 @@
 //!
 //! What the IR does not say is refused by name, never guessed:
 //!
-//! - A constructor, a constant, a product whose operands are not two
-//!   matrix variables, an operand that is neither a matrix variable's
-//!   column, nor a matrix expression, nor a scalar variable, nor a
-//!   literal; a matrix local read once (GLSL grafts it,
-//!   opt_tree_grafting.cpp:389-395) or never (dead code removes it).
+//! - A constructor other than those mat_ctor.rs builds, a constant, a
+//!   product whose operands are not two matrix variables, an operand that
+//!   is neither a matrix variable's column, nor a matrix expression, nor a
+//!   scalar variable, nor a literal; a matrix local read once (GLSL grafts
+//!   it, opt_tree_grafting.cpp:389-395) or never (dead code removes it).
 //!
 //! Not checked: a column of a matrix expression (`(a + b)[1]`) reads
 //! through `flattening_tmp` in GLSL, where the IR has the sum of the two
@@ -259,7 +259,7 @@ pub fn is_matrix_local(m: &Module<'_>, l: usize) -> bool {
 /// locations; a varying one declaration per column, `m[j]` after the
 /// first (link_varyings.rs `varying_type`), and an array of matrices is
 /// not taken.
-fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize, u8, u8, u8)> {
+pub(super) fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize, u8, u8, u8)> {
     let shape = |d: &ir::IoDecl<'_>| float_type(d.gl_type).filter(|t| t.2 > 1);
     match slot {
         IoSlot::Attrib(l) => decls.iter().enumerate().find_map(|(k, d)| {
@@ -690,7 +690,7 @@ fn first_local(m: &Module<'_>, i: usize) -> usize {
 }
 
 /// The value the column store `i` stores.
-fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
+pub(super) fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
     match m.instrs.get(i) {
         Some(&Op::StoreLocal { src, index: None, .. } | &Op::StoreOutput { src, .. }) => Ok(src),
         _ => Err(shape("a matrix assignment the IR does not store whole")),
@@ -765,6 +765,10 @@ pub(super) fn matrices(
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
             /* a constant argument (matrix_params.rs) */
             MatRhs::Constructor if super::matrix_params::constant(m, roles, first, n).is_some() => {}
+            /* a constructor of no constants (mat_ctor.rs) */
+            MatRhs::Constructor if super::mat_ctor::form(m, uses, first, n).is_some() => {
+                super::mat_ctor::mark(m, uses, chain, first, n)?;
+            }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
             MatRhs::Variable => {
                 variable_of(m, first, n)?;
@@ -1328,6 +1332,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             MatRhs::Constructor if super::matrix_params::constant(m, self.roles, first, n).is_some() => {
                 self.matrix_param_constant(dst, first, n)?;
+            }
+            /* a constructor of no constants: its `mat_ctor`, copied
+             * (mat_ctor.rs) */
+            MatRhs::Constructor if super::mat_ctor::form(m, self.uses, first, n).is_some() => {
+                let t = self.matrix_constructor(first, n)?;
+                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
+                self.copy(dst, t, n)?;
             }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
