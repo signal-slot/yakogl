@@ -11,6 +11,7 @@
 # kernel side (gpu::vivante); the NanoPC-T6's (rk3588, mali, as
 # driver/zephyr/CMakeLists.txt builds it); the i.MX 95's GPU power-on over
 # SCMI (imx95, soc::imx95) and the Verdin iMX95's Mali image (imx95, rk3588,
+# mali); the Orange Pi Zero 2W's watchdog glue (h618) and GPU probe (h618,
 # mali); and none (only the SoC-independent I2C driver, ip::sn65dsi8x).
 # gate-row: row: check   yakogl-drivers (aarch64-unknown-none-softfloat)
 # gate-row: run: tools/gate/rows/drivers-softfloat.sh
@@ -25,7 +26,7 @@ if [ "${1-}" = --probe ]; then
 fi
 . tools/gate/cargo.sh
 cargo_state row
-for f in imx8mp,am62p,pvr,vivante am62p,pvr imx8mp,vivante rk3588,mali imx95 imx95,rk3588,mali ""; do
+for f in imx8mp,am62p,pvr,vivante am62p,pvr imx8mp,vivante rk3588,mali imx95 imx95,rk3588,mali h618 h618,mali ""; do
   if rustup target list --installed 2>/dev/null | grep -qx "$t"; then
     cargo check -p yakogl-drivers --no-default-features --features "$f" --target "$t" || exit 1
   else

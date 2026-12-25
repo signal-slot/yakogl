@@ -70,7 +70,12 @@ stm32mp2-bootstate-sweep = ["stm32mp2-bootstate", "vivante"]
 # The i.MX 95 (Toradex Verdin iMX95): the GPU power-on and the display's
 # power, pixel clock and DPU scan-out over SCMI and MMIO (soc::imx95).
 imx95 = []
-# The Mali-G610's kernel side (gpu::mali); the NanoPC-T6 images.
+# The Allwinner H618 (Orange Pi Zero 2W): the Mali-G31's power domain,
+# clock, reset and bus gate and the SoC watchdog (soc::h618); with mali, the
+# board's GPU probe entries (ffi::h618).
+h618 = []
+# The Mali kernel side (gpu::mali: CSF for the G610/G310, gpu::mali::jm for
+# the G31); the NanoPC-T6 images.
 mali = []
 # The PowerVR GPU's rgxlayer (gpu::pvr::rgxlayer), under the vendored DDK's
 # rgxstartstop.c / rgxfwimageutils.c; AM62P images with the GPU driver.
