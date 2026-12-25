@@ -585,21 +585,48 @@ pub(super) fn owned_target(gl: &GlesDraw) -> bool {
 
 /// PE_COLOR_STRIDE of an owned target: one row of its 16-padded width,
 /// the owned layout's level pitch (`owned::owned_layout`, Mesa's
-/// `level->stride`).
+/// `level->stride`); for a 128-bit one the row of one 8-byte plane
+/// (`owned::Layout::plane_bpp`).
 fn owned_stride(gl: &GlesDraw) -> u32 {
-    super::layout::stride(Layout::Tiled, gl.target_w, gles_surf_bytes_per_pixel(gl.target_format), true)
+    let bpp = gles_surf_bytes_per_pixel(gl.target_format);
+    super::layout::stride(Layout::Tiled, gl.target_w, if bpp == 16 { 8 } else { bpp }, true)
+}
+
+/// Where the B,A plane of an owned 128-bit target in GL slot `slot` starts,
+/// from the slot's attached layer (`gpu`): the owned layout's
+/// [`super::owned::Layout::second_plane_offset`] of a level of the target's
+/// size with the level's layers (`GlesDraw::target_layers`), so the same
+/// layer of the second plane. `None` for a slot that is not owned
+/// (`GlesDraw::target_tiled`) or not 128-bit.
+fn owned_plane1_offset(gl: &GlesDraw, slot: u8) -> Option<u64> {
+    let s = usize::from(slot);
+    if s >= GLES_MAX_TARGETS || gl.target_tiled & (1 << s) == 0 || !is_128bpp_target(attachment_format(gl, slot)) {
+        return None;
+    }
+    let (w, h) = if slot == 0 { (gl.target_w, gl.target_h) } else { (gl.targets[s].w, gl.targets[s].h) };
+    let layers = gl.target_layers[s].max(1);
+    let l = super::owned::owned_layout(super::owned::Kind::Array2D, 16, w, h, layers, 1, super::owned::PAD_X)?;
+    l.second_plane_offset(0).map(u64::from)
+}
+
+/// Does the draw have one colour attachment, slot 0, an owned level: one
+/// hardware target, or a 128-bit level's two planes ([`owned_plane1_offset`])?
+fn owned_one(gl: &GlesDraw) -> bool {
+    owned_target(gl) && hw_target_list(gl).list().iter().all(|t| t.slot == 0)
 }
 
 /// Why a draw into an owned target cannot render it in place, or `None`
-/// when it can: one hardware target, or several that all render tiled
+/// when it can: one colour attachment, or several that all render tiled
 /// ([`owned_mrt`]: each owned level in place, each linear one in a tiled
-/// shadow of its own; not a 128-bit attachment, two planes), drawn straight
-/// (not through the 4x scratch, not bottom-up).
+/// shadow of its own; not a 128-bit attachment among several), drawn
+/// straight (not through the 4x scratch, not bottom-up). A single 128-bit
+/// attachment is its two planes, two hardware targets, each rendered in
+/// place in the owned layout ([`owned_plane1_offset`]).
 fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if !owned_any(gl) {
         return None;
     }
-    if hw_target_list(gl).n != 1 && owned_mrt(gl).is_none() {
+    if hw_target_list(gl).n != 1 && !owned_one(gl) && owned_mrt(gl).is_none() {
         return Some("an owned texture level beside a colour target with no tiled place (no CPU view, 128-bit, or one storage twice)");
     }
     if ms_via_scratch(gl) || negative_stride(gl.flip_y) {
@@ -848,6 +875,11 @@ pub fn hw_target_surface(gl: &GlesDraw, t: HwTarget) -> (u64, u32, u32) {
     };
     if !is_128bpp_target(format) {
         return (gpu, target_pitch(w, gles_surf_bytes_per_pixel(format)), pe_color_format(format).0);
+    }
+    /* an owned level's B,A plane: the same layer of the level's second
+     * plane, in place (the stride is the owned layout's 8-byte row too) */
+    if let (1, Some(off)) = (t.plane, owned_plane1_offset(gl, t.slot)) {
+        return (gpu + off, super::wide_target::stride(w), GC_PE_FORMAT_G32R32F);
     }
     let (pw, ph) = super::wide_target::padded(w, h);
     let base = if t.plane == 1 { gpu + super::wide_target::plane_offset(pw, ph) as u64 } else { gpu };
@@ -3229,6 +3261,13 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(depth_stride);
     k.u32(depth_addr);
     k.u32(single_buffer(gl, trt.is_some() || depth_only_arm(gl)));
+    /* an owned 128-bit target is drawn in place, not through a shadow
+     * (which `wide_any` keeps out of the cache): its B,A plane's address
+     * follows the level's layers, and its clear is two passes, one a plane */
+    k.u32(u32::from_le_bytes([gl.target_tiled, d.clear_planes, 0, 0]));
+    for l in gl.target_layers {
+        k.u32(l);
+    }
     true
 }
 
@@ -4844,7 +4883,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: {}", why);
         return -crate::util::ENOTSUP;
     }
-    if owned_target(gl) && hw_target_list(gl).n == 1 {
+    if owned_one(gl) {
         g().owned_rt = gl.target_gpu;
     }
     /* each part below is a step of draw_steps.rs */
@@ -4897,7 +4936,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let bit = 1u32 << (f - GLES_SURF_INT_FIRST);
         GC_INTEGER_RT_FORMATS & bit == 0
             || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
-            || (!multi_wide && GC_INT_RT_PLANES & bit != 0)
+            || (!multi_wide && !owned_target(gl) && GC_INT_RT_PLANES & bit != 0)
     }) {
         return -crate::util::ENOTSUP;
     }
@@ -4948,7 +4987,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * stays as it is, as for a tiled mip chain's level draws (mipmap.rs).
      * A draw of several targets keeps the depth of the shadows' path
      * ([`owned_mrt`], as `wide_targets`) */
-    let owned_ds = owned_target(gl) && n == 1 && (gl.depth_id != 0 || gl.stencil_id != 0);
+    let owned_ds = owned_one(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
     let ds_layout = if (shadow_want.is_some() || depth_only || owned_ds)
         && super::ds_cache::layout_free(key, Layout::SuperTiled)
         && (!owned_ds || super::ds_cache::shadow_depth_tiled_ok(gl, 1))

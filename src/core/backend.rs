@@ -1705,6 +1705,14 @@ pub struct GlesDraw {
     /// through `target_cpus` (the GC7000's tiled shadows). After
     /// `target_cpus`.
     pub target_pitches: [u32; GLES_MAX_TARGETS],
+    /// For each `targets[k]` that [`GlesDraw::target_tiled`] names: the
+    /// layers of the attached level of its texture (1 for a 2D texture, 6
+    /// for a cube, the array's layers, a 3D level's slices), so the back end
+    /// can find the rest of the level from `gpu` (the GC7000's second plane
+    /// of a 128-bit level follows the level's layers of the first,
+    /// `vivante::owned::Layout::second_plane_offset`). 0 for every other
+    /// slot. After `target_pitches`.
+    pub target_layers: [u32; GLES_MAX_TARGETS],
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1832,6 +1840,7 @@ impl GlesDraw {
         target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
         target_pitches: [0; GLES_MAX_TARGETS],
         target_tiled: 0,
+        target_layers: [0; GLES_MAX_TARGETS],
     };
 }
 

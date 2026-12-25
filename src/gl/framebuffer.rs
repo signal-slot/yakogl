@@ -804,7 +804,7 @@ fn owned_attachment_storage(
         return None;
     }
     let lv = o.level[l];
-    let layers = if t.target == GL_TEXTURE_3D { (u32::from(t.layers) >> l).max(1) } else { u32::from(t.layers.max(1)) };
+    let layers = owned_level_layers(t, l as u32);
     if lv.pitch == 0 || a.layer as u32 >= layers {
         return None;
     }
@@ -814,6 +814,16 @@ fn owned_attachment_storage(
         .and_then(|o| u32::try_from(o).ok())?;
     let (lw, lh) = ((t.width >> l).max(1), (t.height >> l).max(1));
     Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset })
+}
+
+/// The layers of level `level` of owned texture `t`: a 3D level's slices,
+/// else the texture's layers (6 for a cube).
+fn owned_level_layers(t: &super::context::GlTexture, level: u32) -> u32 {
+    if t.target == GL_TEXTURE_3D {
+        u32::from(t.layers).checked_shr(level).unwrap_or(0).max(1)
+    } else {
+        u32::from(t.layers.max(1))
+    }
 }
 
 /// The row pitch in pixels of the level `tw` wide of texture `t` when the
@@ -836,6 +846,20 @@ pub(super) fn attachment_owned_n(c: &GlContext, n: u8) -> bool {
         .filter(|a| a.type_ == GL_TEXTURE)
         .and_then(|a| c.texture_ref(a.name))
         .is_some_and(|t| texture::owned_layout_of(t).is_some())
+}
+
+/// The layers of the attached level of colour attachment `n` of the bound
+/// framebuffer when it is a texture whose layout the back end owns
+/// ([`attachment_owned_n`]; `GlesDraw::target_layers`), else 0.
+pub(super) fn attachment_owned_layers_n(c: &GlContext, n: u8) -> u32 {
+    if c.bound_framebuffer == 0 {
+        return 0;
+    }
+    c.framebuffer_ref(c.bound_framebuffer)
+        .and_then(|fb| color_attachment(fb, n))
+        .filter(|a| a.type_ == GL_TEXTURE)
+        .and_then(|a| c.texture_ref(a.name).filter(|t| texture::owned_layout_of(t).is_some()).map(|t| (a, t)))
+        .map_or(0, |(a, t)| owned_level_layers(t, a.level.max(0) as u32))
 }
 
 fn is_color_format(f: GLenum) -> bool {

@@ -551,6 +551,13 @@ struct gles_draw {
 	 * that reads a target through target_cpus (the GC7000's tiled
 	 * shadows). After target_cpus. */
 	uint32_t target_pitches[GLES_MAX_TARGETS];
+	/* For each targets[k] that target_tiled names: the layers of the
+	 * attached level of its texture (1 for a 2D texture, 6 for a cube, the
+	 * array's layers, a 3D level's slices), so the back end can find the
+	 * rest of the level from gpu (the GC7000's second plane of a 128-bit
+	 * level follows the level's layers of the first). 0 for every other
+	 * slot. After target_pitches. */
+	uint32_t target_layers[GLES_MAX_TARGETS];
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,
