@@ -451,15 +451,12 @@ and #15's scene rows are filled by X2 sessions only.
   `backend::tiled_rt_spec` asks it only with `gc_tiled_rt` on. So with the
   knob on refract's pass gets a tiled colour shadow over a super-tiled depth
   texture, early depth, a colour fast clear and one RS copy back; with the
-  knob off it is the plain linear pass. With owned storage on (issue #24,
-  `owned::layout_of` takes every plain 2D colour texture since f27479ed),
-  refract's colour texture is TILED storage: the pass draws into it in
-  place, super-tiled with early depth, with the knob off as well, and no
-  shadow, fast clear or copy back is made. Tests:
+  knob off it is the plain linear pass. Tests:
   `refract_with_gc_tiled_rt_on_beside_off` in
   `tests/gc_scene_kicks_tiled.rs` and
-  `refract_draws_into_its_owned_target_tiled_with_or_without_the_knob` in
-  `tests/gc_scene_kicks_tiled_rt.rs`.
+  `refract_with_the_knob_takes_one_shadow_draw_and_no_kick_more` in
+  `tests/gc_scene_kicks_tiled_rt.rs`. The RS tile-in and copy back of
+  tiled colour shadow are terrain's mainly (see the same header).
 - **Refract's arm changes no kick.** The tiled-scene tests say that the
   kicks, the waits and the other RS jobs of refract are the knob-off ones;
   only the draws with a tiled shadow and with early depth, and the RS copy
