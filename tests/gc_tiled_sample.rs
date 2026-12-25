@@ -451,6 +451,9 @@ fn run(k: Knobs, then: Then) -> Run {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* every case pins the linear texture's tiled shadow and its copy
+         * back; an owned texture has neither (see DELETE WITH THE TWIN) */
+        yakogl::vivante::owned::set_enabled(false);
         let c = yakogl::gl::context::gl_context_create(T, T);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -645,6 +648,9 @@ fn baseline() -> Vec<u8> {
 /// `gc_tiled_rt` on with `gc_tiled_sample` off records the words of a run
 /// that never set the sample knob, and the sample knob alone (gc_tiled_rt
 /// off) records the words of a run that set neither.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. It
+/// pins the tiled shadow of a linear 2D texture and its copy back, which an
+/// owned texture does not have (with owned on, it fails or checks nothing).
 #[test]
 fn knob_off_records_todays_stream() {
     let _g = serial();
@@ -664,6 +670,9 @@ fn knob_off_records_todays_stream() {
 
 /// (2) Sample knob off, gc_tiled_rt on: the copy back of the shadow comes
 /// before the window's draw, which samples the linear storage.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. It
+/// pins the tiled shadow of a linear 2D texture and its copy back, which an
+/// owned texture does not have (with owned on, it fails or checks nothing).
 #[test]
 fn knob_off_copies_the_shadow_back_before_the_sample() {
     let _g = serial();
@@ -691,6 +700,9 @@ fn knob_off_copies_the_shadow_back_before_the_sample() {
 ///
 /// Deliberate break: drop the `Phase::Sampled` arm of `tiled_rt_enter` and
 /// the copy back comes before the sample again.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. It
+/// pins the tiled shadow of a linear 2D texture and its copy back, which an
+/// owned texture does not have (with owned on, it fails or checks nothing).
 #[test]
 fn knob_on_samples_the_shadow_with_no_copy_back_before_it() {
     let _g = serial();
@@ -728,6 +740,9 @@ fn knob_on_samples_the_shadow_with_no_copy_back_before_it() {
 
 /// (4) Both knobs on, and a draw into the window that samples nothing after
 /// the sampling one: the copy back the sample left owed goes before it, once.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. It
+/// pins the tiled shadow of a linear 2D texture and its copy back, which an
+/// owned texture does not have (with owned on, it fails or checks nothing).
 #[test]
 fn a_draw_that_samples_nothing_of_the_shadow_finds_the_storage_current() {
     let _g = serial();
@@ -745,6 +760,9 @@ fn a_draw_that_samples_nothing_of_the_shadow_finds_the_storage_current() {
 /// (5) Both knobs on, and the texture drawn into again after the sample: the
 /// shadow, which holds the newest pixels, is taken back with no tile-in and
 /// no copy back in between; one copy back ends the stream.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. It
+/// pins the tiled shadow of a linear 2D texture and its copy back, which an
+/// owned texture does not have (with owned on, it fails or checks nothing).
 #[test]
 fn the_texture_drawn_again_after_the_sample_takes_the_shadow_back_with_no_tile_in() {
     let _g = serial();
