@@ -113,6 +113,7 @@ use crate::errno::{EBUSY, EINVAL, EIO, ENOMEM, ENOSPC, ENOTSUP, ETIMEDOUT};
 use crate::gpu::mali::heap::{
     self, Allocation, HeapError, HeapMemory, HeapObject, HeapParams, HeapParts, HeapPool, OsalMaliHeap,
 };
+use crate::gpu::mali::pages::PageRuns;
 use crate::gpu::mali::pgtable::{Table, PAGE};
 use crate::gpu::mali::sched::job::JOB_BYTES;
 use crate::gpu::mali::sched::{self, Ended, Job, SchedRefusal, TilerOom, JOB_TIMEOUT_US};
@@ -362,11 +363,9 @@ pub struct Osal {
     /// [`OsalMem::carve_reserved`].
     pages: usize,
     window_pages: usize,
-    /// One bit a page: in use, and the first page of an allocation.
-    used: [u64; MAX_CARVE_PAGES / 64],
-    head: [u64; MAX_CARVE_PAGES / 64],
-    /// Every page below it is in use.
-    hint: usize,
+    /// Which pages are in use, and which start an allocation
+    /// ([`PageRuns`], shared with the job-manager kernel side).
+    runs: PageRuns<{ MAX_CARVE_PAGES / 64 }>,
     held: [Held; PENDING_FREES],
     n_held: usize,
     submitted: u64,
@@ -412,18 +411,6 @@ pub struct Osal {
     pub stops_refused: u32,
 }
 
-fn bit(map: &[u64], i: usize) -> bool {
-    map[i / 64] & 1 << (i % 64) != 0
-}
-
-fn set(map: &mut [u64], i: usize, on: bool) {
-    if on {
-        map[i / 64] |= 1 << (i % 64);
-    } else {
-        map[i / 64] &= !(1 << (i % 64));
-    }
-}
-
 /// What [`Osal::shutdown`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shutdown {
@@ -463,9 +450,7 @@ impl Osal {
         carve: unsafe { GroupBacking::new(0, 0, 0) },
         pages: 0,
         window_pages: 0,
-        used: [0; MAX_CARVE_PAGES / 64],
-        head: [0; MAX_CARVE_PAGES / 64],
-        hint: 0,
+        runs: PageRuns::EMPTY,
         held: [Held { first: 0, pages: 0, fence: 0 }; PENDING_FREES],
         n_held: 0,
         submitted: 0,
@@ -797,30 +782,10 @@ impl Osal {
             return Err(-EIO);
         }
         let n = size.div_ceil(PAGE as usize);
-        let mut run = 0;
-        let mut i = self.hint;
-        while i < self.pages {
-            if bit(&self.used, i) {
-                run = 0;
-            } else {
-                run += 1;
-                if run == n {
-                    let first = i + 1 - n;
-                    for p in first..=i {
-                        set(&mut self.used, p, true);
-                    }
-                    set(&mut self.head, first, true);
-                    while self.hint < self.pages && bit(&self.used, self.hint) {
-                        self.hint += 1;
-                    }
-                    self.live_pages += n;
-                    self.live_pages_high = self.live_pages_high.max(self.live_pages);
-                    return Ok(self.at(first, n));
-                }
-            }
-            i += 1;
-        }
-        Err(-ENOMEM)
+        let first = self.runs.alloc(self.pages, n).ok_or(-ENOMEM)?;
+        self.live_pages += n;
+        self.live_pages_high = self.live_pages_high.max(self.live_pages);
+        Ok(self.at(first, n))
     }
 
     /// `gpu_alloc` as the OSAL's op serves it: [`Osal::alloc`], and when
@@ -857,11 +822,7 @@ impl Osal {
     }
 
     fn release(&mut self, first: usize, pages: usize) {
-        for p in first..first + pages {
-            set(&mut self.used, p, false);
-        }
-        set(&mut self.head, first, false);
-        self.hint = self.hint.min(first);
+        self.runs.release(first, pages);
         self.live_pages -= pages;
     }
 
@@ -912,13 +873,12 @@ impl Osal {
             || first >= self.pages
             || handle == 0
             || handle > self.pages - first
-            || !bit(&self.head, first)
-            || (first..first + handle).any(|p| !bit(&self.used, p))
+            || !self.runs.is_run(first, handle)
         {
             return -EINVAL;
         }
         // a second free of the same pages finds the head already gone
-        set(&mut self.head, first, false);
+        self.runs.unhead(first);
         self.completed(m, delay_us);
         if self.n_held == PENDING_FREES {
             // src/osal/pending_frees.h's rule: wait for the oldest fence,

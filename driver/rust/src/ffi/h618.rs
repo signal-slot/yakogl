@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The Orange Pi Zero 2W's board entries (driver/zephyr/lib/board/
+//! orangepi_zero2w/, tools/probes/orangepi_zero2w/; issue #33058):
+//!
+//! - the SoC watchdog ([`yd_h618_wdt_arm`], [`yd_h618_wdt_feed`],
+//!   [`yd_h618_wdt_stop`]; soc::h618);
+//! - the GPU powered, clocked and out of reset ([`yd_h618_gpu_up`]);
+//! - with `mali`, the G31's identity read with no write
+//!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
+//!   writes, L2, shader cores, tiler ([`yd_h618_gpu_probe`];
+//!   gpu::mali::jm::probe).
+//!
+//! The image hands in where it mapped each block (`device_map`); the
+//! physical addresses are the `YD_H618_*_PHYS` of the header.
+
+use crate::errno::{EINVAL, EIO};
+use crate::mmio::Hw;
+use crate::soc::h618::{self, Bases, GpuUp, GpuUpRefusal};
+use core::mem::size_of;
+
+/// `struct yd_h618_bases`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618Bases {
+    pub ccu: usize,
+    pub prcm: usize,
+}
+
+/// `struct yd_h618_gpu_up`: [`GpuUp`], and the refusal (0 none, 1 the PLL
+/// did not lock).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618GpuUp {
+    pub on: u32,
+    pub refusal: u32,
+    pub ppu_before: u32,
+    pub pll_before: u32,
+    pub gpu0_before: u32,
+    pub bgr_before: u32,
+    pub lock_us: u32,
+    pub pll: u32,
+    pub gpu0: u32,
+    pub bgr: u32,
+    /// The GPU clock the words written make (`soc::h618::gpu_hz`), 0 when
+    /// not on.
+    pub hz: u32,
+}
+
+const _: () = assert!(size_of::<YdH618GpuUp>() == 44);
+
+pub const YD_H618_GPU_UP_PLL_NO_LOCK: u32 = 1;
+
+fn up_record(o: &GpuUp, refusal: Option<GpuUpRefusal>) -> YdH618GpuUp {
+    let on = refusal.is_none();
+    YdH618GpuUp {
+        on: on as u32,
+        refusal: match refusal {
+            None => 0,
+            Some(GpuUpRefusal::PllNoLock(_)) => YD_H618_GPU_UP_PLL_NO_LOCK,
+        },
+        ppu_before: o.ppu_before,
+        pll_before: o.pll_before,
+        gpu0_before: o.gpu0_before,
+        bgr_before: o.bgr_before,
+        lock_us: o.lock_us,
+        pll: o.pll,
+        gpu0: o.gpu0,
+        bgr: o.bgr,
+        hz: if on { h618::gpu_hz(o.pll, o.gpu0).unwrap_or(0) as u32 } else { 0 },
+    }
+}
+
+fn gpu_up_into(
+    m: &impl crate::mmio::Mmio,
+    b: &YdH618Bases,
+    delay_us: &mut impl FnMut(u32),
+    out: &mut YdH618GpuUp,
+) -> i32 {
+    match h618::gpu_up(m, Bases { ccu: b.ccu, prcm: b.prcm }, delay_us) {
+        Ok(o) => {
+            *out = up_record(&o, None);
+            0
+        }
+        Err((why, o)) => {
+            *out = up_record(&o, Some(why));
+            -EIO
+        }
+    }
+}
+
+/// Arm the watchdog mapped at `base` to reset the SoC after `seconds`
+/// (1-16; more is 16) without a feed. Returns the MODE word written last.
+///
+/// # Safety
+/// `base` maps the watchdog's 0x20 bytes.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_wdt_arm(base: usize, seconds: u32) -> u32 {
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    h618::wdt_arm(&hw, base, seconds)
+}
+
+/// Restart the watchdog's count: one write. Any context.
+///
+/// # Safety
+/// As [`yd_h618_wdt_arm`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_wdt_feed(base: usize) {
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    h618::wdt_feed(&hw, base);
+}
+
+/// Disable the watchdog.
+///
+/// # Safety
+/// As [`yd_h618_wdt_arm`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_wdt_stop(base: usize) {
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    h618::wdt_stop(&hw, base);
+}
+
+/// The GPU's power domain on, PLL_GPU at 432 MHz and locked, the reset
+/// deasserted, `gpu0` at 216 MHz, the bus gate open (soc::h618::gpu_up).
+/// No GPU register is touched. 0 (`out->on` 1), `-EIO` (the PLL did not
+/// lock: the reset stays asserted), `-EINVAL` (a null argument or base).
+///
+/// # Safety
+/// `b` points at the bases, each a mapping of its block; `out` is valid for
+/// a write; `delay_us` busy-waits.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_gpu_up(
+    b: *const YdH618Bases,
+    delay_us: Option<extern "C" fn(u32)>,
+    out: *mut YdH618GpuUp,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (Some(b), Some(out), Some(delay_us)) = (unsafe { b.as_ref() }, unsafe { out.as_mut() }, delay_us) else {
+        return -EINVAL;
+    };
+    if b.ccu == 0 || b.prcm == 0 {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    gpu_up_into(&hw, b, &mut |us| delay_us(us), out)
+}
+
+#[cfg(any(feature = "mali", test))]
+mod mali {
+    use super::*;
+    use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop};
+    #[cfg(test)]
+    use crate::gpu::mali::MaliRefusal;
+
+    /// `struct yd_h618_gpu_ident`: the job manager's identity words in
+    /// [`JmIdent`]'s order, the 64-bit ones lo, hi; `model` 1 for the G31,
+    /// 0 for a GPU `gpu::mali::jm` does not take.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct YdH618GpuIdent {
+        pub gpu_id: u32,
+        pub l2_features: u32,
+        pub core_features: u32,
+        pub tiler_features: u32,
+        pub mem_features: u32,
+        pub mmu_features: u32,
+        pub as_present: u32,
+        pub js_present: u32,
+        pub thread_max_threads: u32,
+        pub thread_max_workgroup_size: u32,
+        pub thread_max_barrier_size: u32,
+        pub thread_features: u32,
+        pub thread_tls_alloc: u32,
+        pub coherency_features: u32,
+        pub afbc_features: u32,
+        pub texture_features: [u32; 4],
+        pub js_features: [u32; 3],
+        pub shader_present: [u32; 2],
+        pub tiler_present: [u32; 2],
+        pub l2_present: [u32; 2],
+        pub stack_present: [u32; 2],
+        pub model: u32,
+    }
+
+    const _: () = assert!(size_of::<YdH618GpuIdent>() == 4 * 31);
+
+    pub const YD_H618_MODEL_NONE: u32 = 0;
+    pub const YD_H618_MODEL_G31: u32 = 1;
+
+    fn lo_hi(v: u64) -> [u32; 2] {
+        [v as u32, (v >> 32) as u32]
+    }
+
+    pub(super) fn ident_record(i: &JmIdent) -> YdH618GpuIdent {
+        YdH618GpuIdent {
+            gpu_id: i.gpu_id,
+            l2_features: i.l2_features,
+            core_features: i.core_features,
+            tiler_features: i.tiler_features,
+            mem_features: i.mem_features,
+            mmu_features: i.mmu_features,
+            as_present: i.as_present,
+            js_present: i.js_present,
+            thread_max_threads: i.thread_max_threads,
+            thread_max_workgroup_size: i.thread_max_workgroup_size,
+            thread_max_barrier_size: i.thread_max_barrier_size,
+            thread_features: i.thread_features,
+            thread_tls_alloc: i.thread_tls_alloc,
+            coherency_features: i.coherency_features,
+            afbc_features: i.afbc_features,
+            texture_features: i.texture_features,
+            js_features: i.js_features,
+            shader_present: lo_hi(i.shader_present),
+            tiler_present: lo_hi(i.tiler_present),
+            l2_present: lo_hi(i.l2_present),
+            stack_present: lo_hi(i.stack_present),
+            model: match i.model() {
+                Ok(JmModel::G31) => YD_H618_MODEL_G31,
+                Err(_) => YD_H618_MODEL_NONE,
+            },
+        }
+    }
+
+    /// `struct yd_h618_gpu_probe`: where [`jm::probe`] stopped and what it
+    /// did up to there. `stop` 0 none, 1 the GPU is not taken (nothing
+    /// written), 2 the reset, 3 the power-on; `refusal` the
+    /// `YD_MALI_*` number of 2 and 3, `detail` its value (lo, hi).
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct YdH618GpuProbe {
+        pub stop: u32,
+        pub refusal: u32,
+        pub detail: [u32; 2],
+        /// The soft and the hard reset's waits in µs, `u32::MAX` for one
+        /// that did not complete or did not run.
+        pub soft_reset_us: u32,
+        pub hard_reset_us: u32,
+        /// `SHADER_CONFIG` as written (`u32::MAX`: not written),
+        /// `TILER_CONFIG` as read and as written back.
+        pub shader_config: u32,
+        pub tiler_config_read: u32,
+        pub tiler_config: u32,
+        /// `L2_READY`, `SHADER_READY`, `TILER_READY` after the power-on
+        /// (lo words; the G31 has one of each).
+        pub ready: [u32; 3],
+        /// The identity read after the reset.
+        pub ident: YdH618GpuIdent,
+    }
+
+    const _: () = assert!(size_of::<YdH618GpuProbe>() == 4 * (12 + 31));
+
+    pub const YD_H618_PROBE_STOP_NONE: u32 = 0;
+    pub const YD_H618_PROBE_STOP_UNSUPPORTED: u32 = 1;
+    pub const YD_H618_PROBE_STOP_RESET: u32 = 2;
+    pub const YD_H618_PROBE_STOP_POWER: u32 = 3;
+
+    pub(super) fn probe_record(p: &JmProbe, r: Result<JmModel, JmStop>) -> YdH618GpuProbe {
+        let (stop, refusal, detail) = match r {
+            Ok(_) => (YD_H618_PROBE_STOP_NONE, 0, 0),
+            Err(JmStop::Unsupported(_)) => (YD_H618_PROBE_STOP_UNSUPPORTED, 0, 0),
+            Err(JmStop::Reset(w, v)) => (YD_H618_PROBE_STOP_RESET, w as u32, u64::from(v)),
+            Err(JmStop::Power(w, v)) => (YD_H618_PROBE_STOP_POWER, w as u32, v),
+        };
+        YdH618GpuProbe {
+            stop,
+            refusal,
+            detail: lo_hi(detail),
+            soft_reset_us: p.reset.soft.map_or(u32::MAX, |r| r.waited_us),
+            hard_reset_us: p.reset.hard.map_or(u32::MAX, |r| r.waited_us),
+            shader_config: p.quirks.shader_config.unwrap_or(u32::MAX),
+            tiler_config_read: p.quirks.tiler_config_read,
+            tiler_config: p.quirks.tiler_config,
+            ready: [p.power.l2.ready as u32, p.power.shader.ready as u32, p.power.tiler.ready as u32],
+            ident: ident_record(&p.ident_after_reset),
+        }
+    }
+
+    /// The refusals a probe stop can carry, by their names in the header.
+    #[cfg(test)]
+    pub(super) const REFUSALS: [(&str, MaliRefusal); 7] = [
+        ("YD_H618_MALI_L2_TRANS_TIMEOUT", MaliRefusal::L2TransTimeout),
+        ("YD_H618_MALI_L2_READY_TIMEOUT", MaliRefusal::L2ReadyTimeout),
+        ("YD_H618_MALI_HARD_RESET_TIMEOUT", MaliRefusal::HardResetTimeout),
+        ("YD_H618_MALI_SHADER_TRANS_TIMEOUT", MaliRefusal::ShaderTransTimeout),
+        ("YD_H618_MALI_SHADER_READY_TIMEOUT", MaliRefusal::ShaderReadyTimeout),
+        ("YD_H618_MALI_TILER_TRANS_TIMEOUT", MaliRefusal::TilerTransTimeout),
+        ("YD_H618_MALI_TILER_READY_TIMEOUT", MaliRefusal::TilerReadyTimeout),
+    ];
+
+    /// The identity registers of the GPU mapped at `gpu`, read with no
+    /// write. The caller has brought the GPU up ([`yd_h618_gpu_up`]
+    /// returned 0). 0, `-EINVAL`.
+    ///
+    /// # Safety
+    /// `gpu` maps the GPU's registers; `out` is valid for a write.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_ident(gpu: usize, out: *mut YdH618GpuIdent) -> i32 {
+        // SAFETY: the caller's contract.
+        let Some(out) = (unsafe { out.as_mut() }) else { return -EINVAL };
+        if gpu == 0 {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let hw = unsafe { Hw::new() };
+        *out = ident_record(&jm::ident(&hw, gpu));
+        0
+    }
+
+    /// The job manager's bring-up of the GPU mapped at `gpu`
+    /// (gpu::mali::jm::probe): the identity (a GPU other than the G31 is
+    /// refused before any write), the soft reset (the hard one after its
+    /// timeout), the G31's quirk writes, L2, shader cores, tiler, the job
+    /// and MMU interrupts masked and cleared. 0, `-EIO` (`out->stop`),
+    /// `-EINVAL`.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_ident`]'s; `delay_us` busy-waits.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_probe(
+        gpu: usize,
+        delay_us: Option<extern "C" fn(u32)>,
+        out: *mut YdH618GpuProbe,
+    ) -> i32 {
+        // SAFETY: the caller's contract.
+        let (Some(out), Some(delay_us)) = (unsafe { out.as_mut() }, delay_us) else { return -EINVAL };
+        if gpu == 0 {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let hw = unsafe { Hw::new() };
+        let mut p = JmProbe::default();
+        let r = jm::probe(&hw, gpu, &mut |us| delay_us(us), &mut p);
+        *out = probe_record(&p, r);
+        if r.is_ok() {
+            0
+        } else {
+            -EIO
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mali::*;
+    use super::*;
+    use crate::gpu::mali::jm::mock::{JmGpu, BASE, G31_GPU_ID};
+    use crate::gpu::mali::jm::{probe, JmProbe};
+
+    const H: &str = include_str!("../../include/yakogl_drivers.h");
+
+    fn def(name: &str) -> u32 {
+        let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
+        l.split_whitespace().nth(2).expect(name).trim_end_matches('u').parse().unwrap_or_else(|_| panic!("{name}"))
+    }
+
+    #[test]
+    fn the_c_header_has_the_same_numbers_and_sizes() {
+        for (name, v) in [
+            ("YD_H618_GPU_UP_PLL_NO_LOCK", YD_H618_GPU_UP_PLL_NO_LOCK),
+            ("YD_H618_MODEL_NONE", YD_H618_MODEL_NONE),
+            ("YD_H618_MODEL_G31", YD_H618_MODEL_G31),
+            ("YD_H618_PROBE_STOP_NONE", YD_H618_PROBE_STOP_NONE),
+            ("YD_H618_PROBE_STOP_UNSUPPORTED", YD_H618_PROBE_STOP_UNSUPPORTED),
+            ("YD_H618_PROBE_STOP_RESET", YD_H618_PROBE_STOP_RESET),
+            ("YD_H618_PROBE_STOP_POWER", YD_H618_PROBE_STOP_POWER),
+        ] {
+            assert_eq!(def(name), v, "{name}");
+        }
+        for (name, r) in mali::REFUSALS {
+            assert_eq!(def(name), r as u32, "{name}");
+        }
+        for (name, v) in [
+            ("YD_H618_CCU_PHYS", h618::CCU_BASE),
+            ("YD_H618_PRCM_PHYS", h618::PRCM_BASE),
+            ("YD_H618_WDT_PHYS", h618::WDT_BASE),
+            ("YD_H618_GPU_PHYS", h618::GPU_BASE),
+        ] {
+            let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
+            let hex = l.split_whitespace().nth(2).unwrap().trim_start_matches("0x").trim_end_matches('u');
+            assert_eq!(usize::from_str_radix(hex, 16).unwrap(), v, "{name}");
+        }
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_up) == 44,"));
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124,"));
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172,"));
+    }
+
+    #[test]
+    fn a_null_argument_is_einval() {
+        extern "C" fn d(_: u32) {}
+        let mut up = YdH618GpuUp::default();
+        let b = YdH618Bases { ccu: 0, prcm: 1 };
+        // SAFETY: nothing is mapped and nothing is touched: each call returns
+        // before its first access.
+        unsafe {
+            assert_eq!(yd_h618_gpu_up(core::ptr::null(), Some(d), &mut up), -EINVAL);
+            assert_eq!(yd_h618_gpu_up(&b, Some(d), &mut up), -EINVAL);
+            assert_eq!(yd_h618_gpu_up(&YdH618Bases { ccu: 1, prcm: 1 }, None, &mut up), -EINVAL);
+            assert_eq!(yd_h618_gpu_ident(0, &mut YdH618GpuIdent::default()), -EINVAL);
+            assert_eq!(yd_h618_gpu_probe(1, Some(d), core::ptr::null_mut()), -EINVAL);
+        }
+    }
+
+    #[test]
+    fn the_records_carry_the_g31_s_bring_up() {
+        let g = JmGpu::g31(1, 0x4000_0000, 4096);
+        let mut p = JmProbe::default();
+        let r = probe(&g, BASE, &mut |_| {}, &mut p);
+        let o = mali::probe_record(&p, r);
+        assert_eq!((o.stop, o.refusal), (YD_H618_PROBE_STOP_NONE, 0));
+        assert_eq!((o.soft_reset_us, o.hard_reset_us), (10, u32::MAX));
+        assert_eq!((o.shader_config, o.ready), (1 << 17, [1, 1, 1]));
+        assert_eq!((o.ident.gpu_id, o.ident.model, o.ident.mmu_features), (G31_GPU_ID, YD_H618_MODEL_G31, 0x2821));
+        assert_eq!(o.ident.js_features, [0x20e, 0x4fe, 0x7e]);
+    }
+
+    #[test]
+    fn the_up_record_says_the_rate() {
+        use crate::soc::h618::{GPU0_VALUE, PLL_GPU_VALUE};
+        let o = GpuUp { pll: PLL_GPU_VALUE | h618::PLL_LOCK, gpu0: GPU0_VALUE, ..GpuUp::default() };
+        assert_eq!(up_record(&o, None).hz, 216_000_000);
+        let n = up_record(&o, Some(GpuUpRefusal::PllNoLock(0)));
+        assert_eq!((n.on, n.refusal, n.hz), (0, YD_H618_GPU_UP_PLL_NO_LOCK, 0));
+    }
+}

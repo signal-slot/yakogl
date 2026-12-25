@@ -47,6 +47,12 @@ mod board;
 #[cfg(any(feature = "am62p", test))]
 mod am62p;
 
+/// The Orange Pi Zero 2W's board entries (soc::h618: the watchdog, the
+/// GPU's power, clock and reset; with mali, the G31's identity and the job
+/// manager's bring-up, gpu::mali::jm): src/ffi/h618.rs.
+#[cfg(any(feature = "h618", test))]
+mod h618;
+
 /// The i.MX 8M Plus HDMI display (`yakogl,imx8mp-hdmi`,
 /// soc::imx8mp::hdmi_chain): src/ffi/hdmi.rs.
 #[cfg(any(feature = "imx8mp", test))]

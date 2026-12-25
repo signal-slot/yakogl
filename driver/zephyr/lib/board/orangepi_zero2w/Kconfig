@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The Orange Pi Zero 2W board glue (orangepi_zero2w.c): every image built for
+# the board has it, so no image can run without its bounded watchdog.
+
+config YAKOGL_ORANGEPI_ZERO2W
+	def_bool BOARD_ORANGEPI_ZERO2W
+	help
+	  The SoC watchdog (0x030090a0, soc::h618 in the yakogl-drivers
+	  crate, feature h618) armed for 16 s in the first PRE_KERNEL_1
+	  hook, fed from a 1 s timer up to YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
+	  of uptime, and orangepi_zero2w_reset() (orangepi_zero2w.h), the
+	  end of a run: PSCI SYSTEM_RESET, with the watchdog behind it.
+
+if YAKOGL_ORANGEPI_ZERO2W
+
+config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
+	int "Seconds of uptime the watchdog is fed at most"
+	default 60
+	range 10 3600
+	help
+	  After this nothing feeds the watchdog and the SoC resets within its
+	  16 s, also when the image hangs or faults. The run must end before
+	  it (orangepi_zero2w_reset()).
+
+config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
+	bool "The GPU's probe entries"
+	help
+	  The drivers crate with the features h618 and mali, for an image
+	  that calls yd_h618_gpu_up, yd_h618_gpu_ident or yd_h618_gpu_probe
+	  (ffi::h618): the probe opi_gpu_id (tools/probes/orangepi_zero2w).
+
+endif # YAKOGL_ORANGEPI_ZERO2W
