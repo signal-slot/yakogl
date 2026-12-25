@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# narrow: gl_ref.py gives every attribute a client array of four floats a
+# vertex (glVertexAttribPointer size 4, stride 0); the shader's inputs are
+# vec2s. Mesa fetches the array as given (RGBA32F, stride 16) and u_vbuf
+# uploads each array on its own; the GL core converts a client array to
+# packed floats of the input's width (src/gl/draw.rs, "client-side array
+# ... converted to packed float32 of the input's width"), so the GL path
+# fetches RG32F at stride 8, and its two 48-byte copies share a 64-byte
+# line (the record's offset carries the rest, src/mali/jm/draw.rs). The
+# shader reads the same two components either way.
+narrow - ^c0/j1/vertex_draw/attributes/[01]/format: 782336$
+narrow + ^c0/j1/vertex_draw/attributes/[01]/format: 716816$
+narrow - ^c0/j1/vertex_draw/attributes/buffers/[01]/stride: 16$
+narrow + ^c0/j1/vertex_draw/attributes/buffers/[01]/stride: 8$
+narrow - ^c0/j1/vertex_draw/attributes/1/offset: 32$
+narrow + ^c0/j1/vertex_draw/attributes/1/offset: 48$
+narrow - ^c0/j1/vertex_draw/attributes/buffers/1/pointer: @c0/j1/vertex_draw/attributes/buffers/1/pointer$
+narrow + ^c0/j1/vertex_draw/attributes/buffers/1/pointer: @c0/j1/vertex_draw/attributes/buffers/0/pointer$

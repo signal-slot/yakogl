@@ -13,6 +13,7 @@
 //! walks both frames with the one decoder, src/jm_walk.rs. Every line that
 //! differs (a field's value, or a field one side has and the other has not)
 //! must be explained by a rule of jm_ref/<scene>.allow or jm_ref/common.allow
+//! (in a `report-es2` build also jm_ref/es2.allow)
 //! (`<id> <side> <regex>`, side `-` Mesa's line and `+` the builder's, the
 //! regex searched in `path: value`, tri_ref.allow's form); a rule that
 //! explains nothing is stale and fails too. The two walks are written to
@@ -707,6 +708,10 @@ fn jm_builds_mesa_s_frames() {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../build/jm_ref");
     let _ = std::fs::create_dir_all(&out);
     let mut common = rules(&dir().join("common.allow"));
+    /* a report-es2 build's differences from Mesa's ES 3 context */
+    if yakogl::REPORT_ES2 {
+        common.extend(rules(&dir().join("es2.allow")));
+    }
     let mut failures = Vec::new();
     let mut names = BTreeSet::new();
     for scene in scenes() {
@@ -741,7 +746,7 @@ fn jm_builds_mesa_s_frames() {
     for e in std::fs::read_dir(dir()).unwrap().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         if let Some(stem) = n.strip_suffix(".mem").or_else(|| n.strip_suffix(".allow")) {
-            if stem != "common" && !names.contains(stem) {
+            if stem != "common" && stem != "es2" && !names.contains(stem) {
                 failures.push(format!("jm_ref/{n} belongs to no scene of scenes.txt"));
             }
         }

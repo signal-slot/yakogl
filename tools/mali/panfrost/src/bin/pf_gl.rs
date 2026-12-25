@@ -7,13 +7,17 @@
 //! draw, and the panfrost development OSAL ([`yakogl_mali_panfrost::osal`]).
 //! No Mesa.
 //!
-//!     pf_gl [--pf-tri]
+//!     pf_gl [--pf-tri | --cells]
 //!
 //! - default: tools/mali/panthor's `panthor-gl` default program (two red
 //!   triangles over the left half of a 64x64 FBO cleared blue); expect red
 //!   2048, blue 2048, other 0, misplaced 0.
 //! - `--pf-tri`: `pf_tri`'s scene through GL (tri/pf_tri.{vert,frag}, its
 //!   three coloured vertices), held to `pf_tri`'s verdict (tri::check).
+//! - `--cells`: one frame of four draws of 64516 vertices each from client
+//!   arrays, each a quarter of the FBO in its own colour (the shape of
+//!   dEQP-GLES2.functional.texture.vertex.*'s frames, gl_tri::cell); expect
+//!   every pixel its quarter's colour.
 //!
 //! The render node is the panfrost OSAL's (`YAKOGL_MALI_DEV`, else
 //! src/dev.rs `DEFAULT_PATH`). The last line is `pf_gl: <what>: PASS`,
@@ -29,8 +33,9 @@ fn main() -> ExitCode {
     for a in std::env::args().skip(1) {
         match a.as_str() {
             "--pf-tri" => scene = GlScene::PfTri,
+            "--cells" => scene = GlScene::Cells,
             s => {
-                eprintln!("pf_gl: unknown argument {s} (pf_gl [--pf-tri])");
+                eprintln!("pf_gl: unknown argument {s} (pf_gl [--pf-tri | --cells])");
                 return ExitCode::from(2);
             }
         }
@@ -65,6 +70,11 @@ fn main() -> ExitCode {
                     println!("pf_gl: mismatch at ({x}, {y}): {got:?}, expected {want:?}");
                 }
                 ok && v.pass()
+            }
+            GlScene::Cells => {
+                let (right, wrong) = gl_tri::cells_tally(&r.px);
+                println!("pf_gl: read-back: of their quarter's colour {right}, other {wrong}");
+                ok && wrong == 0
             }
         }
     });

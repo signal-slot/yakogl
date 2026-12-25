@@ -17,7 +17,13 @@
 //! G/pan_cmdstream.c:2556-2570). Its end is jm's ([`Jm::end_frame`]) and
 //! its kick an [`OsalMaliJobKick`]: the vertex/tiler chain's first job and
 //! the fragment job, which the OSAL submits in that order
-//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230).
+//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230). A block that does not
+//! fit the frame's data or varyings grows that pool by a chunk, as Mesa's
+//! pools take another BO; a frame whose room its draws have spent (every
+//! chunk a pool chains taken, or the descriptors full) is submitted and
+//! its next draw goes on in a frame that starts from its image, as on
+//! arch 10. Mesa's pools chain any number of BOs, so Mesa never splits
+//! such a frame: the pictures are the same, the kicks are two.
 //!
 //! A draw's programs are the program glLinkProgram compiled for the GPU
 //! (feature `mali-bifrost`: the Bifrost compile,
