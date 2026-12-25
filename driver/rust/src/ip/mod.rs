@@ -33,6 +33,10 @@ pub mod dw_wdt;
 /// exists.
 #[cfg(test)]
 pub mod edid;
+/// The i.MX 8M Nano's eLCDIF (the mxsfb family) in DOTCLK mode. Host tests
+/// only until the imx8mn feature exists.
+#[cfg(test)]
+pub mod elcdif;
 /// The RK3588 Samsung HDMI/DP combo PHY (HDPTX) in HDMI TMDS mode.
 #[cfg(any(feature = "rk3588", test))]
 pub mod hdptx;
