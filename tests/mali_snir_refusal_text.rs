@@ -28,7 +28,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-const PAIRS: [&str; 3] = ["deqp_snir_selmisc_allf_f22", "deqp_snir_sdyn_dlnsa_vs", "deqp_sndyn_fs_struct_uni"];
+const PAIRS: [&str; 3] =
+    ["deqp_snir_selmisc_allf_f22", "deqp_fsunires_struct_sampler_array", "deqp_sndyn_fs_struct_uni"];
 
 #[test]
 fn a_refused_program_reports_the_shader_nir_reason() {
