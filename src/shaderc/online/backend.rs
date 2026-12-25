@@ -2811,6 +2811,14 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
         both[32..].copy_from_slice(&sha256(&[b'd', b'r', b'o', b'p', b'-', b'r', b't', rt_drop]));
         sha = sha256(&both);
     }
+    /* and with alpha to coverage on a 4x target (`v3d_rt_variant`), under
+     * its own tag */
+    if crate::shaderc::compile_a2c() {
+        let mut both = [0u8; 64];
+        both[..32].copy_from_slice(&sha);
+        both[32..].copy_from_slice(&sha256(b"a2c-rt0"));
+        sha = sha256(&both);
+    }
 
     let rec = if let Some(hit) = cache_find(&sha, SHC_STAGE_FRAGMENT, V3D_PROGRAM_KEY) {
         retain(&hit.shader);
@@ -2893,6 +2901,13 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
 /// `fs_key->cbufs`, v3d_program.c:635-644, nir_to_vir.c
 /// `vir_emit_tlb_color_write`).
 ///
+/// `a2c`: the draw is into a 4x target with GL_SAMPLE_ALPHA_TO_COVERAGE on.
+/// The fragment shader ends with `SETMSF(MSF & FTOC(alpha))`, render target
+/// 0's alpha turned into a coverage mask and ANDed into the multisample
+/// flags, and runs with late Z/stencil tests (Mesa's
+/// `fs_key->sample_alpha_to_coverage`, nir_to_vir.c emit_frag_end:
+/// 2054-2063, 2067-2078). The V3D 4.2 has no control-list bit for it.
+///
 /// Everything else is as `prog` was linked: the two sources, the vertex
 /// shader's attribute map and key, the fragment stage's sampler-state key
 /// (kept in the record), the varyings read as 0.
@@ -2908,6 +2923,7 @@ pub fn v3d_rt_variant(
     prog: &ShcShader,
     rt_f32: u8,
     rt_drop: u8,
+    a2c: bool,
     out: &mut ShcShader,
     log: &mut [c_char],
 ) -> i32 {
@@ -2949,14 +2965,19 @@ pub fn v3d_rt_variant(
     /* The link's source-level rules again (the varyings read as 0), then the
      * program with the key set: `link_program` chains it into the record's
      * key and `codegen::compile_program` hands it to the chain. */
-    struct Restore(u8, u8);
+    struct Restore(u8, u8, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             crate::shaderc::set_compile_rt_f32(self.0);
             crate::shaderc::set_compile_rt_drop(self.1);
+            crate::shaderc::set_compile_a2c(self.2);
         }
     }
-    let _restore = Restore(crate::shaderc::set_compile_rt_f32(rt_f32), crate::shaderc::set_compile_rt_drop(rt_drop));
+    let _restore = Restore(
+        crate::shaderc::set_compile_rt_f32(rt_f32),
+        crate::shaderc::set_compile_rt_drop(rt_drop),
+        crate::shaderc::set_compile_a2c(a2c),
+    );
     let rc = link_by_sources(vs, &vr, &fr, &mut fs, &mut log);
     if rc != 0 || fs.v3d.linked != 1 {
         release(&fs);

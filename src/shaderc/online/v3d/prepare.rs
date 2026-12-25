@@ -268,6 +268,14 @@ pub struct Prepared<'a> {
     /// `compile_program_rt` sets it. With 0 the code is what it was before
     /// the key existed.
     pub rt_f32: u8,
+    /// Fragment shaders: alpha to coverage on a 4x target. The shader ends
+    /// with `SETMSF(MSF & FTOC(alpha))`, render target 0's alpha turned into
+    /// a coverage mask and ANDed into the multisample flags, so the TLB
+    /// writes only the samples the mask keeps (Mesa's
+    /// `fs_key->sample_alpha_to_coverage`, nir_to_vir.c emit_frag_end:
+    /// 2054-2063, Mesa 26.2.1). A compile key, as `rt_f32` is: prepare
+    /// leaves it false, and only the chain's `compile_program_rts` sets it.
+    pub a2c: bool,
     /// Fragment shaders: the bool (~0 / 0) that holds in the lanes a
     /// `discard` ran in; `None` when the shader never discards.
     pub discard: Option<S>,
@@ -2849,6 +2857,7 @@ pub fn prepare_fragment_keyed<'a>(
         rt_int,
         rt_comps,
         rt_f32: 0,
+        a2c: false,
         discard,
         psiz: None,
         depth,
@@ -2936,6 +2945,7 @@ pub fn prepare_vertex_with<'a>(
         rt_int: 0,
         rt_comps: [4; MAX_RTS],
         rt_f32: 0,
+        a2c: false,
         discard: None,
         psiz,
     })

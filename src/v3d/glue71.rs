@@ -71,7 +71,8 @@
 //!   when no colour target of the frame has alpha; a frame that mixes them
 //!   keeps the GL factors and draw71 writes Mesa's two `BLEND_CFG`;
 //! * `color_write` false writes no channel: state.rs `job_state`;
-//! * the refusal of alpha-to-coverage: state.rs `unsupported`;
+//! * the refusal of alpha-to-coverage: the 4.2 table's until it drew it
+//!   with a fragment-shader variant (backend.rs `a2c_key`), kept at 7.1;
 //! * a draw buffer list starting with GL_NONE in draw-buffer order (RT `n`
 //!   is draw buffer `n`, the GL_NONE slots without a buffer): state.rs
 //!   `draw_buffer_order`, as [`draw_buffers`]; only a list past four render

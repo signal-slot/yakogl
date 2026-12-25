@@ -3975,11 +3975,10 @@ fn a_draw_on_a_4x_surface_is_a_4x_job_whose_samples_are_kept() {
     assert!(!t1.msaa && t1.ms_address == 0, "{t1:?}");
 }
 
-/// What a 4x draw cannot be yet is refused by name: a sample count the V3D
-/// has no mode for (-EINVAL), and alpha-to-coverage (MSAA step 4), which is
-/// legal GL state and so a backend gap (-ENOTSUP, src/core/backend.rs `draw`).
-/// The alpha-to-coverage refusal is logged once, with its own reason, and
-/// counted each time.
+/// What a multisampled draw cannot be is refused by name: a sample count
+/// the V3D has no mode for (-EINVAL). Alpha-to-coverage on a 4x target is
+/// not refused (the back end's fragment-shader variant, `a2c_key`;
+/// [`alpha_to_coverage_on_a_4x_surface_is_drawn_through_gl`]).
 #[test]
 fn a_4x_draw_the_backend_cannot_take_is_refused_by_name() {
     let rig = Rig::new();
@@ -3988,19 +3987,6 @@ fn a_4x_draw_the_backend_cannot_take_is_refused_by_name() {
     d.samples = 2;
     assert_eq!(draw(&d), -EINVAL);
     assert_eq!(rig.logs_with("a sample count other than 1 and 4"), 1);
-    d.samples = 4;
-    d.alpha_to_coverage = true;
-    let base = v3d_refused_draws();
-    assert_eq!(draw(&d), -ENOTSUP);
-    assert_eq!(draw(&d), -ENOTSUP);
-    let logs = rig.gl.logs();
-    let named: Vec<&String> = logs.iter().filter(|l| l.contains("alpha-to-coverage")).collect();
-    assert_eq!(
-        named,
-        ["yakogl/v3d: draw refused: alpha-to-coverage is not implemented"],
-        "one line, the whole reason: {logs:?}"
-    );
-    assert_eq!(v3d_refused_draws().wrapping_sub(base), 2, "both draws counted");
     assert!(rig.draws().is_empty(), "nothing was recorded");
 }
 
@@ -8515,15 +8501,16 @@ fn fbos_sharing_a_depth_renderbuffer_with_their_own_stencil() {
 
 /// dEQP's alpha-to-coverage cases (es2fMultisampleTests.cpp
 /// MaskProportionalityCase / MaskConstancyCase) through the GL core. On a 4x
-/// surface with GL_SAMPLE_ALPHA_TO_COVERAGE on, the backend refuses the quad
-/// by name with -ENOTSUP, and the core's log line carries that errno. The
-/// controls are drawn: the same quad with the feature off, and the feature
-/// on a 1x surface (ES 2.0.25 4.1.3: no coverage change unless
-/// SAMPLE_BUFFERS is one).
-/// Revert check: `state::unsupported` answering None records the quad (the
-/// named line and the refused count both fail).
+/// surface with GL_SAMPLE_ALPHA_TO_COVERAGE on, the quad is drawn with the
+/// program's alpha-to-coverage variant (`a2c_key`): no GL error, no
+/// refusal, and the recorded fragment program is not the GL core's. The
+/// controls are drawn with the GL core's program: the same quad with the
+/// feature off, and the feature on a 1x surface (ES 2.0.25 4.1.3: no
+/// coverage change unless SAMPLE_BUFFERS is one).
+/// Revert check: `a2c_key` answering false draws the 4x quad with the GL
+/// core's program (the last code-address assertion fails).
 #[test]
-fn alpha_to_coverage_on_a_4x_surface_is_refused_by_name_through_gl() {
+fn alpha_to_coverage_on_a_4x_surface_is_drawn_through_gl() {
     use crate::gl::consts::*;
     use crate::gl::state::*;
     let rig = gl_rig();
@@ -8533,7 +8520,7 @@ fn alpha_to_coverage_on_a_4x_surface_is_refused_by_name_through_gl() {
     let mut window = OsalGpuMem::ZERO;
     assert_eq!(crate::osal::gpu_alloc(V3D_HEAP_DATA, 4 * 4 * 4, OSAL_MEM_DATA, &mut window), 0);
     let host_surface = core::mem::replace(&mut rig.gl.ctx().default_surface, window);
-    let quad = |samples: u8, a2c: bool| -> (u32, u32, Vec<String>) {
+    let quad = |samples: u8, a2c: bool| -> (u32, u32, Vec<String>, u32) {
         rig.gl.ctx().default_samples = samples;
         let before = (v3d_refused_draws(), rig.draws().len());
         // SAFETY: plain GL calls on the rig's context.
@@ -8548,24 +8535,18 @@ fn alpha_to_coverage_on_a_4x_surface_is_refused_by_name_through_gl() {
         };
         let refused = v3d_refused_draws().wrapping_sub(before.0);
         assert_eq!(refused == 0, rig.draws().len() > before.1, "a quad is either recorded or refused");
-        (err, refused, rig.gl.logs())
+        let code = rig.draws().last().map_or(0, |r| r.fs_code);
+        (err, refused, rig.gl.logs(), code)
     };
-    let (err, refused, logs) = quad(4, false);
+    let (err, refused, logs, off) = quad(4, false);
     assert_eq!((err, refused), (GL_NO_ERROR, 0), "4x, feature off: drawn {logs:?}");
-    let (err, refused, logs) = quad(1, true);
+    let (err, refused, logs, one) = quad(1, true);
     assert_eq!((err, refused), (GL_NO_ERROR, 0), "1x, feature on: drawn {logs:?}");
-    let (err, refused, logs) = quad(4, true);
-    assert_eq!(refused, 1, "{logs:?}");
-    let named: Vec<&String> = logs.iter().filter(|l| l.contains("yakogl/v3d: draw refused")).collect();
-    assert_eq!(named, ["yakogl/v3d: draw refused: alpha-to-coverage is not implemented"], "{logs:?}");
-    let core: Vec<&String> = logs.iter().filter(|l| l.contains("was not recorded")).collect();
-    assert!(core.len() == 1 && core[0].contains(&format!("({})", -ENOTSUP)), "{logs:?}");
-    assert_eq!(
-        err, GL_INVALID_OPERATION,
-        "a backend gap (-ENOTSUP) is GL_INVALID_OPERATION, never GL_OUT_OF_MEMORY: dEQP turns \
-         GL_OUT_OF_MEMORY into a fatal ResourceError that ends the whole run (the MSAAD abort); \
-         GL_INVALID_OPERATION fails the case and lets the run go on"
-    );
+    let (err, refused, logs, on) = quad(4, true);
+    assert_eq!((err, refused), (GL_NO_ERROR, 0), "4x, feature on: drawn {logs:?}");
+    assert!(!logs.iter().any(|l| l.contains("alpha-to-coverage") || l.contains("draw refused")), "{logs:?}");
+    assert_eq!(one, off, "off, or 1x: the GL core's program");
+    assert_ne!(on, off, "4x with alpha to coverage: the variant's code");
     // SAFETY: plain GL call.
     unsafe {
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

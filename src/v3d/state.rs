@@ -51,17 +51,11 @@ pub fn refusal(d: &GlesDraw) -> Option<Refusal> {
 /// the backend has a gap (src/core/backend.rs `draw`, its return contract).
 /// Checked after [`refusal`].
 pub fn unsupported(d: &GlesDraw) -> Option<Refusal> {
-    /* Alpha-to-coverage (ES 2.0.25 4.1.3) on a 4x target. The V3D 4.2 has
-     * no control-list bit for it (CFG_BITS, v3d_packet.xml:831-847,
-     * mesa-26.2.1). Mesa computes the coverage in the fragment shader:
-     * SETMSF(MSF & FTOC(alpha)) at the end of the shader
-     * (nir_to_vir.c:2054-2063). That is MSAA step 4, parked. Drawing
-     * without it is not an option: dEQP's constancy_alpha_to_coverage would
-     * then pass (the red quad covers the green one fully) while nothing was
-     * computed. */
-    if d.alpha_to_coverage {
-        return Some("alpha-to-coverage is not implemented");
-    }
+    /* Alpha-to-coverage (ES 2.0.25 4.1.3) on a 4x target is drawn, not
+     * refused: the V3D 4.2 has no control-list bit for it (CFG_BITS,
+     * v3d_packet.xml:831-847), so the back end draws with the program's
+     * variant whose fragment shader ends with SETMSF(MSF & FTOC(alpha)), as
+     * Mesa's does (nir_to_vir.c:2054-2063; backend.rs `a2c_key`). */
     /* glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (ES 3.0 4.2.1,
      * review R-09) is not refused: the back end's `draw_call` puts the
      * job's RTs in draw-buffer order first ([`draw_buffer_order`]), so the
@@ -1358,21 +1352,15 @@ mod tests {
         assert!(draw_buffer_order(&d).is_none(), "3 targets + shift 2 is past four");
     }
 
-    /// Alpha-to-coverage is legal GL state the backend cannot render yet:
-    /// it is refused by [`unsupported`] (the backend returns -ENOTSUP), not
-    /// by [`refusal`] (-EINVAL, a malformed draw or a core bug). Its reason
-    /// is its own string, apart from every [`refusal`] reason.
+    /// Alpha-to-coverage on a 4x target is drawn (the back end's
+    /// fragment-shader variant, backend.rs `a2c_key`): neither refused as a
+    /// malformed draw nor as a gap.
     #[test]
-    fn alpha_to_coverage_is_a_gap_not_a_malformed_draw() {
-        assert_eq!(unsupported(&draw()), None, "the plain draw is drawn");
+    fn alpha_to_coverage_on_4x_is_neither_refused_nor_a_gap() {
         let mut d = draw();
         (d.samples, d.alpha_to_coverage) = (4, true);
         assert_eq!(refusal(&d), None, "not a malformed draw");
-        assert_eq!(unsupported(&d), Some("alpha-to-coverage is not implemented"));
-        /* its reason is none of the refusal reasons */
-        let mut other = draw();
-        other.target_format = 99;
-        assert_ne!(refusal(&other), unsupported(&d));
+        assert_eq!(unsupported(&d), None, "not a gap");
     }
 
     /// The GL core's second index list in one draw is legal state the
