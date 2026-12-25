@@ -212,8 +212,9 @@ fn wide_texels(t: &GlesTextureBind) -> bool {
 /// (docs/notes/gc-shadow-compare.md section 9).
 ///
 /// Not a binding that samples a depth surface in place (`depth_id`, which
-/// depth_sample.rs's view already describes as D24X8), nor an owned one (no
-/// R32F cube or array is owned, owned.rs `layout_of`).
+/// depth_sample.rs's view already describes as D24X8), nor an owned one (a
+/// GL_R32F colour texture: the GL core owns no depth texture,
+/// `gl::texture::owned_layout_of`).
 pub fn depth24(t: &GlesTextureBind) -> bool {
     t.format == GLES_TEXFMT_R32F && t.compare_op & 16 == 0 && t.depth_id == 0 && t.owned == 0
 }
