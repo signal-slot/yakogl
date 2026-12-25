@@ -57,7 +57,8 @@ copies the 4.2 function's contract word for word, over the 7.1 job.
 | `attachment_gone` `:1691` | `v3d_attachment_gone` `:5114` | Frees the D24S8 buffer kept for that `ds_id` (section 2.3). Case 67 deletes renderbuffers between frames |
 | `uniforms_host_only` `:1756` | true `:7312` | True. fill71 takes the blocks as `&[u32]` from `vs_uniform_cpu` and `fs_uniform_cpu` (section 2.2) |
 | `max_instance_divisor` `:1679`, `max_samples` `:1781`, `linear_row_align` `:1748` | 0xffff, 0, 0 | 0xffff, as 4.2 (backend71 draws instanced arrays in one draw, `VERTEX_ARRAY_INSTANCED_PRIMS` or `INDEXED_INSTANCED_PRIM_LIST`; `REF_INSTANCED` is gone), 0, 0 |
-| `depth_resolve`, `stencil_resolve`, `ds_write`, `query_*`, `generate_mipmap`, `return_mipmap_chain` | `Some(..)` `:7303-7316` | `None` in the first cut. The GL core then refuses by name what needs them, or does it on the CPU (`generate_mipmap` `None` = 0, `:1723`). None of the six cases reaches them |
+| `depth_resolve` | `v3d_depth_resolve` | `v3d71_depth_resolve`: a kept image whose history is Stored is read back (UIF, no XOR, depth in bits 31..8) into the GL core's R32F texels before a draw samples the depth texture; Cleared writes its value, anything else answers 1 (glmark2 shadow and refract, `tests/v3d71_depth_sample.rs`) |
+| `stencil_resolve`, `ds_write`, `query_*`, `generate_mipmap`, `return_mipmap_chain` | `Some(..)` `:7303-7316` | `None` in the first cut. The GL core then refuses by name what needs them, or does it on the CPU (`generate_mipmap` `None` = 0, `:1723`). None of the six cases reaches them |
 
 ## 2. GlesDraw and the GL core's clears onto `fill71::Op`, `Framebuffer`, `History`
 
@@ -349,8 +350,9 @@ Yes, for the six cases, given section 2.1's choices:
   host shapes test lists the clear value against Mesa's as the allowed
   difference `RGBALPHA` (`tests/v3d71_backend71_shapes.rs:1240`).
 - Depth and stencil are never read back by the six cases. Their buffers
-  are the table's own UIF D24S8, which the CPU does not read
-  (`depth_resolve` and `stencil_resolve` are `None`).
+  are the table's own UIF D24S8. The CPU reads depth back only for a
+  depth texture a later draw samples (`depth_resolve`); `stencil_resolve`
+  is `None`.
 
 ## 5. The host-test mock
 
