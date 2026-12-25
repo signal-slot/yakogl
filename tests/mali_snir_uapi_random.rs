@@ -78,8 +78,6 @@ const FAU_VALUES: &str = "the product's FAU words of the uniform values";
 
 const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
 const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
-const STRUCT_ARRAY_SAMPLER_AND_VALUE: &str =
-    "an array of structures holding a sampler and a value of the uniform block";
 
 /// Each refused case of the slice: `uniform_api.random.<N>`, its
 /// reference, the path's outcome and the product's.
@@ -94,7 +92,9 @@ const PROGRAMS: &[(u32, &str, Path, Product)] = &[
      * (tests/mali_snir_struct_sampler.rs) */
     (24, "deqp_snir_suni_rnd24", Path::Mesa, Product::Gap(SCRATCH)),
     (25, "deqp_snir_suni_rnd25", Path::Mesa, Product::Gap(SCRATCH)),
-    (29, "deqp_snir_s1bcd_c_rnd29", Path::Refused(STRUCT_ARRAY_SAMPLER_AND_VALUE), Product::Gap(PATH)),
+    /* with gl_ref.py's struct member values the product is Mesa's
+     * words too (tests/mali_snir_ssv.rs) */
+    (29, "deqp_snir_s1bcd_c_rnd29", Path::Mesa, Product::Gap(FAU_VALUES)),
     (33, "deqp_snir_s1bcd_b_rnd33", Path::Mesa, Product::Mesa),
     (37, "deqp_snsa_random_37", Path::Mesa, Product::Gap(BOOL_WORD)),
     (41, "deqp_snir_suni_rnd41", Path::Mesa, Product::Gap(FAU_VALUES)),

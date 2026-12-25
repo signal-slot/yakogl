@@ -48,7 +48,9 @@
 //! the structure's samplers numbered together, field by field, its
 //! unread ones too (lower_samplers.rs `opaque_indices`); an array of
 //! structures some of whose samplers the stage does not read is refused
-//! ([`struct_read_whole`]).
+//! unless the stage reads its values too ([`struct_read_whole`]): then the
+//! structure array is the translation's variable, which the link resizes
+//! as Mesa's (link_uniforms.rs) before its samplers are numbered.
 //!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
 //! built-in and its value arguments, from which the look-up is built here
@@ -388,19 +390,21 @@ fn reads_values(m: &Module<'_>, root: &str) -> bool {
 
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// Refused by name: an array of structures that holds a value of the
-/// block too (Mesa may shrink it, `update_array_sizes`), a member inside
-/// two arrays of
-/// structures, and a sampler array inside an array of structures (both
-/// arrays of arrays, `glsl_get_aoa_size`).
+/// An array of structures that holds values of the block too is
+/// `update_array_sizes`'s to shrink: its variable is the translation's
+/// whole structure array (struct_uniforms.rs), which link_uniforms.rs
+/// resizes, and the split variable with it, before
+/// lower_samplers.rs `opaque_indices` numbers the samplers per element of
+/// the size left (`get_next_index`). The split variable's elements are the
+/// front end's rows of the member, one per structure, so element k is
+/// structure k's whatever the size.
+///
+/// Refused by name: a member inside two arrays of structures, and a
+/// sampler array inside an array of structures (both arrays of arrays,
+/// `glsl_get_aoa_size`).
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
-    if holds_values(m, root) && d.name.as_bytes().get(root.len()) == Some(&b'[') {
-        /* gl_nir_link_uniforms' update_array_sizes may shrink it
-         * (lower_samplers.rs `opaque_indices`) */
-        return Err(shape("an array of structures holding a sampler and a value of the uniform block"));
-    }
     let arrays = d.name.matches("].").count();
     if arrays > 1 {
         return Err(shape("a sampler in nested arrays of structures (an array of arrays)"));
