@@ -30,8 +30,9 @@
 //!   `chipMinorFeatures1_NON_POWER_OF_TWO`, common.xml.h:181, not a
 //!   descriptor field, so "no stray bit" is the whole NPOT check);
 //! - that the descriptor's level addresses, stride and slice reach the texels
-//!   the application uploaded (the GL core's storage for 2D; the owned 4x4-tiled
-//!   storage of `vivante::owned` for a cube, with no tiled copy beside it).
+//!   the application uploaded (the owned 4x4-tiled storage of
+//!   `vivante::owned` for a 2D texture and a cube, with no tiled copy beside
+//!   it).
 //!
 //! What it cannot see: the GPU. Whether the texture unit wraps at the SIZE
 //! field (127), not at the padded storage (128), is the board's answer; the
@@ -50,7 +51,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
-use yakogl::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_CUBE};
+use yakogl::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -83,7 +84,6 @@ const TYPE_2D: u32 = 2;
 const TYPE_CUBE_MAP: u32 = 5;
 /// common_3d.xml.h:131-132 TEXTURE_ADDRESSING_MODE.
 const ADDRESSING_TILED: u32 = 0;
-const ADDRESSING_LINEAR: u32 = 3;
 
 /// state_3d.xml.h:1953-1970 VIVS_NTE_DESCRIPTOR_SAMP_CTRL0: UWRAP bits 0-2,
 /// VWRAP 3-5, WWRAP 6-8, MIN 9-10, MIP 11-12, MAG 13-14; UNK21 (bit 21) and
@@ -549,11 +549,11 @@ fn assert_sampler(shape: &str, s: &Sampled, e: &Expect) {
     let d = &s.desc;
     let (w, h) = e.size;
     let hw_type = if e.cube { TYPE_CUBE_MAP } else { TYPE_2D };
-    /* A cube is one owned TILED resource (vivante::owned, issue #24): its
-     * descriptor is ADDRESSING TILED with HALIGN SIXTEEN, and no tiled copy
-     * stands beside it; a plain 2D texture is sampled where the GL core
-     * stored it. */
-    let addressing = if e.cube { ADDRESSING_TILED } else { ADDRESSING_LINEAR };
+    /* A 2D texture and a cube of RGBA8 are one owned TILED resource
+     * (vivante::owned, issue #24, steps A and B): the descriptor is
+     * ADDRESSING TILED with HALIGN SIXTEEN, and no tiled copy stands beside
+     * it. */
+    let addressing = ADDRESSING_TILED;
     assert_eq!(
         d[D_CONFIG0],
         hw_type | (FORMAT_RGBA8_IN_MEMORY << 13) | (addressing << 20),
@@ -582,8 +582,8 @@ fn assert_sampler(shape: &str, s: &Sampled, e: &Expect) {
             | (2 << 16)
             | (3 << 20)
             | if e.cube && !yakogl::REPORT_ES2 { 1 << 25 } else { 0 }
-            | if e.cube { GC_TEXTURE_HALIGN_SIXTEEN << 26 } else { 0 },
-        "[{shape}] TEXDESC_CONFIG1: FORMAT_EXT 0, swizzle R,G,B,A (bits 8-23), no TEXTURE_ARRAY, SEAMLESS_CUBE_MAP (bit 25) for a cube in an ES 3.0 build only, HALIGN (bits 26-27) SIXTEEN for an owned cube"
+            | (GC_TEXTURE_HALIGN_SIXTEEN << 26),
+        "[{shape}] TEXDESC_CONFIG1: FORMAT_EXT 0, swizzle R,G,B,A (bits 8-23), no TEXTURE_ARRAY, SEAMLESS_CUBE_MAP (bit 25) for a cube in an ES 3.0 build only, HALIGN (bits 26-27) SIXTEEN for owned storage"
     );
     assert_eq!(d[D_VOLUME], 0, "[{shape}] TEXDESC_VOLUME: log2 of depth 1");
     assert_eq!(d[D_3D_CONFIG], 1, "[{shape}] TEXDESC_3D_CONFIG.DEPTH (bits 0-13): a cube's six faces are not a depth");
@@ -609,15 +609,31 @@ fn assert_sampler(shape: &str, s: &Sampled, e: &Expect) {
     }
 }
 
-/// Every texel of a linear 2D level reads back where the descriptor says.
-fn assert_linear_level(shape: &str, s: &Sampled, level: usize, w: u32, h: u32, layer: u32) {
+/// Every texel of level `level` (`w` x `h`) of an owned tiled RGBA8 2D
+/// texture whose level 0 is `w0` x `h0` with `levels` levels reads back
+/// where the descriptor and `owned::layout_of`'s layout say, at the owned
+/// storage's own address (no tiled copy).
+fn assert_tiled_level(shape: &str, s: &Sampled, level: usize, (w0, h0, levels): (u32, u32, u8), w: u32, h: u32) {
+    let lay =
+        owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w0, h0, 1, levels).expect("an RGBA8 2D texture is owned");
+    let lv = lay.level[level];
+    assert_eq!((lv.width, lv.height), (w, h), "[{shape}] level {level} is {w}x{h}");
+    if level == 0 {
+        assert_eq!(s.stride(), u64::from(lv.pitch), "[{shape}] TEXDESC_LINEAR_STRIDE: the owned level's pitch");
+    }
+    assert_eq!(
+        s.lod_addr(level) - s.lod_addr(0),
+        u64::from(lv.off - lay.level[0].off),
+        "[{shape}] LOD_ADDR({level}): the owned level's place"
+    );
+    assert_eq!(lv.padded_width % 16, 0, "[{shape}] HALIGN SIXTEEN pads the rows to 16 texels");
     for y in 0..h {
         for x in 0..w {
-            let at = s.lod_addr(level) + u64::from(y) * s.stride() + u64::from(x) * 4;
+            let at = s.lod_addr(level) + tiled_offset(x, y, lv.padded_width, 4) as u64;
             assert_eq!(
                 texel_at(at),
-                texel(x, y, layer, level as u32),
-                "[{shape}] level {level} texel ({x},{y}) at LOD_ADDR + y * LINEAR_STRIDE + 4x"
+                texel(x, y, 0, level as u32),
+                "[{shape}] level {level} texel ({x},{y}) in the owned storage"
             );
         }
     }
@@ -674,7 +690,7 @@ fn wrap_2d(wrap_t: GLenum, wrap_s: GLenum) {
             cube: false,
         };
         assert_sampler("2d 127x127", &s, &e);
-        assert_linear_level("2d 127x127", &s, 0, 127, 127, 0);
+        assert_tiled_level("2d 127x127", &s, 0, (127, 127, 1), 127, 127);
     });
 }
 
@@ -724,7 +740,7 @@ fn repeat_one_side(w: u32, h: u32) {
             cube: false,
         };
         assert_sampler(&format!("2d {w}x{h}"), &s, &e);
-        assert_linear_level(&format!("2d {w}x{h}"), &s, 0, w, h, 0);
+        assert_tiled_level(&format!("2d {w}x{h}"), &s, 0, (w, h, 1), w, h);
     });
 }
 
@@ -771,17 +787,7 @@ fn texture_completeness_2d_npot_size() {
         };
         assert_sampler("2d 255x255 mipmapped", &s, &e);
         for (l, w) in sizes.iter().enumerate() {
-            assert_linear_level("2d 255x255 mipmapped", &s, l, *w, *w, 0);
-        }
-        /* a level starts where the one above it ends: no overlap, no gap beyond the 64-byte alignment */
-        for l in 1..sizes.len() {
-            let above = s.lod_addr(l - 1) + u64::from(sizes[l - 1]) * s.stride();
-            assert!(
-                s.lod_addr(l) >= above && s.lod_addr(l) < above + 64,
-                "level {l} at 0x{:x} should follow level {} (ends 0x{above:x}) at the next 64-byte boundary",
-                s.lod_addr(l),
-                l - 1
-            );
+            assert_tiled_level("2d 255x255 mipmapped", &s, l, (255, 255, sizes.len() as u8), *w, *w);
         }
     });
 }

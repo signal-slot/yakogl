@@ -10,8 +10,9 @@
 //! A GPU chain is glGenerateMipmap of an uploaded RGBA8 texture (as in
 //! gc_mipmap_gpu.rs); a CPU-filtered call is the back end's
 //! `generate_mipmap` refusing a texture that is not RGBA8; a CPU tiled copy
-//! is a vertex-stage sample of an uploaded texture (gc_tiled_storage_upload.rs,
-//! whose stand-in OSAL this is; a vertex-sampled 2D texture is not owned yet, issue #24).
+//! is a vertex-stage sample of an uploaded GL_R32F texture, the class owned
+//! storage leaves linear (gc_tiled_storage_upload.rs, whose stand-in OSAL
+//! this is); an owned RGBA8 2D texture sampled there moves no byte (issue #24).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_fallback_stats
@@ -356,6 +357,35 @@ fn make_texture(salt: u32) -> GLuint {
     t
 }
 
+/// A 16x16 GL_R32F texture, one level, NEAREST, bound to unit 0: the class
+/// owned storage leaves linear (src/vivante/owned.rs), so a vertex stage
+/// that samples it still gets a tiled copy.
+fn make_texture_r32f() -> GLuint {
+    let texels: Vec<f32> = (0..SIZE * SIZE).map(|i| i as f32 / 256.0).collect();
+    let mut t: GLuint = 0;
+    // SAFETY: one name; plain GL calls; the image holds 16x16 R32F texels.
+    unsafe {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_R32F as GLint,
+            SIZE as GLint,
+            SIZE as GLint,
+            0,
+            GL_RED,
+            GL_FLOAT,
+            texels.as_ptr().cast(),
+        );
+    }
+    no_error("make R32F texture");
+    t
+}
+
 /* ---- the counters ------------------------------------------------------------------- */
 
 use yakogl::backend::{GlesTextureBind, GLES_TEXFMT_RGB565, GLES_TEXTYPE_2D};
@@ -474,15 +504,30 @@ fn mip_chains_cpu_mip_calls_and_copy_bytes_count_since_boot() {
             "a CPU-filtered call: the call and the filter's bytes"
         );
 
-        /* the vertex stage samples an uploaded 16x16 texture: the CPU tiled
-         * copy reads the storage, zero-fills the 16x16 copy and writes it */
+        /* the vertex stage samples an uploaded 16x16 RGBA8 texture: owned
+         * TILED storage (issue #24, step B), read where it is, no CPU byte */
         make_texture(1);
+        draw_sampling();
+        assert_eq!(stats(), s2, "an owned texture sampled by the vertex stage moved no byte");
+
+        /* the ES 2.0 build takes no GL_R32F colour texture, and every colour
+         * 2D texture it takes is owned: no vertex-stage sample of it makes a
+         * CPU tiled copy */
+        if yakogl::REPORT_ES2 {
+            end_of_first = s2;
+            return;
+        }
+        /* the vertex stage samples a 16x16 GL_R32F texture, which stays
+         * linear (owned::layout_of): the CPU tiled copy reads the storage,
+         * zero-fills the 16x16 copy and writes it */
+        make_texture_r32f();
         let stride = {
             let c = yakogl::gl::context::current().expect("a current context");
             let t = c
                 .objs_ref()
                 .textures
                 .iter()
+                .rev()
                 .find(|t| t.used && t.width == SIZE && t.height == SIZE)
                 .expect("the 16x16 texture");
             t.level_pitch(SIZE)

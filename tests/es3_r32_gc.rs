@@ -10,12 +10,12 @@
 //!   sign bit for 32-bit channels, `etnaviv_texture_desc.c:187-189`, no
 //!   INT_FILTER, linear or tiled addressing as given) and the copy a texel
 //!   size picks: an RG32 texel is 8 bytes and is taken by `wide_texels`
-//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4 and
-//!   is sampled as the GL core stores it.
+//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4.
+//!   Both are owned tiled storage as 2D textures (issue #24, step B).
 //! - The upload tests go through the GL API on the stand-in OSAL: upload,
 //!   draw an `isampler2D` / `usampler2D` look-up, and read the descriptor and
-//!   the texels out of the submitted stream (R32: the linear storage at its
-//!   stride; RG32: the tiled copy, byte-exact against a model).
+//!   the texels out of the submitted stream (both: the owned tiled storage,
+//!   byte-exact against a model).
 //!
 //! The four classes are in `GC_SAMPLED_TEXFMTS` (item gc-r32-flip), so the
 //! upload tests run for real, and `the_gl_core_stores_the_32_bit_integer_formats_here`
@@ -131,7 +131,7 @@ fn the_gl_swizzle_composes_with_the_identity() {
 
 /// An RG32 texel is 8 bytes, the size owned storage takes as RGBA16F's
 /// (src/vivante/owned.rs): the stored texel is the texel. An R32 texel is 4
-/// bytes and stays in the GL core's linear storage for its size.
+/// bytes; both are owned tiled storage as 2D textures (issue #24, step B).
 #[test]
 fn an_rg32_texel_is_an_eight_byte_wide_texel_and_an_r32_one_is_not() {
     for c in &CLASSES {
@@ -466,30 +466,22 @@ fn an_uploaded_texture_is_described_and_laid_out() {
                 assert_eq!(d[GC_TEXDESC_CONFIG2 as usize / 4], GC_TEXDESC_CONFIG2_BASE, "{what}: no sign bit");
                 assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(w) | texdesc_size_height(h), "{what}");
                 let base = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
-                if c.5 == 2 {
-                    /* 8-byte texels: owned TILED storage (issue #24), no tiled copy */
-                    let lay = owned::layout_of(GLES_TEXTYPE_2D, c.1, w, h, 1, 1).expect("an 8-byte texel is owned");
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled");
-                    assert_eq!((c1 >> 26) & 3, GC_TEXTURE_HALIGN_SIXTEEN, "{what}: HALIGN SIXTEEN");
-                    assert_eq!(base % 4096, 0, "{what}: the storage starts on a page");
-                    assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: the owned pitch");
-                    let tw = lay.level[0].padded_width;
-                    let tiles = words_at(base, (lay.level[0].layer_stride / 4) as usize);
-                    for y in 0..h {
-                        for x in 0..w {
-                            let at = tiled_offset(x, y, tw, 8) / 4;
-                            let i = ((y * w + x) * 2) as usize;
-                            assert_eq!(tiles[at..at + 2], m[i..i + 2], "{what}: texel ({x}, {y})");
-                        }
-                    }
-                } else {
-                    /* 4-byte texels: the GL core's linear storage at its stride */
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "{what}: linear");
-                    let stride = d[GC_TEXDESC_LINEAR_STRIDE as usize / 4];
-                    assert!(stride >= w * 4, "{what}: stride {stride}");
-                    for y in 0..h {
-                        let row = words_at(base + u64::from(y * stride), w as usize);
-                        assert_eq!(row[..], m[(y * w) as usize..((y + 1) * w) as usize], "{what}: row {y}");
+                /* every R32 and RG32 2D texture is owned TILED storage (steps A
+                 * and B of issue #24), no tiled copy */
+                let lay =
+                    owned::layout_of(GLES_TEXTYPE_2D, c.1, w, h, 1, 1).expect("a 32-bit integer 2D texture is owned");
+                assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled");
+                assert_eq!((c1 >> 26) & 3, GC_TEXTURE_HALIGN_SIXTEEN, "{what}: HALIGN SIXTEEN");
+                assert_eq!(base % 4096, 0, "{what}: the storage starts on a page");
+                assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: the owned pitch");
+                let tw = lay.level[0].padded_width;
+                let tiles = words_at(base, (lay.level[0].layer_stride / 4) as usize);
+                let ch = c.5;
+                for y in 0..h {
+                    for x in 0..w {
+                        let at = tiled_offset(x, y, tw, 4 * ch as u32) / 4;
+                        let i = (y * w + x) as usize * ch;
+                        assert_eq!(tiles[at..at + ch], m[i..i + ch], "{what}: texel ({x}, {y})");
                     }
                 }
             });
