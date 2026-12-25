@@ -46,6 +46,8 @@
 pub mod csf;
 pub mod fw;
 pub mod heap;
+pub mod jm;
+pub mod pages;
 pub mod sched;
 pub mod takeover;
 
@@ -277,7 +279,7 @@ impl Ident {
     }
 }
 
-fn read64(m: &impl Mmio, addr: usize) -> u64 {
+pub(crate) fn read64(m: &impl Mmio, addr: usize) -> u64 {
     u64::from(m.read32(addr)) | u64::from(m.read32(addr + 4)) << 32
 }
 
@@ -332,6 +334,12 @@ pub enum MaliRefusal {
     /// The soft reset timed out and `RESET_COMPLETED` did not rise within
     /// [`RESET_WAIT_US`] after the hard reset either.
     HardResetTimeout = 11,
+    /// The job manager's shader cores or tiler ([`jm::power_on`]): the
+    /// transition did not end, or `*_READY` did not show the mask.
+    ShaderTransTimeout = 12,
+    ShaderReadyTimeout = 13,
+    TilerTransTimeout = 14,
+    TilerReadyTimeout = 15,
 }
 
 /// Poll the 64-bit register at `addr` once per microsecond for at most
@@ -373,6 +381,30 @@ pub(crate) fn reset_with(
     cmd: u32,
     delay_us: &mut impl FnMut(u32),
 ) -> Result<Reset, (MaliRefusal, u32)> {
+    reset_polled(m, base, cmd, ResetPoll { every_us: 1, budget_us: RESET_WAIT_US }, delay_us)
+}
+
+/// How a reset's completion is polled: one read of `GPU_INT_RAWSTAT` every
+/// `every_us`, for at most `budget_us`. panthor's (CSF): 1 µs for 100 ms
+/// ([`reset_with`]); panfrost's (job manager, [`jm`]) differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResetPoll {
+    pub every_us: u32,
+    pub budget_us: u32,
+}
+
+/// The reset sequence both kernel sides share: clear `RESET_COMPLETED`,
+/// refuse when it does not read clear, write `cmd` (the CSF's or the job
+/// manager's encoding of the reset), poll `GPU_INT_RAWSTAT` as `poll` says,
+/// and clear the completion seen. `waited_us` counts the microseconds
+/// waited before the completion was seen.
+pub(crate) fn reset_polled(
+    m: &impl Mmio,
+    base: usize,
+    cmd: u32,
+    poll: ResetPoll,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<Reset, (MaliRefusal, u32)> {
     let raw_before = m.read32(base + GPU_INT_RAWSTAT);
     m.write32(base + GPU_INT_CLEAR, IRQ_RESET_COMPLETED);
     let raw_cleared = m.read32(base + GPU_INT_RAWSTAT);
@@ -380,12 +412,20 @@ pub(crate) fn reset_with(
         return Err((MaliRefusal::ResetBitStuck, raw_cleared));
     }
     m.write32(base + GPU_CMD, cmd);
-    for t in 0..=RESET_WAIT_US {
+    // one read, then one wait, per poll, the last poll at `budget_us`
+    // (panthor's 100 ms with 1 µs polls: 100 001 reads and waits)
+    let every = poll.every_us.max(1);
+    let mut t = 0;
+    loop {
         if m.read32(base + GPU_INT_RAWSTAT) & IRQ_RESET_COMPLETED != 0 {
             m.write32(base + GPU_INT_CLEAR, IRQ_RESET_COMPLETED);
             return Ok(Reset { raw_before, raw_cleared, waited_us: t });
         }
-        delay_us(1);
+        delay_us(every);
+        if t >= poll.budget_us {
+            break;
+        }
+        t += every;
     }
     Err((MaliRefusal::ResetTimeout, m.read32(base + GPU_INT_RAWSTAT)))
 }
@@ -473,15 +513,53 @@ pub fn l2_power_on(m: &impl Mmio, base: usize, delay_us: &mut impl FnMut(u32)) -
     // panthor powers the first core group only (:229-243); the G610 has one
     let mask = present & present.wrapping_neg();
     m.write32(base + GPU_COHERENCY_PROTOCOL, COHERENCY_NONE);
+    block_power_on(m, base, Block::L2, mask, L2_WAIT_US, delay_us)
+}
+
+/// A power block's three registers (panthor_regs.h and panfrost_regs.h
+/// alike: `*_PWRON` 0x180/0x190/0x1a0, `*_READY` 0x140/0x150/0x160,
+/// `*_PWRTRANS` 0x200/0x210/0x220) and the refusals of its two waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub pwron: usize,
+    pub ready: usize,
+    pub pwrtrans: usize,
+    pub trans_timeout: MaliRefusal,
+    pub ready_timeout: MaliRefusal,
+}
+
+impl Block {
+    pub const L2: Block = Block {
+        pwron: L2_PWRON,
+        ready: L2_READY,
+        pwrtrans: L2_PWRTRANS,
+        trans_timeout: MaliRefusal::L2TransTimeout,
+        ready_timeout: MaliRefusal::L2ReadyTimeout,
+    };
+}
+
+/// The power-on of one block, the pattern of panthor's
+/// `panthor_gpu_block_power_on` (panthor_gpu.c:190-218) that the L2's
+/// ([`l2_power_on`]) and the job manager's shader cores and tiler
+/// ([`jm::power_on`]) share: wait while `PWRTRANS` has `mask`, write
+/// `PWRON` (both words), wait until `READY` has every bit of `mask`.
+pub fn block_power_on(
+    m: &impl Mmio,
+    base: usize,
+    b: Block,
+    mask: u64,
+    budget_us: u32,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<L2On, (MaliRefusal, u64)> {
     let mut out = L2On { mask, ..L2On::default() };
-    out.waited_us[0] = wait64(m, base + L2_PWRTRANS, L2_WAIT_US, delay_us, |v| v & mask == 0)
-        .ok_or((MaliRefusal::L2TransTimeout, read64(m, base + L2_PWRTRANS)))?;
-    out.ready_before = read64(m, base + L2_READY);
-    m.write32(base + L2_PWRON, mask as u32);
-    m.write32(base + L2_PWRON + 4, (mask >> 32) as u32);
-    out.waited_us[1] = wait64(m, base + L2_READY, L2_WAIT_US, delay_us, |v| v & mask == mask)
-        .ok_or((MaliRefusal::L2ReadyTimeout, read64(m, base + L2_READY)))?;
-    out.ready = read64(m, base + L2_READY);
+    out.waited_us[0] = wait64(m, base + b.pwrtrans, budget_us, delay_us, |v| v & mask == 0)
+        .ok_or((b.trans_timeout, read64(m, base + b.pwrtrans)))?;
+    out.ready_before = read64(m, base + b.ready);
+    m.write32(base + b.pwron, mask as u32);
+    m.write32(base + b.pwron + 4, (mask >> 32) as u32);
+    out.waited_us[1] = wait64(m, base + b.ready, budget_us, delay_us, |v| v & mask == mask)
+        .ok_or((b.ready_timeout, read64(m, base + b.ready)))?;
+    out.ready = read64(m, base + b.ready);
     Ok(out)
 }
 

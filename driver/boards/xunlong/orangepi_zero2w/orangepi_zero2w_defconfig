@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+CONFIG_XIP=n
+
+# The console: uart0 (orangepi_zero2w.dts), as upstream's opi_zero2w has it.
+# Word access to the DW APB UART is the SoC's default
+# (soc/allwinner/sun50i_h618/Kconfig.defconfig at the pin).
+CONFIG_SERIAL=y
+CONFIG_UART_INTERRUPT_DRIVEN=y
+CONFIG_CONSOLE=y
+CONFIG_UART_CONSOLE=y
+
+# The kernel's virtual space starts at the image (KERNEL_VM_BASE is
+# zephyr,sram's base) and must hold the whole 256 MiB window and, above it,
+# the device mappings: k_mem_map's free virtual range runs from the image's
+# end to KERNEL_VM_BASE + KERNEL_VM_SIZE (kernel/mmu.c virt_region_init).
+# 512 MiB, as on the NanoPC-T6 and the OK3572-C; orangepi_zero2w.c asserts
+# it covers zephyr,sram.
+CONFIG_KERNEL_VM_SIZE=0x20000000
+
+# Non-secure, under TF-A's BL31 (PSCI over SMC).
+CONFIG_ARMV8_A_NS=y
+CONFIG_CACHE_MANAGEMENT=y
+
+# U-Boot's `go` enters at non-secure EL2 (BL33's SPSR, the pre-study's
+# section 2); the cache and MMU state it leaves was not read. Upstream's
+# board makes the same choice: clean and invalidate the data cache by
+# set/way and turn it and the MMU off before z_prep_c.
+CONFIG_ARM64_DCACHE_ALL_OPS=y
+CONFIG_ARM64_BOOT_DISABLE_DCACHE=y

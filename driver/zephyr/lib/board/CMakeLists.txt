@@ -148,6 +148,19 @@ if(CONFIG_YAKOGL_OK3572_C)
   endif()
 endif()
 
+# The Orange Pi Zero 2W glue (orangepi_zero2w/orangepi_zero2w.c: the SoC
+# watchdog over soc::h618 of the yakogl-drivers crate, armed at PRE_KERNEL_1,
+# the PSCI end): every image for the board (orangepi_zero2w/Kconfig).
+if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
+  zephyr_library_named(yakogl_board_orangepi_zero2w)
+  zephyr_library_sources(orangepi_zero2w/orangepi_zero2w.c)
+  add_dependencies(yakogl_board_orangepi_zero2w yakogl_drivers_rust)
+  zephyr_include_directories(orangepi_zero2w)
+  if(YAKOGL_WERROR)
+    zephyr_library_compile_options(-Werror)
+  endif()
+endif()
+
 # The STM32MP257F-DK's A35 board layer core (stm32mp2/stm32mp2.c): every image
 # for the board (stm32mp2/Kconfig).
 add_subdirectory_ifdef(CONFIG_YAKOGL_STM32MP2 stm32mp2)

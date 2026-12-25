@@ -180,7 +180,7 @@ set(YAKOGL_DRIVERS_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust")
 # The DK's I2C, DSI and ADV7535 shims call ffi::mp25_* and the yd_env helpers.
 if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YAKOGL_BOARD_RECORD_RUST OR
    CONFIG_YAKOGL_DRV_I2C_STM32MP2 OR CONFIG_YAKOGL_DRV_DSI_STM32 OR CONFIG_YAKOGL_DRV_ADV7535 OR
-   CONFIG_YAKOGL_VERDIN_IMX95)
+   CONFIG_YAKOGL_VERDIN_IMX95 OR CONFIG_YAKOGL_ORANGEPI_ZERO2W)
   if(NOT CONFIG_ARM64)
     message(FATAL_ERROR "yakogl-drivers: libyakogl_drivers.a is built for aarch64 only")
   endif()
@@ -300,6 +300,16 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # of ffi::rk3588 under the rk3588 feature; no RK3588 power-on is linked
     # (nothing references it).
     list(APPEND _yd_features rk3572 rk3588 mali)
+  endif()
+  if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
+    # soc::h618's watchdog behind lib/board/orangepi_zero2w/orangepi_zero2w.c,
+    # in every image for the board
+    list(APPEND _yd_features h618)
+  endif()
+  if(CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE)
+    # The Orange Pi Zero 2W's GPU probe entries (ffi::h618: soc::h618's
+    # power-on, gpu::mali::jm's identity and bring-up)
+    list(APPEND _yd_features h618 mali)
   endif()
   if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
     # The Verdin iMX95's picture on X4, yd_imx95_display_* (ffi::imx95_display

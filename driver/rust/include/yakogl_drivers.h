@@ -521,6 +521,93 @@ _Static_assert(offsetof(struct yd_t6_pins, now) == 92, "rk3588.rs pins it");
 int yd_t6_usb_vbus_on(uintptr_t ioc, uintptr_t gpio4, struct yd_t6_pins *out);
 int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
 
+/* ---- Allwinner H618 board glue (soc::h618, gpu::mali::jm; orangepi_zero2w) --
+ * Bases are the image's device_map() of each block; the physical addresses
+ * are below. The watchdog entries take its base; any context.
+ * yd_h618_wdt_arm: the interval (seconds 1-16; more is 16), a restart, the
+ * system-reset function, the enable; returns the MODE word written last.
+ * yd_h618_wdt_feed: one write of the restart word. yd_h618_wdt_stop: MODE 0.
+ * yd_h618_gpu_up: the GPU's power domain on, PLL_GPU at 432 MHz and locked,
+ * the reset deasserted, gpu0 at 216 MHz, the bus gate open; no GPU register
+ * touched. 0 (out->on 1), -EIO (the PLL did not lock; refusal), -EINVAL.
+ * With the mali feature: yd_h618_gpu_ident reads the job manager's identity
+ * with no write (after yd_h618_gpu_up returned 0); yd_h618_gpu_probe is the
+ * job manager's bring-up (identity, refused before any write unless a G31;
+ * soft reset, hard reset after its timeout; the G31's quirk writes; L2,
+ * shader cores, tiler; job and MMU interrupts masked and cleared): 0, -EIO
+ * (out->stop), -EINVAL. */
+#define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
+#define YD_H618_CCU_PHYS  0x03001000u
+#define YD_H618_WDT_PHYS  0x030090a0u /* 0x20 bytes */
+#define YD_H618_PRCM_PHYS 0x07010000u /* the PRCM; the GPU domain word at +0x254 */
+
+#define YD_H618_GPU_UP_PLL_NO_LOCK 1
+
+#define YD_H618_MODEL_NONE 0
+#define YD_H618_MODEL_G31  1
+
+#define YD_H618_PROBE_STOP_NONE        0
+#define YD_H618_PROBE_STOP_UNSUPPORTED 1 /* GPU_ID is no G31: nothing written */
+#define YD_H618_PROBE_STOP_RESET       2 /* refusal: YD_H618_MALI_* (detail: GPU_INT_RAWSTAT) */
+#define YD_H618_PROBE_STOP_POWER       3 /* refusal: YD_H618_MALI_* (detail: *_PWRTRANS or *_READY) */
+
+/* refusal of a probe stop (gpu::mali::MaliRefusal) */
+#define YD_H618_MALI_L2_TRANS_TIMEOUT     2
+#define YD_H618_MALI_L2_READY_TIMEOUT     3
+#define YD_H618_MALI_HARD_RESET_TIMEOUT   11
+#define YD_H618_MALI_SHADER_TRANS_TIMEOUT 12
+#define YD_H618_MALI_SHADER_READY_TIMEOUT 13
+#define YD_H618_MALI_TILER_TRANS_TIMEOUT  14
+#define YD_H618_MALI_TILER_READY_TIMEOUT  15
+
+struct yd_h618_bases {
+	uintptr_t ccu;
+	uintptr_t prcm;
+};
+
+struct yd_h618_gpu_up {
+	uint32_t on;
+	uint32_t refusal;
+	uint32_t ppu_before, pll_before, gpu0_before, bgr_before; /* as found */
+	uint32_t lock_us;
+	uint32_t pll, gpu0, bgr; /* as left */
+	uint32_t hz;             /* the GPU clock made, 0 when not on */
+};
+
+struct yd_h618_gpu_ident {
+	uint32_t gpu_id, l2_features, core_features, tiler_features, mem_features, mmu_features;
+	uint32_t as_present, js_present;
+	uint32_t thread_max_threads, thread_max_workgroup_size, thread_max_barrier_size;
+	uint32_t thread_features, thread_tls_alloc, coherency_features, afbc_features;
+	uint32_t texture_features[4];
+	uint32_t js_features[3];
+	uint32_t shader_present[2], tiler_present[2], l2_present[2], stack_present[2]; /* lo, hi */
+	uint32_t model; /* YD_H618_MODEL_* */
+};
+
+struct yd_h618_gpu_probe {
+	uint32_t stop;          /* YD_H618_PROBE_STOP_* */
+	uint32_t refusal;       /* YD_H618_MALI_* */
+	uint32_t detail[2];     /* lo, hi */
+	uint32_t soft_reset_us; /* 0xffffffff: did not complete */
+	uint32_t hard_reset_us; /* 0xffffffff: did not run or did not complete */
+	uint32_t shader_config; /* as written; 0xffffffff: not written */
+	uint32_t tiler_config_read, tiler_config;
+	uint32_t ready[3];      /* L2_READY, SHADER_READY, TILER_READY (lo) */
+	struct yd_h618_gpu_ident ident; /* read after the reset */
+};
+
+_Static_assert(sizeof(struct yd_h618_gpu_up) == 44, "struct yd_h618_gpu_up");
+_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124, "struct yd_h618_gpu_ident");
+_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172, "struct yd_h618_gpu_probe");
+
+uint32_t yd_h618_wdt_arm(uintptr_t base, uint32_t seconds);
+void yd_h618_wdt_feed(uintptr_t base);
+void yd_h618_wdt_stop(uintptr_t base);
+int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
+int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
+
 /* ---- STM32MP2 OP-TEE watchdog (soc::stm32mp2::smc_wdt; feature stm32mp2) --
  * The arm,smc-wdt service by SMC, func_id the board's arm,smc-id (0xbc000000
  * on the DK, lib/board/stm32mp2/stm32mp2_wdog.h). Each call returns 0, -EIO
