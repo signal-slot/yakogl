@@ -25,6 +25,17 @@
 # Only the commit check (tools/cts/deps-selftest.sh): exit 0 when every SHA
 # stamps its image, else 1 naming the first that does not.
 #
+# The runs are read whatever their status: connected captures the image when
+# the job `image` ends green, about 20 minutes into a nightly whose job
+# `check` runs up to 5 hours more. A filter on finished runs
+# (`status=completed`, before 2026-12-25) left the newest generation out for
+# those hours: the nightly 51631238865 (5fef037bf1) ended its image job at
+# 17:25Z on 2026-12-24 and its run at 22:17Z. Its generation then counted as
+# stale, or, while the last two finished green image jobs predated the stamp
+# (5fef037bf1 and 79611e3026, both before 5d488b463 added --stamp), the
+# generation stayed unknown for hours after a stamping image job was green
+# (plan #374, c6-remeasure2).
+#
 # Reads GITHUB_API_URL, GITHUB_REPOSITORY and GITHUB_TOKEN (the job's token with `actions: read`).
 # Each request is bounded to 15 s and at most RUNS runs are looked at, so the
 # answer comes within a minute or not at all; it never retries.
@@ -79,8 +90,10 @@ def main():
         print("gate_generations: GITHUB_REPOSITORY and GITHUB_TOKEN are needed", file=sys.stderr)
         return 1
     try:
+        # every run on main, finished or not: the image job ends green
+        # minutes into a nightly whose check job runs for hours more
         runs = get(f"/repos/{repo}/actions/workflows/gate.yml/runs"
-                   f"?branch=main&status=completed&per_page={RUNS}")["workflow_runs"]
+                   f"?branch=main&per_page={RUNS}")["workflow_runs"]
         found = []
         for run in runs:
             if run.get("event") == "pull_request":
