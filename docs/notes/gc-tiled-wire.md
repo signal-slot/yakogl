@@ -1738,6 +1738,96 @@ consequences, both checked by the W7 host test:
 Room is speed only: a group longer than its `ROOM` is written whole and not
 kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
 
+## Owned storage (issue #24) and the tiled paths
+
+Written by item wire-owned-storage-note, from `tests/gc_scene_kicks_tiled.rs`,
+`tests/common/gc_scenes.rs` (`twin_storage`) and the commit `cbc6b6f3a` that
+made the knob tests pass again. Words only; no code was changed.
+
+**Two storages for one colour 2D texture.** `vivante::owned` (issue #24,
+`gc-tiled-storage.md`) is off by default: `owned::enabled()` is a switch
+that only host tests turn on today (`owned::set_enabled`). With it off, a
+terrain map or refract's colour texture is the GL core's linear storage plus
+the derived tiled twin (`tiled_copy.rs`). `gc_tiled_rt`'s colour work lives
+here: a draw into such a target takes a tiled **shadow** (`tiled_rt_spec`, the
+`Track` entry that `trt_takes` finds through `g.trt.takes(target)`), with the
+RS tile-in at its start and the RS copy back at its end (W4), early depth with
+a super-tiled depth surface (W5, W12a), the colour tile status and its fast
+clear (W7, W8, `emit_ts_fast_clear`, which asks `g.trt.takes(gl.target_gpu)`),
+and the depth tile status (W9, `ds_fast_clear_of`, only for a shadow draw's
+surface). W8 and W9 hang off the shadow's TS buffer; there is no TS without a
+shadow.
+
+With it on, a colour 2D texture of an uncompressed format (not R32F) is owned
+TILED storage with 16x4 padding (`owned::layout_of`). Its draws carry
+`GlesDraw::target_tiled` bit 0, and `backend::owned_target` is true. The back
+end then renders in place (`g.owned_rt`, found by `trt_takes` as its third
+arm) and the texture is sampled in place. The tiled hooks do not key on that
+path: `tiled_rt_spec` returns `None` for `owned_target(gl)`, so no shadow is
+made, and no shadow means no tile-in, no copy back, no W8 fast clear and no W9
+depth TS for that target. `wide_target` also refuses an owned target. The
+draw still gets a super-tiled depth surface (`owned_ds`), and early depth
+follows from that surface, so what is lost is the shadow and what hangs off
+it, not every tiled path. `tiled_copy` leaves an owned binding alone for the
+same reason.
+
+**What `fix-scene-kicks-tiled` found.** The shared harness (`run_full`) had
+switched owned storage on, so terrain's and refract's targets had no shadow
+there: the knob changed none of the RS or fill columns, and the draws took the
+tiled arm with the knob off as well. The code was right; the four knob tests
+(`gc_scene_kicks_tiled`, `gc_scene_kicks_chain`, `gc_tiled_chain_wire` and the
+`report-es2` file) now run on the twin (`gc_scenes::twin_storage`, from
+`after_init`, before any texture has storage). The header of
+`gc_scene_kicks_tiled.rs` says it: with owned storage on, a colour 2D texture
+has no tiled shadow. The twin is what the board images run today, so the
+measured slices are not affected.
+
+**What breaks when retire-twin lands.** `retire-twin` (`gc-tiled-storage.md`
+section 5, item 7) deletes `tiled_copy.rs` and makes owned storage the
+default. From then on terrain's maps and refract's colour target are owned,
+and `gc_tiled_rt` reaches none of W4/W5's colour shadow, W8's colour tile
+status or W9's depth tile status for them. The knob would still compile and
+its tests on the twin would no longer describe what runs. Terrain's tile-in
+and copy-back counts, which `gc_tiled_rt` moves, would vanish because the
+shadow is gone, not because the work was done; and the colour clear of such
+a target would be the plain RS fill, with no fast clear. Worse for the
+record, a session A that is read as "the knob does nothing" would be a
+statement about the missing path, not about the idea.
+
+**Design options.**
+
+1. *Route owned-storage targets through the tiled layout.* An owned level is
+   already TILED in memory, which is what the shadow exists to give. The hooks
+   would take it as its own shadow: a `Track` entry whose address is the
+   texture's storage, no tile-in and no copy back (nothing to convert), and a
+   TS buffer (W7) for W8's colour fast clear and W9's depth TS. The padding
+   differs (16x4 against the shadow's 4x4), so W7's TS size and the RS clear
+   words are computed from the owned layout's pitch. It keeps one storage and
+   makes the knob's tile status work for the layout the product will run.
+   The cost is real code in `backend.rs` and `tiled_rt.rs`, and the
+   in-place path must keep its refusals (`owned_target_refusal`).
+2. *Make retire-twin conditional on the knob.* The twin stays alive wherever
+   `gc_tiled_rt` is on. This is small, but it keeps `tiled_copy.rs`, its
+   budget and its LRU, which retire-twin is for removing, and it ties the
+   storage choice to a knob that is a test switch.
+
+**Recommendation: option 1.** The product's end state is owned storage; the
+tile status is worth having there (an in-place tiled target is exactly where
+W8's skipped clear and W9's skipped depth fills would apply), and option 2
+leaves two storage paths for good. Option 1 is also the better test of the
+knob: its host counts can then be pinned on the storage that ships. Because
+owned storage has no copy back, the W4 half of the gain disappears by design,
+and what the knob would still buy there is W5/W12a's early depth and W7 to
+W9's tile status.
+
+**Ordering rule.** W6 (the knob on by default) and `retire-twin` must not
+both land until this is resolved, by option 1 or option 2. Landing W6 first is
+harmless to the twin; landing `retire-twin` first turns the knob into a
+no-op for terrain and refract; landing both without the choice makes the
+default knob a no-op and hides it. Until then `gc_scenes::twin_storage` is
+the way the four knob tests keep their subject, and any new knob test says
+which storage it runs on.
+
 ## What this note does not settle
 
 - The RS rate for an 800x600 tiled→linear copy, and so W4's cost. Session A
