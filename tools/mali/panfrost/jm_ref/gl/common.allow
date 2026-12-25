@@ -70,3 +70,13 @@ clear-quad - ^c2/j2/vertex_draw/attributes/1/offset: 48$
 clear-quad + ^c2/j2/vertex_draw/attributes/1/offset: 0$
 clear-quad - ^c2/j1/fragment_draw/state/rsd/stencil_(front|back)/reference_value: 1$
 clear-quad + ^c2/j1/fragment_draw/state/rsd/stencil_(front|back)/reference_value: 0$
+
+# blend-shader-pc: the low 32 bits of a blend shader's address. Mesa
+# uploads each blend shader once into its blend shader pool
+# (`GENX(pan_blend_get_shader_locked)`, G/pan_blend_cso.c:120-130); the
+# GL path uploads it into the frame's code arena with the draw
+# (src/mali/backend_jm.rs `draw_blend_shader`), next to the fragment
+# program, in its 4 GiB window. The program's bytes are held to Mesa's by
+# src/shaderc/online/mali/snir/blend_bifrost_tests.rs.
+blend-shader-pc - ^c0/j\d+/fragment_draw/state/blend/0/internal/shader/pc: \d+$
+blend-shader-pc + ^c0/j\d+/fragment_draw/state/blend/0/internal/shader/pc: \d+$

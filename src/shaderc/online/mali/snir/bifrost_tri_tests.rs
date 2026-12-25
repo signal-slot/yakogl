@@ -278,7 +278,7 @@ fn run_vertex(p: &Pair, variant: Variant, idvs: Idvs, fau: &mut FauLayout) -> Re
                 _ => {}
             }
         }
-        let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone() };
+        let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(|e| format!("{e:?}"));
         *fau = sel.fau;
         Ok(VsRun { compiled: r?, sysvals: sysvals(vsh), loads })
@@ -335,7 +335,13 @@ fn run_fragment(p: &Pair) -> Result<FsRun, String> {
         if varyings.iter().any(Option::is_none) {
             return Err("a hole in the fragment shader's varying indices".to_string());
         }
-        let mut sel = Options { gpu_id: G31, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
+        let mut sel = Options {
+            gpu_id: G31,
+            idvs: Idvs::None,
+            outputs_written: written,
+            fau: FauLayout::default(),
+            is_blend: false,
+        };
         let compiled = compile_bifrost(fsh, &mut sel, None).map_err(|e| format!("{e:?}"))?;
         Ok(FsRun {
             compiled,

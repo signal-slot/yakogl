@@ -73,6 +73,7 @@ fn the_frame_shaders_are_mesa_s() {
             idvs: Idvs::None,
             outputs_written: outputs_written(kept),
             fau: FauLayout::default(),
+            is_blend: false,
         };
         let mut prints = Vec::new();
         let c = match compile_bifrost(&mut sh, &mut opts, Some(&mut prints)) {

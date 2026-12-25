@@ -25,3 +25,30 @@ clear_depth_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame -
 preload_stencil_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil --second-clear depth
 preload_zs_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil
 preload_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame
+# blend shaders: GL blend states the fixed-function unit cannot run on v7
+# (`pan_blend_can_fixed_function`, a constant whose channels differ), each
+# drawn with Mesa's blend shader (tools/mali/testdata/v7/internal/blend_*)
+blend_shader_const ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1
+blend_shader_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1 --color-mask 1,0,1,1
+blend_shader_saturate ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA_SATURATE,ONE
+blend_shader_separate ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR,ONE,ZERO --blend-color 0.25,0.5,0.75,1
+blend_shader_sub ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA,DST_ALPHA --blend-equation FUNC_SUBTRACT
+blend_shader_equations ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA_SATURATE,ONE_MINUS_SRC_COLOR,ONE,ONE --blend-equation FUNC_REVERSE_SUBTRACT,FUNC_SUBTRACT
+# gl_PointSize below arch 9: one vertex program without IDVS, a vertex job
+# and a tiler job; gl_PointCoord is LD_VAR_SPECIAL (no varying record),
+# with a per-vertex size (../psiz.vert) and a constant one
+pointcoord ../psiz.vert pointcoord.frag --prim points
+pointcoord_16 pointsize16.vert pointcoord.frag --prim points
+blend_shader_min ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA --blend-equation MIN,FUNC_ADD
+blend_shader_inv_dst_alpha ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func ONE_MINUS_DST_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ZERO
+# indices in an element buffer, read in place: the vertex job's bounds
+# from the per-buffer min/max cache (smallest index above 0, an offset
+# into the buffer); u8 indices too, which Mesa reads in place and the GL
+# core stages widened to u16
+elements16 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u16:2,3,4,4,3,5 --element-buffer 6
+elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8:3,4,5,5,4,2 --element-buffer 3
+# a framebuffer object of the depth/stencil renderbuffer alone: a frame of
+# no colour target (Mesa's dummy render target), and a second one that
+# draws back the depth and stencil the first wrote
+depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
+depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame

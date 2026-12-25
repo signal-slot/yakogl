@@ -17,7 +17,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::super::fau::FauWord;
-use super::product_bifrost::{compile_pair, BiPush, BifrostProgram};
+use super::product_bifrost::{compile_pair, BiPush, BifrostProgram, VsVarying};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::mali_codegen::Sources;
 use crate::shaderc::online::store;
@@ -114,5 +114,61 @@ fn sampling_programs_read_index_0() {
             (vs_tex, fs_tex, helper),
             "{v} {f}"
         );
+    }
+}
+
+/// Mesa 26.2.1's programs of jm_ref/gl's point scenes on the G31, as
+/// tools/mali/gl_ref.py draws them with --prim points on the drm-shim
+/// (BIFROST_MESA_DEBUG=shaders): each program's bytes, its clauses as
+/// pandecode's trace of the draw holds them (tools/mali/bir_refs.py
+/// `program_bytes`), in hex: psiz.vert (a size from an attribute),
+/// pointsize16.vert (a constant size) and pointcoord.frag (gl_PointCoord).
+const MESA_PSIZ_VS: [&str; 6] = [
+    "4a000020021ccb8023e000c0080880102b0000304018cb80038001c088088030204000005c18cb80bf0000180611d458",
+    "44000000000000700c0030e0080800c0284000304018cb80a30004c0180080112100c32028c007209065071084300432",
+    "01004100864006209065070864d901246182002008000b0090650f1484400058c980410008000b009065070064d90100",
+    "5e0080418a19cb80237a0200000000474a000020021ccb8023e100c0080080104e000020021ccb80232100c0a8088030",
+    "2940003040400900906507c098008011204000005c18cb809b0000208e62d858440000f803000010040030e0889800c0",
+    "4e000020021ccb80232200c0880880304e0086410a1ecb80237a020000008001",
+];
+const MESA_PSIZ16_VS: [&str; 6] = [
+    "4a000020021ccb8023e000c0080880102b0000304018cb80038001c088088030204000005c18cb80bf0000180611d458",
+    "44000000000000700c0030e0080800c0284000304018cb80a30004c0180080112100c30028c007209065070080300432",
+    "01004120864006209065070864d901246180820008000b0090650f0480400058c982412008000b009065070064d90100",
+    "5e0082418a19cb80237a0200000000474e000020021ccb80232100c008088030294000004418cb80b76507c068008011",
+    "03008300021bcb8023620200000000c0710000000000001804000000000000404e000020021ccb80232200c018008010",
+    "4a000020021ccb8023e100c0680880304e008200021ecb80237a020060008001",
+];
+const MESA_POINTCOORD_FS: [&str; 3] = [
+    "4a0000004418cb8097a204c04c00426829403c1f6828a6a0926507c08c0f464b030541c00b18cb80c33f0200000000c0",
+    "71000000000000c003000000000000302b00302c861ecb802380050004004002210000005838a6a092654700005ec058",
+    "4400000000000000000030e060a900c0",
+];
+
+fn unhex(parts: &[&str]) -> Vec<u8> {
+    let s: String = parts.concat();
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+/// `code` is Mesa's clauses `want`, then the zero bytes of the
+/// instruction prefetch's padding (`bi_pack`'s tail) and nothing else.
+fn is_mesa_s(code: &[u8], want: &[&str]) -> bool {
+    let want = unhex(want);
+    code.len() >= want.len() && code[..want.len()] == want[..] && code[want.len()..].iter().all(|&b| b == 0)
+}
+
+/// gl_PointSize below arch 9: a vertex shader writing it has no IDVS pair
+/// (`bi_should_idvs`, bifrost_nir.c:1181-1184), so the link compiles the
+/// one program (Variant::None), with gl_PointSize its point size record;
+/// gl_PointCoord is a special varying load (LD_VAR_SPECIAL, no record).
+/// The bytes are Mesa's.
+#[test]
+fn point_programs_are_mesa_s() {
+    for (v, want_vs) in [("psiz.vert", &MESA_PSIZ_VS[..]), ("gl/pointsize16.vert", &MESA_PSIZ16_VS[..])] {
+        let p = compile(&jm_ref(v), &jm_ref("gl/pointcoord.frag")).unwrap_or_else(|e| panic!("{v}: {e}"));
+        assert!(!p.vs.idvs && p.vs.secondary.is_none(), "{v}: one program");
+        assert!(is_mesa_s(&p.vs.stage.code, want_vs), "{v}: vertex bytes");
+        assert!(p.vs.varyings.iter().any(|x| matches!(x, VsVarying::PointSize)), "{v}: the point size record");
+        assert!(is_mesa_s(&p.fs.stage.code, &MESA_POINTCOORD_FS), "{v}: fragment bytes");
     }
 }
