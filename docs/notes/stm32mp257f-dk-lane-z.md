@@ -608,9 +608,8 @@ lowers every dp3/dp4 of both stages to a `mul`/`mad` chain in lane x, as
 Mesa computes these shaders. Its board run (`mode12-session`, image
 769b7a3c, flop reset on) did not answer it: the default image already
 passes every Cause 1 case on shards 59, 79 and 80, and mode 12 gives the
-identical result (slices `tools/cts/log/*-mp2-gles2-769b7a3c-mode12` and
-`*-mp2-gles2-769b7a3c-mode12-default`; the date prefix is the slice's own,
-read it with `ls`). Cause 1 stays open: it is not seen on a flop-reset
+identical result (slices `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12` and
+`tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12-default`). Cause 1 stays open: it is not seen on a flop-reset
 boot.
 
 Title: `DK (GC8000): dot products whose sources have lanes z or w fail under both z/w splits; run lane-z mode 12 on the board`
@@ -721,7 +720,7 @@ message:
   cases fail only under mode 4, one only on the default image) are not the
   vertex split: one boot each, and mode 4 also moves the integer literals.
   The several-boot run of shard 47 (image 769b7a3c, three boots, slice
-  `tools/cts/log/*-mp2-gles2-769b7a3c-shard47-boots`) read every boot at
+  `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-shard47-boots`) read every boot at
   level `exact` with 0 Fail, so it cannot separate the boot's part from the
   integer-literal part: with the flop reset on the per-boot gain is gone.
   The 27e77735 mode-7 rerun slice (also 0 Fail) points the same way. To
@@ -899,7 +898,7 @@ Texts for a person to post; agents do not run `gh`. They carry commits and
 slice directories, no counts or scores; the figures are in the slices and the
 `mp2-p9-diff:` lines of section 9. The new issues are the drafts of 6.10
 (Cause 1, Cause 2, Cause 3). Mode 12's board run (`mode12-session`, slices
-`*-mp2-gles2-769b7a3c-mode12`, `-mode12-default` and `-shard47-boots`) did not
+`2026-12-25-mp2-gles2-769b7a3c-mode12`, `2026-12-25-mp2-gles2-769b7a3c-mode12-default` and `2026-12-25-mp2-gles2-769b7a3c-shard47-boots`) did not
 answer Cause 1: see 6.10.
 
 Comment for #1281 (STM32MP257F-DK):
@@ -919,7 +918,7 @@ Comment for #1281 (STM32MP257F-DK):
 > `2026-12-24-mp2-gles2-e52a3708-mode4`, `-mode4-default`, `-mode4-default3`.
 > What remains: Cause 1 (dp3/dp4 products of source lanes z and w; mode 12 is
 > the candidate; its A/B on 769b7a3c with the flop reset on passed on both
-> images, slices `*-mp2-gles2-769b7a3c-mode12` and `-mode12-default`, so it
+> images, slices `2026-12-25-mp2-gles2-769b7a3c-mode12` and `2026-12-25-mp2-gles2-769b7a3c-mode12-default`, so it
 > needs a run with the flop reset off) and Cause 2 (gl_test 182 and the
 > `sequence.side_effects`, `acos` vec4 vertex cases under the vertex split);
 > Cause 3 (the varying-row link failure) is fixed. Open issues are the drafts
@@ -931,8 +930,11 @@ Comment for #7 (stage 5, more boards):
 > STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2, `gpu-vivante` with
 > `vivante-st`): gl_test and dEQP-GLES2 run on the board from origin/main images
 > with no hang and no refusal; the whole 138-shard sweeps are the slice
-> directories `2026-12-12-mp2-gles2-7abb37b1-*`, `2026-12-22-mp2-gles2-f2538b20-*`
-> and `2026-12-23-mp2-gles2-7d917455-*` under `tools/cts/log/`. The DK-only
+> directories `2026-12-12-mp2-gles2-7abb37b1-shards000-022` to
+> `2026-12-13-mp2-gles2-7abb37b1-shards115-137`,
+> `2026-12-22-mp2-gles2-f2538b20-shards000-022` to `-shards115-137` and
+> `2026-12-23-mp2-gles2-7d917455-shards000-022` to `-shards115-137` under
+> `tools/cts/log/`. The DK-only
 > failures are not the P9 f20-immediate cause: the lane-z gain is a per-boot state,
 > answered in part by the ST row's fragment and vertex z/w splits
 > (`87ac0838c`, `326b51bdf`). Remaining causes: dot products over lanes z/w
