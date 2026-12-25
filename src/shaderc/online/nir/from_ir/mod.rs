@@ -517,6 +517,8 @@ fn translate<'r, 'a>(
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
     grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
+    /* a matrix constructor's converted scalar (mat_ctor.rs) */
+    mat_ctor::defer_scalars(m, uses, chain)?;
     reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */

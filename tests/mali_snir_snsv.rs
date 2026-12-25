@@ -10,8 +10,8 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
 //! - [`REFUSED`]: the path refuses the program at the site named (the
-//!   refusal text as it is now); the product refuses it at the gap it
-//!   names, or, with no gap named, gives Mesa's words.
+//!   refusal text as it is now); the product compiles it, not to Mesa's
+//!   words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -28,37 +28,30 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const SITE: &str = "glsl_to_nir: a matrix constructor (GLSL's mat_ctor and mat_ctor_vec temporaries; the IR does not keep the arguments)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "deqp_snsv_bool_mat2_vs",
+    "deqp_snsv_float4_mat2_fs",
+    "deqp_snsv_float_mat3_fs",
+    "deqp_snsv_mat2_mat3_fs",
+    "deqp_snsv_mat4_mat2_vs",
+    "deqp_snsv_vec2_vec2_mat2_fs",
+    "deqp_snsv_vec3_float_mat2_vs",
+    "deqp_snsv_vec4x4_mat4_vs",
+];
 
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words (the attribute
-    /// order: the vertex shader's LD_ATTR_IMM indices differ).
-    Differs,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
+/// A program the path still refuses: its name and the path's refusal
+/// text now. The product (the GL core's compile and link) compiles each,
+/// but not to Mesa's words (the attribute order: the vertex shader's
+/// LD_ATTR_IMM indices differ).
 struct Refused {
     name: &'static str,
     path: &'static str,
-    product: Product,
 }
 
 /// The programs the path still refuses.
 const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsv_bool_mat2_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_bvec2x2_mat2_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsv_float4_mat2_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_float_mat3_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_int_ivec2_int_mat2_fs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snsv_mat2_mat3_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_mat4_mat2_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_vec2_vec2_mat2_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_vec3_float_mat2_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snsv_vec4x4_mat4_vs", path: SITE, product: Product::Equal },
+    Refused { name: "deqp_snsv_bvec2x2_mat2_vs", path: SITE },
+    Refused { name: "deqp_snsv_int_ivec2_int_mat2_fs", path: SITE },
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -129,13 +122,10 @@ fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
     let mut bad = Vec::new();
     for r in REFUSED {
         let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
+        match mali_ref::outcome(name) {
+            Ok(d) if !d.is_empty() => {}
+            Ok(_) => bad.push(format!("{name}: the product gives Mesa's words now; check it as such")),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
         match path_differences(name) {
             Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),

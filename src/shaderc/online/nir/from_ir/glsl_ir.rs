@@ -226,6 +226,11 @@ pub(super) fn grafts(
             }
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        /* a matrix constructor's temporary of the front end: GLSL has
+         * its own temporaries there (mat_ctor.rs) */
+        if chain[s] == Chain::Dead {
+            continue;
+        }
         /* a function's `return t`: a bare return value is no place the
          * graft visits (opt_tree_grafting.cpp has no ir_return), the
          * call's `return_tmp` store reads `t` (user_calls.rs) */
