@@ -30,8 +30,13 @@
 //! The board session dk-residual-1011 (plan #443) found that mode 10 does
 //! not clear R1. [`lower_dp_encoded`] is the knob's mode 12 (`dp-mul-mad`,
 //! r1-study's H1): no `dp3` or `dp4` is left in either stage, each is a
-//! `mul`/`mad` chain in one lane. Pinned in
-//! tests/vivante_lane_z_r1_lowering.rs.
+//! `mul`/`mad` chain in one lane. The board session dk-mode12-session
+//! (slice tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12) found that
+//! mode 12 clears every residual arithmetic case, so the ST row lowers its
+//! dot products this way by default
+//! (`vivante::profile::ChipProfile::dp_mul_mad`); the i.MX8MP's GC7000UL
+//! does not. Pinned in tests/vivante_lane_z_r1_lowering.rs (the knob) and
+//! tests/vivante_st_r1_default.rs (the ST default).
 
 use super::super::arena::Arena;
 use super::alloc::AllocError;
@@ -217,7 +222,8 @@ fn expand_mul_mad(ins: Instr, tmp: u8) -> Result<([Instr; DP_MUL_MAD_LINES], usi
 }
 
 /// Mode 12's lowering (`vivante::knobs_lane_z::LANE_Z_DP_MUL_MAD`, debug
-/// name `dp-mul-mad`, plan #443's r1-h1-knob): every `dp3` and `dp4` of an
+/// name `dp-mul-mad`, plan #443's r1-h1-knob; the ST row's default compile
+/// too, `ChipProfile::dp_mul_mad`): every `dp3` and `dp4` of an
 /// encoded program, of either stage, becomes a `mul` and `mad` chain in
 /// lane x of `tmp`, one source lane per line from the highest down, and a
 /// copy into the lanes it wrote. `dp4 d.m, a, b` becomes
