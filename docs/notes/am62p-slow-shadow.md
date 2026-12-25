@@ -414,9 +414,15 @@ runs above (`fb1+1 fb0+1 fb0+0`). The depth pass's own kick (the one a
 unchanged; what is gone is the `+1` of `fb1+1`: the window's clear-only
 kick, which held no draw. The first frame still queues its set-up kicks.
 
-Not done: the board run. Whether the frame gets faster, and whether the
-pictures still match, is open until an AM62P glmark2 run of the guard arm
-against arm A at one commit.
+Board: confirmed. glmark2 on the AM62P at one commit, arm A (`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-arm-a/`) against
+the guard arm (`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-shadow-guard/`, `CONFIG_GLMARK2_REATTACH_SAME_KEEPS=y`; its console's
+options line names the guard). With the guard the frame queues one kick
+fewer, as on the host, and the frame no longer waits on the GPU once a
+frame for each kick: the waits a frame fall by more than half, and the time moves
+from `gl` to `swap`. The frame time is lower than arm A's. The pictures
+matched: the probes of the guard arm equal arm A's (probe c, tl, tr, bl,
+br) and the mean is the same. The guard stays default off; a default-on
+change needs the dEQP-GLES2 fbo and clear cases first.
 
 ## Board records
 
