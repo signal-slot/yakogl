@@ -202,10 +202,16 @@ unsafe extern "C" fn o_init(_arg: *mut c_void) -> i32 {
         })
     })();
     /* the in-process compiler's two regions, lent once as a Zephyr OSAL
-     * lends its statics at boot, at the library's default sizes */
+     * lends its statics at boot. The keep region is the library's default
+     * size. The scratch is this tool's own choice, 16 MiB: the arch-7 link
+     * holds both stages' NIR at once, as Mesa's link does, and the largest
+     * dEQP-GLES2 programs peak at about 8.5 MB there
+     * (docs/notes/mali-arch7-backend.md section 5); the library's default
+     * is sized for one stage at a time. */
+    const SCRATCH_BYTES: usize = 16 * 1024 * 1024;
     let made = made.and_then(|s| {
         use yakogl::shaderc::online::store;
-        let scratch: &'static mut [u8] = Box::leak(vec![0u8; store::SCRATCH_BYTES].into_boxed_slice());
+        let scratch: &'static mut [u8] = Box::leak(vec![0u8; SCRATCH_BYTES].into_boxed_slice());
         let keep: &'static mut [u64] = Box::leak(vec![0u64; store::KEEP_BYTES / 8].into_boxed_slice());
         // SAFETY: both are leaked, so they outlive every compile, and only
         // the compiler touches them.

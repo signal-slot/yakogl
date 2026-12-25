@@ -52,3 +52,7 @@ elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8
 # draws back the depth and stencil the first wrote
 depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
 depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame
+# vertex attribute records: a location the link numbered whose last load the
+# back end folds keeps its record and descriptor (dEQP-GLES2's
+# shaders.random.all_features.vertex.0 and .78 have such attributes)
+attr_latefold attr_latefold.vert attr_latefold.frag

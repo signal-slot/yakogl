@@ -212,3 +212,29 @@ fn texc_look_ups_are_mesa_s() {
         assert_eq!(got, want, "{n}: texture counts");
     }
 }
+
+/// jm_ref/gl/attr_latefold.vert: `d`'s only use is a product by a vector
+/// of zeros of both signs, which the link keeps and the back end folds
+/// after the link numbered the locations; `d` keeps record 1 (with no
+/// load) and `b` is record 2, as Mesa's G31 frame of the scene has three
+/// Attribute descriptors (jm_ref/gl/attr_latefold.mem, tests/gl_ref.rs).
+#[test]
+fn a_location_whose_last_load_the_back_end_folds_keeps_its_record() {
+    let p = compile(&jm_ref("gl/attr_latefold.vert"), &jm_ref("gl/attr_latefold.frag")).expect("compiles");
+    assert_eq!(p.vs.attributes, [15, 16, 17], "p, d, b at records 0, 1, 2");
+}
+
+/// The scratch running out is the refusal of the run it ran out in, not
+/// a Valhall error: a scratch of 64 KiB holds no run of
+/// jm_ref/gl/uniform_array's program.
+#[test]
+fn the_scratch_running_out_names_the_arch_7_run() {
+    let _k = store::test_keep();
+    let mut buf = vec![0u8; 64 << 10];
+    let arena = Arena::new(&mut buf);
+    let (vs, fs) = (jm_ref("gl/uniform_array.vert"), jm_ref("gl/uniform_array.frag"));
+    let e = compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena)
+        .map_err(|e| format!("{e:?}"))
+        .expect_err("refused");
+    assert!(e.contains(super::product_bifrost::RAN_OUT_POSITION), "{e}");
+}
