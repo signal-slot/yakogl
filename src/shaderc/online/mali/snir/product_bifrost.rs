@@ -257,6 +257,10 @@ fn refuse_unfed(sh: &Shader) -> R<()> {
     Ok(())
 }
 
+/// The source of `texc0_pan`, `texc1_pan` and `texc2_pan` that holds the
+/// `bifrost_texture_operation` word.
+const TEXC_DESCRIPTOR_SRC: u32 = 2;
+
 /// The texture descriptor indices the stage's look-ups read, bit i for
 /// index i (Mesa's `textures_used`, whose last bit is `texture_count` and
 /// `sampler_count`, pan_compiler.c:305-306), from pan_nir_lower_tex's
@@ -274,9 +278,12 @@ fn textures_used(sh: &Shader) -> R<u64> {
                 (flags as u32 >> 24) & 0xff
             }
             Some(NirIntrinsic::Texc0Pan | NirIntrinsic::Texc1Pan | NirIntrinsic::Texc2Pan) => {
-                /* the descriptor is the last source */
-                let n = sh.instr_num_srcs(i);
-                let Some(w) = n.checked_sub(1).and_then(|k| const_src(sh, i, k)) else {
+                /* the descriptor is source 2 of all three, after the
+                 * coordinate's x and y and before the staging vectors
+                 * (nir_intrinsics.py `texc0_pan`..`texc2_pan`; `bi_emit_
+                 * intrinsic` reads it as `instr->src[2]`,
+                 * bifrost_compile.c:1907-1912) */
+                let Some(w) = const_src(sh, i, TEXC_DESCRIPTOR_SRC) else {
                     return refuse("a TEXC whose descriptor is not a constant");
                 };
                 let w = w as u32;
