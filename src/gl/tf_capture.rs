@@ -60,9 +60,9 @@ use super::es3_formats::Texel;
 use super::tf::TfRow;
 use super::types::*;
 use crate::backend::{
-    self, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_R11G11B10F, GLES_TEXFMT_R16F, GLES_TEXFMT_R16I,
-    GLES_TEXFMT_R16UI, GLES_TEXFMT_R32F, GLES_TEXFMT_R32I, GLES_TEXFMT_R32UI, GLES_TEXFMT_R8, GLES_TEXFMT_R8I,
-    GLES_TEXFMT_R8UI, GLES_TEXFMT_R8_SNORM, GLES_TEXFMT_RG16I, GLES_TEXFMT_RG16UI, GLES_TEXFMT_RG32I,
+    self, TexelRect, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_R11G11B10F, GLES_TEXFMT_R16F,
+    GLES_TEXFMT_R16I, GLES_TEXFMT_R16UI, GLES_TEXFMT_R32F, GLES_TEXFMT_R32I, GLES_TEXFMT_R32UI, GLES_TEXFMT_R8,
+    GLES_TEXFMT_R8I, GLES_TEXFMT_R8UI, GLES_TEXFMT_R8_SNORM, GLES_TEXFMT_RG16I, GLES_TEXFMT_RG16UI, GLES_TEXFMT_RG32I,
     GLES_TEXFMT_RG32UI, GLES_TEXFMT_RG8, GLES_TEXFMT_RG8I, GLES_TEXFMT_RG8UI, GLES_TEXFMT_RG8_SNORM,
     GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGB10A2UI, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGB9E5, GLES_TEXFMT_RGBA16F,
     GLES_TEXFMT_RGBA16I, GLES_TEXFMT_RGBA16UI, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
@@ -1246,7 +1246,7 @@ fn bind_textures<'a>(
         let at = match list.as_slice().iter().position(|b| b.sampler == sampler) {
             Some(k) => k,
             None => {
-                let b = resolve_sampler(c, m, program, sampler, dim)?;
+                let b = resolve_sampler(c, a, m, program, sampler, dim)?;
                 list.push(a, b).map_err(oom)?;
                 list.len() - 1
             }
@@ -1275,6 +1275,7 @@ fn bind_textures<'a>(
 /// One sampler binding of the module, resolved ([`bind_textures`]).
 fn resolve_sampler(
     c: &mut GlContext,
+    a: &Arena<'_>,
     m: &Module<'_>,
     program: GLuint,
     sampler: u8,
@@ -1332,10 +1333,66 @@ fn resolve_sampler(
     if let Some(compare) = super::es3::sampler_compare(c.index, unit) {
         b.compare = compare;
     }
+    /* a texture the back end owns is not linear in its storage: its levels
+     * are untiled once into a scratch of the capture's arena */
+    if !b.incomplete && super::texture::owned_layout_of(t).is_some() {
+        owned_scratch(a, t, &mut b)?;
+    }
     // SAFETY: the texture's whole CPU mapping; the kick that rendered into
     // it completed (settle_for_read).
     unsafe { crate::osal::cache_invd(t.mem.cpu, t.mem.size) };
     Ok(b)
+}
+
+/// The most scratch one owned texture's untiled levels may take.
+const OWNED_SCRATCH_MAX: usize = 16 << 20;
+
+/// Texture `t` is owned (its storage is the back end's layout, not the GL
+/// core's rows): the levels `b` reads are read once through
+/// [`super::hooks::read_texels`] into the arena, layer after layer with the
+/// rows of the level as wide as it is, and `b` is pointed at that linear
+/// copy (`level_off`, `pitch`, `base`, `bytes`). The levels `b` does not
+/// read are left out. Only the capture's length is the copy's.
+fn owned_scratch(a: &Arena<'_>, t: &GlTexture, b: &mut Bound) -> Result<(), Refusal> {
+    let oom = || refuse!("no scratch memory for the untiled levels of a texture the vertex shader samples");
+    let mut total = 0usize;
+    let mut offs = [0usize; CAP_MIP_LEVELS];
+    for l in 0..=b.q {
+        if b.level_ok & (1 << l) == 0 {
+            continue;
+        }
+        let (w, h, n) = b.level_size(l);
+        offs[l as usize] = total;
+        let bytes = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|x| x.checked_mul(n as usize))
+            .and_then(|x| x.checked_mul(b.bpp))
+            .ok_or_else(oom)?;
+        total = total.checked_add(bytes).filter(|&x| x <= OWNED_SCRATCH_MAX).ok_or_else(oom)?;
+    }
+    let buf = a.alloc_filled(total.max(1), 0u8).map_err(|_| oom())?;
+    let bind = super::texture::owned_bind(t);
+    let base = t.base_level.max(0) as u32;
+    for l in 0..=b.q {
+        if b.level_ok & (1 << l) == 0 {
+            continue;
+        }
+        let (w, h, n) = b.level_size(l);
+        let row = w as usize * b.bpp;
+        for k in 0..n {
+            let r = TexelRect { level: (l + base) as u8, layer: k, x: 0, y: 0, w, h };
+            let at = offs[l as usize] + k as usize * h as usize * row;
+            // SAFETY: layer k's h rows of `row` bytes lie inside `buf`
+            // (sized above from the same level size).
+            unsafe { super::hooks::read_texels(&bind, &r, buf.as_mut_ptr().add(at), row as u32) };
+        }
+        b.level_off[l as usize] = offs[l as usize] as u32;
+        b.pitch[l as usize] = w;
+    }
+    b.grid_cols = 0;
+    b.base = buf.as_ptr();
+    b.bytes = total;
+    Ok(())
 }
 
 /// The [`Bound`] of texture `t` read at sampler binding `sampler` as a
