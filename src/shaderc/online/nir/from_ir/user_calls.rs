@@ -707,6 +707,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         flags: AVec::new(),
         ctors,
         lowps,
+        shared: None,
     };
     let body = e.list(m.body, 0)?;
     if e.map.contains(&u32::MAX) {
@@ -1177,6 +1178,11 @@ struct Emit<'m, 'a> {
     ctors: (u32, u32),
     /// The `lowerp`s of the result slot's stores, the same.
     lowps: (u32, u32),
+    /// The parameter's read a run-time index's compares share
+    /// ([`index_compare`]): (call, parameter, old value, new read), while
+    /// the values of one dereference's selects are made, until the next
+    /// read of the parameter (the next select's).
+    shared: Option<(u32, u8, u32, u32)>,
 }
 
 /// `a && b` or `a || b` whose right operand has a side effect, as the
@@ -1578,6 +1584,10 @@ impl<'a> Emit<'_, 'a> {
         }
         self.ready.push(self.arena, (c, x.param, id)).map_err(oom)?;
         self.next_read += 1;
+        /* the next select's compares read this one ([`Emit::shared`]) */
+        if self.shared.is_some_and(|s| s.0 == c && s.1 == x.param) {
+            self.shared = None;
+        }
         Ok(())
     }
 
@@ -1766,6 +1776,14 @@ impl<'a> Emit<'_, 'a> {
         None
     }
 
+    /// The read of a parameter the run-time index's compares share for the
+    /// old value `v` ([`Emit::shared`]), when no read of it is ready: its
+    /// call, parameter and new read.
+    fn shared_read(&self, v: u32) -> Option<(u32, u8, u32)> {
+        let (k, j, old, x) = self.shared?;
+        (old == v && self.ready_reads(k, j) == 0 && self.param_of(v) == Some((k, j))).then_some((k, j, x))
+    }
+
     /// How many reads of the call `k`'s parameter `j` are ready.
     fn ready_reads(&self, k: u32, j: u8) -> usize {
         self.ready.as_slice().iter().filter(|r| r.0 == k && r.1 == j && r.2 != u32::MAX).count()
@@ -1802,7 +1820,7 @@ impl<'a> Emit<'_, 'a> {
         let mut new = [Src::id(ValueId(0)); 8];
         let mut keys = [None::<(u32, u8)>; 8];
         for (key, s) in keys.iter_mut().zip(srcs) {
-            if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
+            if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) && self.shared_read(s.val.0).is_none() {
                 *key = self.param_of(s.val.0);
             }
             /* a constant argument is one value with every equal literal
@@ -1818,6 +1836,9 @@ impl<'a> Emit<'_, 'a> {
             let v = s.val.0;
             new[i] = if let Some(&(_, x)) = self.group.as_slice().iter().find(|g| g.0 == v) {
                 Src { val: ValueId(x), swizzle: s.swizzle }
+            } else if let Some((k, j, x)) = self.shared_read(v) {
+                let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
+                Src { val: ValueId(x), swizzle: param_lanes(arg, ty.comps, s.swizzle)? }
             } else if let Some((k, j)) = keys[i] {
                 if keys[..i].contains(&keys[i]) {
                     continue;
@@ -2044,9 +2065,20 @@ impl<'a> Emit<'_, 'a> {
         if ns > srcs.len() {
             return Err(shape("an instruction of more than 8 sources"));
         }
+        /* a run-time index's compares share one read of a parameter
+         * ([`index_compare`]); any other value ends the selects */
+        let compare = index_compare(m, i);
+        if !compare && !select_value(m, i) {
+            self.shared = None;
+        }
         let new = self.operands(&srcs[..ns], out)?;
         if let Op::Alu(..) = op {
             self.scalar_reads(&srcs[..ns], &new[..ns]);
+        }
+        if let (true, Op::Alu(AluOp::Ieq, [a, ..])) = (compare, m.instrs[i as usize]) {
+            if self.shared.is_none() {
+                self.shared = self.param_of(a.val.0).map(|(k, j)| (k, j, a.val.0, new[0].val.0));
+            }
         }
         let mut k = 0;
         map_srcs(&mut op, &mut |s| {
@@ -2109,6 +2141,38 @@ fn param_lanes(arg: Src, comps: u8, read: [u8; 4]) -> Result<[u8; 4], PassError>
         ));
     }
     Ok(read.map(|r| lanes.iter().position(|&l| l == r).unwrap_or(0) as u8))
+}
+
+/// The old value `i` is a compare of a run-time index's select (lower.rs
+/// `select_among`, [`Origin::Index`]): `ieq(index, k)`, the condition of
+/// a `Bcsel` of that origin. The front end makes a select of every leaf
+/// a dereference reads (each member of a structure copied whole,
+/// `light = u[i]`), each with its own compares of the index, and records
+/// one read of a parameter index for each select ([`UserCall::reads`]):
+/// every compare of the select reads that one. GLSL evaluates the
+/// dereference's index once (glsl_to_nir.cpp:2916-2929); the later
+/// selects' reads are copies of it, which the translation does not make
+/// (aggregate_uniform.rs `mark_copy`).
+fn index_compare(m: &Module<'_>, i: u32) -> bool {
+    matches!(m.instrs.get(i as usize), Some(Op::Alu(AluOp::Ieq, _)))
+        && m.instrs.iter().enumerate().any(|(k, op)| {
+            matches!(*op, Op::Alu(AluOp::Bcsel, [c, ..]) if c.val.0 == i)
+                && m.origin_of(ValueId(k as u32)) == Some(Origin::Index)
+        })
+}
+
+/// The old value `i` is one of the values a dereference's selects are
+/// made of besides their compares: an element's read of a uniform, a
+/// compare's constant, a select or the store of a slot of a structure
+/// copied whole ([`index_compare`]).
+fn select_value(m: &Module<'_>, i: u32) -> bool {
+    let v = ValueId(i);
+    match m.instrs.get(i as usize) {
+        Some(Op::LoadUniform { .. } | Op::ConstI32(_)) => true,
+        Some(Op::Alu(AluOp::Bcsel, _)) => m.origin_of(v) == Some(Origin::Index),
+        Some(Op::StoreLocal { .. }) => matches!(m.origin_of(v), Some(Origin::Whole { .. })),
+        _ => false,
+    }
 }
 
 /// The built-in call whose expansion the value `i` starts: the result of

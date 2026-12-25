@@ -5,7 +5,12 @@
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
 //! They are programs the path refused at a parameter's read of
-//! src/shaderc/online/nir/from_ir/ (`NO_RECORD`, `FOLDED`).
+//! src/shaderc/online/nir/from_ir/ (`NO_RECORD`, `FOLDED`). The light_*
+//! programs copy an element of a structure uniform array whole at a
+//! parameter's index (`Light light = u_lights[ndx];`): the selects'
+//! compares share the parameter's one read (user_calls.rs
+//! `index_compare`), and the copy is Mesa's split `copy_deref` of
+//! `u_lights[ndx]` (aggregate_uniform.rs `uniform_copy`).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -24,7 +29,7 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-/// The refusal of the light*omni / light*dir programs: a parameter's
+/// The refusal the light*omni / light*dir programs had: a parameter's
 /// read the record does not have (the parameter is the run-time index of
 /// a uniform structure array whose element is copied whole).
 const NO_RECORD: &str = "glsl_to_nir: a parameter's read the record does not have";
@@ -36,6 +41,10 @@ const FOLDED: &str = "glsl_to_nir: a parameter's read no operation takes (the fr
 /// The qualification-order programs: the constant argument's literal is
 /// read beside its parameter (user_calls.rs `Emit::operands`).
 const LOWERED: &[&str] = &[
+    "deqp_snsx_light_16dir_vs",
+    "deqp_snsx_light_16omni_vs",
+    "deqp_snsx_light_4dir_vs",
+    "deqp_snsx_light_4omni_vs",
     "deqp_snsx_qual_param_precision_fs",
     "deqp_snsx_qual_param_precision_vs",
     "deqp_snsx_qual_storage_param_fs",
@@ -46,12 +55,13 @@ const LOWERED: &[&str] = &[
 
 /// What the product (the GL core's compile and link) gives for a pair.
 enum Product {
-    /// Mesa's words, byte for byte. No refused pair is one now (the
-    /// qual_* pairs moved to LOWERED); kept for a pair the path refuses
-    /// again.
+    /// Mesa's words, byte for byte. No pair is refused now (the qual_*
+    /// and light_* pairs moved to LOWERED); kept for a pair the path
+    /// refuses again.
     #[allow(dead_code)]
     Equal,
     /// It compiles the pair, but not to Mesa's words.
+    #[allow(dead_code)]
     Differs,
 }
 
@@ -63,13 +73,8 @@ struct Refused {
     product: Product,
 }
 
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsx_light_16dir_vs", path: NO_RECORD, product: Product::Differs },
-    Refused { name: "deqp_snsx_light_16omni_vs", path: NO_RECORD, product: Product::Differs },
-    Refused { name: "deqp_snsx_light_4dir_vs", path: NO_RECORD, product: Product::Differs },
-    Refused { name: "deqp_snsx_light_4omni_vs", path: NO_RECORD, product: Product::Differs },
-];
+/// The programs the path still refuses: none now.
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
