@@ -270,6 +270,62 @@ Verdin i.MX8MP):
   behind it in the same table entry have no result (NoResult); issue to be
   filed.
 
+Rule files of the older X2 images (`9bc82915`, `05769bf2`) and of the
+traced groups, each named here with its cause (the rule file's `#` lines
+hold the detail and the fix commit):
+
+- `shaders.builtin_functions`: `gc-builtin-four-outputs` (mat4, mat4x2 and
+  mat4x3 results have four columns, which dEQP's shader executor declares as
+  fragment outputs at locations 0-3); `gc-builtin-int64-mrt-beside`
+  (each output or matrix column is drawn into a 32-bit integer renderbuffer
+  of its own; a 64-bit integer target beside another draw buffer is refused).
+- `shaders.derivate`: `gc-derivate-basic-highp` (`texture.basic` highp cases
+  sample a `GL_RGBA32F` texture that the core held as RGBA16F halves, so the
+  derivative steps were fp16-quantised).
+- `texture.filtering.cube`, `texture.vertex` cube: `gc-cube-filter-not-seamless`
+  (the cube descriptor lacked `SEAMLESS_CUBE_MAP`, so a linear filter took its
+  face-edge footprint from one face); `gc-vertex-tex-cube-seamless` (the same
+  cause seen by vertex-stage cube look-ups).
+- `texture.vertex` 3D: `gc-vertex-tex-3d-wrap` (the 3D descriptor's W wrap
+  carried the S mode instead of `wrap_r`; fixed on main).
+- `texture.mipmap`: `gc-mipmap-base-level` (the descriptor always names base
+  level 0); `gc-mipmap-lod-range` (the sampler never carried
+  `GL_TEXTURE_MIN_LOD` / `GL_TEXTURE_MAX_LOD`).
+- `texture.format.sized`, 32-bit formats: `gc-sized32-pre-r32-flip`
+  (`R32I/UI`, `RG32I/UI` refused at upload, 2D); `gc-sized-r32-3d-cube` (the
+  same cause for 3D and cube); `gc-sized32-pre-planes-halves` (`RG32F`,
+  `RGB32F`, `RGBA32F` stored as RGBA16F halves); `gc-sized32-pre-planes-refused`
+  (`RGB32I/UI`, `RGBA32I/UI` had no storage class and were refused).
+- `texture.specification`: `gc-spec-pre-r32-flip`, `gc-spec-pre-planes-halves`
+  and `gc-spec-pre-planes-refused` (the three `gc-sized32-*` causes above seen
+  through teximage, texsubimage and texstorage); `gc-spec-random-cube-7` (the
+  random case `random_teximage2d.cube_7` is `GL_RGBA32I`, the refused-format
+  cause); `gc-spec-base-level-mip` (texstorage2d base-level cases of odd
+  non-power-of-two sizes at a high base level; not traced, the host does not
+  reproduce it).
+- `texture.swizzle`: `gc-swizzle-pre-descriptor` (images before 840ea7ec0 built
+  the swizzle fields from the format alone and ignored
+  `GL_TEXTURE_SWIZZLE_*`).
+- `texture.units`: `gc-units-3d` (level addresses of a mipmapped 3D texture
+  from level 2 up differed from Mesa's); `gc-units-wide32` (32-bit-per-channel
+  integer and two- or four-channel float textures, the `gc-sized32-*` cause);
+  `gc-units-cube-residual` (two cube cases neither rule explains; not
+  reproduced, not explained).
+- `shaders.texture_functions`: `gc-texfunc-cube-lod-seamless` (`texturelod` on
+  a fixed-point `samplerCube` filtered linearly, the seamless-cube cause);
+  `gc-texfunc-grad` (the code generator refused `textureGrad`; fixed on
+  main); `gc-texfunc-invalid-stale` (a negative case recorded Fail at an old
+  image, which the current compiler refuses correctly).
+- `state_query`: `gc-state-compressed-formats` (`GL_COMPRESSED_TEXTURE_FORMATS`
+  listed 3 formats, the ES 3.0 list is longer); `gc-state-program-binary-hint`
+  (`GL_PROGRAM_BINARY_RETRIEVABLE_HINT` not kept; GL core, not GPU-specific);
+  `gc-state-rgba32-texstorage` (`glTexStorage2D` of `GL_RGBA32I/UI` refused
+  at the old image).
+- `transform_feedback`: `gc-vs-outputs-14` (vertex shaders with 14 or more
+  outputs, wrong results in the GPU draw); `gc-xfb-varying-packing` (the
+  vertex shader refused at compile for 14-15 outputs by load balancing; fixed
+  on main).
+
 Two things the table shows. First, the families the host predicted are the
 ones that go through GL API answers or the compiler's refusals: the integer
 and 16F render targets, RC8, RC14, the missing extensions and the
