@@ -48,7 +48,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 
@@ -759,9 +759,9 @@ fn refusal_leaves_the_context_usable() {
     // a stage the old walks refuse and the path may own waits for its
     // program, and the refusal is glLinkProgram's
     // (docs/notes/mali-shader-nir.md 7.4); the link below fails either way.
-    #[cfg(not(feature = "mali-shader-nir"))]
+    #[cfg(not(mali_snir))]
     assert!(shader(GL_FRAGMENT_SHADER, fs).is_err(), "the fragment shader is refused");
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(mali_snir)]
     {
         let f = shader(GL_FRAGMENT_SHADER, fs).expect("the fragment shader waits for its program");
         // SAFETY: a name shader made.
@@ -816,7 +816,7 @@ fn refusal_leaves_the_context_usable() {
 /* ---- glmark2's own terrain programs (shader NIR build) ------------------- */
 
 /// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
     let named = std::env::var_os("GLMARK2_CORPUS");
     let dir = match &named {
@@ -839,7 +839,7 @@ fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
 }
 
 /// Both corpus texts of a pair, or None (with a SKIP line) without a corpus.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn corpus_pair(test: &str, vs: &str, fs: &str) -> Option<(String, String)> {
     match (corpus_shader("vert", vs), corpus_shader("frag", fs)) {
         (Some(v), Some(f)) => Some((v, f)),
@@ -853,7 +853,7 @@ fn corpus_pair(test: &str, vs: &str, fs: &str) -> Option<(String, String)> {
 /// Compile and link as glmark2 does: no attribute binding before the link.
 /// Err is the program (0 if a shader was refused) and the link's info log (a stage the old walks refuse waits for its
 /// program on this build). The program is not made current.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn link_plain(vs: &str, fs: &str) -> Result<GLuint, (GLuint, String)> {
     let v = shader(GL_VERTEX_SHADER, vs).map_err(|e| (0, format!("vertex shader refused: {e}")))?;
     let f = shader(GL_FRAGMENT_SHADER, fs).map_err(|e| (0, format!("fragment shader refused: {e}")))?;
@@ -876,7 +876,7 @@ fn link_plain(vs: &str, fs: &str) -> Result<GLuint, (GLuint, String)> {
 }
 
 /// The program's active uniforms as (name without a trailing `[0]`, type).
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn active_uniforms(p: GLuint) -> Vec<(String, GLenum)> {
     let mut n: GLint = 0;
     // SAFETY: plain GL calls; the buffer holds 64 bytes.
@@ -897,7 +897,7 @@ fn active_uniforms(p: GLuint) -> Vec<(String, GLenum)> {
 /// Draw the quad (`pos` 3 floats per vertex) with the attributes the program
 /// names, each given as `(name, floats per vertex, data)`; returns the draw's
 /// GL error and the draws the back end saw.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn draw_named(p: GLuint, arrays: &[(&core::ffi::CStr, GLint, &[f32])]) -> (GLenum, Vec<Seen>) {
     SEEN.lock().unwrap().clear();
     // SAFETY: the slices outlive the draw (glFinish).
@@ -916,10 +916,10 @@ fn draw_named(p: GLuint, arrays: &[(&core::ffi::CStr, GLint, &[f32])]) -> (GLenu
     (e, core::mem::take(&mut *SEEN.lock().unwrap()))
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 const IDENT: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 fn uloc(p: GLuint, name: &core::ffi::CStr) -> GLint {
     // SAFETY: plain GL call.
     unsafe { glGetUniformLocation(p, name.as_ptr()) }
@@ -929,7 +929,7 @@ fn uloc(p: GLuint, name: &core::ffi::CStr) -> GLint {
 /// declared uniforms and samplers (the fog uniforms are `#ifdef`'d out) and
 /// draws into the scene's FBO with colour and depth, the normal map (the
 /// output of the normal pass) in the vertex and the fragment stage.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn real_main_program_links_and_draws() {
     let Some((vs, fs)) = corpus_pair("real_main_program_links_and_draws", "18bc", "4d26") else {
@@ -1029,7 +1029,7 @@ fn real_main_program_links_and_draws() {
 /// fs c549 (the normal-map pass: three look-ups of the height map) with its
 /// vertex shader 8b69: links, and draws into an FBO texture reading the
 /// height map's FBO texture, as the scene does.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn real_normal_pass_links_and_draws() {
     let Some((vs, fs)) = corpus_pair("real_normal_pass_links_and_draws", "8b69", "c549") else {
@@ -1075,7 +1075,7 @@ fn real_normal_pass_links_and_draws() {
 /// before it linked: it must link on the shader NIR path (a refusal fails
 /// this test), draws into the height map's FBO as the scene's first pass,
 /// and the normal pass then draws reading that texture.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn real_noise_pass_links_and_draws() {
     let Some((vs, fs)) = corpus_pair("real_noise_pass_links_and_draws", "8b69", "1637") else {

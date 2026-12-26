@@ -1,5 +1,5 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -44,7 +44,7 @@ const SNIR_LOWERED: &[&str] = &["faceforward", "iter_count", "atan"];
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
     let mut v = LOWERED.to_vec();
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         v.extend_from_slice(SNIR_LOWERED);
     }
     v
@@ -72,14 +72,14 @@ fn vec_vec() {
 
 /// `while (i < (ub_true ? one * ui_three : 0))`: the shader NIR path's.
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the old path's; pinned by contract")]
+#[cfg_attr(not(mali_snir), ignore = "the old path's; pinned by contract")]
 fn iter_count() {
     mali_ref::assert_matches("deqp_fssel_iter_count");
 }
 
 /// `atan(x)` of a mediump lane: the shader NIR path's.
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "the old path's; pinned by contract")]
+#[cfg_attr(not(mali_snir), ignore = "the old path's; pinned by contract")]
 fn atan() {
     mali_ref::assert_matches("deqp_fssel_atan");
 }

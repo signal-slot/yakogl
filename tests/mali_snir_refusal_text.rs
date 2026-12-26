@@ -25,7 +25,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "host-test", mali_snir))]
 mod mali_ref;
 
 const PAIRS: [&str; 2] = ["deqp_glsv_terrain", "deqp_vsuniarr3_mat4_mul"];

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_fsopform2_*` (plan #435, items
@@ -64,7 +64,7 @@ const SNIR_LOWERED: &[&str] = &["mk_fmab", "neg_fmac", "const_negsrc", "mk_mulb"
 /// [`LOWERED`], and [`SNIR_LOWERED`] with the shader NIR path.
 fn lowered() -> Vec<&'static str> {
     let mut v = LOWERED.to_vec();
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         v.extend_from_slice(SNIR_LOWERED);
     }
     v
@@ -98,7 +98,7 @@ fn const_negsrc() {
 }
 
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
+#[cfg_attr(not(mali_snir), ignore = "refused: operand form; pinned by stays_refused")]
 fn mk_fmab() {
     mali_ref::assert_matches("deqp_fsopform2_mk_fmab");
 }
@@ -118,7 +118,7 @@ fn mk_negsrc() {
 }
 
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
+#[cfg_attr(not(mali_snir), ignore = "refused: operand form; pinned by stays_refused")]
 fn neg_fmac() {
     mali_ref::assert_matches("deqp_fsopform2_neg_fmac");
 }
@@ -140,7 +140,7 @@ fn splat_adda() {
 }
 
 #[test]
-#[cfg_attr(not(feature = "mali-shader-nir"), ignore = "refused: operand form; pinned by stays_refused")]
+#[cfg_attr(not(mali_snir), ignore = "refused: operand form; pinned by stays_refused")]
 fn splat_negsrc() {
     mali_ref::assert_matches("deqp_fsopform2_splat_negsrc");
 }
@@ -159,7 +159,7 @@ fn contract() {
 /// are its, byte-equal.
 #[test]
 fn stays_refused() {
-    let snir = if cfg!(feature = "mali-shader-nir") { SNIR_LOWERED } else { &[] };
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
     let mut bad = Vec::new();
     for n in STAYS_REFUSED.iter().filter(|n| !snir.contains(n)) {
         bad.extend(mali_ref::held_change(&format!("deqp_fsopform2_{n}"), OPERAND_FORM));
