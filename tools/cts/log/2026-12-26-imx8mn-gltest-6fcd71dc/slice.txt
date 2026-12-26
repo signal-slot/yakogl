@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-imx8mn-gltest-6fcd71dc: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=gltest
+commit=6fcd71dced774f96f9b2dc266f4eaf117f4b2907
+date=2026-12-26
+result=cases
+scope=gl_test case 266 (offscreen800) alone, one U-Boot one-shot over the serial console (uboot-loady), with the GPU power-up of main; the common sweep image beside it ran no case
