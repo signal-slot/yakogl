@@ -204,6 +204,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_INSTANCE_DIVISOR OFF)
   endif()
+  # The PowerVR mipmap chain on the transfer queue (the crate's
+  # `pvr-tq-mipmap` feature), off unless the image selects the driver's
+  # option; yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
+    set(YAKOGL_PVR_TQ_MIPMAP ON)
+  else()
+    set(YAKOGL_PVR_TQ_MIPMAP OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), off unless the image selects it.
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)

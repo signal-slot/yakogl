@@ -107,6 +107,12 @@ pvr-repost-early = ["pvr"]
 # (gpu::pvr::irq_wait). Off by default; a Zephyr image takes it from
 # CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT.
 pvr-irq-wait = ["pvr"]
+# glGenerateMipmap's chain on the transfer queue (issue #1199 candidate 8,
+# docs/notes/pvr-tq-mipmap.md): gpu::pvr::transfer's context, its chain
+# submit (one TQ_3D job a level behind one KICK, fenced on a render kick) and
+# the yd_pvr_tq_* entries driver/src/pvr_tq_mip.c calls. Off by default; a
+# Zephyr image takes it from CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP.
+pvr-tq-mipmap = ["pvr"]
 # Per-kick timestamps of the PowerVR render service (gpu::pvr::kick_times:
 # submit, MMU invalidate, post, geometry and fragment fence seen, wait), read
 # by the glmark2 sample. Opt-in instrument; a Zephyr image takes it from
