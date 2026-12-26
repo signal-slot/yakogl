@@ -6,14 +6,15 @@
 # tools/check.sh: they need HAL_NXP_DIR, and without it they are gaps.
 # gate-row: row: tools   hal-nxp gen_regs self-test
 # gate-row: run: python3 tools/hal-nxp/gen_regs.py --self-test
-"""Generate a SoC's regs.rs from hal_nxp's PERI headers.
+"""Generate a SoC's or an IP block's regs.rs from hal_nxp's PERI headers.
 
     tools/hal-nxp/gen_regs.py <hal_nxp checkout> > driver/rust/src/soc/imx8mp/regs.rs
+    tools/hal-nxp/gen_regs.py --soc dw_hdmi_tx <hal_nxp checkout> > driver/rust/src/ip/dw_hdmi_tx/regs.rs
     tools/hal-nxp/gen_regs.py --soc imx95 <hal_nxp checkout> > driver/rust/src/soc/imx95/regs.rs
     tools/hal-nxp/gen_regs.py --self-test
 
 The input is NXP's CMSIS peripheral access layer for the SoC (SOCS: the
-i.MX 8M Plus, the default, and the i.MX 95),
+i.MX 8M Plus, the default, the i.MX 95, and one IP block other SoCs share),
 `mcux/mcux-sdk-ng/devices/i.MX/<SoC>/periph/PERI_<BLOCK>.h` in Zephyr's
 hal_nxp module, read unmodified (BSD-3-Clause, NXP; see NOTICE). From each
 header it takes the register layout typedef (`<BLOCK>_Type`: register offsets,
@@ -28,8 +29,8 @@ that changed (a hal_nxp update) stops the generator, so regenerating against a
 newer hal_nxp is a deliberate act: update the revision and the hashes, review
 the diff of regs.rs, commit both. tools/check.sh regenerates and compares.
 
-Only the blocks the Rust drivers use are generated (BLOCKS, IMX95_BLOCKS).
-Adding one is one entry: its name, optionally the registers to keep (None =
+Only the blocks the Rust drivers use are generated (BLOCKS, DW_HDMI_BLOCKS,
+IMX95_BLOCKS). Adding one is one entry: its name, optionally the registers to keep (None =
 all), and its hash.
 
 The i.MX 95 headers name every field with its unit in lower case
@@ -65,13 +66,12 @@ BLOCKS = {
                    "SYS_PLL1_GEN_CTRL", "SYS_PLL1_FDIV_CTL0", "SYS_PLL2_GEN_CTRL", "SYS_PLL2_FDIV_CTL0"],
     "MEDIA_BLK_CTRL": ["SFT_RSTN", "CLK_EN", "MIPI_RESET_DIV", "LCDIF_ARCACHE_CTRL"],
     # The Armadillo-X2's HDMI path (ip::lcdifv3, soc::imx8mp::hdmi,
-    # ip::dw_hdmi_tx; driver/docs/x2-hdmi-cold.md): the LCDIFv3 (LCDIF3 is
-    # the same IP at 0x32FC6000), the HDMIMIX block control, the parallel
-    # video interface between LCDIF3 and the controller, and the parts of the
-    # Synopsys DesignWare HDMI TX controller a fixed DVI-mode picture needs.
-    # The controller's registers are 8 bits wide, one per byte address
-    # (`REG_BITS`). The HDMI PHY (0x32FDFF00) has no hal_nxp header; its
-    # registers are in ip/imx8mp_hdmi_phy.rs from IMX8MPRM Rev. 3 13.10.3.
+    # driver/docs/x2-hdmi-cold.md): the LCDIFv3 (LCDIF3 is
+    # the same IP at 0x32FC6000), the HDMIMIX block control and the parallel
+    # video interface between LCDIF3 and the controller, whose own registers
+    # are DW_HDMI_BLOCKS below. The HDMI PHY (0x32FDFF00) has no hal_nxp
+    # header; its registers are in ip/imx8mp_hdmi_phy.rs from IMX8MPRM Rev. 3
+    # 13.10.3.
     "LCDIF": None,
     "HDMI_TX_BLK_CTL": ["RTX_GENERAL", "RTX_RESET_CTL0", "RTX_RESET_CTL0_SET", "RTX_RESET_CTL0_CLR",
                         "RTX_CLK_CTL0", "RTX_CLK_CTL0_SET", "RTX_CLK_CTL0_CLR", "RTX_CLK_CTL1",
@@ -80,16 +80,6 @@ BLOCKS = {
     "HTX_PVI": ["HTX_PVI_CTRL", "HTX_PVI_IRQ_MASK", "HTX_PVI_IRQ_STATUS", "HTX_PVI_IRQ_CLR",
                 "HTX_TMG_GEN_DISP_LRC", "HTX_TMG_GEN_DE_ULC", "HTX_TMG_GEN_DE_LRC", "HTX_TMG_GEN_HSYNC",
                 "HTX_TMG_GEN_VSYNC", "HTX_TMG_GEN_CFG"],
-    "IDENTIFICATION": ["DESIGN_ID", "REVISION_ID", "PRODUCT_ID0", "PRODUCT_ID1"],
-    "VIDEOSAMPLER": ["TX_INVID0", "TX_INSTUFFING"],
-    "VIDEOPACKETIZER": ["VP_PR_CD", "VP_STUFF", "VP_REMAP", "VP_CONF"],
-    "FRAMECOMPOSER": ["FC_INVIDCONF", "FC_INHACTIV0", "FC_INHACTIV1", "FC_INHBLANK0", "FC_INHBLANK1",
-                      "FC_INVACTIV0", "FC_INVACTIV1", "FC_INVBLANK", "FC_HSYNCINDELAY0", "FC_HSYNCINDELAY1",
-                      "FC_HSYNCINWIDTH0", "FC_HSYNCINWIDTH1", "FC_VSYNCINDELAY", "FC_VSYNCINWIDTH",
-                      "FC_CTRLDUR", "FC_EXCTRLDUR", "FC_EXCTRLSPAC", "FC_CH0PREAM", "FC_CH1PREAM",
-                      "FC_CH2PREAM", "FC_PRCONF", "FC_DBGFORCE"],
-    "PHYCONFIGURATION": ["PHY_CONF0", "PHY_STAT0"],
-    "MAINCONTROLLER": ["MC_CLKDIS", "MC_SWRSTZREQ_1", "MC_FLOWCTRL", "MC_PHYRSTZ", "MC_LOCKONCLOCK_1"],
     # The Samsung MIPI DSI host of the Verdin's LCDIF1 -> DSI path
     # (ip::samsung_dsim, driver/docs/imx8mp-display-cold.md): the registers a
     # video-mode link needs. The PLL's P/M/S split of PLLCTRL[PMS] is not in
@@ -110,13 +100,43 @@ PINNED = {
     "PERI_LCDIF.h": "561cb80e3543bdce8d7292372beda8c57512b202ee977b37b80b436402cc12bd",
     "PERI_HDMI_TX_BLK_CTL.h": "ded21ec43ef3ec5d20ef984c6eb6ff17216ac898ae6e10738b319d563bb92dd0",
     "PERI_HTX_PVI.h": "96b242c061965c1c8ef50a611e4e3e3a6b7ee5c623e39169c5125722dbf3c013",
+    "PERI_MIPI_DSI.h": "94fceb991685e5a7607789ef28fb9e2f537bdd7287fbdb8b0f5e522c5db62c46",
+}
+
+# The Synopsys DesignWare HDMI TX controller (ip::dw_hdmi_tx, ip::dw_hdmi_gen2),
+# which other SoCs carry too (the Allwinner H616 family): NXP's headers of the
+# i.MX 8M Plus describe it, the output belongs to no SoC. The parts a fixed
+# mode needs: the DVI-mode picture of the i.MX 8M Plus, and the HDMI-mode one
+# with the AVI InfoFrame, the colour space converter and the controller's own
+# I2C master to a gen-2 PHY. The registers are 8 bits wide, one per byte
+# address (`REG_BITS`).
+DW_HDMI_BLOCKS = {
+    "IDENTIFICATION": ["DESIGN_ID", "REVISION_ID", "PRODUCT_ID0", "PRODUCT_ID1", "CONFIG2_ID"],
+    "INTERRUPT": ["IH_I2CMPHY_STAT0"],
+    "VIDEOSAMPLER": ["TX_INVID0", "TX_INSTUFFING"],
+    "VIDEOPACKETIZER": ["VP_PR_CD", "VP_STUFF", "VP_REMAP", "VP_CONF"],
+    "FRAMECOMPOSER": ["FC_INVIDCONF", "FC_INHACTIV0", "FC_INHACTIV1", "FC_INHBLANK0", "FC_INHBLANK1",
+                      "FC_INVACTIV0", "FC_INVACTIV1", "FC_INVBLANK", "FC_HSYNCINDELAY0", "FC_HSYNCINDELAY1",
+                      "FC_HSYNCINWIDTH0", "FC_HSYNCINWIDTH1", "FC_VSYNCINDELAY", "FC_VSYNCINWIDTH",
+                      "FC_CTRLDUR", "FC_EXCTRLDUR", "FC_EXCTRLSPAC", "FC_CH0PREAM", "FC_CH1PREAM",
+                      "FC_CH2PREAM", "FC_AVICONF3", "FC_AVICONF0", "FC_AVICONF1", "FC_AVICONF2", "FC_AVIVID",
+                      "FC_DATAUTO3", "FC_PRCONF", "FC_DBGFORCE"],
+    "PHYCONFIGURATION": ["PHY_CONF0", "PHY_TST0", "PHY_STAT0", "PHY_I2CM_SLAVE", "PHY_I2CM_ADDRESS",
+                         "PHY_I2CM_DATAO_1", "PHY_I2CM_DATAO_0", "PHY_I2CM_OPERATION",
+                         "PHY_I2CM_INT", "PHY_I2CM_CTLINT"],
+    "MAINCONTROLLER": ["MC_CLKDIS", "MC_SWRSTZREQ_1", "MC_FLOWCTRL", "MC_PHYRSTZ", "MC_LOCKONCLOCK_1"],
+    "COLORSPACECONVERTER": ["CSC_CFG", "CSC_SCALE", "CSC_COEF_A1_MSB", "CSC_COEF_B1_MSB", "CSC_COEF_C1_MSB"],
+}
+
+DW_HDMI_PINNED = {
     "PERI_IDENTIFICATION.h": "4a3f98e3a3748d494f9deaa563a32c0cf33db8563658559c4c45d6c640528616",
+    "PERI_INTERRUPT.h": "9ba27033e9ba624e4cd69d24679f2ba049ab2d804473002c4775dc127141dbd3",
     "PERI_VIDEOSAMPLER.h": "cd35003107907e3b807b3106aac2da33e00b818b78af9abbb27b86b5a2020573",
     "PERI_VIDEOPACKETIZER.h": "3440f5f10bff103896ce4b7dbde90543a1bf680370eab82164b4f4778fd2965f",
     "PERI_FRAMECOMPOSER.h": "71b90cd239f3096abfd98f1a051f8ccb371ec0415057b5a7a890ca5d44e9fb84",
     "PERI_PHYCONFIGURATION.h": "43f24f597ffb43a41f370f60de37b49f419da62c1e0e427634e2da11cccd14c3",
     "PERI_MAINCONTROLLER.h": "0b47effe17391cb764cbb056fbfde19d292d7c2b1f17c217c91488eccac37884",
-    "PERI_MIPI_DSI.h": "94fceb991685e5a7607789ef28fb9e2f537bdd7287fbdb8b0f5e522c5db62c46",
+    "PERI_COLORSPACECONVERTER.h": "6b6870f5142c85f867c71715ee094b64fe8b6234709472d92a5274ce49050621",
 }
 
 # The i.MX 95 display (soc::imx95::dpu, driver/docs/imx95-display.md): one
@@ -191,6 +211,8 @@ IMX95_PINNED = {
 # fields' unit prefix)
 SOCS = {
     "imx8mp": ("i.MX 8M Plus", PERIPH_DIR, BLOCKS, PINNED, False),
+    "dw_hdmi_tx": ("DesignWare HDMI TX controller (i.MX 8M Plus)", PERIPH_DIR, DW_HDMI_BLOCKS, DW_HDMI_PINNED,
+                   False),
     "imx95": ("i.MX 95", "mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph", IMX95_BLOCKS, IMX95_PINNED, True),
 }
 
