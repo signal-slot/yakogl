@@ -535,3 +535,110 @@ impl Tx<'_, '_, '_, '_> {
         Ok(Val { def, swz: [0, 1, 2, 3] })
     }
 }
+
+/// A copy of a whole element of a structure uniform array read at a
+/// run-time index into a local structure (`Light light = u_lights[ndx];`,
+/// dEQP-GLES2 light_amount.*): the front end stores each leaf of the
+/// element in turn, each a select among the element's rows (one level,
+/// the same index read by every select). GLSL keeps one copy of the
+/// element's dereference (glsl_to_nir.cpp:1903-1913), its index evaluated
+/// once (:2916-2929); aggregates.rs `Tx::whole_store` makes it.
+/// The reads of slot 0's select, `None` for a copy of any other form:
+/// `stores` the copy's stores in order, `fields` the local structure's
+/// field names, each field one leaf of one slot.
+pub(super) fn element_copy(m: &Module<'_>, stores: &[ValueId], fields: &[&str]) -> Option<StructReads> {
+    if stores.len() != fields.len() || stores.is_empty() {
+        return None;
+    }
+    let mut first: Option<StructReads> = None;
+    for (k, s) in stores.iter().enumerate() {
+        let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return None };
+        if m.origin_of(src.val) != Some(Origin::Index) || src.swizzle != [0, 1, 2, 3] {
+            return None;
+        }
+        let r = struct_reads(m, src.val)?;
+        if r.levels != 1 || r.n_spare != 0 || r.elem.is_some() || r.place[0] != 0 {
+            return None;
+        }
+        /* the row of element 0's field `k` */
+        let name = m.uniforms[r.u].name;
+        let root = struct_root(name)?;
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        let n = links(&name[root.len()..], &mut l)?;
+        if n != 2 || !same(l[0], Link::Elem(0)) || !same(l[1], Link::Field(fields[k])) {
+            return None;
+        }
+        match &first {
+            None => first = Some(r),
+            Some(f) => {
+                let f0 = m.uniforms[f.u].name;
+                if struct_root(f0) != Some(root) || !same_index(m, r.index[0], f.index[0], 0) || r.len[0] != f.len[0] {
+                    return None;
+                }
+            }
+        }
+    }
+    first
+}
+
+/// [`element_copy`]'s reads marked: each select's leaves, compares and
+/// selects, and the select itself, not made ([`Chain::Inner`]); the index
+/// made once at the copy, as slot 0's select's ([`index_tree`] of slot
+/// 0's select), the other selects' copies of it not made
+/// ([`spare_tree`]).
+pub(super) fn mark_element_copy(
+    m: &Module<'_>,
+    uses: &mut [u16],
+    chain: &mut [Chain],
+    stores: &[ValueId],
+) -> Result<(), PassError> {
+    let bad = || shape("a copy of a structure uniform's element whose values are read for something else too");
+    let one = |uses: &[u16], x: ValueId| uses.get(x.0 as usize) == Some(&1);
+    let mut eqs = 0u16;
+    let mut root0 = None;
+    let mut index = None;
+    for s in stores {
+        let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(bad()) };
+        let r = struct_reads(m, src.val).ok_or_else(bad)?;
+        if !one(uses, src.val)
+            || chain[src.val.0 as usize] != Chain::No
+            || r.leaves[..r.n].iter().any(|e| !one(uses, e.val) || chain[e.val.0 as usize] != Chain::No)
+            || r.inner[..r.n_inner].iter().any(|&x| !one(uses, x))
+        {
+            return Err(bad());
+        }
+        for e in &r.leaves[..r.n] {
+            chain[e.val.0 as usize] = Chain::Inner;
+        }
+        for &x in &r.inner[..r.n_inner] {
+            chain[x.0 as usize] = Chain::Inner;
+        }
+        chain[src.val.0 as usize] = Chain::Inner;
+        root0.get_or_insert(src.val);
+        let x = *index.get_or_insert(r.index[0].val);
+        /* another select's copy of the index (the same variable read
+         * again, [`same_index`]): not made */
+        if r.index[0].val == x {
+            eqs = eqs.saturating_add(r.eqs[0]);
+        } else {
+            spare_tree(m, uses, chain, r.index[0].val, r.eqs[0])?;
+        }
+    }
+    let (Some(root0), Some(index)) = (root0, index) else { return Err(bad()) };
+    index_tree(m, uses, chain, index, eqs, root0)
+}
+
+impl Tx<'_, '_, '_, '_> {
+    /// The dereference of the element at a run-time index of
+    /// [`element_copy`]'s reads `r` (slot 0's select `root`): the index's
+    /// values made at its place (aggregates.rs `Tx::dynamic_index`), then
+    /// `deref_var` and `deref_array`.
+    pub(super) fn struct_element_deref(&mut self, root: ValueId, r: &StructReads) -> Result<DefId, PassError> {
+        let i = self.dynamic_index(root, r.index[0])?;
+        let var = self.struct_uniform_var(r.u)?;
+        let d = self.b.deref_var(var)?;
+        let x = self.b.sh.deref_array_create(d, i)?;
+        self.b.insert(x)?;
+        Ok(self.b.sh.instr(x).def)
+    }
+}

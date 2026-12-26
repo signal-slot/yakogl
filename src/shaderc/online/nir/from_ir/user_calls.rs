@@ -751,7 +751,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     let slot = u8::try_from(j).map_err(|_| shape("a parameter of more than 255 slots"))?;
                     let x = e.map[store as usize] as usize;
                     e.origin.as_mut_slice()[x] =
-                        Origin::Whole { slot, rhs: crate::shaderc::online::ir::MatRhs::Variable };
+                        Origin::Whole { slot, rhs: crate::shaderc::online::ir::MatRhs::Variable, konst: false };
                 }
             }
         }

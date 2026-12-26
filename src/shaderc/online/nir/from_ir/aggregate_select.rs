@@ -63,7 +63,7 @@ fn graft_of(m: &Module<'_>, first: u32, n: u32) -> Result<Option<Graft>, PassErr
         let v = ValueId(i as u32);
         match *op {
             Op::StoreLocal { local, .. } if of(local) => match m.origin_of(v) {
-                Some(Origin::Whole { slot: 0, rhs }) => {
+                Some(Origin::Whole { slot: 0, rhs, .. }) => {
                     assigned += 1;
                     whole0 = Some((v, rhs));
                 }
@@ -71,7 +71,7 @@ fn graft_of(m: &Module<'_>, first: u32, n: u32) -> Result<Option<Graft>, PassErr
                 _ => assigned += 1,
             },
             Op::StoreLocal { src, .. }
-                if matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Variable }))
+                if matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Variable, .. }))
                     && matches!(m.def(src.val), Some(&Op::LoadLocal { local, .. }) if of(local)) =>
             {
                 copies += 1;

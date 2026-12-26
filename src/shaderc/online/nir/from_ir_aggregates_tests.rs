@@ -1346,7 +1346,9 @@ fn global_matrix_reads_glsl_folds_are_refused_by_name() {
     }
 }
 
-/// The structure shapes not built are refused by name.
+/// The structure shapes not built are refused by name. (A constructor of
+/// constants, `S s = S(1.0, vec2(2.0));`, is taken:
+/// tests/mali_snir_aggconst.rs.)
 #[test]
 fn structure_shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| {
@@ -1364,7 +1366,6 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             "S s = S(a_pos.x, a_pos.yz); float k = 0.0; if (u_i > 0) k = 1.0; S t; t = s; v_c = vec4(t.a, k, 0.0, 0.0);",
             "a structure assigned whole once and copied whole once after control flow",
         ),
-        ("S s = S(1.0, vec2(2.0)); v_c = vec4(s.a);", "a structure constructor of constants"),
         (
             "N n = N(a_pos.w, S(a_pos.x, a_pos.yz)); v_c = vec4(n.c, n.s.a, 0.0, 0.0);",
             "a structure constructor whose last argument is a structure",
