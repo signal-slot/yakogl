@@ -26,6 +26,13 @@
 //! every draw (`frame::upload_program_cached`), so those two arenas keep a
 //! copy (`backend.rs`, `slot_arenas`; issue #25325).
 //!
+//! An arena may also compose in the CPU's cached memory
+//! ([`Arena::with_stage`]): the blocks allocated from then on are written
+//! there and [`Arena::commit`] copies them out in one pass of wide stores.
+//! A descriptor is zero-filled and then written field group by field group;
+//! on uncached memory each of those is a store to DRAM, and most bytes are
+//! stored twice.
+//!
 //! [`Arena::reset`] gives the whole arena back. It is safe only when the GPU
 //! no longer reads anything in it: today no frame is ever submitted
 //! (`backend.rs`, "no submit path yet"); the submit path must reset only
@@ -82,6 +89,38 @@ pub struct Block {
     pub len: usize,
 }
 
+/// The cached memory an arena composes in ([`Arena::with_stage`]): it holds
+/// the arena's bytes from `start` to the top, which its memory gets at the
+/// next [`Arena::commit`]. A block is on one side of `start`, never across.
+struct Stage<'m> {
+    buf: &'m mut [u8],
+    start: usize,
+}
+
+/// Copy `from` to `to`, sixteen bytes a store where `to` is so aligned. The
+/// target's `memcpy` stores eight at a time (compiler_builtins), and the GPU
+/// memory `to` is uncached: a store is a bus write unless the core gathers
+/// it with its neighbours.
+fn copy_wide(to: &mut [u8], from: &[u8]) {
+    let n = to.len().min(from.len());
+    let head = to.as_ptr().align_offset(16).min(n);
+    to[..head].copy_from_slice(&from[..head]);
+    let words = (n - head) / 16;
+    for i in 0..words {
+        let at = head + 16 * i;
+        // SAFETY: `at + 16 <= n`, within both slices, which cannot overlap
+        // (one is borrowed mutably); `to` is 16-byte aligned at `head`, and
+        // the read asks no alignment. Volatile, so that the loop stays these
+        // stores and is not made a call of `memcpy` again.
+        unsafe {
+            let w = from.as_ptr().add(at).cast::<u128>().read_unaligned();
+            to.as_mut_ptr().add(at).cast::<u128>().write_volatile(w);
+        }
+    }
+    let tail = head + 16 * words;
+    to[tail..n].copy_from_slice(&from[tail..n]);
+}
+
 /// A bump arena (see the module documentation).
 pub struct Arena<'m> {
     label: &'static str,
@@ -89,6 +128,8 @@ pub struct Arena<'m> {
     mem: &'m mut [u8],
     /// The CPU-side copy of `mem` ([`Arena::with_copy`]), as long as `mem`.
     copy: Option<&'m mut [u8]>,
+    /// The cached memory new blocks are composed in ([`Arena::with_stage`]).
+    stage: Option<Stage<'m>>,
     top: usize,
     high_water: usize,
 }
@@ -100,7 +141,7 @@ impl<'m> Arena<'m> {
         if (len as u64).checked_add(base).is_none() {
             return Err(ArenaError::BadBase { label, base, len });
         }
-        Ok(Arena { label, base, mem, copy: None, top: 0, high_water: 0 })
+        Ok(Arena { label, base, mem, copy: None, stage: None, top: 0, high_water: 0 })
     }
 
     /// A zero-filled block of `len` bytes whose GPU address is a multiple of
@@ -108,7 +149,10 @@ impl<'m> Arena<'m> {
     pub fn alloc(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
         let b = self.reserve(len, align)?;
         let (start, end) = (b.offset, b.offset + b.len);
-        self.mem[start..end].fill(0);
+        match self.stage.as_mut().filter(|s| start >= s.start) {
+            Some(s) => s.buf[start - s.start..end - s.start].fill(0),
+            None => self.mem[start..end].fill(0),
+        }
         if let Some(c) = self.copy.as_deref_mut() {
             c[start..end].fill(0);
         }
@@ -131,6 +175,19 @@ impl<'m> Arena<'m> {
         if end > self.mem.len() {
             return Err(full);
         }
+        /* a block past the stage's end: what is composed goes out and the
+         * stage starts again at the block; one longer than the stage is
+         * written in the memory itself */
+        if self.stage.as_ref().is_some_and(|s| end - s.start > s.buf.len()) {
+            self.commit();
+            if let Some(s) = self.stage.as_mut() {
+                s.start = if len <= s.buf.len() { start } else { end };
+            }
+        }
+        /* the padding goes out with the blocks around it */
+        if let Some(s) = self.stage.as_mut().filter(|s| self.top >= s.start) {
+            s.buf[self.top - s.start..start - s.start].fill(0);
+        }
         self.top = end;
         self.high_water = self.high_water.max(end);
         Ok(Block { offset: start, gpu: self.base + start as u64, len })
@@ -149,42 +206,82 @@ impl<'m> Arena<'m> {
     /// Refuse a block that is not an allocated range of this arena: its GPU
     /// address is this arena's base plus its offset, and the range lies
     /// below the top.
+    #[inline]
     fn own(&self, block: Block) -> Result<(), ArenaError> {
-        let foreign =
-            ArenaError::ForeignBlock { label: self.label, offset: block.offset, len: block.len, gpu: block.gpu };
-        let end = block.offset.checked_add(block.len).ok_or(foreign)?;
-        if block.gpu != self.base.wrapping_add(block.offset as u64) || end > self.top {
-            return Err(foreign);
+        let inside = block.offset.checked_add(block.len).is_some_and(|end| end <= self.top);
+        if !inside || block.gpu != self.base.wrapping_add(block.offset as u64) {
+            return Err(self.foreign(block));
         }
         Ok(())
     }
 
+    #[cold]
+    fn foreign(&self, block: Block) -> ArenaError {
+        ArenaError::ForeignBlock { label: self.label, offset: block.offset, len: block.len, gpu: block.gpu }
+    }
+
+    #[cold]
+    fn out_of_block(&self, at: usize, len: usize, block_len: usize) -> ArenaError {
+        ArenaError::OutOfBlock { label: self.label, at, len, block_len }
+    }
+
     /// Write `bytes` at `at` within `block`.
+    #[inline]
     pub fn write(&mut self, block: Block, at: usize, bytes: &[u8]) -> Result<(), ArenaError> {
         self.own(block)?;
-        let label = self.label;
-        let oob = ArenaError::OutOfBlock { label, at, len: bytes.len(), block_len: block.len };
-        let end = at.checked_add(bytes.len()).ok_or(oob)?;
-        if end > block.len {
-            return Err(oob);
+        if at.checked_add(bytes.len()).is_none_or(|end| end > block.len) {
+            return Err(self.out_of_block(at, bytes.len(), block.len));
         }
         let start = block.offset + at;
-        self.mem[start..start + bytes.len()].copy_from_slice(bytes);
+        match self.stage.as_mut().filter(|s| block.offset >= s.start) {
+            Some(s) => s.buf[start - s.start..start - s.start + bytes.len()].copy_from_slice(bytes),
+            None => copy_wide(&mut self.mem[start..start + bytes.len()], bytes),
+        }
         if let Some(c) = self.copy.as_deref_mut() {
             c[start..start + bytes.len()].copy_from_slice(bytes);
         }
         Ok(())
     }
 
+    /// [`Arena::alloc`], the block's little-endian words then given by
+    /// `fill`, which finds them zero: for a block made of many small values,
+    /// each of which would be an [`Arena::write`].
+    pub fn alloc_words(
+        &mut self,
+        words: usize,
+        align: u64,
+        fill: impl FnOnce(&mut [[u8; 4]]),
+    ) -> Result<Block, ArenaError> {
+        let b = self.alloc(4 * words, align)?;
+        let (start, end) = (b.offset, b.offset + b.len);
+        let staged = self.stage.as_mut().filter(|s| start >= s.start);
+        let place = match (staged, self.copy.as_deref_mut()) {
+            (Some(s), _) => &mut s.buf[start - s.start..end - s.start],
+            (None, Some(c)) => &mut c[start..end],
+            (None, None) => &mut self.mem[start..end],
+        };
+        fill(place.as_chunks_mut::<4>().0);
+        match (self.stage.as_ref().filter(|s| start >= s.start), self.copy.as_deref_mut()) {
+            (Some(s), Some(c)) => c[start..end].copy_from_slice(&s.buf[start - s.start..end - s.start]),
+            (None, Some(c)) => copy_wide(&mut self.mem[start..end], &c[start..end]),
+            (_, None) => {}
+        }
+        Ok(b)
+    }
+
     /// The bytes of a block, as written: from the CPU-side copy when the
     /// arena keeps one, never read back from the GPU memory then.
     pub fn bytes(&self, block: Block) -> Result<&[u8], ArenaError> {
         self.own(block)?;
+        if let Some(s) = self.stage.as_ref().filter(|s| block.offset >= s.start) {
+            return Ok(&s.buf[block.offset - s.start..block.offset - s.start + block.len]);
+        }
         Ok(&self.held()[block.offset..block.offset + block.len])
     }
 
     /// Everything allocated so far, from the first byte (from the copy, as
-    /// [`Arena::bytes`]).
+    /// [`Arena::bytes`]). Of an arena with a stage, after its
+    /// [`Arena::commit`].
     pub fn used(&self) -> &[u8] {
         &self.held()[..self.top]
     }
@@ -209,6 +306,27 @@ impl<'m> Arena<'m> {
         Ok(self)
     }
 
+    /// The arena with `stage`, cached memory of the owner's, to compose in:
+    /// the blocks allocated from here on are written there, and reach the
+    /// arena's memory at [`Arena::commit`], which the owner calls before the
+    /// GPU, or another arena over the same memory, reads them. What `stage`
+    /// holds does not matter. A block below the top is written in place.
+    pub fn with_stage(mut self, stage: &'m mut [u8]) -> Self {
+        self.stage = Some(Stage { buf: stage, start: self.top });
+        self
+    }
+
+    /// Copy what was composed in the stage out to the arena's memory
+    /// ([`Arena::with_stage`]); nothing without one.
+    pub fn commit(&mut self) {
+        if let Some(s) = self.stage.as_mut() {
+            if s.start < self.top {
+                copy_wide(&mut self.mem[s.start..self.top], &s.buf[..self.top - s.start]);
+            }
+            s.start = self.top;
+        }
+    }
+
     /// The GPU address of the first byte.
     pub fn base(&self) -> u64 {
         self.base
@@ -230,7 +348,7 @@ impl<'m> Arena<'m> {
 
     /// Give every block back (see the module documentation for when).
     pub fn reset(&mut self) {
-        self.top = 0;
+        self.rewind(0);
     }
 
     /// The first free byte: what [`Arena::rewind`] and [`Arena::resume`]
@@ -244,6 +362,9 @@ impl<'m> Arena<'m> {
     /// ignored; nothing is ever given back twice.
     pub fn rewind(&mut self, top: usize) {
         self.top = self.top.min(top);
+        if let Some(s) = self.stage.as_mut() {
+            s.start = s.start.min(self.top);
+        }
     }
 
     /// The arena over `mem` again, with the blocks below `top` kept: a frame
@@ -453,6 +574,88 @@ mod tests {
         assert_eq!(a.high_water(), 60);
         a.reset();
         assert_eq!(a.alloc(64, 1).map(|b| b.offset), Ok(0));
+    }
+
+    /// An arena that composes in a stage gives the blocks, the bytes and,
+    /// after the commit, the memory of one that does not, whatever the
+    /// stage's length: blocks that end at it, pass it and are longer than
+    /// it, a block written after the ones behind it, and one below the top
+    /// the stage began at.
+    #[test]
+    fn a_stage_changes_no_byte() {
+        let run = |mem: &mut [u8], stage: Option<&mut [u8]>| {
+            let mut a = Arena::new("t", 0x1010, mem).expect("an arena");
+            let first = a.alloc(24, 16).expect("fits");
+            if let Some(s) = stage {
+                a = a.with_stage(s);
+            }
+            let mut blocks = vec![first];
+            for (i, &(len, align)) in
+                [(20, 64), (64, 64), (3, 1), (7, 16), (200, 64), (32, 32), (1, 1), (80, 16)].iter().enumerate()
+            {
+                let b = a.alloc(len, align).expect("fits");
+                let bytes: Vec<u8> = (0..len - 1).map(|k| (k + 16 * i) as u8).collect();
+                a.write(b, 1, &bytes).expect("inside");
+                assert_eq!(a.bytes(b).expect("own")[1..], bytes[..]);
+                /* a job's `Next`: a write into the block before */
+                a.write(blocks[i], 0, &[0xee]).expect("inside");
+                blocks.push(b);
+            }
+            /* a draw that is undone, then another in its place */
+            let top = a.top();
+            a.upload(&[9; 40], 64).expect("fits");
+            a.rewind(top);
+            blocks.push(a.upload(&[5; 33], 16).expect("fits"));
+            a.commit();
+            a.write(blocks[2], 0, &[0x77]).expect("inside");
+            (blocks, a.used().to_vec())
+        };
+        let want = run(&mut [0; 1024], None);
+        for n in [0, 1, 16, 63, 64, 80, 100, 256, 1024] {
+            assert_eq!(run(&mut [0; 1024], Some(&mut vec![0xa5; n])), want, "a stage of {n} bytes");
+        }
+    }
+
+    /// The words of a block filled at once are the ones written one by one,
+    /// with and without a stage and a copy.
+    #[test]
+    fn words_filled_at_once_are_the_words_written() {
+        for (staged, copied) in [(false, false), (true, false), (false, true), (true, true)] {
+            let (mut mem, mut stage, mut copy) = ([0xa5u8; 64], [0xa5u8; 64], [0u8; 64]);
+            let mut a = Arena::new("t", 0x1000, &mut mem).expect("an arena");
+            if copied {
+                a = a.with_copy(&mut copy).expect("as long");
+            }
+            if staged {
+                a = a.with_stage(&mut stage);
+            }
+            let b = a.alloc_words(4, 16, |w| {
+                w[0] = 0x0403_0201u32.to_le_bytes();
+                w[2] = 7u32.to_le_bytes();
+            });
+            let want = [1, 2, 3, 4, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0];
+            assert_eq!(a.bytes(b.expect("fits")).expect("own"), want);
+            a.commit();
+            assert_eq!(mem[..16], want);
+            assert!(!copied || copy[..16] == want);
+        }
+    }
+
+    /// Nothing composed is in the memory before the commit, and a rewind
+    /// below what was committed is written again.
+    #[test]
+    fn a_stage_goes_out_at_the_commit() {
+        let (mut mem, mut stage) = ([0u8; 256], [0u8; 128]);
+        let mut a = Arena::new("t", 0x1000, &mut mem).expect("an arena").with_stage(&mut stage);
+        let x = a.upload(&[1; 16], 16).expect("fits");
+        assert_eq!(a.used(), [0; 16]);
+        assert_eq!(a.bytes(x).expect("own"), [1; 16]);
+        a.commit();
+        assert_eq!(a.used(), [1; 16]);
+        a.rewind(4);
+        a.upload(&[2; 8], 4).expect("fits");
+        a.commit();
+        assert_eq!(a.used(), [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2]);
     }
 
     /// A block of another arena, a forged one and one from before a reset

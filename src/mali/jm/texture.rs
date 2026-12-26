@@ -30,6 +30,7 @@ use super::super::draw::{flip_compare, SampledTexture, TexelLayout, SEAMLESS_CUB
 use super::super::frame::FrameError;
 use super::super::genxml::shared::{Func, WrapMode};
 use super::super::genxml::v7::{Format, Sampler, SurfaceWithStride, Texture, TextureDimension, TextureLayout};
+use super::packed::Packed;
 
 /// A texture the builder does not build yet: 2D arrays and 3D textures
 /// (ES 3.0).
@@ -145,9 +146,14 @@ pub fn surface(t: &SampledTexture, face: u32, l: u32) -> SurfaceWithStride {
 /// and the samplers, sampler i of texture i; with no texture, no texture
 /// table and Mesa's one workaround sampler at its defaults
 /// (`panfrost_upload_wa_sampler`, pan_cmdstream.c:2013-2020).
-pub fn stage_tables(desc: &mut Arena, textures: &[SampledTexture]) -> Result<(Option<Block>, Block), FrameError> {
+pub fn stage_tables(
+    desc: &mut Arena,
+    packed: &mut Packed,
+    textures: &[SampledTexture],
+) -> Result<(Option<Block>, Block), FrameError> {
     if textures.is_empty() {
-        return Ok((None, desc.upload(&Sampler::default().pack()?, Sampler::ALIGN as u64)?));
+        let none = packed.sampler.get(&Sampler::default(), Sampler::pack)?;
+        return Ok((None, desc.upload(&none, Sampler::ALIGN as u64)?));
     }
     for t in textures {
         if !blocks_agree(t) {
@@ -171,7 +177,7 @@ pub fn stage_tables(desc: &mut Arena, textures: &[SampledTexture]) -> Result<(Op
     }
     let samplers = desc.alloc(Sampler::LENGTH * textures.len(), Sampler::ALIGN as u64)?;
     for (i, t) in textures.iter().enumerate() {
-        desc.write(samplers, i * Sampler::LENGTH, &sampler(t).pack()?)?;
+        desc.write(samplers, i * Sampler::LENGTH, &packed.sampler.get(&sampler(t), Sampler::pack)?)?;
     }
     Ok((Some(table), samplers))
 }
@@ -183,6 +189,7 @@ mod tests {
     };
     use super::super::super::frame::FrameError;
     use super::super::super::genxml::shared::{MipmapMode, WrapMode};
+    use super::super::packed::Packed;
     use super::{format_word, stage_tables, INVALID_TEXTURE_BLOCKS, NOT_BUILT_TEXTURE_KIND};
     use crate::mali::arena::Arena;
     use crate::mali::genxml::{v10, v7};
@@ -252,7 +259,7 @@ mod tests {
         let mut mem = vec![0u8; 1 << 14];
         let mut desc = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
         let t = SampledTexture { width: 16, height: 16, ..etc1(6) };
-        let (table, _) = stage_tables(&mut desc, &[t]).unwrap();
+        let (table, _) = stage_tables(&mut desc, &mut Packed::default(), &[t]).unwrap();
         let table = table.expect("a texture table");
         let tex = v7::Texture::unpack(desc.bytes(table).unwrap()[..v7::Texture::LENGTH].try_into().unwrap()).unwrap();
         assert_eq!(tex.dimension, v7::TextureDimension::CUBE);
@@ -292,11 +299,20 @@ mod tests {
         let mut mem = vec![0u8; 1 << 14];
         let mut desc = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
         let bad = SampledTexture { block_bytes: 16, ..etc1(1) };
-        assert!(matches!(stage_tables(&mut desc, &[bad]), Err(FrameError::Invalid(INVALID_TEXTURE_BLOCKS))));
+        assert!(matches!(
+            stage_tables(&mut desc, &mut Packed::default(), &[bad]),
+            Err(FrameError::Invalid(INVALID_TEXTURE_BLOCKS))
+        ));
         let texels_with_bytes = SampledTexture { layout: TexelLayout::Texel32, ..etc1(1) };
-        assert!(matches!(stage_tables(&mut desc, &[texels_with_bytes]), Err(FrameError::Invalid(_))));
+        assert!(matches!(
+            stage_tables(&mut desc, &mut Packed::default(), &[texels_with_bytes]),
+            Err(FrameError::Invalid(_))
+        ));
         for t in [SampledTexture { array: true, ..etc1(3) }, SampledTexture { volume: true, ..etc1(3) }] {
-            assert!(matches!(stage_tables(&mut desc, &[t]), Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND))));
+            assert!(matches!(
+                stage_tables(&mut desc, &mut Packed::default(), &[t]),
+                Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND))
+            ));
         }
         assert!(NOT_BUILT_TEXTURE_KIND.contains("2D array and 3D") && !NOT_BUILT_TEXTURE_KIND.contains("block"));
     }
