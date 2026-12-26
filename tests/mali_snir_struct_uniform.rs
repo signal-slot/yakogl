@@ -115,17 +115,20 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
 ];
 
-/// The stops of the programs the path still refuses.
-const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
-const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
+/// The stop of the programs the path still refuses: the vectorizer's
+/// table of a block's memory accesses (a fixed size). rnd3, rnd23 and
+/// rnd79 stop there since their samplers in nested arrays of structures
+/// are linked (tests/mali_snir_sampler_aoa.rs).
+const VECTORIZER_ACCESSES: &str = "more than 256 memory accesses in a block";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
-    /* u_var0.m0[k].m2 a sampler array inside an array of structures */
-    ("deqp_snir_suni_rnd3", SAMPLER_ARRAY_IN_STRUCT_ARRAY),
-    /* a sampler in an array of structures inside an array of structures */
-    ("deqp_snir_suni_rnd23", SAMPLER_IN_NESTED_ARRAYS),
-    ("deqp_snir_suni_rnd79", SAMPLER_IN_NESTED_ARRAYS),
+    /* a sampler array inside an array of structures, linked */
+    ("deqp_snir_suni_rnd3", VECTORIZER_ACCESSES),
+    /* a sampler in an array of structures inside an array of structures,
+     * linked */
+    ("deqp_snir_suni_rnd23", VECTORIZER_ACCESSES),
+    ("deqp_snir_suni_rnd79", VECTORIZER_ACCESSES),
     /* rnd24 and rnd41 (a structure's sampler the stage does not look
      * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
 ];
