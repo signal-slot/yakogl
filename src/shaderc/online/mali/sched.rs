@@ -678,7 +678,7 @@ pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
 
 /// `bi_pressure_schedule` (:278-293): each block, with its live-out set.
 pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
-    if p.n > MAX_INSTRS || p.cap.over || p.cap_words.over {
+    if p.cap.over || p.cap_words.over {
         return Err(MaliError::Defect(super::Defect::ScheduleTable));
     }
     let live_out = liveness_ssa(p, scratch)?;

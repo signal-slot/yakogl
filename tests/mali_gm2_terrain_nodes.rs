@@ -18,9 +18,10 @@
 //!
 //! Both compile paths refuse the over-long walk, each with its own message
 //! (`TOO_MANY`, chosen by `cfg(mali_snir)`): the old walks say "more than
-//! 2048 IR values (or 1536 instructions", the shader NIR path says "a
-//! program longer than the back end's 1536-instruction table is not lowered
-//! yet". The pin holds that it is refused with the path's own text.
+//! 2048 IR values (or 1536 instructions", the shader NIR path, whose BIR
+//! instruction table grows in the scratch arena (bir.rs `Prog::new_in`),
+//! says "the scratch arena ran out". The pin holds that it is refused with
+//! the path's own text.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_nodes
@@ -45,9 +46,10 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
 /// the IR values or the node table full.
 #[cfg(not(mali_snir))]
 const TOO_MANY: &str = "more than 2048 IR values (or 1536 instructions";
-/// The shader NIR path's own text for the same capacity refusal.
+/// The shader NIR path's own text for the same capacity refusal: its
+/// instruction table has no fixed length, the compile's scratch arena does.
 #[cfg(mali_snir)]
-const TOO_MANY: &str = "a program longer than the back end's 1536-instruction table is not lowered yet";
+const TOO_MANY: &str = "the scratch arena ran out";
 
 const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump vec4 x;\n\
                   void main(void)\n{\n    x = a_x;\n    gl_Position = a_pos;\n}\n";

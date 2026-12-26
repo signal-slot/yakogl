@@ -89,6 +89,7 @@ impl From<bir::Full> for MaliError {
     fn from(f: bir::Full) -> MaliError {
         match f {
             bir::Full::Instrs => MaliError::InstrTableFull,
+            bir::Full::Scratch => MaliError::OutOfScratch,
             bir::Full::Values => MaliError::ValueTableFull,
             bir::Full::Blocks => MaliError::BlockTableFull,
         }
@@ -324,7 +325,8 @@ pub enum Table {
     Locals,
     /// The vertex program's NIR instructions (nir.rs `MAX_NODES`).
     NirNodes,
-    /// One program's BIR instructions (bir.rs `MAX_INSTRS`).
+    /// One program's BIR instructions (bir.rs `MAX_INSTRS`, the table a
+    /// program starts with; it grows in the scratch arena past it).
     Instrs,
     /// One program's SSA values (bir.rs `MAX_NODES`).
     Values,
@@ -637,9 +639,8 @@ pub struct StageCode<'s> {
     nsamplers: usize,
 }
 
-fn prog<'s>(scratch: &Arena<'s>) -> Result<Prog<'s>, MaliError> {
-    let ins = scratch.alloc_filled(bir::MAX_INSTRS, Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
-    Ok(Prog::new(ins))
+fn prog<'s>(scratch: &'s Arena<'s>) -> Result<Prog<'s>, MaliError> {
+    Ok(Prog::new_in(scratch)?)
 }
 
 /// The width of a fragment shader's float values. Mesa takes it from GLSL
