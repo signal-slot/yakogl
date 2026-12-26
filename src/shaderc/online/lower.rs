@@ -10394,6 +10394,12 @@ impl<'a> Lower<'_, 'a> {
     }
 
     fn mark_columns(&mut self, n: u8, rhs: Option<ExprId>) {
+        /* `+x` is `x` in GLSL IR (ast_to_hir.cpp `ast_plus`: `result =
+         * op[0]`), so `m = +a` is the copy `m = a` */
+        let mut rhs = rhs;
+        while let Some(Expr::Unary(UnOp::Plus, x)) = rhs.map(|e| *self.ast.expr(e)) {
+            rhs = Some(x);
+        }
         let kind = match rhs.map(|e| *self.ast.expr(e)) {
             Some(Expr::Ident(_)) => ir::MatRhs::Variable,
             Some(Expr::Call { name, .. }) if super::sema::constructor_type(name, self.ast.es3).is_some() => {
