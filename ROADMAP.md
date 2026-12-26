@@ -241,5 +241,30 @@ slices `tools/cts/log/2026-11-mp2-*-p9/`, `docs/notes/stm32mp257f-dk-p9.md`),
 P10 (`docs/notes/stm32mp257f-dk-p10.md`) and glmark2
 (`docs/notes/stm32mp257f-dk-glmark2.md`).
 
+NXP i.MX 8M Nano EVK (8MNANOD4-EVK, `imx8mn`; i.MX8MNano Quad, 4x
+Cortex-A53, 2 GiB DDR4, Vivante GC7000UL revision 0x6203 customer 0x4 as read
+on the board; issue #7): what the board is and how it was read are in
+`docs/notes/pre-study-imx8mn-evk.md`, its differences from the i.MX 8M Plus
+in `docs/notes/imx8mn-soc-vs-imx8mp.md`. Its GPU back end is the existing
+Vivante one, selected by the one Cargo feature `vivante-imx8mn` (profile
+`GC7000UL_IMX8MN`, pinned by `tests/vivante_imx8mn_profile.rs`). The
+hardware differs from the i.MX8MP's GC7000UL in the ids and four feature bits
+the back end does not read; each difference and its evidence are in
+`docs/notes/imx8mn-gc-differences.md`, which also lists the behaviours still
+to be measured. The runner is `tools/board.sh imx8mn` (serial console only;
+`tools/board/imx8mn.sh`), the standalone boot is the i.MX 8M Nano section of
+`docs/standalone-boot.md`, and the display path is in
+`docs/notes/imx8mn-display-path.md`. The board's added target, which is the
+owner's: the final product's picture is 800x800 on Waveshare's round
+3.4-inch HDMI panel, through the board's one MIPI-DSI to ADV7535 HDMI output.
+The criterion above stays as it is for this board; the 800x800 picture is
+added to it. What was found so far (the panel's timing, the path's mode
+limits, what the HDMI path accepted on the board) is in
+`docs/notes/imx8mn-display-800x800.md`. What is in place and what is not is
+read from the records, not written here: `python3 -I tools/cts/slices.py
+state --board imx8mn`. Stage 5 is not claimed for this board until its
+standalone boot, one whole dEQP-GLES2 tree with 0 Fail, the three
+benchmarks and the 800x800 picture each have their slice.
+
 The other candidate boards (#321, #327, #332, #336, #341) are issues only;
 the tree holds no board record for them.
