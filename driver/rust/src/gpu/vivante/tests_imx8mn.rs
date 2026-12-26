@@ -407,3 +407,69 @@ fn the_selection_follows_the_imx8mn_feature() {
         assert_eq!(m.writes(), direct.writes());
     }
 }
+
+/// The board layer's entry (`ffi::yd_gc_power_on_imx8mn`, called by
+/// driver/zephyr/lib/board/imx8mn/gc_power_imx8mn.c): the same register
+/// sequence as the module's, the C mark callback called with its context
+/// and the step numbers in order, a zero SRC base meaning no reset pulse,
+/// and the report on the log.
+#[test]
+fn the_ffi_entry_runs_the_sequence_and_passes_the_marks() {
+    use core::ffi::c_void;
+
+    unsafe extern "C" fn record(ctx: *mut c_void, step: u32) {
+        // SAFETY: ctx is the test's Vec below.
+        unsafe { (*(ctx as *mut Vec<u32>)).push(step) }
+    }
+
+    let direct = cold();
+    run(&direct, &TestEnv::default(), true).unwrap();
+    let m = cold();
+    let e = TestEnv::default();
+    let mut marks: Vec<u32> = Vec::new();
+    // SAFETY: `record` takes the Vec passed as ctx.
+    let rc = unsafe {
+        crate::ffi::gc_power_on_imx8mn(
+            &m,
+            m.base(CCM),
+            m.base(GPC),
+            m.base(SRC),
+            &e,
+            Some(record),
+            &mut marks as *mut Vec<u32> as *mut c_void,
+        )
+    };
+    assert_eq!(rc, 0);
+    assert_eq!(m.writes(), direct.writes());
+    assert_eq!(marks, [step::ROOTS, step::GATES, step::DOMAIN, step::RESET, step::HANDSHAKE, step::SETTLE]);
+    assert!(e
+        .lines
+        .borrow()
+        .iter()
+        .any(|l| l.0 == Level::Inf && l.1.contains("imx8mn gpu power") && l.1.contains("reset true")));
+
+    // src 0: no pulse, no RESET mark; a null mark is allowed
+    let m = cold();
+    // SAFETY: no mark.
+    let rc =
+        unsafe { crate::ffi::gc_power_on_imx8mn(&m, m.base(CCM), m.base(GPC), 0, &e, None, core::ptr::null_mut()) };
+    assert_eq!(rc, 0);
+    assert!(!m.writes().iter().any(|x| x.0 == SRC));
+
+    // a stuck trigger is the errno
+    let m = cold();
+    m.0.borrow_mut().pup_stuck = true;
+    // SAFETY: no mark.
+    let rc = unsafe {
+        crate::ffi::gc_power_on_imx8mn(
+            &m,
+            m.base(CCM),
+            m.base(GPC),
+            m.base(SRC),
+            &TestEnv::default(),
+            None,
+            core::ptr::null_mut(),
+        )
+    };
+    assert_eq!(rc, -ETIMEDOUT);
+}

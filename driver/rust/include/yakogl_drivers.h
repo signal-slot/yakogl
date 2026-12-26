@@ -2969,6 +2969,13 @@ struct yd_gc_core;
  * GPC or the GPU. */
 int yd_gc_power_on(uintptr_t ccm, uintptr_t gpc, const struct yd_env *env,
 		   void (*mark)(void *ctx, uint32_t step), void *ctx);
+/* The i.MX 8M Nano's sequence (soc::imx8mn::gpu_power), for the board
+ * layer's gc_board_power_on (lib/board/imx8mn/gc_power_imx8mn.c); only in a
+ * crate built with the imx8mn feature. `src` is the mapped SRC block, 0 for
+ * no SRC_GPU_RCR pulse; `mark` (may be NULL) sees the 8M Nano's step numbers
+ * 1..6 (soc::imx8mn::gpu_power::step). */
+int yd_gc_power_on_imx8mn(uintptr_t ccm, uintptr_t gpc, uintptr_t src, const struct yd_env *env,
+			  void (*mark)(void *ctx, uint32_t step), void *ctx);
 int yd_gc_identify(uintptr_t regs, const struct yd_env *env, struct gc_identity *id);
 int yd_gc_reset(uintptr_t regs, const struct yd_env *env, const struct gc_identity *id);
 int yd_gc_hw_init(struct yd_gc_core *core, const struct yd_env *env);
