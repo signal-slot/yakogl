@@ -1422,6 +1422,8 @@ pub fn compile_program<'s>(
          * variant (`backend::v3d_rt_variant`); 0 at glLinkProgram */
         crate::shaderc::compile_rt_f32(),
         crate::shaderc::compile_rt_drop(),
+        /* and its alpha-to-coverage key; false at glLinkProgram */
+        crate::shaderc::compile_a2c(),
         scratch,
     )?;
     Ok((super::v3d_abi::program_shader(fs_stage, &prog, keep)?, names))

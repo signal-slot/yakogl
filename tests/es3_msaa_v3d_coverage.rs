@@ -13,12 +13,10 @@
 //! - (a) a 4x FBO, nothing enabled: msaa job, mask 0xf;
 //! - (b) GL_SAMPLE_COVERAGE, glSampleCoverage(0.5, false): mask 0b0011;
 //!   (0.5, true): mask 0b1100;
-//! - (c) GL_SAMPLE_ALPHA_TO_COVERAGE on a 4x FBO: the back end refuses by
-//!   name (-ENOTSUP, "alpha-to-coverage is not implemented"), no job is made
-//!   for the quad and the GL core answers GL_INVALID_OPERATION. The refusal
-//!   is the known gap src/v3d/state.rs `unsupported` documents; the test pins
-//!   it, and an `#[ignore]`d test states the expected result (the draw is
-//!   recorded) for the day it is implemented;
+//! - (c) GL_SAMPLE_ALPHA_TO_COVERAGE on a 4x FBO: drawn into the 4x job
+//!   with the full mask (the coverage is the fragment shader's,
+//!   src/v3d/backend.rs `a2c_key`; tests/es3_a2c_msaa_v3d.rs checks the
+//!   shader);
 //! - (d) the same draws into a 1x FBO: not an msaa job, mask 0xf, alpha to
 //!   coverage ignored and not refused (ES 3.0 4.1.3: no change unless
 //!   SAMPLE_BUFFERS is one).
@@ -786,37 +784,12 @@ fn alpha_to_coverage_off_on_a_4x_fbo_is_drawn() {
     });
 }
 
-/// Pins today's gap: alpha to coverage on a 4x FBO is refused by name. (One
-/// test: the back end logs the named line once per process.)
+/// Alpha to coverage on a 4x FBO: the V3D computes it in the fragment
+/// shader (Mesa's nir_to_vir.c SETMSF/FTOC; the back end's variant,
+/// src/v3d/backend.rs `a2c_key`), so the quad is drawn into the 4x job with
+/// the full pipeline mask; the coverage is the shader's (what the shader
+/// does is tests/es3_a2c_msaa_v3d.rs's).
 #[test]
-fn alpha_to_coverage_on_a_4x_fbo_is_refused_by_name_today() {
-    let _g = context();
-    with_reset(|| {
-        let _f = fbo(4, 8, 8);
-        // SAFETY: plain GL call.
-        unsafe { glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE) };
-        let (s, e) = draw_any(8, 8);
-        assert_eq!(e, GL_INVALID_OPERATION, "a backend gap is GL_INVALID_OPERATION: {:?}", s.log);
-        assert!(s.masks.is_empty(), "no draw reached the job builder: {:?}", s.masks);
-        let d = s.gl.iter().rev().find(|d| d.draws).expect("the draw reached the back end");
-        assert_eq!((d.samples, d.rc), (4, -yakogl::util::ENOTSUP), "{:?}", s.log);
-        assert!(
-            s.log.iter().any(|l| l == "yakogl/v3d: draw refused: alpha-to-coverage is not implemented"),
-            "{:?}",
-            s.log
-        );
-        /* the state is per draw: with the feature off again, the next quad is drawn */
-        // SAFETY: plain GL call.
-        unsafe { glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE) };
-        assert_eq!(drawn(8, 8), FOUR);
-    });
-}
-
-/// The expected result once the V3D computes alpha to coverage (Mesa does it
-/// in the fragment shader, nir_to_vir.c SETMSF/FTOC): the quad is drawn into
-/// the 4x job with the full mask.
-#[test]
-#[ignore = "V3D defect: alpha-to-coverage on a 4x target is refused (-ENOTSUP, src/v3d/state.rs unsupported); issue draft in the item report"]
 fn alpha_to_coverage_on_a_4x_fbo_is_drawn() {
     let _g = context();
     with_reset(|| {

@@ -205,7 +205,7 @@ compiled in a `gpu-v3d71` build because the feature implies `gpu-v3d`,
 | Function | Used for |
 |---|---|
 | `state::refusal` `state.rs:27` | first check of every draw (unknown colour format, sample count) |
-| `state::unsupported` `:53` | alpha-to-coverage, `out_shift`, second index list |
+| `state::unsupported` `:53` | `out_shift`, second index list (alpha-to-coverage: `table71.rs` refuses it itself, the 4.2 table draws it with a fragment-shader variant) |
 | `state::stencil_op` `:354` | GLES_SOP to the hardware stencil op (section 2.2) |
 | `state::colour_needs_quad` `:144` | not needed: clearplan71 decides it. It may be logged for comparison |
 | `state::zs_use` `:829` | not needed: fill71 marks the planes (`fill71.rs:817-819`) |

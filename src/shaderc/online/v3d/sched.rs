@@ -949,6 +949,10 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
      * read (ldtmu) only after the write that retires it (v3d_tex.c's
      * order: the config words, the coordinates with S last, then ldtmu). */
     let mut last_wrtmuc: Option<usize> = None;
+    /* The word of the last SETMSF: a TLB write or an MSF read goes in a
+     * later one (qpu_schedule.c:402-413, Mesa 26.2.1: SETMSF is a write of
+     * `last_tlb` and `last_setmsf`, which a TLB write and MSF depend on). */
+    let mut last_setmsf: Option<usize> = None;
     let mut last_tmu_write: Option<usize> = None;
     /* The word of the last write that ended a look-up's sequence: the next
      * look-up's configuration goes in a later word (Mesa: a wrtmuc reads
@@ -1140,6 +1144,16 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
                 at = at.max(w + 1);
             }
         }
+        if matches!(
+            op,
+            VOp::Add { dst: Dst::Tlb | Dst::Tlbu(_), .. }
+                | VOp::Mul { dst: Dst::Tlb | Dst::Tlbu(_), .. }
+                | VOp::Add { op: AddOp::Msf, .. }
+        ) {
+            if let Some(w) = last_setmsf {
+                at = at.max(w + 1);
+            }
+        }
         if matches!(op, VOp::Ldtmu { .. }) {
             at = at.max(last_tmu_write.ok_or(SchedError::LdtmuWithoutLookup(i))? + 1);
         }
@@ -1278,6 +1292,9 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
         }
         if matches!(op, VOp::Wrtmuc { .. }) {
             last_wrtmuc = Some(at);
+        }
+        if matches!(op, VOp::Setmsf { .. }) {
+            last_setmsf = Some(at);
         }
         if matches!(op, VOp::Mul { dst: Dst::Magic(_), .. }) {
             last_tmu_write = Some(at);

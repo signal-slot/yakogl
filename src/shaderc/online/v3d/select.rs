@@ -2409,6 +2409,16 @@ fn merge_exits<'a>(a: &Arena<'a>, ops: &mut AVec<'a, VOp>) -> Result<(), SelectE
     Ok(())
 }
 
+/// Does fragment shader `p` end with the alpha-to-coverage epilogue
+/// ([`select_fragment_keyed`])? Its `a2c` key is set and it writes a float
+/// render target 0 with an alpha (Mesa's `c->output_color_var[0]`,
+/// nir_to_vir.c:2055; ES 3.0 4.1.3 applies alpha to coverage only to a
+/// fixed- or floating-point draw buffer 0, and an output of fewer than
+/// four components has no alpha of its own to turn into coverage).
+pub fn a2c_applies(p: &Prepared<'_>) -> bool {
+    p.a2c && p.rt_mask & 1 != 0 && p.rt_int & 1 == 0 && p.rt_comps[0] >= 4
+}
+
 /// Select a fragment shader. `inputs` is [`super::prepare::fragment_inputs`];
 /// bit i of `flat` says `inputs[i]` is flat (the program's
 /// `flat_shade_flags`), bit i of `centroid` that it is sampled at the
@@ -2552,6 +2562,20 @@ pub fn select_fragment_keyed<'a>(
 
     /* The last thread switch, then the colour (nir_to_vir.c:5085-5099). */
     s.last_thrsw(a, true)?;
+    /* Alpha to coverage on a 4x target (`Prepared::a2c`): render target 0's
+     * alpha as a coverage mask, ANDed into the multisample flags, before
+     * the Z and colour writes (emit_frag_end, nir_to_vir.c:2054-2063, Mesa
+     * 26.2.1: `vir_SETMSF_dest(nop, vir_AND(vir_MSF, vir_FTOC(color[3])))`;
+     * qpu_validate.c:183-195 forbids MSF and SETMSF after the TLB Z write,
+     * and the side chain keeps the three in this order). */
+    let a2c = a2c_applies(p);
+    if a2c {
+        let alpha = s.val(a, p.color[0][3])?;
+        let coverage = s.add(a, AddOp::Ftoc, alpha, Operand::None)?;
+        let flags = s.add(a, AddOp::Msf, Operand::None, Operand::None)?;
+        let mask = s.add(a, AddOp::And, flags, coverage)?;
+        s.push(a, VOp::Setmsf { src: mask, cond: Cond::None })?;
+    }
     /* A shader that discards runs with late Z/stencil tests and writes Z
      * itself (emit_frag_end, nir_to_vir.c:2071-2129). The default Z and
      * stencil update comes from the FEP, before the shader, so with early
@@ -2580,7 +2604,10 @@ pub fn select_fragment_keyed<'a>(
      * 3.00 section 7.2): the move takes it as it is, and so does this,
      * leaving the clamp where Mesa leaves it, past the QPU; the dEQP
      * fbo.depth write_clamp cases are the board's to measure. */
-    let disable_ez = p.discard.is_some() || p.rt_mask == 0 || p.depth.is_some();
+    /* Alpha to coverage takes the late path too: Mesa promotes no shader
+     * with the key to early tests (nir_to_vir.c:2067-2078), so it writes
+     * the pass-through Z (:2097). */
+    let disable_ez = p.discard.is_some() || p.rt_mask == 0 || p.depth.is_some() || a2c;
     let writes_z = disable_ez || reads_z;
     if let Some(d) = p.depth {
         let z = s.val(a, d)?;

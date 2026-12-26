@@ -683,6 +683,29 @@ pub fn compile_rt_drop() -> u8 {
     COMPILE_RT_DROP.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// The V3D's alpha-to-coverage key of the program compile in progress: the
+/// draw is into a 4x target with GL_SAMPLE_ALPHA_TO_COVERAGE on, and the
+/// fragment shader turns render target 0's alpha into a coverage mask and
+/// ANDs it into the multisample flags, `SETMSF(MSF & FTOC(alpha))` (Mesa's
+/// `fs_key->sample_alpha_to_coverage`, set with `msaa` in
+/// gallium/drivers/v3d/v3d_program.c:615-617 and read in nir_to_vir.c
+/// emit_frag_end:2054-2063, Mesa 26.2.1). Set by the online back end around
+/// the link of a draw-time variant (`online::backend::v3d_rt_variant`)
+/// beside [`COMPILE_RT_F32`]; false everywhere else, and then the program is
+/// the plain link's, word for word.
+static COMPILE_A2C: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Set the compile's alpha-to-coverage key ([`COMPILE_A2C`]); returns the
+/// old one for the caller to put back.
+pub fn set_compile_a2c(on: bool) -> bool {
+    COMPILE_A2C.swap(on, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The compile's alpha-to-coverage key ([`COMPILE_A2C`]).
+pub fn compile_a2c() -> bool {
+    COMPILE_A2C.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 /// The program glLinkProgram is linking captures vertex outputs by
 /// transform feedback (ES 3.0 2.15): set by the GL core around its
 /// `compile_vs_linked` calls (gl/program.rs), false everywhere else. The
