@@ -30,4 +30,15 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	  that calls yd_h618_gpu_up, yd_h618_gpu_ident or yd_h618_gpu_probe
 	  (ffi::h618): the probe opi_gpu_id (tools/probes/orangepi_zero2w).
 
+config YAKOGL_ORANGEPI_ZERO2W_NOUA
+	bool "The console and a status word left for Linux after the reset"
+	default y
+	help
+	  For a unit without UART access (noua.c): every printk character is
+	  also stored in a RAM log at the devicetree's noua_log, uncached,
+	  and the stage, the step and the verdict in a general-purpose
+	  register of the RTC. tools/probes/orangepi_zero2w/noua has the
+	  U-Boot script that hands the log to Linux and its reader. A fatal
+	  error resets the SoC at once instead of halting.
+
 endif # YAKOGL_ORANGEPI_ZERO2W

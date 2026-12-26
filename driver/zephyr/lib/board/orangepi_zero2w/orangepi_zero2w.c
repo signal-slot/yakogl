@@ -12,10 +12,9 @@
  *     as the console's own mapping does) and armed for 16 s, the longest
  *     interval it has (yd_h618_wdt_arm: the interval, a restart, the
  *     system-reset function, the enable). From U-Boot's `go` to this hook
- *     nothing guards the image: Zephyr's early init, the MMU set-up and
- *     the earlier PRE_KERNEL_1 hooks of level 0 run first. Closing that
- *     window (an arming from z_arm64_el1_plat_init with the MMU off, as on
- *     the OK3572-C) is open in issue #33058.
+ *     the image is guarded only when U-Boot armed the same watchdog first,
+ *     as the no-UART route's script does (tools/probes/orangepi_zero2w/noua/
+ *     fixup.cmd); a `go` typed at the prompt has no guard until here.
  *   POST_KERNEL 0: the arming's line and the marker; a 1 s timer feeds the
  *     watchdog until CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S of uptime.
  *     After that the watchdog resets the SoC within 16 s, also when the
@@ -37,6 +36,7 @@
 
 #include <yakogl_drivers.h>
 
+#include "noua.h"
 #include "orangepi_zero2w.h"
 
 #define WDT_NODE  DT_NODELABEL(wdt)
@@ -95,9 +95,11 @@ FUNC_NORETURN void orangepi_zero2w_reset(const char *why)
 	int64_t rc;
 
 	printk("orangepi_zero2w: %s: PSCI SYSTEM_RESET at %lld ms\n", why, (long long)k_uptime_get());
+	noua_stage(NOUA_STAGE_RESET);
 	rc = psci_call(PSCI_SYSTEM_RESET);
 	/* Interrupts off from here: the feeder stops, and the watchdog bites. */
 	(void)arch_irq_lock();
+	noua_stage(NOUA_STAGE_PSCI_BACK);
 	printk("orangepi_zero2w: PSCI SYSTEM_RESET returned %lld: halted; the SoC watchdog resets "
 	       "it within %u ms\n",
 	       (long long)rc, orangepi_zero2w_watchdog_period_ms());
@@ -121,6 +123,7 @@ static void feed_tick(struct k_timer *t)
 
 	if (s_released || now >= (int64_t)orangepi_zero2w_watchdog_deadline_ms()) {
 		k_timer_stop(t);
+		noua_stage(NOUA_STAGE_UNFED);
 		printk("orangepi_zero2w: watchdog feeding stopped at %lld ms after %u feeds (%s): it "
 		       "resets the SoC within %u ms\n",
 		       (long long)now, s_feeds, s_released ? "released" : "lifetime over",

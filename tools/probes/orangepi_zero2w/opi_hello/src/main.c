@@ -13,6 +13,7 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/printk.h>
 
+#include <noua.h>
 #include <orangepi_zero2w.h>
 
 #define OPI_HELLO_SECONDS 10
@@ -24,6 +25,7 @@ int main(void)
 {
 	int64_t start = k_uptime_get();
 
+	noua_step(0);
 	printk("opi_hello: build %s\n", OPI_HELLO_BUILD);
 	printk("opi_hello: %s, console uart0 at %u baud, image at 0x%lx\n", CONFIG_BOARD,
 	       (unsigned int)DT_PROP(DT_CHOSEN(zephyr_console), current_speed),
@@ -37,15 +39,18 @@ int main(void)
 	       (long long)k_uptime_get(), orangepi_zero2w_watchdog_period_ms());
 	for (int i = 1;; i++) {
 		k_sleep(K_SECONDS(1));
+		noua_step((uint8_t)i);
 		printk("opi_hello: watchdog proof: %d s (uptime %lld ms)\n", i,
 		       (long long)k_uptime_get());
 	}
 #endif
 	for (int i = 1; i <= OPI_HELLO_SECONDS; i++) {
 		k_sleep(K_SECONDS(1));
+		noua_step((uint8_t)i);
 		printk("opi_hello: %d s (uptime %lld ms)\n", i, (long long)k_uptime_get());
 	}
 	printk("opi_hello: PASS: counted %d s in %lld ms\n", OPI_HELLO_SECONDS,
 	       (long long)(k_uptime_get() - start));
+	noua_verdict(NOUA_VERDICT_PASS);
 	orangepi_zero2w_reset("opi_hello done");
 }

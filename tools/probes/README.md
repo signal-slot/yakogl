@@ -87,6 +87,11 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   write, then the job manager's bring-up (`gpu::mali::jm`: reset, quirk
   writes, L2, shader cores, tiler), a line after every step, the PSCI reset
   at the end. Built, not run on the board.
+- `orangepi_zero2w/noua/`: how the two images above are started and read on
+  the unit that has no UART access: a one-shot U-Boot script, the console in
+  DRAM and a status word in the RTC, both read by Linux after the reset
+  (its `README.md` has the board procedure). Host-verified, not run on the
+  board.
 - `verdin_imx95/*`: the Verdin iMX95's first-session probes (`imx95_wdog`,
   `imx95_scmi`, `imx95_ident`, `imx95_fw`, `imx95_dsi_ids`) and the Linux
   day-one reading (`linux_day_one/`), `tools/probes/verdin_imx95/README.md`.
