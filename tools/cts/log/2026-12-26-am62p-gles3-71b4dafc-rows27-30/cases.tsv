@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gles3-71b4dafc-rows27-30: one line per case, read from dEQP consoles (4) by tools/cts/slices.py cases --mustpass tools/cts/gles3-mustpass.txt
+case	status	value	detail
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_linear	Pass	-	
