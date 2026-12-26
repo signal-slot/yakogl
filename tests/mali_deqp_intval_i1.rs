@@ -74,6 +74,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+/// The old walks' refusals of [`REFUSED`] (`not(mali_snir)`).
 #[cfg(not(mali_snir))]
 const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
