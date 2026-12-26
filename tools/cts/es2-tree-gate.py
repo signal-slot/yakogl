@@ -50,7 +50,10 @@ run, not a row. After the stage 1 line it prints the line the RESULTS row cites,
 
     x2-own: PASS records/x2/<dir>/ boot=uboot-mmc commit=<sha8> entries 29/29 Fail 0 NotSupported N
 
-or "x2-own: FAIL (<reasons>)". Without --board x2 nothing of this applies (the
+or "x2-own: FAIL (<reasons>)". The i.MX 8M Nano EVK (imx8mn, GC7000UL rev 0x6203) needs no board form: its
+tree record is read by the plain call above, against the same es2-accepted.txt
+(the agreed set is the expected one for this GPU too, issue gles2-carryover).
+Without --board x2 nothing of this applies (the
 tally of tools/board.sh x2, kexec-dev trees included, is unchanged).
 """
 import argparse

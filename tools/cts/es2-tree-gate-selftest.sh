@@ -215,6 +215,15 @@ x2run "x2 kexec-dev tree refused: exit 2" 2 'development run, not a row' "$X2R"
 # the same tree without --board x2 (tools/board.sh x2 tally's call): stage 1 as before
 run "x2 kexec-dev tree, plain gate (board.sh x2 tally): unchanged, exit 0" 0 '^stage1: PASS$' "$X2R"
 
+# The i.MX 8M Nano EVK (imx8mn): the plain call (tools/board/lib/tree.sh es2_stage1) on a fixture
+# record in the selector form: a pass, and one unaccepted NotSupported.
+imx_rec "$D/imx8mn" 0
+run "imx8mn tree record, plain call: exit 0" 0 '^Fail 0$' '^NotSupported 2$' \
+    '^NotSupported names: all in es2-accepted.txt$' '^stage1: PASS$' "$D/imx8mn"
+imx_rec "$D/imx8mn-ns" 0
+sed -i "s/deqp: Pass $P.b.one/deqp: NotSupported $P.b.one/" "$D"/imx8mn-ns/*-e01-*/console.txt
+run "imx8mn tree record, unaccepted NotSupported: exit 1" 1 "not in es2-accepted.txt: $P.b.one" '^stage1: FAIL' "$D/imx8mn-ns"
+
 checks_end || fail=$((fail + 1))
 echo "es2-tree-gate-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]
