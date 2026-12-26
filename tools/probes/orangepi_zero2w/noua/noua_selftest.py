@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The route without a UART: the RAM log's writer compiled for the host against
+# its reader, the verdicts, and noua.sh on a made /boot and /sys.
+# gate-row: row: test    orangepi_zero2w noua: the RAM log, its reader and the board script
+# gate-row: run: python3 -I tools/probes/orangepi_zero2w/noua/noua_selftest.py
 """The RAM log's format, writer against reader: ramlog.c compiled for the host
 (ASan, UBSan) writes the zones, noua_log.py reads them, whole and damaged.
 
