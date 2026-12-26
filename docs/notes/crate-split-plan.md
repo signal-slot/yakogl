@@ -879,8 +879,9 @@ dev-dependency.
   test row falls from 3.75 GiB (5.5 GiB on the Mali) to 2 GiB (2.75 GiB on
   the Mali), so more compilers fit the budget at once. The measurement was
   on a development machine with 6 jobs, the gate's runners give 8 tokens: a
-  compile above its class fails its row there (`over_class`), and the class
-  is measured again from that run's compilers table.
+  compile above its class is named there (`over_class`: the summary, and a
+  notice in the CI; a failed row until 2026-12-26), and the class is
+  measured again from that run's compilers table.
 
 ## 3. Risks
 
