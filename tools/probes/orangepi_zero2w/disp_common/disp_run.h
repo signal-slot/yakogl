@@ -6,8 +6,8 @@
  *
  * The status word's step: 1 the pages mapped, 2 the framebuffer filled,
  * 21-34 the chain's stage 1-14 about to run, 40 the registers printed,
- * 41 the picture held, 42 the framebuffer read again; an image with steps
- * of its own has these from disp_open()'s `step0` on.
+ * 41 the picture held, 42 the framebuffer read again; opi_gpu_tri_hdmi, whose
+ * steps up to 54 are the GPU's, has these from 101 on.
  */
 #ifndef OPI_DISP_RUN_H
 #define OPI_DISP_RUN_H
