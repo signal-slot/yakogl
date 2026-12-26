@@ -321,6 +321,16 @@ pub struct Env {
     /// together (a level of detail) does not depend on which of the two
     /// directions is which, nor on the signs.
     pub quads: bool,
+    /// The helper lanes of a fragment shader's quads (bit l: lane l is a
+    /// pixel the primitive does not cover, run only so that its quad's
+    /// derivatives have four values). A texture look-up whose TMU config
+    /// parameter 1 has "per-pixel mask enable" (bit 2, v3d_packet.xml)
+    /// returns no texel data to such a lane: its words are undefined there
+    /// (Mesa clears the bit where a helper lane needs the value,
+    /// v3d_tex.c:317-320, and that is why). ASSUMED from Mesa's code and
+    /// the field's name; the board has not shown it. 0: every lane covered,
+    /// the model of every run before this field.
+    pub helpers: u16,
     /// The textures (bit = index into `textures`) of an integer type
     /// (RGBA8UI .. RGBA32I, v3d_packet.xml 96-114): their texels are
     /// integers held as floats, which the TMU returns raw, a 32-bit word a
@@ -679,7 +689,8 @@ pub(super) struct Machine<'c> {
     tmu_config: Vec<u32>,
     /// Returned words not yet taken by LDTMU, oldest first, each with the
     /// number of thread switches taken before its request.
-    tmu_fifo: std::collections::VecDeque<([u32; LANES], usize)>,
+    /// and the lanes it gave no data to (undefined: [`Env::helpers`]).
+    tmu_fifo: std::collections::VecDeque<([u32; LANES], usize, [bool; LANES])>,
     /// Thread switches taken so far (not the thread end).
     switches: usize,
     /// The TMUD data of a general memory write not yet addressed, with the
@@ -983,7 +994,7 @@ impl Machine<'_> {
                         }
                     };
                 }
-                self.tmu_fifo.push_back((word, self.switches));
+                self.tmu_fifo.push_back((word, self.switches, [false; LANES]));
                 self.tmu_fifo_bound(what)?;
             }
         }
@@ -1284,7 +1295,11 @@ impl Machine<'_> {
                 n += 1;
             }
         }
-        self.tmu_fifo.extend(words.into_iter().map(|w| (w, self.switches)));
+        /* the per-pixel mask (P1 bit 2) in a fragment shader: no texel data
+         * for a helper lane (Env::helpers) */
+        let masked = self.fs.is_some() && config.get(1).is_some_and(|p1| p1 & 4 != 0);
+        let undef: [bool; LANES] = core::array::from_fn(|l| masked && self.env.helpers & (1 << l) != 0);
+        self.tmu_fifo.extend(words.into_iter().map(|w| (w, self.switches, undef)));
         self.out.tmu_lookups += 1;
         self.tmu_fifo_bound(what)
     }
@@ -1568,11 +1583,16 @@ pub(super) fn add_op(m: &mut Machine, alu: &Alu) -> R<Option<Computed>> {
             for (l, v) in x.iter_mut().enumerate() {
                 *v = fl(f32_unpack(a[l], ua, &what)?);
             }
+            /* a difference of two lanes is undefined where either is */
+            let read = m.undef_read.get();
+            let mut undef = [false; LANES];
             for l in 0..LANES {
                 let (q, i) = (l & !3, l & 3);
                 let (hi, lo) = if op == Fdx { (q + (i & 2) + 1, q + (i & 2)) } else { (q + 2 + (i & 1), q + (i & 1)) };
                 c.vals[l] = f32_result(x[hi] - x[lo], &what)?;
+                undef[l] = read[hi] || read[lo];
             }
+            m.undef_read.set(undef);
         }
         Fdx | Fdy => return unmodelled(format!("add {op:?}: the quad lane layout is not modelled (Env::quads)")),
         other => return unmodelled(format!("add {other:?}")),
@@ -2197,7 +2217,7 @@ pub fn run_gen(gen: Gen, code: &[u64], uniforms: &[u32], inputs: &Inputs, env: &
                     }
                 }
                 if s.ldtmu {
-                    let Some((v, switches)) = m.tmu_fifo.pop_front() else {
+                    let Some((v, switches, undef)) = m.tmu_fifo.pop_front() else {
                         return unmodelled(format!("{what}: LDTMU with no TMU result waiting"));
                     };
                     m.out.ldtmus += 1;
@@ -2208,7 +2228,7 @@ pub fn run_gen(gen: Gen, code: &[u64], uniforms: &[u32], inputs: &Inputs, env: &
                         m.out.ldtmus_without_switch += 1;
                     }
                     let r = sig_dest(&alu, v71, &what)?;
-                    m.schedule(tick + 1, r, v, [true; LANES], [false; LANES], false);
+                    m.schedule(tick + 1, r, v, [true; LANES], undef, false);
                 }
                 if s.ldunifa {
                     let v = m.ldunifa(&what)?;
