@@ -1014,8 +1014,12 @@ pub enum Origin {
     /// it as one `ir_assignment` of the structure (a copy, or the copy of
     /// a constructor's `record_ctor`, ast_function.cpp:1965-1992), which
     /// the IR stores slot by slot; `rhs` is the form the source gave its
-    /// right-hand side.
-    Whole { slot: u8, rhs: MatRhs },
+    /// right-hand side. `konst`: the store is the initializer of a `const`
+    /// local structure's declaration (`const S s = S(..)`), whose value is
+    /// the variable's constant value (Mesa 26.2.1 ast_to_hir.cpp
+    /// :4841-4873), which GLSL reads where it folds, as
+    /// [`Origin::Init`]'s `konst`.
+    Whole { slot: u8, rhs: MatRhs, konst: bool },
     /// This value is the argument of a constructor of one argument that
     /// the IR keeps as the argument itself or a swizzle of it (`float(x)`,
     /// `vec3(v4)`, `vec4(s)`; lower.rs `convert`), and the argument is a

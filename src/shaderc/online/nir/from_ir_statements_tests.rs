@@ -776,12 +776,9 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
               gl_Position = a_pos; b = a_pos.x; d = a_pos.xyz; v = a_pos; }";
     /* a lone mediump read as a look-up's bias (`textureCube(a, d,
      * float(b))`) is a 32-bit read now (tests/mali_snir_tex_args.rs) */
+    /* an assignment of some lanes used as a value (`(t.x = v.y) * 2.0`)
+     * is taken (tests/mali_snir_aggconst.rs) */
     let cases: &[(&str, &str)] = &[
-        (
-            "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
-             = t * r; }",
-            "an assignment used as a value, of some lanes",
-        ),
         (
             "precision highp float; varying vec4 v; void main() { vec4 c; c = vec4(1.0, 2.0, 3.0, 4.0); float x; x = 2.0 \
              * 3.0; gl_FragColor = v + c * x + 1.5; }",

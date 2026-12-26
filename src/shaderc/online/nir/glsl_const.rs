@@ -112,14 +112,19 @@ fn width(m: &Module<'_>, v: ValueId) -> usize {
 
 /// The local's `const` initializer: the store recorded
 /// `Origin::Init { konst: true }`, a `const` global's
-/// (`Origin::GlobalInit { konst: true }`), or the column's of a `const`
-/// matrix (`Origin::Column { konst: true }`, from_ir/mat_ctor.rs).
+/// (`Origin::GlobalInit { konst: true }`), the column's of a `const`
+/// matrix (`Origin::Column { konst: true }`, from_ir/mat_ctor.rs), or the
+/// slot's of a `const` structure (`Origin::Whole { konst: true }`,
+/// from_ir/aggregates.rs).
 fn const_init(m: &Module<'_>, local: u32) -> Option<Src> {
     (0..m.instrs.len()).find_map(|i| match (m.instrs[i], m.origin_of(ValueId(i as u32))) {
         (
             Op::StoreLocal { local: l, index: None, src, .. },
             Some(
-                Origin::Init { konst: true } | Origin::GlobalInit { konst: true } | Origin::Column { konst: true, .. },
+                Origin::Init { konst: true }
+                | Origin::GlobalInit { konst: true }
+                | Origin::Column { konst: true, .. }
+                | Origin::Whole { konst: true, .. },
             ),
         ) if l.0 == local => Some(src),
         _ => None,
