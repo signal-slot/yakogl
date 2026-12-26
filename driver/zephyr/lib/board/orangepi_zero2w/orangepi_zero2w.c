@@ -158,3 +158,20 @@ void orangepi_zero2w_gpu_guard(const struct yd_h618_bases *b, uintptr_t gpu)
 	orangepi_zero2w_at_end(gpu_at_end);
 }
 #endif
+
+#ifdef CONFIG_YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+static struct yd_h618_disp s_disp;
+
+static void disp_at_end(void)
+{
+	int rc = yd_h618_disp_off(&s_disp);
+
+	printk("orangepi_zero2w: display off rc %d\n", rc);
+}
+
+void orangepi_zero2w_disp_guard(const struct yd_h618_disp *d)
+{
+	s_disp = *d;
+	orangepi_zero2w_at_end(disp_at_end);
+}
+#endif

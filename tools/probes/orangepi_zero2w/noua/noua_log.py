@@ -49,10 +49,22 @@ STAGE = {
     5: "POST_KERNEL",
     6: "the application",
     7: "halted for the watchdog, which reset it",
-    8: "the end's hook (the GPU stopped and powered off)",
+    8: "the end's hook (the GPU or the display turned off)",
     9: "the watchdog was no longer fed",
     14: "a fatal error",
 }
+# The trace's address word: a GPU access is an offset into its 0x40000 bytes,
+# a display access (opi_disp_*) the physical address, bit 30 a byte.
+GPU_BYTES = 0x40000
+DISPLAY = (
+    (0x01000000, 0x01400000, "DE33"),
+    (0x03000000, 0x03001000, "SYSCFG"),
+    (0x03001000, 0x03002000, "CCU"),
+    (0x06000000, 0x06010000, "HDMI controller"),
+    (0x06010000, 0x06020000, "HDMI PHY wrapper"),
+    (0x06510000, 0x06511000, "TCON TOP"),
+    (0x06515000, 0x06516000, "TCON TV0"),
+)
 VERDICTS = {0: "none", 1: "PASS", 2: "FAIL", 3: "FATAL"}
 
 
@@ -124,6 +136,17 @@ def witness(region, run):
     return wrong, 8 * WITNESS_BYTES * len(WITNESS_AT)
 
 
+def access(n, what, val):
+    """The register access on record, in words."""
+    how = "write of 0x%08x to" % val if what >> 31 else "read of"
+    addr = what & 0x7FFFFFFF
+    if addr < GPU_BYTES:
+        return "gpu: access %d, a %s +0x%04x" % (n, how, addr)
+    byte, addr = addr >> 30, addr & 0x3FFFFFFF
+    name = next((b for lo, hi, b in DISPLAY if lo <= addr < hi), "no display block")
+    return "display: access %d, a %s%s 0x%08x (%s)" % (n, "byte " if byte else "", how, addr, name)
+
+
 def judge(region, rtc, expect=None):
     """(exit status, verdict line, report lines, console text)."""
     out = []
@@ -167,9 +190,7 @@ def judge(region, rtc, expect=None):
         out.append("dram: witness: %d of %d bits wrong" % (wrong, bits))
         begun, what, val, done = words(region, TRACE, 4)
         if begun:
-            how = "write of 0x%08x to" % val if what >> 31 else "read of"
-            how = "gpu: access %d, a %s +0x%04x" % (begun, how, what & 0x7FFFFFFF)
-            out.append(how + (", the last, completed" if begun == done else ", DID NOT COMPLETE"))
+            out.append(access(begun, what, val) + (", the last, completed" if begun == done else ", DID NOT COMPLETE"))
         text, notes, have_log = read_log(region, run)
         if mode in (None, "run"):
             out.extend(notes)
