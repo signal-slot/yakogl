@@ -1491,4 +1491,129 @@ impl main {
     block b6:
 }
 ";
+
+    /// dlnsa (`dynamic_loop_nested_struct_array_*`, deqp_snir_sdyn_dlnsa_*):
+    /// a `load_ubo` whose address is a phi. Its low zero bits come from
+    /// range_analysis.rs `num_lsb_zero`, Mesa's `get_phi_num_lsb`: the
+    /// fewest of the sources' (here `x << 4` and `x << 5`, so 4 bits), and
+    /// the load takes `align_mul` 16.
+    #[test]
+    fn dlnsa_a_phi_address_takes_the_fewest_low_zero_bits_of_its_sources() {
+        check(Stage::Fragment, DLNSA_IF_BEFORE, Some(DLNSA_IF_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    /// dlnsa: the loop counter of a uniform-bound loop scaled by the
+    /// structure's stride (48 bytes). In its cycle a loop header phi has
+    /// Mesa's safe value, no low zero bit, so the alignment is the
+    /// stride's: `align_mul` 16.
+    #[test]
+    fn dlnsa_a_loop_counter_address_takes_the_stride_s_alignment() {
+        check(Stage::Fragment, DLNSA_LOOP_BEFORE, Some(DLNSA_LOOP_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const DLNSA_IF_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %2 = load_const (0x00000004)
+    32    %3 = ishl %1, %2 (0x4)
+    32    %4 = load_const (0x00000005)
+    32    %5 = ishl %1, %4 (0x5)
+    1     %6 = ine %1, %0 (0x0)
+               // succs: b1 b2
+    if %6 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %7 = phi b1: %3, b2: %5
+    32    %8 = @load_ubo (%0 (0x0), %7) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+               // succs: b4
+    block b4:
+}
+";
+
+    const DLNSA_IF_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+    32    %2 = load_const (0x00000004)
+    32    %3 = ishl %1, %2 (0x4)
+    32    %4 = load_const (0x00000005)
+    32    %5 = ishl %1, %4 (0x5)
+    1     %6 = ine %1, %0 (0x0)
+               // succs: b1 b2
+    if %6 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %7 = phi b1: %3, b2: %5
+    32    %8 = @load_ubo (%0 (0x0), %7) (access=none, align_mul=16, align_offset=0, range_base=0, range=256)
+               // succs: b4
+    block b4:
+}
+";
+
+    const DLNSA_LOOP_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+    32    %2 = load_const (0x00000030 = 48)
+    32    %3 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %4 = phi b0: %0 (0x0), b4: %8
+        32    %5 = ige %4, %3
+                   // succs: b2 b3
+        if %5 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %6 = imul %4, %2 (0x30)
+        32    %7 = @load_ubo (%0 (0x0), %6) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+        32    %8 = iadd %4, %1 (0x1)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+
+    const DLNSA_LOOP_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+    32    %2 = load_const (0x00000030 = 48)
+    32    %3 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %4 = phi b0: %0 (0x0), b4: %8
+        32    %5 = ige %4, %3
+                   // succs: b2 b3
+        if %5 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %6 = imul %4, %2 (0x30)
+        32    %7 = @load_ubo (%0 (0x0), %6) (access=none, align_mul=16, align_offset=0, range_base=0, range=256)
+        32    %8 = iadd %4, %1 (0x1)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
 }
