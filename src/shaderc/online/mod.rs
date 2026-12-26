@@ -134,6 +134,10 @@ pub mod fold;
 #[cfg(feature = "gpu-mali")]
 #[doc(hidden)]
 pub mod glsl;
+/// Integer division and remainder by a constant: Mesa's
+/// `nir_opt_idiv_const` forms once, for the shader NIR's pass and for the
+/// code generators not on it yet (issue #31114).
+pub mod idiv_const;
 /// The contract between the front end and the code generator.
 pub mod ir;
 /// Discards that only uniforms decide: what a draw can know about a
