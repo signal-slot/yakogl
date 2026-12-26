@@ -887,11 +887,21 @@ here; the rule gc-shadow-mipmap-quality names it for the 16-bit and
   depth, for the reason above.
 * gc-shadow-float-compare-quality: the `depth_component32f` cases whose
   QualityWarning "Low-quality result" remains (the filters other than
-  `*_mipmap_linear`, and those). The shader compares one filtered texel,
-  not the neighbouring texels blended (percentage-closer filtering), so a
-  linear or mip-blended look-up meets dEQP's loose bound only. Whether the
-  host shows this and whether it is fixable is open (plan #432 item
-  float-quality-trace); until it says otherwise, treat it as the same class
-  as the MIP rule.
+  `*_mipmap_linear`, and those). Cause, traced on the host (plan #432 item
+  float-quality-trace): the warnings come from the shader-side compare of
+  `src/shaderc/online/vivante/shadow_cmp.rs` (the `Plan::Compare` arm that
+  samples the plain `EXT_R32F` texel and compares it once against the
+  reference). It compares one filtered texel instead of comparing the four
+  neighbouring texels and blending the results (percentage-closer
+  filtering), so a linear or mip-blended look-up lands outside dEQP's strict
+  bound but inside its lenient one. The two bounds are
+  `isBilinearPCFCompareValid` (strict, `framework/common/tcuTexCompareVerifier.cpp`,
+  line 281) and `isBilinearAnyCompareValid` (lenient: any outcome between
+  the per-texel compares passes, same file, line 254). The rule file is right
+  as written; the family is not a wrong value and not a defect to fix in
+  the compare. Mesa's NIR lowering of shadow look-ups
+  (`nir_lower_tex_shadow.c`, lines 84-117) does the same single compare;
+  that source is not vendored in `third_party/mesa-26.2.1`, so this
+  reference is not checkable in the tree.
 
 Neither family is a wrong value.
