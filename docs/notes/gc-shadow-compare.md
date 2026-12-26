@@ -15,12 +15,14 @@ of plan #380 selects, `select/tex_shadow.rs`; item shadow-compiler of plan
 #432 took the reference listing; section 4.4, pinned by
 `tests/es3_shadow_gc.rs`). Sections 3 and 6
 describe the tree before them and are kept as the record of it. **Nothing
-here was run on a board**: what the texture engine does with these
-instructions is the board checks at the end of section 5. Section 9 is the
-format a compared depth texture is sampled through (D24X8), chosen after
-the Armadillo-X2 showed that the compare has no effect on `EXT_R32F`
-texels. Section 10 takes float depth off that route: its shadow look-ups
-compare in the shader, unclamped, as Mesa's do.
+here was run on a board** for sections 1 to 8: what the texture engine
+does with those instructions was the board checks at the end of section 5,
+answered by the Armadillo-X2 sessions of sections 9 and 10. Section 9 is
+the format a compared depth texture is sampled through (D24X8), chosen
+after the X2 showed that the compare has no effect on `EXT_R32F` texels.
+Section 10 takes float depth off that route: its shadow look-ups compare in
+the shader, unclamped, as Mesa's do. Section 11 is the design as it stands
+and the quality families that remain.
 
 ## 1. Sources
 
@@ -661,7 +663,7 @@ and the `shadow_compare` lib tests; the texture-function half is in
 Item fix-gc-shadow-depth-format of plan #432 (issue #24). Board check (a)
 of section 5 has its answer: the Armadillo-X2 trace of x2-gles3-rerun4
 (the slice `tools/cts/log/2026-12-24-x2-gles3-05352bac-rows52-52/` and the
-rule `tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt`) found that
+rule gc-shadow-wrong-value, since retired) found that
 with the depth texture's R32F texels sampled as `EXT_R32F`, the texture
 engine hands back the texel itself: SAMP_CTRL0's COMPARE_ENABLE and
 COMPARE_FUNC, and the reference in SRC2, have no effect, for 2D and cube
@@ -850,3 +852,46 @@ the host reads back black, so its render verdicts say nothing. What the
 engine returns for the plain `texld` of a float depth under COMPARE_ENABLE,
 and the dEQP verdicts, are the board's (target x2, the texture.shadow rows
 and row 52).
+
+## 11. The design as it stands
+
+The X2 slice `tools/cts/log/2026-12-26-x2-gles3-98fedc94-rows52p86-91/`
+(measured on the Armadillo-X2) showed the `depth_component32f` Fails of
+texture.shadow gone; the rule gc-shadow-wrong-value is retired and no
+shadow case Fails for a wrong value. What code relies on:
+
+| Depth texture | Compare | Route |
+| --- | --- | --- |
+| DEPTH_COMPONENT16, DEPTH_COMPONENT24, DEPTH24_STENCIL8 (fixed point) | texture engine | sampled as D24X8 from a tiled copy (section 9, `depth24` in `src/vivante/tiled_copy.rs`); reference and texel clamped to [0, 1], as ES 3.0.6 3.8.15.1 asks of fixed point |
+| DEPTH_COMPONENT32F, DEPTH32F_STENCIL8 (float) | shader | `EXT_R32F` plain `texld`, then a float compare of the unclamped reference (section 10, `src/shaderc/online/vivante/shadow_cmp.rs`, keyed per draw from `src/gl/draw.rs`; `float_depth_compare` in `src/core/gpu/vivante.rs`) |
+
+Why two routes: the engine's compare has no effect on `EXT_R32F` texels
+(x2-gles3-rerun4), and the D24X8 copy rounds to 24 bits and clamps, so it
+cannot compare a float depth exactly. Mesa's etnaviv makes the same split
+(section 2). The design commits are the depth-format route
+(`fix-gc-shadow-depth-format`) and `e3cde06c4` (the 32F shader compare).
+
+**MIP LINEAR runs as NEAREST for compared depth.** `samp_ctrl0_word`
+(`src/vivante/texture.rs`) programs a LINEAR mip filter as NEAREST for any
+compared binding, on both routes, as Mesa's `etnaviv_texture_desc.c` does
+(`D:324-328`). The hardware therefore does not blend the compared results of
+two mip levels: dEQP's `*_mipmap_linear` shadow cases end in
+QualityWarning, not Fail. This is expected behaviour, not a defect to fix
+here; the rule gc-shadow-mipmap-quality names it for the 16-bit and
+24-bit cases.
+
+**Remaining quality families** (rule files under
+`tools/cts/x2-gles3-families/`):
+
+* gc-shadow-mipmap-quality: the `*_mipmap_linear` cases of fixed-point
+  depth, for the reason above.
+* gc-shadow-float-compare-quality: the `depth_component32f` cases whose
+  QualityWarning "Low-quality result" remains (the filters other than
+  `*_mipmap_linear`, and those). The shader compares one filtered texel,
+  not the neighbouring texels blended (percentage-closer filtering), so a
+  linear or mip-blended look-up meets dEQP's loose bound only. Whether the
+  host shows this and whether it is fixable is open (plan #432 item
+  float-quality-trace); until it says otherwise, treat it as the same class
+  as the MIP rule.
+
+Neither family is a wrong value.
