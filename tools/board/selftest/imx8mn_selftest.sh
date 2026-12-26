@@ -44,9 +44,14 @@ done
 o_other=$(IMX8MN_WAIT=7 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 o_ovr=$(RUN_BOUND=33 dry imx8mn run "$S/img/imx8mn-glmark2.bin" "$S/logs" 2>&1)
 check "imx8mn run --dry-run: each image kind waits for its own end line with its own bound, not IMX8MN_WAIT's" \
-    eval 'hs "$o_glmark2" | grep -q "end line (glmark2: score .*<= 800 s (glmark2)" && hs "$o_deqp" | grep -q "end line (deqp: summary: .*<= 4200 s (deqp)" &&
-          hs "$o_gl_test" | grep -q "end line (gl_test: .*(gl_test)" && hs "$o_other" | grep -q "none for kind other"
+    eval 'hs "$o_glmark2" | grep -q "end line (glmark2: score .*<= 800 s (glmark2)" && hs "$o_deqp" | grep -q "end line (deqp: summary: .*<= 720 s (deqp)" &&
+          hs "$o_gl_test" | grep -q "end line (gl_test: .*(gl_test)" && hs "$o_other" | grep -q "none for kind other" &&
           [ "$(hs "$o_glmark2" | grep -c "<= 7 s (")" = 0 ]'
+# one dEQP boot runs one entry, and the image's watchdog ends it at
+# GC_BOARD_WDOG_SECONDS + 60 s: the bound is that and 60 s of margin
+check "imx8mn run --dry-run: the dEQP bound is the deqp conf's WDOG_SECONDS + 60 s of WDOG1 + 60 s of margin" \
+    eval 'w=$(sed -n "s/^CONFIG_GC_BOARD_WDOG_SECONDS=//p" "$HERE/../driver/samples/zephyr/deqp/boards/armadillo_x2_mimx8ml8_a53.conf");
+          [ -n "$w" ] && hs "$o_deqp" | grep -q "<= $((w + 60 + 60)) s (deqp)"'
 check "imx8mn run --dry-run: RUN_BOUND overrides the kind's bound explicitly" eval 'hs "$o_ovr" | grep -q "<= 33 s (glmark2)"'
 
 out=$(dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
@@ -286,6 +291,8 @@ while True:
         sh = cmd.replace("/run/media/boot-mmcblk2p1", mnt)
         if sh.startswith("stty ") or sh.startswith("echo 3 >"):
             sh = "true; " + sh.split("; ", 1)[1]
+        if scen == "nogz" and sh.startswith("command -v gunzip"):
+            sh = "false; " + sh.split("; ", 1)[1]
         log.write("shell> %s\n" % cmd[:70])
         log.flush()
         r = subprocess.run(["sh", "-c", sh], capture_output=True)
@@ -444,8 +451,27 @@ out=$(IMX8MN_MKIMAGE=$S/none/mkimage BOARD_UART=bridge.invalid:1 PATH="$S/stub:$
 rc=$?
 check "imx8mn arm without mkimage: rc 3 and mkimage (u-boot-tools) named as the lack" \
     eval '[ "$rc" = 3 ] && hs "$out" | grep -q "image lack: mkimage (Debian/Ubuntu: u-boot-tools)"'
-out=$(dry imx8mn stage "$S/img/imx8mn.bin" 12 2>&1)
-check "imx8mn stage with a boot count that is not one digit: rc 2" eval '[ $? = 2 ] || true; hs "$out" | grep -q "one digit"'
+for c in 100 0 07 x; do
+    out=$(dry imx8mn stage "$S/img/imx8mn.bin" $c 2>&1)
+    rc=$?
+    [ "$rc" = 2 ] && hs "$out" | grep -q "1 to 99, at most two digits" || echo "stage $c: rc $rc" >> "$S/badcount"
+done
+out=$(dry imx8mn stage --table "$S/img/imx8mn.bin" 2>&1)
+[ $? = 2 ] || echo "stage --table without N accepted" >> "$S/badcount"
+out=$(dry imx8mn arm 100 2>&1)
+[ $? = 2 ] || echo "arm 100 accepted" >> "$S/badcount"
+check "imx8mn stage and arm with a count that is not 1 to 99 in at most two digits (or --table without N): rc 2" \
+    eval '[ ! -e "$S/badcount" ] || { cat "$S/badcount" > "$S/why"; false; }'
+out=$(dry imx8mn stage "$S/img/imx8mn.bin" 29 2>&1)
+rc=$?
+out2=$(dry imx8mn stage --table "$S/img/imx8mn.bin" 29 2>&1)
+rc2=$?
+check "imx8mn stage --dry-run with two digits: left is 3 bytes (29 boots), --table makes it 6 (29 of 29 entries)" \
+    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && hs "$out" | grep -q "write /run/media/boot-mmcblk2p1/yakogl/left (3 bytes" &&
+          hs "$out2" | grep -q "write /run/media/boot-mmcblk2p1/yakogl/left (6 bytes" && untouched'
+out=$(dry imx8mn arm 29 2>&1)
+check "imx8mn arm 29 --dry-run: checks that the staged count is 29 and untouched before boot.scr" \
+    eval 'hs "$out" | grep -q "^    check: grep -qx -e 29 -e 29/29 /run/media/boot-mmcblk2p1/yakogl/left"'
 # the cmd source itself
 check "imx8mn-boot.cmd: no saveenv, no setenv; every start after a fatload and a fatwrite; Linux on any failure" \
     eval '! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -qE "saveenv|setenv|fw_setenv" && grep -q "fatwrite mmc 2:1" "$HERE/board/imx8mn-boot.cmd" && tail -1 "$HERE/board/imx8mn-boot.cmd" | grep -q "booting Linux"'
@@ -465,7 +491,7 @@ rc2=$?
 cat "$FB/typed.log" >> "$S/seq.log"
 fake_end
 check "fake stage then arm: rc 0, the files there, zephyr.bin and left and boot.scr as the host has them" \
-    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin" && [ "$(cat "$M/yakogl/left")" = 3 ] &&
+    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin" && [ "$(cat "$M/yakogl/left")" = 03 ] &&
           [ "$(head -c 4 "$M/boot.scr")" = UIMG ] && [ ! -e "$M/boot.scr.part" ] && [ ! -e "$M/yakogl/zephyr.bin.part" ]'
 check "fake stage: the sha256 of each file read back and printed, an UNDO: before each write" \
     eval 'sha=$(sha256sum "$S/img/imx8mn.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/imx8mn.bin");
@@ -545,5 +571,260 @@ check "fake stage of an incompressible image: no gzip, no gunzip typed, the file
           grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-rnd.log"'
 out=$(dry imx8mn stage "$S/img/gz.bin" 1 2>&1)
 check "imx8mn stage --dry-run of a compressible image names the gzip bytes" eval 'hs "$out" | grep -q "sent as [0-9]* gzip bytes"'
+
+echo "== 5. the console-transfer bounds: the measured rates, with a margin, on the bytes sent"
+# The measured runs (the rates' sources, named in the driver): loady carried
+# 3202 blocks (3278848 bytes) in 539 s, stage 3290928 bytes in 1340 s. Each
+# bound must hold that run with its margin; a dEQP image of 11.2 MB must fit
+# at those rates; the old fixed formulas did not (size/9000+120,
+# 600+size/4000).
+bl() { drv bound loady "$1" | cut -d" " -f1; }
+check "driver bound loady: the measured 539 s transfer fits with half again of margin, an 11.2 MB image's 1836 s fits, and the old bound would not have" \
+    eval '[ "$(bl 3278848)" -ge $((539 * 3 / 2)) ] && [ "$(bl 11200000)" -ge $((11200000 / 6100 * 3 / 2)) ] &&
+          [ $((11200000 / 9000 + 120)) -lt $((11200000 / 6100)) ]'
+head -c 3290928 /dev/urandom > "$S/img/rnd-3m.bin"
+cp "$S/img/imx8mn.bin" "$S/img/rnd-11m.bin"; head -c 11200000 /dev/urandom >> "$S/img/rnd-11m.bin"
+cp "$S/img/imx8mn.bin" "$S/img/zero-11m.bin"; head -c 11200000 /dev/zero >> "$S/img/zero-11m.bin"
+check "driver bound stage: the measured 1340 s staging fits with half again of margin, an incompressible 11.2 MB image's 4571 s fits, and the old hold would not have" \
+    eval 'set -- $(drv bound stage "$S/img/rnd-3m.bin"); [ "$2" = 3290928 ] && [ "$1" -ge $((1340 * 3 / 2)) ] &&
+          set -- $(drv bound stage "$S/img/rnd-11m.bin"); [ "$2" = "$(wc -c < "$S/img/rnd-11m.bin")" ] && [ "$1" -ge $((11200000 / 2450 * 3 / 2)) ] &&
+          [ $((600 + 11200000 / 4000)) -lt $((11200000 / 2450)) ]'
+check "driver bound stage: a compressible image's hold is set from its gzip bytes, not the raw size" \
+    eval 'set -- $(drv bound stage "$S/img/zero-11m.bin"); [ "$2" -lt 1000000 ] && [ "$1" -lt "$(drv bound stage "$S/img/rnd-11m.bin" | cut -d" " -f1)" ]'
+out=$(dry imx8mn stage "$S/img/rnd-11m.bin" 2>&1)
+check "imx8mn stage --dry-run: HOLD_MAX is the driver's stage bound for the bytes sent" \
+    eval 'h=$(drv bound stage "$S/img/rnd-11m.bin" | cut -d" " -f1); hs "$out" | grep -q "^DRY host\$ HOLD_MAX=$h " && untouched'
+out=$(dry imx8mn run "$S/img/rnd-11m.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run: the loady bound is the driver's for the image's size" \
+    eval 'x=$(bl "$(wc -c < "$S/img/rnd-11m.bin")"); hs "$out" | grep -q "after .loady. (<= $x s)" && [ ! -e "$S/logs" ]'
+
+echo "== 6. the table form: stage --table and arm N on the fake console"
+M=$S/mnt-tab; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+fake shell
+out=$(real stage --table "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+fake_end
+fake shell
+out2=$(real arm 4 2>&1)
+rc2=$?
+fake_end
+fake shell
+out3=$(real arm 3 2>&1)
+rc3=$?
+fake_end
+check "fake stage --table 3: left is '03/03'; arm 4 refused (rc 3, no boot.scr), arm 3 writes boot.scr" \
+    eval '[ "$rc" = 0 ] && [ "$(cat "$M/yakogl/left")" = 03/03 ] && [ "$rc2" = 3 ] && hs "$out2" | grep -q "the staged boots are not 4" &&
+          [ "$rc3" = 0 ] && [ "$(head -c 4 "$M/boot.scr")" = UIMG ]'
+fake shell
+out=$(real disarm 2>&1)
+rc=$?
+fake_end
+check "fake disarm after the table form: rc 0, nothing of ours left" eval '[ "$rc" = 0 ] && [ ! -e "$M/boot.scr" ] && [ ! -e "$M/yakogl" ]'
+unset FAKE_MNT
+# no gunzip on the board and a hold set for the gzip: refused before any write
+M=$S/mnt-nogz; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+fake nogz
+out=$(HOLD_MAX=700 real stage "$S/img/zero-11m.bin" 1 2>&1)
+rc=$?
+fake_end
+unset FAKE_MNT
+check "fake stage of a compressible image on a board without gunzip, the hold too short for the raw bytes: rc 3, refused before any write, the hold it needs named" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "stage REFUSED: no gunzip on the board; the raw image needs HOLD_MAX=[0-9]*; nothing written" && [ ! -e "$M/yakogl" ]'
+
+echo "== 7. imx8mn-boot.cmd itself, boot by boot (a hush subset: fakeuboot.py)"
+# The script run as U-Boot would, on a directory standing for mmc 2:1 and a
+# file standing for SNVS LPGPR0..3, which keeps its words across the resets.
+# After each go the image's record overwrites LPGPR1..3 (as gc_result.c
+# does); when boot.scr is gone, or the script falls through, it is NXP's
+# Linux. The subset is what the script uses (setexpr, mw, fatload, fatwrite,
+# fatrm, test, echo, if/then/else/fi, go); any other line is an error, so a
+# new command in the script needs this stand-in taught first. Its semantics
+# are U-Boot's (cmd/setexpr.c: hex in, %lx out, no masking of a computed
+# value; mw masks to its width; fatload reads at most its byte count).
+cat > "$S/fakeuboot.py" <<'EOF'
+import os, re, sys
+cmd, mnt, boots = sys.argv[1], sys.argv[2], int(sys.argv[3])
+opts = set(sys.argv[4:])
+SNVS = 0x30370090
+lp = [0xdead0002, 0x594b0103, 0x010aff05, 0]
+
+
+def parse(lines):
+    out, stack = [], []
+    cur = out
+    for ln in lines:
+        t = ln.strip()
+        if not t or t.startswith("#"):
+            continue
+        m = re.match(r"^if (.*); then$", t)
+        if m:
+            node = ["if", m.group(1), [], []]
+            cur.append(node)
+            stack.append((cur, node))
+            cur = node[2]
+        elif t == "else":
+            cur = stack[-1][1][3]
+        elif t == "fi":
+            cur = stack.pop()[0]
+        elif ";" in t:
+            raise SystemExit("fakeuboot: a line outside the subset: %s" % t)
+        else:
+            cur.append(["cmd", t])
+    if stack:
+        raise SystemExit("fakeuboot: an if without its fi")
+    return out
+
+
+class Go(Exception):
+    pass
+
+
+def hexv(s):
+    s = s[2:] if s[:2].lower() == "0x" else s
+    m = re.match(r"[0-9a-fA-F]*", s).group(0)
+    return int(m, 16) if m else 0
+
+
+def boot(prog, log):
+    mem, env = {}, {}
+
+    def rd(a, w):
+        if SNVS <= a < SNVS + 16:
+            return lp[(a - SNVS) // 4]
+        return int.from_bytes(bytes(mem.get(a + i, 0) for i in range(w)), "little")
+
+    def wr(a, v, w):
+        v &= (1 << (8 * w)) - 1
+        if SNVS <= a < SNVS + 16:
+            if "snvs-ro" not in opts:
+                lp[(a - SNVS) // 4] = v
+            return
+        for i, b in enumerate(v.to_bytes(w, "little")):
+            mem[a + i] = b
+
+    def path(p):
+        return os.path.join(mnt, p.lstrip("/"))
+
+    def run(t):
+        t = re.sub(r"\$\{(\w+)\}", lambda m: env.get(m.group(1), ""), t)
+        a = t.split()
+        op, w = (a[0].split(".") + [""])[:2]
+        w = {"b": 1, "w": 2, "l": 4, "": 4}[w]
+        if op == "echo":
+            log.append(t[5:])
+            return True
+        if op == "setexpr":
+            arg = lambda s: rd(hexv(s[1:]), w) if s.startswith("*") else hexv(s)
+            if len(a) == 3:
+                v = arg(a[2])
+            elif len(a) == 5:
+                x, y = arg(a[2]), arg(a[4])
+                v = {"+": x + y, "-": x - y, "*": x * y, "/": x // y if y else 0}[a[3]]
+            else:
+                raise SystemExit("fakeuboot: setexpr form: %s" % t)
+            env[a[1]] = "%x" % (v & (1 << 64) - 1)
+            return True
+        if op == "mw":
+            for i in range(hexv(a[3]) if len(a) > 3 else 1):
+                wr(hexv(a[1]) + i * w, hexv(a[2]), w)
+            return True
+        if op == "test":
+            if len(a) != 4 or a[2] not in ("=", "!="):
+                raise SystemExit("fakeuboot: test form: %s" % t)
+            return (a[1] == a[3]) == (a[2] == "=")
+        if op in ("fatload", "fatwrite", "fatrm"):
+            if a[1:3] != ["mmc", "2:1"]:
+                raise SystemExit("fakeuboot: not mmc 2:1: %s" % t)
+            if op == "fatrm":
+                if not os.path.exists(path(a[3])):
+                    return False
+                os.remove(path(a[3]))
+                return True
+            if op == "fatload":
+                if not os.path.isfile(path(a[4])):
+                    log.append("** Unable to read file %s **" % a[4])
+                    return False
+                data = open(path(a[4]), "rb").read()
+                if len(a) > 5:
+                    data = data[:hexv(a[5])]
+                for i, b in enumerate(data):
+                    mem[hexv(a[3]) + i] = b
+                return True
+            if "fat-ro" in opts:
+                return False
+            if "fat-lost" not in opts:
+                open(path(a[4]), "wb").write(bytes(mem.get(hexv(a[3]) + i, 0) for i in range(hexv(a[5]))))
+            return True
+        if t in ("dcache off", "icache off"):
+            return True
+        if op == "go":
+            raise Go(hexv(a[1]))
+        raise SystemExit("fakeuboot: a command outside the subset: %s" % t)
+
+    def block(nodes):
+        for n in nodes:
+            if n[0] == "cmd":
+                run(n[1])
+            else:
+                block(n[2] if run(n[1]) else n[3])
+
+    block(prog)
+
+
+prog = parse(open(cmd).read().splitlines())
+for k in range(1, boots + 1):
+    if not os.path.exists(os.path.join(mnt, "boot.scr")):
+        print("boot %d: linux (no boot.scr)" % k)
+        continue
+    log = []
+    try:
+        boot(prog, log)
+        print("boot %d: linux (%s)" % (k, "; ".join(l for l in log if l.startswith("yakogl:"))))
+    except Go as g:
+        sel = "%08x/%08x" % (lp[1], lp[2])
+        print("boot %d: go 0x%x lpgpr0=%08x sel=%s" % (k, g.args[0], lp[0], sel))
+        # the image's record overwrites the selector
+        lp[1], lp[2], lp[3] = 0x594b0103, 0x010aff05, 0
+EOF
+# ub FORM BOOTS [opts]: a partition with left = FORM, the script as boot.scr,
+# booted BOOTS times; UB its lines, UBM the partition
+ub() {
+    UBM=$S/ub-$(date +%s%N); mkdir -p "$UBM/yakogl"
+    printf "$1" > "$UBM/yakogl/left"; echo image > "$UBM/yakogl/zephyr.bin"; echo scr > "$UBM/boot.scr"
+    ub_n=$2; shift 2
+    UB=$(python3 -I "$S/fakeuboot.py" "$HERE/board/imx8mn-boot.cmd" "$UBM" "$ub_n" "$@" 2>&1)
+}
+ub '03/03\n' 5
+check "boot.cmd, a table of 3: boots 1..3 go with selectors 0x53450000..02 in LPGPR2 and LPGPR1 = 0, LPGPR0 never written; then boot.scr gone, Linux" \
+    eval 'e=$(printf "boot %s: go 0x60000000 lpgpr0=dead0002 sel=00000000/5345000%s\n" 1 0 2 1 3 2;
+          printf "boot 4: linux (yakogl: no boots left, removing boot.scr, booting Linux; yakogl: default used up or load failed, booting Linux)\nboot 5: linux (no boot.scr)");
+          [ "$UB" = "$e" ] && [ "$(cat "$UBM/yakogl/left")" = 00/03 ] && [ ! -e "$UBM/boot.scr" ] || { echo "$UB" > "$S/why"; false; }'
+ub '29/29\n' 31
+check "boot.cmd, a table of 29 (two digits, the tens borrowed at 20 and 10): entries 0..28 in order, one a boot, then disarmed" \
+    eval 'got=$(echo "$UB" | sed -n "s/^boot [0-9]*: go .* sel=00000000\/5345\(00[0-9a-f][0-9a-f]\)$/\1/p" | while read -r h; do printf "%d " "0x$h"; done);
+          [ "$got" = "$(seq -s " " 0 28) " ] && [ "$(echo "$UB" | sed -n 30p)" = "boot 30: linux (yakogl: no boots left, removing boot.scr, booting Linux; yakogl: default used up or load failed, booting Linux)" ] &&
+          [ ! -e "$UBM/boot.scr" ] || { echo "$UB" > "$S/why"; false; }'
+ub '02\n' 3
+check "boot.cmd, the single-image form (02): two goes with LPGPR1..2 left as the image wrote them (no selector), then disarmed" \
+    eval '[ "$(echo "$UB" | grep -c "^boot [12]: go 0x60000000 lpgpr0=dead0002 sel=594b0103/010aff05$")" = 2 ] &&
+          case $(echo "$UB" | sed -n 3p) in *"no boots left, removing boot.scr"*) true ;; *) false ;; esac && [ "$(cat "$UBM/yakogl/left")" = 00 ] || { echo "$UB" > "$S/why"; false; }'
+ub '03/03\n' 1 snvs-ro
+check "boot.cmd, SNVS that does not keep the selector: no go, left not counted down, Linux" \
+    eval '[ "$UB" = "boot 1: linux (yakogl: the selector did not read back from SNVS LPGPR1..2; yakogl: default used up or load failed, booting Linux)" ] &&
+          [ "$(cat "$UBM/yakogl/left")" = 03/03 ] || { echo "$UB" > "$S/why"; false; }'
+for o in fat-ro fat-lost; do
+    ub '03/03\n' 1 $o
+    case $UB in "boot 1: linux ("*"yakogl: /yakogl/left did not read back as written"*) [ "$(cat "$UBM/yakogl/left")" = 03/03 ] ;; *) false ;; esac || echo "$o: $UB" >> "$S/badwrite"
+done
+check "boot.cmd, a fatwrite that fails or does not reach the partition: no go, Linux" eval '[ ! -e "$S/badwrite" ] || { cat "$S/badwrite" > "$S/why"; false; }'
+for f in '1\n' 'x3\n' '03/1x\n' '05/03\n' '03 03\n'; do
+    ub "$f" 1
+    case $UB in "boot 1: linux (yakogl: "*) [ -e "$UBM/boot.scr" ] && [ "$(cat "$UBM/yakogl/left")" = "$(printf "$f")" ] || echo "$f: $UB" >> "$S/badform" ;; *) echo "$f: $UB" >> "$S/badform" ;; esac
+done
+check "boot.cmd, a left that is not LL or LL/NN (one digit, not digits, more left than entries): no go, nothing written, Linux" \
+    eval '[ ! -e "$S/badform" ] || { cat "$S/badform" > "$S/why"; false; }'
+check "boot.cmd: the selector addresses are written in one place, LPGPR1 and LPGPR2 of SNVS_HP at 0x30370000, and LPGPR0 never" \
+    eval '[ "$(grep -c "0x3037009[48]" "$HERE/board/imx8mn-boot.cmd")" = 2 ] && ! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -q "0x30370090" &&
+          [ "$(grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -c "^ *mw\.l ")" = 2 ]'
 
 part_end
