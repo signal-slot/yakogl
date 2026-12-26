@@ -392,6 +392,27 @@ in the command, and a change confined to `tests/` narrows those rows to the
 targets it reaches (the corpus rows, `tools/gate/rows/tools-glmark2-corpus.sh`
 and `v3d71-corpus.sh`).
 
+**A test that reads a corpus outside git** (glmark2's shader texts,
+`GLMARK2_CORPUS` or `build/glmark2-host/shaders`, and glmark2's own files,
+`GLMARK2_SRC`: GPL-3.0 text, never committed) prints a SKIP line and passes
+where there is none, so that a checkout without glmark2 can run it. The
+ordinary test rows run it that way: they have a corpus only when an earlier
+row of the same run directory left one, so a pass there says nothing about
+the test's glmark2 half. The row that generates the corpus is the one that
+checks it (`tools/gate/rows/tools-glmark2-corpus.sh`, issue #33913): it runs
+every root test target that reads the corpus or glmark2's files, each in
+the feature sets of its header, with `GLMARK2_CORPUS` and `GLMARK2_SRC`
+set, and it fails on a failed test, on a SKIP line in their output and on
+a target that ran no test. Its `tests:` line names the targets, and the
+row fails when that line and the list it runs differ; a new test that
+reads the corpus is added to both. The V3D 7.1 corpus row does the same
+for `tests/shaderc71_glmark2_corpus.rs`. No declaration says what reaches
+the row: it builds each back end's library and those test targets, so the
+reads record names the compilers' sources and the tests' files, and a
+change of either runs it under `--changed`. It costs a pull request little:
+the targets are built in their feature sets' own target directories,
+which the sets' test rows of the same run build too.
+
 A row that belongs to one state of the host says `plan-if: <command>`: it
 exists when the command exits 0 where the rows are planned and is not in
 the plan at all otherwise (the reference build of

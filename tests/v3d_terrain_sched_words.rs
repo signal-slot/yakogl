@@ -45,6 +45,11 @@
 //! `terrain.frag`. With no `GLMARK2_SRC` that half prints a SKIP line. The
 //! shaders of this repository always run.
 //!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
 //! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test v3d_terrain_sched_words -- --nocapture
 //! ```
