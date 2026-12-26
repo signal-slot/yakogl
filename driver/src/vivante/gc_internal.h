@@ -221,6 +221,8 @@ int  gc_mmu_enable(struct gc_dev *g);     /* the PTA sequence; needs the FE */
 void gc_irq_connect(struct gc_dev *g);
 int  gc_event_alloc(struct gc_dev *g, uint32_t fence, uint32_t timeout_ms);
 void gc_mmu_dump(struct gc_dev *g);
+/* Stall dump: ISR entries and the GIC pending/enable bits of the GPU line. */
+void gc_irq_dump(struct gc_dev *g);
 void gc_idle_state_decode(uint32_t idle);  /* names the busy modules */
 
 /* The interrupt's work, split out from the Zephyr ISR so that a host which
