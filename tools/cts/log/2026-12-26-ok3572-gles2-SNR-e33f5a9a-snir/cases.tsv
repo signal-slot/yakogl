@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-ok3572-gles2-SNR-e33f5a9a-snir: one line per case, read from dEQP consoles (3) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_loop_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_loop_read_vertex	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_dynamic_loop_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_dynamic_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_dynamic_loop_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_dynamic_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_dynamic_loop_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_dynamic_read_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment	NotSupported	-	Dynamic loops not supported
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.uniform_api.random.21	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.23	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.24	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.25	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.29	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.3	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.79	Fail	-	Compile failed
