@@ -44,7 +44,7 @@ key_release_archives() {
   key_table build/precompiled/check-gc7000.rs
   declare -f table_symbols mesa_reference_symbols knob_symbols knob_sets dep_info_within release_artifact artifact_dep_info
   declare -f artefact_worker check_no_mesa_reference artefact_target artefact_dir closure_archive artefact_read
-  declare -f mesa_entries knob_closures check_knobs_absent
+  declare -f mesa_entries knob_closures check_knobs_absent artefact_pool knob_archives
   echo "quick $QUICK; image target $ARTEFACT_TARGET; knobs $KNOB_VIVANTE_SYMBOLS / $KNOB_POWERVR_SYMBOLS / $KNOB_V3D_SYMBOLS (product $KNOB_V3D_PRODUCT)"
 }
 
@@ -314,14 +314,19 @@ mesa_reference_symbols() {
 # The archives are built YAKOGL_CHECK_ARTEFACT_JOBS (default 4) at once, each
 # in its closure's own target directory, so cargo's lock of one directory
 # does not hold the others. Measured 2026-10-12 without a compiler cache: one
-# archive 39 s cold; two at once in two directories 51 s.
-# artefact_worker <k> <jobs> <out> <entry>...: the entries at k, k+jobs, ...
+# archive 39 s cold; two at once in two directories 51 s. Both rows build
+# through this pool: the knob row built its 8 archives one after another
+# until 2026-12-25 (2476 s in nightly run 51819406986, the gate's slowest
+# row), while the reference row ran them 4 at once.
+# artefact_worker <fn> <k> <jobs> <out> <entry>...: `<fn> <features>` for
+# the entries ("<label> <features>") at k, k+jobs, ...; "<index> <its
+# output>" or "<index> failed" to <out>.
 artefact_worker() {
-  local k=$1 jobs=$2 out=$3 i=0 e n
-  shift 3
+  local fn=$1 k=$2 jobs=$3 out=$4 i=0 e n
+  shift 4
   for e in "$@"; do
     if [ $((i % jobs)) -eq "$k" ]; then
-      if n=$(mesa_reference_symbols "${e#* }"); then
+      if n=$("$fn" "${e#* }"); then
         echo "$i $n" >> "$out"
       else
         echo "$i failed" >> "$out"
@@ -331,22 +336,29 @@ artefact_worker() {
   done
 }
 
-check_no_mesa_reference() {
-  local jobs=${YAKOGL_CHECK_ARTEFACT_JOBS:-4} out entries=() i k n e
-  artefact_target || return 1
-  mapfile -t entries < <(mesa_entries)
-  out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
-  # No more workers than the compilers' memory holds of their largest
-  # compiler, the archive's own (tools/check_rustc_slot.py, class
-  # `archive`: the whole library's code generation under `lto = true`), so
-  # more would wait.
-  local fit
+# artefact_pool <fn> <out> <entry>...: artefact_worker's workers, as many as
+# YAKOGL_CHECK_ARTEFACT_JOBS and no more than the compilers' memory holds of
+# their largest compiler, the archive's own (tools/check_rustc_slot.py, class
+# `archive`: the whole library's code generation under `lto = true`), so
+# more would wait. Prints how many ran at once.
+artefact_pool() {
+  local fn=$1 out=$2 jobs=${YAKOGL_CHECK_ARTEFACT_JOBS:-4} fit k
+  shift 2
   [ "${JS_OWN:-0}" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit archive) || return 1
   [ "${JS_OWN:-0}" -eq 0 ] || [ "$jobs" -le "$fit" ] || jobs=$fit
   for ((k = 0; k < jobs; k++)); do
-    artefact_worker "$k" "$jobs" "$out" "${entries[@]}" &
+    artefact_worker "$fn" "$k" "$jobs" "$out" "$@" &
   done
   wait
+  echo "$jobs"
+}
+
+check_no_mesa_reference() {
+  local jobs out entries=() i n e
+  artefact_target || return 1
+  mapfile -t entries < <(mesa_entries)
+  out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
+  jobs=$(artefact_pool mesa_reference_symbols "$out" "${entries[@]}") || { rm -f "$out"; return 1; }
   # Judged in the list's order, every entry: a result missing is a failure.
   local -A result=()
   while read -r i n; do result[$i]=$n; done < "$out"
@@ -422,10 +434,32 @@ knob_sets() {
   echo "$gpu: $pat symbols: 0 in the product archive, $(printf '%s\n' "$knobs" | wc -l) with test-knobs"
 }
 
+# knob_archives: every closure of knob_closures built through artefact_pool
+# (fresh where the reference row built it), before knob_sets reads them one
+# by one: each read then finds its archive fresh (cargo's own check, about a
+# second). What the row reads and requires is knob_sets', unchanged.
+knob_archives() {
+  local out entries=() i n jobs
+  mapfile -t entries < <(knob_closures | sed 's/^/knob /')
+  out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
+  jobs=$(artefact_pool closure_archive "$out" "${entries[@]}") || { rm -f "$out"; return 1; }
+  local -A result=()
+  while read -r i n; do result[$i]=$n; done < "$out"
+  rm -f "$out"
+  for ((i = 0; i < ${#entries[@]}; i++)); do
+    n=${result[$i]-missing}
+    case "$n" in
+    failed | missing) echo "the knob archive [${entries[i]#* }] failed ($n)"; return 1 ;;
+    esac
+  done
+  echo "${#entries[@]} knob archive(s) built or found fresh, $jobs at once"
+}
+
 # The gl_test runner's symbols are in both GPUs' patterns: neither archive
 # here is built with `gl-test-runner`, so the expected sets hold none.
 check_knobs_absent() {
   artefact_target || return 1
+  knob_archives || return 1
   knob_sets vivante '^(gc_(debug|perf|kick_diff)_|gl_test_)' "$KNOB_VIVANTE_SYMBOLS" || return 1
   knob_sets powervr '^(pvr_debug_|gl_test_)' "$KNOB_POWERVR_SYMBOLS" || return 1
   knob_sets v3d '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
