@@ -24,6 +24,11 @@ What it does:
    `<verdict>` describes the EDID's preferred mode: `ok` (it is the mode),
    `refused <Rule> at <n> lanes`, `no-edid <errno>` (no sink, no answer or
    a bad block) or `too-big WxH` (larger than the 1920x1080 buffer).
+
+   The EDID is read once hot-plug detect has been high for 100 ms, up to three
+   times; each failed read is a warning. A `from fallback` line has a warning
+   before it: 1920x1080 is then not a mode the sink offered, and the 800x800
+   panel, which shows only its own mode, stays dark.
 3. Draws the frame at the mode's size (`src/pattern.c`): a (40, 40, 40)
    background with the 800x800 reference picture centred, at (560, 140) in
    1920x1080, the origin `tools/cts/kvm-region-compare.py` takes by
@@ -32,10 +37,13 @@ What it does:
    reference for a comparison is that picture (`pattern_pixel`).
 4. `yd_imx8mn_display_start`: the pixel clock, the eLCDIF, the DSIM, the
    ADV7535; then `imx8mn_display800: up, WxH on N lanes at <Hz> a lane`.
+   N is 4 for every mode. An eLCDIF that Linux left running (a warm reboot) is
+   stopped first: `elcdif: running at entry, stopping it`.
 
 A failure prints `imx8mn_display800: failed at stage S (errno E)`, S being
 display.rs's `stage` numbers.
 
 The image builds its own `libyakogl_drivers.a` with the feature `imx8mn`
 (CMakeLists.txt) and switches the Vivante driver off (prj.conf), so that the
-driver module builds no second copy. It has not run on the board.
+driver module builds no second copy. What the board showed with it is in
+section 4.7 of `docs/notes/imx8mn-display-800x800.md`.
