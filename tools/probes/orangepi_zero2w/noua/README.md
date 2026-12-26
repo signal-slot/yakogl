@@ -79,9 +79,9 @@ the reset comes at most 16 s after the image's boot, and no code in the image
 can move it except by writing the watchdog's registers.
 **What this does not cover**: a watchdog reset that itself does not work, for
 example with the bus held by a GPU access that never completes. No source says
-that it can happen or that it cannot. The GPU's accesses at a run's
-end are recorded one by one, so the run after such a one names the access, if
-the DRAM outlived it; a power cycle loses the record.
+that it can happen or that it cannot. The GPU's accesses are
+recorded one by one from step 31 on and at a run's end, so the run after such a
+one names the access, if the DRAM outlived it; a power cycle loses the record.
 
 Rejected: U-Boot saving the log to the card (`CMD_EXT4_WRITE` is off in the
 board's U-Boot, and `/boot` is on the ext4 root); ramoops (Linux writes its own
@@ -140,7 +140,7 @@ python3 tools/probes/orangepi_zero2w/noua/qemu_e2e.py --uboot <qemu_arm64 u-boot
 
 ## The board session
 
-`$BOARD` is the ssh name of the board as root; run from the checkout. The three
+`$BOARD` is the ssh name of the board as root; run from the checkout. The
 images are built for the board as usual, not with the QEMU overlay.
 
 ```sh
@@ -203,10 +203,35 @@ Do the steps in order; each one's failure says what not to do next.
    bring-up. Without a verdict, the step is the one that hung.
    From here on the log also has `GPU off rc 0: JS_STATE ... -> 0x0` and
    `halted`. Not so: stop before the next image.
-9. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+9. **`opi_gpu_tri`**, two builds, one per run, the second only after the first
+   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, then `4` (the default);
+   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`), `GPU off rc 0`
+   and `VERDICT: the image reports PASS`. The step's first digit from 31 on is
+   the stage; the table below reads a failure.
+10. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 8: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 9: wait one more minute (16 s of
 watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
+
+### Reading `opi_gpu_tri`
+
+A step without a verdict is the one that hung. `FAIL` lines carry the slot's and
+the address space's registers in words, the job's header as memory has it, and
+the GPU's power state. The right column is read from the registers' definitions;
+no such failure has been seen on the board.
+
+| In the log | What it points to |
+|---|---|
+| `31 FAIL` | Before any GPU write: the GPU is not the G31, or the tables did not fit. |
+| `32 FAIL`, `33 FAIL`: `AS_STATUS 0x1` | The MMU does not finish its command: the L2 or the clock, not the tables. |
+| `NOTE: not the words written` at 34 | The registers read back other words. Not a failure; stage 4 decides. |
+| `42 FAIL`, `TRANSLATION_FAULT level N`, address in `job` | The GPU walks the tables and stops at level N. Level 0: the root or the mode. Build with `CONFIG_OPI_GPU_TRI_AARCH64_TABLES=y` next. |
+| `42 FAIL`, `TRANSTAB_BUS_FAULT` | The walk reads no memory: the root's physical address. |
+| `42 FAIL`, `PERMISSION_FAULT`, `ACCESS_FLAG_FAULT` or `MEMORY_ATTRIBUTE_FAULT` | The walk ends at a page whose descriptor bits are wrong for the format. |
+| `42 FAIL`, `JOB_CONFIG_FAULT`, no fault of the address space | The header was read and is not a job: stale memory, or the header's words. |
+| `42 FAIL`, `timed out`, `JS1 STATUS` 0 | The slot never started the job: the affinity, or the shader cores' power. |
+| `42 FAIL`, `timed out`, `JS_STATUS` `ACTIVE` or `TERMINATED` | It started and did not end: the job manager waits for memory. |
+| `43 FAIL`, the cell still `ee` | The job ended and the CPU does not see its store: the GPU's caches were not cleaned, or it wrote elsewhere. |

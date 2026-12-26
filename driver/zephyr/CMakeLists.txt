@@ -308,7 +308,8 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   endif()
   if(CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE)
     # The Orange Pi Zero 2W's GPU probe entries (ffi::h618: soc::h618's
-    # power-on, gpu::mali::jm's identity and bring-up)
+    # power-on, gpu::mali::jm's identity and bring-up,
+    # board::orangepi_zero2w_tri's first jobs)
     list(APPEND _yd_features h618 mali)
   endif()
   if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
