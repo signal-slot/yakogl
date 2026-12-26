@@ -1,0 +1,4 @@
+# glBindAttribLocation of dEQP's bind_aliasing.cond_mat2_offset_1: a_0 at 1, a_1 at 1 + offset (1)
+# (glsAttributeLocationTests.cpp BindAliasingAttributeTest)
+a_0 1
+a_1 2
