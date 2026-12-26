@@ -150,6 +150,16 @@ class Noua(unittest.TestCase):
         struct.pack_into("<4I", r, nl.TRACE, 8, 0x1000, 0, 8)
         self.assertIn("access 8, a read of +0x1000, the last, completed", "\n".join(nl.judge(bytes(r), rtc())[2]))
 
+    def test_the_last_display_access(self):
+        r = self.region(b"")
+        for word, want in (
+            (0x86515090, "a write of 0x00000005 to 0x06515090 (TCON TV0), DID NOT COMPLETE"),
+            (0x46003004, "a byte read of 0x06003004 (HDMI controller), DID NOT COMPLETE"),
+            (0x01008000, "a read of 0x01008000 (DE33), DID NOT COMPLETE"),
+        ):
+            struct.pack_into("<4I", r, nl.TRACE, 9, word, 5, 8)
+            self.assertIn("display: access 9, " + want, "\n".join(nl.judge(bytes(r), rtc())[2]))
+
     def test_the_trials(self):
         r = self.region(b"", mode=2)
         self.assertEqual(self.verdict(r, rtc(zs=0))[0], 0)

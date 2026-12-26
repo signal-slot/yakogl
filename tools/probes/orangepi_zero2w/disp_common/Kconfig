@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The options of opi_disp_link, opi_disp_pattern and opi_disp_bars.
+
+config OPI_DISP_1080P
+	bool "1920x1080 at 60 Hz in place of 1280x720"
+
+config OPI_DISP_STOP_AFTER
+	int "The last stage of the chain to run"
+	default 0
+	range 0 14
+	help
+	  soc::h618_display_chain::stage. 0: all of them, and the picture is
+	  held. Any other: the run ends after that stage, the display is turned
+	  off, and it passes.

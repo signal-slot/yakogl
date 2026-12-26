@@ -94,6 +94,14 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   (`board::orangepi_zero2w_tri`); `CONFIG_OPI_GPU_TRI_LAST_STAGE` 3 stops it
   after the address space, `CONFIG_OPI_GPU_TRI_AARCH64_TABLES` takes the other
   page-table format.
+- `orangepi_zero2w/opi_disp_census`, `opi_disp_link`, `opi_disp_pattern`,
+  `opi_disp_bars`: the board's HDMI output from cold
+  (`soc::h618_display_chain`, `docs/notes/orange-pi-zero-2w-hdmi.md`), one step
+  more per image: its registers read and nothing written; the timing
+  controller, the HDMI controller and its PHY; the timing controller's own
+  pattern; colour bars from memory. The last two hold the picture for eight
+  seconds. The display is turned off before the reset. `disp_common/` is
+  their shared body.
 - `orangepi_zero2w/noua/`: how the images above are started and read on
   the unit that has no UART access: a one-shot U-Boot script, the console in
   DRAM and a status word in the RTC, both read by Linux after the reset

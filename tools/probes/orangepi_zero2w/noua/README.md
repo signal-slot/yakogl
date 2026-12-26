@@ -56,7 +56,7 @@ the watchdog at `0x030090a0`: `tfa:plat/allwinner/common/sunxi_native_pm.c:53-66
 ### The end of a run
 
 An image does not end with PSCI SYSTEM_RESET. It stops the GPU and powers it
-off, says `halted`, and leaves the watchdog that has been running since the boot
+off, or turns the display off, says `halted`, and leaves the watchdog that has been running since the boot
 to reset the SoC (`orangepi_zero2w_end()`). Why:
 
 - The watchdog counts down and is restarted by a write to its control register
@@ -78,9 +78,9 @@ So no image feeds the watchdog (`CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S` 0):
 the reset comes at most 16 s after the image's boot, and no code in the image
 can move it except by writing the watchdog's registers.
 **What this does not cover**: a watchdog reset that itself does not work, for
-example with the bus held by a GPU access that never completes. No source says
-that it can happen or that it cannot. The GPU's accesses are
-recorded one by one from step 31 on and at a run's end, so the run after such a
+example with the bus held by a register access that never completes. No source
+says that it can happen or that it cannot. The GPU's accesses are recorded one
+by one from step 31 on and at a run's end, the display's always, so the run after such a
 one names the access, if the DRAM outlived it; a power cycle loses the record.
 
 Rejected: U-Boot saving the log to the card (`CMD_EXT4_WRITE` is off in the
@@ -208,11 +208,17 @@ Do the steps in order; each one's failure says what not to do next.
    `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`), `GPU off rc 0`
    and `VERDICT: the image reports PASS`. The step's first digit from 31 on is
    the stage; the table below reads a failure.
-10. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+10. **The HDMI output**, four images, one run each, the next only after the one
+   before passed: `opi_disp_census`, `opi_disp_link`, `opi_disp_pattern`,
+   `opi_disp_bars` (then the same with `-DCONFIG_OPI_DISP_1080P=y`). A capture
+   device or a monitor is on the HDMI port before the run. "Reading
+   `opi_disp_*`" below has what to expect. Each needs `display off rc 0` and
+   `halted` in its log before the next.
+11. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 9: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 10: wait one more minute (16 s of
 watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -235,3 +241,34 @@ no such failure has been seen on the board.
 | `42 FAIL`, `timed out`, `JS1 STATUS` 0 | The slot never started the job: the affinity, or the shader cores' power. |
 | `42 FAIL`, `timed out`, `JS_STATUS` `ACTIVE` or `TERMINATED` | It started and did not end: the job manager waits for memory. |
 | `43 FAIL`, the cell still `ee` | The job ended and the CPU does not see its store: the GPU's caches were not cleaned, or it wrote elsewhere. |
+
+### Reading `opi_disp_*`
+
+The chain and its reasons are in `docs/notes/orange-pi-zero-2w-hdmi.md`. The step
+is 20 plus the chain's stage (21 to 34); each stage's line names the block and is
+printed before its first access. A step without a verdict is the one that hung,
+and `display: access N, ... DID NOT COMPLETE` names the register.
+
+| Image | A good run's log | On the HDMI port |
+|---|---|---|
+| `opi_disp_census` | `open:` all 0, the CCU's words, `the display is cold` | nothing |
+| `opi_disp_link` | `HDMI controller 21 2a a0 c1, CONFIG2_ID f3`, 18 PHY writes acknowledged, `UP`, then eight `scan:` lines with `PHY lock 1` | a signal of the mode, its colour undefined |
+| `opi_disp_pattern` | the same | the TCON's colour pattern for 8 s |
+| `opi_disp_bars` | `0 pixels wrong` before and after, `UP`, the `scan:` lines | red, green, blue, cyan, magenta, yellow, grey, black from the left; a white line one pixel wide at the edge; a black square with a white quarter in the top left corner |
+
+The register lines after `UP` are in the format of
+`driver/docs/orangepi-zero2w-display-dump-linux-<mode>.txt` behind the image's name.
+
+| In the log | What it points to |
+|---|---|
+| `open:` not all 0 in the census | Something opened the display before `go`. The other images turn it off first. |
+| `stage 2 failed` | A PLL did not lock. |
+| `stage 3 failed`, `... did not open` | A CCU word did not take. Compare the words printed. |
+| `stage 9 failed`, identity all 0 or ff | The controller has no clock although its gates read open. |
+| `stage 11 failed`, fewer than 18 writes acknowledged | The PHY's I2C: its reset, or the slow clock. |
+| `stage 11 failed`, 18 acknowledged | No lock: the pixel clock does not reach the PHY, or its supply is off. |
+| `stage 14 failed`, line up to 0 | The TCON does not count: its clock, or the gate in the TCON TOP. |
+| `HPD 0` in a good run | No sink, or its cable; not a failure. |
+| A pattern, but black in `opi_disp_bars` | The display engine: SRAM C, its clocks, the layer. |
+| Bars with noise or lines that jump | The display engine does not get its memory in time; compare the underflow count with the pattern's. |
+| Red and blue swapped | The layer's format. |
